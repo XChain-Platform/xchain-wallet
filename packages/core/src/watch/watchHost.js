@@ -65,9 +65,11 @@ export function createPendingRequestSlot({
 }
 
 let activeHost = null;
+let pendingHomeState;
 
 export function publishHomeState(state) {
-    activeHost?.publish(state);
+    if (activeHost) activeHost.publish(state);
+    else pendingHomeState = state;
 }
 
 export function setPendingRequest(request) {
@@ -78,11 +80,16 @@ export function clearPendingRequest(id) {
     activeHost?.requests.clear(id);
 }
 
-export function stopWatchHost() {
+function stopActiveHost() {
     if (!activeHost) return;
     activeHost.sync.cancel();
     activeHost.requests.dispose();
     activeHost = null;
+}
+
+export function stopWatchHost() {
+    stopActiveHost();
+    pendingHomeState = undefined;
 }
 
 export async function startWatchHost({
@@ -92,7 +99,7 @@ export async function startWatchHost({
     setTimer = setTimeout,
     clearTimer = clearTimeout,
 } = {}) {
-    stopWatchHost();
+    stopActiveHost();
     try {
         if (!isNativeShell(target) || !await bridge.isAvailable()) return false;
     } catch {
@@ -126,5 +133,10 @@ export async function startWatchHost({
             send();
         },
     };
+    if (pendingHomeState !== undefined) {
+        const state = pendingHomeState;
+        pendingHomeState = undefined;
+        activeHost.publish(state);
+    }
     return true;
 }
