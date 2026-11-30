@@ -25,11 +25,24 @@ final class XChainWatchPluginTests: XCTestCase {
         XCTAssertEqual(
             plugin.pluginMethods.map(\.name),
             [
-                "isAvailable", "status", "sendSnapshot", "sendDetail", "sendImage",
+                "appInfo", "isAvailable", "status", "sendSnapshot", "sendDetail", "sendImage",
                 "removeWatchData",
             ]
         )
         XCTAssertTrue(plugin.pluginMethods.allSatisfy { $0.returnType == CAPPluginReturnPromise })
+    }
+
+    func testAppInfoReturnsInstalledVersionAndBuild() {
+        let plugin = XChainWatchPlugin()
+        plugin.appInfoProvider = {
+            ["version": "0.344.0", "build": "3440002"]
+        }
+
+        let result = call(plugin, method: "appInfo")
+
+        XCTAssertNil(result.error)
+        XCTAssertEqual(result.data?["version"] as? String, "0.344.0")
+        XCTAssertEqual(result.data?["build"] as? String, "3440002")
     }
 
     func testSendsValidatedSnapshotDetailAndImage() throws {
@@ -137,6 +150,7 @@ final class XChainWatchPluginTests: XCTestCase {
             error: { error in message = error?.message; done.fulfill() }
         )!
         switch method {
+        case "appInfo": plugin.appInfo(call)
         case "sendSnapshot": plugin.sendSnapshot(call)
         case "sendDetail": plugin.sendDetail(call)
         case "sendImage": plugin.sendImage(call)

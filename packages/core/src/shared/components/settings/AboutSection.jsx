@@ -81,6 +81,7 @@ const LIST_SURFACE = { border: '1px solid var(--xc-border)', borderRadius: 'var(
  * @param {object} [props]
  * @param {number | null} [props.balancesFetchedAt]  Unix ms of the last successful balance fetch;
  *   Home's balance box no longer shows it (U72), so About does.
+ * @param {string} [props.appVersion]
  * @param {() => Promise<{ status: 'latest' | 'available' | 'pending', version?: string, storeName?: string, getUpdate?: () => void | Promise<void> }>} [props.checkForUpdates]
  *   Test seam and shell override. The normal path uses the wallet's existing
  *   desktop updater, published-version feed, or browser-store update lane.
@@ -88,6 +89,7 @@ const LIST_SURFACE = { border: '1px solid var(--xc-border)', borderRadius: 'var(
 export function AboutSection({
     balancesFetchedAt = null,
     checkForUpdates,
+    appVersion = WALLET_VERSION,
 } = {}) {
     const { shell, messaging } = useMessaging();
     const haptic = useHapticFeedback();
@@ -218,7 +220,7 @@ export function AboutSection({
             </div>
             <Section title={t('settings.about.sectionVersionBuild')}>
                 <Card label={t('settings.about.sectionVersionBuild')}>
-                    <Fact label={t('settings.about.version')}>{WALLET_VERSION}</Fact>
+                    <Fact label={t('settings.about.version')}>{appVersion}</Fact>
                     <Fact label={t('settings.about.buildIdentifier')}>
                         {diagnosticMeta?.buildHash
                             ? <code className={styles.code}>{diagnosticMeta.buildHash}</code>

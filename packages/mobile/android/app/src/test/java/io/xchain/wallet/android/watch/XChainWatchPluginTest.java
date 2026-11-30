@@ -13,6 +13,7 @@ import static org.junit.Assert.assertTrue;
 import android.net.Uri;
 
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PluginCall;
 
 import org.junit.Before;
 import org.junit.Rule;
@@ -64,6 +65,25 @@ public final class XChainWatchPluginTest {
         assertEquals("/xc/state:false:19", backend.states.get(1));
         assertNotNull(backend.file);
         assertTrue(backend.file.getPath().endsWith(hash));
+    }
+
+    @Test
+    public void appInfoReturnsInstalledVersionAndBuild() {
+        JSObject expected = new JSObject();
+        expected.put("version", "0.344.0");
+        expected.put("build", "3440002");
+        XChainWatchPlugin appInfoPlugin = new XChainWatchPlugin(
+                true,
+                new WearTransport(backend),
+                result -> result.accept(new XChainWatchPlugin.LinkState(true, true, true)),
+                temporary.getRoot(),
+                () -> expected);
+        TestCall call = new TestCall();
+
+        appInfoPlugin.appInfo(call);
+
+        assertEquals("0.344.0", call.result.getString("version"));
+        assertEquals("3440002", call.result.getString("build"));
     }
 
     @Test
@@ -131,6 +151,19 @@ public final class XChainWatchPluginTest {
         StringBuilder result = new StringBuilder(bytes.length * 2);
         for (byte value : bytes) result.append(String.format("%02x", value & 0xff));
         return result.toString();
+    }
+
+    private static final class TestCall extends PluginCall {
+        JSObject result;
+
+        TestCall() {
+            super(null, "XChainWatch", "test", "appInfo", new JSObject());
+        }
+
+        @Override
+        public void resolve(JSObject data) {
+            result = data;
+        }
     }
 
     private static final class RecordingPlugin extends XChainWatchPlugin {
