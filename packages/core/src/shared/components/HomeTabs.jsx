@@ -298,6 +298,27 @@ export const HomeTabs = memo(function HomeTabs({ onWideChange, walletName = '', 
         persistBalanceSort(walletId, value);
     }, [walletId]);
     const { messaging } = useMessaging();
+    const [watchSession, setWatchSession] = useState(() => (
+        typeof messaging?.getSessionStatus === 'function' ? null : 'unlocked'
+    ));
+    useEffect(() => {
+        if (typeof messaging?.getSessionStatus !== 'function') return undefined;
+        let active = true;
+        const refresh = () => {
+            messaging.getSessionStatus().then((status) => {
+                if (!active) return;
+                setWatchSession(status?.state === 'unlocked' ? 'unlocked' : 'locked');
+            }).catch(() => {
+                if (active) setWatchSession('locked');
+            });
+        };
+        refresh();
+        globalThis.addEventListener?.('xc:session-changed', refresh);
+        return () => {
+            active = false;
+            globalThis.removeEventListener?.('xc:session-changed', refresh);
+        };
+    }, [messaging]);
     const [balancesHidden] = useBalancesHidden();
     const [watchInbox, setWatchInbox] = useState([]);
     useEffect(() => {
@@ -510,10 +531,11 @@ export const HomeTabs = memo(function HomeTabs({ onWideChange, walletName = '', 
         [allRows, hiddenKeys, automaticHiddenKeys],
     );
     useEffect(() => {
+        if (watchSession === null) return;
         publishHomeState({
             walletId,
             accountId,
-            session: 'unlocked',
+            session: watchSession,
             walletName,
             settings,
             hidden: balancesHidden,
@@ -525,7 +547,7 @@ export const HomeTabs = memo(function HomeTabs({ onWideChange, walletName = '', 
             balancesFetchedAt,
             nativePriceMap,
         });
-    }, [walletId, accountId, walletName, settings, balancesHidden, activeByChain, watchInbox,
+    }, [walletId, accountId, watchSession, walletName, settings, balancesHidden, activeByChain, watchInbox,
         publishRows, pinnedKeys, hideSmallBalances, balancesFetchedAt, nativePriceMap]);
     const portfolioRows = useMemo(
         () => filteredRows.filter((row) => {

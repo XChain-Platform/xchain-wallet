@@ -7,10 +7,9 @@ import React, { createElement } from 'react';
 import { cleanup, render } from '@testing-library/react';
 import { registry as registryLib } from '../../../packages/core/src/index.js';
 import { MessagingContext } from '../../../packages/core/src/shared/MessagingContext.js';
-import { buildWatchSettings } from '../../../packages/core/src/watch/buildWatchSettings.js';
 
 const mocks = vi.hoisted(() => ({
-    publishHomeState: vi.fn(),
+    publishedHomeState: vi.fn(),
     buildWatchInbox: vi.fn(),
 }));
 
@@ -24,15 +23,23 @@ const settings = {
 vi.mock('../../../packages/core/src/shared/hooks/useSettings.js', () => ({
     useSettings: () => ({ settings, loading: false, error: null, update: vi.fn() }),
 }));
-vi.mock('../../../packages/core/src/watch/watchHost.js', () => ({
-    publishHomeState: (...args) => mocks.publishHomeState(...args),
-}));
+vi.mock('../../../packages/core/src/watch/watchHost.js', async (importOriginal) => {
+    const actual = await importOriginal();
+    return {
+        ...actual,
+        publishHomeState: (state) => {
+            mocks.publishedHomeState(state);
+            return actual.publishHomeState(state);
+        },
+    };
+});
 vi.mock('../../../packages/core/src/watch/buildWatchInbox.js', () => ({
     buildWatchInbox: (...args) => mocks.buildWatchInbox(...args),
 }));
 
 globalThis.React = React;
 const { HomeTabs } = await import('../../../packages/core/src/shared/components/HomeTabs.jsx');
+const { startWatchHost, stopWatchHost } = await import('../../../packages/core/src/watch/watchHost.js');
 
 const chainRegistry = registryLib.defaultRegistry();
 const activeByChain = {
@@ -47,15 +54,33 @@ const inbox = [{
     at: 1,
     read: false,
 }];
+const watchBridge = {
+    isAvailable: vi.fn(async () => true),
+    sendSnapshot: vi.fn(async () => true),
+    sendImage: vi.fn(),
+    sendDetail: vi.fn(),
+    removeWatchData: vi.fn(),
+};
+const messaging = {
+    getSessionStatus: vi.fn(async () => ({ state: 'locked' })),
+};
 
-beforeEach(() => {
+beforeEach(async () => {
     localStorage.setItem('xc:balancesHidden', '1');
-    mocks.publishHomeState.mockReset();
+    mocks.publishedHomeState.mockReset();
     mocks.buildWatchInbox.mockReset().mockResolvedValue(inbox);
+    watchBridge.sendSnapshot.mockReset();
+    messaging.getSessionStatus.mockClear();
+    await startWatchHost({
+        target: { Capacitor: { isNativePlatform: () => true } },
+        bridge: watchBridge,
+        now: () => 2000,
+    });
 });
 
 afterEach(() => {
     cleanup();
+    stopWatchHost();
     localStorage.removeItem('xc:balancesHidden');
 });
 
@@ -77,23 +102,30 @@ it('publishes disabled watch settings and hidden amounts from Home', async () =>
 
     render(createElement(
         MessagingContext.Provider,
-        { value: { shell: 'web', messaging: {} } },
+        { value: { shell: 'web', messaging } },
         home,
     ));
 
-    await vi.waitFor(() => expect(mocks.publishHomeState.mock.calls.at(-1)?.[0].inbox).toEqual(inbox));
-    const published = mocks.publishHomeState.mock.calls.at(-1)[0];
-    const captured = {
-        ...published,
-        settings: buildWatchSettings(published.settings),
-    };
-
-    expect(captured).toMatchObject({
-        session: 'unlocked',
+    await vi.waitFor(() => expect(mocks.publishedHomeState.mock.calls.at(-1)?.[0].inbox).toEqual(inbox));
+    const published = mocks.publishedHomeState.mock.calls.at(-1)[0];
+    expect(published).toMatchObject({
+        session: 'locked',
         walletName: 'Daily wallet',
-        settings: { enabled: false, showTotal: true },
+        settings: { watch: { enabled: false, showTotal: true } },
         hidden: true,
         activeByChain,
         inbox,
     });
+    expect(messaging.getSessionStatus).toHaveBeenCalled();
+
+    await vi.waitFor(() => expect(watchBridge.sendSnapshot).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+            session: 'locked',
+            settings: { enabled: false, showTotal: true },
+            hidden: false,
+            walletName: '',
+            receive: [],
+            inbox: [],
+        }),
+    ));
 });
