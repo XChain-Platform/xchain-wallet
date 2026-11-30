@@ -32,17 +32,32 @@ final class XChainWatchPluginTests: XCTestCase {
         XCTAssertTrue(plugin.pluginMethods.allSatisfy { $0.returnType == CAPPluginReturnPromise })
     }
 
-    func testAppInfoReturnsInstalledVersionAndBuild() {
+    func testAppInfoReadsInstalledBundleVersionAndBuild() throws {
+        let bundleURL = directory.appendingPathComponent("Installed.bundle", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: bundleURL,
+            withIntermediateDirectories: true
+        )
+        let plist = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleIdentifier": "io.xchain.wallet.tests.installed",
+                "CFBundlePackageType": "BNDL",
+                "CFBundleShortVersionString": "9.8.7",
+                "CFBundleVersion": "9876543",
+            ],
+            format: .xml,
+            options: 0
+        )
+        try plist.write(to: bundleURL.appendingPathComponent("Info.plist"))
+        let installedBundle = try XCTUnwrap(Bundle(url: bundleURL))
         let plugin = XChainWatchPlugin()
-        plugin.appInfoProvider = {
-            ["version": "0.344.0", "build": "3440002"]
-        }
+        plugin.appInfoBundle = installedBundle
 
         let result = call(plugin, method: "appInfo")
 
         XCTAssertNil(result.error)
-        XCTAssertEqual(result.data?["version"] as? String, "0.344.0")
-        XCTAssertEqual(result.data?["build"] as? String, "3440002")
+        XCTAssertEqual(result.data?["version"] as? String, "9.8.7")
+        XCTAssertEqual(result.data?["build"] as? String, "9876543")
     }
 
     func testSendsValidatedSnapshotDetailAndImage() throws {

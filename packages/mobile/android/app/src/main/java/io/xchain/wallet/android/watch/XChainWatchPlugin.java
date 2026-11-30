@@ -42,10 +42,6 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
         void status(Consumer<LinkState> result);
     }
 
-    interface AppInfoProvider {
-        JSObject get();
-    }
-
     static final class LinkState {
         final boolean paired;
         final boolean installed;
@@ -65,7 +61,7 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
     private File imageDirectory;
     private byte[] lastSnapshot;
     private Long lastSyncAt;
-    private AppInfoProvider appInfoProvider;
+    private Context appInfoContext;
 
     public XChainWatchPlugin() {}
 
@@ -74,12 +70,12 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
     }
 
     XChainWatchPlugin(boolean available, WearTransport transport, LinkProbe linkProbe, File cache,
-            AppInfoProvider appInfoProvider) {
+            Context appInfoContext) {
         this.available = available;
         this.transport = transport;
         this.linkProbe = linkProbe;
         this.imageDirectory = new File(cache, "xchain-watch-images");
-        this.appInfoProvider = appInfoProvider;
+        this.appInfoContext = appInfoContext;
     }
 
     XChainWatchPlugin(Context context) {
@@ -93,7 +89,7 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
 
     private void initialize(Context context) {
         if (transport != null) return;
-        appInfoProvider = () -> readAppInfo(context);
+        appInfoContext = context;
         available = WatchAvailability.watchAllowed(
                 installerPackageName(context),
                 (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
@@ -121,7 +117,7 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
 
     @PluginMethod
     public void appInfo(PluginCall call) {
-        JSObject info = appInfoProvider == null ? null : appInfoProvider.get();
+        JSObject info = appInfoContext == null ? null : readAppInfo(appInfoContext);
         if (info == null) call.reject("app info is unavailable");
         else call.resolve(info);
     }
@@ -248,7 +244,7 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
         return result;
     }
 
-    private static JSObject readAppInfo(Context context) {
+    static JSObject readAppInfo(Context context) {
         try {
             PackageInfo info = context.getPackageManager().getPackageInfo(
                     context.getPackageName(), 0);

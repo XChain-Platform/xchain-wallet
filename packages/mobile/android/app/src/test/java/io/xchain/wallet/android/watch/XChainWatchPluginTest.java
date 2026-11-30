@@ -10,6 +10,10 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
 
 import com.getcapacitor.JSObject;
@@ -20,7 +24,9 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.junit.runner.RunWith;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -68,22 +74,34 @@ public final class XChainWatchPluginTest {
     }
 
     @Test
-    public void appInfoReturnsInstalledVersionAndBuild() {
-        JSObject expected = new JSObject();
-        expected.put("version", "0.344.0");
-        expected.put("build", "3440002");
+    public void appInfoReadsInstalledPackageVersionAndBuild() {
+        Context application = RuntimeEnvironment.getApplication();
+        String packageName = "io.xchain.wallet.tests.installed";
+        PackageInfo installed = new PackageInfo();
+        installed.packageName = packageName;
+        installed.versionName = "9.8.7";
+        installed.setLongVersionCode(9876543L);
+        installed.applicationInfo = new ApplicationInfo();
+        installed.applicationInfo.packageName = packageName;
+        Shadows.shadowOf(application.getPackageManager()).installPackage(installed);
+        Context installedContext = new ContextWrapper(application) {
+            @Override
+            public String getPackageName() {
+                return packageName;
+            }
+        };
         XChainWatchPlugin appInfoPlugin = new XChainWatchPlugin(
                 true,
                 new WearTransport(backend),
                 result -> result.accept(new XChainWatchPlugin.LinkState(true, true, true)),
                 temporary.getRoot(),
-                () -> expected);
+                installedContext);
         TestCall call = new TestCall();
 
         appInfoPlugin.appInfo(call);
 
-        assertEquals("0.344.0", call.result.getString("version"));
-        assertEquals("3440002", call.result.getString("build"));
+        assertEquals("9.8.7", call.result.getString("version"));
+        assertEquals("9876543", call.result.getString("build"));
     }
 
     @Test

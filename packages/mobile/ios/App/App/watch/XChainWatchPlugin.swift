@@ -22,11 +22,13 @@ public class XChainWatchPlugin: CAPPlugin, CAPBridgedPlugin {
     lazy var sender = WatchSessionSend()
     var lastSyncAt: Int64?
     var intentPublisher: ((String, [String: Any]) -> Void)?
-    var appInfoProvider: () -> [String: Any]? = {
-        guard let version = Bundle.main.object(
+    var appInfoBundle = Bundle.main
+
+    static func readAppInfo(bundle: Bundle) -> [String: Any]? {
+        guard let version = bundle.object(
             forInfoDictionaryKey: "CFBundleShortVersionString"
         ) as? String,
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
         else { return nil }
         return ["version": version, "build": build]
     }
@@ -38,7 +40,7 @@ public class XChainWatchPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func appInfo(_ call: CAPPluginCall) {
-        guard let info = appInfoProvider() else {
+        guard let info = Self.readAppInfo(bundle: appInfoBundle) else {
             return call.reject("app info is unavailable")
         }
         call.resolve(info)
