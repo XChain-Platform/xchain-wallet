@@ -125,12 +125,12 @@ const GROUP_ICON_CSS = '[data-settings-group-icon] svg { width: 24px; height: 24
 const WatchAlertsRows = WatchAlertsRowsModule.WatchAlertsRows;
 const WatchStatusRows = WatchStatusRowsModule.WatchStatusRows;
 
-function WatchSettingsPage() {
+function WatchSettingsPage({ settings }) {
     return (
         <>
             <WatchSection />
             {WatchAlertsRows ? <WatchAlertsRows /> : null}
-            {WatchStatusRows ? <WatchStatusRows /> : null}
+            {WatchStatusRows ? <WatchStatusRows settings={settings} /> : null}
         </>
     );
 }
@@ -731,6 +731,7 @@ export function Settings({
             keywords: 'watch wearable alerts status sync',
             kind: 'internal-drill',
             Component: WatchSettingsPage,
+            props: { settings },
             visible: watchAvailable,
         },
         {

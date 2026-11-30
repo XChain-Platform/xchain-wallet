@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Icon } from '@xchain-wallet/core/ui';
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/watch.js';
+import { familyForKind, resolveNotificationSound } from '../../../notifications/notificationSounds.js';
 import { createWatchBridge } from '../../../watch/watchBridge.js';
-import { nativePlatformName } from '../../nativeShell.js';
+import { getNativePlugin, nativePlatformName } from '../../nativeShell.js';
 import { formatRelativeTime } from '../../utils/dateTime.js';
 import { InlineRowFrame } from './SettingsInlineRow.jsx';
 
@@ -41,7 +42,12 @@ function emptySnapshot(enabled, inbox = []) {
     };
 }
 
-export function WatchStatusRows({ bridge, platform = nativePlatformName() }) {
+function scheduleNotification(options) {
+    const plugin = getNativePlugin('XChainNotify', { method: 'schedule' });
+    return plugin ? plugin.schedule(options) : false;
+}
+
+export function WatchStatusRows({ bridge, platform = nativePlatformName(), settings, notify = scheduleNotification }) {
     const defaultBridge = useRef();
     if (!bridge && !defaultBridge.current) defaultBridge.current = createWatchBridge();
     const activeBridge = bridge || defaultBridge.current;
@@ -62,10 +68,23 @@ export function WatchStatusRows({ bridge, platform = nativePlatformName() }) {
         setBusy(true);
         try { await action(); } finally { setBusy(false); }
     };
-    const sendTest = () => activeBridge.sendSnapshot(emptySnapshot(true, [{
-        id: `watch-test-${Date.now()}`, family: 'priceAlerts', kind: 'price-alert',
-        title: t('watch.testAlert.title'), body: t('watch.testAlert.body'), at: Date.now(), read: false,
-    }]));
+    const sendTest = async () => {
+        const now = Date.now();
+        const id = `watch-test-${now}`;
+        const family = familyForKind('price-alert').key;
+        const resolvedSound = resolveNotificationSound(settings, 'price-alert');
+        try {
+            await notify({
+                id, title: t('watch.testAlert.title'), body: t('watch.testAlert.body'), family,
+                sound: resolvedSound?.file ? resolvedSound.id : null,
+                category: 'alert', threadId: family, actions: [], at: now + 10000,
+            });
+        } catch {}
+        return activeBridge.sendSnapshot(emptySnapshot(true, [{
+            id, family, kind: 'price-alert', title: t('watch.testAlert.title'),
+            body: t('watch.testAlert.body'), at: now, read: false,
+        }]));
+    };
     const removeData = async () => {
         try {
             await activeBridge.sendSnapshot(emptySnapshot(false));
