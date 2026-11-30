@@ -13,12 +13,7 @@ const mocks = vi.hoisted(() => ({
     buildWatchInbox: vi.fn(),
 }));
 
-const settings = {
-    activeNetwork: 'mainnet',
-    fiatCurrency: 'USD',
-    privacy: {},
-    watch: { enabled: false, showTotal: true },
-};
+let settings;
 
 vi.mock('../../../packages/core/src/shared/hooks/useSettings.js', () => ({
     useSettings: () => ({ settings, loading: false, error: null, update: vi.fn() }),
@@ -65,17 +60,18 @@ const messaging = {
     getSessionStatus: vi.fn(async () => ({ state: 'locked' })),
 };
 
-beforeEach(async () => {
+beforeEach(() => {
     localStorage.setItem('xc:balancesHidden', '1');
+    settings = {
+        activeNetwork: 'mainnet',
+        fiatCurrency: 'USD',
+        privacy: {},
+        watch: { enabled: false, showTotal: true },
+    };
     mocks.publishedHomeState.mockReset();
     mocks.buildWatchInbox.mockReset().mockResolvedValue(inbox);
     watchBridge.sendSnapshot.mockReset();
     messaging.getSessionStatus.mockClear();
-    await startWatchHost({
-        target: { Capacitor: { isNativePlatform: () => true } },
-        bridge: watchBridge,
-        now: () => 2000,
-    });
 });
 
 afterEach(() => {
@@ -84,7 +80,7 @@ afterEach(() => {
     localStorage.removeItem('xc:balancesHidden');
 });
 
-it('publishes disabled watch settings and hidden amounts from Home', async () => {
+const renderHome = () => {
     const home = createElement(HomeTabs, {
         walletName: 'Daily wallet',
         chainRegistry,
@@ -105,6 +101,16 @@ it('publishes disabled watch settings and hidden amounts from Home', async () =>
         { value: { shell: 'web', messaging } },
         home,
     ));
+};
+
+const startHost = () => startWatchHost({
+    target: { Capacitor: { isNativePlatform: () => true } },
+    bridge: watchBridge,
+    now: () => 2000,
+});
+
+it('publishes disabled watch settings and hidden amounts from Home', async () => {
+    renderHome();
 
     await vi.waitFor(() => expect(mocks.publishedHomeState.mock.calls.at(-1)?.[0].inbox).toEqual(inbox));
     const published = mocks.publishedHomeState.mock.calls.at(-1)[0];
@@ -118,14 +124,36 @@ it('publishes disabled watch settings and hidden amounts from Home', async () =>
     });
     expect(messaging.getSessionStatus).toHaveBeenCalled();
 
+    await startHost();
     await vi.waitFor(() => expect(watchBridge.sendSnapshot).toHaveBeenLastCalledWith(
         expect.objectContaining({
             session: 'locked',
             settings: { enabled: false, showTotal: true },
-            hidden: false,
-            walletName: '',
-            receive: [],
-            inbox: [],
+        }),
+    ));
+});
+
+it('carries Home privacy and wallet fields into the watch snapshot', async () => {
+    settings = {
+        ...settings,
+        watch: { enabled: true, showTotal: true },
+    };
+    renderHome();
+
+    await vi.waitFor(() => expect(mocks.publishedHomeState.mock.calls.at(-1)?.[0].inbox).toEqual(inbox));
+    await startHost();
+
+    await vi.waitFor(() => expect(watchBridge.sendSnapshot).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+            session: 'locked',
+            settings: { enabled: true, showTotal: true },
+            hidden: true,
+            walletName: 'Daily wallet',
+            receive: [expect.objectContaining({
+                chainId: 'bitcoin-mainnet',
+                address: 'bc1q watc h',
+            })],
+            inbox,
         }),
     ));
 });
