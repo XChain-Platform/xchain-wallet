@@ -7,6 +7,7 @@ import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/watch.js';
 import { familyForKind, resolveNotificationSound } from '../../../notifications/notificationSounds.js';
 import { createWatchBridge } from '../../../watch/watchBridge.js';
+import { sendWatchTestAlert } from '../../../watch/watchHost.js';
 import { getNativePlugin, nativePlatformName } from '../../nativeShell.js';
 import { formatRelativeTime } from '../../utils/dateTime.js';
 import { InlineRowFrame } from './SettingsInlineRow.jsx';
@@ -47,7 +48,13 @@ function scheduleNotification(options) {
     return plugin ? plugin.schedule(options) : false;
 }
 
-export function WatchStatusRows({ bridge, platform = nativePlatformName(), settings, notify = scheduleNotification }) {
+export function WatchStatusRows({
+    bridge,
+    platform = nativePlatformName(),
+    settings,
+    notify = scheduleNotification,
+    sendTestAlert = sendWatchTestAlert,
+}) {
     const defaultBridge = useRef();
     if (!bridge && !defaultBridge.current) defaultBridge.current = createWatchBridge();
     const activeBridge = bridge || defaultBridge.current;
@@ -80,10 +87,12 @@ export function WatchStatusRows({ bridge, platform = nativePlatformName(), setti
                 category: 'alert', threadId: family, actions: [], at: now + 10000,
             });
         } catch {}
-        return activeBridge.sendSnapshot(emptySnapshot(true, [{
+        const entry = {
             id, family, kind: 'price-alert', title: t('watch.testAlert.title'),
             body: t('watch.testAlert.body'), at: now, read: false,
-        }]));
+        };
+        if (await sendTestAlert(entry)) return true;
+        return activeBridge.sendSnapshot(emptySnapshot(true, [entry]));
     };
     const removeData = async () => {
         try {
