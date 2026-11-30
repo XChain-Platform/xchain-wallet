@@ -54,6 +54,8 @@ import { useProofVerification } from '../hooks/useProofVerification.js';
 import { useMessaging } from '../useMessaging.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { publishHomeState } from '../../watch/watchHost.js';
+import { buildWatchInbox } from '../../watch/buildWatchInbox.js';
+import { NOTIFICATIONS_CHANGED_EVENT } from '../alertInbox.js';
 import {
     useNativeFiatRates,
     useTokenFiatRates,
@@ -296,6 +298,26 @@ export const HomeTabs = memo(function HomeTabs({ onWideChange, walletName = '', 
         persistBalanceSort(walletId, value);
     }, [walletId]);
     const { messaging } = useMessaging();
+    const [balancesHidden] = useBalancesHidden();
+    const [watchInbox, setWatchInbox] = useState([]);
+    useEffect(() => {
+        let active = true;
+        const refresh = () => {
+            buildWatchInbox().then((rows) => {
+                if (!active) return;
+                const next = Array.isArray(rows) ? rows : [];
+                setWatchInbox((current) => (
+                    JSON.stringify(current) === JSON.stringify(next) ? current : next
+                ));
+            }).catch(() => {});
+        };
+        refresh();
+        globalThis.addEventListener?.(NOTIFICATIONS_CHANGED_EVENT, refresh);
+        return () => {
+            active = false;
+            globalThis.removeEventListener?.(NOTIFICATIONS_CHANGED_EVENT, refresh);
+        };
+    }, [walletId]);
     const verifyMap = useProofVerification({
         messaging,
         balances,
@@ -491,13 +513,20 @@ export const HomeTabs = memo(function HomeTabs({ onWideChange, walletName = '', 
         publishHomeState({
             walletId,
             accountId,
+            session: 'unlocked',
+            walletName,
+            settings,
+            hidden: balancesHidden,
+            activeByChain,
+            inbox: watchInbox,
             rows: publishRows,
             pinnedKeys,
             hideSmallBalances,
             balancesFetchedAt,
             nativePriceMap,
         });
-    }, [walletId, accountId, publishRows, pinnedKeys, hideSmallBalances, balancesFetchedAt, nativePriceMap]);
+    }, [walletId, accountId, walletName, settings, balancesHidden, activeByChain, watchInbox,
+        publishRows, pinnedKeys, hideSmallBalances, balancesFetchedAt, nativePriceMap]);
     const portfolioRows = useMemo(
         () => filteredRows.filter((row) => {
             const key = `${row.chainId}:${row.tick}`;
