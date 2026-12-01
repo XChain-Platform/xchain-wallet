@@ -7,11 +7,11 @@ import { resolveAppInfoVersion } from '../../../packages/core/src/watch/watchBri
 
 describe('resolveAppInfoVersion', () => {
     it('formats the installed native version and build', async () => {
-        const appInfo = vi.fn(async () => ({ version: '0.344.0', build: '3440002' }));
+        const appInfo = vi.fn(async () => ({ version: '9.8.7', build: '9080700' }));
         const getPlugin = vi.fn(() => ({ appInfo }));
 
-        await expect(resolveAppInfoVersion('0.343.1', { getPlugin }))
-            .resolves.toBe('0.344.0 (3440002)');
+        await expect(resolveAppInfoVersion('1.2.3', { getPlugin }))
+            .resolves.toBe('9.8.7 (9080700)');
         expect(getPlugin).toHaveBeenCalledWith('XChainWatch', { method: 'appInfo' });
         expect(appInfo).toHaveBeenCalledOnce();
     });
@@ -21,7 +21,7 @@ describe('resolveAppInfoVersion', () => {
         ['missing native values', () => ({ appInfo: async () => ({ version: '', build: '' }) })],
         ['native failure', () => ({ appInfo: async () => { throw new Error('unavailable'); } })],
     ])('keeps the fallback for %s', async (_label, getPlugin) => {
-        await expect(resolveAppInfoVersion('0.343.1', { getPlugin }))
-            .resolves.toBe('0.343.1');
+        await expect(resolveAppInfoVersion('1.2.3', { getPlugin }))
+            .resolves.toBe('1.2.3');
     });
 });
