@@ -70,6 +70,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Signed messages use the address type of the chosen address.
 - The web wallet no longer shows duplicate install controls.
 - The license agreement page shows only the XChain logo, its title, the terms and Accept and continue, with no bars above it.
+- The Apple Watch shows balances when no payment request is waiting.
+- The watch app shows the latest balances as soon as it opens.
+- The watch receives balances published before the phone's watch link starts.
+- The phone retries a watch update that failed to send.
+- Watch settings, hidden amounts and the wallet name reach the watch.
+- Hidden amounts stay hidden on watch complications.
+- Turning the watch off clears the complication summary.
+- Sending a test alert no longer clears balances on the watch.
+- About shows the installed app's version and build number.
 
 ### Security
 - Taproot envelope publishes verify both the approved action and the exact payload before any reveal is signed.
