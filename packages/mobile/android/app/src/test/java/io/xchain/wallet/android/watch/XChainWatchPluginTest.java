@@ -74,13 +74,14 @@ public final class XChainWatchPluginTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     public void appInfoReadsInstalledPackageVersionAndBuild() {
         Context application = RuntimeEnvironment.getApplication();
         String packageName = "io.xchain.wallet.tests.installed";
         PackageInfo installed = new PackageInfo();
         installed.packageName = packageName;
         installed.versionName = "9.8.7";
-        installed.setLongVersionCode(9876543L);
+        installed.versionCode = 9876543;
         installed.applicationInfo = new ApplicationInfo();
         installed.applicationInfo.packageName = packageName;
         Shadows.shadowOf(application.getPackageManager()).installPackage(installed);
