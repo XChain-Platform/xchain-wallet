@@ -129,6 +129,10 @@ public class XChainWatchPlugin: CAPPlugin, CAPBridgedPlugin {
             "fiatCode": "USD", "hidden": false, "unitDefault": "fiat", "walletName": "",
             "totals": ["fiatText": "", "unitsText": "Balances"], "rows": [],
             "capped": false, "receive": [], "inbox": [],
+            "request": [
+                "id": "", "kind": "request", "iconHash": "",
+                "sentence": "", "amountText": "",
+            ],
             "settings": ["showTotal": false, "enabled": false],
         ]
     }

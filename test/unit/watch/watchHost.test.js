@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import confirmRequest from '../../fixtures/watch/request-confirm.json' with { type: 'json' };
 import paydueRequest from '../../fixtures/watch/request-paydue.json' with { type: 'json' };
+import { explainMessage } from '../../../packages/core/src/watch/contract/index.js';
 import {
     clearPendingRequest,
     publishHomeState,
@@ -23,6 +24,14 @@ const homeState = (overrides = {}) => ({
     },
     ...overrides,
 });
+
+const emptyRequest = {
+    id: '',
+    kind: 'request',
+    iconHash: '',
+    sentence: '',
+    amountText: '',
+};
 
 const nativeTarget = () => ({
     Capacitor: { isNativePlatform: () => true },
@@ -80,6 +89,22 @@ describe('watchHost', () => {
         }));
     });
 
+    it('publishes a schema-valid snapshot with no pending request', async () => {
+        let sentJson;
+        const watchBridge = bridge();
+        watchBridge.sendSnapshot.mockImplementation(async (snapshot) => {
+            sentJson = JSON.stringify(snapshot);
+            return true;
+        });
+        await startWatchHost({ target: nativeTarget(), bridge: watchBridge });
+
+        publishHomeState(homeState());
+
+        const snapshot = JSON.parse(sentJson);
+        expect(snapshot.request).toEqual(emptyRequest);
+        expect(explainMessage('snapshot', snapshot)).toEqual([]);
+    });
+
     it('sets and selectively clears the pending confirm request', async () => {
         const watchBridge = bridge();
         await startWatchHost({ target: nativeTarget(), bridge: watchBridge });
@@ -93,7 +118,7 @@ describe('watchHost', () => {
 
         clearPendingRequest(confirmRequest.id);
         expect(watchBridge.sendSnapshot).toHaveBeenLastCalledWith(
-            expect.not.objectContaining({ request: expect.anything() }),
+            expect.objectContaining({ request: emptyRequest }),
         );
     });
 
@@ -109,7 +134,7 @@ describe('watchHost', () => {
         publishHomeState(homeState(lockedState));
 
         expect(watchBridge.sendSnapshot).toHaveBeenLastCalledWith(
-            expect.not.objectContaining({ request: expect.anything() }),
+            expect.objectContaining({ request: emptyRequest }),
         );
     });
 
@@ -126,7 +151,7 @@ describe('watchHost', () => {
 
         vi.advanceTimersByTime(1);
         expect(watchBridge.sendSnapshot).toHaveBeenLastCalledWith(
-            expect.not.objectContaining({ request: expect.anything() }),
+            expect.objectContaining({ request: emptyRequest }),
         );
     });
 });

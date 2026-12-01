@@ -881,6 +881,38 @@
       "ageLine": "state.age"
     }
   },
+  "snapshot-norequest": {
+    "fiat": {
+      "header": {
+        "text": "$0.00"
+      },
+      "lines": [
+        {
+          "key": "w1.empty"
+        }
+      ],
+      "a11y": [
+        "No balances yet"
+      ],
+      "banners": [],
+      "ageLine": "state.age"
+    },
+    "units": {
+      "header": {
+        "key": "w1.title"
+      },
+      "lines": [
+        {
+          "key": "w1.empty"
+        }
+      ],
+      "a11y": [
+        "No balances yet"
+      ],
+      "banners": [],
+      "ageLine": "state.age"
+    }
+  },
   "snapshot-hidden": {
     "fiat": {
       "header": {
