@@ -10,16 +10,23 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
 
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PluginCall;
 
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.junit.runner.RunWith;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -64,6 +71,38 @@ public final class XChainWatchPluginTest {
         assertEquals("/xc/state:false:19", backend.states.get(1));
         assertNotNull(backend.file);
         assertTrue(backend.file.getPath().endsWith(hash));
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    public void appInfoReadsInstalledPackageVersionAndBuild() {
+        Context application = RuntimeEnvironment.getApplication();
+        String packageName = "io.xchain.wallet.tests.installed";
+        PackageInfo installed = new PackageInfo();
+        installed.packageName = packageName;
+        installed.versionName = "9.8.7";
+        installed.versionCode = 9876543;
+        installed.applicationInfo = new ApplicationInfo();
+        installed.applicationInfo.packageName = packageName;
+        Shadows.shadowOf(application.getPackageManager()).installPackage(installed);
+        Context installedContext = new ContextWrapper(application) {
+            @Override
+            public String getPackageName() {
+                return packageName;
+            }
+        };
+        XChainWatchPlugin appInfoPlugin = new XChainWatchPlugin(
+                true,
+                new WearTransport(backend),
+                result -> result.accept(new XChainWatchPlugin.LinkState(true, true, true)),
+                temporary.getRoot(),
+                installedContext);
+        TestCall call = new TestCall();
+
+        appInfoPlugin.appInfo(call);
+
+        assertEquals("9.8.7", call.result.getString("version"));
+        assertEquals("9876543", call.result.getString("build"));
     }
 
     @Test
@@ -131,6 +170,19 @@ public final class XChainWatchPluginTest {
         StringBuilder result = new StringBuilder(bytes.length * 2);
         for (byte value : bytes) result.append(String.format("%02x", value & 0xff));
         return result.toString();
+    }
+
+    private static final class TestCall extends PluginCall {
+        JSObject result;
+
+        TestCall() {
+            super(null, "XChainWatch", "test", "appInfo", new JSObject());
+        }
+
+        @Override
+        public void resolve(JSObject data) {
+            result = data;
+        }
     }
 
     private static final class RecordingPlugin extends XChainWatchPlugin {

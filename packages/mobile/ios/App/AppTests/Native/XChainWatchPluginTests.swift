@@ -25,11 +25,39 @@ final class XChainWatchPluginTests: XCTestCase {
         XCTAssertEqual(
             plugin.pluginMethods.map(\.name),
             [
-                "isAvailable", "status", "sendSnapshot", "sendDetail", "sendImage",
+                "appInfo", "isAvailable", "status", "sendSnapshot", "sendDetail", "sendImage",
                 "removeWatchData",
             ]
         )
         XCTAssertTrue(plugin.pluginMethods.allSatisfy { $0.returnType == CAPPluginReturnPromise })
+    }
+
+    func testAppInfoReadsInstalledBundleVersionAndBuild() throws {
+        let bundleURL = directory.appendingPathComponent("Installed.bundle", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: bundleURL,
+            withIntermediateDirectories: true
+        )
+        let plist = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleIdentifier": "io.xchain.wallet.tests.installed",
+                "CFBundlePackageType": "BNDL",
+                "CFBundleShortVersionString": "9.8.7",
+                "CFBundleVersion": "9876543",
+            ],
+            format: .xml,
+            options: 0
+        )
+        try plist.write(to: bundleURL.appendingPathComponent("Info.plist"))
+        let installedBundle = try XCTUnwrap(Bundle(url: bundleURL))
+        let plugin = XChainWatchPlugin()
+        plugin.appInfoBundle = installedBundle
+
+        let result = call(plugin, method: "appInfo")
+
+        XCTAssertNil(result.error)
+        XCTAssertEqual(result.data?["version"] as? String, "9.8.7")
+        XCTAssertEqual(result.data?["build"] as? String, "9876543")
     }
 
     func testSendsValidatedSnapshotDetailAndImage() throws {
@@ -137,6 +165,7 @@ final class XChainWatchPluginTests: XCTestCase {
             error: { error in message = error?.message; done.fulfill() }
         )!
         switch method {
+        case "appInfo": plugin.appInfo(call)
         case "sendSnapshot": plugin.sendSnapshot(call)
         case "sendDetail": plugin.sendDetail(call)
         case "sendImage": plugin.sendImage(call)

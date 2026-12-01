@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 final class WatchPrefs {
     static let appGroup = "group.io.xchain.wallet.ios.watch"
@@ -9,10 +10,15 @@ final class WatchPrefs {
     }
 
     private let defaults: UserDefaults
+    private let reload: () -> Void
 
-    init(defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) {
+    init(
+        defaults: UserDefaults? = UserDefaults(suiteName: appGroup),
+        reload: @escaping () -> Void = { WidgetCenter.shared.reloadAllTimelines() }
+    ) {
         precondition(defaults != nil, "Watch app group is unavailable")
         self.defaults = defaults!
+        self.reload = reload
     }
 
     func unitsMode(unitDefault: String?, isTest: Bool) -> WatchUnitsMode {
@@ -34,6 +40,10 @@ final class WatchPrefs {
 
     var hideAmounts: Bool {
         get { defaults.bool(forKey: Key.hideAmounts) }
-        set { defaults.set(newValue, forKey: Key.hideAmounts) }
+        set {
+            guard newValue != hideAmounts else { return }
+            defaults.set(newValue, forKey: Key.hideAmounts)
+            reload()
+        }
     }
 }

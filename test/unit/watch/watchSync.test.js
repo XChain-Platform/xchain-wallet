@@ -126,9 +126,11 @@ describe('createWatchSync', () => {
         expect(bridge.sendDetail).toHaveBeenCalledTimes(3);
     });
 
-    it('records attempted sends before failures and never retries them', async () => {
+    it('keeps a failed snapshot pending until it succeeds', async () => {
         const { bridge, sync } = setup();
-        bridge.sendSnapshot.mockRejectedValue(new Error('offline'));
+        bridge.sendSnapshot
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValueOnce(true);
         bridge.sendImage.mockImplementation(() => { throw new Error('offline'); });
         bridge.sendDetail.mockRejectedValue(new Error('offline'));
         const failedSnapshot = snapshot();
@@ -137,12 +139,16 @@ describe('createWatchSync', () => {
         expect(() => sync.sendImage({ hash: 'failed-image' })).not.toThrow();
         expect(() => sync.sendDetail({ tokenId: 'failed-detail' })).not.toThrow();
         await Promise.resolve();
+        await Promise.resolve();
 
-        expect(sync.sendSnapshot({ ...failedSnapshot, builtAt: 2 })).toBe(false);
+        expect(sync.sendSnapshot({ ...failedSnapshot, builtAt: 2 })).toBe(true);
         expect(sync.sendImage({ hash: 'failed-image' })).toBe(false);
         expect(sync.sendDetail({ tokenId: 'failed-detail' })).toBe(false);
-        vi.advanceTimersByTime(30_000);
-        expect(bridge.sendSnapshot).toHaveBeenCalledOnce();
+        await vi.advanceTimersByTimeAsync(250);
+        expect(bridge.sendSnapshot).toHaveBeenCalledTimes(2);
+        expect(sync.sendSnapshot({ ...failedSnapshot, builtAt: 3 })).toBe(false);
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(bridge.sendSnapshot).toHaveBeenCalledTimes(2);
         expect(bridge.sendImage).toHaveBeenCalledOnce();
         expect(bridge.sendDetail).toHaveBeenCalledOnce();
     });

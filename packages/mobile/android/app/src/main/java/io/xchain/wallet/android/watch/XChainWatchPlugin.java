@@ -7,6 +7,7 @@ package io.xchain.wallet.android.watch;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -60,14 +61,21 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
     private File imageDirectory;
     private byte[] lastSnapshot;
     private Long lastSyncAt;
+    private Context appInfoContext;
 
     public XChainWatchPlugin() {}
 
     XChainWatchPlugin(boolean available, WearTransport transport, LinkProbe linkProbe, File cache) {
+        this(available, transport, linkProbe, cache, null);
+    }
+
+    XChainWatchPlugin(boolean available, WearTransport transport, LinkProbe linkProbe, File cache,
+            Context appInfoContext) {
         this.available = available;
         this.transport = transport;
         this.linkProbe = linkProbe;
         this.imageDirectory = new File(cache, "xchain-watch-images");
+        this.appInfoContext = appInfoContext;
     }
 
     XChainWatchPlugin(Context context) {
@@ -81,6 +89,7 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
 
     private void initialize(Context context) {
         if (transport != null) return;
+        appInfoContext = context;
         available = WatchAvailability.watchAllowed(
                 installerPackageName(context),
                 (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
@@ -104,6 +113,13 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
     @Override
     protected void handleOnDestroy() {
         if (router != null) router.stop();
+    }
+
+    @PluginMethod
+    public void appInfo(PluginCall call) {
+        JSObject info = appInfoContext == null ? null : readAppInfo(appInfoContext);
+        if (info == null) call.reject("app info is unavailable");
+        else call.resolve(info);
     }
 
     @PluginMethod
@@ -226,6 +242,22 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
             result.put(entry.getKey(), entry.getValue());
         }
         return result;
+    }
+
+    static JSObject readAppInfo(Context context) {
+        try {
+            PackageInfo info = context.getPackageManager().getPackageInfo(
+                    context.getPackageName(), 0);
+            long build = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? info.getLongVersionCode()
+                    : info.versionCode;
+            JSObject result = new JSObject();
+            result.put("version", info.versionName);
+            result.put("build", Long.toString(build));
+            return result;
+        } catch (PackageManager.NameNotFoundException error) {
+            return null;
+        }
     }
 
     private static String installerPackageName(Context context) {

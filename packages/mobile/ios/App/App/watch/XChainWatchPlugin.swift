@@ -9,6 +9,7 @@ public class XChainWatchPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "XChainWatchPlugin"
     public let jsName = "XChainWatch"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "appInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "isAvailable", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sendSnapshot", returnType: CAPPluginReturnPromise),
@@ -21,11 +22,28 @@ public class XChainWatchPlugin: CAPPlugin, CAPBridgedPlugin {
     lazy var sender = WatchSessionSend()
     var lastSyncAt: Int64?
     var intentPublisher: ((String, [String: Any]) -> Void)?
+    var appInfoBundle = Bundle.main
+
+    static func readAppInfo(bundle: Bundle) -> [String: Any]? {
+        guard let version = bundle.object(
+            forInfoDictionaryKey: "CFBundleShortVersionString"
+        ) as? String,
+        let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        else { return nil }
+        return ["version": version, "build": build]
+    }
 
     override public func load() {
         host.onIntent = { [weak self] kind, value in
             self?.publishIntent(kind: kind, value: value)
         }
+    }
+
+    @objc func appInfo(_ call: CAPPluginCall) {
+        guard let info = Self.readAppInfo(bundle: appInfoBundle) else {
+            return call.reject("app info is unavailable")
+        }
+        call.resolve(info)
     }
 
     @objc func isAvailable(_ call: CAPPluginCall) {
@@ -111,6 +129,10 @@ public class XChainWatchPlugin: CAPPlugin, CAPBridgedPlugin {
             "fiatCode": "USD", "hidden": false, "unitDefault": "fiat", "walletName": "",
             "totals": ["fiatText": "", "unitsText": "Balances"], "rows": [],
             "capped": false, "receive": [], "inbox": [],
+            "request": [
+                "id": "", "kind": "request", "iconHash": "",
+                "sentence": "", "amountText": "",
+            ],
             "settings": ["showTotal": false, "enabled": false],
         ]
     }

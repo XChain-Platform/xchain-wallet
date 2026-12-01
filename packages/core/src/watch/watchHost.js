@@ -65,9 +65,12 @@ export function createPendingRequestSlot({
 }
 
 let activeHost = null;
+let pendingHomeState;
+const TEST_ALERT_TTL_MS = 15 * 60 * 1000;
 
 export function publishHomeState(state) {
-    activeHost?.publish(state);
+    if (activeHost) activeHost.publish(state);
+    else pendingHomeState = state;
 }
 
 export function setPendingRequest(request) {
@@ -78,11 +81,20 @@ export function clearPendingRequest(id) {
     activeHost?.requests.clear(id);
 }
 
-export function stopWatchHost() {
+export function sendWatchTestAlert(entry) {
+    return activeHost?.sendTestAlert(entry) ?? false;
+}
+
+function stopActiveHost() {
     if (!activeHost) return;
     activeHost.sync.cancel();
     activeHost.requests.dispose();
     activeHost = null;
+}
+
+export function stopWatchHost() {
+    stopActiveHost();
+    pendingHomeState = undefined;
 }
 
 export async function startWatchHost({
@@ -92,7 +104,7 @@ export async function startWatchHost({
     setTimer = setTimeout,
     clearTimer = clearTimeout,
 } = {}) {
-    stopWatchHost();
+    stopActiveHost();
     try {
         if (!isNativeShell(target) || !await bridge.isAvailable()) return false;
     } catch {
@@ -101,20 +113,41 @@ export async function startWatchHost({
 
     const sync = createWatchSync({ bridge, now, setTimer, clearTimer });
     let homeState;
-    const send = () => {
-        if (!homeState) return;
+    let testAlert;
+    const send = (options) => {
+        if (!homeState) return false;
+        const currentTime = now();
+        if (testAlert && currentTime - testAlert.at >= TEST_ALERT_TTL_MS) {
+            testAlert = undefined;
+        }
+        const inbox = testAlert
+            ? [testAlert, ...(homeState.inbox ?? [])].slice(0, 20)
+            : homeState.inbox;
         sync.sendSnapshot(buildWatchSnapshot({
             ...homeState,
             balancesAt: homeState.balancesAt ?? homeState.balancesFetchedAt,
             session: homeState.session ?? 'unlocked',
             activeAccountId: homeState.activeAccountId ?? homeState.accountId,
             request: requests.get() ?? undefined,
-        }, { now: now() }));
+            inbox,
+        }, { now: currentTime }), options);
+        return true;
     };
-    const requests = createPendingRequestSlot({ now, setTimer, clearTimer, onChange: send });
+    const requests = createPendingRequestSlot({
+        now,
+        setTimer,
+        clearTimer,
+        onChange: () => send(),
+    });
     activeHost = {
         sync,
         requests,
+        sendTestAlert(entry) {
+            if (!homeState) return false;
+            testAlert = entry;
+            send({ force: true, requestChanged: true });
+            return true;
+        },
         publish(state) {
             homeState = state;
             if (state?.session === 'locked' || state?.lockReason === 'auto-lock') {
@@ -126,5 +159,10 @@ export async function startWatchHost({
             send();
         },
     };
+    if (pendingHomeState !== undefined) {
+        const state = pendingHomeState;
+        pendingHomeState = undefined;
+        activeHost.publish(state);
+    }
     return true;
 }

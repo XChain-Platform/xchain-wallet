@@ -95,6 +95,7 @@ import { AUTO_SIGN_LOCALHOST_OPTIONS } from '../../schemas/settings.js';
 import { AUTOLOCK_OPTIONS, autolockOptionLabel } from '../components/settings/SafetySection.jsx';
 import { isNativeShell } from '../nativeShell.js';
 import { useWatchAvailable } from '../hooks/useWatchAvailable.js';
+import { resolveAppInfoVersion } from '../../watch/watchBridge.js';
 import { SafetySection } from '../components/settings/SafetySection.jsx';
 import { ThisWalletSection } from '../components/settings/ThisWalletSection.jsx';
 import {
@@ -125,12 +126,12 @@ const GROUP_ICON_CSS = '[data-settings-group-icon] svg { width: 24px; height: 24
 const WatchAlertsRows = WatchAlertsRowsModule.WatchAlertsRows;
 const WatchStatusRows = WatchStatusRowsModule.WatchStatusRows;
 
-function WatchSettingsPage() {
+function WatchSettingsPage({ settings }) {
     return (
         <>
             <WatchSection />
             {WatchAlertsRows ? <WatchAlertsRows /> : null}
-            {WatchStatusRows ? <WatchStatusRows /> : null}
+            {WatchStatusRows ? <WatchStatusRows settings={settings} /> : null}
         </>
     );
 }
@@ -481,6 +482,14 @@ export function Settings({
 
     const { settings } = useSettings();
     const watchAvailable = useWatchAvailable();
+    const [appVersion, setAppVersion] = useState(WALLET_VERSION);
+    useEffect(() => {
+        let active = true;
+        resolveAppInfoVersion(WALLET_VERSION).then((version) => {
+            if (active) setAppVersion(version);
+        });
+        return () => { active = false; };
+    }, []);
     const balancesFetchedAt = readBalanceCache(
         activeWallet?.id,
         activeAccount?.id,
@@ -731,6 +740,7 @@ export function Settings({
             keywords: 'watch wearable alerts status sync',
             kind: 'internal-drill',
             Component: WatchSettingsPage,
+            props: { settings },
             visible: watchAvailable,
         },
         {
@@ -787,10 +797,10 @@ export function Settings({
             keywords: 'about version balances updated refresh sync time update channel check new versions license notice repro reproducible build verify verification release signatures gpg fingerprint disclosure policy security diagnostics copy preview',
             kind: 'internal-drill',
             Component: AboutSection,
-            props: { balancesFetchedAt },
-            summary: WALLET_VERSION,
+            props: { balancesFetchedAt, appVersion },
+            summary: appVersion,
         },
-    ]), [openChildPage, openLogsPage, walletLabel, onOpenWalletPicker, onOpenAccountPicker, onActiveNetworkChange, activeWallet, activeAccount, settings, balancesFetchedAt, siteCount, siteSearchTerms, onNavigateToMint, onNavigateToAdvanced, onNavigateToActionQueue, handleWalletRemoved, reload, variant, watchAvailable, getLocale()]);
+    ]), [openChildPage, openLogsPage, walletLabel, onOpenWalletPicker, onOpenAccountPicker, onActiveNetworkChange, activeWallet, activeAccount, settings, balancesFetchedAt, appVersion, siteCount, siteSearchTerms, onNavigateToMint, onNavigateToAdvanced, onNavigateToActionQueue, handleWalletRemoved, reload, variant, watchAvailable, getLocale()]);
 
     // The Settings groups under two headings (2026-11-13), each a page
     // built from one or more sections: Connected Sites joined Privacy, and
@@ -805,7 +815,7 @@ export function Settings({
             // About leads the page (operator ruling 2026-11-14): one row, the
             // product logo and the version, opening the About page.
             { label: 'About', items: [
-                g('g-about', t('settings.about.pageTitle'), XChainLogoIcon, WALLET_VERSION, ['about']),
+                g('g-about', t('settings.about.pageTitle'), XChainLogoIcon, appVersion, ['about']),
             ] },
             { label: 'Account', items: [
                 // Wallets is a page of its own (WalletsSettingsPage) with no
@@ -824,7 +834,7 @@ export function Settings({
                 g('g-advanced', 'Advanced', Icon.GearIcon, 'Developer mode and tools', ['developer', 'keyboard']),
             ] },
         ].map((grp) => ({ ...grp, items: grp.items.filter((it) => it.parts.length || it.id === 'g-wallets') }));
-    }, [sections]);
+    }, [sections, appVersion]);
     // Every group page with more than one setting is a labelled list of rows
     // (G08); each row opens a page holding just that setting's controls.
     const rowGroups = useMemo(() => {
