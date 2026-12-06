@@ -3,6 +3,8 @@
 
 package io.xchain.wallet.android.wear.ui
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,12 +33,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,6 +55,8 @@ import androidx.wear.compose.material3.Text
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Design 5 colours, matched to the Apple Watch app's dark system palette. */
 internal object D5 {
@@ -100,6 +110,79 @@ internal data class CoinInk(val fill: Color, val deep: Color, val glow: Color, v
     }
 }
 
+internal const val COIN_IMAGE_TAG = "coin-image"
+internal const val COIN_GLYPH_TAG = "coin-glyph"
+
+/** Decoded balance artwork, shared by every list, stage and strip rendering in one screen. */
+internal class DecodedCoinImageCache(private val data: (String) -> ByteArray?) {
+    private val decoded = mutableMapOf<String, ImageBitmap?>()
+    private val loaded = mutableSetOf<String>()
+
+    suspend fun image(hash: String): ImageBitmap? = withContext(Dispatchers.IO) {
+        synchronized(this@DecodedCoinImageCache) {
+            if (loaded.add(hash)) {
+                decoded[hash] = runCatching {
+                    data(hash)?.takeIf(ByteArray::hasImageSignature)?.let { bytes ->
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                    }
+                }.getOrNull()
+            }
+            decoded[hash]
+        }
+    }
+}
+
+private fun ByteArray.hasImageSignature(): Boolean {
+    fun startsWith(vararg signature: Int): Boolean =
+        size >= signature.size && signature.indices.all { (this[it].toInt() and 0xFF) == signature[it] }
+    return startsWith(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) ||
+        startsWith(0xFF, 0xD8, 0xFF) ||
+        startsWith(0x47, 0x49, 0x46, 0x38) ||
+        startsWith(0x42, 0x4D) ||
+        startsWith(0x00, 0x00, 0x01, 0x00) ||
+        (size >= 12 && startsWith(0x52, 0x49, 0x46, 0x46) &&
+            sliceArray(8..11).contentEquals(byteArrayOf(0x57, 0x45, 0x42, 0x50))) ||
+        (size >= 12 && sliceArray(4..7).contentEquals(byteArrayOf(0x66, 0x74, 0x79, 0x70)))
+}
+
+@Composable
+internal fun rememberDecodedCoinImageCache(data: (String) -> ByteArray?): DecodedCoinImageCache =
+    remember(data) { DecodedCoinImageCache(data) }
+
+/** Real cached artwork when available, otherwise the existing ringed ticker glyph. */
+@Composable
+internal fun CoinArtwork(
+    tick: String,
+    tickerColor: String?,
+    iconHash: String?,
+    images: DecodedCoinImageCache,
+    diameter: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val bitmap by produceState<ImageBitmap?>(null, iconHash, images) {
+        value = iconHash?.takeIf(String::isNotBlank)?.let { images.image(it) }
+    }
+    if (bitmap == null) {
+        CoinArt(tick, tickerColor, diameter, modifier.testTag(COIN_GLYPH_TAG))
+        return
+    }
+
+    val ink = remember(tickerColor) { CoinInk.of(tickerColor) }
+    Box(
+        modifier
+            .size(diameter)
+            .drawBehind { drawCoinHalo(ink) }
+            .testTag(COIN_IMAGE_TAG),
+    ) {
+        Image(
+            bitmap = requireNotNull(bitmap),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().clip(CircleShape),
+        )
+    }
+}
+
 /** The ringed coin disc used by the list rows, the coin stage and the strip. */
 @Composable
 internal fun CoinArt(tick: String, tickerColor: String?, diameter: Dp, modifier: Modifier = Modifier) {
@@ -110,14 +193,7 @@ internal fun CoinArt(tick: String, tickerColor: String?, diameter: Dp, modifier:
             .size(diameter)
             .drawBehind {
                 // A soft halo, as the Apple Watch's coloured shadow.
-                drawCircle(
-                    Brush.radialGradient(
-                        listOf(ink.glow.copy(alpha = 0.45f), Color.Transparent),
-                        center = center,
-                        radius = size.minDimension / 2 + 13.dp.toPx(),
-                    ),
-                    radius = size.minDimension / 2 + 13.dp.toPx(),
-                )
+                drawCoinHalo(ink)
                 // Close the sweep on the colour it starts with so no seam shows at three o'clock.
                 drawCircle(Brush.sweepGradient(listOf(ink.deep, ink.glow, ink.fill, ink.deep, ink.glow, ink.deep)))
                 // A band, not a disc: the inner fill covers the middle, and a translucent disc leaves
@@ -149,6 +225,18 @@ internal fun CoinArt(tick: String, tickerColor: String?, diameter: Dp, modifier:
             textAlign = TextAlign.Center,
         )
     }
+}
+
+private fun DrawScope.drawCoinHalo(ink: CoinInk) {
+    val radius = size.minDimension / 2 + 13.dp.toPx()
+    drawCircle(
+        Brush.radialGradient(
+            listOf(ink.glow.copy(alpha = 0.45f), Color.Transparent),
+            center = center,
+            radius = radius,
+        ),
+        radius = radius,
+    )
 }
 
 /** The full-screen glow behind the coin stage. */
