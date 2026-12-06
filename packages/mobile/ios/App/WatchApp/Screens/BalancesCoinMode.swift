@@ -39,7 +39,8 @@ struct BalancesCoinMode: View {
                             CoinArt(
                                 tick: item.row.tick,
                                 tickerColor: item.row.tickerColor,
-                                diameter: diameter
+                                diameter: diameter,
+                                image: item.icon
                             )
                             Text(item.row.displayName)
                                 .font(.system(size: 17, weight: .bold, design: .rounded))

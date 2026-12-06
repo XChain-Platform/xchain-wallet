@@ -9,10 +9,37 @@ struct CoinArt: View {
     let tickerColor: String
     let diameter: CGFloat
     var muted = false
+    // The token's own icon from the phone; the lettered coin is drawn only when there is none.
+    var image: UIImage? = nil
 
     private var ink: CoinArtInk { CoinArtInk(hex: tickerColor) }
 
     var body: some View {
+        Group {
+            if let image {
+                iconCoin(image)
+            } else {
+                letterCoin
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        .saturation(muted ? 0.05 : 1)
+        .shadow(color: ink.glow.opacity(0.55), radius: 13)
+    }
+
+    private func iconCoin(_ image: UIImage) -> some View {
+        ZStack {
+            // A dark disc behind the icon keeps transparent artwork readable on the glow.
+            Circle().fill(Color.black.opacity(0.55))
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .clipShape(Circle())
+            Circle().stroke(ink.glow.opacity(0.6), lineWidth: 1.5)
+        }
+    }
+
+    private var letterCoin: some View {
         ZStack {
             Circle().fill(
                 AngularGradient(
@@ -39,9 +66,19 @@ struct CoinArt: View {
                 .foregroundStyle(ink.onFill)
             Circle().stroke(ink.glow.opacity(0.8), lineWidth: 2)
         }
-        .frame(width: diameter, height: diameter)
-        .saturation(muted ? 0.05 : 1)
-        .shadow(color: ink.glow.opacity(0.55), radius: 13)
+    }
+}
+
+/// Decoded token icons keyed by image hash, so list rows do not decode the same PNG on every render.
+enum CoinIconImages {
+    private static let cache = NSCache<NSString, UIImage>()
+
+    static func image(hash: String, data: (String) -> Data?) -> UIImage? {
+        guard !hash.isEmpty else { return nil }
+        if let cached = cache.object(forKey: hash as NSString) { return cached }
+        guard let bytes = data(hash), let decoded = UIImage(data: bytes) else { return nil }
+        cache.setObject(decoded, forKey: hash as NSString)
+        return decoded
     }
 }
 

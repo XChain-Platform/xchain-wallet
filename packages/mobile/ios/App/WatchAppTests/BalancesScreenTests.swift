@@ -79,6 +79,22 @@ final class BalancesScreenTests: XCTestCase {
         XCTAssertEqual(units.lines.first?.primary?.text, "1.5 BTC")
     }
 
+    func testBannersRenderUnderTheClockLineHeader() {
+        let base = make()
+        let screen = BalancesScreen(
+            snapshot: base.snapshot, mode: nil, phoneReachable: false, now: 1_000,
+            setMode: { _ in }, open: { _ in }
+        )
+        let content = renderedContent(in: screen.listBody)
+
+        XCTAssertFalse(screen.display.banners.isEmpty)
+        for key in screen.display.banners {
+            XCTAssertTrue(content.strings.contains(key), key)
+        }
+        XCTAssertGreaterThan(BalancesScreen.clockReserveWidth, 0)
+        XCTAssertGreaterThan(BalancesScreen.headerLeadingInset, 7)
+    }
+
     func testNilSnapshotRendersNoBalanceRows() {
         let screen = BalancesScreen(
             snapshot: nil, mode: nil, phoneReachable: true, now: nil,

@@ -3,6 +3,7 @@
 
 import SwiftUI
 import WatchConnectivity
+import WatchKit
 
 protocol PhoneRefreshing {
     func refresh()
@@ -57,6 +58,7 @@ struct BalancesScreenRow: Identifiable {
     let index: Int
     let row: SnapshotRow
     let line: BalanceLine
+    var icon: UIImage? = nil
 
     var id: String { selection.id }
 }
@@ -91,6 +93,7 @@ struct BalancesScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var modeModel: BalancesModeModel
     @State private var refreshGate = BalancesRefreshGate()
+    let iconData: (String) -> Data?
 
     init(
         snapshot: Snapshot?,
@@ -101,8 +104,10 @@ struct BalancesScreen: View {
         open: @escaping (WatchScreen) -> Void,
         onShown: @escaping () -> Void = { WatchEventLog.screenShown(.balances) },
         phoneLink: any PhoneRefreshing = LivePhoneRefresh(),
-        modeModel: BalancesModeModel = BalancesModeModel()
+        modeModel: BalancesModeModel = BalancesModeModel(),
+        iconData: @escaping (String) -> Data? = { _ in nil }
     ) {
+        self.iconData = iconData
         self.snapshot = snapshot
         self.mode = mode
         self.phoneReachable = phoneReachable
@@ -128,7 +133,8 @@ struct BalancesScreen: View {
                 selection: BalanceSelection(id: pair.0.id),
                 index: index,
                 row: pair.0,
-                line: pair.1
+                line: pair.1,
+                icon: CoinIconImages.image(hash: pair.0.iconHash, data: iconData)
             )
         }
     }
@@ -193,9 +199,19 @@ struct BalancesScreen: View {
         modeModel.coinCrownDetent = next
     }
 
+    // The header shares the system clock's line, so it reserves the clock and one system status
+    // icon (Focus, phone disconnected) on the trailing side and starts at the clock's top instead of
+    // below the empty navigation bar.
+    static let clockReserveWidth: CGFloat = 72
+    static let headerTopInset: CGFloat = 16
+    static let clockLineHeight: CGFloat = 20
+    // Cases narrower than 45 mm (198 points) cannot fit the total, both controls and the clock on one line.
+    static let headerFitsClockLine = WKInterfaceDevice.current().screenBounds.width >= 198
+    // Clears the display's rounded top-leading corner, which clips text at the normal 7 point gutter.
+    static let headerLeadingInset: CGFloat = 14
+
     var body: some View {
         VStack(spacing: 0) {
-            BalanceHeaderBanners(keys: headerBannerKeys)
             switch modeModel.mode {
             case .list:
                 if rows.isEmpty {
@@ -220,6 +236,7 @@ struct BalancesScreen: View {
             case .coin:
                 VStack(spacing: 0) {
                     modeHeader
+                    BalanceHeaderBanners(keys: headerBannerKeys)
                     BalancesCoinMode(
                         rows: rows,
                         selectedIndex: Binding(
@@ -234,6 +251,8 @@ struct BalancesScreen: View {
                 }
             }
         }
+        .ignoresSafeArea(edges: .top)
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear { appeared() }
         .onChange(of: scenePhase, initial: true) { _, phase in
             refreshOnActive(phase)
@@ -243,6 +262,7 @@ struct BalancesScreen: View {
     var listBody: some View {
         VStack(spacing: 0) {
             modeHeader
+            BalanceHeaderBanners(keys: headerBannerKeys)
             balanceList
         }
     }
@@ -296,46 +316,73 @@ struct BalancesScreen: View {
     }
 
     var modeHeader: some View {
-        HStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: -1) {
-                Text(LocalizedStringKey("w1.walletTotal"))
-                    .font(.system(size: 9, weight: .medium, design: .rounded))
+        Group {
+            if Self.headerFitsClockLine {
+                HStack(spacing: 5) {
+                    totalBlock
+                    Spacer(minLength: 2)
+                    headerControls
+                    Color.clear.frame(width: Self.clockReserveWidth, height: 1)
+                }
+            } else {
+                // Narrow cases: the total keeps its full width on the left while the controls drop
+                // under the clock, so neither is squeezed by the clock and status icon.
+                HStack(alignment: .top, spacing: 5) {
+                    totalBlock
+                    Spacer(minLength: 2)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Color.clear.frame(width: 1, height: Self.clockLineHeight)
+                        HStack(spacing: 5) { headerControls }
+                    }
+                }
+            }
+        }
+        .padding(.leading, Self.headerLeadingInset)
+        .padding(.trailing, 7)
+        .padding(.top, Self.headerTopInset)
+    }
+
+    var totalBlock: some View {
+        VStack(alignment: .leading, spacing: -1) {
+            Text(LocalizedStringKey("w1.walletTotal"))
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(walletTotal)
+                .font(.system(
+                    size: modeModel.mode == .coin
+                        ? BalancesLayout.coinHeaderTotalSize
+                        : BalancesLayout.headerTotalSize,
+                    weight: .bold,
+                    design: .rounded
+                ))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+        }
+        .layoutPriority(1)
+    }
+
+    @ViewBuilder
+    var headerControls: some View {
+        if modeModel.mode == .list {
+            NavigationLink(value: WatchMenuSelection()) {
+                Image(systemName: "gearshape.fill")
                     .foregroundStyle(.secondary)
-                Text(walletTotal)
-                    .font(.system(
-                        size: modeModel.mode == .coin
-                            ? BalancesLayout.coinHeaderTotalSize
-                            : BalancesLayout.headerTotalSize,
-                        weight: .bold,
-                        design: .rounded
-                    ))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            Spacer(minLength: 2)
-            if modeModel.mode == .list {
-                NavigationLink(value: WatchMenuSelection()) {
-                    Image(systemName: "gearshape.fill")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(LocalizedStringKey("w1.menu")))
-            }
-            Button(action: toggleBalanceMode) {
-                HStack(spacing: 3) {
-                    Image(systemName: modeIconName)
-                    Text(LocalizedStringKey(modeTitleKey))
-                }
-                .font(.system(size: 10, weight: .bold, design: .rounded))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(Color.white.opacity(0.13), in: Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(LocalizedStringKey(modeAccessibilityKey)))
+            .accessibilityLabel(Text(LocalizedStringKey("w1.menu")))
         }
-        .padding(.horizontal, 7)
+        Button(action: toggleBalanceMode) {
+            Label(LocalizedStringKey(modeTitleKey), systemImage: modeIconName)
+                .labelStyle(.iconOnly)
+                .font(.system(size: 12, weight: .bold))
+                .frame(width: 24, height: 24)
+                .background(Color.white.opacity(0.13), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(LocalizedStringKey(modeAccessibilityKey)))
     }
 
     var modeTitleKey: String {
@@ -403,7 +450,8 @@ struct BalancesScreen: View {
             chainId: item.row.chainId,
             tick: item.row.tick,
             tickerColor: item.row.tickerColor,
-            amountCell: (cellText(item.line.primary), item.line.secondary?.text)
+            amountCell: (cellText(item.line.primary), item.line.secondary?.text),
+            image: item.icon
         )
     }
 

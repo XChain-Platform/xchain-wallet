@@ -31,7 +31,8 @@ struct BalancesCoinStrip: View {
                         CoinArt(
                             tick: rows[index].row.tick,
                             tickerColor: rows[index].row.tickerColor,
-                            diameter: selected ? 28 : 22
+                            diameter: selected ? 28 : 22,
+                            image: rows[index].icon
                         )
                         .overlay {
                             if selected {
