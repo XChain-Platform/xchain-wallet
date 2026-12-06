@@ -733,7 +733,8 @@ describe('CrossChainOrderForm', () => {
         });
         await fillPair(utils);
         const start = Date.now();
-        const expiration = new Date(start + 60_000);
+        // A minute-precision field needs more than one minute of margin; see the confirmation test below.
+        const expiration = new Date(start + 600_000);
         const localExpiration = new Date(expiration.getTime() - expiration.getTimezoneOffset() * 60_000)
             .toISOString().slice(0, 16);
         await pickCustomExpiry(utils);
@@ -744,7 +745,7 @@ describe('CrossChainOrderForm', () => {
         });
         expect(utils.getByRole('button', { name: 'Approve' })).toBeTruthy();
 
-        vi.spyOn(Date, 'now').mockReturnValue(start + 120_000);
+        vi.spyOn(Date, 'now').mockReturnValue(start + 1_200_000);
         await domAct(async () => {
             fireEvent.click(utils.getByRole('button', { name: 'Approve' }));
             await drainMicrotasks();
