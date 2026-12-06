@@ -172,7 +172,9 @@ async function reportText(report, result) {
 
 test.describe('large multi-send on regtest', () => {
     test.use({ actionTimeout: 60_000 });
-    test.setTimeout(1_800_000);
+    // The regtest indexer has taken 13 to 28 minutes to parse this one 2,000-recipient block,
+    // so the credit wait below and this ceiling leave room for the slowest seen.
+    test.setTimeout(4_200_000);
 
     test('2,000 generated rows merge, resume, and credit every recipient once', async ({ page }) => {
         expect(REGTEST_CHAIN_ID, '--chain BTC requires the Bitcoin regtest venue')
@@ -279,7 +281,7 @@ test.describe('large multi-send on regtest', () => {
                 )).filter(Boolean));
             const merged = mergedPlant(generated);
             const [lastAddress, lastAmount] = merged.trim().split(/\r?\n/).at(-1).split(',');
-            await waitForTokenBalance(lastAddress.trim(), 'XCHAIN', Number(lastAmount), 1_200_000);
+            await waitForTokenBalance(lastAddress.trim(), 'XCHAIN', Number(lastAmount), 2_700_000);
             const result = await api.reconcile({
                 ...options,
                 csv: merged,
