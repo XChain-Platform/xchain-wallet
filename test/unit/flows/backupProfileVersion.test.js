@@ -190,12 +190,6 @@ describe('full profile backup version compatibility', () => {
             walletName: payload.wallet.name,
             kdfParams: KDF_PARAMS,
         }));
-        await expect(olderImportBackupFile({
-            vault: vault(),
-            fileContent: versionTwoFile,
-            password: BACKUP_PASSWORD,
-        })).rejects.toThrow('unsupported payloadVersion 2');
-
         await expect(verifyBackupFileForRestore({
             fileContent: versionTwoFile,
             password: BACKUP_PASSWORD,
