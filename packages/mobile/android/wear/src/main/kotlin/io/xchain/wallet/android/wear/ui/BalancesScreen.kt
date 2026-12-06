@@ -36,7 +36,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -144,7 +143,7 @@ internal fun BalancesScreen(
             }
             Mode.COIN -> {
                 kept = selected
-                listState.requestScrollToItem(BalancesModeRules.listPosition(selected))
+                listState.requestScrollToItem(BalancesModeRules.listPosition(selected) + LIST_HEADER_ITEMS)
                 mode = Mode.LIST
             }
         }
@@ -215,17 +214,22 @@ private fun listRow(state: TransformingLazyColumnState, count: Int): Int? = when
     count <= 0 -> null
     !state.canScrollBackward -> 0
     !state.canScrollForward -> count - 1
-    else -> centerRow(state)
+    else -> centerRow(state)?.coerceIn(0, count - 1)
 }
 
-/** The list row nearest the middle of the viewport. */
+/** The coin row nearest the middle of the viewport, excluding the leading header item. */
 private fun centerRow(state: TransformingLazyColumnState): Int? {
     val info = state.layoutInfo
     val items = info.visibleItems
     if (items.isEmpty()) return null
     val middle = (info.viewportSize.height) / 2
-    return items.minByOrNull { abs(it.offset + it.measuredHeight / 2 - middle) }?.index
+    return items.minByOrNull { abs(it.offset + it.measuredHeight / 2 - middle) }
+        ?.index
+        ?.minus(LIST_HEADER_ITEMS)
+        ?.coerceAtLeast(0)
 }
+
+private const val LIST_HEADER_ITEMS = 1
 
 /** Top of the header, below the time on a round face. */
 private fun headerTop(face: Face, withTime: Boolean): Float =
@@ -257,48 +261,48 @@ private fun ListMode(
     } else {
         8f
     }
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.height(top.dp))
-            if (banners.isNotEmpty()) {
-                Column(
-                    Modifier.padding(horizontal = face.insetAt(top, bannerHeight).dp)
-                        .padding(bottom = 3.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    banners.forEachIndexed { index, banner -> BalanceNotice(banner, bannerGlyph(bannerKeys[index])) }
+    val bannerInset = (face.insetAt(top, bannerHeight) - rowInset).coerceAtLeast(0f)
+    val headerInset = (maxOf(face.insetAt(top + bannerHeight + 8f), rowInset + 4f) - rowInset)
+        .coerceAtLeast(0f)
+    TransformingLazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = rowInset.dp,
+            end = rowInset.dp,
+            top = top.dp,
+            bottom = bottomPadding.dp,
+        ),
+        rotaryScrollableBehavior = RotaryScrollableDefaults.behavior(listState),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        item(key = "header") {
+            Column(Modifier.fillMaxWidth()) {
+                if (banners.isNotEmpty()) {
+                    Column(
+                        Modifier.padding(horizontal = bannerInset.dp).padding(bottom = 3.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        banners.forEachIndexed { index, banner ->
+                            BalanceNotice(banner, bannerGlyph(bannerKeys[index]))
+                        }
+                    }
                 }
+                ModeHeader(
+                    mode = Mode.LIST,
+                    total = total,
+                    strings = strings,
+                    compact = face.diameter < 210,
+                    onMenu = onMenu,
+                    onToggle = onToggle,
+                    modifier = Modifier.heightIn(min = headerHeight.dp).padding(horizontal = headerInset.dp),
+                )
             }
-            ModeHeader(
-                mode = Mode.LIST,
-                total = total,
-                strings = strings,
-                compact = face.diameter < 210,
-                onMenu = onMenu,
-                onToggle = onToggle,
-                modifier = Modifier
-                    .heightIn(min = headerHeight.dp)
-                    .padding(horizontal = maxOf(face.insetAt(top + bannerHeight + 8f), rowInset + 4f).dp),
-            )
-            TransformingLazyColumn(
-                // Clip so rows scrolling up never draw over the header and its controls.
-                modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds(),
-                state = listState,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = rowInset.dp,
-                    end = rowInset.dp,
-                    top = 4.dp,
-                    bottom = bottomPadding.dp,
-                ),
-                rotaryScrollableBehavior = RotaryScrollableDefaults.behavior(listState),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                itemsIndexed(rows) { position, row ->
-                    val coin = coins.getOrNull(row.index)
-                    val click = onLineClick?.let { { it(row.index) } }
-                    BalanceListRow(row.value, coin, images, labels[position], click, text)
-                }
-            }
+        }
+        itemsIndexed(rows) { position, row ->
+            val coin = coins.getOrNull(row.index)
+            val click = onLineClick?.let { { it(row.index) } }
+            BalanceListRow(row.value, coin, images, labels[position], click, text)
         }
     }
 }

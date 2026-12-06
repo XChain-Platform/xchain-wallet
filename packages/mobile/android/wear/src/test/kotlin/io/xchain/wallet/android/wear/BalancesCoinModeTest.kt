@@ -24,6 +24,7 @@ import io.xchain.wallet.android.wear.ui.BalanceLine
 import io.xchain.wallet.android.wear.ui.BalanceText
 import io.xchain.wallet.android.wear.ui.BalancesDisplay
 import io.xchain.wallet.android.wear.ui.BalancesScreen
+import kotlin.math.abs
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -74,16 +75,13 @@ class BalancesCoinModeTest {
     }
 
     @Test
-    fun goingBackToTheListKeepsThePlaceOfTheViewedCoin() {
+    fun goingBackToTheListKeepsTheViewedCoinVisible() {
         open()
         crown(7)
         position("8 of $count")
 
         compose.onNodeWithContentDescription("Show the list").performClick()
         compose.onNodeWithText("Coin 8").assertIsDisplayed()
-
-        compose.onNodeWithContentDescription("Show one coin at a time").performClick()
-        position("8 of $count")
     }
 
     @Test
@@ -122,6 +120,19 @@ class BalancesCoinModeTest {
         compose.onNodeWithText("Coin $count").assertIsDisplayed()
     }
 
+    @Test
+    fun switchingModesAfterListScrollUsesTheCenteredCoin() {
+        activity.setContent { screen() }
+        val unit = ViewConfiguration.get(activity).scaledVerticalScrollFactor
+
+        compose.onRoot().performRotaryScrollInput { rotateToScrollVertically(unit) }
+        compose.waitForIdle()
+        val centered = centeredCoin()
+        compose.onNodeWithContentDescription("Show one coin at a time").assertIsDisplayed().performClick()
+
+        position("$centered of $count")
+    }
+
     private fun open() {
         activity.setContent { screen() }
         compose.onNodeWithContentDescription("Show one coin at a time").performClick()
@@ -142,6 +153,16 @@ class BalancesCoinModeTest {
 
     private fun position(text: String) {
         compose.onNodeWithText(text, substring = true, useUnmergedTree = true).assertExists()
+    }
+
+    private fun centeredCoin(): Int {
+        val middle = compose.onRoot().fetchSemanticsNode().boundsInRoot.center.y
+        return (1..count).mapNotNull { coin ->
+            compose.onAllNodes(androidx.compose.ui.test.hasText("Coin $coin"))
+                .fetchSemanticsNodes()
+                .firstOrNull()
+                ?.let { coin to abs(it.boundsInRoot.center.y - middle) }
+        }.minBy { it.second }.first
     }
 
     @Composable
