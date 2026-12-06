@@ -239,7 +239,7 @@ test.describe(`PRICE v1 oracle publishing on ${REGTEST_CHAIN_LABEL}`, () => {
             // the first publish costs in time. This is the operator's only
             // warning before a decision they cannot take back for a day.
             await expect(main, 'a never-published address does not say its feed list is empty')
-                .toContainText('has not published any prices yet');
+                .toContainText("hasn't published any prices yet");
 
             // G122: the Token and Fiat currency fields open picker pages.
             await pickToken(main, TICK);
@@ -264,7 +264,7 @@ test.describe(`PRICE v1 oracle publishing on ${REGTEST_CHAIN_LABEL}`, () => {
                 .toContainText(USAGE_FEE);
             await expect(review, 'the review does not state that a first price prices nothing '
                 + 'for 24 hours')
-                .toContainText('will not price anything for 24 hours');
+                .toContainText("won't price anything for 24 hours");
             // The review is a fact list: the row label names the consumers and
             // its value says none are open on a first publish.
             const affected = review.locator('dt', { hasText: /^Affected dispensers$/ })
