@@ -52,6 +52,7 @@
   "state.watchDisabled": "Show wallet on watch is off on your phone",
   "state.openOnPhone": "Open on phone",
   "state.loading": "Waiting for phone",
+  "state.opening": "Opening XChain Wallet",
   "state.age": "Updated 12 min ago",
   "state.ageAmber": "Updated 12 min ago",
   "state.ageJustNow": "Updated just now",

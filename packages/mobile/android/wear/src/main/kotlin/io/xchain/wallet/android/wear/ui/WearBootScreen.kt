@@ -60,7 +60,7 @@ fun WearBootScreen() {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Image(
                 painter = painterResource(R.drawable.xchain_logo),
-                contentDescription = stringResource(R.string.accessibility_opening_wallet),
+                contentDescription = stringResource(R.string.state_opening),
                 modifier = Modifier
                     .width(bootWidth)
                     .aspectRatio(LOGO_ASPECT_RATIO)
