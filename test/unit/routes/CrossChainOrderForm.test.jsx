@@ -757,7 +757,9 @@ describe('CrossChainOrderForm', () => {
 
     it('refuses a custom expiration that expires on the full-wallet confirmation', async () => {
         const start = Date.now();
-        const expiration = new Date(start + 60_000);
+        // The Expires field keeps whole minutes, so a one-minute expiry left as little as no margin
+        // for setup; ten minutes keeps it valid at Place Order and expired after the jump below.
+        const expiration = new Date(start + 600_000);
         const localExpiration = new Date(expiration.getTime() - expiration.getTimezoneOffset() * 60_000)
             .toISOString().slice(0, 16);
         const { utils, calls } = await mount({ initialChainId: DOGE });
@@ -769,7 +771,7 @@ describe('CrossChainOrderForm', () => {
             await drainMicrotasks();
         });
 
-        vi.spyOn(Date, 'now').mockReturnValue(start + 120_000);
+        vi.spyOn(Date, 'now').mockReturnValue(start + 1_200_000);
         await domAct(async () => {
             fireEvent.click(utils.getByTestId('confirm-approve'));
             await drainMicrotasks();
