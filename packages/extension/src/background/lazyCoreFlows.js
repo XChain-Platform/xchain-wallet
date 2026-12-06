@@ -5,8 +5,12 @@
 
 import { memoizeRetryablePromise } from '@xchain-wallet/core/shared/utils/memoizeRetryablePromise.js';
 
+// Destructure `flows` in the import's own callback so the bundler can tree-shake
+// the rest of the core barrel. Read as a whole module, the barrel would carry
+// every signer, Trezor's included, into the unminified extension bundle, which
+// the no-bundled-@trezor gate refuses.
 export function createCoreFlowCaller(loader = () => import('@xchain-wallet/core')
-    .then((module) => module.flows)) {
+    .then(({ flows }) => flows)) {
     const loadFlows = memoizeRetryablePromise(loader);
     return async (name, args) => {
         const flows = await loadFlows();
