@@ -74,6 +74,7 @@ data class BalanceCoin(
     val tickerColor: String?,
     val chainId: String,
     val changeText: String? = null,
+    val iconHash: String = "",
 )
 
 @Composable
@@ -93,9 +94,11 @@ internal fun BalancesScreen(
     onLineClick: ((Int) -> Unit)? = null,
     coins: List<BalanceCoin?> = emptyList(),
     hidden: Boolean = false,
+    image: (String) -> ByteArray? = { null },
     text: @Composable (String) -> String,
 ) {
     val listState = rememberTransformingLazyColumnState()
+    val images = rememberDecodedCoinImageCache(image)
     var mode by rememberSaveable { mutableStateOf(Mode.LIST) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val rows = display.lines.withIndex().filter { it.value.name != null }
@@ -156,6 +159,7 @@ internal fun BalancesScreen(
                     rows = rows,
                     labels = labels,
                     coins = coins,
+                    images = images,
                     banners = banners,
                     bannerKeys = bannerKeys,
                     total = total,
@@ -173,6 +177,7 @@ internal fun BalancesScreen(
                     face = face,
                     rows = rows,
                     coins = coins,
+                    images = images,
                     selected = BalancesModeRules.step(selected, rows.size, 0),
                     onSelect = { selected = BalancesModeRules.step(it, rows.size, 0) },
                     banners = banners,
@@ -233,6 +238,7 @@ private fun ListMode(
     rows: List<IndexedValue<BalanceLine>>,
     labels: List<String>,
     coins: List<BalanceCoin?>,
+    images: DecodedCoinImageCache,
     banners: List<String>,
     bannerKeys: List<String>,
     total: String,
@@ -290,7 +296,7 @@ private fun ListMode(
                 itemsIndexed(rows) { position, row ->
                     val coin = coins.getOrNull(row.index)
                     val click = onLineClick?.let { { it(row.index) } }
-                    BalanceListRow(row.value, coin, labels[position], click, text)
+                    BalanceListRow(row.value, coin, images, labels[position], click, text)
                 }
             }
         }
@@ -301,6 +307,7 @@ private fun ListMode(
 private fun BalanceListRow(
     line: BalanceLine,
     coin: BalanceCoin?,
+    images: DecodedCoinImageCache,
     label: String,
     onClick: (() -> Unit)?,
     text: @Composable (String) -> String,
@@ -312,6 +319,8 @@ private fun BalanceListRow(
         name = requireNotNull(line.name),
         tick = coin?.tick ?: TokenGlyph.letter(line.name),
         tickerColor = coin?.tickerColor,
+        iconHash = coin?.iconHash,
+        images = images,
         pipColor = coin?.chainId?.let(::chainPipColor) ?: D5.Green,
         primary = primary,
         secondary = secondary,
@@ -416,6 +425,7 @@ private fun CoinMode(
     face: Face,
     rows: List<IndexedValue<BalanceLine>>,
     coins: List<BalanceCoin?>,
+    images: DecodedCoinImageCache,
     selected: Int,
     onSelect: (Int) -> Unit,
     banners: List<String>,
@@ -507,7 +517,7 @@ private fun CoinMode(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                CoinArt(coin?.tick ?: name, coin?.tickerColor, art.dp)
+                CoinArtwork(coin?.tick ?: name, coin?.tickerColor, coin?.iconHash, images, art.dp)
                 Text(name, style = d5Style((if (compact) 15f else 17f).sp, FontWeight.Bold), maxLines = 1, textAlign = TextAlign.Center)
                 Text(
                     amount,
@@ -524,9 +534,9 @@ private fun CoinMode(
             }
         }
         if (face.round) {
-            ArcStrip(face, rows, coins, visible, selected, onSelect)
+            ArcStrip(face, rows, coins, images, visible, selected, onSelect)
         } else {
-            StraightStrip(face, rows, coins, visible, selected, selectedSlot, onSelect)
+            StraightStrip(face, rows, coins, images, visible, selected, selectedSlot, onSelect)
         }
     }
 }
@@ -538,6 +548,7 @@ private fun ArcStrip(
     face: Face,
     rows: List<IndexedValue<BalanceLine>>,
     coins: List<BalanceCoin?>,
+    images: DecodedCoinImageCache,
     visible: List<Int>,
     selected: Int,
     onSelect: (Int) -> Unit,
@@ -561,7 +572,7 @@ private fun ArcStrip(
     }
     visible.forEachIndexed { slot, index ->
         val point = BalancesModeRules.arcSlotCenter(slot, visible.size, diameter)
-        StripChip(rows, coins, index, index == selected, point[0].toFloat(), point[1].toFloat(), onSelect)
+        StripChip(rows, coins, images, index, index == selected, point[0].toFloat(), point[1].toFloat(), onSelect)
     }
 }
 
@@ -570,6 +581,7 @@ private fun StraightStrip(
     face: Face,
     rows: List<IndexedValue<BalanceLine>>,
     coins: List<BalanceCoin?>,
+    images: DecodedCoinImageCache,
     visible: List<Int>,
     selected: Int,
     selectedSlot: Int,
@@ -590,7 +602,16 @@ private fun StraightStrip(
             BalancesModeRules.SLOT_WIDTH, BalancesModeRules.SLOT_SPACING,
             maxOf(face.width - 2 * inset, 0.0),
         )
-        StripChip(rows, coins, index, index == selected, x.toFloat(), ((frame[0] + frame[1]) / 2).toFloat(), onSelect)
+        StripChip(
+            rows,
+            coins,
+            images,
+            index,
+            index == selected,
+            x.toFloat(),
+            ((frame[0] + frame[1]) / 2).toFloat(),
+            onSelect,
+        )
     }
 }
 
@@ -598,6 +619,7 @@ private fun StraightStrip(
 private fun StripChip(
     rows: List<IndexedValue<BalanceLine>>,
     coins: List<BalanceCoin?>,
+    images: DecodedCoinImageCache,
     index: Int,
     isSelected: Boolean,
     centerX: Float,
@@ -620,7 +642,13 @@ private fun StripChip(
             },
         contentAlignment = Alignment.Center,
     ) {
-        CoinArt(coin?.tick ?: row.value.name.orEmpty(), coin?.tickerColor, diameter.dp)
+        CoinArtwork(
+            coin?.tick ?: row.value.name.orEmpty(),
+            coin?.tickerColor,
+            coin?.iconHash,
+            images,
+            diameter.dp,
+        )
         if (isSelected) {
             Canvas(Modifier.size((diameter + 8).dp)) {
                 drawCircle(Color.White, radius = size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
