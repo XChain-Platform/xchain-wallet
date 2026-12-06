@@ -379,7 +379,7 @@ test.describe(`sweep force-close and broadcast on ${REGTEST_CHAIN_LABEL}`, () =>
             // user and handing an address's entire contents to a stranger, and
             // it is shown ONLY when the destination parses for this chain and is
             // not one of the wallet's own.
-            await expect(main.getByText(/This wallet does not own the destination/).first(),
+            await expect(main.getByText(/This wallet doesn't own the destination/).first(),
                 'a valid destination the wallet does not own raised no warning')
                 .toBeVisible({ timeout: 15_000 });
 
