@@ -3,64 +3,29 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { readdir } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFile } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const localesDirectory = join(repoRoot, 'packages/core/src/i18n/locales');
+const run = promisify(execFile);
+const helper = join(dirname(fileURLToPath(import.meta.url)), 'locale-dictionaries-dump.mjs');
+const cache = new Map();
 
-async function javascriptFiles(directory, { excludeIndex = false, optional = false } = {}) {
-    let entries;
-    try {
-        entries = await readdir(directory, { withFileTypes: true });
-    } catch (error) {
-        if (optional && error.code === 'ENOENT') return [];
-        throw error;
+function dump(code) {
+    if (!cache.has(code)) {
+        cache.set(code, run(process.execPath, [helper, code], {
+            maxBuffer: 256 * 1024 * 1024,
+        }).then(({ stdout }) => JSON.parse(stdout)));
     }
-
-    return entries
-        .filter((entry) => (
-            entry.isFile()
-            && entry.name.endsWith('.js')
-            && (!excludeIndex || entry.name !== 'index.js')
-        ))
-        .map((entry) => join(directory, entry.name))
-        .sort();
-}
-
-async function importFiles(files) {
-    const modules = [];
-    for (const file of files) modules.push(await import(pathToFileURL(file).href));
-    return modules;
+    return cache.get(code);
 }
 
 export async function loadEnglishDictionary() {
-    const englishDirectory = join(localesDirectory, 'en');
-    const namespaceFiles = await javascriptFiles(englishDirectory, { excludeIndex: true });
-    const screenFiles = await javascriptFiles(join(englishDirectory, 'screens'), {
-        optional: true,
-    });
-    await importFiles([...namespaceFiles, ...screenFiles]);
-
-    const store = join(repoRoot, 'packages/core/src/i18n/store.js');
-    const { DICTIONARIES } = await import(pathToFileURL(store).href);
-    return { ...DICTIONARIES.en };
+    return { ...(await dump('en')) };
 }
 
 export async function loadLocaleDictionary(code) {
-    const directory = join(localesDirectory, code);
-    let files;
-    try {
-        files = await javascriptFiles(directory, { excludeIndex: true });
-    } catch (error) {
-        if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
-        throw error;
-    }
-
-    const screenFiles = await javascriptFiles(join(directory, 'screens'), {
-        optional: true,
-    });
-    const modules = await importFiles([...files, ...screenFiles]);
-    return Object.assign({}, ...modules.map((module) => module.default));
+    const dictionary = await dump(code);
+    return dictionary === null ? null : { ...dictionary };
 }
