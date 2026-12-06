@@ -5,6 +5,7 @@ import { isNativeShell } from '../shared/nativeShell.js';
 import { priceToleranceFor, tokenFiatSeries } from '../shared/utils/portfolioValueHistory.js';
 import { buildWatchDetail } from './buildWatchDetail.js';
 import { buildWatchSnapshot } from './buildWatchSnapshot.js';
+import { watchIconSource } from './watchIconSource.js';
 import { fetchWatchImage } from './watchImages.js';
 import { watchChart } from './watchChart.js';
 import { createWatchBridge } from './watchBridge.js';
@@ -158,13 +159,18 @@ export async function startWatchHost({
         const images = new Map();
         const prepared = await Promise.all((state.rows ?? []).slice(0, 50).map(async (row) => {
             let image;
-            if (row?.imageUrl) {
-                let pending = images.get(row.imageUrl);
+            const icon = watchIconSource(row);
+            if (icon) {
+                let pending = images.get(icon.url);
                 if (!pending) {
-                    pending = Promise.resolve(fetchImage({ source: row.imageUrl, settings: state.settings }))
+                    pending = Promise.resolve(fetchImage({
+                        source: icon.url,
+                        settings: state.settings,
+                        bundled: icon.bundled,
+                    }))
                         .then((source) => rasterIcon(source))
                         .catch(() => null);
-                    images.set(row.imageUrl, pending);
+                    images.set(icon.url, pending);
                 }
                 const candidate = await pending;
                 if (candidate?.kind === 'image' && candidate.hash) image = candidate;
@@ -180,7 +186,7 @@ export async function startWatchHost({
                 ...(image ? { artworkHash: image.hash } : {}),
                 ...(chart ? { chart } : {}),
             } : null;
-            return { detail, image, imageUrl: row.imageUrl };
+            return { detail, image, imageUrl: icon?.url };
         }));
         if (run !== detailRun || homeState !== state || activeHost?.sync !== sync) return;
         const hashByImageUrl = new Map();

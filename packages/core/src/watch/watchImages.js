@@ -15,9 +15,22 @@ export const WATCH_IMAGE_GLYPH = Symbol('watch-image-glyph');
 export async function fetchWatchImage({
     source,
     settings,
+    bundled = false,
     fetchImpl = globalThis.fetch,
 }) {
     const privacy = settings?.privacy;
+
+    // Artwork shipped inside the app loads from the app itself, so the metadata privacy gate,
+    // which guards requests to token image hosts, does not apply to it.
+    if (bundled && typeof source === 'string' && source && typeof fetchImpl === 'function') {
+        try {
+            const response = await fetchImpl(source);
+            if (!response.ok) return WATCH_IMAGE_GLYPH;
+            return await response.blob();
+        } catch {
+            return WATCH_IMAGE_GLYPH;
+        }
+    }
 
     if (privacy?.metadataFetchEnabled !== true
         || privacy.torRouting

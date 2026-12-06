@@ -89,4 +89,37 @@ describe('watchHost details', () => {
         expect(watchBridge.sendDetail).toHaveBeenCalledTimes(2);
         expect(watchBridge.sendImage).toHaveBeenCalledOnce();
     });
+
+    it('sends the bundled chain icon for a native coin even with metadata fetching off', async () => {
+        const watchBridge = bridge();
+        const fetchImage = vi.fn(async () => new Blob(['source']));
+        await startWatchHost({
+            target,
+            bridge: watchBridge,
+            fetchImage,
+            rasterIcon: vi.fn(async () => ({
+                kind: 'image',
+                hash: 'btc-icon-hash',
+                name: 'btc-icon-hash.png',
+                blob: new Blob(['icon'], { type: 'image/png' }),
+            })),
+        });
+
+        publishHomeState({
+            rows: [{ ...row('BTC', null), kind: 'native' }],
+            settings: {
+                privacy: { metadataFetchEnabled: false, torRouting: false },
+                watch: { enabled: true },
+            },
+        });
+        await vi.waitFor(() => expect(watchBridge.sendImage).toHaveBeenCalledOnce());
+
+        expect(fetchImage).toHaveBeenCalledWith(expect.objectContaining({
+            source: expect.stringContaining('bitcoin-mainnet-icon-20.png'),
+            bundled: true,
+        }));
+        await vi.waitFor(() => expect(watchBridge.sendDetail).toHaveBeenCalledWith(
+            expect.objectContaining({ tokenId: 'bitcoin-mainnet:BTC', artworkHash: 'btc-icon-hash' }),
+        ));
+    });
 });

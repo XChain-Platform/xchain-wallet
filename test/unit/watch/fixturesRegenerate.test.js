@@ -4,6 +4,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { chainIconSmallUrl } from '../../../packages/core/src/branding/branding.js';
 import { buildWatchSnapshot } from '../../../packages/core/src/watch/buildWatchSnapshot.js';
 
 const fixtureRoot = 'test/fixtures/watch';
@@ -64,7 +65,11 @@ function homeState(input) {
         hidden: input.hidden ?? false,
         balancesAt: input.now - (input.ageMs ?? 0),
         pricesAt: input.now - (input.ageMs ?? 0),
-        hashByImageUrl: { 'btc-image': 'btc-icon-cache' },
+        // A native coin shows its bundled chain icon, so its hash is keyed by that URL.
+        hashByImageUrl: {
+            [chainIconSmallUrl('bitcoin-mainnet')]: 'btc-icon-cache',
+            [chainIconSmallUrl('bitcoin-testnet')]: 'btc-icon-cache',
+        },
         nativePriceMap: { 'bitcoin-mainnet': { sparkline: [1] } },
         activeByChain: {},
         inbox: [],
