@@ -202,9 +202,11 @@ describe('addHardwareWallet', () => {
         expect(await vault.signers.get(out.signer.id)).toMatchObject({ walletId: out.wallet.id });
         expect(await vault.accounts.findBy('walletId', out.wallet.id)).toHaveLength(2);
         const stored = await vault.addresses.list();
+        // Labels count per chain across the whole wallet, so the two
+        // accounts' BTC addresses never share a number.
         expect(stored.map((a) => `${a.chain}/${a.network}/${a.label}`).sort()).toEqual([
             'bitcoin/mainnet/BTC Address #1',
-            'bitcoin/mainnet/BTC Address #1',
+            'bitcoin/mainnet/BTC Address #2',
             'litecoin/mainnet/LTC Address #1',
         ]);
         const acct0 = out.accounts[0];

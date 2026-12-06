@@ -42,6 +42,8 @@ import {
 } from './balances.js';
 import { branchOf } from './changeAddress.js';
 import { indexSpaceSharedAcrossTypes } from './_addressIndexSpace.js';
+import { defaultAddressLabelNumbered, highestDefaultAddressNumber } from './_defaultAddressLabel.js';
+import { importedAddressIdsOfWallet } from './_importedAddressIds.js';
 import { hardwareWalletRecord, isHardwareWallet } from './hardwareWallet.js';
 import {
     scanBranch,
@@ -248,7 +250,7 @@ export async function discoverWalletAddresses({
     const plan = await discoveryPlan({ vault, walletId, chainRegistry, activeNetwork });
     if (!plan) return { found: 0, chains: [] };
     const {
-        scopes, knownAddresses, changeCounts, accountById, heldIndices, sharedIndexSpace,
+        scopes, knownAddresses, changeCounts, labelNumbers, accountById, heldIndices, sharedIndexSpace,
     } = plan;
 
     /** @type {DiscoveryChainResult[]} */
@@ -291,7 +293,12 @@ export async function discoverWalletAddresses({
                                 changeCounts.set(countKey, n);
                                 label = `${ticker} Change #${n}`;
                             } else {
-                                label = `${ticker} Address #${derived.index + 1}`;
+                                // One count per chain across the wallet, so
+                                // addresses found on several types never
+                                // repeat a number.
+                                const n = (labelNumbers.get(chainId) ?? 0) + 1;
+                                labelNumbers.set(chainId, n);
+                                label = defaultAddressLabelNumbered(ticker, n);
                             }
                             await vault.addresses.put(createAddress({
                                 accountId: account.id,
@@ -342,8 +349,20 @@ async function discoveryPlan({ vault, walletId, chainRegistry, activeNetwork }) 
     const knownAddresses = new Set();
     const changeCounts = new Map();
     const heldIndices = new Map();
+    // Highest "<TICKER> Address #N" per chain id over every address the
+    // wallet owns (any type, account, source or imported key), so the
+    // receive addresses found below continue that numbering.
+    const labelNumbers = new Map();
+    const importedIds = importedAddressIdsOfWallet(wallet);
     for (const a of await vault.addresses.list()) {
         const account = a.accountId ? accountById.get(a.accountId) : null;
+        if (account || (!a.accountId && importedIds.has(a.id))) {
+            const labelChainId = chainRegistry.chainIdFor(a.chain, a.network);
+            if (labelChainId) {
+                const n = highestDefaultAddressNumber(tickerForCoin(a.chain), [a.label]);
+                if (n > (labelNumbers.get(labelChainId) ?? 0)) labelNumbers.set(labelChainId, n);
+            }
+        }
         // Discovery runs with the wallet seed signer, which cannot derive a
         // hardware account's independent key material.
         if (!account || a.source !== 'hd') continue;
@@ -375,6 +394,7 @@ async function discoveryPlan({ vault, walletId, chainRegistry, activeNetwork }) 
         scopes,
         knownAddresses,
         changeCounts,
+        labelNumbers,
         accountById,
         heldIndices,
         sharedIndexSpace,

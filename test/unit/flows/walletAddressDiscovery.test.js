@@ -181,7 +181,9 @@ describe('discoverWalletAddresses', () => {
         const stored = await w.vault.addresses.list();
         const byAddress = new Map(stored.map((a) => [a.address, a]));
         expect(byAddress.get(receive7.address)).toMatchObject({
-            derivationPath: receive7.path, addressType: w.addressType, source: 'hd', label: 'BTC Address #8',
+            // The wallet holds "BTC Address #1" at index 0, so the found
+            // address takes the next wallet-wide number, not index + 1.
+            derivationPath: receive7.path, addressType: w.addressType, source: 'hd', label: 'BTC Address #2',
         });
         expect(byAddress.get(change3.address)).toMatchObject({
             derivationPath: change3.path, role: 'change', label: 'BTC Change #1',
@@ -190,6 +192,57 @@ describe('discoverWalletAddresses', () => {
         // at 27) and change 0..39 (used at 3, gap ends at 23).
         expect(explorer.requests).toHaveLength(4);
         expect(explorer.requests.every((batch) => batch.length === 20)).toBe(true);
+    });
+
+    it('numbers addresses found on two types in one pass on from the wallet labels, without repeats', async () => {
+        // Held: "BTC Address #1" (p2pkh, index 0) and "BTC Address #2"
+        // (p2wpkh, index 1). Found: p2wpkh at 2 and p2pkh at 4.
+        const w = await restoredLegacyWallet();
+        const segwit2 = await deriveAt(w.signer, 'p2wpkh', 0, 2);
+        const legacy4 = await deriveAt(w.signer, 'p2pkh', 0, 4);
+        const funded = new Set([segwit2.address, legacy4.address]);
+        const explorer = fakeExplorer((a) => (funded.has(a) ? usedBody(a) : unusedBody(a)));
+
+        const result = await discoverWalletAddresses({
+            vault: w.vault, walletId: w.walletId, signer: w.signer,
+            chainRegistry: w.chainRegistry, sdkRegistry: explorer.sdkRegistry,
+        });
+
+        expect(result.found).toBe(2);
+        const stored = await w.vault.addresses.list();
+        const labels = stored.map((a) => a.label).sort();
+        expect(labels).toEqual(['BTC Address #1', 'BTC Address #2', 'BTC Address #3', 'BTC Address #4']);
+        const byAddress = new Map(stored.map((a) => [a.address, a.label]));
+        expect(new Set([byAddress.get(segwit2.address), byAddress.get(legacy4.address)]))
+            .toEqual(new Set(['BTC Address #3', 'BTC Address #4']));
+    });
+
+    it('continues after a custom label and an imported key in the default shape', async () => {
+        const w = await restoredWallet();
+        const [first] = await w.vault.addresses.list();
+        await w.vault.addresses.put({ ...first, label: 'Spending' });
+        const imported = createAddress({
+            accountId: null, chain: first.chain, network: first.network, source: 'imported-wif',
+            addressType: first.addressType, derivationPath: null, address: 'imported_btc',
+            publicKey: 'imported_pub', label: 'BTC Address #5',
+        });
+        await w.vault.addresses.put(imported);
+        const wallet = await w.vault.wallets.get(w.walletId);
+        await w.vault.wallets.put({
+            ...wallet,
+            importedKeys: [...(wallet.importedKeys ?? []), { addressId: imported.id, encryptedWif: 'x', importedAt: new Date().toISOString() }],
+        });
+        const receive3 = await deriveAt(w.signer, w.addressType, 0, 3);
+        const explorer = fakeExplorer((a) => (a === receive3.address ? usedBody(a) : unusedBody(a)));
+
+        await discoverWalletAddresses({
+            vault: w.vault, walletId: w.walletId, signer: w.signer,
+            chainRegistry: w.chainRegistry, sdkRegistry: explorer.sdkRegistry,
+        });
+
+        const stored = await w.vault.addresses.list();
+        expect(stored.find((a) => a.address === receive3.address)?.label).toBe('BTC Address #6');
+        expect(stored.find((a) => a.id === first.id)?.label).toBe('Spending');
     });
 
     it('stops a branch after 20 unused addresses in a row', async () => {

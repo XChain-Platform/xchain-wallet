@@ -20,6 +20,7 @@ import { createAccount as createAccountRecord } from '../schemas/account.js';
 import { createAddress } from '../schemas/address.js';
 import { addressSourceForSignerKind } from '../schemas/constants.js';
 import { tickerForCoin } from '../registry/coinTicker.js';
+import { nextDefaultAddressLabel, walletChainAddressLabels } from './_defaultAddressLabel.js';
 import { unlockWalletRecord } from './unlockWallet.js';
 import { WalletNotFoundError } from './unlockWallet.js';
 import { defaultAddressTypeForAccount } from './_addressIndexSpace.js';
@@ -81,7 +82,8 @@ function enqueueCreateAccount(vault, walletId, operation) {
  * @property {string} [bip39Passphrase]                  required if the wallet has §15.6 25th-word enabled and no pre-unlocked signer is supplied
  * @property {import('../signers/Signer.js').Signer} [signer]   pre-unlocked SoftwareSigner OR a RemoteSigner for HW. When present, no password is read and the signer is NOT locked by this flow (pool / shell owns its lifecycle)
  * @property {string} [name]                             default `Account N` where N is the new index + 1
- * @property {string} [initialAddressLabel]              default '<TICKER> Address #1' per chain (e.g. 'BTC Address #1'); an explicit value is used as-is for every chain
+ * @property {string} [initialAddressLabel]              default '<TICKER> Address #N' per chain, one above the highest such label the wallet
+ *                                                        already holds on that chain in any account (#1 when none); an explicit value is used as-is for every chain
  * @property {import('../storage/Vault.js').Vault} vault
  * @property {import('../registry/index.js').ChainRegistry} chainRegistry
  * @property {import('../sdk/SDKRegistry.js').SDKRegistry} sdkRegistry
@@ -207,6 +209,12 @@ export async function createAccount({
 
         try {
             const addressSource = addressSourceForSignerKind(signerKind);
+            // The wallet's other accounts may already hold addresses on these
+            // chains; the new account's first address continues their
+            // numbering so no default label repeats in the wallet. One read.
+            const walletAddresses = initialAddressLabel == null
+                ? await vault.addresses.list()
+                : [];
             const addresses = [];
             for (const chainId of chainIds) {
                 const descriptor = chainRegistry.get(chainId);
@@ -238,7 +246,15 @@ export async function createAccount({
                     derivationPath: derived.path,
                     address: derived.address,
                     publicKey: derived.publicKey,
-                    label: initialAddressLabel ?? `${tickerForCoin(descriptor.coin)} Address #1`,
+                    label: initialAddressLabel ?? nextDefaultAddressLabel(
+                        tickerForCoin(descriptor.coin),
+                        walletChainAddressLabels(walletAddresses, {
+                            accountIds: existing.map((a) => a.id),
+                            wallet,
+                            coin: descriptor.coin,
+                            network: descriptor.networkKind,
+                        }),
+                    ),
                     signerId: signer.id,
                 });
                 addresses.push({ chainId, address: record });
