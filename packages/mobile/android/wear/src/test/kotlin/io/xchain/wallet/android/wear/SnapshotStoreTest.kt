@@ -47,8 +47,10 @@ class SnapshotStoreTest {
         val store = SnapshotStore(directory)
 
         assertNull(store.latest)
+        assertNull(store.snapshots.value)
         assertTrue(store.save(data))
         assertEquals("Daily wallet", store.latest?.get("walletName")?.jsonPrimitive?.content)
+        assertEquals(store.latest, store.snapshots.value)
         assertTrue(directory.resolve(SnapshotFile.FILE_NAME).isFile)
         assertEquals(store.latest, SnapshotStore(directory).latest)
     }
@@ -82,6 +84,7 @@ class SnapshotStoreTest {
 
         assertTrue(store.save(fixture("snapshot-disabled.json")))
         assertNull(store.latest)
+        assertNull(store.snapshots.value)
         assertFalse(directory.resolve(SnapshotFile.FILE_NAME).exists())
         assertNull(SnapshotStore(directory).latest)
     }
@@ -105,6 +108,17 @@ class SnapshotStoreTest {
         assertFalse(store.save("{\"session\":\"locked\"}".toByteArray()))
         assertEquals(latest, store.latest)
         assertEquals(latest, SnapshotStore(directory).latest)
+    }
+
+    @Test
+    fun wipePublishesNullToTheObservable() {
+        val store = SnapshotStore(directory)
+        assertTrue(store.save(fixture("snapshot-empty.json")))
+        assertEquals(store.latest, store.snapshots.value)
+
+        assertTrue(store.wipe())
+
+        assertNull(store.snapshots.value)
     }
 
     private fun fixture(name: String): ByteArray =

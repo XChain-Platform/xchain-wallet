@@ -10,6 +10,7 @@ import com.google.android.gms.wearable.WearableListenerService
 import io.xchain.wallet.android.wear.complication.WalletComplicationService
 import io.xchain.wallet.android.wear.data.ImageCache
 import io.xchain.wallet.android.wear.data.SnapshotStore
+import io.xchain.wallet.android.wear.data.StoredDetails
 import io.xchain.wallet.android.wear.data.WatchPaths
 import io.xchain.wallet.android.wear.data.WatchPrefs
 import io.xchain.wallet.android.wear.tile.BalanceTileService
@@ -60,7 +61,7 @@ class WatchListenerService : WearableListenerService() {
         val incoming = WatchPaths.classify(path) ?: return
         when (incoming.kind) {
             WatchPaths.Kind.SNAPSHOT -> SnapshotStore(this).save(WatchRequestActions(this).filter(data))
-            WatchPaths.Kind.DETAIL -> file("details", checkNotNull(incoming.key)).writeBytes(data)
+            WatchPaths.Kind.DETAIL -> StoredDetails.save(filesDir, checkNotNull(incoming.key), data)
             WatchPaths.Kind.IMAGE -> ImageCache(file("images")).receive(path, data)
             WatchPaths.Kind.STATE -> return
         }

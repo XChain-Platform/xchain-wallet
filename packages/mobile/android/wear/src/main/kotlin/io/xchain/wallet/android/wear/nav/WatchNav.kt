@@ -4,13 +4,18 @@
 package io.xchain.wallet.android.wear.nav
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
@@ -48,10 +53,20 @@ import kotlinx.serialization.json.decodeFromJsonElement
 @Composable
 fun WatchNav() {
     val context = LocalContext.current
-    val snapshot = remember(context) {
-        SnapshotStore(context).latest?.let {
-            runCatching { Json.decodeFromJsonElement<Snapshot>(it) }.getOrNull()
+    val store = remember(context) { SnapshotStore(context) }
+    val snapshot = collectSnapshot(store)
+    val detailsRevision by StoredDetails.revision.collectAsState()
+    val artworkRevision by StoredDetails.artworkRevision.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, store) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                store.reload()
+                StoredDetails.reload()
+            }
         }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
     val appVersion = remember(context) {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
@@ -70,12 +85,20 @@ fun WatchNav() {
         WatchPrefs(context),
         appVersion,
         phoneReachable = reachable,
-        details = remember(context) { StoredDetails.read(context.filesDir) },
-        artwork = remember(context) { StoredDetails.artwork(context.filesDir) },
+        details = remember(context, detailsRevision) { StoredDetails.read(context.filesDir) },
+        artwork = remember(context, artworkRevision) { StoredDetails.artwork(context.filesDir) },
         onRequestDetail = { send(DetailRequestIntent(it)) },
         onMarkRead = { send(MarkReadIntent(it)) },
         onOpenOnPhone = { send(OpenOnPhoneIntent(it)) },
     )
+}
+
+@Composable
+internal fun collectSnapshot(store: SnapshotStore): Snapshot? {
+    val storedSnapshot by store.snapshots.collectAsState()
+    return remember(storedSnapshot) {
+        storedSnapshot?.let { runCatching { Json.decodeFromJsonElement<Snapshot>(it) }.getOrNull() }
+    }
 }
 
 @Composable

@@ -13,15 +13,21 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import io.xchain.wallet.android.wear.data.Snapshot
+import io.xchain.wallet.android.wear.data.SnapshotStore
 import io.xchain.wallet.android.wear.nav.BalancesDestination
 import io.xchain.wallet.android.wear.nav.WatchNavActions
 import io.xchain.wallet.android.wear.nav.WatchNavGraph
 import io.xchain.wallet.android.wear.nav.WatchNavRoutes
 import io.xchain.wallet.android.wear.nav.WatchScreenGraph
 import io.xchain.wallet.android.wear.nav.WatchScreenGraph.Screen
+import io.xchain.wallet.android.wear.nav.collectSnapshot
 import io.xchain.wallet.android.wear.ui.BalancesPresenter
 import java.io.File
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -63,6 +69,28 @@ class WatchNavTest {
 
         compose.onNodeWithText("Token 01").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf("bitcoin-mainnet:T01"), opened) }
+    }
+
+    @Test
+    fun collectedSnapshotRedrawsBalancesAfterSaveWithoutRecreatingContent() {
+        val store = SnapshotStore(java.nio.file.Files.createTempDirectory("watch-nav-live-").toFile())
+        assertTrue(store.save(resource("snapshot-empty.json").readBytes()))
+        var compositions = 0
+        activity.setContent {
+            val snapshot = collectSnapshot(store)
+            compositions++
+            MaterialTheme {
+                Text("Balance rows: ${snapshot?.rows?.size}")
+            }
+        }
+
+        compose.onNodeWithText("Balance rows: 0").assertIsDisplayed()
+        val beforeSave = compositions
+
+        compose.runOnIdle { assertTrue(store.save(twoRowSnapshot())) }
+
+        compose.onNodeWithText("Balance rows: 2").assertIsDisplayed()
+        compose.runOnIdle { assertTrue(compositions > beforeSave) }
     }
 
     @Test
@@ -172,6 +200,13 @@ class WatchNavTest {
 
     private fun fixture(name: String): Snapshot =
         Json.decodeFromString(resource(name).readText())
+
+    private fun twoRowSnapshot(): ByteArray {
+        val source = Json.parseToJsonElement(resource("snapshot-capped.json").readText()).jsonObject
+        return JsonObject(
+            source + ("rows" to JsonArray(source.getValue("rows").jsonArray.take(2))),
+        ).toString().encodeToByteArray()
+    }
 
     private fun resource(name: String): File =
         checkNotNull(javaClass.classLoader?.getResource(name)).toURI().let(::File)
