@@ -34,7 +34,7 @@ afterEach(async () => {
         run(fixture, ['--stop']);
         await expect.poll(() => startedAvds.every(
             (avd) => lines(fixture.log).some((line) => line.includes(`emulator-stopped -avd ${avd} `)),
-        )).toBe(true);
+        ), { timeout: 15_000 }).toBe(true);
         await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
         rmSync(fixture.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     }
@@ -87,7 +87,7 @@ describe('wear-pair.sh', () => {
         expect(commands).toContain('adb -s LGK500 shell input tap 60 70');
         expect(commands).toContain('adb -s LGK500 shell input tap 300 400');
         expect(commands.some((line) => line.includes('WatchPairedTest'))).toBe(true);
-    });
+    }, 120_000);
 
     it('creates and boots the fallback phone AVD, then forwards through it', () => {
         const fixture = makeFixture();

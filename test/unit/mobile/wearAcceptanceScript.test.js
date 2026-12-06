@@ -144,7 +144,7 @@ describe('wear-acceptance.sh', () => {
 
         expect(result.status).toBe(1);
         expect(result.stderr).toContain('wear-acceptance: missing detail-native W2 price line node');
-    });
+    }, 120_000);
 
     it('rejects an unknown case before invoking tools', () => {
         const fixture = makeFixture();

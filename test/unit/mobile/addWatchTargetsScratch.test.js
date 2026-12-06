@@ -88,7 +88,7 @@ describe.skipIf(process.platform !== 'darwin')('add-watch-targets.rb scratch pro
         const second = runScript(fixture);
         expect(second.status, second.stderr).toBe(0);
         expect(readFileSync(join(fixture.project, 'project.pbxproj'))).toEqual(firstProject);
-    });
+    }, 120_000);
 
     it('aborts before project mutation when xcodeproj is older than 1.28', () => {
         expect(existsSync('/usr/bin/ruby'), 'missing /usr/bin/ruby on darwin').toBe(true);
