@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="about_app_name">XChain Wallet</string>
-    <string name="accessibility_opening_wallet">Opening XChain Wallet</string>
     <string name="about_connected">Connected</string>
     <string name="about_network">Network</string>
     <string name="about_not_connected">Not connected</string>
@@ -48,6 +47,7 @@
     <string name="state_not_set_up">Not set up</string>
     <string name="state_open_on_phone">Open on phone</string>
     <string name="state_open_wallet_on_phone">Open XChain Wallet on your phone</string>
+    <string name="state_opening">Opening XChain Wallet</string>
     <string name="state_phone_reachable">Phone reachable</string>
     <string name="state_session">Session</string>
     <string name="state_session_unknown">Session unknown</string>

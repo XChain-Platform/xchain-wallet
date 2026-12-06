@@ -45,6 +45,7 @@
 "state.notSetUp" = "Not set up";
 "state.openOnPhone" = "Open on phone";
 "state.openWalletOnPhone" = "Open XChain Wallet on your phone";
+"state.opening" = "Opening XChain Wallet";
 "state.phoneReachable" = "Phone reachable";
 "state.session" = "Session";
 "state.sessionUnknown" = "Session unknown";
