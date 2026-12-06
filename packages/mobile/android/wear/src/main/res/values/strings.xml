@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="about_app_name">XChain Wallet</string>
+    <string name="accessibility_opening_wallet">Opening XChain Wallet</string>
     <string name="about_connected">Connected</string>
     <string name="about_network">Network</string>
     <string name="about_not_connected">Not connected</string>
