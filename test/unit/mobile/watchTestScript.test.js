@@ -1,7 +1,15 @@
 // Copyright © 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    chmodSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -66,6 +74,30 @@ describe('watch-test.sh', () => {
         expect(result.status).toBe(1);
         expect(result.stderr).toContain("no paired simulator for 'XC iPhone 17' with XC iPhone 17");
         expect(readFileSync(fixture.log, 'utf8')).not.toContain('xcodebuild');
+    });
+
+    it('fails normally when neither simulator lock tool is available', () => {
+        const fixture = makeFixture();
+        const bin = join(fixture.root, 'no-lock-bin');
+        mkdirSync(bin);
+        for (const [name, target] of [
+            ['bash', '/bin/bash'],
+            ['dirname', '/usr/bin/dirname'],
+            ['mkdir', '/bin/mkdir'],
+            ['node', process.execPath],
+            ['xcrun', join(fixture.bin, 'xcrun')],
+        ]) symlinkSync(target, join(bin, name));
+
+        const result = run(fixture, ['phone', 'VaultTests'], {
+            FAKE_NO_SIMS: '1',
+            PATH: bin,
+        });
+        expect(result.status).toBe(1);
+        expect(result.status).not.toBe(127);
+        expect(result.stderr).toContain(
+            'lockf and flock unavailable; running without the watch simulator lock',
+        );
+        expect(result.stderr).toContain("no paired simulator for 'XC iPhone 17' with XC iPhone 17");
     });
 
     it.each(['wear', 'app'])('runs %s unit tests and proves execution from JUnit XML', (target) => {

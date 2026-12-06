@@ -163,11 +163,21 @@ esac
 
 if [ "${XCHAIN_WATCH_SIM_LOCK_HELD:-}" != 1 ]; then
     lock="${TMPDIR:-/tmp}/xchain-watch-simulators.lock"
-    if ! /usr/bin/lockf -s -t 0 "$lock" /usr/bin/true; then
-        echo "watch-test: waiting for the watch simulator lock" >&2
+    if lock_tool="$(command -v lockf)"; then
+        if ! "$lock_tool" -s -t 0 "$lock" /usr/bin/true; then
+            echo "watch-test: waiting for the watch simulator lock" >&2
+        fi
+        exec /usr/bin/env XCHAIN_WATCH_SIM_LOCK_HELD=1 \
+            "$lock_tool" -k -t 3600 "$lock" "$root/packages/mobile/scripts/watch-test.sh" "$target" "$@"
+    elif lock_tool="$(command -v flock)"; then
+        if ! "$lock_tool" -n "$lock" /usr/bin/true; then
+            echo "watch-test: waiting for the watch simulator lock" >&2
+        fi
+        exec /usr/bin/env XCHAIN_WATCH_SIM_LOCK_HELD=1 \
+            "$lock_tool" -w 3600 "$lock" "$root/packages/mobile/scripts/watch-test.sh" "$target" "$@"
+    else
+        echo "watch-test: lockf and flock unavailable; running without the watch simulator lock" >&2
     fi
-    exec /usr/bin/env XCHAIN_WATCH_SIM_LOCK_HELD=1 \
-        /usr/bin/lockf -k -t 3600 "$lock" "$root/packages/mobile/scripts/watch-test.sh" "$target" "$@"
 fi
 
 case "$target" in
