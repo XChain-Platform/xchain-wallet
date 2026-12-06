@@ -179,6 +179,8 @@ describe('watch data-access read counts', () => {
         expect(fifty.counts).toEqual(five.counts);
         expect(five.total).toBe(1);
         expect(fifty.total).toBe(1);
-        expect(fetch).not.toHaveBeenCalled();
+        // The only loads are the bundled chain icon, once per run whatever the row count; no network fetch.
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(fetch.mock.calls.every(([url]) => String(url).includes('/branding/images/'))).toBe(true);
     });
 });

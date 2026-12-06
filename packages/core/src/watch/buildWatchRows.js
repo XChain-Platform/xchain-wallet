@@ -5,6 +5,7 @@ import { smallBalanceKeys } from '../shared/components/BalanceList.jsx';
 import { percentChangeDisplay } from '../shared/utils/percentFormat.js';
 import { tickerColor } from '../ui/AssetMark.jsx';
 import { watchNetwork } from './buildWatchTotals.js';
+import { watchIconSource } from './watchIconSource.js';
 import balanceStrings from './contract/strings-balances.json' with { type: 'json' };
 import { amountText, fiatText } from './watchFormat.js';
 
@@ -99,7 +100,7 @@ export function buildWatchRows(rows, {
                     ? `${amountText({ ...row, quantity: row.pendingQuantity }, settings)} pending`
                     : '',
                 unavailable: Boolean(row.unavailable),
-                iconHash: valueFor(hashByImageUrl, row.imageUrl) || '',
+                iconHash: valueFor(hashByImageUrl, watchIconSource(row)?.url) || '',
                 tickerColor: tickerColor(row.tick),
                 hasDetail: row.kind === 'native'
                     ? Array.isArray(sparkline) && sparkline.length > 0
