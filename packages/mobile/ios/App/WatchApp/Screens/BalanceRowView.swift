@@ -18,6 +18,7 @@ struct BalanceRowView: View {
     let tickerColor: String
     let amountCell: (primary: String, secondary: String?)
     let screenWidth: Double
+    let image: UIImage?
 
     init(
         name: String,
@@ -25,8 +26,10 @@ struct BalanceRowView: View {
         tick: String,
         tickerColor: String,
         amountCell: (primary: String, secondary: String?),
-        screenWidth: Double = Double(WKInterfaceDevice.current().screenBounds.width)
+        screenWidth: Double = Double(WKInterfaceDevice.current().screenBounds.width),
+        image: UIImage? = nil
     ) {
+        self.image = image
         self.name = name
         self.chainId = chainId
         self.tick = tick
@@ -40,7 +43,7 @@ struct BalanceRowView: View {
     }
 
     var icon: BalanceRowIcon {
-        BalanceRowIcon(chainId: chainId, tick: tick, tickerColor: tickerColor)
+        BalanceRowIcon(chainId: chainId, tick: tick, tickerColor: tickerColor, image: image)
     }
 
     var body: BalanceRowContent {
@@ -113,13 +116,16 @@ struct BalanceRowIcon: View {
     let tick: String
     let tickerColor: String
     let rendering: BalanceRowCoinRendering
+    let image: UIImage?
 
     init(
         chainId: String,
         tick: String,
         tickerColor: String,
-        rendering: BalanceRowCoinRendering = .complete
+        rendering: BalanceRowCoinRendering = .complete,
+        image: UIImage? = nil
     ) {
+        self.image = image
         self.chainId = chainId
         self.tick = tick
         self.tickerColor = tickerColor
@@ -143,7 +149,8 @@ struct BalanceRowIcon: View {
                 CoinArt(
                     tick: TokenGlyph.letter(tick: tick),
                     tickerColor: tickerColor,
-                    diameter: CGFloat(BalanceRowRules.iconPoints)
+                    diameter: CGFloat(BalanceRowRules.iconPoints),
+                    image: image
                 )
             case .discOnly:
                 ZStack {

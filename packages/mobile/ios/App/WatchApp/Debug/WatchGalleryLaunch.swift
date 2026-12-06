@@ -155,7 +155,8 @@ struct WatchGalleryProductionScreen: View {
             phoneReachable: reachable,
             now: WatchGalleryFixture.now,
             setMode: { _ in },
-            open: { _ in }
+            open: { _ in },
+            iconData: { [model] hash in model.imageData(for: hash) }
         )
     }
 

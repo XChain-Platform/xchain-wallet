@@ -252,7 +252,8 @@ struct RootContent: View {
             phoneReachable: model.phoneReachable,
             now: Int64(Date().timeIntervalSince1970 * 1_000),
             setMode: model.setMode,
-            open: open
+            open: open,
+            iconData: { [model] hash in model.imageData(for: hash) }
         )
         .privacySensitive(redaction.redacted)
     }
