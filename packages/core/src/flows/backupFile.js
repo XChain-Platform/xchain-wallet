@@ -104,6 +104,7 @@ import {
 const SIGNER_RECORD_SOURCES = new Set(SIGNER_KINDS.map(addressSourceForSignerKind));
 
 export const BACKUP_PAYLOAD_VERSION = 1;
+const BETA_BACKUP_PAYLOAD_VERSION = 2;
 export const MIN_BACKUP_PASSWORD_LENGTH = 8;
 
 export class BackupConflictError extends Error {
@@ -1215,12 +1216,26 @@ function normalizeReadablePayload(decoded, functionName) {
     if (!decoded || typeof decoded !== 'object') {
         throw new Error(`${functionName}: decoded payload is not an object`);
     }
-    if (decoded.payloadVersion !== BACKUP_PAYLOAD_VERSION) {
+    if (
+        decoded.payloadVersion !== BACKUP_PAYLOAD_VERSION
+        && decoded.payloadVersion !== BETA_BACKUP_PAYLOAD_VERSION
+    ) {
         throw new Error(
             `${functionName}: unsupported payloadVersion ${decoded.payloadVersion} `
             + `(expected ${BACKUP_PAYLOAD_VERSION})`,
         );
     }
+    if (
+        decoded.payloadVersion === BETA_BACKUP_PAYLOAD_VERSION
+        && decoded.wallet
+        && decoded.wallet.schemaVersion === undefined
+    ) {
+        throw new Error(
+            `${functionName}: unsupported payloadVersion ${decoded.payloadVersion} record `
+            + '(wallet has no schemaVersion)',
+        );
+    }
+    decoded.payloadVersion = BACKUP_PAYLOAD_VERSION;
     if (!decoded.wallet || typeof decoded.wallet.id !== 'string' || decoded.wallet.id.length === 0) {
         throw new Error(`${functionName}: payload missing wallet record`);
     }

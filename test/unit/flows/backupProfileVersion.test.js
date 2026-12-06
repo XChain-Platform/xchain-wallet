@@ -21,6 +21,7 @@ import {
 import {
     exportBackupFile,
     importBackupFile,
+    verifyBackupFileForRestore,
 } from '../../../packages/core/src/flows/backupFile.js';
 import {
     CURRENT_VERSION,
@@ -185,7 +186,7 @@ describe('full profile backup version compatibility', () => {
 
         const versionTwoFile = stringifyBackupEnvelope(await encodeBackupEnvelope({
             password: BACKUP_PASSWORD,
-            payload: { ...payload, payloadVersion: 2 },
+            payload: { ...payload, payloadVersion: 2, contacts: [TRANSITIONAL_CONTACT] },
             walletName: payload.wallet.name,
             kdfParams: KDF_PARAMS,
         }));
@@ -194,6 +195,40 @@ describe('full profile backup version compatibility', () => {
             fileContent: versionTwoFile,
             password: BACKUP_PASSWORD,
         })).rejects.toThrow('unsupported payloadVersion 2');
+
+        await expect(verifyBackupFileForRestore({
+            fileContent: versionTwoFile,
+            password: BACKUP_PASSWORD,
+        })).resolves.toMatchObject({ verified: true });
+        const betaTarget = vault();
+        const betaRestored = await importBackupFile({
+            vault: betaTarget,
+            fileContent: versionTwoFile,
+            password: BACKUP_PASSWORD,
+        });
+        expect(betaRestored.payload.payloadVersion).toBe(1);
+        expect(await betaTarget.contacts.list()).toEqual([CONTACT]);
+
+        const { schemaVersion: _walletSchemaVersion, ...walletWithoutSchemaVersion } = payload.wallet;
+        const versionTwoWithoutWalletSchemaFile = stringifyBackupEnvelope(await encodeBackupEnvelope({
+            password: BACKUP_PASSWORD,
+            payload: {
+                ...payload,
+                payloadVersion: 2,
+                wallet: walletWithoutSchemaVersion,
+            },
+            walletName: payload.wallet.name,
+            kdfParams: KDF_PARAMS,
+        }));
+        await expect(verifyBackupFileForRestore({
+            fileContent: versionTwoWithoutWalletSchemaFile,
+            password: BACKUP_PASSWORD,
+        })).rejects.toThrow('wallet has no schemaVersion');
+        await expect(importBackupFile({
+            vault: vault(),
+            fileContent: versionTwoWithoutWalletSchemaFile,
+            password: BACKUP_PASSWORD,
+        })).rejects.toThrow('wallet has no schemaVersion');
 
         const target = vault();
         const restored = await importBackupFile({
