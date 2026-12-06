@@ -245,7 +245,7 @@ test.describe(`the PRICE v1 deviation gate on ${REGTEST_CHAIN_LABEL}`, () => {
                         + 'exists to be is being spent on a publish that cannot deviate')
                         .toHaveCount(0);
                     await expect(review, 'the review does not say a first price is inert for a day')
-                        .toContainText('will not price anything for 24 hours');
+                        .toContainText("won't price anything for 24 hours");
 
                     const published = await signPublish(page, review);
                     expect(String(published.action)).toBe('PRICE');
