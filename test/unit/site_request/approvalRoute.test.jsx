@@ -102,7 +102,7 @@ vi.mock('../../../packages/core/src/shared/approval/SignApproval.jsx', () => ({
     ),
 }));
 
-vi.mock('../../../packages/web/src/messaging.js', async (importOriginal) => ({
+vi.mock('../../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
     ...await importOriginal(),
     getSessionStatus: controls.getWebSessionStatus,
     listWallets: controls.listWebWallets,

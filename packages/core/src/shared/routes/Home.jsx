@@ -46,9 +46,11 @@ import { takeInterruptedView } from '../utils/lastViewMemory.js';
 import { isBalanceCacheFresh, readBalanceCache, writeBalanceCache } from '../utils/balanceCache.js';
 import { isWalletDataFresh, markWalletDataStale, readTimeOf, subscribeWalletDataStale } from '../utils/walletDataFreshness.js';
 import { readHistoryCache } from '../utils/historyCache.js';
+import { invalidateAddressHistory, readAddressHistory } from '../utils/addressHistoryStore.js';
 import { historyResponseRows, normalizeHistoryRow, recentActivityEntries } from '../utils/historyRow.js';
 import { loadDefiPositions as readDefiPositions } from '../hooks/useDefiPositions.js';
 import { explorerReadFailure, rateLimitedMessage } from '../../sdk/explorerErrors.js';
+import { EXPLORER_BACKGROUND_REQUEST } from '../../sdk/explorerRateLimit.js';
 import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { useNativeExitRoot } from '../hooks/useNativeExitRoot.js';
 import {
@@ -355,7 +357,12 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
                     if (!Array.isArray(addrs)) continue;
                     for (const a of addrs) {
                         if (!a?.address) continue;
-                        reads.push(messaging.getAddressHistory({ chainId, address: a.address })
+                        reads.push(readAddressHistory({
+                            walletId: activeWalletId,
+                            messaging,
+                            chainId,
+                            address: a.address,
+                        })
                             .then((response) => historyResponseRows(response)
                                 .map((row) => normalizeHistoryRow(row, { chainId, address: a.address }))
                                 .filter(Boolean)));
@@ -718,6 +725,7 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
         isCancelled,
         reportError = false,
         savedReadAt = null,
+        background = false,
     }) => {
         if (!activeNetwork) {
             // Settings are still loading: release any slot the caller claimed;
@@ -781,7 +789,14 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
             try {
                 // The selected source returns the same balance shape for sample
                 // data and live data, so every downstream row follows one path.
-                const b = await messaging.getWalletBalances(walletId, accountId);
+                const b = background
+                    ? await messaging.getWalletBalances(
+                        walletId,
+                        accountId,
+                        undefined,
+                        EXPLORER_BACKGROUND_REQUEST,
+                    )
+                    : await messaging.getWalletBalances(walletId, accountId);
                 if (!isCancelled()) {
                     // A read can LAND and still be rate limited: the aggregator
                     // reports a refused address as that entry's `error` string
@@ -830,6 +845,7 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
                         freshReadAt = readTimeOf(requestedAt);
                         pollThrottleRef.current.succeed(freshReadAt);
                         setBalanceLoadFailed(false);
+                        invalidateAddressHistory({ walletId });
                         balancesScopeRef.current = `${walletId}:${accountId || ''}`;
                         setBalances(b);
                         setBalancesFetchedAt(Date.now());
@@ -1011,7 +1027,7 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
         const accountId = activeAccountId || undefined;
 
         const load = () => loadHomeData(walletId, accountId, {
-            reset: false, isCancelled: () => cancelled,
+            reset: false, background: true, isCancelled: () => cancelled,
         });
 
         // Gated on the in-flight slot: a load can sit for up to 60 s while
@@ -1074,6 +1090,8 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
         pollThrottleRef.current.reset();
         pollThrottleRef.current.start();
         let cancelled = false;
+        // Foreground: after an offline first load nothing may be on screen yet,
+        // so the user is waiting on this read.
         loadHomeData(activeWalletId, activeAccountId || undefined, {
             reset: false,
             isCancelled: () => cancelled,
@@ -1120,6 +1138,8 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
             ));
             pollThrottleRef.current.reset();
             pollThrottleRef.current.start();
+            // Foreground: this retries a load that failed, so the screen may
+            // show the error and no balances while the user waits on it.
             loadHomeData(walletId, accountId, {
                 reset: false,
                 isCancelled: () => rateLimitReloadCancelled.current,

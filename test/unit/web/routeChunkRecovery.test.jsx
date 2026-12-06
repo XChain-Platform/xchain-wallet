@@ -25,6 +25,7 @@ vi.mock('../../../packages/web/src/platform/webviewFloor.js', () => ({
 }));
 vi.mock('../../../packages/web/src/storage/nativeVault.js', () => ({
     BROKEN_SHELL_MESSAGE: '',
+    hasNativeVault: () => false,
     nativeShellIsBroken: () => false,
 }));
 vi.mock('../../../packages/web/src/storage/nativeKdfProvider.js', () => ({ installNativeKdfProvider: () => {} }));

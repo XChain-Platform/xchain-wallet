@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMessaging } from '../useMessaging.js';
 import { withAutoLockHold } from './autoLockGuard.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 
 export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
     const { messaging } = useMessaging();
@@ -169,10 +170,10 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
                 pending = false;
             }
         };
-        const timer = setInterval(poll, intervalMs);
+        const stopPoll = startVisibleInterval(poll, intervalMs);
         return () => {
             cancelled = true;
-            clearInterval(timer);
+            stopPoll();
         };
     }, [busy, intervalMs, job, messaging, setJob, walletId]);
 

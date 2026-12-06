@@ -46,6 +46,7 @@ import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { useGatedTickNotice, gatedTickWarningCopy } from '../hooks/useGatedTickNotice.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
 import { AmountField } from '../components/AmountField.jsx';
@@ -749,8 +750,6 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
         const tick = async () => {
             if (cancelled) return;
             setWaitElapsed(Math.floor((Date.now() - started) / 1000));
-            if (typeof document !== 'undefined'
-                && document.visibilityState === 'hidden') return;
             try {
                 const resp = await messaging.getActionByTxid({ chainId, txid: listTxid });
                 if (cancelled) return;
@@ -778,8 +777,8 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
             }
         };
         tick(); // fire once immediately
-        const handle = setInterval(tick, POLL_INTERVAL_MS);
-        return () => { cancelled = true; clearInterval(handle); };
+        const stopPoll = startVisibleInterval(tick, POLL_INTERVAL_MS);
+        return () => { cancelled = true; stopPoll(); };
     }, [stage, listTxid, chainId, pendingId, messaging]);
 
     const fromAddress = useMemo(() => {

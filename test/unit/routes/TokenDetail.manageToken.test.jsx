@@ -151,7 +151,11 @@ describe('TokenDetail "Manage token" action', () => {
             },
         });
 
-        await waitFor(() => expect(messaging.getWalletBalances).toHaveBeenCalledWith('w1', 'account-2'));
+        await waitFor(() => expect(messaging.getWalletBalances).toHaveBeenCalledWith(
+            'w1',
+            'account-2',
+            CHAIN,
+        ));
         await waitFor(() => expect(
             within(screen.getByRole('region', { name: /S18PROBE$/ })).getByText('2.50000000'),
         ).toBeInTheDocument());

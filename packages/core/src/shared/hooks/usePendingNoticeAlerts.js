@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMessaging } from '../useMessaging.js';
 import { useSharedCoinpayObligations } from './useCoinpayObligations.js';
 import { buildPendingNoticeAlerts } from '../walletAlerts.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 
 /**
  * The Home notices that ask the user to act (payment due, pending airdrop) as
@@ -36,11 +37,11 @@ export function usePendingNoticeAlerts({ walletId, accountId, isWatcherMode = fa
                 .catch(() => {});
         };
         read();
-        const timer = setInterval(read, 30_000);
+        const stopPoll = startVisibleInterval(read, 30_000);
         globalThis.addEventListener?.('focus', read);
         return () => {
             active = false;
-            clearInterval(timer);
+            stopPoll();
             globalThis.removeEventListener?.('focus', read);
         };
     }, [messaging, walletId]);

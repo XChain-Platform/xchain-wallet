@@ -78,6 +78,7 @@ import { isHardwareWallet } from '../../../flows/hardwareWallet.js';
 import { userFacingMessage } from '../../utils/userFacingMessage.js';
 import { submitFailureMessage } from '../../utils/submitFailureMessage.js';
 import { useLongOperationStatus } from '../../hooks/useLongOperationStatus.js';
+import { startVisibleInterval } from '../../utils/visibleInterval.js';
 import { ADDRESS_TYPE_LABEL } from '../../utils/addressTypeLabel.js';
 import { blurNumberInputOnWheel } from '../../utils/formInput.js';
 import { useProtectedScreen } from '../../utils/screenGuard.js';
@@ -286,8 +287,8 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
                 .catch(() => { /* locked or not wired: leave the row hidden */ });
         };
         poll();
-        const id = setInterval(poll, AUTO_SYNC_POLL_MS);
-        return () => { live = false; clearInterval(id); };
+        const stopPoll = startVisibleInterval(poll, AUTO_SYNC_POLL_MS);
+        return () => { live = false; stopPoll(); };
     }, [messaging, only]);
 
     const autoSyncDue = Boolean(autoSync?.due) && publishStage === 'idle';

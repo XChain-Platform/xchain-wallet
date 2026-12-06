@@ -88,6 +88,8 @@ import { withResolvedIssuer } from '@xchain-wallet/core/shared/utils/tokenDetail
 import { t } from '../../core/src/i18n/index.js';
 
 const APP_CHAIN_REGISTRY = defaultRegistry();
+const loadDeepLinkRoute = () => import('../../desktop/renderer/deepLinkRoute.js');
+const INVALID_DEEP_LINK_MESSAGE = 'This link is invalid or unsupported.';
 import { BottomTabBar } from '@xchain-wallet/core/shared/components/BottomTabBar.jsx';
 // The DEX surface, as one module rather than nine route blocks. A
 // build whose profile hides `dex` gets the inert twin instead (vite.config.js),
@@ -112,9 +114,7 @@ import {
 } from '@xchain-wallet/core/shared/hooks/useHardwareSessionReset.js';
 import { openHardwareSigner } from '@xchain-wallet/core/signers/hardwareReconnect.js';
 import { userFacingMessage } from '@xchain-wallet/core/shared/utils/userFacingMessage.js';
-import * as messaging from './messaging.js';
-import { getSessionStatus, listWallets, lockWallet, listAccounts } from './messaging.js';
-import { claimedDeepLinkRoute } from '../../desktop/renderer/deepLinkRoute.js';
+import * as startupMessaging from './startupMessaging.js';
 import { subscribeToNativeDeepLinks } from './deeplinks/nativeDeepLinks.js';
 import { canApplyNativeIntent, useNativeAppLifecycle } from './platform/nativeAppLifecycle.js';
 import { ExtensionBanner } from './components/ExtensionBanner.jsx';
@@ -123,6 +123,9 @@ import { useActiveVariant, shellForVariant } from './devVariant.js';
 import { deferNonCriticalWork } from './deferNonCriticalWork.js';
 import { lazyExport, lazyRoute } from './chunkRecovery.js';
 import devShellStyles from './DevVariantShell.module.css';
+
+const messaging = startupMessaging.createMessagingFacade(startupMessaging);
+const { getSessionStatus, listWallets, lockWallet, listAccounts } = startupMessaging;
 
 // Everything loaded with lazyRoute renders under a RouteErrorBoundary. The
 // link handoff and the developer badge render outside every boundary, so they
@@ -992,7 +995,7 @@ function AppInner({ pwaInstall }) {
     //
     // Nothing here unlocks anything or submits anything. Every branch ends at
     // a prefilled form the user still has to act on.
-    const applyUriIntent = useCallback((raw) => {
+    const applyUriIntent = useCallback(async (raw) => {
         if (sendLinksHeldRef.current && typeof raw === 'string' && raw.trim()) {
             heldLinkRef.current = raw;
             setSendLinkWaiting(true);
@@ -1002,6 +1005,14 @@ function AppInner({ pwaInstall }) {
             // The mapping is shared with the desktop shell; it parses with
             // the registry, hardens the free text and routes only links that
             // carry what their form needs.
+            const { claimedDeepLinkRoute } = await loadDeepLinkRoute();
+            if (sendLinksHeldRef.current && typeof raw === 'string' && raw.trim()) {
+                // A newer link may already have arrived after the hold began.
+                // Keep that one instead of letting this older import overwrite it.
+                if (heldLinkRef.current === null) heldLinkRef.current = raw;
+                setSendLinkWaiting(true);
+                return;
+            }
             const route = claimedDeepLinkRoute(raw, APP_CHAIN_REGISTRY);
             if (!route) return;
             if (route.view === 'deep-link-error') {
@@ -1035,8 +1046,10 @@ function AppInner({ pwaInstall }) {
                 launchRouteState.current.remember(route.view, 'suspended');
             }
         } catch {
-            // The shared router returns an error route for malformed input;
-            // this remains defensive against an unexpected parser failure.
+            // A refused route chunk is indistinguishable from an unsupported
+            // link to the user, but it must never disappear without a notice.
+            setDeepLinkNotice(INVALID_DEEP_LINK_MESSAGE);
+            launchRouteState.current.clear();
         }
     }, []);
 

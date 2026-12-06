@@ -12,6 +12,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { StatusMessage } from '@xchain-wallet/core/ui';
 import { formatCompactChartValue, Sparkline } from './Sparkline.jsx';
 import { useMessaging } from '../useMessaging.js';
+import { startVisiblePoll } from '../utils/visibleInterval.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { useBalancesHidden } from '../hooks/useBalancesHidden.js';
 import { usePortfolioChartVisible } from '../hooks/usePortfolioChartVisible.js';
@@ -182,8 +183,8 @@ export function PortfolioChart({ rows, walletId, nativePriceMap, nativePricesLoa
         if (historyRequests.current.has(historyRequestKey)) return undefined;
         historyRequests.current.add(historyRequestKey);
         let cancelled = false;
-        let retryTimer = null;
         let retryIndex = 0;
+        let retryDelay = 0;
         const histories = {};
         const existingHistories = historyByKey[historyRequestKey]?.histories || {};
         for (const chainId of historyChainIds) {
@@ -231,18 +232,18 @@ export function PortfolioChart({ rows, walletId, nativePriceMap, nativePricesLoa
             }
             publish();
             const missing = historyChainIds.filter((chainId) => !hasDailyHistory(histories[chainId]));
-            if (missing.length === 0 || retryIndex >= HISTORY_RETRY_BACKOFF_MS.length) return;
-            const delay = HISTORY_RETRY_BACKOFF_MS[retryIndex];
+            if (missing.length === 0 || retryIndex >= HISTORY_RETRY_BACKOFF_MS.length) return false;
+            retryDelay = HISTORY_RETRY_BACKOFF_MS[retryIndex];
             retryIndex += 1;
-            retryTimer = setTimeout(() => {
-                retryTimer = null;
-                requestHistories(missing);
-            }, delay);
+            return true;
         };
-        requestHistories(missingAtStart);
+        const stopPoll = startVisiblePoll(
+            () => requestHistories(historyChainIds.filter((chainId) => !hasDailyHistory(histories[chainId]))),
+            () => retryDelay,
+        );
         return () => {
             cancelled = true;
-            if (retryTimer !== null) clearTimeout(retryTimer);
+            stopPoll();
             historyRequests.current.delete(historyRequestKey);
         };
     }, [dailyWanted, fiatCurrency, historyChainKey, historyRequestKey, isDemo, messaging]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -59,7 +59,13 @@
 // to put a one-tap destructive button under their thumb.
 
 import { useState } from 'react';
-import { Button, FormPage, Icon, Input, Notice, Screen, StatusMessage, useFormErrors } from '@xchain-wallet/core/ui';
+import { StartupButton as Button } from '../../ui/StartupButton.jsx';
+import { FormPage } from '../../ui/FormPage.jsx';
+import { Input } from '../../ui/Input.jsx';
+import { Screen } from '../../ui/Screen.jsx';
+import { Notice, StatusMessage } from '../../ui/StatusMessage.jsx';
+import { useFormErrors } from '../../ui/formErrors.js';
+import { KeyIcon, RefreshIcon, TrashIcon, XIcon } from '../../ui/icons/startup.jsx';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { wipeWalletStorage } from '../utils/wipeWalletStorage.js';
@@ -244,7 +250,7 @@ export function VaultUnavailable({ kind, onRetry, wipe = wipeWalletStorage }) {
                             <ActionList label={t('vaultUnavailable.actions.label')}>
                                 {offersRetry ? (
                                     <ActionListItem
-                                        icon={<Icon.RefreshIcon />}
+                                        icon={<RefreshIcon />}
                                         onClick={() => { void handleRetry(); }}
                                         title={t('vaultUnavailable.actions.retry.title')}
                                         description={t('vaultUnavailable.actions.retry.description')}
@@ -255,7 +261,7 @@ export function VaultUnavailable({ kind, onRetry, wipe = wipeWalletStorage }) {
                                     // forward step.
                                     <ActionListItem
                                         tone="danger"
-                                        icon={<Icon.TrashIcon />}
+                                        icon={<TrashIcon />}
                                         onClick={() => setWipeOpen(true)}
                                         title={t('vaultUnavailable.actions.reset.title')}
                                         description={t('vaultUnavailable.actions.reset.description')}
@@ -265,7 +271,7 @@ export function VaultUnavailable({ kind, onRetry, wipe = wipeWalletStorage }) {
                                 ) : null}
                                 {offersEscape && !wipeOpen && !incomplete ? (
                                     <ActionListItem
-                                        icon={<Icon.KeyIcon />}
+                                        icon={<KeyIcon />}
                                         onClick={() => setWipeOpen(true)}
                                         title={t('vaultUnavailable.actions.restore.title')}
                                         description={t('vaultUnavailable.actions.restore.description')}
@@ -308,7 +314,7 @@ export function VaultUnavailable({ kind, onRetry, wipe = wipeWalletStorage }) {
                                     type="button"
                                     variant="danger"
                                     block
-                                    icon={<Icon.TrashIcon />}
+                                    icon={<TrashIcon />}
                                     onClick={handleWipe}
                                     loading={busy}
                                 >
@@ -318,7 +324,7 @@ export function VaultUnavailable({ kind, onRetry, wipe = wipeWalletStorage }) {
                                     type="button"
                                     variant="secondary"
                                     block
-                                    icon={<Icon.XIcon />}
+                                    icon={<XIcon />}
                                     onClick={() => {
                                         setWipeOpen(false);
                                         setConfirmText('');

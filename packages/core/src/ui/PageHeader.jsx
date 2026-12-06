@@ -11,8 +11,8 @@
 import { useContext, useEffect, useRef } from 'react';
 import { useBackHandler } from './backStack.js';
 import { lastInputWasKeyboard } from './inputModality.js';
-import { Button } from './Button.jsx';
-import { BackIcon } from './icons/index.jsx';
+import { StartupButton as Button } from './StartupButton.jsx';
+import { BackIcon } from './icons/startup.jsx';
 import { NavHistoryContext } from './navHistory.js';
 import styles from './PageHeader.module.css';
 import { t } from '../i18n/index.js';

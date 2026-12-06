@@ -142,6 +142,30 @@ describe('DispensersList closing badge', () => {
         expect(tipRead).toHaveBeenCalledWith({ chainId: CHAIN, withProtocolTime: true });
     });
 
+    it('makes zero protocol-time reads while hidden and catches up once', async () => {
+        useFakeTimeoutsAndDate();
+        vi.setSystemTime((CANCEL_AT + 37 * 60) * 1000);
+        const lifecycle = vi.fn().mockResolvedValue({ data: [cancelRow] });
+        const tipRead = vi.fn().mockResolvedValue({
+            chainId: CHAIN,
+            blockTime: null,
+            protocolTime: CANCEL_AT + 37 * 60,
+        });
+        mount({ rows: [CLOSING_ROW], lifecycle, tipRead });
+        await flushFakeTimers();
+        expect(tipRead).toHaveBeenCalledOnce();
+
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(360_000); });
+        expect(tipRead).toHaveBeenCalledOnce();
+
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flushFakeTimers();
+        expect(tipRead).toHaveBeenCalledTimes(2);
+    });
+
     it('reads "Closing, next block" once the chain has passed the window', async () => {
         useFakeTimeoutsAndDate();
         vi.setSystemTime((CANCEL_AT + 3600 + 90) * 1000);

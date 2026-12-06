@@ -35,7 +35,7 @@ export const WALLET_HISTORY_BATCH_MAX = 20;
 /** Actions per /history page (the explorer's ceiling). */
 export const WALLET_HISTORY_PAGE_LIMIT = 100;
 
-const HISTORY_FIELDS = ['before', 'since', 'until', 'limit'];
+const HISTORY_FIELDS = ['before', 'since', 'until', 'limit', 'include'];
 const NATIVE_FIELDS = ['cursor', 'from_height', 'to_height', 'from_time', 'to_time', 'limit'];
 
 function unsupported(path, body) {
@@ -66,7 +66,7 @@ function pick(source, fields) {
         const value = source?.[field];
         if (value === undefined || value === null || value === '') continue;
         if (typeof value === 'number' && (!Number.isSafeInteger(value) || value < 0)) continue;
-        if (typeof value !== 'number' && typeof value !== 'string') continue;
+        if (typeof value !== 'number' && typeof value !== 'string' && !Array.isArray(value)) continue;
         out[field] = value;
     }
     return out;

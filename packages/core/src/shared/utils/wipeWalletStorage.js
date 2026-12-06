@@ -10,8 +10,6 @@
 
 import { clearLockoutState } from '../../flows/lockoutTracking.js';
 import { cancelEraseSchedule } from '../../flows/eraseSchedule.js';
-import { clearDuressPassphrase } from '../../flows/duressPassphrase.js';
-import { clearPanicModeState } from '../../flows/panicMode.js';
 import { clearBackupReminderState } from '../../flows/backupReminder.js';
 import { clearMigrationSweeps } from '../../flows/migrationSweeps.js';
 import { clearBalanceCache } from './balanceCache.js';
@@ -145,6 +143,12 @@ const WALLET_SUFFIX_STORAGE_PREFIXES = Object.freeze([
  * @throws {Error} when the vault database or a shell-owned store could not be cleared
  */
 export async function wipeWalletStorage() {
+    // Resolve every deferred security clear before touching the vault. A stale
+    // or unavailable chunk must leave the wallet whole, not half-wiped.
+    const [{ clearPanicModeState }, { clearDuressPassphrase }] = await Promise.all([
+        import('../../flows/panicMode.js'),
+        import('../../flows/duressPassphrase.js'),
+    ]);
     // Clear the localStorage meta entry first: its removal is what tells the
     // other tabs to reload and close their handles on the database below.
     let metaSnapshot = null;

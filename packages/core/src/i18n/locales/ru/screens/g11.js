@@ -199,7 +199,6 @@ const messages = {
 
     'screen.receive.addressesLoadFailed': 'Не удалось загрузить адреса. Проверьте подключение и повторите попытку.',
     'screen.receive.addressLoadFailed': 'Не удалось загрузить адрес для получения. Проверьте подключение и повторите попытку.',
-    'screen.receive.addressHistoryUnreadable': 'Не удалось прочитать историю адреса.',
     'screen.receive.device': 'устройство',
     'screen.receive.verifyUnavailable': 'Это приложение не может проверить адрес на аппаратном устройстве подписи.',
     'screen.receive.verifyFailed': 'Не удалось проверить адрес на аппаратном устройстве подписи. Подключите его заново и повторите попытку.',

@@ -44,6 +44,7 @@ import { preferredSourceId } from '../addressSelection.js';
 import { extractActionIndex } from '../utils/actionIndexFromTx.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ResultScreen } from '../components/ResultScreen.jsx';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
@@ -482,8 +483,6 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
         const tick_ = async () => {
             if (cancelled) return;
             setWaitElapsed(Math.floor((Date.now() - started) / 1000));
-            if (typeof document !== 'undefined'
-                && document.visibilityState === 'hidden') return;
             try {
                 const resp = await messaging.getActionByTxid({ chainId, txid: listTxid });
                 if (cancelled) return;
@@ -497,8 +496,8 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
             }
         };
         tick_();
-        const handle = setInterval(tick_, POLL_INTERVAL_MS);
-        return () => { cancelled = true; clearInterval(handle); };
+        const stopPoll = startVisibleInterval(tick_, POLL_INTERVAL_MS);
+        return () => { cancelled = true; stopPoll(); };
     }, [stage, listTxid, chainId, messaging]);
 
     const descriptor = chainId ? chainRegistry.get(chainId) : null;

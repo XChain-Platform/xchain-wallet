@@ -19,6 +19,8 @@
  * first page untouched, and the caller marks the token half unavailable.
  */
 
+import { EXPLORER_RATE_LIMIT_DEFAULTS } from '../sdk/explorerRateLimit.js';
+
 // Most later pages one address may cost, so a huge ledger is not a request storm.
 export const BALANCES_MAX_PAGES = 10;
 
@@ -47,11 +49,17 @@ export async function completeBalancePages({ sdk, address, first, opts, acceptsP
     const take = (list) => list.forEach((row, index) => byTick.set(row?.tick ?? `row-${byTick.size}-${index}`, row));
     take(rows);
     try {
-        for (let page = 2; page <= pages; page += 1) {
-            const body = await sdk.getBalances(address, { ...(opts || {}), page, limit });
-            const more = pageRows(body);
-            if (!more || more.length === 0 || (acceptsPage && !acceptsPage(body))) return first;
-            take(more);
+        const pendingPages = Array.from({ length: pages - 1 }, (_unused, index) => index + 2);
+        for (let offset = 0; offset < pendingPages.length; offset += EXPLORER_RATE_LIMIT_DEFAULTS.maxConcurrency) {
+            const batch = pendingPages.slice(offset, offset + EXPLORER_RATE_LIMIT_DEFAULTS.maxConcurrency);
+            const bodies = await Promise.all(batch.map((page) => (
+                sdk.getBalances(address, { ...(opts || {}), page, limit })
+            )));
+            for (const body of bodies) {
+                const more = pageRows(body);
+                if (!more || more.length === 0 || (acceptsPage && !acceptsPage(body))) return first;
+                take(more);
+            }
         }
     } catch {
         return first;

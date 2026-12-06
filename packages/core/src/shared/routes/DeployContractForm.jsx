@@ -54,6 +54,7 @@ import { useSupportedChains } from '../hooks/useSupportedChains.js';
 import { ResultScreen } from '../components/ResultScreen.jsx';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { preferredSourceId } from '../addressSelection.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
 import {
     estimateNativeSendFee,
@@ -568,8 +569,8 @@ export function DeployContractForm({ walletId, onBack }) {
                 .catch(() => {});
         };
         read();
-        const timer = setInterval(read, INDEXER_WAIT_POLL_MS);
-        return () => { cancelled = true; clearInterval(timer); };
+        const stopPoll = startVisibleInterval(read, INDEXER_WAIT_POLL_MS);
+        return () => { cancelled = true; stopPoll(); };
     }, [chunkRunActive, messaging, walletId, chainId, resumeId, planHash]);
 
     // PC-38: re-plan whenever the source or the fields that share the action's

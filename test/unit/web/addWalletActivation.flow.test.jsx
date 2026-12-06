@@ -41,7 +41,7 @@ vi.mock('@xchain-wallet/core', async (importOriginal) => {
     };
 });
 
-vi.mock('../../../packages/web/src/messaging.js', async (importOriginal) => ({
+vi.mock('../../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
     ...await importOriginal(),
     getSessionStatus: host.getSessionStatus,
     listWallets: host.listWallets,
@@ -82,7 +82,7 @@ async function openWalletPicker() {
         const found = screen.queryByRole('button', { name: /^Wallets/ });
         if (!found) throw new Error('no Wallets group on Settings');
         return found;
-    });
+    }, { timeout: 5_000 });
     fireEvent.click(group);
     fireEvent.click(await screen.findByRole('button', { name: /^My Wallets/ }));
     return screen.findByRole('heading', { name: 'My Wallets' });

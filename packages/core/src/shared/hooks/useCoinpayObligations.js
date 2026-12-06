@@ -26,6 +26,7 @@ import {
 } from 'react';
 import { isDemoWallet } from '../../flows/demoMode.js';
 import { useMessaging } from '../useMessaging.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { classifyObligation, extractObligationRows, isPendingForPayer } from '../../market/obligationStatus.js';
 import { NOTIFICATIONS_CHANGED_EVENT } from '../alertInbox.js';
 
@@ -288,19 +289,8 @@ export function useCoinpayObligations(walletId, accountId, opts = {}) {
             return request;
         };
         runRef.current = run;
-        const hidden = () => typeof document !== 'undefined'
-            && document.visibilityState === 'hidden';
-        const beat = () => {
-            if (!hidden()) run();
-        };
-        beat();
-        const timer = setInterval(beat, pollMs);
-        const onVisible = () => {
-            if (!hidden()) run();
-        };
-        if (typeof document !== 'undefined') {
-            document.addEventListener('visibilitychange', onVisible);
-        }
+        if (typeof document === 'undefined' || document.visibilityState !== 'hidden') run();
+        const stopPoll = startVisibleInterval(run, pollMs);
         const onNotificationsChanged = (event) => {
             if (event?.detail?.refreshCoinpayObligations === true) run();
         };
@@ -308,10 +298,7 @@ export function useCoinpayObligations(walletId, accountId, opts = {}) {
         return () => {
             cancelled = true;
             if (runRef.current === run) runRef.current = null;
-            clearInterval(timer);
-            if (typeof document !== 'undefined') {
-                document.removeEventListener('visibilitychange', onVisible);
-            }
+            stopPoll();
             globalThis.removeEventListener?.(NOTIFICATIONS_CHANGED_EVENT, onNotificationsChanged);
         };
     }, [walletId, accountId, identity, messaging, pollMs, offline]);

@@ -126,6 +126,11 @@ function callAsync(callback) {
     return Promise.resolve().then(callback);
 }
 
+/** Read one asset across the wallet's addresses without fanning out to other chains. */
+export function readTokenDetailBalances({ messaging, walletId, accountId, chainId }) {
+    return messaging.getWalletBalances(walletId, accountId, chainId);
+}
+
 /**
  * §27.6 token detail page (G071).
  *
@@ -297,7 +302,10 @@ function TokenDetailContent({
             return undefined;
         }
         let cancelled = false;
-        messaging.getWalletBalances(walletId, accountId)
+        // Keep the batched wallet read on this asset's chain. The explorer does
+        // not expose a ticker filter yet, but this avoids reading every other
+        // chain just to total one asset across the wallet's addresses.
+        readTokenDetailBalances({ messaging, walletId, accountId, chainId })
             .then((byChain) => {
                 if (!cancelled) settle(byChain);
             })

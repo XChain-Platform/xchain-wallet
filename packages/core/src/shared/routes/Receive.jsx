@@ -23,6 +23,7 @@ import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { isDemoWallet } from '../../flows/demoMode.js';
+import { receiveAddressUsage } from '../../flows/receiveAddressUsage.js';
 import { useToast } from '../components/ToastHost.jsx';
 import { copyText } from '../clipboard.js';
 import { shareContent, ShareOutcome, toWebShareData } from '../share.js';
@@ -163,16 +164,6 @@ function newestAddressOfType(addresses, addressType) {
 
 function addressUsageKey(chainId, address) {
     return `${chainId}:${String(address || '').toLowerCase()}`;
-}
-
-// Rows of a history answer, or null when the answer is not a history list
-// (an error body, an HTML page, an empty object). An unreadable answer says
-// nothing about use, so it never marks an address unused.
-function historyRows(response) {
-    if (Array.isArray(response)) return response;
-    if (Array.isArray(response?.data)) return response.data;
-    if (Array.isArray(response?.rows)) return response.rows;
-    return null;
 }
 
 function preferredAddressOfType(addresses, addressType, chainId, usageByKey) {
@@ -445,7 +436,9 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
     }, [walletId, accountId, activeChainId, messaging, reloadKey, receiveContextKey, prefill?.address]);
 
     useEffect(() => {
-        if (!activeChainId || !chainsByWallet || typeof messaging.getAddressHistory !== 'function') {
+        if (!activeChainId || !chainsByWallet
+            || (typeof messaging.getWalletHistoryBatch !== 'function'
+                && typeof messaging.getAddressHistory !== 'function')) {
             return undefined;
         }
         // A demo wallet's addresses stay off every explorer. The demo lands
@@ -455,27 +448,16 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
         const candidates = chainsByWallet[activeChainId] || [];
         const contextKey = receiveContextKey;
         let cancelled = false;
-        Promise.allSettled(candidates.map(async (candidate) => {
-            const response = await messaging.getAddressHistory({
-                chainId: activeChainId,
-                address: candidate.address,
-            });
-            const rows = historyRows(response);
-            if (rows === null) throw new Error(t('screen.receive.addressHistoryUnreadable', undefined, 'Address history is unreadable.'));
-            return [
-                addressUsageKey(activeChainId, candidate.address),
-                rows.length > 0,
-            ];
-        })).then((results) => {
+        receiveAddressUsage({
+            messaging,
+            walletId,
+            chainId: activeChainId,
+            addresses: candidates.map((candidate) => candidate.address),
+        }).then((usageByAddress) => {
             if (cancelled || receiveContextRef.current !== contextKey) return;
             const next = {};
-            for (const result of results) {
-                // A failed or unreadable lookup leaves the address's use
-                // unknown, so it is neither offered as unused nor marked used.
-                if (result.status === 'fulfilled') {
-                    const [key, used] = result.value;
-                    next[key] = used;
-                }
+            for (const [candidateAddress, used] of Object.entries(usageByAddress)) {
+                next[addressUsageKey(activeChainId, candidateAddress)] = used;
             }
             addressUsageRef.current = next;
             setAddressUsageByKey(next);
@@ -490,7 +472,7 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
                 );
                 if (preferred) setAddress(preferred);
             }
-        });
+        }).catch(() => undefined);
         return () => { cancelled = true; };
     }, [walletId, activeChainId, chainsByWallet, messaging, receiveContextKey]);
 

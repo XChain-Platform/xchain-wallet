@@ -35,7 +35,7 @@ vi.mock('@xchain-wallet/core', async (importOriginal) => {
     };
 });
 
-vi.mock('../../../packages/web/src/messaging.js', async (importOriginal) => ({
+vi.mock('../../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
     ...await importOriginal(),
     getSessionStatus: background.getSessionStatus,
     importMnemonic: background.importMnemonic,

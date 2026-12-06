@@ -36,6 +36,7 @@ import { withAlertInbox } from './notificationInbox.js';
 // Align with priceOracle's SPOT_TTL_MS so a poll usually hits the oracle's
 // in-memory cache rather than issuing a fresh CoinGecko request.
 const DEFAULT_INTERVAL_MS = 5 * 60 * 1000;
+const INITIAL_POLL_DELAY_MS = 8 * 1000;
 const FIRED_CAP = 500;
 const MAX_PRICE_AGE_MS = 5 * 60 * 1000;
 const NETWORK_NAMES = new Set(['mainnet', 'testnet', 'regtest']);
@@ -102,6 +103,8 @@ export class PriceAlertWatcher {
         this._log = taggedLogger(logger, 'price-alert');
 
         this._timer = null;
+        this._initialTimer = null;
+        this._started = false;
         /** @type {Set<string>} alert ids fired this session (guards re-fire before markTriggered persists) */
         this._fired = new Set();
         /** @type {Set<string>} delivered ids whose triggered-state write has not completed */
@@ -116,27 +119,37 @@ export class PriceAlertWatcher {
         this._generation = 0;
     }
 
-    /** Begin polling. Fires an immediate tick, then every intervalMs. Idempotent. */
+    /** Begin polling after the cold-open window, then every intervalMs. Idempotent. */
     start() {
-        if (this._timer) return this;
-        // Immediate first poll so an already-satisfied alert fires promptly.
-        this.pollOnce().catch((e) => this._log.error('PriceAlertWatcher: initial poll failed', e));
+        if (this._started) return this;
+        this._started = true;
         this._timer = setInterval(() => {
             this.pollOnce().catch((e) => this._log.error('PriceAlertWatcher: poll failed', e));
         }, this._intervalMs);
-        // Don't keep a Node process (Electron main) alive just for this timer.
-        if (this._timer && typeof this._timer.unref === 'function') this._timer.unref();
+        if (typeof this._timer?.unref === 'function') this._timer.unref();
+        if (this._intervalMs > INITIAL_POLL_DELAY_MS) {
+            this._initialTimer = setTimeout(() => {
+                this._initialTimer = null;
+                this.pollOnce().catch((e) => this._log.error('PriceAlertWatcher: initial poll failed', e));
+            }, INITIAL_POLL_DELAY_MS);
+            if (typeof this._initialTimer?.unref === 'function') this._initialTimer.unref();
+        }
         return this;
+    }
+
+    _clearPollingTimers() {
+        if (this._initialTimer) clearTimeout(this._initialTimer);
+        if (this._timer) clearInterval(this._timer);
+        this._initialTimer = null;
+        this._timer = null;
     }
 
     /** Stop polling and clear session state. */
     stop() {
         // A poll still awaiting the vault or the oracle must not deliver after a lock.
         this._generation += 1;
-        if (this._timer) {
-            clearInterval(this._timer);
-            this._timer = null;
-        }
+        this._started = false;
+        this._clearPollingTimers();
         this._fired.clear();
         this._pendingTriggered.clear();
         this._firedTerms.clear();

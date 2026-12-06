@@ -150,3 +150,5 @@ export const Button = forwardRef(function Button({
         </button>
     );
 });
+
+Button.__xchainButton = true;

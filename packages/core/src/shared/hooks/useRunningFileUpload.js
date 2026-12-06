@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { findActiveUpload, summaryPanelProps } from '../../flows/multipartPanelProps.js';
+import { startVisiblePoll } from '../utils/visibleInterval.js';
 
 function hookError(code, message) {
     const error = new Error(message);
@@ -22,21 +23,17 @@ function activeSession(session, sessionRef, mountedRef) {
 }
 
 function schedulePoll(session, sessionRef, mountedRef, setPanel) {
-    session.timer = setTimeout(async () => {
-        session.timer = null;
+    session.stopPoll = startVisiblePoll(async () => {
         try {
             const reply = await session.messaging.listPendingFileUploads({ walletId: session.walletId });
-            if (!activeSession(session, sessionRef, mountedRef)) return;
+            if (!activeSession(session, sessionRef, mountedRef)) return false;
             const entry = findActiveUpload(Array.isArray(reply?.uploads) ? reply.uploads : [], session.match);
             if (entry) setPanel(summaryPanelProps(entry));
         } catch {
-            return;
-        } finally {
-            if (activeSession(session, sessionRef, mountedRef)) {
-                schedulePoll(session, sessionRef, mountedRef, setPanel);
-            }
+            // Keep polling through a transient host read failure.
         }
-    }, session.pollMs);
+        return activeSession(session, sessionRef, mountedRef);
+    }, session.pollMs, { runImmediately: false });
 }
 
 function validateHook(messaging, walletId) {
@@ -64,7 +61,7 @@ export function useRunningFileUpload({ messaging, walletId, pollMs = 2000 }) {
         const session = sessionRef.current;
         if (session) {
             session.active = false;
-            clearTimeout(session.timer);
+            session.stopPoll?.();
         }
         sessionRef.current = null;
     }, []);
@@ -75,7 +72,7 @@ export function useRunningFileUpload({ messaging, walletId, pollMs = 2000 }) {
         if (sessionRef.current) {
             throw hookError('FILE_UPLOAD_ALREADY_RUNNING', /* i18n-ignore: developer-only hook contract */ 'A file upload is already running');
         }
-        const session = { active: true, match, messaging, pollMs, timer: null, walletId };
+        const session = { active: true, match, messaging, pollMs, stopPoll: null, walletId };
         sessionRef.current = session;
         setRunning(true);
         setPanel(null);
@@ -93,7 +90,7 @@ export function useRunningFileUpload({ messaging, walletId, pollMs = 2000 }) {
         } finally {
             if (activeSession(session, sessionRef, mountedRef)) {
                 session.active = false;
-                clearTimeout(session.timer);
+                session.stopPoll?.();
                 sessionRef.current = null;
                 setRunning(false);
                 setPanel(null);

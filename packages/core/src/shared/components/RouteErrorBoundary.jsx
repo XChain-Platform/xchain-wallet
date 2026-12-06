@@ -9,7 +9,10 @@
 // contact legal@dankest.llc.
 
 import { Component } from 'react';
-import { Button, FormPage, Icon, StatusMessage } from '@xchain-wallet/core/ui';
+import { StartupButton as Button } from '../../ui/StartupButton.jsx';
+import { FormPage } from '../../ui/FormPage.jsx';
+import { StatusMessage } from '../../ui/StatusMessage.jsx';
+import { HomeIcon, RefreshIcon } from '../../ui/icons/startup.jsx';
 import { logConsole } from '../utils/logConsole.js';
 import { isChunkLoadError } from '../utils/chunkLoadError.js';
 import styles from './RouteErrorBoundary.module.css';
@@ -120,14 +123,14 @@ export class RouteErrorBoundary extends Component {
         const actions = (
             <>
                 {this.props.atHome ? null : (
-                    <Button type="button" variant="secondary" icon={<Icon.HomeIcon />} onClick={this.goHome}>
+                    <Button type="button" variant="secondary" icon={<HomeIcon />} onClick={this.goHome}>
                         {t('components.routeErrorBoundary.goToHome')}
                     </Button>
                 )}
                 <Button
                     type="button"
                     variant="primary"
-                    icon={<Icon.RefreshIcon />}
+                    icon={<RefreshIcon />}
                     loading={this.state.retrying}
                     onClick={this.retry}
                 >

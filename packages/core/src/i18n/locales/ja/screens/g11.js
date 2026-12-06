@@ -192,7 +192,6 @@ const messages = {
 
     'screen.receive.addressesLoadFailed': 'アドレスを読み込めませんでした。接続を確認して、もう一度お試しください。',
     'screen.receive.addressLoadFailed': '受取アドレスを読み込めませんでした。接続を確認して、もう一度お試しください。',
-    'screen.receive.addressHistoryUnreadable': 'アドレス履歴を読み取れません。',
     'screen.receive.device': 'デバイス',
     'screen.receive.verifyUnavailable': 'このアプリでは、ハードウェアウォレット上のアドレスを確認できません。',
     'screen.receive.verifyFailed': 'ハードウェアウォレット上のアドレスを確認できませんでした。再接続して、もう一度お試しください。',

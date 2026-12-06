@@ -40,8 +40,9 @@
 //     omits it and the fronting server (Apache) sends it as a header to
 //     actually prevent framing.
 //   - img/font allow data: + blob: for QR codes and the favicon.
-//   - worker-src is 'self' only: the app starts no Worker, and a service
-//     worker must be a same-origin script anyway (matches the extension).
+//   - worker-src is 'self' only: the public web build compiles out the KDF
+//     Worker because Worker requests cannot carry the build's SRI pin. This
+//     directive still confines same-origin service workers (matches extension).
 
 import { WIRE_AUDIT } from '../../core/src/privacy/wireAudit.js';
 import { BUNDLED_DESCRIPTORS } from '../../core/src/registry/descriptors/index.js';

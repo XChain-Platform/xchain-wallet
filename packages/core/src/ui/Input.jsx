@@ -10,7 +10,7 @@
 
 import { forwardRef, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ClearFieldButton, clearControlValue } from './ClearFieldButton.jsx';
-import { EyeIcon, EyeOffIcon } from './icons/index.jsx';
+import { EyeIcon, EyeOffIcon } from './icons/startup.jsx';
 import { InfoTip } from './InfoTip.jsx';
 import styles from './Input.module.css';
 import { fieldHelpName, resolveFieldRequirement } from './fieldRequirement.js';

@@ -84,9 +84,19 @@ import { useBalancesUnchecked } from '../components/BalancesUncheckedState.jsx';
 import { useLongOperationStatus } from '../hooks/useLongOperationStatus.js';
 import { isNavigatorOnline, useOnlineStatus } from '../hooks/useOnlineStatus.js';
 import { readHistoryCache, writeHistoryCache } from '../utils/historyCache.js';
-import { readAllListPages } from '../utils/historyPages.js';
+import {
+    invalidateAddressHistory,
+    readAddressHistory,
+    readWalletHistoryBatch,
+} from '../utils/addressHistoryStore.js';
+import {
+    compareHistoryPosition,
+    readAllListPages,
+    readBatchedHistoryPages,
+} from '../utils/historyPages.js';
 import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { isWalletDataFresh, readTimeOf } from '../utils/walletDataFreshness.js';
+import { endpointOverridesFromSettings, joinEndpoint } from '../../sdk/SDKRegistry.js';
 import { Settings } from './Settings.jsx';
 import { hasAvailableChain, NO_CHAINS_BODY, NO_CHAINS_TITLE } from '../utils/chainAvailability.js';
 import styles from './History.module.css';
@@ -110,6 +120,24 @@ const HISTORY_VIEW_STATE_STORAGE_KEY = 'xc:historyViewState';
 const HISTORY_PAGE_SIZE = 100;
 
 const EMPTY_PEER_CACHE = Object.freeze({});
+
+function historyExplorerHostKey(chainId, settings) {
+    const descriptor = chainRegistry.get(chainId);
+    const override = endpointOverridesFromSettings(settings, chainRegistry)[chainId]?.explorerUrl;
+    const endpoint = override || joinEndpoint(descriptor?.explorer);
+    try {
+        return new URL(endpoint).host || String(endpoint || chainId);
+    } catch {
+        return String(endpoint || chainId);
+    }
+}
+
+function historyResponseTotal(response) {
+    const total = Number(response?.total);
+    if (Number.isSafeInteger(total) && total >= 0) return total;
+    if (Array.isArray(response)) return response.length;
+    return null;
+}
 
 function historyEntryPageAliases(entry) {
     const aliases = [entry?.key].filter(Boolean);
@@ -357,6 +385,9 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
         /** @type {number | null} */ (null),
     );
     const [loadingChains, setLoadingChains] = useState(/** @type {Set<string>} */ (new Set()));
+    const [historyPageDepth, setHistoryPageDepth] = useState(1);
+    const [historyHasMore, setHistoryHasMore] = useState(false);
+    const [historyTotal, setHistoryTotal] = useState(0);
     // §28.3 "Indexed" timeline stage: per-chain indexer watermark
     // (latest processed block index) keyed by chainId. Fetched once per
     // loaded chain via messaging.getIndexerWatermark; threaded into the
@@ -525,6 +556,10 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
         lastMempoolSeenRef.current.clear();
         rememberedMempoolRef.current.clear();
         listPageSnapshotsRef.current.clear();
+        batchPageStateRef.current.clear();
+        pendingReadSnapshotsRef.current.clear();
+        setHistoryPageDepth(1);
+        setHistoryHasMore(false);
         initialFocusFiredRef.current = false;
         let cancelled = false;
         setLoadError(null);
@@ -624,6 +659,12 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
     // The last complete multi-page read of each address list, by kind, chain
     // and address; see readListPages in the fan-out below.
     const listPageSnapshotsRef = useRef(/** @type {Map<string, any>} */ (new Map()));
+    // Cursor pages already requested from POST /history, one state per chain.
+    // Increasing historyPageDepth extends these states without re-reading page 1.
+    const batchPageStateRef = useRef(/** @type {Map<string, any>} */ (new Map()));
+    // Mempool and local pending reads do not change when confirmed history
+    // pages expand. Reuse them until the route starts a real refresh.
+    const pendingReadSnapshotsRef = useRef(/** @type {Map<string, any>} */ (new Map()));
 
     // One re-fetch rule for this mount, on the same interval the beat below
     // runs at: a `focus` bump only buys something once the rows are older than
@@ -685,6 +726,13 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
         };
     }, [addressesByChain, source.live]);
 
+    const previousBrowserOnlineRef = useRef(browserOnline);
+    useEffect(() => {
+        const wasOnline = previousBrowserOnlineRef.current;
+        previousBrowserOnlineRef.current = browserOnline;
+        if (!wasOnline && browserOnline) invalidateAddressHistory({ walletId });
+    }, [browserOnline, walletId]);
+
     // Step 2: fan out history + links + unconfirmed rows + our own in-flight
     // sends per (chain, address). Merge results into a single sorted list.
     useEffect(() => {
@@ -694,6 +742,7 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
             .map(([cid]) => cid);
         if (chainsToLoad.length === 0) {
             setEntries([]);
+            setHistoryTotal(0);
             setHistoryLoaded(true);
             setHistoryFetchedAt(null);
             setRefreshing(false);
@@ -763,83 +812,194 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
             return rows;
         };
 
-        const tasks = [];
-        for (const cid of chainsToLoad) {
-            for (const a of addressesByChain[cid]) {
-                tasks.push(
-                    Promise.all([
-                        readListPages(
-                            'history',
-                            cid,
-                            a.address,
-                            (opts) => messaging.getAddressHistory(
-                                opts ? { chainId: cid, address: a.address, opts } : { chainId: cid, address: a.address },
-                            ),
-                        ),
-                        optionalRows(readListPages(
-                            'links',
-                            cid,
-                            a.address,
-                            (opts) => messaging.getLinksForAddress(
-                                opts ? { chainId: cid, address: a.address, opts } : { chainId: cid, address: a.address },
-                            ),
-                        )),
-                        // M2.1: both pending sources. Each degrades to [] on
-                        // the initial load, so an explorer without the
-                        // unconfirmed surface still shows confirmed history.
-                        // Refresh failures preserve the complete shown list.
-                        typeof messaging.getAddressMempool === 'function'
-                            ? messaging.getAddressMempool({ chainId: cid, address: a.address })
-                                .then((r) => ({ rows: extractRows(r), ok: true }))
-                                .catch((err) => {
-                                    // A refresh keeps every shown row when the read fails.
-                                    if (historyLoadedRef.current) throw err;
-                                    return { rows: [], ok: false };
-                                })
-                            : Promise.resolve({ rows: [], ok: false }),
-                        typeof messaging.getPendingTxsForAddress === 'function'
-                            ? optionalRows(messaging.getPendingTxsForAddress({ chainId: cid, address: a.address }))
-                            : Promise.resolve([]),
-                    ]).then(([history, links, mempoolRead, pendingTxs]) => (
-                        {
-                            chainId: cid,
-                            address: a.address,
-                            addressLabel: a.label || '',
-                            history,
-                            links,
-                            mempool: mempoolRead.rows,
-                            mempoolReadOk: mempoolRead.ok,
-                            pendingTxs,
-                        }
-                    )).catch((err) => {
-                        // On the first load one chain's explorer being down must not
-                        // blank the chains that answered: the task reports itself
-                        // unread. A refresh keeps every shown row instead.
-                        if (historyLoadedRef.current) throw err;
-                        return {
-                            chainId: cid,
-                            address: a.address,
-                            addressLabel: a.label || '',
-                            history: [],
-                            links: [],
-                            mempool: [],
-                            mempoolReadOk: false,
-                            pendingTxs: [],
-                            unread: true,
-                            error: err,
-                        };
-                    }),
-                );
-            }
-        }
+        const readPendingRows = (cid, addressRecord) => {
+            const key = `${cid}:${String(addressRecord.address).toLowerCase()}`;
+            const held = pendingReadSnapshotsRef.current.get(key);
+            if (held?.refreshTick === refreshTick) return held.promise;
+            const promise = Promise.all([
+                typeof messaging.getAddressMempool === 'function'
+                    ? messaging.getAddressMempool({ chainId: cid, address: addressRecord.address })
+                        .then((r) => ({ rows: extractRows(r), ok: true }))
+                        .catch((err) => {
+                            if (historyLoadedRef.current) throw err;
+                            return { rows: [], ok: false };
+                        })
+                    : Promise.resolve({ rows: [], ok: false }),
+                typeof messaging.getPendingTxsForAddress === 'function'
+                    ? optionalRows(messaging.getPendingTxsForAddress({
+                        chainId: cid,
+                        address: addressRecord.address,
+                    }))
+                    : Promise.resolve([]),
+            ]).then(([mempoolRead, pendingTxs]) => ({ mempoolRead, pendingTxs }));
+            pendingReadSnapshotsRef.current.set(key, { refreshTick, promise });
+            return promise;
+        };
 
-        Promise.all(tasks).then((perAddrResults) => {
+        const readAddress = (cid, addressRecord, batchRows = null) => Promise.all([
+            batchRows === null
+                ? readListPages(
+                    'history',
+                    cid,
+                    addressRecord.address,
+                    (opts) => readAddressHistory({
+                        walletId,
+                        messaging,
+                        chainId: cid,
+                        address: addressRecord.address,
+                        ...(opts ? { opts } : {}),
+                    }),
+                )
+                : Promise.resolve(batchRows),
+            batchRows === null
+                ? optionalRows(readListPages(
+                    'links',
+                    cid,
+                    addressRecord.address,
+                    (opts) => messaging.getLinksForAddress(
+                        opts
+                            ? { chainId: cid, address: addressRecord.address, opts }
+                            : { chainId: cid, address: addressRecord.address },
+                    ),
+                ))
+                : Promise.resolve(batchRows),
+            readPendingRows(cid, addressRecord),
+        ]).then(([history, links, pending]) => ({
+            chainId: cid,
+            address: addressRecord.address,
+            addressLabel: addressRecord.label || '',
+            history,
+            links,
+            mempool: pending.mempoolRead.rows,
+            mempoolReadOk: pending.mempoolRead.ok,
+            pendingTxs: pending.pendingTxs,
+        })).catch((err) => {
+            if (historyLoadedRef.current) throw err;
+            return {
+                chainId: cid,
+                address: addressRecord.address,
+                addressLabel: addressRecord.label || '',
+                history: [],
+                links: [],
+                mempool: [],
+                mempoolReadOk: false,
+                pendingTxs: [],
+                unread: true,
+                error: err,
+            };
+        });
+
+        const chainTasks = chainsToLoad.map(async (cid) => {
+            const addressRecords = addressesByChain[cid];
+            try {
+                let batchRows = null;
+                let batchInfo = null;
+                if (source.live && typeof messaging.getWalletHistoryBatch === 'function') {
+                    const capabilityKey = historyExplorerHostKey(cid, proofSettings.settings);
+                    const held = batchPageStateRef.current.get(cid) || null;
+                    const batch = await readBatchedHistoryPages({
+                        readBatch: (request) => readWalletHistoryBatch({
+                            walletId,
+                            messaging,
+                            chainId: cid,
+                            request,
+                        }),
+                        addresses: addressRecords.map((record) => record.address),
+                        capabilityKey,
+                        pageCount: historyPageDepth,
+                        previous: held?.state || null,
+                        refresh: Boolean(held && held.refreshTick !== refreshTick),
+                    });
+                    if (batch.supported) {
+                        let total = batch.total ?? (
+                            held?.refreshTick === refreshTick ? held.total : null
+                        );
+                        if (total === null && typeof messaging.getAddressHistory === 'function') {
+                            const totals = await Promise.all(addressRecords.map((record) => (
+                                readAddressHistory({
+                                    walletId,
+                                    messaging,
+                                    chainId: cid,
+                                    address: record.address,
+                                    opts: { page: 1 },
+                                }).then(historyResponseTotal)
+                            )));
+                            if (totals.every((value) => value !== null)) {
+                                total = totals.reduce((sum, value) => sum + value, 0);
+                            }
+                        }
+                        batchPageStateRef.current.set(cid, {
+                            state: batch.state,
+                            refreshTick,
+                            total,
+                        });
+                        batchInfo = {
+                            hasMore: batch.hasMore,
+                            watermark: batch.watermark,
+                            total,
+                        };
+                        batchRows = batch.rowsByAddress;
+                    } else {
+                        batchPageStateRef.current.delete(cid);
+                    }
+                }
+                const results = await Promise.all(addressRecords.map((record) => readAddress(
+                    cid,
+                    record,
+                    batchRows === null ? null : (batchRows.get(record.address) || []),
+                )));
+                return { results, batch: batchInfo };
+            } catch (error) {
+                if (historyLoadedRef.current) throw error;
+                return {
+                    batch: null,
+                    results: addressRecords.map((record) => ({
+                        chainId: cid,
+                        address: record.address,
+                        addressLabel: record.label || '',
+                        history: [],
+                        links: [],
+                        mempool: [],
+                        mempoolReadOk: false,
+                        pendingTxs: [],
+                        unread: true,
+                        error,
+                    })),
+                };
+            }
+        });
+
+        Promise.all(chainTasks).then((chainResults) => {
             if (cancelled) return;
+            const perAddrResults = chainResults.flatMap((result) => result.results);
+            const batchHasMore = chainResults.some((result) => result.batch?.hasMore);
+            const totals = chainResults.map((result) => result.batch?.total
+                ?? result.results.reduce((sum, row) => sum + row.history.length, 0));
+            setHistoryHasMore(batchHasMore);
+            setHistoryTotal(totals.reduce((sum, total) => sum + total, 0));
             // Every read failed: that is the whole-load failure, not a partial one.
             if (perAddrResults.length > 0 && perAddrResults.every((r) => r.unread)) {
                 throw perAddrResults[0].error;
             }
             const unread = [...new Set(perAddrResults.filter((r) => r.unread).map((r) => r.chainId))];
+            let globalWatermark = null;
+            for (const result of chainResults) {
+                const watermark = result.batch?.watermark;
+                if (watermark && (
+                    globalWatermark === null
+                    || compareHistoryPosition(watermark, globalWatermark) > 0
+                )) globalWatermark = watermark;
+            }
+            if (globalWatermark !== null) {
+                for (const result of perAddrResults) {
+                    result.history = result.history.filter((row) => (
+                        compareHistoryPosition(row, globalWatermark) >= 0
+                    ));
+                    result.links = result.links.filter((row) => (
+                        compareHistoryPosition(row, globalWatermark) >= 0
+                    ));
+                }
+            }
             // The fan-out landed: release the slot and restart the window from
             // here, so the next beat may ask for another and a refocus in
             // between is dropped as too fresh. Every task catches to [], so
@@ -1043,7 +1203,10 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
         });
 
         return () => { cancelled = true; };
-    }, [addressesByChain, messaging, refreshTick, walletId, accountId, browserOnline, activeNetwork]);
+    }, [
+        addressesByChain, messaging, refreshTick, walletId, accountId, browserOnline,
+        activeNetwork, historyPageDepth, proofSettings.settings, source.live,
+    ]);
 
     // Lowercase set of every wallet address across every chain. Used by
     // the action-type filter to discriminate Send (wallet is source)
@@ -1444,6 +1607,9 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
     const visibleItemCount = listWindow.scope === listScope
         ? listWindow.count
         : HISTORY_PAGE_SIZE;
+    const paginationTotal = historyHasMore
+        ? Math.max(groupedItems.length, historyTotal)
+        : groupedItems.length;
     const renderedItems = groupedItems.slice(0, visibleItemCount);
     const renderedTimelineItems = useMemo(
         // Sections follow each row's status as of now; the day clock only
@@ -1497,9 +1663,14 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
             const current = prev.scope === listScope ? prev.count : HISTORY_PAGE_SIZE;
             return {
                 scope: listScope,
-                count: Math.min(groupedItems.length, current + HISTORY_PAGE_SIZE),
+                count: historyHasMore
+                    ? current + HISTORY_PAGE_SIZE
+                    : Math.min(groupedItems.length, current + HISTORY_PAGE_SIZE),
             };
         });
+        if (visibleItemCount >= groupedItems.length && historyHasMore) {
+            setHistoryPageDepth((depth) => Math.min(depth + 1, 100));
+        }
     };
 
     const showMoreGroupMembers = (groupKey, memberCount) => {
@@ -1897,6 +2068,7 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
     const runRefresh = () => {
         const throttle = pollThrottleRef.current;
         if (throttle.isInFlight()) return;
+        invalidateAddressHistory({ walletId });
         throttle.reset();
         throttle.start();
         setRefreshing(true);
@@ -2277,12 +2449,12 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
                     </li>
                 )))}
             </ul>
-            {visibleItemCount < groupedItems.length ? (
+            {visibleItemCount < paginationTotal ? (
                 <div className={styles.pagination} aria-live="polite">
                     <span className={styles.paginationCount}>
                         {t('history.itemsShown', {
                             shown: Math.min(visibleItemCount, groupedItems.length),
-                            total: groupedItems.length,
+                            total: paginationTotal,
                         })}
                     </span>
                     <Button
@@ -2426,10 +2598,13 @@ function extractRows(resp) {
  */
 function sidesFromLink(link, localChainId) {
     if (!link) return null;
-    const coin1 = link.coin1 || link.COIN1;
-    const coin2 = link.coin2 || link.COIN2;
-    const idx1 = link.coin1_action_index ?? link.COIN1_ACTION_INDEX;
-    const idx2 = link.coin2_action_index ?? link.COIN2_ACTION_INDEX;
+    const row = link.details && typeof link.details === 'object' && !Array.isArray(link.details)
+        ? { ...link.details, ...link }
+        : link;
+    const coin1 = row.coin1 || row.COIN1;
+    const coin2 = row.coin2 || row.COIN2;
+    const idx1 = row.coin1_action_index ?? row.COIN1_ACTION_INDEX;
+    const idx2 = row.coin2_action_index ?? row.COIN2_ACTION_INDEX;
     if (!coin1 || !coin2 || idx1 == null || idx2 == null) return null;
 
     const localDescriptor = chainRegistry.get(localChainId);

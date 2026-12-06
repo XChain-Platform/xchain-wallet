@@ -18,7 +18,11 @@
 // bytes of JavaScript, and later screens grew it to 868,224 beside 85,584
 // bytes of CSS. Splitting the dictionary by namespace, so first paint carries
 // only the startup copy and each later screen brings its own, brings the
-// entry to 711,797 bytes of JavaScript.
+// entry to 711,797 bytes of JavaScript. Deferring the complete web messaging
+// facade, native-only KDF setup, deep-link parser, lock-screen crypto helpers
+// and the first-paint UI subset brings the entry to 783,233 bytes of
+// JavaScript. Keeping the duress check static and its SHA-256 compression
+// local to that security path leaves the current entry at 829,728 bytes.
 export const WEB_INITIAL_JS_SIZE_LIMIT = 900_000;
 export const WEB_INITIAL_CSS_SIZE_LIMIT = 100_000;
 

@@ -422,15 +422,24 @@ async function loadPrices(chainId, ticks, interval, sinceMs, nowMs) {
     let coinOracle = null;
     // The coin rides in every call, so each call carries the oracle series
     // its DEX prices convert through.
-    for (const group of chunks(tokens, PRICE_HISTORY_ASSETS_MAX - 1)) {
-        let answer = null;
+    const answers = await Promise.all(chunks(tokens, PRICE_HISTORY_ASSETS_MAX - 1).map(async (group) => {
         try {
-            answer = await fetchPriceHistory({ chainCoin: descriptor.coin, assets: [coinTick, ...group], interval, from });
+            return await fetchPriceHistory({
+                chainCoin: descriptor.coin,
+                assets: [coinTick, ...group],
+                interval,
+                from,
+            });
         } catch {
             // A refused or failed read is held as no series for the same TTL,
             // so the tokens read as having no price history instead of being
             // asked for again on every update.
+            return null;
         }
+    }));
+    // Promise.all preserves group order, so the first oracle series still wins
+    // deterministically while the independent requests run together.
+    for (const answer of answers) {
         if (!answer) continue;
         for (const series of answer.series) {
             const points = series.points

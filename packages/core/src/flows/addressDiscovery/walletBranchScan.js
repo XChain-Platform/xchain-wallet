@@ -12,6 +12,7 @@
 import { BALANCES_BATCH_MAX_ADDRESSES } from '../balances.js';
 import { branchOf } from '../changeAddress.js';
 import { isUnknownAddressTypeError } from '../sdkAddressTypes.js';
+import { EXPLORER_BACKGROUND_REQUEST } from '../../sdk/explorerRateLimit.js';
 
 export async function scanBranch(opts) {
     const fresh = [];
@@ -19,7 +20,7 @@ export async function scanBranch(opts) {
     for (let start = 0; unusedRun < opts.gapLimit; start += BALANCES_BATCH_MAX_ADDRESSES) {
         throwIfAborted(opts.signal);
         const derived = await deriveWindow(opts, opts.addressType, start);
-        const used = await timedUsage(opts, derived);
+        const used = await timedUsage(opts, derived, start);
         throwIfAborted(opts.signal);
         for (let i = 0; i < derived.length && unusedRun < opts.gapLimit; i++) {
             const held = opts.knownAddresses.has(`${opts.chainId}|${derived[i].address}`);
@@ -48,7 +49,7 @@ export async function scanSharedBranch(opts) {
                 if (isUnknownAddressTypeError(err)) continue;
                 throw err;
             }
-            windows.push({ addressType, derived, used: await timedUsage(opts, derived) });
+            windows.push({ addressType, derived, used: await timedUsage(opts, derived, start) });
         }
         throwIfAborted(opts.signal);
         for (let i = 0; i < BALANCES_BATCH_MAX_ADDRESSES && unusedRun < opts.gapLimit; i++) {
@@ -91,9 +92,13 @@ function validateDerived(derived, branch) {
     }
 }
 
-function timedUsage(opts, derived) {
+function timedUsage(opts, derived, startIndex) {
     return withTimeout(
-        opts.readUsage(opts.sdk, derived.map((entry) => entry.address)),
+        opts.readUsage(
+            opts.sdk,
+            derived.map((entry) => entry.address),
+            startIndex > 0 ? EXPLORER_BACKGROUND_REQUEST : undefined,
+        ),
         opts.readTimeoutMs,
     );
 }

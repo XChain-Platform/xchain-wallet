@@ -49,6 +49,7 @@ import {
     scanBranch,
     scanSharedBranch,
 } from './addressDiscovery/walletBranchScan.js';
+import { installSdkNetworkPolicy } from '../sdk/explorerRateLimit.js';
 
 /** BIP44 standard gap limit: this many unused addresses in a row end a branch. */
 export const DISCOVERY_GAP_LIMIT = 20;
@@ -59,6 +60,7 @@ export const DISCOVERY_GAP_LIMIT = 20;
  * retry message instead of leaving the check running forever.
  */
 export const DISCOVERY_READ_TIMEOUT_MS = 30000;
+const DISCOVERY_SCAN_CONCURRENCY = 2;
 
 const RECEIVE_BRANCH = 0;
 const CHANGE_BRANCH = 1;
@@ -130,13 +132,13 @@ function asError(e) {
     return e instanceof Error ? e : new Error(String(e));
 }
 
-async function perAddressUsage(sdk, addresses) {
+async function perAddressUsage(sdk, addresses, opts) {
     const used = [];
     // In order, one address at a time: the SDK's network policy spaces these
     // under the shared explorer budget, and a failure stops the walk at once.
     for (const address of addresses) {
-        const balResp = await sdk.getBalances(address);
-        const addrResp = await sdk.getAddress(address);
+        const balResp = await sdk.getBalances(address, opts);
+        const addrResp = await sdk.getAddress(address, opts);
         used.push(addressUsedFromReads(address, { balResp, addrResp }));
     }
     return used;
@@ -150,22 +152,22 @@ async function perAddressUsage(sdk, addresses) {
  * @param {string[]} addresses   at most BALANCES_BATCH_MAX_ADDRESSES
  * @returns {Promise<boolean[]>}
  */
-export async function readAddressUsage(sdk, addresses) {
+export async function readAddressUsage(sdk, addresses, opts) {
     if (!sdk) throw new Error('readAddressUsage: no explorer for this chain');
     const canBatch = typeof sdk.getBalancesBatch === 'function'
         && !isBatchUnsupported(sdk, BATCH_FEATURE_BALANCES);
-    if (!canBatch) return perAddressUsage(sdk, addresses);
+    if (!canBatch) return perAddressUsage(sdk, addresses, opts);
     let resp;
     try {
-        resp = await sdk.getBalancesBatch(addresses);
+        resp = await sdk.getBalancesBatch(addresses, opts);
     } catch (e) {
         if (!isBatchUnsupportedError(e)) throw asError(e);
         rememberBatchUnsupported(sdk, BATCH_FEATURE_BALANCES);
-        return perAddressUsage(sdk, addresses);
+        return perAddressUsage(sdk, addresses, opts);
     }
     if (!isBatchShape(resp, addresses[0])) {
         rememberBatchUnsupported(sdk, BATCH_FEATURE_BALANCES);
-        return perAddressUsage(sdk, addresses);
+        return perAddressUsage(sdk, addresses, opts);
     }
     return addresses.map((address) => {
         const entry = resp[address];
@@ -253,84 +255,234 @@ export async function discoverWalletAddresses({
         scopes, knownAddresses, changeCounts, labelNumbers, accountById, heldIndices, sharedIndexSpace,
     } = plan;
 
-    /** @type {DiscoveryChainResult[]} */
-    const chains = [];
-    let found = 0;
+    const chainPlans = [];
+    const scanTasks = [];
     for (const [chainId, byAccount] of scopes) {
         throwIfAborted(signal);
         const descriptor = chainRegistry.descriptorFor(chainId);
-        const sdk = sdkRegistry.get(chainId);
+        const sdk = installSdkNetworkPolicy(sdkRegistry.get(chainId));
         const ticker = tickerForCoin(descriptor.coin);
-        let chainFound = 0;
         safeCallback(onProgress, { phase: 'chain-start', chainId });
-        try {
-            for (const [accountId, types] of byAccount) {
-                const account = accountById.get(accountId);
-                const typeGroups = sharedIndexSpace && types.size > 1
-                    ? [[...types]]
-                    : [...types].map((addressType) => [addressType]);
-                for (const addressTypes of typeGroups) {
-                    for (const branch of [RECEIVE_BRANCH, CHANGE_BRANCH]) {
-                        const common = {
-                            chainId, account, branch, signer, sdk, gapLimit, readTimeoutMs,
-                            knownAddresses, signal, readUsage: readAddressUsage,
-                        };
-                        const records = addressTypes.length > 1
-                            ? await scanSharedBranch({
-                                ...common,
-                                addressTypes,
-                                heldIndices: heldIndices.get(
-                                    `${chainId}|${account.id}|${branch}`,
-                                ) ?? new Set(),
-                            })
-                            : await scanBranch({ ...common, addressType: addressTypes[0] });
-                        for (const derived of records) {
-                            const addressType = derived.addressType ?? addressTypes[0];
-                            const countKey = `${chainId}|${account.id}`;
-                            let label;
-                            if (branch === CHANGE_BRANCH) {
-                                const n = (changeCounts.get(countKey) ?? 0) + 1;
-                                changeCounts.set(countKey, n);
-                                label = `${ticker} Change #${n}`;
-                            } else {
-                                // One count per chain across the wallet, so
-                                // addresses found on several types never
-                                // repeat a number.
-                                const n = (labelNumbers.get(chainId) ?? 0) + 1;
-                                labelNumbers.set(chainId, n);
-                                label = defaultAddressLabelNumbered(ticker, n);
-                            }
-                            await vault.addresses.put(createAddress({
-                                accountId: account.id,
-                                chain: descriptor.coin,
-                                network: descriptor.networkKind,
-                                source: addressSourceForSignerKind(signer.kind),
-                                addressType,
-                                derivationPath: derived.path,
-                                address: derived.address,
-                                publicKey: derived.publicKey,
-                                label,
-                                ...(branch === CHANGE_BRANCH ? { role: 'change' } : {}),
-                                signerId: signer.id,
-                            }));
-                            knownAddresses.add(`${chainId}|${derived.address}`);
-                            chainFound += 1;
-                        }
-                    }
-                }
+        const chainPlan = {
+            chainId,
+            descriptor,
+            ticker,
+            scans: [],
+            results: [],
+            nextResult: 0,
+            found: 0,
+            summary: null,
+            persistQueue: Promise.resolve(),
+        };
+        for (const [accountId, types] of byAccount) {
+            const account = accountById.get(accountId);
+            const typeGroups = sharedIndexSpace && types.size > 1
+                ? [[...types]]
+                : [...types].map((addressType) => [addressType]);
+            for (const addressTypes of typeGroups) {
+                const task = {
+                    chainId, account, addressTypes, signer, sdk, gapLimit, readTimeoutMs,
+                    knownAddresses, heldIndices, signal,
+                };
+                task.index = scanTasks.length;
+                task.chainOrder = chainPlan.scans.length;
+                task.chainPlan = chainPlan;
+                scanTasks.push(task);
+                chainPlan.scans.push(task);
             }
-            found += chainFound;
-            chains.push({ chainId, status: 'complete', found: chainFound, error: null });
-            safeCallback(onProgress, { phase: 'chain-complete', chainId, found: chainFound });
+        }
+        chainPlans.push(chainPlan);
+    }
+
+    await mapWithConcurrency(
+        scanTasks,
+        DISCOVERY_SCAN_CONCURRENCY,
+        async (task) => {
+            const result = await scanWalletScope(task);
+            task.chainPlan.results[task.chainOrder] = result;
+            task.chainPlan.persistQueue = task.chainPlan.persistQueue.then(() => (
+                persistReadyWalletScopes({
+                    plan: task.chainPlan,
+                    vault,
+                    signer,
+                    knownAddresses,
+                    changeCounts,
+                    labelNumbers,
+                    onProgress,
+                })
+            ));
+            await task.chainPlan.persistQueue;
+        },
+    );
+    await Promise.all(chainPlans.map((plan) => plan.persistQueue));
+    const chains = chainPlans.map((plan) => plan.summary);
+    const found = chainPlans.reduce((total, plan) => total + plan.found, 0);
+    return { found, chains };
+}
+
+async function persistReadyWalletScopes({
+    plan,
+    vault,
+    signer,
+    knownAddresses,
+    changeCounts,
+    labelNumbers,
+    onProgress,
+}) {
+    while (!plan.summary && Object.prototype.hasOwnProperty.call(plan.results, plan.nextResult)) {
+        const task = plan.scans[plan.nextResult];
+        const result = plan.results[plan.nextResult];
+        try {
+            for (const branchResult of result.branches) {
+                plan.found += await persistDiscoveredRecords({
+                    vault,
+                    signer,
+                    chainId: plan.chainId,
+                    descriptor: plan.descriptor,
+                    ticker: plan.ticker,
+                    account: task.account,
+                    addressTypes: task.addressTypes,
+                    branch: branchResult.branch,
+                    records: branchResult.records,
+                    knownAddresses,
+                    changeCounts,
+                    labelNumbers,
+                });
+            }
+            if (result.error) throw result.error;
+            plan.nextResult += 1;
         } catch (e) {
-            if (e?.name === 'AbortError') throw e;
             const error = e?.message ? String(e.message) : String(e);
-            found += chainFound;
-            chains.push({ chainId, status: 'failed', found: chainFound, error });
-            safeCallback(onProgress, { phase: 'chain-failed', chainId, found: chainFound, error });
+            plan.summary = {
+                chainId: plan.chainId,
+                status: 'failed',
+                found: plan.found,
+                error,
+            };
+            safeCallback(onProgress, {
+                phase: 'chain-failed',
+                chainId: plan.chainId,
+                found: plan.found,
+                error,
+            });
         }
     }
-    return { found, chains };
+    if (!plan.summary && plan.nextResult === plan.scans.length) {
+        plan.summary = {
+            chainId: plan.chainId,
+            status: 'complete',
+            found: plan.found,
+            error: null,
+        };
+        safeCallback(onProgress, {
+            phase: 'chain-complete',
+            chainId: plan.chainId,
+            found: plan.found,
+        });
+    }
+}
+
+async function scanWalletScope(opts) {
+    const branches = [];
+    try {
+        for (const branch of [RECEIVE_BRANCH, CHANGE_BRANCH]) {
+            const common = {
+                chainId: opts.chainId,
+                account: opts.account,
+                branch,
+                signer: opts.signer,
+                sdk: opts.sdk,
+                gapLimit: opts.gapLimit,
+                readTimeoutMs: opts.readTimeoutMs,
+                knownAddresses: opts.knownAddresses,
+                signal: opts.signal,
+                readUsage: readAddressUsage,
+            };
+            const records = opts.addressTypes.length > 1
+                ? await scanSharedBranch({
+                    ...common,
+                    addressTypes: opts.addressTypes,
+                    heldIndices: opts.heldIndices.get(
+                        `${opts.chainId}|${opts.account.id}|${branch}`,
+                    ) ?? new Set(),
+                })
+                : await scanBranch({ ...common, addressType: opts.addressTypes[0] });
+            branches.push({ branch, records });
+        }
+        return { branches, error: null };
+    } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        return { branches, error: asError(error) };
+    }
+}
+
+async function persistDiscoveredRecords({
+    vault,
+    signer,
+    chainId,
+    descriptor,
+    ticker,
+    account,
+    addressTypes,
+    branch,
+    records,
+    knownAddresses,
+    changeCounts,
+    labelNumbers,
+}) {
+    let found = 0;
+    for (const derived of records) {
+        const knownKey = `${chainId}|${derived.address}`;
+        if (knownAddresses.has(knownKey)) continue;
+        const addressType = derived.addressType ?? addressTypes[0];
+        const countKey = `${chainId}|${account.id}`;
+        let label;
+        if (branch === CHANGE_BRANCH) {
+            const n = (changeCounts.get(countKey) ?? 0) + 1;
+            changeCounts.set(countKey, n);
+            label = `${ticker} Change #${n}`;
+        } else {
+            const n = (labelNumbers.get(chainId) ?? 0) + 1;
+            labelNumbers.set(chainId, n);
+            label = defaultAddressLabelNumbered(ticker, n);
+        }
+        await vault.addresses.put(createAddress({
+            accountId: account.id,
+            chain: descriptor.coin,
+            network: descriptor.networkKind,
+            source: addressSourceForSignerKind(signer.kind),
+            addressType,
+            derivationPath: derived.path,
+            address: derived.address,
+            publicKey: derived.publicKey,
+            label,
+            ...(branch === CHANGE_BRANCH ? { role: 'change' } : {}),
+            signerId: signer.id,
+        }));
+        knownAddresses.add(knownKey);
+        found += 1;
+    }
+    return found;
+}
+
+async function mapWithConcurrency(items, limit, fn) {
+    const results = new Array(items.length);
+    let cursor = 0;
+    let firstError = null;
+    const worker = async () => {
+        for (;;) {
+            const index = cursor++;
+            if (index >= items.length) return;
+            try {
+                results[index] = await fn(items[index]);
+            } catch (error) {
+                if (!firstError) firstError = error;
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    if (firstError) throw firstError;
+    return results;
 }
 
 // Build the scan scopes, or return null for wallets that must not be scanned.

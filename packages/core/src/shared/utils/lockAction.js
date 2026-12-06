@@ -9,6 +9,7 @@
 // contact legal@dankest.llc.
 
 import { holdDemoLock } from '../../flows/demoMode.js';
+import { clearAddressHistoryStore } from './addressHistoryStore.js';
 
 /**
  * Leave the unlocked UI before waiting for the host to destroy its secrets.
@@ -30,6 +31,7 @@ export function lockImmediately({
 }) {
     // Before the Locked screen mounts: its demo re-unlock reads this on mount.
     holdDemoLock();
+    clearAddressHistoryStore();
     clearTransientState();
     showLocked();
 

@@ -52,7 +52,16 @@ const COMPOSED = {
     tamperVerified: true,
 };
 
-afterEach(() => cleanup());
+function setVisibility(state) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+    document.dispatchEvent(new Event('visibilitychange'));
+}
+
+afterEach(() => {
+    cleanup();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    vi.useRealTimers();
+});
 
 function mount(overrides = {}) {
     const messaging = {
@@ -85,6 +94,20 @@ function mount(overrides = {}) {
 }
 
 describe('BackupSection label publication confirmation', () => {
+    it('pauses status reads while hidden and catches up on return', async () => {
+        vi.useFakeTimers();
+        const messaging = mount();
+        await act(async () => { await Promise.resolve(); });
+        expect(messaging.labelSyncStatusRequest).toHaveBeenCalledOnce();
+
+        act(() => { setVisibility('hidden'); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(45_000); });
+        expect(messaging.labelSyncStatusRequest).toHaveBeenCalledOnce();
+
+        await act(async () => { setVisibility('visible'); await vi.advanceTimersByTimeAsync(0); });
+        expect(messaging.labelSyncStatusRequest).toHaveBeenCalledTimes(2);
+    });
+
     it('asks for the wallet password when Publish is pressed', async () => {
         const messaging = mount();
 

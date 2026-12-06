@@ -192,7 +192,6 @@ const messages = {
 
     'screen.receive.addressesLoadFailed': 'Não foi possível carregar os endereços. Verifique sua conexão e tente novamente.',
     'screen.receive.addressLoadFailed': 'Não foi possível carregar o endereço de recebimento. Verifique sua conexão e tente novamente.',
-    'screen.receive.addressHistoryUnreadable': 'Não é possível ler o histórico do endereço.',
     'screen.receive.device': 'dispositivo',
     'screen.receive.verifyUnavailable': 'Este aplicativo não pode verificar o endereço na sua carteira física.',
     'screen.receive.verifyFailed': 'Não foi possível verificar o endereço na sua carteira física. Reconecte-a e tente novamente.',

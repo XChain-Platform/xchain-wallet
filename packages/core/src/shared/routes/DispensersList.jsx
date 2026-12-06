@@ -380,8 +380,8 @@ export function DispensersList({
             }
         };
         tick();
-        const timer = setInterval(tick, 60000);
-        return () => { stopped = true; clearInterval(timer); };
+        const stopTimer = startVisibleInterval(tick, 60000);
+        return () => { stopped = true; stopTimer(); };
     }, [countdownChains, messaging, source.live]);
     // Flatten every chain's rows into one list, newest first. Each row is
     // annotated with its chainId for the network overlay + detail link.

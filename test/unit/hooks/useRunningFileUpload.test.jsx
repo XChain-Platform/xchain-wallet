@@ -54,12 +54,22 @@ function begin(result) {
     return promise;
 }
 
+function setVisibility(state) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+    document.dispatchEvent(new Event('visibilitychange'));
+}
+
 async function tick() {
     await act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS); });
 }
 
 beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => {
+    setVisibility('visible');
+    cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
 
 describe('start validation', () => {
     it('rejects a bad match before sending or listing', async () => {
@@ -155,6 +165,18 @@ describe('last panel retention', () => {
 });
 
 describe('poll serialization', () => {
+    it('makes no hidden status reads and catches up once on return', async () => {
+        const { list, result } = setup();
+        begin(result);
+        act(() => { setVisibility('hidden'); });
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS * 3); });
+        expect(list).not.toHaveBeenCalled();
+
+        await act(async () => { setVisibility('visible'); await vi.advanceTimersByTimeAsync(0); });
+        expect(list).toHaveBeenCalledOnce();
+    });
+
     it('does not overlap list calls while one is pending', async () => {
         const firstList = deferred();
         const list = vi.fn()

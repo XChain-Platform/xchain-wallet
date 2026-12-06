@@ -14,6 +14,7 @@ const boot = vi.hoisted(() => ({
     checkFloor: vi.fn(),
     floorFailureMessage: vi.fn(),
     floorStaleMessage: vi.fn(),
+    hasNativeVault: vi.fn(),
     nativeShellIsBroken: vi.fn(),
     installNativeKdfProvider: vi.fn(),
     installKeyboardViewport: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock('../../../packages/web/src/platform/webviewFloor.js', () => ({
 }));
 vi.mock('../../../packages/web/src/storage/nativeVault.js', () => ({
     BROKEN_SHELL_MESSAGE: 'Native vault unavailable.',
+    hasNativeVault: boot.hasNativeVault,
     nativeShellIsBroken: boot.nativeShellIsBroken,
 }));
 vi.mock('../../../packages/web/src/storage/nativeKdfProvider.js', () => ({
@@ -62,6 +64,7 @@ beforeEach(() => {
     boot.checkFloor.mockReturnValue({ usable: true, stale: false, missing: [], chromium: 130 });
     boot.floorFailureMessage.mockReturnValue('Missing browser capabilities.');
     boot.floorStaleMessage.mockReturnValue('Browser engine is stale.');
+    boot.hasNativeVault.mockReturnValue(true);
     boot.nativeShellIsBroken.mockReturnValue(false);
     document.body.innerHTML = '<div id="xchain-web-root"></div>';
     delete globalThis.__xchainBootFloor;

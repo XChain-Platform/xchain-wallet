@@ -199,7 +199,6 @@ const messages = {
 
     'screen.receive.addressesLoadFailed': '주소를 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.',
     'screen.receive.addressLoadFailed': '받기 주소를 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.',
-    'screen.receive.addressHistoryUnreadable': '주소 내역을 읽을 수 없습니다.',
     'screen.receive.device': '기기',
     'screen.receive.verifyUnavailable': '이 앱에서는 하드웨어 서명 기기의 주소를 확인할 수 없습니다.',
     'screen.receive.verifyFailed': '하드웨어 서명 기기의 주소를 확인하지 못했습니다. 기기를 다시 연결하고 재시도하세요.',

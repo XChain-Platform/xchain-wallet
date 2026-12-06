@@ -36,6 +36,7 @@ import {
     multiplyDecimalStrings,
 } from '../shared/utils/amountFormat.js';
 import { fetchWithRetry } from '../shared/utils/fetchWithRetry.js';
+import { EXPLORER_RATE_LIMIT_DEFAULTS } from '../sdk/explorerRateLimit.js';
 
 // Oracle rounds finalize every ~10 minutes (ORACLE_ROUND_INTERVAL
 // 600s on the hub). A snapshot older than three missed rounds means
@@ -342,6 +343,82 @@ async function fetchOracleSnapshotRate(fetchImpl, chainCoin, pair, nowMs, signal
 /** @type {Map<string, SharedRefresh>} */
 const snapshotReads = new Map();
 
+// Price reads use fetch rather than an SDK transport, so give them their own
+// host gate. An open slot calls `run` in the current turn. This preserves the
+// synchronous start relied on by in-flight sharing while bounding each host to
+// the same four-request ceiling as the SDK explorer transport.
+/** @type {Map<string, { active: number, waiters: Array<() => void> }>} */
+const snapshotReadGates = new Map();
+
+function runBoundedSnapshotRead(host, signal, run) {
+    let gate = snapshotReadGates.get(host);
+    if (!gate) {
+        gate = { active: 0, waiters: [] };
+        snapshotReadGates.set(host, gate);
+    }
+
+    return new Promise((resolve, reject) => {
+        let queued = false;
+        const cleanGate = () => {
+            if (gate.active === 0 && gate.waiters.length === 0 && snapshotReadGates.get(host) === gate) {
+                snapshotReadGates.delete(host);
+            }
+        };
+        const drain = () => {
+            while (gate.active < EXPLORER_RATE_LIMIT_DEFAULTS.maxConcurrency && gate.waiters.length > 0) {
+                gate.waiters.shift()();
+            }
+            cleanGate();
+        };
+        const finish = (settle, value) => {
+            gate.active = Math.max(0, gate.active - 1);
+            drain();
+            settle(value);
+        };
+        const start = () => {
+            queued = false;
+            signal?.removeEventListener('abort', cancel);
+            if (signal?.aborted) {
+                reject(abortError());
+                drain();
+                return;
+            }
+            gate.active += 1;
+            let pending;
+            try {
+                pending = run();
+            } catch (err) {
+                finish(reject, err);
+                return;
+            }
+            Promise.resolve(pending).then(
+                (value) => finish(resolve, value),
+                (err) => finish(reject, err),
+            );
+        };
+        const cancel = () => {
+            if (!queued) return;
+            queued = false;
+            const index = gate.waiters.indexOf(start);
+            if (index >= 0) gate.waiters.splice(index, 1);
+            signal?.removeEventListener('abort', cancel);
+            cleanGate();
+            reject(abortError());
+        };
+
+        if (signal?.aborted) {
+            cleanGate();
+            reject(abortError());
+        } else if (gate.active < EXPLORER_RATE_LIMIT_DEFAULTS.maxConcurrency) {
+            start();
+        } else {
+            queued = true;
+            gate.waiters.push(start);
+            signal?.addEventListener('abort', cancel, { once: true });
+        }
+    });
+}
+
 /**
  * The coin explorer's latest finalized snapshot rows, or null when the coin
  * has no explorer. Throws on transport errors.
@@ -352,9 +429,13 @@ async function fetchOracleSnapshotRows(fetchImpl, chainCoin, signal) {
     const url = `${base}/api/price_snapshots/FINALIZED/status?limit=25`;
     let entry = snapshotReads.get(url);
     if (!entry) {
-        entry = startSharedRefresh((sharedSignal) => fetchJson(fetchImpl, url, sharedSignal).finally(() => {
-            if (snapshotReads.get(url) === entry) snapshotReads.delete(url);
-        }));
+        entry = startSharedRefresh((sharedSignal) => (
+            runBoundedSnapshotRead(new URL(url).host, sharedSignal, () => (
+                fetchJson(fetchImpl, url, sharedSignal)
+            )).finally(() => {
+                if (snapshotReads.get(url) === entry) snapshotReads.delete(url);
+            })
+        ));
         snapshotReads.set(url, entry);
     }
     const json = await joinSharedRefresh(entry, signal);
@@ -628,16 +709,36 @@ async function refreshFiatRateBatch({
     };
 
     // Oracle pass. The on-chain feed publishes USD pairs only; any
-    // other fiat currency goes straight to the fallback.
+    // other fiat currency goes straight to the fallback. Preserve wanted order
+    // while sending independent coin reads through a bounded worker set.
     const unresolved = [];
-    for (const coin of wanted) {
-        if (fiatCurrency !== 'USD') { unresolved.push(coin); continue; }
-        try {
-            const rate = await fetchOracleRate(fetchImpl, coin, nowMs, signal);
-            if (rate != null) put(coin, rate, 'oracle');
-            else unresolved.push(coin);
-        } catch (err) {
-            if (signal?.aborted) throw err;
+    const oracleResults = new Array(wanted.length);
+    let nextOracleIndex = 0;
+    const readOracle = async () => {
+        while (nextOracleIndex < wanted.length) {
+            const index = nextOracleIndex;
+            nextOracleIndex += 1;
+            const coin = wanted[index];
+            if (fiatCurrency !== 'USD') {
+                oracleResults[index] = { coin, rate: null };
+                continue;
+            }
+            try {
+                oracleResults[index] = { coin, rate: await fetchOracleRate(fetchImpl, coin, nowMs, signal) };
+            } catch (err) {
+                if (signal?.aborted) throw err;
+                oracleResults[index] = { coin, rate: null };
+            }
+        }
+    };
+    await Promise.all(Array.from(
+        { length: Math.min(wanted.length, EXPLORER_RATE_LIMIT_DEFAULTS.maxConcurrency) },
+        () => readOracle(),
+    ));
+    for (const { coin, rate } of oracleResults) {
+        if (rate != null) {
+            put(coin, rate, 'oracle');
+        } else {
             unresolved.push(coin);
         }
     }

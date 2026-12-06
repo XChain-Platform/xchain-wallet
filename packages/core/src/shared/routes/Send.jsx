@@ -50,6 +50,10 @@ import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx
 import { ResultScreen } from '../components/ResultScreen.jsx';
 import { WarningCard, WarningLine } from '../components/WarningCard.jsx';
 import { buildRecentDestinations } from '../../flows/recentDestinations.js';
+import {
+    invalidateAddressHistory,
+    readAddressHistory,
+} from '../utils/addressHistoryStore.js';
 import { addressValidationError, detectAddressCoin, isValidAddressForChain } from '../utils/addressValidation.js';
 import { neutralizeControlText, ZERO_WIDTH } from '../utils/textHardening.js';
 import { findLookalike } from '../utils/lookalike.js';
@@ -1147,7 +1151,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         let cancelled = false;
         Promise.all(
             ownAddrs.map((addr) =>
-                messaging.getAddressHistory({ chainId, address: addr })
+                readAddressHistory({ walletId, messaging, chainId, address: addr })
                     .then((response) => {
                         if (Array.isArray(response)) return response;
                         if (Array.isArray(response?.data)) return response.data;
@@ -1875,7 +1879,13 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const poll = async () => {
             const requestId = ++sentStatusPollRef.current;
             const [historyRows, pendingRows, watermarkResult] = await Promise.all([
-                messaging.getAddressHistory({ chainId, address: source })
+                readAddressHistory({
+                    walletId,
+                    messaging,
+                    chainId,
+                    address: source,
+                    ttlMs: 0,
+                })
                     .then(rowsFrom)
                     .catch(() => []),
                 typeof messaging.getPendingTxsForAddress === 'function'
@@ -2833,10 +2843,36 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             setOtherAddressHasTick(hasTick);
             return undefined;
         }
-        Promise.all(others.map((address) =>
-            messaging.getAddressBalances(chainId, address.address)))
+        // Full wallets can answer this wallet-scoped token question with the
+        // existing chain batch. Native balances stay on the address route because
+        // it nets out coins held by queued sends. Watcher and signer reads also stay
+        // on that route because the aggregate route is unavailable in those modes.
+        // A failed batch stays unknown rather than fanning out one request per row.
+        const readOthersByAddress = () => Promise.all(others.map((address) =>
+            messaging.getAddressBalances(chainId, address.address)));
+        const balancesPromise = !isNativeSend && !isWatcherMode && !isSignerMode
+            && typeof messaging.getWalletBalances === 'function'
+            ? messaging.getWalletBalances(walletId, accountId, chainId).then((byChain) => {
+                const entries = byChain?.[chainId];
+                // Older hosts and minimal shell adapters can expose the method
+                // without supporting its result shape. Preserve their address
+                // route; a rejected supported batch still fails closed below.
+                if (!Array.isArray(entries)) return readOthersByAddress();
+                const byAddress = new Map(entries.map((entry) => [entry?.address, entry]));
+                const otherEntries = others.map((address) => byAddress.get(address.address));
+                if (otherEntries.some((entry) => !entry || entry.error || !entry.balances
+                    || (Array.isArray(entry.balances.unavailable)
+                        && entry.balances.unavailable.includes('tokens')))) return null;
+                return otherEntries.map((entry) => entry.balances);
+            })
+            : readOthersByAddress();
+        balancesPromise
             .then((balancesByAddress) => {
                 if (cancelled) return;
+                if (!Array.isArray(balancesByAddress)) {
+                    setOtherAddressHasTick(null);
+                    return;
+                }
                 const hasTick = balancesByAddress.some((sdkShape) => {
                     const balance = decoderLib.balancesFromSdk(sdkShape)
                         .find((row) => String(row.tick || '').toUpperCase() === tickUpper);
@@ -2850,7 +2886,10 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 if (!cancelled) setOtherAddressHasTick(null);
             });
         return () => { cancelled = true; };
-    }, [chainId, fromAddress, addressesByChain, tick, previewBalances, sourceBalance, messaging, isDemo]);
+    }, [
+        chainId, fromAddress, addressesByChain, tick, previewBalances, sourceBalance,
+        messaging, isDemo, isWatcherMode, isSignerMode, isNativeSend, walletId, accountId,
+    ]);
 
     // The asset picker is wallet-scoped, the funding is address-scoped, and this
     // is where they disagree. A WARNING rather than a refusal, deliberately: the only
@@ -3420,6 +3459,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                         : dispatched;
                 },
             });
+            invalidateAddressHistory({ walletId, chainId });
             recordLastUsedChain(messaging, chainId);
             draft.clear();
             if (!mountedRef.current) {
@@ -3574,6 +3614,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             } else {
                 res = await messaging.sendToken({ ...base, password });
             }
+            if (!isWatcherMode) invalidateAddressHistory({ walletId, chainId });
             recordLastUsedChain(messaging, chainId);
             draft.clear();
             if (!mountedRef.current) return;

@@ -55,6 +55,7 @@ import { extractActionIndex } from '../utils/actionIndexFromTx.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { formatBytes } from '../utils/formatBytes.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { startVisibleInterval, startVisiblePoll } from '../utils/visibleInterval.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ResultScreen } from '../components/ResultScreen.jsx';
 import { MAX_MEMO_LENGTH, memoLengthError } from '../utils/memoLimit.js';
@@ -368,8 +369,6 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         const tick_ = async () => {
             if (cancelled) return;
             setWaitElapsed(Math.floor((Date.now() - started) / 1000));
-            if (typeof document !== 'undefined'
-                && document.visibilityState === 'hidden') return;
             try {
                 const resp = await messaging.getActionByTxid({ chainId, txid: fileTxid });
                 if (cancelled) return;
@@ -389,8 +388,8 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             }
         };
         tick_();
-        const handle = setInterval(tick_, POLL_INTERVAL_MS);
-        return () => { cancelled = true; clearInterval(handle); };
+        const stopPoll = startVisibleInterval(tick_, POLL_INTERVAL_MS);
+        return () => { cancelled = true; stopPoll(); };
     }, [stage, fileTxid, chainId, messaging]);
 
     const descriptor = chainId ? chainRegistry.get(chainId) : null;
@@ -554,8 +553,10 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
 
     useEffect(() => {
         if (!multipartPanel.result?.txid || multipartLink.notice?.retryable !== true) return undefined;
-        const timer = setTimeout(() => setMultipartRetry((value) => value + 1), POLL_INTERVAL_MS);
-        return () => clearTimeout(timer);
+        return startVisiblePoll(() => {
+            setMultipartRetry((value) => value + 1);
+            return false;
+        }, POLL_INTERVAL_MS, { runImmediately: false });
     }, [multipartLink.notice, multipartPanel.result]);
 
     // Both legs sign through the shared confirm lane. This form refuses

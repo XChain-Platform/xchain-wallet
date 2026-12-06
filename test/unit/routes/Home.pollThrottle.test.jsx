@@ -26,10 +26,16 @@ import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { Home } from '../../../packages/core/src/shared/routes/Home.jsx';
 import { BALANCE_MAX_AGE_MS } from '../../../packages/core/src/flows/balances.js';
+import { EXPLORER_BACKGROUND_REQUEST } from '../../../packages/core/src/sdk/explorerRateLimit.js';
+import {
+    readAddressHistory,
+    resetAddressHistoryStoreForTests,
+} from '../../../packages/core/src/shared/utils/addressHistoryStore.js';
+import { writeActiveWallet } from '../../../packages/core/src/shared/utils/activeWalletMemory.js';
 
 const WALLET = { id: 'wallet-a', name: 'Main Wallet' };
 
-function mountHome() {
+function mountHome(overrides = {}) {
     const messaging = {
         listWallets: vi.fn().mockResolvedValue([WALLET]),
         listAccounts: vi.fn().mockResolvedValue([]),
@@ -37,6 +43,7 @@ function mountHome() {
         getAddressesByChain: vi.fn().mockResolvedValue({}),
         getActiveAddresses: vi.fn().mockResolvedValue({}),
         getSettings: vi.fn().mockResolvedValue({}),
+        ...overrides,
     };
     render(
         React.createElement(
@@ -54,7 +61,12 @@ const fireAltTab = () => act(() => {
     document.dispatchEvent(new Event('visibilitychange'));
 });
 
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => {
+    cleanup();
+    resetAddressHistoryStoreForTests();
+    localStorage.clear();
+    vi.useRealTimers();
+});
 
 describe('Home throttles its focus/visibilitychange re-poll', () => {
     it('does not re-read balances for a burst inside the poll interval', async () => {
@@ -85,5 +97,67 @@ describe('Home throttles its focus/visibilitychange re-poll', () => {
             .toBe(afterMount + 1));
         fireAltTab();
         expect(messaging.getWalletBalances.mock.calls.length).toBe(afterMount + 1);
+        expect(messaging.getWalletBalances).toHaveBeenLastCalledWith(
+            WALLET.id,
+            undefined,
+            undefined,
+            EXPLORER_BACKGROUND_REQUEST,
+        );
+    });
+
+    it('keeps the first screen balance read foreground', async () => {
+        const messaging = mountHome();
+        await waitFor(() => expect(messaging.getWalletBalances).toHaveBeenCalled());
+
+        expect(messaging.getWalletBalances).toHaveBeenNthCalledWith(
+            1,
+            WALLET.id,
+            undefined,
+        );
+    });
+
+    it('keeps the reconnect read foreground, since nothing may be on screen yet', async () => {
+        const messaging = mountHome();
+        await waitFor(() => expect(messaging.getWalletBalances).toHaveBeenCalled());
+        const afterMount = messaging.getWalletBalances.mock.calls.length;
+        const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        try {
+            act(() => { window.dispatchEvent(new Event('offline')); });
+            onLine.mockReturnValue(true);
+            act(() => { window.dispatchEvent(new Event('online')); });
+            await waitFor(() => expect(messaging.getWalletBalances.mock.calls.length)
+                .toBeGreaterThan(afterMount));
+            expect(messaging.getWalletBalances).toHaveBeenLastCalledWith(WALLET.id, undefined);
+        } finally {
+            onLine.mockRestore();
+        }
+    });
+
+    it('invalidates this wallet history when a clean balance poll lands', async () => {
+        writeActiveWallet(WALLET.id, WALLET.name);
+        const getAddressHistory = vi.fn().mockResolvedValue([]);
+        const messaging = {
+            listWallets: vi.fn().mockResolvedValue([WALLET]),
+            listAccounts: vi.fn().mockResolvedValue([]),
+            getWalletBalances: vi.fn().mockResolvedValue({}),
+            getAddressesByChain: vi.fn().mockResolvedValue({}),
+            getActiveAddresses: vi.fn().mockResolvedValue({}),
+            getSettings: vi.fn().mockResolvedValue({}),
+            getAddressHistory,
+        };
+        const historyRequest = {
+            walletId: WALLET.id,
+            messaging,
+            chainId: 'bitcoin-regtest',
+            address: 'bcrt1qbalancepollhistory',
+        };
+        await readAddressHistory(historyRequest);
+        expect(getAddressHistory).toHaveBeenCalledTimes(1);
+
+        mountHome(messaging);
+        await waitFor(() => expect(messaging.getWalletBalances).toHaveBeenCalled());
+        await readAddressHistory(historyRequest);
+
+        expect(getAddressHistory).toHaveBeenCalledTimes(2);
     });
 });

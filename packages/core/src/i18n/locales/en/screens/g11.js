@@ -201,7 +201,6 @@ const messages = {
 
     'screen.receive.addressesLoadFailed': "Couldn't load addresses. Check your connection and try again.",
     'screen.receive.addressLoadFailed': "Couldn't load the receive address. Check your connection and try again.",
-    'screen.receive.addressHistoryUnreadable': 'Address history is unreadable.',
     'screen.receive.device': 'device',
     'screen.receive.verifyUnavailable': "This app can't verify the address on your hardware wallet.",
     'screen.receive.verifyFailed': "Couldn't verify the address on your hardware wallet. Reconnect it and try again.",

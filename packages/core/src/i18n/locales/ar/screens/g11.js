@@ -199,7 +199,6 @@ const messages = {
 
     'screen.receive.addressesLoadFailed': 'تعذر تحميل العناوين. تحقق من اتصالك وحاول مرة أخرى.',
     'screen.receive.addressLoadFailed': 'تعذر تحميل عنوان الاستلام. تحقق من اتصالك وحاول مرة أخرى.',
-    'screen.receive.addressHistoryUnreadable': 'سجل العنوان غير قابل للقراءة.',
     'screen.receive.device': 'الجهاز',
     'screen.receive.verifyUnavailable': 'لا يستطيع هذا التطبيق التحقق من العنوان على جهاز التوقيع المادي.',
     'screen.receive.verifyFailed': 'تعذر التحقق من العنوان على جهاز التوقيع المادي. أعد توصيله وحاول مرة أخرى.',

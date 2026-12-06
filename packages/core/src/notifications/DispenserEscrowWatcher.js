@@ -48,13 +48,18 @@ import {
     compareDecimalStrings,
     decimalQuotientFloor,
 } from '../shared/utils/amountFormat.js';
-import { explorerReadOnce } from '../sdk/explorerRateLimit.js';
+import {
+    EXPLORER_BACKGROUND_REQUEST,
+    explorerReadOnce,
+} from '../sdk/explorerRateLimit.js';
 import { taggedLogger } from './taggedLogger.js';
 import { withAlertInbox } from './notificationInbox.js';
 import { ActiveAddressPoll, isVaultLockedError } from './activeAddressPoll.js';
 
 // 15 min: BTC blocks are 10 min apart, so dispenser stock changes at most once per block.
 const DEFAULT_INTERVAL_MS = 15 * 60 * 1000;
+const INITIAL_POLL_DELAY_MS = 8 * 1000;
+const READ_CONCURRENCY = 4;
 /** Warn at or below this many remaining dispenses. */
 const DEFAULT_LOW_DISPENSES = 3;
 const SEEN_CAP_PER_CHAIN = 500;
@@ -108,6 +113,8 @@ export class DispenserEscrowWatcher {
         });
 
         this._timer = null;
+        this._initialTimer = null;
+        this._started = false;
         this._ticking = false;
         // Bumped by stop() so a tick still awaiting the network delivers nothing after a lock.
         this._generation = 0;
@@ -117,24 +124,36 @@ export class DispenserEscrowWatcher {
         this._seenDirty = false;
     }
 
-    /** Begin polling. Fires an immediate tick, then every intervalMs. Idempotent. */
+    /** Begin polling after the cold-open window, then every intervalMs. Idempotent. */
     start() {
-        if (this._timer) return this;
-        this.pollOnce().catch((e) => this._log.error('DispenserEscrowWatcher: initial poll failed', e));
+        if (this._started) return this;
+        this._started = true;
         this._timer = setInterval(() => {
             this.pollOnce().catch((e) => this._log.error('DispenserEscrowWatcher: poll failed', e));
         }, this._intervalMs);
-        if (this._timer && typeof this._timer.unref === 'function') this._timer.unref();
+        if (typeof this._timer?.unref === 'function') this._timer.unref();
+        if (this._intervalMs > INITIAL_POLL_DELAY_MS) {
+            this._initialTimer = setTimeout(() => {
+                this._initialTimer = null;
+                this.pollOnce().catch((e) => this._log.error('DispenserEscrowWatcher: initial poll failed', e));
+            }, INITIAL_POLL_DELAY_MS);
+            if (typeof this._initialTimer?.unref === 'function') this._initialTimer.unref();
+        }
         return this;
+    }
+
+    _clearPollingTimers() {
+        if (this._initialTimer) clearTimeout(this._initialTimer);
+        if (this._timer) clearInterval(this._timer);
+        this._initialTimer = null;
+        this._timer = null;
     }
 
     /** Stop polling and clear session state. */
     stop() {
         this._generation += 1;
-        if (this._timer) {
-            clearInterval(this._timer);
-            this._timer = null;
-        }
+        this._started = false;
+        this._clearPollingTimers();
         this._seen.clear();
         this._seenLoaded = false;
         this._seenDirty = false;
@@ -224,15 +243,19 @@ export class DispenserEscrowWatcher {
         // Pass 1: my open dispensers, by SOURCE (who runs it), deduped across
         // addresses so one dispenser is never read twice in a tick.
         const candidates = new Map();
-        for (const address of addrs) {
-            let raw;
+        const listings = await mapWithConcurrency(addrs, READ_CONCURRENCY, async (address) => {
             try {
-                raw = await sdk.getDispensers(address, 'source', { noRetry: true });
+                return normalizeRows(await sdk.getDispensers(address, 'source', {
+                    noRetry: true,
+                    ...EXPLORER_BACKGROUND_REQUEST,
+                }));
             } catch (e) {
                 this._log.warn('DispenserEscrowWatcher: getDispensers failed', e);
-                continue;
+                return [];
             }
-            for (const row of normalizeRows(raw)) {
+        });
+        for (const rows of listings) {
+            for (const row of rows) {
                 if (!row || (row.status != null && String(row.status) !== 'valid')) continue;
                 const actionIndex = String(row.action_index ?? '');
                 if (!actionIndex || candidates.has(actionIndex)) continue;
@@ -255,33 +278,32 @@ export class DispenserEscrowWatcher {
             );
         }
 
-        const low = [];
-        for (const d of budget) {
-            let detail;
+        const low = (await mapWithConcurrency(budget, READ_CONCURRENCY, async (d) => {
             try {
-                detail = await explorerReadOnce(
+                const detail = await explorerReadOnce(
                     sdk,
                     `/action/${encodeURIComponent(String(d.actionIndex))}`,
                     () => sdk.getAction(d.actionIndex, { noRetry: true }),
+                    EXPLORER_BACKGROUND_REQUEST,
                 );
+                const state = detail && typeof detail === 'object' ? detail.state : null;
+                if (!state || String(state.status) !== 'open') return null;
+                const remaining = String(state.give_remaining ?? '');
+                const dispensesLeftText = decimalQuotientFloor(remaining, d.giveAmount);
+                if (dispensesLeftText === null) return null;
+                if (BigInt(dispensesLeftText) > BigInt(this._lowDispenses)) return null;
+                const dispensesLeft = Number(dispensesLeftText);
+                return {
+                    ...d,
+                    remaining,
+                    dispensesLeft,
+                    bucket: dispensesLeft === 0 ? 'empty' : 'low',
+                };
             } catch (e) {
                 this._log.warn(`DispenserEscrowWatcher: getAction ${d.actionIndex} failed`, e);
-                continue;
+                return null;
             }
-            const state = detail && typeof detail === 'object' ? detail.state : null;
-            if (!state || String(state.status) !== 'open') continue;
-            const remaining = String(state.give_remaining ?? '');
-            const dispensesLeftText = decimalQuotientFloor(remaining, d.giveAmount);
-            if (dispensesLeftText === null) continue;
-            if (BigInt(dispensesLeftText) > BigInt(this._lowDispenses)) continue;
-            const dispensesLeft = Number(dispensesLeftText);
-            low.push({
-                ...d,
-                remaining,
-                dispensesLeft,
-                bucket: dispensesLeft === 0 ? 'empty' : 'low',
-            });
-        }
+        })).filter(Boolean);
 
         const seen = this._seen.get(chainId) || new Set();
         // Prune keys whose dispenser is no longer low (a refill landed), so the
@@ -338,4 +360,18 @@ function normalizeRows(raw) {
     if (Array.isArray(raw?.data)) return raw.data;
     if (Array.isArray(raw?.tokens)) return raw.tokens;
     return [];
+}
+
+async function mapWithConcurrency(items, concurrency, task) {
+    const results = new Array(items.length);
+    let next = 0;
+    const worker = async () => {
+        while (next < items.length) {
+            const index = next;
+            next += 1;
+            results[index] = await task(items[index], index);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+    return results;
 }

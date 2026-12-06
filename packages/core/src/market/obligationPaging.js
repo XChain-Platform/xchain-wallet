@@ -50,9 +50,11 @@ export const MATCH_BLOCK_PAGE_CAP = 50;
  * @param {number | string} blockIndex
  * @returns {Promise<any[]>}
  */
-export async function readBlockOrderMatches(sdk, blockIndex) {
+export async function readBlockOrderMatches(sdk, blockIndex, opts) {
     const query = String(blockIndex);
-    const first = await sdk.getOrderMatches(query, 'block');
+    const first = opts
+        ? await sdk.getOrderMatches(query, 'block', opts)
+        : await sdk.getOrderMatches(query, 'block');
     const rows = [...extractObligationRows(first)];
     const total = Number(first?.total);
     if (!first || Array.isArray(first) || !Number.isFinite(total) || total <= rows.length) return rows;
@@ -61,7 +63,11 @@ export async function readBlockOrderMatches(sdk, blockIndex) {
         throw new Error(`block ${query} order matches cannot be read whole: ${rows.length} of ${total} rows on page 1`);
     }
     for (let page = 2; page <= pages; page += 1) {
-        const body = await sdk.getOrderMatches(query, 'block', { page, limit: MATCH_PAGE_ROWS });
+        const body = await sdk.getOrderMatches(
+            query,
+            'block',
+            { ...(opts || {}), page, limit: MATCH_PAGE_ROWS },
+        );
         const pageRows = extractObligationRows(body);
         const expected = page === pages ? total - (pages - 1) * MATCH_PAGE_ROWS : MATCH_PAGE_ROWS;
         if (pageRows.length !== expected) {

@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { useMessaging } from '../useMessaging.js';
 import { isActionRequiredAlert, withoutDeadNoticeAlerts } from '../walletAlerts.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import {
     NOTIFICATIONS_CHANGED_EVENT,
     announceNotificationsChanged,
@@ -42,12 +43,12 @@ export function useNotificationUnreadSummary({ walletId, alerts = [] } = {}) {
                 .catch(() => {});
         };
         read();
-        const timer = setInterval(read, 30_000);
+        const stopPoll = startVisibleInterval(read, 30_000);
         globalThis.addEventListener?.(NOTIFICATIONS_CHANGED_EVENT, read);
         globalThis.addEventListener?.('focus', read);
         return () => {
             active = false;
-            clearInterval(timer);
+            stopPoll();
             globalThis.removeEventListener?.(NOTIFICATIONS_CHANGED_EVENT, read);
             globalThis.removeEventListener?.('focus', read);
         };

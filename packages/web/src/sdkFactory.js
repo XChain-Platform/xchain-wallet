@@ -38,7 +38,7 @@
 // imported (`selectSdkVenue`), and a failure on the real path is a hard
 // failure in every build: nothing silently degrades to fake data.
 
-import { sdk as sdkLib } from '@xchain-wallet/core';
+import { adaptXChainSDK } from '../../core/src/sdk/defaultFactory.js';
 import { retryPromise } from './retryablePromise.js';
 
 let warned = false;
@@ -124,7 +124,7 @@ export async function resolveSdkFactory({
             ...(wait ? { wait } : {}),
         });
         return {
-            factory: sdkLib.adaptXChainSDK(XChainSDK),
+            factory: adaptXChainSDK(XChainSDK),
             source: 'real',
         };
     } catch (err) {

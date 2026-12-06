@@ -5,7 +5,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { startVisibleInterval } from '../../../packages/core/src/shared/utils/visibleInterval.js';
+import {
+    startVisibleInterval,
+    startVisiblePoll,
+} from '../../../packages/core/src/shared/utils/visibleInterval.js';
 import {
     clearTokenInfoCache,
     readTokenInfoCache,
@@ -25,9 +28,13 @@ import {
     useEscrowedBalances,
 } from '../../../packages/core/src/shared/hooks/useEscrowedBalances.js';
 
-function setVisibility(value) {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value });
-    document.dispatchEvent(new Event('visibilitychange'));
+class VisibilityTarget extends EventTarget {
+    visibilityState = 'visible';
+
+    setVisibility(state) {
+        this.visibilityState = state;
+        this.dispatchEvent(new Event('visibilitychange'));
+    }
 }
 
 beforeEach(() => {
@@ -35,7 +42,6 @@ beforeEach(() => {
     _resetPriceLookupForTests();
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
 });
-
 afterEach(() => {
     cleanup();
     clearTokenInfoCache();
@@ -120,38 +126,112 @@ describe('memory cache bounds', () => {
 });
 
 describe('startVisibleInterval', () => {
-    it('removes the timer while hidden and catches up once on resume', () => {
+    it('refreshes on every visible event even without a preceding hidden event', () => {
+        const doc = new VisibilityTarget();
         const callback = vi.fn();
-        const stop = startVisibleInterval(callback, 1_000);
+        const stop = startVisibleInterval(callback, 1000, { document: doc });
 
-        expect(vi.getTimerCount()).toBe(1);
-        vi.advanceTimersByTime(1_000);
-        expect(callback).toHaveBeenCalledTimes(1);
+        doc.setVisibility('visible');
+        doc.setVisibility('visible');
 
-        setVisibility('hidden');
-        expect(vi.getTimerCount()).toBe(0);
-        vi.advanceTimersByTime(10_000);
-        expect(callback).toHaveBeenCalledTimes(1);
-
-        setVisibility('visible');
         expect(callback).toHaveBeenCalledTimes(2);
-        expect(vi.getTimerCount()).toBe(1);
-        vi.advanceTimersByTime(1_000);
-        expect(callback).toHaveBeenCalledTimes(3);
-
         stop();
-        expect(vi.getTimerCount()).toBe(0);
     });
 
     it('supports a caller-owned resume action', () => {
+        const doc = new VisibilityTarget();
         const callback = vi.fn();
-        const stop = startVisibleInterval(callback, 1_000, { runOnVisible: false });
+        const stop = startVisibleInterval(callback, 1000, {
+            document: doc,
+            runOnVisible: false,
+        });
 
-        setVisibility('hidden');
-        setVisibility('visible');
+        doc.setVisibility('hidden');
+        doc.setVisibility('visible');
         expect(callback).not.toHaveBeenCalled();
         expect(vi.getTimerCount()).toBe(1);
+        stop();
+    });
 
+    it('drops hidden network calls from three to zero and catches up once', async () => {
+        const beforeSdk = { fetchChainTip: vi.fn() };
+        const raw = setInterval(() => beforeSdk.fetchChainTip(), 1000);
+        await vi.advanceTimersByTimeAsync(3000);
+        clearInterval(raw);
+        expect(beforeSdk.fetchChainTip).toHaveBeenCalledTimes(3);
+
+        const doc = new VisibilityTarget();
+        const afterSdk = { fetchChainTip: vi.fn() };
+        const stop = startVisibleInterval(() => afterSdk.fetchChainTip(), 1000, { document: doc });
+        doc.setVisibility('hidden');
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(afterSdk.fetchChainTip).not.toHaveBeenCalled();
+
+        doc.setVisibility('visible');
+        expect(afterSdk.fetchChainTip).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(afterSdk.fetchChainTip).toHaveBeenCalledTimes(2);
+        stop();
+    });
+
+    it.each([1, 1000])('makes one request per tick for %i rows', async (rowCount) => {
+        const doc = new VisibilityTarget();
+        const rows = Array.from({ length: rowCount }, (_, index) => index);
+        const request = vi.fn(() => rows.length);
+        const stop = startVisibleInterval(request, 1000, { document: doc });
+
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(request).toHaveBeenCalledOnce();
+        stop();
+    });
+
+    it('handles native pause and resume', async () => {
+        const doc = new VisibilityTarget();
+        const request = vi.fn();
+        const stop = startVisibleInterval(request, 1000, { document: doc });
+
+        doc.dispatchEvent(new Event('pause'));
+        doc.setVisibility('hidden');
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(request).not.toHaveBeenCalled();
+
+        doc.setVisibility('visible');
+        expect(request).not.toHaveBeenCalled();
+        doc.dispatchEvent(new Event('resume'));
+        expect(request).toHaveBeenCalledOnce();
+        stop();
+    });
+});
+
+describe('startVisiblePoll', () => {
+    it('serializes reads, pauses while hidden, and stops on false', async () => {
+        const doc = new VisibilityTarget();
+        let release;
+        const pending = new Promise((resolve) => { release = resolve; });
+        const request = vi.fn()
+            .mockReturnValueOnce(pending)
+            .mockResolvedValueOnce(false);
+        const stop = startVisiblePoll(request, 1000, {
+            document: doc,
+            runImmediately: false,
+        });
+
+        await vi.advanceTimersByTimeAsync(1000);
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(request).toHaveBeenCalledOnce();
+
+        doc.setVisibility('hidden');
+        release(true);
+        await pending;
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(request).toHaveBeenCalledOnce();
+
+        doc.setVisibility('visible');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(request).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(request).toHaveBeenCalledTimes(2);
         stop();
     });
 });

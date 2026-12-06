@@ -218,21 +218,59 @@ export async function composeForConfirm({
     // the donation, where sendToken puts it, so both routes build one output order.
     const withNativeOut = withNativePaymentOutput({ actionData, descriptor, encoderOpts });
 
-    // 2. Native-coin fee pre-flight (folds the FEE_DESTINATION output into
-    // customOutputs when payFeeInNativeCoin is set; throws NativeFeeForfeitError
-    // when the action can't be safely priced). No-op otherwise.
-    const feePreflight = await applyNativeFeePreflight({
-        sdk, actionData, encoderOpts: withNativeOut, source, signal,
-    });
+    // 2. Automatic donation settings are local. Read and reconcile them before
+    // starting the three independent remote quotes below.
+    let settingsSnapshot = null;
+    try { settingsSnapshot = await vault.settings.get(); } catch { settingsSnapshot = null; }
+    if (adsReservationOf(settingsSnapshot)) {
+        try { settingsSnapshot = (await reconcileAdsReservation({ vault })) ?? settingsSnapshot; } catch { /* the snapshot stands */ }
+    }
 
-    // 2b. PRICE v1 oracle usage fee: a Mode B dispenser pays its oracle
-    // operator up front as a real output, and the indexer rejects the create when
-    // that output is absent or short. Folded in BEFORE the tamper matcher below so
-    // it is inside the previewed and signed PSBT like every other output. No-op for
-    // Mode A, for a zero/dust fee, and for every non-DISPENSER action.
-    const oraclePreflight = await applyOracleFeePreflight({
-        sdk, actionData, encoderOpts: feePreflight.encoderOpts, signal,
-    });
+    // 2a. Native fee, oracle fee, and the ADS rate do not depend on each other's
+    // answers. Start them together, then merge their outputs in the same native,
+    // oracle order used by the former serial pipeline so the encoder sees the
+    // identical options and builds identical bytes.
+    const [feeResult, oracleResult, adsResult] = await Promise.allSettled([
+        applyNativeFeePreflight({
+            sdk, actionData, encoderOpts: withNativeOut, source, signal,
+        }),
+        applyOracleFeePreflight({
+            sdk, actionData, encoderOpts: withNativeOut, signal,
+        }),
+        resolveAdsPayout({ settings: settingsSnapshot, chainId, chainRegistry, sdk, signal }),
+    ]);
+    // Preserve the former serial pipeline's visible error precedence even when
+    // more than one independent quote fails in the same review attempt.
+    if (feeResult.status === 'rejected') throw feeResult.reason;
+    if (oracleResult.status === 'rejected') throw oracleResult.reason;
+    if (adsResult.status === 'rejected') throw adsResult.reason;
+    const feePreflight = feeResult.value;
+    const oraclePreflight = oracleResult.value;
+    const initialAdsPlan = adsResult.value;
+    let quotedEncoderOpts = feePreflight.encoderOpts;
+    if (oraclePreflight.oracleFeeQuote) {
+        const baseOutputCount = Array.isArray(withNativeOut.customOutputs)
+            ? withNativeOut.customOutputs.length
+            : 0;
+        const oracleOutputs = Array.isArray(oraclePreflight.encoderOpts.customOutputs)
+            ? oraclePreflight.encoderOpts.customOutputs.slice(baseOutputCount)
+            : [];
+        const withoutOracleHints = { ...quotedEncoderOpts };
+        delete withoutOracleHints.oracleFeeAddress;
+        delete withoutOracleHints.oracleFeeGiveCoin;
+        delete withoutOracleHints.oracleFeeGiveTick;
+        delete withoutOracleHints.oracleFeeFiatCode;
+        delete withoutOracleHints.oracleFeeGetCoin;
+        quotedEncoderOpts = {
+            ...withoutOracleHints,
+            customOutputs: [
+                ...(Array.isArray(withoutOracleHints.customOutputs)
+                    ? withoutOracleHints.customOutputs
+                    : []),
+                ...oracleOutputs,
+            ],
+        };
+    }
 
     // 3. Automatic donation, side-effect-free: when the wallet-wide queue is
     // due, the build below tries the transaction WITH the donation output so
@@ -241,12 +279,7 @@ export async function composeForConfirm({
     // a mainnet send on the mainnet network carries it, and none while another
     // pending send holds the claim on the queue (a claim whose owner is gone
     // is judged against its PendingTx first, so it never holds it for good).
-    let settingsSnapshot = null;
-    try { settingsSnapshot = await vault.settings.get(); } catch { settingsSnapshot = null; }
-    if (adsReservationOf(settingsSnapshot)) {
-        try { settingsSnapshot = (await reconcileAdsReservation({ vault })) ?? settingsSnapshot; } catch { /* the snapshot stands */ }
-    }
-    let plannedAds = await resolveAdsPayout({ settings: settingsSnapshot, chainId, chainRegistry, sdk, signal });
+    let plannedAds = initialAdsPlan;
 
     // 3a. Bytes built with the donation cannot drop it later, so the queue is
     // claimed now, before the build, as a review claim: a second confirm
@@ -338,7 +371,7 @@ export async function composeForConfirm({
     try {
         ({ encoded, encoderOpts: finalEncoderOpts, plan: adsPlan } = await createTxWithAdsFallback({
             plan: plannedAds,
-            encoderOpts: oraclePreflight.encoderOpts,
+            encoderOpts: quotedEncoderOpts,
             signal,
             build: (opts) => sdk.encoder.createTx({
                 ...(bareNativePayment ? {} : { data: createResult.actionString }),

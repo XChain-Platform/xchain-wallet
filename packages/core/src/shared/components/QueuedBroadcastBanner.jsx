@@ -28,6 +28,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, ChainBadge, Icon, Notice, StatusMessage, useReducedMotion } from '@xchain-wallet/core/ui';
 import { defaultRegistry } from '../../registry/index.js';
 import { useMessaging } from '../useMessaging.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { useReachability } from '../hooks/useReachability.js';
 import { withAutoLockHold } from '../hooks/autoLockGuard.js';
 import { useToast } from './ToastHost.jsx';
@@ -125,9 +126,9 @@ export function QueuedBroadcastBanner({ walletId, intervalMs = 30_000 }) {
     useEffect(() => {
         void refresh();
         if (intervalMs > 0) {
-            const id = setInterval(() => { void refresh(); }, intervalMs);
+            const stopPoll = startVisibleInterval(() => { void refresh(); }, intervalMs);
             return () => {
-                clearInterval(id);
+                stopPoll();
                 refreshRequestRef.current += 1;
             };
         }

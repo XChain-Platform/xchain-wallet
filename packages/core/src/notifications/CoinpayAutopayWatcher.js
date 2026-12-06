@@ -75,6 +75,7 @@ import { taggedLogger } from './taggedLogger.js';
 import { withAlertInbox } from './notificationInbox.js';
 import { announceNotificationsChanged, getDefaultAlertInbox } from '../shared/alertInbox.js';
 import { resolveAutopaySource } from './autopaySource.js';
+import { EXPLORER_BACKGROUND_REQUEST } from '../sdk/explorerRateLimit.js';
 
 // Two polls per 10-minute BTC block. The WS trigger below still runs a
 // cycle as soon as a match is announced, and the 2-block depth gate means
@@ -375,7 +376,11 @@ export class CoinpayAutopayWatcher {
     async _cycleChain({ chainId, chainConsents, isPayer, pendingTxs }) {
         let tipHeight = null;
         try {
-            const wm = await indexerWatermark({ sdkRegistry: this._sdkRegistry, chainId });
+            const wm = await indexerWatermark({
+                sdkRegistry: this._sdkRegistry,
+                chainId,
+                opts: EXPLORER_BACKGROUND_REQUEST,
+            });
             tipHeight = wm?.watermark ?? null;
         } catch { /* depth gate will hold everything back */ }
 
@@ -398,7 +403,10 @@ export class CoinpayAutopayWatcher {
         // holds, and shares the per-cycle match memo.
         const addresses = Array.from(byAddress.keys());
         const reads = await Promise.all(addresses.map((address) => getCoinpayObligationsForAddress({
-            sdkRegistry: this._sdkRegistry, chainId, address,
+            sdkRegistry: this._sdkRegistry,
+            chainId,
+            address,
+            opts: EXPLORER_BACKGROUND_REQUEST,
         }).then((resp) => {
             this._logTruncatedRead(chainId, address, resp?.truncated === true);
             return extractCoinpayRows(resp);
@@ -469,7 +477,11 @@ export class CoinpayAutopayWatcher {
             if (!matchesByBlock.has(blockIndex)) {
                 try {
                     const sdk = this._sdkRegistry.get(chainId);
-                    matchesByBlock.set(blockIndex, await readBlockOrderMatches(sdk, blockIndex));
+                    matchesByBlock.set(blockIndex, await readBlockOrderMatches(
+                        sdk,
+                        blockIndex,
+                        EXPLORER_BACKGROUND_REQUEST,
+                    ));
                 } catch {
                     matchesByBlock.set(blockIndex, null); // unavailable ≠ empty
                 }

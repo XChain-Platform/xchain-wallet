@@ -199,7 +199,6 @@ const messages = {
 
     'screen.receive.addressesLoadFailed': '无法加载地址。请检查连接并重试。',
     'screen.receive.addressLoadFailed': '无法加载接收地址。请检查连接并重试。',
-    'screen.receive.addressHistoryUnreadable': '无法读取地址历史记录。',
     'screen.receive.device': '设备',
     'screen.receive.verifyUnavailable': '此应用无法在您的硬件钱包上验证地址。',
     'screen.receive.verifyFailed': '无法在您的硬件钱包上验证地址。请重新连接后重试。',

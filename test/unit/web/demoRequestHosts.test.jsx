@@ -38,7 +38,7 @@ vi.mock('react-dom/client', async (importOriginal) => {
     };
 });
 
-vi.mock('../../../packages/web/src/messaging.js', async (importOriginal) => ({
+vi.mock('../../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
     ...await importOriginal(),
     getSessionStatus: audit.getSessionStatus,
     listWallets: audit.listWallets,
@@ -67,6 +67,7 @@ vi.mock('../../../packages/web/src/platform/webviewFloor.js', () => ({
 
 vi.mock('../../../packages/web/src/storage/nativeVault.js', () => ({
     BROKEN_SHELL_MESSAGE: 'Native vault unavailable.',
+    hasNativeVault: () => false,
     nativeShellIsBroken: () => false,
 }));
 

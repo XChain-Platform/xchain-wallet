@@ -9,7 +9,7 @@
 // contact legal@dankest.llc.
 
 import { FieldIconButton } from './FieldIconButton.jsx';
-import { XIcon } from './icons/index.jsx';
+import { XIcon } from './icons/startup.jsx';
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/ui.js';
 

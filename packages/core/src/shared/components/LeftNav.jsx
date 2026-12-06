@@ -10,7 +10,25 @@
 
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon } from '@xchain-wallet/core/ui';
+import {
+    ContractIcon,
+    DollarIcon,
+    GearIcon,
+    HandshakeIcon,
+    HistoryIcon,
+    HomeIcon,
+    LineChartIcon,
+    LockIcon,
+    MarketIcon,
+    MessageIcon,
+    ReceiveIcon,
+    SendIcon,
+    StakeIcon,
+    ThumbsUpIcon,
+    TokenIcon,
+    UsersIcon,
+    ZapIcon,
+} from '../../ui/icons/startup.jsx';
 import { showsBottomBar, showsSidebar } from '../styles/breakpoints.js';
 import { useLayoutTier } from '../styles/useLayoutTier.js';
 import {
@@ -52,6 +70,26 @@ import screenStyles from '../../ui/Screen.module.css';
 const SIDE_MENU_ICONS_WIDTH_PX = 64;
 
 const NAV_ROW_BUTTON = `${buttonStyles.btn} ${buttonStyles.ghost} ${buttonStyles.md} ${styles.item}`;
+
+const NAV_ICONS = {
+    ContractIcon,
+    DollarIcon,
+    GearIcon,
+    HandshakeIcon,
+    HistoryIcon,
+    HomeIcon,
+    LineChartIcon,
+    LockIcon,
+    MarketIcon,
+    MessageIcon,
+    ReceiveIcon,
+    SendIcon,
+    StakeIcon,
+    ThumbsUpIcon,
+    TokenIcon,
+    UsersIcon,
+    ZapIcon,
+};
 
 /**
  * §24.2 / G053 / G100: the side menu, the wide layouts' left navigation.
@@ -101,7 +139,7 @@ export const navItem = (id) => {
             : id === 'lock'
                 ? row.label
                 : walletMenuRowLabel(id),
-        Icon: Icon[row.icon],
+        Icon: NAV_ICONS[row.icon],
     };
 };
 

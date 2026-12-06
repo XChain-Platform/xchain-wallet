@@ -28,6 +28,7 @@ import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { groupDecodedAmounts } from '../utils/amountFormat.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { ActionConfirmScreen, ActionWarningsCard } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
 import { SignCredentials, isHwSource } from '../components/SignCredentials.jsx';
@@ -2677,7 +2678,6 @@ function ListMembersBody({
         const tick = async () => {
             if (cancelled) return;
             setWaitElapsed(Math.floor((Date.now() - started) / 1000));
-            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
             try {
                 const resp = await messaging.getActionByTxid({ chainId, txid: tx1Txid });
                 if (cancelled) return;
@@ -2691,8 +2691,8 @@ function ListMembersBody({
             }
         };
         tick();
-        const handle = setInterval(tick, POLL_INTERVAL_MS);
-        return () => { cancelled = true; clearInterval(handle); };
+        const stopPoll = startVisibleInterval(tick, POLL_INTERVAL_MS);
+        return () => { cancelled = true; stopPoll(); };
     }, [stage, tx1Txid, chainId, messaging]);
 
     const descriptor = chainId ? chainRegistry.get(chainId) : null;

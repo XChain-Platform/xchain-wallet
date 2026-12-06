@@ -370,6 +370,13 @@ export default defineConfig({
         // they did; the surface entries are empty in a `default` build.
         alias: [
             ...surfaceAliases,
+            // Worker requests have no SRI option and import-map integrity does
+            // not cover their entry script. Replacing the factory keeps the
+            // public web graph from emitting or starting that unchecked asset.
+            {
+                find: /^\.\/kdf\.worker-client\.js$/,
+                replacement: fileURLToPath(new URL('./src/kdfWorkerDisabled.js', import.meta.url)),
+            },
             { find: 'ws', replacement: wsBrowserShim },
             // xchain-sdk's encoder.js + explorer.js use `new http.Agent`
             // for connection pooling; browser manages its own pool, so

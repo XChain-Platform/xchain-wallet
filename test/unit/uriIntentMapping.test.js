@@ -34,7 +34,7 @@ afterEach(cleanup);
 
 describe('shared URI to view mapping', () => {
     it('web applyUriIntent delegates to the claimed-link boundary', () => {
-        expect(webApp).toMatch(/import \{ claimedDeepLinkRoute \} from '\.\.\/\.\.\/desktop\/renderer\/deepLinkRoute\.js'/);
+        expect(webApp).toMatch(/import\('\.\.\/\.\.\/desktop\/renderer\/deepLinkRoute\.js'\)/);
         expect(applyBody).toContain('claimedDeepLinkRoute(raw');
     });
 

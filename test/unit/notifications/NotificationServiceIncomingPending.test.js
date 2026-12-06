@@ -412,7 +412,7 @@ describe('getActiveAddresses: demo wallet exclusion', () => {
         };
 
         await expect(getActiveAddresses(vault, registry)).resolves.toEqual([
-            { address: 'real', chainId: 'bitcoin-mainnet', label: 'Bitcoin', network: 'mainnet', walletName: 'Savings' },
+            { address: 'real', chainId: 'bitcoin-mainnet', label: 'Bitcoin', network: 'mainnet', walletId: 'wallet-real', walletName: 'Savings' },
         ]);
     });
 });

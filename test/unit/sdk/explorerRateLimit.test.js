@@ -15,6 +15,7 @@
 
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
+    EXPLORER_BACKGROUND_REQUEST,
     EXPLORER_BUSY_MESSAGE,
     HostRateLimiter,
     installExplorerRateLimit,
@@ -542,6 +543,88 @@ describe('shared host concurrency', () => {
         await pending;
         expect(peak).toBe(4);
         expect(active).toBe(0);
+    });
+
+    it('sends foreground reads before queued background rows', async () => {
+        async function callsBeforeForeground(backgroundRows, optIn) {
+            const limiter = new HostRateLimiter({ maxConcurrency: 4 });
+            const calls = [];
+            const releaseHolders = [];
+            const client = {
+                defaults: { baseURL: 'https://explorer.test/BTC/api' },
+                get: vi.fn(async (path) => {
+                    calls.push(path);
+                    if (!path.startsWith('/holder/')) return ok(path);
+                    return new Promise((resolve) => {
+                        releaseHolders.push(() => resolve(ok(path)));
+                    });
+                }),
+            };
+            const networkGet = client.get;
+            const explorer = {
+                client,
+                retry: false,
+                async get(path, opts) {
+                    return (await this.client.get(path, opts)).data;
+                },
+            };
+            const sdk = installExplorerRateLimit({ explorer }, limiter);
+            const backgroundOptions = optIn ? EXPLORER_BACKGROUND_REQUEST : undefined;
+            const pending = [
+                ...Array.from({ length: 4 }, (_, index) => (
+                    sdk.explorer.get(`/holder/${index}`, backgroundOptions)
+                )),
+            ];
+
+            while (calls.length < 4) await new Promise((resolve) => setTimeout(resolve, 0));
+            pending.push(...Array.from({ length: backgroundRows }, (_, index) => (
+                sdk.explorer.get(`/background/${index}`, backgroundOptions)
+            )));
+            pending.push(sdk.explorer.get('/foreground'));
+            for (const release of releaseHolders) release();
+            await Promise.all(pending);
+            return {
+                callsBeforeForeground: calls.indexOf('/foreground'),
+                totalCalls: networkGet.mock.calls.length,
+            };
+        }
+
+        const before = await callsBeforeForeground(20, false);
+        const afterOneRow = await callsBeforeForeground(1, true);
+        const afterTwentyRows = await callsBeforeForeground(20, true);
+
+        expect(before).toEqual({ callsBeforeForeground: 24, totalCalls: 25 });
+        expect(afterOneRow).toEqual({ callsBeforeForeground: 4, totalCalls: 6 });
+        expect(afterTwentyRows).toEqual({ callsBeforeForeground: 4, totalCalls: 25 });
+    });
+
+    it('admits a lone queued background read when a slot opens', async () => {
+        const limiter = new HostRateLimiter({ maxConcurrency: 1 });
+        let releaseHolder;
+        const holder = limiter.request(
+            'explorer.test',
+            null,
+            () => new Promise((resolve) => { releaseHolder = () => resolve(ok('holder')); }),
+            () => null,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const send = vi.fn(async () => ok('background'));
+        const background = limiter.request(
+            'explorer.test',
+            null,
+            send,
+            () => null,
+            0,
+            undefined,
+            undefined,
+            { priority: 'background' },
+        );
+
+        expect(send).not.toHaveBeenCalled();
+        releaseHolder();
+        await expect(background).resolves.toMatchObject({ data: 'background' });
+        await holder;
+        expect(send).toHaveBeenCalledOnce();
     });
 });
 

@@ -28,6 +28,7 @@ import {
     DISCOVERY_GAP_LIMIT,
     discoverWalletAddresses,
 } from '../../../packages/core/src/flows/walletAddressDiscovery.js';
+import { EXPLORER_BACKGROUND_REQUEST } from '../../../packages/core/src/sdk/explorerRateLimit.js';
 
 const require = createRequire(import.meta.url);
 const { XChainSDK } = require('xchain-sdk');
@@ -60,15 +61,17 @@ function usedBody(address) {
 // entry; every request is recorded.
 function fakeExplorer(reply) {
     const requests = [];
+    const options = [];
     const sdk = {
-        async getBalancesBatch(addresses) {
+        async getBalancesBatch(addresses, opts) {
             requests.push(addresses.slice());
+            options.push(opts);
             const out = {};
             for (const address of addresses) out[address] = reply(address);
             return out;
         },
     };
-    return { sdk, requests, sdkRegistry: { get: () => sdk } };
+    return { sdk, requests, options, sdkRegistry: { get: () => sdk } };
 }
 
 async function restoredWallet({
@@ -141,6 +144,29 @@ describe('addressUsedFromReads', () => {
 });
 
 describe('discoverWalletAddresses', () => {
+    it('keeps the first discovery window foreground and marks later top-ups background', async () => {
+        const w = await restoredWallet();
+        const funded = new Set();
+        for (let index = 1; index < 20; index += 2) {
+            funded.add((await deriveAt(w.signer, w.addressType, 0, index)).address);
+        }
+        const explorer = fakeExplorer((address) => (
+            funded.has(address) ? usedBody(address) : unusedBody(address)
+        ));
+
+        await discoverWalletAddresses({
+            vault: w.vault,
+            walletId: w.walletId,
+            signer: w.signer,
+            chainRegistry: w.chainRegistry,
+            sdkRegistry: explorer.sdkRegistry,
+            gapLimit: 2,
+        });
+
+        expect(explorer.options[0]).toBeUndefined();
+        expect(explorer.options).toContain(EXPLORER_BACKGROUND_REQUEST);
+    });
+
     it('scans every encoding in a legacy shared index space and counts one gap per index', async () => {
         const w = await restoredWallet({
             mnemonic: LEGACY_MNEMONIC,
@@ -364,6 +390,57 @@ describe('discoverWalletAddresses', () => {
         });
         expect(result.chains[0]).toMatchObject({ status: 'failed', found: 0 });
         expect(result.chains[0].error).toMatch(/did not answer/);
+    });
+
+    it('keeps a chain that finished before another concurrent chain is aborted', async () => {
+        const w = await restoredWallet();
+        const secondChainId = 'litecoin-regtest';
+        const secondDescriptor = w.chainRegistry.descriptorFor(secondChainId);
+        const [first] = await w.vault.addresses.list();
+        const [secondHeld] = await w.signer.getAddresses({
+            chainId: secondChainId,
+            accountIndex: 0,
+            change: 0,
+            startIndex: 0,
+            count: 1,
+            addressType: secondDescriptor.defaultAddressType,
+        });
+        await w.vault.addresses.put(createAddress({
+            accountId: first.accountId,
+            chain: secondDescriptor.coin,
+            network: secondDescriptor.networkKind,
+            source: 'hd',
+            addressType: secondDescriptor.defaultAddressType,
+            derivationPath: secondHeld.path,
+            address: secondHeld.address,
+            publicKey: secondHeld.publicKey,
+            label: 'LTC Address #1',
+            signerId: w.signer.id,
+        }));
+        const funded = await deriveAt(w.signer, w.addressType, 0, 2);
+        const controller = new AbortController();
+        const bitcoin = fakeExplorer((address) => (
+            address === funded.address ? usedBody(address) : unusedBody(address)
+        )).sdk;
+        const litecoin = {
+            async getBalancesBatch(addresses) {
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                controller.abort();
+                return Object.fromEntries(addresses.map((address) => [address, unusedBody(address)]));
+            },
+        };
+
+        await expect(discoverWalletAddresses({
+            vault: w.vault,
+            walletId: w.walletId,
+            signer: w.signer,
+            chainRegistry: w.chainRegistry,
+            sdkRegistry: { get: (chainId) => (chainId === CHAIN_ID ? bitcoin : litecoin) },
+            signal: controller.signal,
+        })).rejects.toMatchObject({ name: 'AbortError' });
+
+        expect((await w.vault.addresses.list()).map((address) => address.address))
+            .toContain(funded.address);
     });
 
     it('falls back to per-address reads when the explorer has no batch route', async () => {

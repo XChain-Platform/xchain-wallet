@@ -9,7 +9,7 @@
 // contact legal@dankest.llc.
 
 import { useCallback, useEffect, useState } from 'react';
-import { Notice } from '@xchain-wallet/core/ui';
+import { Notice } from '../../../core/src/ui/StatusMessage.jsx';
 import { t } from '../../../core/src/i18n/index.js';
 import '../../../core/src/i18n/locales/en/pwaInstall.js';
 import styles from './PwaInstall.module.css';

@@ -10,7 +10,20 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useProtectedScreen } from '../utils/screenGuard.js';
-import { Button, FormPage, Icon, Input, Screen, StatusMessage, useFormErrors } from '@xchain-wallet/core/ui';
+import { StartupButton as Button } from '../../ui/StartupButton.jsx';
+import { FormPage } from '../../ui/FormPage.jsx';
+import { Input } from '../../ui/Input.jsx';
+import { Screen } from '../../ui/Screen.jsx';
+import { StatusMessage } from '../../ui/StatusMessage.jsx';
+import { useFormErrors } from '../../ui/formErrors.js';
+import {
+    ForwardIcon,
+    InfoIcon,
+    KeyIcon,
+    TrashIcon,
+    UnlockIcon,
+    XIcon,
+} from '../../ui/icons/startup.jsx';
 import * as branding from '@xchain-wallet/core/branding/branding.js';
 // Direct module imports, not the flows barrel: the barrel keeps every flow
 // module in the startup bundle, and this screen is part of first paint.
@@ -21,12 +34,6 @@ import {
     recordFailure as recordLockoutFailure,
     recordSuccess as recordLockoutSuccess,
 } from '../../flows/lockoutTracking.js';
-import {
-    isBiometricSupported,
-    isBiometricRegistered,
-    unlockWithBiometric,
-    retireBiometricAfterPasswordChange,
-} from '../../flows/biometricUnlock.js';
 import { tripDuressIfMatch } from '../../flows/duressPassphrase.js';
 import { vaultErrorKind } from '../../storage/backend.js';
 import {
@@ -69,6 +76,7 @@ const ForgotPassword = onDemandComponent(
     () => import('./ForgotPassword.jsx'),
     'ForgotPassword',
 );
+const loadBiometricUnlock = () => import('../../flows/biometricUnlock.js');
 
 /**
  * Unlock screen. Reads the shell from context and picks the matching
@@ -299,22 +307,20 @@ export function Locked({ onUnlocked, lockReason = null, onVaultUnavailable }) {
     // field instead of leaving a biometric action that cannot succeed.
     useEffect(() => {
         let cancelled = false;
-        if (!isBiometricRegistered()) {
-            setBiometricAvailable(false);
-            return undefined;
-        }
-        isBiometricSupported().then((ok) => {
-            // The native support probe also refreshes its enrollment cache.
-            // Re-read it after the asynchronous boundary so an out-of-band
-            // fingerprint change cannot leave a stale unlock button visible.
-            if (!cancelled) {
-                const available = Boolean(ok) && isBiometricRegistered();
-                setBiometricAvailable(available);
-                if (!available) {
-                    setError(t('locked.LockedBiometricUnavailable', {}, 'Biometric unlock is unavailable. Use your wallet password.'));
-                    inputRef.current?.focus();
-                }
+        loadBiometricUnlock().then(async ({ isBiometricRegistered, isBiometricSupported }) => {
+            if (!isBiometricRegistered()) return null;
+            const supported = await isBiometricSupported();
+            return Boolean(supported) && isBiometricRegistered();
+        }).then((available) => {
+            if (cancelled) return;
+            setBiometricAvailable(Boolean(available));
+            if (available === null) return;
+            if (!available) {
+                setError(t('locked.LockedBiometricUnavailable', {}, 'Biometric unlock is unavailable. Use your wallet password.'));
+                inputRef.current?.focus();
             }
+        }).catch(() => {
+            if (!cancelled) setBiometricAvailable(false);
         });
         return () => { cancelled = true; };
     }, []);
@@ -460,7 +466,10 @@ export function Locked({ onUnlocked, lockReason = null, onVaultUnavailable }) {
                 : t('locked.forgot.phrase.doneBody'),
         };
         void Promise.resolve()
-            .then(() => retireBiometricAfterPasswordChange({ vaultRekeyed: true }))
+            .then(() => loadBiometricUnlock())
+            .then(({ retireBiometricAfterPasswordChange }) => (
+                retireBiometricAfterPasswordChange({ vaultRekeyed: true })
+            ))
             .catch(() => { /* the enrolment fails closed at its next use */ });
         setForgotOpen(false);
         return afterUnlock(reply, newPassword);
@@ -558,7 +567,6 @@ export function Locked({ onUnlocked, lockReason = null, onVaultUnavailable }) {
                 // produces, so an observer can't tell the duress flag
                 // fired. Lockout still increments; both branches must
                 // look identical from the outside.
-                tripDuressIfMatch(password);
                 const next = recordLockoutFailure();
                 setLockout(next);
                 const nextRemaining = getRemainingMs(next);
@@ -569,6 +577,7 @@ export function Locked({ onUnlocked, lockReason = null, onVaultUnavailable }) {
                         : t('screen.pinned20.incorrectPassword', undefined, 'Incorrect password.'),
                 );
                 haptic.error();
+                tripDuressIfMatch(password);
             } else {
                 // Refused before any password check (another tab holds the
                 // vault, a worker throttle): the duress passphrase still arms
@@ -615,6 +624,7 @@ export function Locked({ onUnlocked, lockReason = null, onVaultUnavailable }) {
         setBusy(true);
         setError(null);
         try {
+            const { unlockWithBiometric } = await loadBiometricUnlock();
             const unwrapped = await unlockWithBiometric();
             await nextPaint();
             // Biometrics unwrap the password, never the passphrase, so this
@@ -799,7 +809,7 @@ export function Locked({ onUnlocked, lockReason = null, onVaultUnavailable }) {
                         type="submit"
                         variant="success"
                         block
-                        icon={<Icon.UnlockIcon />}
+                        icon={<UnlockIcon />}
                         loading={busy}
                         disabled={isLockedOut}
                     >
@@ -810,7 +820,7 @@ export function Locked({ onUnlocked, lockReason = null, onVaultUnavailable }) {
                             type="button"
                             variant="secondary"
                             block
-                            icon={<Icon.KeyIcon />}
+                            icon={<KeyIcon />}
                             onClick={handleBiometric}
                             disabled={busy || isLockedOut}
                         >
@@ -823,7 +833,7 @@ export function Locked({ onUnlocked, lockReason = null, onVaultUnavailable }) {
                                 type="button"
                                 variant="danger"
                                 block
-                                icon={<Icon.TrashIcon />}
+                                icon={<TrashIcon />}
                                 onClick={() => { setDemoWipeError(null); setDemoConfirmOpen(true); }}
                             >
                                 {t('walletDetails.exitDemoAction')}
@@ -851,7 +861,7 @@ export function Locked({ onUnlocked, lockReason = null, onVaultUnavailable }) {
                                 type="button"
                                 variant="secondary"
                                 block
-                                icon={<Icon.InfoIcon />}
+                                icon={<InfoIcon />}
                                 onClick={() => openWhenLoaded(ForgotPassword, () => setForgotOpen(true))}
                             >
                                 {t('locked.forgotPassword')}
@@ -914,6 +924,7 @@ export function Locked({ onUnlocked, lockReason = null, onVaultUnavailable }) {
                     <Button
                         type="button"
                         variant="secondary"
+                        icon={<XIcon />}
                         onClick={handleCaptureSkip}
                         disabled={busy}
                     >
@@ -923,6 +934,7 @@ export function Locked({ onUnlocked, lockReason = null, onVaultUnavailable }) {
                         type="submit"
                         variant="primary"
                         loading={busy}
+                        icon={<ForwardIcon />}
                     >
                         {t('adsNotice.continue')}
                     </Button>
@@ -980,7 +992,7 @@ export function Locked({ onUnlocked, lockReason = null, onVaultUnavailable }) {
                             onUnlocked?.();
                         }}
                         actions={(
-                            <Button type="submit" variant="success" block icon={<Icon.ArrowRightIcon />}>
+                            <Button type="submit" variant="success" block icon={<ForwardIcon />}>
                                 {t('adsNotice.continue')}
                             </Button>
                         )}

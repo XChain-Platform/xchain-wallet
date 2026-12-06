@@ -24,8 +24,7 @@ import {
     floorFailureMessage,
     floorStaleMessage,
 } from './platform/webviewFloor.js';
-import { BROKEN_SHELL_MESSAGE, nativeShellIsBroken } from './storage/nativeVault.js';
-import { installNativeKdfProvider } from './storage/nativeKdfProvider.js';
+import { BROKEN_SHELL_MESSAGE, hasNativeVault, nativeShellIsBroken } from './storage/nativeVault.js';
 import { installKeyboardViewport } from './platform/keyboardViewport.js';
 import { installShellErrorCapture } from './errorCapture.js';
 import { deferNonCriticalWork } from './deferNonCriticalWork.js';
@@ -49,8 +48,14 @@ installNativeFold();
 if (import.meta.env.DEV) enableLocaleChunkRetry(importDevLocaleChunk);
 
 // Install before React mounts so every mobile KDF entry uses the native
-// provider, including callers that do not request session status first.
-try { installNativeKdfProvider(); } catch { /* core retains its JS fallback */ }
+// provider, including callers that do not request session status first. A
+// browser has no provider to install, so it does not load the KDF module here.
+if (hasNativeVault()) {
+    try {
+        const { installNativeKdfProvider } = await import('./storage/nativeKdfProvider.js');
+        installNativeKdfProvider();
+    } catch { /* core retains its JS fallback */ }
+}
 
 // §9.7 / G007: refresh chain descriptors from the hub's signed public
 // registry snapshot after the first screen paints. The signature must verify

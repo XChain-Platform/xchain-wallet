@@ -53,6 +53,7 @@ import {
 } from '../../flows/feeEstimate.js';
 import { customFeeReviewStop } from '../../flows/feeEstimate.js';
 import { useSettings } from '../hooks/useSettings.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { useTickFiatRate } from '../hooks/useFiatRate.js';
 import { useHapticFeedback } from '../hooks/useHaptic.js';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
@@ -113,6 +114,8 @@ import { copyText } from '../clipboard.js';
 import { formatLocalDateTime, formatRelativeTime } from '../utils/dateTime.js';
 import { exceedsBalance } from '../utils/dividendPerUnit.js';
 import { tickAmountOf } from '../utils/walletBalanceShape.js';
+import { isBalanceCacheFresh, readBalanceCache } from '../utils/balanceCache.js';
+import { readActiveAccount } from '../utils/activeAccountMemory.js';
 // The Home-style blue card and the Actions | Details | Activity toggle.
 import { DispenserHero } from './DispenserHero.jsx';
 import { ActionsDetailsToggle } from '../components/ActionsDetailsToggle.jsx';
@@ -140,6 +143,21 @@ const ADDRESS_CELL_STYLE = {
     overflowWrap: 'anywhere',
     minWidth: 0,
 };
+
+/** Read only the dispenser owner's address, with a chain-scoped fallback for old hosts. */
+export async function readDispenserAddressBalance({ messaging, walletId, chainId, address }) {
+    if (typeof messaging.getAddressBalances === 'function') {
+        const balances = await messaging.getAddressBalances(chainId, address);
+        if (balances && typeof balances === 'object'
+            && ('native' in balances || Array.isArray(balances.tokens))) {
+            return { address, balances, error: null };
+        }
+    }
+    const byChain = await messaging.getWalletBalances(walletId, undefined, chainId);
+    return (byChain?.[chainId] || []).find((entry) => (
+        String(entry?.address || '').toLowerCase() === String(address || '').toLowerCase()
+    )) || null;
+}
 
 /**
  * Dispenser detail page (§40.7.1): management surface for a single
@@ -193,6 +211,7 @@ export function DispenserDetail({
 }) {
     const haptic = useHapticFeedback();
     const { messaging, shell } = useMessaging();
+    const { settings, error: settingsError } = useSettings();
     const demoGuard = useDemoGuard(walletId, { onBack });
     const signerReady = useSignerReady(walletId);
     const variant = screenVariantFor(shell);
@@ -310,25 +329,43 @@ export function DispenserDetail({
     useEffect(() => {
         const tick = String(dispenser?.give_tick || '').toUpperCase();
         if (refillStage === 'idle' || refillStage === 'done' || !ownerAddress || !tick) return undefined;
-        if (typeof messaging.getWalletBalances !== 'function') return undefined;
+        if (typeof messaging.getAddressBalances !== 'function'
+            && typeof messaging.getWalletBalances !== 'function') return undefined;
+        if (!settings && !settingsError) return undefined;
         setRefillBalance(null);
         setRefillDivisibility(null);
         let cancelled = false;
-        messaging.getWalletBalances(walletId)
-            .then((byChain) => {
-                if (cancelled || !byChain) return;
-                const entries = byChain[chainId] || [];
-                const entry = entries.find((e) => e && e.address === ownerAddress.address);
-                const rows = entry ? decoderLib.balancesFromSdk(entry.balances) || [] : [];
-                const match = rows.find((b) => String(b.tick).toUpperCase() === tick);
-                setRefillBalance(tickAmountOf(entry, match));
-                const rawMatch = (entry?.balances?.tokens || [])
-                    .find((b) => String(b?.tick || '').toUpperCase() === tick);
-                setRefillDivisibility(rawMatch?.divisibility ?? null);
-            })
+        const activeNetwork = settings?.activeNetwork || 'mainnet';
+        const accountId = ownerAddress.accountId || readActiveAccount(walletId) || undefined;
+        const saved = !flowsLib.isDemoWallet(walletId)
+            ? readBalanceCache(walletId, accountId, activeNetwork)
+            : null;
+        const cachedEntry = isBalanceCacheFresh(saved)
+            ? (saved.balances?.[chainId] || []).find((entry) => (
+                String(entry?.address || '').toLowerCase()
+                === String(ownerAddress.address || '').toLowerCase()
+            ))
+            : null;
+        const read = cachedEntry
+            ? Promise.resolve(cachedEntry)
+            : readDispenserAddressBalance({
+                messaging,
+                walletId,
+                chainId,
+                address: ownerAddress.address,
+            });
+        read.then((entry) => {
+            if (cancelled || !entry) return;
+            const rows = decoderLib.balancesFromSdk(entry.balances) || [];
+            const match = rows.find((b) => String(b.tick).toUpperCase() === tick);
+            setRefillBalance(tickAmountOf(entry, match));
+            const rawMatch = (entry?.balances?.tokens || [])
+                .find((b) => String(b?.tick || '').toUpperCase() === tick);
+            setRefillDivisibility(rawMatch?.divisibility ?? null);
+        })
             .catch(() => { /* footer just stays empty on failure */ });
         return () => { cancelled = true; };
-    }, [refillStage, dispenser, ownerAddress, chainId, walletId, messaging]);
+    }, [refillStage, dispenser, ownerAddress, chainId, walletId, messaging, settings, settingsError]);
 
     const [cancelStage, setCancelStage] = useState(
         /** @type {'idle' | 'confirm' | 'submitting' | 'done'} */ ('idle'),
@@ -377,7 +414,6 @@ export function DispenserDetail({
         && Number.isFinite(selectedFeeEstimate.rateValue) && selectedFeeEstimate.rateValue > 0)
         ? displayRateToSettingsCustom(selectedFeeEstimate.unit, selectedFeeEstimate.rateValue)
         : null;
-    const { settings } = useSettings();
     const dispenserExplorerUrl = explorerPageUrl({
         chainId,
         kind: 'dispenser',
@@ -711,8 +747,8 @@ export function DispenserDetail({
                 .catch(() => {});
         };
         tick();
-        const timer = setInterval(tick, 60000);
-        return () => { stopped = true; clearInterval(timer); };
+        const stopTimer = startVisibleInterval(tick, 60000);
+        return () => { stopped = true; stopTimer(); };
     }, [cancelTimestamp, chainId, messaging, isDemoWallet]);
     const closeEta = cancelTimestamp != null
         ? dispenserCloseEta(cancelTimestamp, { nowMs, ...(chainClock || {}) })
