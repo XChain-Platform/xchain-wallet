@@ -133,6 +133,7 @@ internal fun WatchNav(
                 onToken = actions::tokenDetail,
                 onMenu = actions::menu,
                 hidden = redaction.redacted,
+                image = artwork,
             )
         },
         menu = { actions ->
@@ -253,13 +254,15 @@ internal fun BalancesDestination(
     onToken: (String) -> Unit,
     onMenu: () -> Unit,
     hidden: Boolean = snapshot.hidden,
+    image: (String) -> ByteArray? = { null },
     text: @Composable (String) -> String = ::balancesText,
 ) = BalancesScreen(
     display = display,
     onMenu = onMenu,
     onLineClick = { index -> snapshot.rows.getOrNull(index)?.let { onToken(it.id) } },
-    coins = snapshot.rows.map { BalanceCoin(it.tick, it.tickerColor, it.chainId, it.changeText) },
+    coins = snapshot.rows.map { BalanceCoin(it.tick, it.tickerColor, it.chainId, it.changeText, it.iconHash) },
     hidden = hidden,
+    image = image,
     text = text,
 )
 

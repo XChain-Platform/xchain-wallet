@@ -37,15 +37,22 @@ fun BalanceRow(
     noPrice: Boolean,
     modifier: Modifier = Modifier,
     chainPipColor: Color = D5.Green,
-) = BalanceRowContent(
-    name = name,
-    tick = tick,
-    tickerColor = tickerColor,
-    pipColor = chainPipColor,
-    primary = BalanceRowRules.amountPrimary(fiatMode, amountText, fiatText),
-    secondary = BalanceRowRules.amountSecondary(fiatMode, amountText, noPrice),
-    modifier = modifier,
-)
+    iconHash: String = "",
+    image: (String) -> ByteArray? = { null },
+) {
+    val images = rememberDecodedCoinImageCache(image)
+    BalanceRowContent(
+        name = name,
+        tick = tick,
+        tickerColor = tickerColor,
+        iconHash = iconHash,
+        images = images,
+        pipColor = chainPipColor,
+        primary = BalanceRowRules.amountPrimary(fiatMode, amountText, fiatText),
+        secondary = BalanceRowRules.amountSecondary(fiatMode, amountText, noPrice),
+        modifier = modifier,
+    )
+}
 
 /** A Design 5 balance row: ringed coin, name over ticker, amount on the right. */
 @Composable
@@ -53,6 +60,8 @@ internal fun BalanceRowContent(
     name: String,
     tick: String,
     tickerColor: String?,
+    iconHash: String?,
+    images: DecodedCoinImageCache,
     pipColor: Color,
     primary: String,
     secondary: String?,
@@ -64,7 +73,7 @@ internal fun BalanceRowContent(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        RowIcon(tick, tickerColor, pipColor)
+        RowIcon(tick, tickerColor, iconHash, images, pipColor)
         if (stacked) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 NameAndTicker(name, tick, tickerColor)
@@ -108,9 +117,15 @@ private fun AmountCell(
 }
 
 @Composable
-private fun RowIcon(tick: String, tickerColor: String?, pipColor: Color) {
+private fun RowIcon(
+    tick: String,
+    tickerColor: String?,
+    iconHash: String?,
+    images: DecodedCoinImageCache,
+    pipColor: Color,
+) {
     Box(Modifier.size(BalanceRowRules.ICON_DP.dp)) {
-        CoinArt(tick, tickerColor, BalanceRowRules.ICON_DP.dp)
+        CoinArtwork(tick, tickerColor, iconHash, images, BalanceRowRules.ICON_DP.dp)
         Box(
             Modifier.align(Alignment.BottomEnd).size(BalanceRowRules.PIP_DP.dp)
                 .background(pipColor, CircleShape)
