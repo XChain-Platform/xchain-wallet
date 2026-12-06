@@ -159,7 +159,7 @@ import {
 } from './labelSyncRestoreTasks.js';
 import { createAddressDiscoveryTask } from './addressDiscoveryTask.js';
 import { createReleaseFeedHandler } from './releaseFeedFetch.js';
-import { memoizeRetryablePromise } from '../../../web/src/retryablePromise.js';
+import { memoizeRetryablePromise } from '@xchain-wallet/core/shared/utils/memoizeRetryablePromise.js';
 
 const loadFileMultipartRoutes = memoizeRetryablePromise(() => import('@xchain-wallet/core/flows/fileMultipartRoutes.js'));
 const loadPublishMultipartFile = memoizeRetryablePromise(() => import('@xchain-wallet/core/flows/publishMultipartFile.js'));

@@ -73,9 +73,12 @@ assert.equal(
 );
 // Lockout still increments after a duress trip; observer must not
 // see any difference.
+// The bad-password branch now records the failure before it checks the duress
+// passphrase, so nothing the trip does can skip the increment. Both calls must
+// sit inside that branch, before its `} else {`.
 assert.match(
     lockedSrc,
-    /tripDuressIfMatch\(password\)[\s\S]{0,200}recordLockoutFailure\(\)/,
+    /if \(isBadPassword\) \{(?:(?!\} else \{)[\s\S])*recordLockoutFailure\(\)(?:(?!\} else \{)[\s\S])*tripDuressIfMatch\(password\)/,
     'duress trip does not skip lockout increment',
 );
 

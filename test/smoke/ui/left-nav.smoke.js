@@ -10,9 +10,10 @@ import { fileURLToPath } from 'node:url';
 import {
     ROUTE_NAV_GROUPS,
     SIDEBAR_PRIMARY_DESTINATIONS,
+    SIDEBAR_NAV_GROUPS,
     SIDEBAR_SECONDARY_DESTINATIONS,
 } from '../../../packages/core/src/shared/routeRegistry.js';
-import { walletMenuRow } from '../../../packages/core/src/shared/walletMenu.js';
+import { walletLockAction, walletMenuRow } from '../../../packages/core/src/shared/walletMenu.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -32,7 +33,16 @@ assert.ok(/export function FullLayoutWithNav\b/.test(navSrc), 'FullLayoutWithNav
 for (const id of [...SIDEBAR_PRIMARY_DESTINATIONS, ...SIDEBAR_SECONDARY_DESTINATIONS]) {
     assert.ok(walletMenuRow(id), `LeftNav destination ${id} exists in the catalogue`);
 }
-assert.ok(/walletMenuRow\(id\)/.test(navSrc) && /Icon\[row\.icon\]/.test(navSrc),
+// Icons come from the startup icon set (ui/icons/startup.jsx) rather than the
+// full Icon barrel, to keep the barrel out of first load; the lookup is still
+// keyed by the catalogue row, and every row the nav can show (each group's
+// destinations, Settings and Lock) must have its icon in the set.
+const navIconKeys = (/const NAV_ICONS = \{([^}]*)\}/.exec(navSrc)?.[1] || '')
+    .split(',').map((s) => s.trim()).filter(Boolean);
+const navIconIds = [...SIDEBAR_NAV_GROUPS.flatMap((group) => group.destinations), 'settings'];
+assert.ok(/walletMenuRow\(id\)/.test(navSrc) && /Icon:\s*NAV_ICONS\[row\.icon\]/.test(navSrc)
+    && navIconIds.every((id) => navIconKeys.includes(walletMenuRow(id).icon))
+    && navIconKeys.includes(walletLockAction().icon),
     'LeftNav resolves labels and icons from walletMenuRow');
 assert.ok(/walletMenuRowVisible\(item, gates\)/.test(navSrc),
     'LeftNav applies catalogue visibility gates');

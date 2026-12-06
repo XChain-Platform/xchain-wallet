@@ -67,8 +67,10 @@ const webApp = readFileSync(
     'utf8',
 );
 // The web App delegates to the desktop shell's claimed-link router; its branches
-// are pinned by test/unit/uriIntentMapping.test.js.
-assert.ok(/import \{ claimedDeepLinkRoute \} from '\.\.\/\.\.\/desktop\/renderer\/deepLinkRoute\.js'/.test(webApp),
+// are pinned by test/unit/uriIntentMapping.test.js. The router loads lazily,
+// only when a ?uri= link is present, so it stays out of the first-load bundle.
+assert.ok(/import\('\.\.\/\.\.\/desktop\/renderer\/deepLinkRoute\.js'\)/.test(webApp)
+    && /const \{ claimedDeepLinkRoute \} = await loadDeepLinkRoute\(\)/.test(webApp),
     'web App imports the shared claimed-link mapping');
 assert.ok(/const \[sendPrefill, setSendPrefill\] = useState/.test(webApp),
     'web App declares a sendPrefill state slot');

@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { memoizeRetryablePromise } from '../../../web/src/retryablePromise.js';
+import { memoizeRetryablePromise } from '@xchain-wallet/core/shared/utils/memoizeRetryablePromise.js';
 
 export function createCoreFlowCaller(loader = () => import('@xchain-wallet/core')
     .then((module) => module.flows)) {

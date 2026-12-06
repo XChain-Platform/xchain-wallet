@@ -318,7 +318,11 @@ assert.match(registryIndexSrc, /export \{ hydrateCustomChainsFromSettings \}/,
 
 // Background host: its vault seed runs the same helper, so a change to what
 // counts as a seedable descriptor cannot reach the UI realms and miss the host.
-assert.match(hostSrc, /registry\.hydrateCustomChainsFromSettings\(chainRegistry, settings\)/,
+// The host imports the helper from its module rather than the registry barrel
+// (the module the barrel re-exports, asserted above), keeping the barrel out of
+// the host's startup graph.
+assert.ok(/import \{[^}]*\bhydrateCustomChainsFromSettings,[^}]*\} from '\.\.\/\.\.\/\.\.\/core\/src\/registry\/hydrateCustomChains\.js'/.test(hostSrc)
+    && /\bhydrateCustomChainsFromSettings\(chainRegistry, settings\)/.test(hostSrc),
     'background host seed delegates to the shared core helper');
 assert.doesNotMatch(hostSrc, /chainRegistry\.addCustom\(descriptor\)/,
     'background host keeps no private copy of the install loop');
