@@ -271,7 +271,7 @@ test.describe(`refusing a bad market, and the promise that it cannot be edited (
             const main = await openValidForm(page, { label: `${RUN_TAG} pipe` });
             await fieldByLabel(main, 'Outcome 2').fill('No|Maybe');
             await expectRefusal(page, main,
-                'Outcome labels cannot contain a comma, a semicolon or a vertical bar.',
+                "Outcome labels can't contain a comma, a semicolon or a vertical bar.",
                 'an outcome label containing a vertical bar was not refused');
         });
 
