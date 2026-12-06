@@ -139,7 +139,7 @@ describe('wear-acceptance.sh', () => {
         const fixture = makeFixture();
         const result = run(fixture, 'balances', {
             FAKE_MISSING_W2_NODE: '1',
-            WEAR_ACCEPTANCE_TIMEOUT_SECONDS: '1',
+            WEAR_ACCEPTANCE_W2_TIMEOUT_SECONDS: '1',
         });
 
         expect(result.status).toBe(1);
