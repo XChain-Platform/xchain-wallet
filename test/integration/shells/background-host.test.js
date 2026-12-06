@@ -228,6 +228,7 @@ const CLIENT_MODULES = [
     { file: 'packages/desktop/renderer/messaging.js', preHost: true, floor: 250 },
     { file: 'packages/web/src/messaging.js', preHost: false, floor: 250 },
     { file: 'packages/web/src/hostBridge.js', preHost: false, floor: 0 },
+    { file: 'packages/web/src/startupMessaging.js', preHost: false, floor: 0 },
     { file: 'packages/extension/src/approval/messaging.js', preHost: true, floor: 5 },
     { file: 'packages/desktop/renderer/fiatRateSource.js', preHost: true, floor: 0 },
     { file: 'packages/desktop/renderer/releaseFeedSource.js', preHost: true, floor: 0 },

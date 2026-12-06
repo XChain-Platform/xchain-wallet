@@ -76,6 +76,15 @@ vi.mock('../../packages/web/src/messaging.js', async (importOriginal) => ({
     reportAutoLock: undefined,
 }));
 
+// App reads the session and wallet list through the startup client before the
+// complete client loads, so those eager reads need the same host answers.
+vi.mock('../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
+    ...await importOriginal(),
+    getSessionStatus: host.getSessionStatus,
+    listWallets: host.listWallets,
+    listAccounts: host.listAccounts,
+}));
+
 import { App } from '../../packages/web/src/App.jsx';
 import { readActiveWallet } from '../../packages/core/src/shared/utils/activeWalletMemory.js';
 
