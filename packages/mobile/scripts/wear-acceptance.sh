@@ -127,7 +127,8 @@ NODE
         [ "$SECONDS" -ge "$deadline" ] && die "Token 01"
         slow_drag_down
     done
-    deadline=$((SECONDS + ${WEAR_ACCEPTANCE_TIMEOUT_SECONDS:-180}))
+    # The W2 wait can be shortened on its own so a test of this one refusal leaves the earlier waits their full time.
+    deadline=$((SECONDS + ${WEAR_ACCEPTANCE_W2_TIMEOUT_SECONDS:-${WEAR_ACCEPTANCE_TIMEOUT_SECONDS:-180}}))
     while :; do
         dump="$(dump_ui)"
         printf '%s' "$dump" | grep -Eiq '<node[^>]+(text|content-desc)="7-day price line"' && break
