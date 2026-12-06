@@ -77,7 +77,7 @@ function expectParseScaling(buildInput, parse, expectedName) {
         expect(result.candidates).toHaveLength(1);
         expect(result.candidates[0].name).toBe(expectedName);
     }
-    expect(largeElapsed / Math.max(smallElapsed, 1)).toBeLessThan(12);
+    expect(largeElapsed / Math.max(smallElapsed, 1)).toBeLessThan(8);
 }
 
 describe('vendor vCard fixtures', () => {

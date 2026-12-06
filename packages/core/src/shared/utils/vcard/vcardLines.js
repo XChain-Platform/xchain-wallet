@@ -228,38 +228,36 @@ export function parseProperty(line) {
 }
 
 export function unescapeText(value) {
-    let result = '';
     const source = String(value ?? '');
-    for (let index = 0; index < source.length; index += 1) {
-        if (source[index] !== '\\' || index + 1 >= source.length) {
-            result += source[index];
-            continue;
-        }
-        index += 1;
-        result += source[index] === 'n' || source[index] === 'N' ? '\n' : source[index];
+    const firstEscape = source.indexOf('\\');
+    if (firstEscape < 0 || firstEscape + 1 >= source.length) return source;
+
+    const parts = [];
+    let start = 0;
+    for (let index = firstEscape; index >= 0 && index + 1 < source.length;) {
+        parts.push(source.slice(start, index));
+        const escaped = source[index + 1];
+        parts.push(escaped === 'n' || escaped === 'N' ? '\n' : escaped);
+        start = index + 2;
+        index = source.indexOf('\\', start);
     }
-    return result;
+    parts.push(source.slice(start));
+    return parts.join('');
 }
 
 function splitEscaped(value, delimiter) {
+    const source = String(value ?? '');
     const parts = [];
-    let part = '';
-    let escaped = false;
-    for (const character of String(value ?? '')) {
-        if (escaped) {
-            part += `\\${character}`;
-            escaped = false;
-        } else if (character === '\\') {
-            escaped = true;
-        } else if (character === delimiter) {
-            parts.push(unescapeText(part));
-            part = '';
-        } else {
-            part += character;
+    let start = 0;
+    for (let index = 0; index < source.length; index += 1) {
+        if (source[index] === '\\' && index + 1 < source.length) {
+            index += 1;
+        } else if (source[index] === delimiter) {
+            parts.push(unescapeText(source.slice(start, index)));
+            start = index + 1;
         }
     }
-    if (escaped) part += '\\';
-    parts.push(unescapeText(part));
+    parts.push(unescapeText(source.slice(start)));
     return parts;
 }
 
