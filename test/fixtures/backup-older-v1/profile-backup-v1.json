@@ -1,0 +1,19 @@
+{
+  "magic": "XCHAIN-WALLET-BACKUP",
+  "formatVersion": 1,
+  "createdAt": "2026-12-06T09:07:20.559Z",
+  "walletName": "Profile backup",
+  "encryption": {
+    "algorithm": "aes-256-gcm",
+    "kdf": {
+      "algorithm": "argon2id",
+      "salt": "AAAAAAAAAAAAAAAAAAAAAA==",
+      "iterations": 2,
+      "memory": 8192,
+      "parallelism": 1
+    },
+    "iv": "i4zz23goGRy7V4dJ",
+    "tag": "eLqW5J9EivGpetJGVffRew=="
+  },
+  "payload": "6tj7A7eZv8iSnJbQbFdBUzci9BqzUoF12Dc7uHZYugPQ1PHRESQMVasILGMj9wQGnC3yZFiGts5sL8xwjXPvg6WqeAAUguyrSMSB4EncrVcFQCgHgu3cMVPevpqsX1FxzUCMHoKAzs7pQzWzFkJNq2jqLmyg4NpEXBYMkV/BMfDnJZPQBrvHnlGATx23k8pzEozBn+HZZZ4ycqqNIv6KjSL9CC3nhXgWRCTc8rdF2PqxV1A2qA/XLl2ozUQeTZExOzgrMKa73/43rOAnHYFURm3egzQ5JUaluKROCyvrq1d5ETVmiyoOPyEf23JlpJkdjUGQTnS6ZTFCj0VffBv81ojv9yG3iwD7pF4+6sHhqWmT8vvHOoLZM2AH+FhsInBLvgSdLRD0VroNLA6wYf9YoFLfmmlQem5K1IS0onzDCpuitB16NjZL1wlvVNA2BQXP0BFvcGqX1dBE7+J+cbU3P80+M64TY5gIeDNST34IzLZzc6i03K5S/2L00/iWoFyDj29R8yThkxwJhFmY8HzJabtM7gf37oa48Y/VkCgD/40xzKhz5IQJSDyv8YF/UJmwAvQFyZtMACLruzCAGqa8rgU7kiZZb8jAfzSvg26Fcsp6PWAAg6K4GAKGAQ/jih9e97a3seXiAaeVzrwU/ekMdXwsJlmD8aB58oDUTdAxBaZagNxV8RcnaFPXCww27O3NNcmnXNnKElTSHHJZ9tOx1nxBDAb8LhzjYlWrQ9ZKCefKmOzCt1eFXrc2gbK5r7UA0Rb/qmq6qDPSwCSTKoK6AuxQ2f33JCFzf/aHe9SrdjwZ7Iy01BurmjXWf0luCYRQiX12TgmxtfgKSU6Gxs5dH9Yu93rIALhwfg8iTmBLBnW/3J23I5lnkLvLDIioSYCQ4njZ4MVDkwFwK4P7HETBGcz/lIQBOWPxv6DLeFuNWGtA7JcKmvq5moVnA0XLnrYzpXOZ75PRmSuDBoq0N2q1NyaKBo0qU5qHMS54vcuc9nTdMN2V3AHh8z7AI6wRsEMzogT1SSPhFR/DChOiuI2mqL4wgj4Qd07TFtPHzlN2GzH9jEStxAbIjasvKht4AQCCe8VKwBpThDbsGHYcyZ29kxWBHRWDMtsXEzeVsTJnsvs9ilUnobLgdYuo2KypOCXST/+R+iZ9dXGg6RuoGy+NOv+N7FWtu/KhJOMlpR7SS7+l+tvb87xx3Gky0hiw0y/z1+WQ9kL/7pdS+WwiHQ3+60s85apCj7fTCj0zfG7WGTPVj7uflDHZzPnMuJLJ5kzxto58FxSmR22mjZ/brsEZXzN6Npp0vuCb938YPGwa22dwR03E2/AzdR73KVpXr1/0Npd81AfN4u+NY6I="
+}

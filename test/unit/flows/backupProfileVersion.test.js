@@ -3,13 +3,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ARGON2ID_TEST_TIMEOUT_MS } from '../../helpers/argon2idTimeout.js';
 import {
@@ -32,7 +29,10 @@ vi.setConfig({ testTimeout: ARGON2ID_TEST_TIMEOUT_MS });
 
 const CREATED_AT = '2026-11-29T12:00:00.000Z';
 const BACKUP_PASSWORD = 'profile-backup-password';
-const OLDER_V1_BUILD = '9517393eb091f7f34044068da3a18a44a39d0688';
+const OLDER_V1_BACKUP = path.join(
+    process.cwd(),
+    'test/fixtures/backup-older-v1/profile-backup-v1.json',
+);
 const KDF_PARAMS = {
     algorithm: 'argon2id',
     salt: 'AAAAAAAAAAAAAAAAAAAAAA==',
@@ -89,47 +89,18 @@ function vault({ wallet = null, contacts = [] } = {}) {
     };
 }
 
-let olderBuildRoot;
-let olderValidateContact;
-let olderImportBackupFile;
-
-beforeAll(async () => {
-    const tempParent = path.join(process.cwd(), 'tmp');
-    mkdirSync(tempParent, { recursive: true });
-    olderBuildRoot = await mkdtemp(path.join(tempParent, 'older-v1-build-'));
-    const archive = execFileSync('git', [
-        'archive', '--format=tar', OLDER_V1_BUILD,
-        'packages/core/package.json',
-        'packages/core/src',
-        'packages/signers-ledger/package.json',
-        'packages/signers-ledger/src',
-        'packages/signers-trezor/package.json',
-        'packages/signers-trezor/src',
-    ], { maxBuffer: 50 * 1024 * 1024 });
-    const extracted = spawnSync('tar', ['-xf', '-', '-C', olderBuildRoot], { input: archive });
-    if (extracted.status !== 0) {
-        throw new Error(extracted.stderr.toString());
-    }
-    const contactModule = await import(pathToFileURL(path.join(
-        olderBuildRoot, 'packages/core/src/schemas/contact.js',
-    )).href);
-    const backupModule = await import(pathToFileURL(path.join(
-        olderBuildRoot, 'packages/core/src/flows/backupFile.js',
-    )).href);
-    olderValidateContact = contactModule.validateContact;
-    olderImportBackupFile = backupModule.importBackupFile;
-}, ARGON2ID_TEST_TIMEOUT_MS);
-
-afterAll(async () => {
-    if (olderBuildRoot) await rm(olderBuildRoot, { recursive: true, force: true });
-}, ARGON2ID_TEST_TIMEOUT_MS);
-
 describe('full profile backup version compatibility', () => {
     it('keeps profile contacts and encrypted backups readable as version 1', async () => {
         expect(CONTACT.schemaVersion).toBe(1);
         expect(validateContact(CONTACT)).toEqual({ ok: true, errors: [] });
-        expect(olderValidateContact(CONTACT)).toEqual({ ok: true, errors: [] });
-        expect(olderValidateContact({ ...CONTACT, schemaVersion: 2 }).ok).toBe(false);
+
+        const olderV1File = await readFile(OLDER_V1_BACKUP, 'utf8');
+        const olderV1Payload = await decodeBackupEnvelope({
+            password: BACKUP_PASSWORD,
+            envelope: parseBackupEnvelope(olderV1File),
+        });
+        expect(validateContact(olderV1Payload.contacts[0])).toEqual({ ok: true, errors: [] });
+        expect(validateContact({ ...olderV1Payload.contacts[0], schemaVersion: 2 }).ok).toBe(false);
 
         const wallet = {
             schemaVersion: 4,
@@ -234,10 +205,14 @@ describe('full profile backup version compatibility', () => {
         expect(restored.payload.payloadVersion).toBe(1);
         expect(await target.contacts.list()).toEqual([CONTACT]);
 
+        await expect(verifyBackupFileForRestore({
+            fileContent: olderV1File,
+            password: BACKUP_PASSWORD,
+        })).resolves.toMatchObject({ verified: true });
         const olderTarget = vault();
-        const olderRestored = await olderImportBackupFile({
+        const olderRestored = await importBackupFile({
             vault: olderTarget,
-            fileContent: exported.fileContent,
+            fileContent: olderV1File,
             password: BACKUP_PASSWORD,
         });
 
