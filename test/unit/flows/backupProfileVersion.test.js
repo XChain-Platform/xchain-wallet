@@ -218,5 +218,18 @@ describe('full profile backup version compatibility', () => {
 
         expect(olderRestored.payload.payloadVersion).toBe(1);
         expect(await olderTarget.contacts.list()).toEqual([CONTACT]);
+
+        // The older build cannot run here without git history, so pin today's export to the
+        // envelope and payload fields that build wrote, which is what it reads back.
+        const exportedEnvelope = parseBackupEnvelope(exported.fileContent);
+        const olderEnvelope = parseBackupEnvelope(olderV1File);
+        expect(Object.keys(exportedEnvelope).sort()).toEqual(Object.keys(olderEnvelope).sort());
+        expect(exportedEnvelope.formatVersion).toBe(olderEnvelope.formatVersion);
+        const exportedPayload = await decodeBackupEnvelope({
+            password: BACKUP_PASSWORD,
+            envelope: exportedEnvelope,
+        });
+        expect(Object.keys(exportedPayload).sort()).toEqual(Object.keys(olderV1Payload).sort());
+        expect(exportedPayload.payloadVersion).toBe(olderV1Payload.payloadVersion);
     });
 });
