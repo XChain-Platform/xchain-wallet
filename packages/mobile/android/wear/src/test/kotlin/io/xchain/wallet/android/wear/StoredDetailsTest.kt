@@ -45,4 +45,16 @@ class StoredDetailsTest {
         assertNull(artwork("unknown"))
         assertArrayEquals(bytes, artwork(hash))
     }
+
+    @Test
+    fun savingDetailAdvancesObservableRevision() {
+        val before = StoredDetails.revision.value
+        val fixture = checkNotNull(javaClass.classLoader?.getResource("detail-native.json")).readBytes()
+
+        val saved = StoredDetails.save(temporaryFolder.root, "bitcoin-mainnet:T01", fixture)
+
+        assertEquals(true, saved)
+        assertEquals(before + 1, StoredDetails.revision.value)
+        assertEquals(setOf("bitcoin-mainnet:T01"), StoredDetails.read(temporaryFolder.root).keys)
+    }
 }

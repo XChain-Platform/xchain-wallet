@@ -1,6 +1,7 @@
 package io.xchain.wallet.android.wear
 
 import io.xchain.wallet.android.wear.data.ImageCache
+import io.xchain.wallet.android.wear.data.StoredDetails
 import java.io.File
 import java.nio.file.Files
 import org.junit.After
@@ -30,11 +31,13 @@ class ImageCacheTest {
         val cache = ImageCache(directory)
         val bytes = "image".toByteArray()
         val contentHash = hash(42)
+        val before = StoredDetails.artworkRevision.value
 
         assertTrue(cache.receive(imagePath(contentHash), bytes))
 
         assertArrayEquals(bytes, cache.data(contentHash))
         assertEquals(listOf(contentHash), fileNames())
+        assertEquals(before + 1, StoredDetails.artworkRevision.value)
     }
 
     @Test
