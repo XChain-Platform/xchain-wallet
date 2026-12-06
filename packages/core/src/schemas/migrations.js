@@ -473,7 +473,11 @@ export function migrate(record, migrations, target, ctx = undefined) {
 export const migrateWallet = (r, ctx) => migrate(r, walletMigrations, WALLET_VERSION, ctx);
 export const migrateAccount = (r) => migrate(r, accountMigrations, ACCOUNT_VERSION);
 export const migrateAddress = (r) => migrate(r, addressMigrations, ADDRESS_VERSION);
-export const migrateContact = (r) => migrate(r, contactMigrations, CONTACT_VERSION);
+export const migrateContact = (r) => migrate(
+    r?.schemaVersion === 2 ? { ...r, schemaVersion: 1 } : r,
+    contactMigrations,
+    CONTACT_VERSION,
+);
 // Site icons arrived inside v1 (the autoApproved precedent): a record written
 // before them reads back with `icon` and `iconCapturedAt` null, and a value
 // that fails the site icon checks (a tampered backup) is dropped to null.
