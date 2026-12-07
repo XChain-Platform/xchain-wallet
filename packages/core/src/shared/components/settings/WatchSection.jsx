@@ -19,14 +19,14 @@ const labelledOptions = (control, labels) => ({
 });
 
 const rows = [
-    { id: 'watch-enabled', title: t('watch.showWallet'), icon: Icon.ClockIcon, control: watchControls.enabled },
-    { id: 'watch-token-mode', title: t('watch.tokens'), icon: Icon.TokenIcon, control: labelledOptions(watchControls.tokenMode, {
+    { id: 'watch-enabled', title: t('watch.showWallet'), line: t('watch.showWallet.line'), icon: Icon.ClockIcon, control: watchControls.enabled },
+    { id: 'watch-token-mode', title: t('watch.tokens'), line: t('watch.tokens.line'), icon: Icon.TokenIcon, control: labelledOptions(watchControls.tokenMode, {
         home: t('watch.tokens.followHome'), pinned: t('watch.tokens.pinnedOnly'),
     }) },
-    { id: 'watch-start-in', title: t('watch.startIn'), icon: Icon.DollarIcon, control: labelledOptions(watchControls.startIn, {
+    { id: 'watch-start-in', title: t('watch.startIn'), line: t('watch.startIn.line'), icon: Icon.DollarIcon, control: labelledOptions(watchControls.startIn, {
         fiat: t('watch.startIn.fiat'), units: t('watch.startIn.units'),
     }) },
-    { id: 'watch-show-total', title: t('watch.showTotal'), icon: Icon.WalletIcon, control: watchControls.showTotal },
+    { id: 'watch-show-total', title: t('watch.showTotal'), line: t('watch.showTotal.line'), icon: Icon.WalletIcon, control: watchControls.showTotal },
 ];
 
 // What the watch shows, one setting per row in the shared Settings list card.

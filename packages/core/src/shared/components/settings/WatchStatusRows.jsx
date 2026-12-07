@@ -130,7 +130,7 @@ export function WatchStatusRows({
         }
     };
 
-    const valueRow = (id, icon, title, text, line = null) => (
+    const valueRow = (id, icon, title, text, line) => (
         <SettingsGroupRow id={id}>
             <InlineRowFrame leading={<SettingsRowIcon icon={icon} />} title={title} line={line} kind="static">
                 <span className={inlineStyles.value}>{text}</span>
@@ -143,10 +143,11 @@ export function WatchStatusRows({
     // button inside a row (G111), and Remove is not red (G101).
     return (
         <SettingsRowGroup label={t('watch.status.title')}>
-            {valueRow('watch-paired', Icon.LinkIcon, t('watch.status.paired'), status ? value(status.paired) : '-', hint ? t(HINT_KEYS[hint]) : null)}
-            {valueRow('watch-installed', Icon.DownloadIcon, t('watch.status.installed'), status ? value(status.installed) : '-')}
-            {valueRow('watch-reachable', Icon.BroadcastIcon, t('watch.status.reachable'), status ? value(status.reachable) : '-')}
-            {valueRow('watch-last-sync', Icon.HistoryIcon, t('watch.status.lastSync'), status?.lastSyncAt ? formatRelativeTime(status.lastSyncAt) : '-')}
+            {/* The next step to connect, when there is one, takes the description's place. */}
+            {valueRow('watch-paired', Icon.LinkIcon, t('watch.status.paired'), status ? value(status.paired) : '-', hint ? t(HINT_KEYS[hint]) : t('watch.status.paired.line'))}
+            {valueRow('watch-installed', Icon.DownloadIcon, t('watch.status.installed'), status ? value(status.installed) : '-', t('watch.status.installed.line'))}
+            {valueRow('watch-reachable', Icon.BroadcastIcon, t('watch.status.reachable'), status ? value(status.reachable) : '-', t('watch.status.reachable.line'))}
+            {valueRow('watch-last-sync', Icon.HistoryIcon, t('watch.status.lastSync'), status?.lastSyncAt ? formatRelativeTime(status.lastSyncAt) : '-', t('watch.status.lastSync.line'))}
             <SettingsGroupRow id="watch-test-alert">
                 <ListRow
                     type="button"

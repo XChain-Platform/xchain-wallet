@@ -96,6 +96,49 @@ describe('Watch settings page layout', () => {
         ]);
     });
 
+    it('gives every row a bold title with a one-line description under it', async () => {
+        const bridge = renderPage();
+        await waitFor(() => expect(bridge.status).toHaveBeenCalledOnce());
+        const expected = {
+            'On your watch': [
+                'Send balances and alerts to your watch',
+                'Which tokens it lists',
+                'What your watch shows first',
+                'Your wallet total on the watch face',
+            ],
+            'Background activity': [
+                'Looks for new activity a few times a day',
+                'Latest check first',
+            ],
+            Status: [
+                // Reachable is off, so Paired shows the next step instead.
+                'Bring your watch near',
+                'Whether XChain is on your watch',
+                'Whether your watch can be reached now',
+                'When it last updated',
+                'Check that alerts reach your watch',
+                'Clear balances and alerts from your watch',
+            ],
+        };
+        for (const [name, lines] of Object.entries(expected)) {
+            const rows = [...screen.getByRole('list', { name }).children];
+            expect(rows).toHaveLength(lines.length);
+            rows.forEach((row, index) => {
+                expect(within(row).getByText(lines[index]).className, `${name} row ${index + 1}`).toMatch(/line|subtitle|description/i);
+            });
+        }
+    });
+
+    it('shows the paired description when there is no next step to take', async () => {
+        const bridge = {
+            status: vi.fn(async () => ({ paired: true, installed: true, reachable: true })),
+            sendSnapshot: vi.fn(async () => true),
+            removeWatchData: vi.fn(async () => true),
+        };
+        render(<WatchStatusRows bridge={bridge} platform="ios" />);
+        expect(await screen.findByText('Whether a watch is paired with this phone')).toBeTruthy();
+    });
+
     it('shows each status value at the row end, beside its title', async () => {
         renderPage();
         const status = screen.getByRole('list', { name: 'Status' });
