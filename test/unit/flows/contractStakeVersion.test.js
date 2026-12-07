@@ -47,18 +47,27 @@ const CASES = [
     { mode: 'delegate', action: 'DELEGATE', forced: '1', stray: '2', extra: {} },
 ];
 
+function expectedParams(c) {
+    const params = { ...FIELDS, ...c.extra, VERSION: c.forced };
+    if (c.action === 'DELEGATE') {
+        delete params.SIGNING_PUBKEY;
+        params.NEW_SIGNING_PUBKEY = PK;
+    }
+    return params;
+}
+
 describe.each(['litecoin-regtest', 'bitcoin-regtest'])('contractStakeAction wire version on %s', (chainId) => {
     beforeEach(() => { vi.mocked(submitAction).mockClear(); });
 
     for (const c of CASES) {
         it(`sends ${c.action} v${c.forced} when the caller passed a stray VERSION ${c.stray}`, async () => {
             await contractStakeAction({ ...base(chainId), mode: c.mode, params: { VERSION: c.stray, ...FIELDS, ...c.extra } });
-            expect(lastActionData()).toEqual({ action: c.action, params: { ...FIELDS, ...c.extra, VERSION: c.forced } });
+            expect(lastActionData()).toEqual({ action: c.action, params: expectedParams(c) });
         });
 
         it(`sends ${c.action} v${c.forced} when the caller passed no VERSION`, async () => {
             await contractStakeAction({ ...base(chainId), mode: c.mode, params: { ...FIELDS, ...c.extra } });
-            expect(lastActionData()).toEqual({ action: c.action, params: { ...FIELDS, ...c.extra, VERSION: c.forced } });
+            expect(lastActionData()).toEqual({ action: c.action, params: expectedParams(c) });
         });
     }
 });

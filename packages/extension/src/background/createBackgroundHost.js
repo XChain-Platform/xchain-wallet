@@ -4195,9 +4195,10 @@ export function createBackgroundHost(deps) {
         return settleAmountRule(sdk, req.actionString, report);
     });
 
-    // Where the newer amount rule is unarmed, judge this action's amounts with the
-    // SDK's validator; any failure to read them keeps the report as the SDK built it.
+    // Retain the amount marker when dry-run approval downgrades a client format refusal.
     async function settleAmountRule(sdk, actionString, report) {
+        const retained = await flows.settleAmountRepresentability(report);
+        if (retained !== report) return retained;
         if (!report?.unverified?.length || typeof loadAmountRules !== 'function') return report;
         try {
             const rules = await loadAmountRules();

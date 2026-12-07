@@ -27,7 +27,7 @@ import { submitAction } from './submitAction.js';
 import { normalizeSource } from './sendToken.js';
 import { fundingEncoderOpts } from '../util/funding_encoder_opts.js';
 import { assertValidatorLaneChain } from '../registry/actions.js';
-import { signingKeyRefusal } from './signingKeyCheck.js';
+import { assertPrebuiltKeyProof, signingKeyRefusal, withKeyProof } from './signingKeyCheck.js';
 import { assertDelegationActionable } from './delegationPreSign.js';
 
 /**
@@ -41,6 +41,7 @@ import { assertDelegationActionable } from './delegationPreSign.js';
  * @property {string} chainId
  * @property {import('./sendToken.js').SourceRef | import('../schemas/address.js').Address} from
  * @property {{ VERSION: string, NEW_SIGNING_PUBKEY: string }} params
+ * @property {Uint8Array | string} [signingKeySeed]
  * @property {number} [fee]
  * @property {number} [feePerKb]
  * @property {boolean} [rbf]
@@ -68,10 +69,20 @@ export async function delegateAction(opts) {
     // Refuse a chain whose indexer rejects this validator-lane action.
     assertValidatorLaneChain(opts.chainRegistry, opts.chainId, 'delegateAction');
     const source = normalizeSource(opts.from, 'delegateAction');
+    const params = withKeyProof({ ...opts.params, VERSION: '0' }, {
+        signingKeySeed: opts.signingKeySeed,
+        chainRegistry: opts.chainRegistry,
+        chainId: opts.chainId,
+        source: source.address,
+        action: 'DELEGATE',
+        version: '0',
+        pubkeyField: 'NEW_SIGNING_PUBKEY',
+    });
+    assertPrebuiltKeyProof(opts.prebuiltPsbt, params);
     // The indexed state can move while the review is open; read it again before signing.
     await assertDelegationActionable({
         sdkRegistry: opts.sdkRegistry, chainId: opts.chainId, source: source.address,
-        actionData: { action: 'DELEGATE', params: opts.params },
+        actionData: { action: 'DELEGATE', params },
     });
     const pendingTxMeta = opts.trackPendingTx === false ? undefined : {
         fromAddress: source.address,
@@ -87,7 +98,7 @@ export async function delegateAction(opts) {
         chainRegistry: opts.chainRegistry,
         sdkRegistry: opts.sdkRegistry,
         chainId: opts.chainId,
-        actionData: { action: 'DELEGATE', params: opts.params },
+        actionData: { action: 'DELEGATE', params },
         encoderOpts: {
             pubkey: source.publicKey,
             ...fundingEncoderOpts(source),
