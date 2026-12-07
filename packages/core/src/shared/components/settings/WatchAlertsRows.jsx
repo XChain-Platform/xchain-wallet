@@ -74,7 +74,8 @@ export function WatchAlertsRows({ runTimes } = {}) {
                     leading={<SettingsRowIcon icon={Icon.RefreshIcon} />}
                     title={t('watch.backgroundActivityCheck')}
                     help={t('watch.backgroundActivityCheck.help')}
-                    line={state.locked && showTorNote ? t('watch.torUnavailable') : undefined}
+                    // A tap while Tor locks it says why in place of the description.
+                    line={state.locked && showTorNote ? t('watch.torUnavailable') : t('watch.backgroundActivityCheck.line')}
                     checked={state.on}
                     ariaDisabled={state.locked}
                     onChange={setEnabled}
@@ -85,7 +86,7 @@ export function WatchAlertsRows({ runTimes } = {}) {
                     <InlineRowFrame
                         leading={<SettingsRowIcon icon={Icon.ListIcon} />}
                         title={runsTitle}
-                        line={runs.count === 0 ? t('watch.backgroundActivityNeverRun') : null}
+                        line={runs.count === 0 ? t('watch.backgroundActivityNeverRun') : t('watch.backgroundActivityRuns.line')}
                         kind="static"
                     />
                     {runs.count > 0 ? (
