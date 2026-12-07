@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useEffect, useRef, useState } from 'react';
-import { Button, Icon, StatusMessage } from '@xchain-wallet/core/ui';
+import { Icon, ListRow, StatusMessage } from '@xchain-wallet/core/ui';
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/watch.js';
 import { familyForKind, resolveNotificationSound } from '../../../notifications/notificationSounds.js';
@@ -11,6 +11,8 @@ import { sendWatchTestAlert } from '../../../watch/watchHost.js';
 import { getNativePlugin, nativePlatformName } from '../../nativeShell.js';
 import { formatRelativeTime } from '../../utils/dateTime.js';
 import { InlineRowFrame } from './SettingsInlineRow.jsx';
+import inlineStyles from './SettingsInlineRow.module.css';
+import { SettingsGroupRow, SettingsRowGroup, SettingsRowIcon } from './SettingsRowGroup.jsx';
 
 const HINT_KEYS = {
     pairWatchIos: 'watch.status.hint.pairApple',
@@ -72,6 +74,7 @@ export function WatchStatusRows({
     const activeBridge = bridge || defaultBridge.current;
     const [status, setStatus] = useState(null);
     const [busy, setBusy] = useState(false);
+    const busyRef = useRef(false);
     const [testAlertError, setTestAlertError] = useState(null);
 
     useEffect(() => {
@@ -85,8 +88,13 @@ export function WatchStatusRows({
     const value = (answer) => (answer ? t('watch.value.on') : t('watch.value.off'));
     const hint = status && watchStatusHint(status, platform);
     const run = async (action) => {
+        if (busyRef.current) return;
+        busyRef.current = true;
         setBusy(true);
-        try { await action(); } finally { setBusy(false); }
+        try { await action(); } finally {
+            busyRef.current = false;
+            setBusy(false);
+        }
     };
     const sendTest = async () => {
         const now = Date.now();
@@ -122,19 +130,50 @@ export function WatchStatusRows({
         }
     };
 
-    return (
-        <>
-            <InlineRowFrame title={t('watch.status.paired')} line={hint ? t(HINT_KEYS[hint]) : null}>{status ? value(status.paired) : '-'}</InlineRowFrame>
-            <InlineRowFrame title={t('watch.status.installed')}>{status ? value(status.installed) : '-'}</InlineRowFrame>
-            <InlineRowFrame title={t('watch.status.reachable')}>{status ? value(status.reachable) : '-'}</InlineRowFrame>
-            <InlineRowFrame title={t('watch.status.lastSync')}>{status?.lastSyncAt ? formatRelativeTime(status.lastSyncAt) : '-'}</InlineRowFrame>
-            <InlineRowFrame
-                title={t('watch.sendTestAlert')}
-                after={testAlertError ? <StatusMessage variant="error">{testAlertError}</StatusMessage> : null}
-            >
-                <Button type="button" size="sm" variant="secondary" icon={<Icon.BellIcon />} disabled={busy} onClick={() => run(sendTest)}>{t('watch.sendTestAlert')}</Button>
+    const valueRow = (id, icon, title, text, line = null) => (
+        <SettingsGroupRow id={id}>
+            <InlineRowFrame leading={<SettingsRowIcon icon={icon} />} title={title} line={line} kind="static">
+                <span className={inlineStyles.value}>{text}</span>
             </InlineRowFrame>
-            <InlineRowFrame title={t('watch.removeData')}><Button type="button" size="sm" variant="danger" icon={<Icon.TrashIcon />} disabled={busy} onClick={() => run(removeData)}>{t('watch.removeData')}</Button></InlineRowFrame>
-        </>
+        </SettingsGroupRow>
+    );
+
+    // The connection facts and the two watch actions, as rows of one Settings
+    // list card. Each action is a whole tappable row with the chevron, never a
+    // button inside a row (G111), and Remove is not red (G101).
+    return (
+        <SettingsRowGroup label={t('watch.status.title')}>
+            {valueRow('watch-paired', Icon.LinkIcon, t('watch.status.paired'), status ? value(status.paired) : '-', hint ? t(HINT_KEYS[hint]) : null)}
+            {valueRow('watch-installed', Icon.DownloadIcon, t('watch.status.installed'), status ? value(status.installed) : '-')}
+            {valueRow('watch-reachable', Icon.BroadcastIcon, t('watch.status.reachable'), status ? value(status.reachable) : '-')}
+            {valueRow('watch-last-sync', Icon.HistoryIcon, t('watch.status.lastSync'), status?.lastSyncAt ? formatRelativeTime(status.lastSyncAt) : '-')}
+            <SettingsGroupRow id="watch-test-alert">
+                <ListRow
+                    type="button"
+                    leading={<SettingsRowIcon icon={Icon.BellIcon} />}
+                    title={t('watch.sendTestAlert')}
+                    subtitle={t('watch.sendTestAlert.line')}
+                    chevron
+                    aria-busy={busy || undefined}
+                    onClick={() => run(sendTest)}
+                />
+                {testAlertError ? (
+                    <div className={inlineStyles.error}>
+                        <StatusMessage variant="error">{testAlertError}</StatusMessage>
+                    </div>
+                ) : null}
+            </SettingsGroupRow>
+            <SettingsGroupRow id="watch-remove-data">
+                <ListRow
+                    type="button"
+                    leading={<SettingsRowIcon icon={Icon.TrashIcon} />}
+                    title={t('watch.removeData')}
+                    subtitle={t('watch.removeData.line')}
+                    chevron
+                    aria-busy={busy || undefined}
+                    onClick={() => run(removeData)}
+                />
+            </SettingsGroupRow>
+        </SettingsRowGroup>
     );
 }

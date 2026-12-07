@@ -36,13 +36,13 @@ describe('WatchStatusRows', () => {
         render(<WatchStatusRows bridge={bridge} platform="ios" />);
         await waitFor(() => expect(bridge.status).toHaveBeenCalledOnce());
 
-        fireEvent.click(screen.getByRole('button', { name: 'Send Test Alert' }));
+        fireEvent.click(screen.getByRole('button', { name: /^Send test alert/ }));
         await waitFor(() => expect(bridge.sendSnapshot).toHaveBeenCalledTimes(1));
         expect(bridge.sendSnapshot.mock.calls[0][0].inbox[0]).toMatchObject({
             title: 'Test alert', body: 'Your watch is getting alerts.', read: false,
         });
 
-        fireEvent.click(screen.getByRole('button', { name: 'Remove Watch Data' }));
+        fireEvent.click(screen.getByRole('button', { name: /^Remove watch data/ }));
         await waitFor(() => expect(bridge.removeWatchData).toHaveBeenCalledOnce());
         expect(bridge.sendSnapshot.mock.calls[1][0]).toMatchObject({
             rows: [], inbox: [], settings: { enabled: false, showTotal: false },

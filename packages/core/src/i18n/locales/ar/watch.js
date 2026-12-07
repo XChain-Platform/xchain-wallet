@@ -10,6 +10,8 @@
 
 const messages = {
     'watch.title': 'الساعة',
+    'watch.group.onWatch': 'على ساعتك',
+    'watch.group.background': 'النشاط في الخلفية',
     'watch.showWallet': 'عرض المحفظة على الساعة',
     'watch.tokens': 'الرموز على الساعة',
     'watch.tokens.followHome': 'متابعة الصفحة الرئيسية',
@@ -34,10 +36,12 @@ const messages = {
     'watch.status.hint.installWear': 'ثبّت XChain من Google Play على ساعتك',
     'watch.status.hint.unreachable': 'قرب ساعتك',
     'watch.sendTestAlert': 'إرسال تنبيه تجريبي',
+    'watch.sendTestAlert.line': 'تحقّق من وصول التنبيهات إلى ساعتك',
     'watch.testAlert.title': 'تنبيه الاختبار',
     'watch.testAlert.body': 'تتلقى ساعتك تنبيهات.',
     'watch.testAlert.notificationError': 'الإشعارات متوقفة لـ XChain Wallet. افتح «الإعدادات»، ثم «التفضيلات»، ثم «الإشعارات»، واسمح لها بإرسال تنبيه الاختبار.',
     'watch.removeData': 'إزالة بيانات الساعة',
+    'watch.removeData.line': 'امسح الأرصدة والتنبيهات من ساعتك',
     'watch.newActivity.title': 'نشاط جديد',
     'watch.newActivity.body': 'افتح XChain Wallet لترى ما الذي تغير.',
     'watch.torUnavailable': 'غير متاح أثناء تشغيل توجيه Tor.',

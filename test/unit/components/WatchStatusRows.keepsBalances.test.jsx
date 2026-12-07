@@ -36,7 +36,7 @@ async function clickTestAlert(sendTestAlert) {
         />,
     );
     await waitFor(() => expect(bridge.status).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole('button', { name: 'Send Test Alert' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Send test alert/ }));
     await waitFor(() => expect(sendTestAlert).toHaveBeenCalledOnce());
     return { bridge, notify };
 }

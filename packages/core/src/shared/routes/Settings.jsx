@@ -94,6 +94,7 @@ import * as WatchStatusRowsModule from '../components/settings/WatchStatusRows.j
 import { PrivacySection } from '../components/settings/PrivacySection.jsx';
 import { ResetPrivacyPage } from '../components/settings/ResetPrivacyPage.jsx';
 import { SettingsInlineRow, SettingsLoadError } from '../components/settings/SettingsInlineRow.jsx';
+import { SettingsGroupRow, SettingsRowGroup, SettingsRowGroups, SettingsRowIcon } from '../components/settings/SettingsRowGroup.jsx';
 import {
     BiometricInlineRow,
     ContactsImportInlineRow,
@@ -172,13 +173,15 @@ const GROUP_ICON_CSS = '[data-settings-group-icon] svg { width: 24px; height: 24
 const WatchAlertsRows = WatchAlertsRowsModule.WatchAlertsRows;
 const WatchStatusRows = WatchStatusRowsModule.WatchStatusRows;
 
+// Watch is a group page like its siblings: its watch display, background
+// check and status cards, each a labelled list of rows.
 function WatchSettingsPage({ settings }) {
     return (
-        <>
+        <SettingsRowGroups label={t('watch.title')}>
             <WatchSection />
             {WatchAlertsRows ? <WatchAlertsRows /> : null}
             {WatchStatusRows ? <WatchStatusRows settings={settings} /> : null}
-        </>
+        </SettingsRowGroups>
     );
 }
 
@@ -1865,7 +1868,7 @@ function WalletsSettingsPage({ walletLabel, walletId, onOpenAddresses, accountLa
 }
 
 // Group pages that are lists draw their own cards, so no outer card.
-const FLAT_GROUP_PAGES = new Set(['g-wallets', 'g-security', 'g-backup', 'g-privacy', 'g-appearance', 'g-notifications', 'g-network', 'g-advanced', 'advanced-developer-options',
+const FLAT_GROUP_PAGES = new Set(['g-wallets', 'g-security', 'g-backup', 'g-privacy', 'g-appearance', 'g-notifications', 'g-watch', 'g-network', 'g-advanced', 'advanced-developer-options',
     // The Appearance pages whose rows sit in their own card.
     'appearance-theme', 'appearance-language', 'appearance-currency', NUMBER_FORMAT_PICKER_PAGE_ID,
     // The per-network lists draw their own labelled card (G117), never a card in a card.
@@ -2656,47 +2659,37 @@ function SettingsRowGroupsPage({ label, groups, onOpen }) {
     // A failed load says so instead of leaving greyed controls.
     if (error) return <SettingsLoadError error={error} />;
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--xc-space-2)' }} aria-label={label}>
-            <style>{GROUP_ICON_CSS}</style>
+        <SettingsRowGroups label={label}>
             {groups.map((grp, index) => (
-                <div key={grp.label || `card-${index}`} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--xc-space-1)', border: 0, borderTop: 0, boxShadow: 'none', padding: 0, margin: 0 }}>
-                    {/* A page of one card shows no heading over it (2026-11-13); its list takes the page name. */}
-                    {grp.label ? (
-                        <div style={{ fontSize: 'var(--xc-text-xs)', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--xc-text-muted)', margin: 'var(--xc-space-2) var(--xc-space-1) 0' }}>{grp.label}</div>
-                    ) : null}
-                    {/* A card holding an inline control lets a dropdown open past the card edge. */}
-                    {/* Safari needs an explicit list role because this class removes list styling. */}
-                    <ul className={groupListStyles.list} role="list" aria-label={grp.label || label} style={{ border: '1px solid var(--xc-border)', borderRadius: 'var(--xc-radius-md)', background: 'var(--xc-surface)', overflow: grp.rows.some((r) => r.control) ? 'visible' : 'hidden' }}>
-                        {grp.rows.map((r) => {
-                            const RowIcon = r.icon;
-                            const leading = <span className={groupListStyles.rowIcon} aria-hidden="true" data-settings-group-icon="" style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}><RowIcon /></span>;
-                            if (r.control) {
-                                return (
-                                    <li key={r.id} data-settings-row-id={r.id}>
-                                        <SettingsInlineRow row={r} leading={leading} settings={settings} update={update} />
-                                    </li>
-                                );
-                            }
+                // A card holding an inline control lets a dropdown open past the card edge.
+                <SettingsRowGroup key={grp.label || `card-${index}`} label={grp.label} pageLabel={label} hasControls={grp.rows.some((r) => r.control)}>
+                    {grp.rows.map((r) => {
+                        const leading = <SettingsRowIcon icon={r.icon} />;
+                        if (r.control) {
                             return (
-                                // The id lets a search hit highlight this row.
-                                <li key={r.id} data-settings-row-id={r.id}>
-                                    <ListRow
-                                        type="button"
-                                        onClick={() => (r.navigate ? r.navigate() : onOpen(r.id))}
-                                        leading={leading}
-                                        title={r.title}
-                                        subtitle={r.summary(settings)}
-                                        // A row that needs another setting first stays listed,
-                                        // dimmed, with no chevron and no badge.
-                                        disabled={Boolean(r.disabledWhen?.(settings))}
-                                        chevron={!r.disabledWhen?.(settings)}
-                                    />
-                                </li>
+                                <SettingsGroupRow key={r.id} id={r.id}>
+                                    <SettingsInlineRow row={r} leading={leading} settings={settings} update={update} />
+                                </SettingsGroupRow>
                             );
-                        })}
-                    </ul>
-                </div>
+                        }
+                        return (
+                            <SettingsGroupRow key={r.id} id={r.id}>
+                                <ListRow
+                                    type="button"
+                                    onClick={() => (r.navigate ? r.navigate() : onOpen(r.id))}
+                                    leading={leading}
+                                    title={r.title}
+                                    subtitle={r.summary(settings)}
+                                    // A row that needs another setting first stays listed,
+                                    // dimmed, with no chevron and no badge.
+                                    disabled={Boolean(r.disabledWhen?.(settings))}
+                                    chevron={!r.disabledWhen?.(settings)}
+                                />
+                            </SettingsGroupRow>
+                        );
+                    })}
+                </SettingsRowGroup>
             ))}
-        </div>
+        </SettingsRowGroups>
     );
 }
