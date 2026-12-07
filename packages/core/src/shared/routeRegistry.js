@@ -8,6 +8,8 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
+import { t } from '../i18n/index.js';
+import '../i18n/locales/en/screens/g16b.js';
 import { WALLET_TAB_BAR_IDS } from './walletMenu.js';
 
 const GROUPED_ROUTES = {
@@ -91,6 +93,7 @@ const GROUPED_ROUTES = {
     ],
     send: [
         ['send', 'Send'],
+        ['send-list', 'LargeMultiSend'],
         ['send-picker', 'SendPicker'],
     ],
     receive: [
@@ -201,28 +204,28 @@ const GROUPED_ROUTES = {
     ],
 };
 
-const TITLE_OVERRIDES = {
-    advanced: 'Advanced action',
+const TITLE_OVERRIDE_KEYS = {
+    advanced: 'screen.routeRegistry.advanced',
     // Connect Hardware Wallet (Welcome, Add Wallet and the actions list).
-    'pair-signer': 'Hardware wallet',
-    'pair-partner': 'Use another phone as a signer',
+    'pair-signer': 'screen.routeRegistry.pairSigner',
+    'pair-partner': 'screen.routeRegistry.pairPartner',
     // The Trade page's registry title.
-    'market-trade': 'Trade',
-    'sign-psbt': 'Sign transaction',
-    'verify-signature': 'Verify signature',
-    'governance-delegations': 'My delegations',
-    'governance-clear-delegation': 'Clear vote delegation',
+    'market-trade': 'screen.routeRegistry.marketTrade',
+    'sign-psbt': 'screen.routeRegistry.signPsbt',
+    'verify-signature': 'screen.routeRegistry.verifySignature',
+    'governance-delegations': 'screen.routeRegistry.governanceDelegations',
+    'governance-clear-delegation': 'screen.routeRegistry.governanceClearDelegation',
     // Both open the one asset page (operator ruling 2026-11-15), whose header
     // and window title name the asset; with no asset in hand it is "Token".
-    'token-detail': 'Token',
-    'manage-token': 'Token',
+    'token-detail': 'screen.routeRegistry.tokenDetail',
+    'manage-token': 'screen.routeRegistry.manageToken',
     // The Issue Token form's own page heading (issue.title), so the registry
     // title never reads "Wizard".
-    wizard: 'Issue Token',
+    wizard: 'screen.routeRegistry.wizard',
 };
 
 function titleFor(id) {
-    if (TITLE_OVERRIDES[id]) return TITLE_OVERRIDES[id];
+    if (TITLE_OVERRIDE_KEYS[id]) return t(TITLE_OVERRIDE_KEYS[id]);
     const words = id.replaceAll('-', ' ');
     return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -290,7 +293,7 @@ export const ROUTE_REGISTRY = Object.freeze(Object.fromEntries(
     Object.entries(GROUPED_ROUTES).flatMap(([nav, routes]) => routes.map(
         ([id, component, minimalProps = {}]) => [id, Object.freeze({
             id,
-            title: titleFor(id),
+            get title() { return titleFor(id); },
             component,
             nav,
             ...(id === nav ? { root: true } : { backTarget: nav }),

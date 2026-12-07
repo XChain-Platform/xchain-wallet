@@ -194,6 +194,29 @@ describe('RouteErrorBoundary', () => {
         expect(onRetry).not.toHaveBeenCalled();
     });
 
+    it('runs a chunk error\'s own retry instead of reloading, and keeps the card when it fails', async () => {
+        const onReload = vi.fn();
+        const retryLoad = vi.fn().mockRejectedValue(new Error('pin still fails'));
+        function RefusedChunkRoute() {
+            const error = new Error('Route chunk did not load');
+            error.name = 'ChunkLoadError';
+            error.retryLoad = retryLoad;
+            throw error;
+        }
+        render(
+            <RouteErrorBoundary onReload={onReload}>
+                <RefusedChunkRoute />
+            </RouteErrorBoundary>,
+        );
+
+        expect(screen.getByRole('heading', { name: 'This screen couldn\'t be loaded' })).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Try Again' }).disabled).toBe(false));
+        expect(retryLoad).toHaveBeenCalledOnce();
+        expect(onReload).not.toHaveBeenCalled();
+        expect(screen.getByRole('heading', { name: 'This screen couldn\'t be loaded' })).toBeTruthy();
+    });
+
     it('retries in place after any other route failure', () => {
         const onReload = vi.fn();
         const onRetry = vi.fn();

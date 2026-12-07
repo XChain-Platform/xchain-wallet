@@ -19,11 +19,23 @@
 // owns the bulk export / import action.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, FieldNote, FormPage, Icon, IconSelect } from '@xchain-wallet/core/ui';
+import {
+    Button,
+    FieldNote,
+    FormPage,
+    Icon,
+    IconSelect,
+    OptionSwitch,
+    OptionSwitchList,
+} from '@xchain-wallet/core/ui';
 import { useMessaging } from '../../useMessaging.js';
 import { FileField } from '../FileField.jsx';
 import { useConfirmModal } from '../../hooks/useConfirmModal.js';
 import { contactsFromCsv, contactsToCsv } from '../../utils/contactsCsv.js';
+import { keepStoredProfiles } from '../../utils/contactReimportProfile.js';
+import { downloadText, saveContactCard } from '../../utils/contactsFileSave.js';
+import { contactsToVcard } from '../../utils/vcard/contactsToVcard.js';
+import { planVcardFile } from '../../utils/contactVcardImport.js';
 import { detectAddressCoin, isValidAddressAnyNetwork } from '../../utils/addressValidation.js';
 import { ConfirmModal } from '../ConfirmModal.jsx';
 import { formatBytes } from '../../utils/formatBytes.js';
@@ -39,6 +51,10 @@ import {
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/history.js';
 import '../../../i18n/locales/en/settings.js';
+import '../../../i18n/locales/en/contacts.js';
+import '../../../i18n/locales/en/screens/g06.js';
+import '../../../i18n/locales/en/screens/g12.js';
+import '../../../i18n/locales/en/screens/g01d.js';
 
 const CONTACT_ACTIONS = {
     display: 'flex',
@@ -59,12 +75,17 @@ const CONTACT_IMPORT_FIELD = {
     flex: '1 1 100%',
     minWidth: 0,
 };
-export const CONTACT_IMPORT_ACCEPT = ['application/json', 'text/csv', '.json', '.csv'];
+const LEGACY_CONTACT_IMPORT_ACCEPT = ['application/json', 'text/csv', '.json', '.csv'];
+export const CONTACT_IMPORT_ACCEPT = [
+    ...LEGACY_CONTACT_IMPORT_ACCEPT, 'text/vcard', 'text/x-vcard', '.vcf',
+];
 
 const MAX_CONTACT_IMPORT_BYTES = 2 * 1024 * 1024;
+const MAX_CONTACT_VCARD_IMPORT_BYTES = 10 * 1024 * 1024;
 const CONTACT_FIELDS = new Set([
     // look: the tile look Edit Contact saves, so an exported file imports back.
-    'schemaVersion', 'id', 'name', 'notes', 'entries', 'avatarSeed', 'look', 'createdAt', 'updatedAt',
+    'schemaVersion', 'id', 'name', 'notes', 'entries', 'avatarSeed', 'look',
+    'postalAddresses', 'phones', 'emails', 'website', 'birthday', 'createdAt', 'updatedAt',
 ]);
 const ENTRY_FIELDS = new Set(['chain', 'address', 'label']);
 const SUPPORTED_CHAINS = new Set(['bitcoin', 'litecoin', 'dogecoin']);
@@ -74,9 +95,9 @@ const SUPPORTED_CHAINS = new Set(['bitcoin', 'litecoin', 'dogecoin']);
  * Export contacts and Import contacts rows on Backup and Recovery. With
  * `readCount` off the contact count is read only after an import.
  *
- * @param {{ readCount?: boolean }} [options]
+ * @param {{ readCount?: boolean, onVcardPlan?: (result: { plan: Array<object>, refused: number }) => void }} [options]
  */
-export function useContactsTransfer({ readCount = true } = {}) {
+export function useContactsTransfer({ readCount = true, onVcardPlan } = {}) {
     const { messaging } = useMessaging();
     const confirmDialog = useConfirmModal();
     const [count, setCount] = useState(/** @type {number | null} */ (null));
@@ -90,7 +111,11 @@ export function useContactsTransfer({ readCount = true } = {}) {
     const reload = useCallback(async () => {
         const request = ++reloadRequestRef.current;
         if (typeof messaging?.listContacts !== 'function') {
-            setError('Contacts is not wired in this shell yet.');
+            setError(t(
+                'screen.ContactsSection.contactsNotWired',
+                {},
+                "Contacts isn't wired in this shell yet.",
+            ));
             return;
         }
         try {
@@ -109,7 +134,10 @@ export function useContactsTransfer({ readCount = true } = {}) {
         return () => { reloadRequestRef.current += 1; };
     }, [reload, readCount]);
 
-    const reportImportFailure = (message, subject = 'Import file') => {
+    const reportImportFailure = (
+        message,
+        subject = t('screen.ContactsSection.importFile', {}, 'Import file'),
+    ) => {
         setError(null);
         setImportResult({
             imported: 0,
@@ -122,7 +150,7 @@ export function useContactsTransfer({ readCount = true } = {}) {
         try {
             const list = await messaging.listContacts();
             const json = JSON.stringify(Array.isArray(list) ? list : [], null, 2);
-            triggerDownload('contacts', json, 'json', 'application/json');
+            downloadText(contactExportFileName('json'), json, 'application/json');
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
         }
@@ -131,19 +159,36 @@ export function useContactsTransfer({ readCount = true } = {}) {
     const onExportCsv = async () => {
         try {
             const list = await messaging.listContacts();
-            triggerDownload('contacts', contactsToCsv(list), 'csv', 'text/csv;charset=utf-8');
+            downloadText(contactExportFileName('csv'), contactsToCsv(list), 'text/csv;charset=utf-8');
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
         }
     };
 
-    const importFromText = async (text, fileName = '', fileSize) => {
+    const onExportVcard = async (includeCryptoAddresses = true) => {
+        try {
+            const list = await messaging.listContacts();
+            await saveContactCard(
+                contactExportFileName('vcf'),
+                contactsToVcard(Array.isArray(list) ? list : [], { includeCryptoAddresses }),
+            );
+        } catch (err) {
+            setError(err instanceof Error ? err.message : String(err));
+        }
+    };
+
+    const importFromText = async (text, fileName = '', fileSize, fileType = '') => {
         setImportResult(null);
         setError(null);
         try {
+            const vcard = isVcardFile(fileName, fileType);
+            const maxBytes = vcard ? MAX_CONTACT_VCARD_IMPORT_BYTES : MAX_CONTACT_IMPORT_BYTES;
             const bytes = Number.isFinite(fileSize) ? fileSize : new Blob([text]).size;
-            if (bytes > MAX_CONTACT_IMPORT_BYTES) {
-                throw new Error(importSizeMessage(bytes));
+            if (bytes > maxBytes) {
+                throw new Error(importSizeMessage(bytes, maxBytes));
+            }
+            if (vcard) {
+                throw new Error(t('settings.contacts.importTypeRefused'));
             }
             const leading = text.replace(/^\uFEFF/, '').trimStart()[0];
             const csv = fileName.toLowerCase().endsWith('.csv')
@@ -159,7 +204,11 @@ export function useContactsTransfer({ readCount = true } = {}) {
             } else {
                 const parsed = JSON.parse(text);
                 if (!Array.isArray(parsed)) {
-                    throw new Error('Expected a JSON array of contact records.');
+                    throw new Error(t(
+                        'screen.ContactsSection.expectedJsonArray',
+                        {},
+                        'Expected a JSON array of contact records.',
+                    ));
                 }
                 const audited = auditJsonContacts(parsed);
                 rows = audited.records;
@@ -167,18 +216,38 @@ export function useContactsTransfer({ readCount = true } = {}) {
                 duplicates = audited.duplicates;
             }
             const confirmed = await confirmDialog.confirm({
-                title: 'Import contacts?',
-                message: 'Contacts with the same ID will be replaced by the imported records. This cannot be undone.',
-                confirmLabel: 'Import contacts',
+                title: t('screen.ContactsSection.importContactsTitle', {}, 'Import contacts?'),
+                message: t(
+                    'screen.ContactsSection.importContactsMessage',
+                    {},
+                    "Contacts with the same ID will be replaced by the imported records. This can't be undone.",
+                ),
+                confirmLabel: t('screen.Settings.importContacts', {}, 'Import contacts'),
                 danger: true,
             });
             if (!confirmed) return;
+            const stored = await messaging.listContacts();
+            const records = keepStoredProfiles(
+                rows.map(({ record }) => record),
+                Array.isArray(stored) ? stored : [],
+            );
+            rows = rows.map((row, index) => ({ ...row, record: records[index] }));
             let imported = 0;
             const recordFailure = ({ record, line }, message) => {
                 if (isDuplicateFailure(message)) duplicates += 1;
                 failures.push({
-                    subject: record?.name || record?.id || `Line ${line}`,
-                    message: `${csv ? `Line ${line}: ` : ''}${message}`,
+                    subject: record?.name || record?.id || t(
+                        'screen.DeployContractForm.lineNumber',
+                        { line },
+                        'Line {line}',
+                    ),
+                    message: csv
+                        ? t(
+                            'screen.DeployContractForm.validationErrorAtLine',
+                            { line, message },
+                            'Line {line}: {message}',
+                        )
+                        : message,
                 });
             };
             if (typeof messaging.saveContacts === 'function') {
@@ -188,7 +257,11 @@ export function useContactsTransfer({ readCount = true } = {}) {
                 const failed = Array.isArray(batch?.failures) ? batch.failures : [];
                 imported = Array.isArray(batch?.saved) ? batch.saved.length : 0;
                 for (const { index, message } of failed) {
-                    if (rows[index]) recordFailure(rows[index], message || 'The wallet returned no explanation.');
+                    if (rows[index]) recordFailure(rows[index], message || t(
+                        'screen.ContactsSection.noExplanation',
+                        {},
+                        'The wallet returned no explanation.',
+                    ));
                 }
             } else {
                 for (const { record, line } of rows) {
@@ -198,7 +271,11 @@ export function useContactsTransfer({ readCount = true } = {}) {
                     } catch (err) {
                         const message = err instanceof Error
                             ? err.message
-                            : (String(err || '') || 'The wallet returned no explanation.');
+                            : (String(err || '') || t(
+                                'screen.ContactsSection.noExplanation',
+                                {},
+                                'The wallet returned no explanation.',
+                            ));
                         recordFailure({ record, line }, message);
                         // eslint-disable-next-line no-console
                         console.warn('contacts.import: skipping invalid record:', err);
@@ -210,7 +287,7 @@ export function useContactsTransfer({ readCount = true } = {}) {
         } catch (err) {
             reportImportFailure(
                 err instanceof Error ? err.message : String(err),
-                fileName || 'Import file',
+                fileName || t('screen.ContactsSection.importFile', {}, 'Import file'),
             );
         }
     };
@@ -221,24 +298,63 @@ export function useContactsTransfer({ readCount = true } = {}) {
         if (!file) return;
         try {
             if (!isContactsImportFile(file)) {
-                reportImportFailure(t('settings.contacts.importTypeRefused'), file.name || 'Import file');
+                reportImportFailure(
+                    t('settings.contacts.importTypeRefused'),
+                    file.name || t('screen.ContactsSection.importFile', {}, 'Import file'),
+                );
                 return;
             }
-            if (Number.isFinite(file.size) && file.size > MAX_CONTACT_IMPORT_BYTES) {
-                reportImportFailure(importSizeMessage(file.size), file.name || 'Import file');
+            const maxBytes = isVcardFile(file.name, file.type)
+                ? MAX_CONTACT_VCARD_IMPORT_BYTES
+                : MAX_CONTACT_IMPORT_BYTES;
+            if (Number.isFinite(file.size) && file.size > maxBytes) {
+                reportImportFailure(
+                    importSizeMessage(file.size, maxBytes),
+                    file.name || t('screen.ContactsSection.importFile', {}, 'Import file'),
+                );
+                return;
+            }
+            if (isVcardFile(file.name, file.type)) {
+                if (typeof onVcardPlan !== 'function') {
+                    reportImportFailure(
+                        t('settings.contacts.importTypeRefused'),
+                        file.name || t('screen.ContactsSection.importFile', {}, 'Import file'),
+                    );
+                    return;
+                }
+                const existing = await messaging.listContacts();
+                const result = await planVcardFile(file, existing);
+                if (result.error) {
+                    reportImportFailure(
+                        vcardImportFailure(result),
+                        file.name || t('screen.ContactsSection.importFile', {}, 'Import file'),
+                    );
+                    return;
+                }
+                onVcardPlan({ plan: result.plan, refused: result.refused });
                 return;
             }
             const text = await file.text();
-            await importFromText(text, file.name || '', file.size);
+            await importFromText(text, file.name || '', file.size, file.type || '');
         } catch (err) {
             reportImportFailure(
                 err instanceof Error ? err.message : String(err),
-                file.name || 'Import file',
+                file.name || t('screen.ContactsSection.importFile', {}, 'Import file'),
             );
         }
     };
 
-    return { count, error, importResult, onExport, onExportCsv, onImportFile, confirmDialog, reload };
+    return {
+        count,
+        error,
+        importResult,
+        onExport,
+        onExportCsv,
+        onExportVcard,
+        onImportFile,
+        confirmDialog,
+        reload,
+    };
 }
 
 /** The import outcome and any error, under the controls that caused them. */
@@ -278,12 +394,15 @@ export function ContactsTransferMessages({ error, importResult, confirmDialog })
  * chosen format. Neither format is encrypted, and the page says so.
  */
 export function ContactsExportPage() {
-    const { count, error, onExport, onExportCsv, confirmDialog } = useContactsTransfer();
+    const { count, error, onExport, onExportCsv, onExportVcard, confirmDialog } = useContactsTransfer();
     const [format, setFormat] = useState('json');
+    const [includeCryptoAddresses, setIncludeCryptoAddresses] = useState(true);
     const submit = async (event) => {
         event.preventDefault();
         if (count === 0) return;
-        await (format === 'csv' ? onExportCsv() : onExport());
+        if (format === 'csv') await onExportCsv();
+        else if (format === 'vcard') await onExportVcard(includeCryptoAddresses);
+        else await onExport();
     };
     return (
         <FormPage
@@ -306,8 +425,22 @@ export function ContactsExportPage() {
                 options={[
                     { value: 'json', label: t('settings.inline.jsonFile'), icon: <Icon.DocumentIcon /> },
                     { value: 'csv', label: t('settings.inline.csvFile'), icon: <Icon.GridIcon /> },
+                    { value: 'vcard', label: t('contacts.settings.vcardFile'), icon: <Icon.UsersIcon /> },
                 ]}
             />
+            {format === 'vcard' ? (
+                <OptionSwitchList>
+                    <OptionSwitch
+                        label={t('contacts.exportCard.includeCrypto')}
+                        description={t('contacts.exportCard.includeCryptoLine')}
+                        checked={includeCryptoAddresses}
+                        onChange={(event) => setIncludeCryptoAddresses(event.target.checked)}
+                    />
+                </OptionSwitchList>
+            ) : null}
+            {format === 'csv' ? (
+                <FieldNote variant="info">{t('contacts.settings.csvAddressesOnly')}</FieldNote>
+            ) : null}
             <FieldNote variant="info">{t('settings.inline.exportNotEncrypted')}</FieldNote>
             <ContactsTransferMessages error={null} importResult={null} confirmDialog={confirmDialog} />
         </FormPage>
@@ -385,10 +518,21 @@ function auditJsonContacts(parsed) {
 
     parsed.forEach((record, index) => {
         const line = index + 1;
-        const subject = record?.name || record?.id || `Contact ${line}`;
+        const subject = record?.name || record?.id || t(
+            'screen.ContactsSection.contactNumber',
+            { number: line },
+            'Contact {number}',
+        );
         const problem = jsonRecordProblem(record);
         if (problem) {
-            failures.push({ subject, message: `Contact ${line}: ${problem}` });
+            failures.push({
+                subject,
+                message: t(
+                    'screen.ContactsSection.contactProblem',
+                    { number: line, problem },
+                    'Contact {number}: {problem}',
+                ),
+            });
             return;
         }
 
@@ -404,7 +548,11 @@ function auditJsonContacts(parsed) {
             const owner = duplicate || duplicateAddress;
             failures.push({
                 subject,
-                message: `Contact ${line}: duplicates ${owner.subject} (contact ${owner.line}).`,
+                message: t(
+                    'screen.ContactsSection.contactDuplicates',
+                    { number: line, subject: owner.subject, ownerNumber: owner.line },
+                    'Contact {number}: duplicates {subject} (contact {ownerNumber}).',
+                ),
             });
             duplicates += 1;
             return;
@@ -421,28 +569,62 @@ function auditJsonContacts(parsed) {
 }
 
 function jsonRecordProblem(record) {
-    if (!record || typeof record !== 'object' || Array.isArray(record)) return 'must be an object.';
+    if (!record || typeof record !== 'object' || Array.isArray(record)) {
+        return t('screen.ContactsSection.mustBeObject', {}, 'must be an object.');
+    }
     const unknown = Object.keys(record).find((field) => !CONTACT_FIELDS.has(field));
-    if (unknown) return `unknown field "${unknown}".`;
+    if (unknown) {
+        return t(
+            'screen.ContactsSection.unknownField',
+            { field: unknown },
+            'unknown field "{field}".',
+        );
+    }
     if (!Array.isArray(record.entries)) return null;
 
     const seen = new Set();
     for (const entry of record.entries) {
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
         const unknownEntry = Object.keys(entry).find((field) => !ENTRY_FIELDS.has(field));
-        if (unknownEntry) return `unknown address field "${unknownEntry}".`;
+        if (unknownEntry) {
+            return t(
+                'screen.ContactsSection.unknownAddressField',
+                { field: unknownEntry },
+                'unknown address field "{field}".',
+            );
+        }
         const chain = String(entry.chain || '').trim().toLowerCase();
         const address = String(entry.address || '').trim();
         if (!SUPPORTED_CHAINS.has(chain)) {
-            return `address network must be bitcoin, litecoin, or dogecoin, not "${chain || 'empty'}".`;
+            return t(
+                'screen.ContactsSection.unsupportedAddressNetwork',
+                { chain: chain || t('screen.ContactsSection.empty', {}, 'empty') },
+                'address network must be bitcoin, litecoin, or dogecoin, not "{chain}".',
+            );
         }
-        if (!isValidAddressAnyNetwork(address)) return `"${address}" is not a valid supported address.`;
+        if (!isValidAddressAnyNetwork(address)) {
+            return t(
+                'screen.ContactsSection.invalidSupportedAddress',
+                { address },
+                '"{address}" isn\'t a valid supported address.',
+            );
+        }
         const addressCoin = detectAddressCoin(address);
         if (addressCoin && addressCoin !== chain) {
-            return `address belongs to ${addressCoin}, not ${chain}.`;
+            return t(
+                'screen.ContactsSection.addressBelongsToNetwork',
+                { addressCoin, chain },
+                'address belongs to {addressCoin}, not {chain}.',
+            );
         }
         const key = entryKey(entry);
-        if (seen.has(key)) return `address appears more than once: ${address}.`;
+        if (seen.has(key)) {
+            return t(
+                'screen.ContactsSection.addressAppearsMoreThanOnce',
+                { address },
+                'address appears more than once: {address}.',
+            );
+        }
         seen.add(key);
     }
     return null;
@@ -470,23 +652,38 @@ function isContactsImportFile(file) {
     const name = String(file?.name || '').toLowerCase();
     const type = String(file?.type || '').toLowerCase();
     if (!name && !type) return true;
-    return name.endsWith('.json') || name.endsWith('.csv')
-        || type === 'application/json' || type === 'text/csv';
+    return name.endsWith('.json') || name.endsWith('.csv') || name.endsWith('.vcf')
+        || type === 'application/json' || type === 'text/csv'
+        || type === 'text/vcard' || type === 'text/x-vcard';
 }
 
-function importSizeMessage(bytes) {
-    return `File is too large (${formatBytes(bytes)}; max ${formatBytes(MAX_CONTACT_IMPORT_BYTES, { limit: true })}).`;
+function isVcardFile(fileName, fileType) {
+    const name = String(fileName || '').toLowerCase();
+    const type = String(fileType || '').toLowerCase();
+    return name.endsWith('.vcf') || type === 'text/vcard' || type === 'text/x-vcard';
 }
 
-function triggerDownload(prefix, content, extension, type) {
-    const stamp = new Date().toISOString().slice(0, 10);
-    const blob = new Blob([content], { type });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${prefix}-${stamp}.${extension}`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+function importSizeMessage(bytes, maxBytes) {
+    return t(
+        'screen.ContactsSection.fileTooLarge',
+        {
+            size: formatBytes(bytes),
+            max: formatBytes(maxBytes, { limit: true }),
+        },
+        'File is too large ({size}; max {max}).',
+    );
+}
+
+function vcardImportFailure(result) {
+    if (result.error === 'TOO_MANY_CARDS') {
+        return t('contacts.import.tooMany', { max: result.max });
+    }
+    if (result.error === 'FILE_TOO_LARGE') {
+        return importSizeMessage(result.size ?? result.max + 1, result.max);
+    }
+    return t('contacts.import.noneFound');
+}
+
+function contactExportFileName(extension) {
+    return `contacts-${new Date().toISOString().slice(0, 10)}.${extension}`;
 }

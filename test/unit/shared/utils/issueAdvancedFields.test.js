@@ -79,7 +79,7 @@ describe('LOCK_FLAGS', () => {
         const pause = LOCK_FLAGS.find((f) => f.field === 'LOCK_SLEEP');
         expect(pause.key).toBe('sleep');
         expect(pause.label).toBe('Pause');
-        expect(pause.hint).toBe('The token can never be paused');
+        expect(pause.hint).toBe('The token can never be paused.');
         expect(pause.hint).not.toMatch(/sleep/i);
     });
 
@@ -207,7 +207,7 @@ describe('validateAdvancedIssueFields', () => {
         }, OK)).toBeNull();
     });
 
-    it('rejects a callback block at or below the tip, which the indexer does not check on a create', () => {
+    it('rejects a callback block at or below the tip, which the indexer doesn\'t check on a create', () => {
         // issue.js gates its future-block guard on `tokenInfo`, so on a
         // create a past block is accepted on-chain and the callback is
         // live the moment the token exists.
@@ -220,7 +220,7 @@ describe('validateAdvancedIssueFields', () => {
             .toBeNull();
     });
 
-    it('does not block the callback block when the tip is unknown', () => {
+    it('doesn\'t block the callback block when the tip is unknown', () => {
         expect(validateAdvancedIssueFields({
             callbackTick: 'XCHAIN', callbackAmount: '1', callbackBlock: '1',
         }, { ...OK, currentHeight: null })).toBeNull();

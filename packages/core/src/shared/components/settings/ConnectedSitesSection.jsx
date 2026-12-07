@@ -63,6 +63,7 @@ import '../../../i18n/locales/en/send.js';
 import '../../../i18n/locales/en/settings.js';
 import '../../../i18n/locales/en/ui.js';
 import '../../../i18n/locales/en/firstPaint.js';
+import '../../../i18n/locales/en/screens/g01d.js';
 
 // A connected site names itself, so its name and origin are hostile input:
 // bidi overrides would reorder the name, and a 240-character host would run
@@ -179,7 +180,11 @@ export function ConnectedSitesSection({
         const sequence = ++loadSequence.current;
         if (typeof messaging?.listConnectedSites !== 'function') {
             loadedFrom.current = messaging;
-            setError('Connected sites are unavailable in this app.');
+            setError(t(
+                'screen.ConnectedSitesSection.connectedSitesUnavailable',
+                {},
+                'Connected sites are unavailable in this app.',
+            ));
             setLoading(false);
             return;
         }
@@ -729,15 +734,33 @@ function permissionLabel(perm) {
 }
 
 function formatLastUsed(iso) {
-    if (!iso) return 'never';
+    if (!iso) return t('screen.ConnectedSitesSection.never', {}, 'never');
     try {
         const d = new Date(iso);
         const now = Date.now();
         const diff = (now - d.getTime()) / 1000;
-        if (diff < 60) return 'just now';
-        if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-        if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-        if (diff < 86400 * 14) return `${Math.floor(diff / 86400)}d ago`;
+        if (diff < 60) return t('screen.ConnectedSitesSection.justNow', {}, 'just now');
+        if (diff < 3600) {
+            return t(
+                'screen.ConnectedSitesSection.minutesAgo',
+                { count: Math.floor(diff / 60) },
+                '{count}m ago',
+            );
+        }
+        if (diff < 86400) {
+            return t(
+                'screen.ConnectedSitesSection.hoursAgo',
+                { count: Math.floor(diff / 3600) },
+                '{count}h ago',
+            );
+        }
+        if (diff < 86400 * 14) {
+            return t(
+                'screen.ConnectedSitesSection.daysAgo',
+                { count: Math.floor(diff / 86400) },
+                '{count}d ago',
+            );
+        }
         return d.toISOString().slice(0, 10);
     } catch {
         return iso;

@@ -88,7 +88,7 @@ export function PrivacySection({ only = null } = {}) {
         try {
             await update({ privacy: PRIVACY_CONTROL_DEFAULTS });
         } catch (err) {
-            setSaveError('reset');
+            setSaveError('reset'); // i18n-ignore: save operation identifier
             // eslint-disable-next-line no-console
             console.error('privacy settings reset failed:', err);
         }

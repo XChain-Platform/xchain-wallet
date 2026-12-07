@@ -48,7 +48,7 @@ assert.ok(/Image-QR decoding requires a browser with BarcodeDetector support/.te
 //    (which strips an optional bip39: prefix and seeds the textarea).
 assert.ok(/decodeImageQrFile\(file\)[\s\S]{0,200}handleQrFrame\(text\)/.test(importSrc),
     'decoded QR text is routed through handleQrFrame');
-assert.ok(/'No QR code found in the dropped image\.'/.test(importSrc),
+assert.ok(/No QR code found in the dropped image\./.test(importSrc),
     'empty decode result surfaces a "No QR code found" error');
 
 // 4. Plain-text rejection copy mentions the new image case so the

@@ -61,7 +61,19 @@ import coinpayStyles from './CoinpayForm.module.css';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { addressValidationError, isValidAddressForChain } from '../utils/addressValidation.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/balances.js';
+import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/gatedPublish.js';
+import '../../i18n/locales/en/hardwareConnect.js';
+import '../../i18n/locales/en/market.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned17.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
@@ -75,13 +87,11 @@ const PROTOCOL_COIN_TICKER = {
 // Expiry only settles at the next block past the deadline, so the row
 // can still read `pending_coinpay`; paying in that gap risks a
 // confirm-after-expiry, which sends the coin with no token settlement.
-const EXPIRED_ERROR = 'This payment window has expired. Do not pay: a payment '
-    + 'confirming after the deadline sends your coin without receiving the '
-    + 'tokens. The escrowed tokens return to the seller.';
+const EXPIRED_ERROR = t('screen.CoinpayForm.expiredError', {}, "This payment window has expired. Don't pay: a payment confirming after the deadline sends your coin without receiving the tokens. The escrowed tokens return to the seller.");
 
-const EXPIRY_LOSS_WARNING = 'This payment must confirm before the payment deadline. '
+const EXPIRY_LOSS_WARNING = t('screen.CoinpayForm.expiryLossWarning', undefined, 'This payment must confirm before the payment deadline. '
     + 'If it confirms after the deadline, the coin is still sent but you do not '
-    + 'receive the tokens.';
+    + 'receive the tokens.');
 
 /**
  * §41.4 COINPAY authoring surface. Settles a pending coinpay
@@ -160,13 +170,13 @@ function ScopedCoinpayForm({
                 setAddressesByChain(byChain);
                 if (!byChain || Object.keys(byChain).length === 0) {
                     setLoadError(
-                        'No addresses in this wallet. Paying a matched order requires a funded address.',
+                        t('screen.CoinpayForm.noAddresses', {}, "No addresses in this wallet. Paying a matched order requires a funded address."),
                     );
                 }
             })
             .catch((err) => {
                 if (!cancelled) {
-                    setLoadError(loadFailureMessage(err, 'load this wallet\'s addresses'));
+                    setLoadError(loadFailureMessage(err, t('screen.CoinpayForm.loadWalletAddresses', {}, "load this wallet's addresses")));
                 }
             });
         return () => { cancelled = true; };
@@ -222,8 +232,8 @@ function ScopedCoinpayForm({
             setObligations(found);
             setScanning(false);
             setScanError(failures.length > 0
-                ? loadFailureMessage(failures[0], 'load every payment due')
-                : (incomplete ? "Couldn't load every payment due. Older payments may be missing." : null));
+                ? loadFailureMessage(failures[0], t('screen.CoinpayForm.loadEveryPayment', {}, "load every payment due"))
+                : (incomplete ? t('screen.CoinpayForm.incompletePayments', {}, "Couldn't load every payment due. Older payments may be missing.") : null));
             if (initialActionIndex) {
                 // A named payment opens only itself; when it is gone the page
                 // says so rather than offering a different one in its place.
@@ -385,7 +395,11 @@ function ScopedCoinpayForm({
         && requiredBaseUnits != null
         && nativeBalance.baseUnits < requiredBaseUnits;
     const insufficientBalanceMessage = insufficientBalance
-        ? `Insufficient ${coinTicker || 'coin'} balance. This address has ${coinAmountLabel(nativeBalance.baseUnits, coinTicker)}, but the payment and estimated network fee require ${coinAmountLabel(requiredBaseUnits, coinTicker)}.`
+        ? t('screen.CoinpayForm.insufficientBalance', {
+            ticker: coinTicker || t('screen.CreateOrderForm.coin', {}, "coin"),
+            balance: coinAmountLabel(nativeBalance.baseUnits, coinTicker),
+            required: coinAmountLabel(requiredBaseUnits, coinTicker),
+        }, "Insufficient {ticker} balance. This address has {balance}, but the payment and estimated network fee require {required}.")
         : null;
 
     useEffect(() => {
@@ -424,7 +438,7 @@ function ScopedCoinpayForm({
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
         if (feeStop) setErrorSection('fee');
         const paymentError = !selected || !summary
-            ? 'Choose a payment before continuing.'
+            ? t('screen.CoinpayForm.choosePayment', {}, "Choose a payment before continuing.")
             : validationError || insufficientBalanceMessage
                 || (classifyObligation(summary.expiration).state === 'expired' ? EXPIRED_ERROR : null);
         if (!formErrors.validate({
@@ -439,7 +453,7 @@ function ScopedCoinpayForm({
         event.preventDefault();
         if (stage === 'submitting' || ownerLane.composing) return;
         if (!selected || !summary) {
-            formErrors.validate({ 'coinpay-payment': 'Choose a payment before continuing.' });
+            formErrors.validate({ 'coinpay-payment': t('screen.CoinpayForm.choosePayment', {}, "Choose a payment before continuing.") });
             return;
         }
         if (validationError) {
@@ -473,7 +487,7 @@ function ScopedCoinpayForm({
                 : null;
             const ownList = Array.isArray(ownRows) ? ownRows : (ownRows?.rows || ownRows?.data || []);
             if (hasAttemptedCoinpay(ownList, summary.actionIndex)) {
-                setSubmitError('A payment for this order is already on its way from this wallet. Wait for it to confirm before paying again.');
+                setSubmitError(t('screen.CoinpayForm.paymentAlreadySent', {}, "A payment for this order is already on its way from this wallet. Wait for it to confirm before paying again."));
                 setStage('review');
                 return;
             }
@@ -540,11 +554,11 @@ function ScopedCoinpayForm({
                 return;
             }
             const bad = err?.name === 'InvalidPasswordError';
-            setSubmitError(bad ? 'Incorrect password.' : submitFailureMessage(err, {
+            setSubmitError(bad ? t('composeMessage.incorrectPassword', {}, "Incorrect password.") : submitFailureMessage(err, {
                 chainId: selected.chainId,
                 coinTicker,
-                verb: 'prepare this payment',
-                fallback: "Couldn't prepare this payment. Check your connection and try again.",
+                verb: t('screen.CoinpayForm.preparePayment', {}, "prepare this payment"),
+                fallback: t('screen.CoinpayForm.preparePaymentFailed', {}, "Couldn't prepare this payment. Check your connection and try again."),
             }));
             setStage('review');
         }
@@ -557,8 +571,8 @@ function ScopedCoinpayForm({
     }
 
     const titleText = (stage === 'review' || stage === 'submitting')
-        ? 'Review Payment'
-        : 'Pay for Matched Order';
+        ? t('screen.CoinpayForm.reviewPayment', {}, "Review Payment")
+        : t('screen.CoinpayForm.payMatchedOrder', {}, "Pay for Matched Order");
     const header = (
         <PageHeader
             nested={stage === 'review' || stage === 'submitting'}
@@ -589,7 +603,7 @@ function ScopedCoinpayForm({
         // The coin payment the matched order is owed, to its payee.
         const payCoins = summary?.coinAmount != null ? baseUnitsToCoinText(String(summary.coinAmount)) : null;
         const paySummary = {
-            verb: t('components.confirmSummary.verbPay'),
+            verb: t('components.confirmSummary.verbPay', {}, "Pay"),
             ...(payCoins && coinTicker ? { amount: payCoins, ticker: coinTicker } : {}),
             direction: 'out',
             chainId: selected?.chainId,
@@ -630,15 +644,15 @@ function ScopedCoinpayForm({
         return wrap(
             <>
                 <StatusMessage variant="success">
-                    Payment broadcast successfully.
+                    {t('screen.CoinpayForm.broadcastSuccess', {}, "Payment broadcast successfully.")}
                 </StatusMessage>
                 {txid ? (
                     <p className={coinpayStyles.txid}>
-                        Transaction: <code>{txid}</code>
+                        {t('gatedPublish.transaction', {}, "Transaction:")} <code>{txid}</code>
                     </p>
                 ) : null}
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', undefined, 'Done')}</Button>
                 </div>
             </>,
         );
@@ -647,18 +661,18 @@ function ScopedCoinpayForm({
     // Review + submitting: show the obligation details, sign credentials,
     // and the confirm button. No signing happens until this stage.
     if (stage === 'review' || stage === 'submitting') {
-        const feeRateLabel = feeEstimate?.rate || 'Unavailable';
+        const feeRateLabel = feeEstimate?.rate || t('balances.unavailable', {}, "Unavailable");
 
         return wrap(
             <FormPage
                 demoGuard={demoGuard}
-                label="Review matched order payment"
+                label={t('screen.CoinpayForm.reviewMatchedPayment', {}, "Review matched order payment")}
                 onSubmit={handleSubmit}
                 errors={formErrors}
                 status={submitError ? (
                     <StatusMessage variant="error">{submitError}</StatusMessage>
                 ) : stage === 'submitting' ? (
-                    <StatusMessage>Preparing payment for confirmation…</StatusMessage>
+                    <StatusMessage>{t('screen.CoinpayForm.preparingPayment', {}, "Preparing payment for confirmation…")}</StatusMessage>
                 ) : null}
                 actions={(
                     <Button
@@ -670,38 +684,38 @@ function ScopedCoinpayForm({
                         {/* A verb only, never the amount or ticker
                             (the rows above state what is paid). */}
                         {ownerLane.isWatcherMode
-                            ? 'Create Unsigned Transaction'
-                            : 'Pay'}
+                            ? t('publishFile.review.createUnsigned', {}, "Create Unsigned Transaction")
+                            : t('components.confirmSummary.verbPay', {}, "Pay")}
                     </Button>
                 )}
             >
                 <dl id="coinpay-payment" className={styles.detailsList}>
                     {descriptor ? (
                         <DetailRow
-                            label="Network"
+                            label={t('send.fields.chain', {}, "Network")}
                             value={<ChainBadge descriptor={descriptor} size="sm" showName={false} />}
                         />
                     ) : null}
                     <DetailRow
-                        label="From"
+                        label={t('send.fields.from', {}, "From")}
                         value={<AddressText address={selected.address} />}
                     />
                     <DetailRow
-                        label="Matched order"
+                        label={t('screen.CoinpayForm.matchedOrder', {}, "Matched order")}
                         value={<code>{summary.actionIndex}</code>}
                     />
                     <DetailRow
-                        label="Paying to"
+                        label={t('screen.CoinpayForm.payingTo', {}, "Paying to")}
                         value={<AddressText address={summary.payeeAddress} />}
                     />
                     <DetailRow
-                        label="Amount"
+                        label={t('send.fields.amount', {}, "Amount")}
                         value={amountLabel}
                     />
                     {coinpayExpiryText(summary.expiration) ? (
-                        <DetailRow label="Payment deadline" value={coinpayExpiryText(summary.expiration)} />
+                        <DetailRow label={t('screen.CoinpayForm.paymentDeadline', {}, "Payment deadline")} value={coinpayExpiryText(summary.expiration)} />
                     ) : null}
-                    <DetailRow label="Network fee rate" value={feeRateLabel} />
+                    <DetailRow label={t('screen.CoinpayForm.networkFeeRate', {}, "Network fee rate")} value={feeRateLabel} />
                 </dl>
 
                 <FormNotice variant="status">{EXPIRY_LOSS_WARNING}</FormNotice>
@@ -722,31 +736,31 @@ function ScopedCoinpayForm({
     return wrap(
         <>
             {addressesByChain === null ? (
-                <p className={styles.hint}>Loading addresses…</p>
+                <p className={styles.hint}>{t('execute.loadingAddresses', {}, "Loading addresses…")}</p>
             ) : null}
             {scanning && obligations.length === 0 ? (
-                <p className={styles.hint}>Scanning for payments due…</p>
+                <p className={styles.hint}>{t('screen.CoinpayForm.scanningPayments', {}, "Scanning for payments due…")}</p>
             ) : null}
             {scanError ? (
                 <StatusMessage variant="error">{scanError}</StatusMessage>
             ) : null}
             {addressesByChain !== null && !scanning && !scanError && obligations.length === 0 ? (
                 <EmptyState
-                    title="No order selected"
-                    body="Open a matched order from Payments due to pay it."
+                    title={t('screen.CoinpayForm.noOrderSelected', {}, "No order selected")}
+                    body={t('screen.CoinpayForm.noOrderSelectedBody', {}, "Open a matched order from Payments due to pay it.")}
                 />
             ) : null}
             {!scanning && !scanError && obligations.length > 0 && !selected ? (
                 <EmptyState
-                    title="Payment not found"
-                    body="This payment is no longer due; Payments due lists what this wallet owes."
+                    title={t('screen.CoinpayForm.paymentNotFound', {}, "Payment not found")}
+                    body={t('screen.CoinpayForm.paymentNotFoundBody', {}, "This payment is no longer due; Payments due lists what this wallet owes.")}
                 />
             ) : null}
 
             {selected && summary ? (
                 <FormFrame
                     demoGuard={demoGuard}
-                    label="Selected payment"
+                    label={t('screen.CoinpayForm.selectedPayment', {}, "Selected payment")}
                     onSubmit={handleReview}
                     errors={formErrors}
                     data-form-standard="coinpay"
@@ -755,14 +769,14 @@ function ScopedCoinpayForm({
                             {submitError}
                         </StatusMessage>
                     ) : nativeBalance.loading ? (
-                        <StatusMessage key="balance">Checking available balance…</StatusMessage>
+                        <StatusMessage key="balance">{t('screen.CoinpayForm.checkingBalance', {}, "Checking available balance…")}</StatusMessage>
                     ) : null]}
                     action={(
                         <FormAction
                             icon={<Icon.TokenIcon />}
                             loading={nativeBalance.loading}
                         >
-                            Pay Order
+                            {t('screen.CoinpayForm.payOrder', {}, "Pay Order")}
                         </FormAction>
                     )}
                     /* From holds the network and the paying address.
@@ -774,10 +788,10 @@ function ScopedCoinpayForm({
                             chainId={selected.chainId}
                             chainRegistry={chainRegistry}
                             lockNetwork
-                            networkHelp="The chain this order is paid on. It is fixed by the matched order."
+                            networkHelp={t('screen.CoinpayForm.networkHelp', {}, "The chain this order is paid on. It's fixed by the matched order.")}
                             address={selected.address}
-                            addressHelp="The address that owes this payment. It is fixed by the matched order."
-                            pickerLockedReason="The matched order fixes the paying address"
+                            addressHelp={t('screen.CoinpayForm.addressHelp', {}, "The address that owes this payment. It's fixed by the matched order.")}
+                            pickerLockedReason={t('screen.CoinpayForm.pickerLockedReason', {}, "The matched order fixes the paying address")}
                         />
                     )}
                     fee={(
@@ -798,18 +812,18 @@ function ScopedCoinpayForm({
                 >
                     <FormSection
                         id="main"
-                        title="Payment"
+                        title={t('send.section.payment', {}, "Payment")}
                         icon={Icon.TokenIcon}
                         {...formSections.bind('main')}
                         revealKey={submitError && errorSection === 'main' ? reviewAttempt + 1 : 0}
                         summary={joinSummaryParts([
                             amountLabel,
-                            summary.payeeAddress ? <>to <SummaryAddress address={summary.payeeAddress} /></> : null,
+                            summary.payeeAddress ? <>{t('screen.DelegateVoteForm.to', {}, "to")} <SummaryAddress address={summary.payeeAddress} /></> : null,
                         ], ' ') || null}
                     >
                     {/* One compact facts list: the amounts are fixed by the match. */}
                     <dl id="coinpay-payment" className={facts.list} data-coinpay-facts="">
-                        <dt className={facts.label}>You pay</dt>
+                        <dt className={facts.label}>{t('market.trade.youPay', {}, "You pay")}</dt>
                         <dd className={facts.value}>
                             <span className={coinpayStyles.amountWithIcon}>
                                 {coinTicker ? (
@@ -823,10 +837,10 @@ function ScopedCoinpayForm({
                         </dd>
                         {youGet.status !== 'failed' ? (
                             <>
-                                <dt className={facts.label}>You get</dt>
+                                <dt className={facts.label}>{t('components.giveGet.youGet', {}, "You get")}</dt>
                                 <dd className={facts.value} aria-busy={youGet.status === 'loading' || undefined}>
                                     {youGet.status === 'loading' ? (
-                                        <Skeleton shape="text" width="8em" ariaLabel="Loading you get" />
+                                        <Skeleton shape="text" width="8em" ariaLabel={t('screen.CoinpayForm.loadingYouGet', {}, "Loading you get")} />
                                     ) : (
                                         <span className={coinpayStyles.amountWithIcon}>
                                             {youGet.tick ? (
@@ -843,17 +857,17 @@ function ScopedCoinpayForm({
                         ) : null}
                         {coinpayExpiryText(summary.expiration) ? (
                             <>
-                                <dt className={facts.label}>Time left</dt>
+                                <dt className={facts.label}>{t('screen.CoinpayForm.timeLeft', {}, "Time left")}</dt>
                                 <dd className={facts.value}>
                                     <TimeLeftPill expiration={summary.expiration} />
                                 </dd>
                             </>
                         ) : null}
-                        <dt className={facts.label}>Pay to</dt>
+                        <dt className={facts.label}>{t('screen.CoinpayForm.payTo', {}, "Pay to")}</dt>
                         <dd className={facts.value}>
                             <AddressText address={summary.payeeAddress} />
                         </dd>
-                        <dt className={facts.label}>Matched order</dt>
+                        <dt className={facts.label}>{t('screen.CoinpayForm.matchedOrder', {}, "Matched order")}</dt>
                         <dd className={facts.value}>#{summary.actionIndex}</dd>
                     </dl>
                     </FormSection>
@@ -885,7 +899,8 @@ function TimeLeftPill({ expiration }) {
     }, []);
     const { state, secondsLeft } = classifyObligation(expiration, nowSeconds);
     if (state === 'expired') {
-        return <span className={`${coinpayStyles.pill} ${coinpayStyles.pillUrgent}`}>Expired, do not pay</span>;
+        // i18n-ignore: English fallback passed through t by TranslatedExpiredPill
+        return <TranslatedExpiredPill className={`${coinpayStyles.pill} ${coinpayStyles.pillUrgent}`}>Expired, do not pay</TranslatedExpiredPill>;
     }
     const countdown = countdownText(secondsLeft);
     if (!countdown) return null;
@@ -895,9 +910,13 @@ function TimeLeftPill({ expiration }) {
             className={`${coinpayStyles.pill}${urgent ? ` ${coinpayStyles.pillUrgent}` : ''}`}
             data-urgent={urgent ? 'true' : undefined}
         >
-            {`${countdown} left`}
+            {t('screen.CoinpayForm.countdownLeft', { countdown }, "{countdown} left")}
         </span>
     );
+}
+
+function TranslatedExpiredPill({ className, children }) {
+    return <span className={className}>{t('screen.CoinpayForm.expiredDoNotPay', undefined, children)}</span>;
 }
 
 // With no payment named, the page opens the one due soonest that can still
@@ -972,34 +991,34 @@ function obligationValidationError({
 }) {
     if (!selected || !summary) return null;
     if (!selected.chainId || !descriptor?.coin || !descriptor?.networkKind) {
-        return 'This payment uses a network the wallet does not recognize. Return to Payments due and refresh.';
+        return t('screen.CoinpayForm.unrecognizedNetworkError', undefined, "This payment uses a network the wallet doesn't recognize. Return to Payments due and refresh.");
     }
     const sourceAddress = String(selected.addr?.address || '').trim();
     if (!sourceAddress || sourceAddress !== String(selected.address || '').trim()) {
-        return 'The paying address no longer matches this wallet. Return to Payments due and refresh.';
+        return t('screen.CoinpayForm.payingAddressMismatchError', {}, "The paying address no longer matches this wallet. Return to Payments due and refresh.");
     }
     if (!isValidAddressForChain(sourceAddress, descriptor.coin, descriptor.networkKind)) {
-        return 'The paying address is not valid for this network. Return to Payments due and refresh.';
+        return t('screen.CoinpayForm.invalidPayingAddressError', undefined, "The paying address isn't valid for this network. Return to Payments due and refresh.");
     }
     if (!summary.actionIndex) {
-        return 'This payment has no matched order number. Return to Payments due and refresh.';
+        return t('screen.CoinpayForm.noOrderNumberError', {}, "This payment has no matched order number. Return to Payments due and refresh.");
     }
     const payeeAddress = String(summary.payeeAddress || '').trim();
     if (!payeeAddress) {
-        return 'This payment has no recipient address. Return to Payments due and refresh.';
+        return t('screen.CoinpayForm.noRecipientError', {}, "This payment has no recipient address. Return to Payments due and refresh.");
     }
     if (!isValidAddressForChain(payeeAddress, descriptor.coin, descriptor.networkKind)) {
         return addressValidationError(payeeAddress, descriptor)
-            || 'The recipient address is not valid for this network. Return to Payments due and refresh.';
+            || t('screen.CoinpayForm.recipientInvalidError', {}, "The recipient address isn't valid for this network. Return to Payments due and refresh.");
     }
     if (summary.coinAmount == null) {
-        return 'This payment amount is missing, invalid, or too large to pay safely. Return to Payments due and refresh.';
+        return t('screen.CoinpayForm.amountInvalidError', {}, "This payment amount is missing, invalid, or too large to pay safely. Return to Payments due and refresh.");
     }
     if (!coinpayExpiryText(summary.expiration)) {
-        return 'This payment has no valid deadline. Return to Payments due and refresh.';
+        return t('screen.CoinpayForm.deadlineInvalidError', {}, "This payment has no valid deadline. Return to Payments due and refresh.");
     }
     if (!feeEstimate || (feePick.mode === 'custom' && feePerKb == null)) {
-        return 'Choose a valid network fee before continuing.';
+        return t('screen.CoinpayForm.feeInvalidError', {}, "Choose a valid network fee before continuing.");
     }
     return null;
 }
@@ -1007,7 +1026,7 @@ function obligationValidationError({
 function loadFailureMessage(error, verb) {
     return submitFailureMessage(error, {
         verb,
-        fallback: `Couldn't ${verb}. Check your connection and try again.`,
+        fallback: t('screen.CoinpayForm.loadFailed', { verb }, "Couldn't {verb}. Check your connection and try again."),
     });
 }
 
@@ -1034,8 +1053,8 @@ function coinAmountLabel(baseUnits, coinTicker) {
     if (baseUnits == null) return null;
     const coinText = baseUnitsToCoinText(String(baseUnits));
     return coinText != null
-        ? `${coinText} ${coinTicker || 'coins'}`
-        : `${baseUnits} base units`;
+        ? t('hardwareConnect.accounts.amount', { amount: coinText, ticker: coinTicker || t('screen.CoinpayForm.coins', {}, "coins") }, "{amount} {ticker}")
+        : t('screen.CoinpayForm.baseUnits', { amount: baseUnits }, "{amount} base units");
 }
 
 function nativeBalanceBaseUnits(balances, coinTicker) {

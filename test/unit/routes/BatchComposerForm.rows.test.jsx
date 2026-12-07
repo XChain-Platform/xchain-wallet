@@ -172,7 +172,7 @@ describe('BatchComposerForm rows', () => {
         expect(second.queryByText('Step 2: pick an action.')).toBeNull();
 
         fireEvent.change(second.getByRole('textbox', { name: 'Params (JSON object)' }), { target: { value: '{' } });
-        expect(second.getByText(/Step 2: Params JSON is not valid/)).toBeInTheDocument();
+        expect(second.getByText(/Step 2: Params JSON isn't valid/)).toBeInTheDocument();
         fireEvent.change(second.getByRole('textbox', { name: 'Params (JSON object)' }), {
             target: { value: '{"VERSION":"0"}' },
         });
@@ -235,7 +235,7 @@ describe('BatchComposerForm rows', () => {
     it.each([
         ['an empty required field', 'Destination is required.'],
         ['zero', 'Amount must be greater than zero.'],
-        ['a negative value', 'Amount cannot be negative.'],
+        ['a negative value', 'Amount can\'t be negative.'],
         ['too many decimals', 'Amount has too many decimal places.'],
         ['a malformed address', 'Enter a valid destination address.'],
         ['a malformed ID', 'Order ID must be a whole number.'],
@@ -338,7 +338,7 @@ describe('BatchComposerForm rows', () => {
         expect(screen.getByRole('combobox', { name: 'Action' })).toHaveValue('BROADCAST');
     });
 
-    it('refuses review when fresh balances cannot be loaded', async () => {
+    it('refuses review when fresh balances can\'t be loaded', async () => {
         const messaging = mount({ getAddressBalances: vi.fn().mockRejectedValue(new Error('offline')) });
         selectOption(await screen.findByRole('combobox', { name: 'Action' }), 'SEND');
         fireEvent.change(screen.getByRole('textbox', { name: 'Params (JSON object)' }), {
@@ -380,7 +380,7 @@ describe('BatchComposerForm rows', () => {
         expect(messaging.buildBatchCommand).toHaveBeenCalledTimes(1);
     });
 
-    it('shows a plain retryable error when validation cannot refresh', async () => {
+    it('shows a plain retryable error when validation can\'t refresh', async () => {
         const validateAction = vi.fn()
             .mockRejectedValueOnce(new Error('sdk.validateAction: RPC 503'))
             .mockResolvedValueOnce({ valid: true, errors: [] });

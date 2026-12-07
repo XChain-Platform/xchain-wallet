@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sha256 as referenceSha256 } from '@noble/hashes/sha2';
 import { unlockWallet } from '../../../packages/core/src/flows/unlockWallet.js';
 import {
     __resetLockoutPersistenceForTests,
@@ -27,6 +28,7 @@ import {
     __resetDuressPersistenceForTests,
     clearDuressPassphrase,
     configureDuressPersistence,
+    DURESS_STORAGE_KEY,
     isDuressConfigured,
     isDuressMatch,
     setDuressPassphrase,
@@ -97,6 +99,23 @@ describe('security flow persistence hardening', () => {
         expect(isDuressMatch('replacement emergency phrase')).toBe(true);
         expect(logConsole.entries().filter((entry) => entry.source === 'storage'))
             .toHaveLength(1);
+    });
+
+    it('writes the standard SHA-256 record across block boundaries', () => {
+        const encoder = new TextEncoder();
+        for (const passphrase of ['a', 'x'.repeat(39), 'x'.repeat(40), 'x'.repeat(48), 'x'.repeat(100), '緊急 phrase']) {
+            setDuressPassphrase(passphrase);
+            const record = JSON.parse(localStorage.getItem(DURESS_STORAGE_KEY));
+            const salt = Uint8Array.from(atob(record.salt), (char) => char.charCodeAt(0));
+            const passphraseBytes = encoder.encode(passphrase);
+            const input = new Uint8Array(salt.length + passphraseBytes.length);
+            input.set(salt);
+            input.set(passphraseBytes, salt.length);
+            const expected = btoa(String.fromCharCode(...referenceSha256(input)));
+
+            expect(record.hash).toBe(expected);
+            expect(isDuressMatch(passphrase)).toBe(true);
+        }
     });
 
     it('consumes rejected async persistence writes without unhandled rejections', async () => {

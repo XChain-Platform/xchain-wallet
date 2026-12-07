@@ -118,7 +118,7 @@ describe('callback field validation', () => {
         expect(callbackTermsError({ tick: 'CALLABLE', loadError: true }, 2)).toBe(unreadMessage);
         expect(callbackTermsError({ tick: 'CALLABLE' }, 2)).toBe(unreadMessage);
         expect(callbackTermsError({ tick: 'CALLABLE', creator: SOURCE.address }, 2)).toBe(
-            'This token does not have a complete callback configuration.',
+            'This token doesn\'t have a complete callback configuration.',
         );
     });
 
@@ -383,7 +383,7 @@ describe('CallbackForm review safety', () => {
 
         fireEvent.click(await readySubmit());
 
-        expect(await screen.findByText('The selected source address is not valid for this network.')).toBeTruthy();
+        expect(await screen.findByText('The selected source address isn\'t valid for this network.')).toBeTruthy();
         expect(messaging.getWalletBalances).not.toHaveBeenCalled();
     });
 
@@ -413,7 +413,7 @@ describe('CallbackForm review safety', () => {
         fireEvent.click(await readySubmit());
 
         expect(await screen.findByText(
-            'Callback is not allowed until block 100. The network is at 99.',
+            'Callback isn\'t allowed until block 100. The network is at 99.',
         )).toBeTruthy();
         expect(height).toHaveBeenCalledTimes(2);
         expect(messaging.buildActionPsbtRequest).not.toHaveBeenCalled();
@@ -451,7 +451,7 @@ describe('CallbackForm review safety', () => {
         expect(await screen.findByText(
             "The token's issuer could not be confirmed, so this action is not available. Try again when the explorer answers.",
         )).toBeTruthy();
-        expect(screen.queryByText(/does not have a complete callback configuration/)).toBeNull();
+        expect(screen.queryByText(/doesn't have a complete callback configuration/)).toBeNull();
         expect(messaging.buildActionPsbtRequest).not.toHaveBeenCalled();
     });
 
@@ -499,7 +499,7 @@ describe('CallbackForm review safety', () => {
         fireEvent.click(await readySubmit());
 
         expect(await screen.findByText(
-            'Could not refresh callback terms, block height, and payout. Try again.',
+            'Couldn\'t refresh callback terms, block height, and payout. Try again.',
         )).toBeTruthy();
         expect(messaging.buildActionPsbtRequest).not.toHaveBeenCalled();
     });

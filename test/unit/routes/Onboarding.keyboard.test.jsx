@@ -132,7 +132,7 @@ describe('create onboarding keyboard flow', () => {
 
         fillCreatePasswords(PASSWORD, `${PASSWORD}-different`);
         pressEnter(screen.getByLabelText('Confirm password'));
-        expect(screen.getByRole('alert', { name: 'Form errors' })).toHaveTextContent('Passwords do not match');
+        expect(screen.getByRole('alert', { name: 'Form errors' })).toHaveTextContent('Passwords don\'t match');
         expect(generateBip39Mnemonic).not.toHaveBeenCalled();
 
         fillCreatePasswords();
@@ -228,7 +228,7 @@ describe('create onboarding keyboard flow', () => {
         expect(onBack).not.toHaveBeenCalled();
     });
 
-    it('does not let an iOS swipe bypass the completion notice', async () => {
+    it('doesn\'t let an iOS swipe bypass the completion notice', async () => {
         const { onBack, onCreated } = renderCreate();
         fillCreatePasswords();
         pressEnter(screen.getByLabelText('Confirm password'));
@@ -365,7 +365,7 @@ describe('import onboarding keyboard flow', () => {
         expect(phrase).not.toHaveFocus();
     });
 
-    it('does not let an iOS swipe bypass the import completion notice', async () => {
+    it('doesn\'t let an iOS swipe bypass the import completion notice', async () => {
         const { onBack, onImported } = renderImport();
         fireEvent.change(screen.getByLabelText('Recovery phrase'), { target: { value: PHRASE } });
         fireEvent.change(screen.getByLabelText('Password'), { target: { value: PASSWORD } });

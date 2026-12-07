@@ -224,7 +224,7 @@ export function UnbindForm({
         const sources = (addressesByChain[chainId] || []).filter(isFormSource);
         if (typeof messaging?.getOwnedTokens !== 'function' || sources.length === 0) {
             setOwnedTokens([]);
-            setTarget('address');
+            setTarget('address'); // i18n-ignore: unbind target identifier
             setSelectedTick('');
             return undefined;
         }
@@ -248,7 +248,7 @@ export function UnbindForm({
                 merged.sort((a, b) => a.tick.localeCompare(b.tick));
                 setOwnedTokens(merged);
                 if (merged.length === 0) {
-                    setTarget('address');
+                    setTarget('address'); // i18n-ignore: unbind target identifier
                     setSelectedTick('');
                     return;
                 }
@@ -406,7 +406,7 @@ export function UnbindForm({
             });
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: form stage identifier
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(failureText(err));
@@ -430,7 +430,7 @@ export function UnbindForm({
                 ...(feePerKb != null ? { encoderOpts: { feePerKb } } : {}),
             });
             setResult(res);
-            setStage('done');
+            setStage('done'); // i18n-ignore: form stage identifier
         } catch (err) {
             setFormError(failureText(err));
             setFormErrorSection(null);
@@ -524,7 +524,7 @@ export function UnbindForm({
                     <ResultScreen
                         state="unsigned"
                         result={result}
-                        onBuildAnother={() => { setResult(null); setAttempted(false); setStage('form'); }}
+                        onBuildAnother={() => { setResult(null); setAttempted(false); setStage('form'); }} // i18n-ignore: form stage identifier
                         onDone={finish}
                     />
                 </ListPage>,

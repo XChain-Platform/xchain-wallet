@@ -239,7 +239,7 @@ test.describe(`refusing a bad market, and the promise that it cannot be edited (
                 'a market with no wager token was not refused');
             await expect(page.getByRole('alert'),
                 'the refusal does not explain that the network coin cannot be wagered')
-                .toContainText('token-only: the network coin cannot be used');
+                .toContainText("token-only: the network coin can't be used");
         });
 
         await test.step('a single outcome, which nobody could lose', async () => {
@@ -271,7 +271,7 @@ test.describe(`refusing a bad market, and the promise that it cannot be edited (
             const main = await openValidForm(page, { label: `${RUN_TAG} pipe` });
             await fieldByLabel(main, 'Outcome 2').fill('No|Maybe');
             await expectRefusal(page, main,
-                'Outcome labels cannot contain a comma, a semicolon or a vertical bar.',
+                "Outcome labels can't contain a comma, a semicolon or a vertical bar.",
                 'an outcome label containing a vertical bar was not refused');
         });
 

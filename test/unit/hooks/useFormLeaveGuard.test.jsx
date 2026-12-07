@@ -52,7 +52,7 @@ describe('useFormLeaveGuard in-app navigation', () => {
         let pending;
 
         act(() => { pending = result.current.guardedOnBack(); });
-        expect(result.current.confirmation.props.message).toBe('2 rows have not been sent. Leave anyway?');
+        expect(result.current.confirmation.props.message).toBe("2 rows haven't been sent. Leave anyway?");
         expect(result.current.confirmation.props.confirmLabel).toBe('Leave anyway');
         act(() => result.current.confirmation.props.onConfirm());
         await pending;
@@ -60,7 +60,7 @@ describe('useFormLeaveGuard in-app navigation', () => {
 
         const single = mountGuard({ unsentRows: 1 });
         act(() => { single.result.current.guardedOnBack(); });
-        expect(single.result.current.confirmation.props.message).toBe('1 row has not been sent. Leave anyway?');
+        expect(single.result.current.confirmation.props.message).toBe("1 row hasn't been sent. Leave anyway?");
     });
 
     it('uses transaction safety copy for an unsaved signed result', async () => {

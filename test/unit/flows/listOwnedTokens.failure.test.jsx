@@ -66,7 +66,7 @@ describe('listOwnedTokens failure', () => {
             </MessagingProvider>,
         );
 
-        expect(await screen.findByText('Could not load your owned tokens. Try again.')).toBeTruthy();
+        expect(await screen.findByText('Couldn\'t load your owned tokens. Try again.')).toBeTruthy();
         expect(screen.queryByText('No owned tokens yet')).toBeNull();
     });
 });

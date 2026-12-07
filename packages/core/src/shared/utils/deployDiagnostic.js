@@ -42,6 +42,9 @@
 // causes. Neither knows contract-deploy vocabulary, and neither should: this
 // one owns it.
 
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g16.js';
+
 /**
  * Pluralize a count for advisory copy.
  *
@@ -62,7 +65,7 @@ const RULES = [
         // exceeds MAX_DEPLOY_CHUNKS (M)'.
         rule: 'deploy-chunk-overflow',
         test: /needs\s+(\d+)\s+chunks?,\s*exceeds\s+MAX_DEPLOY_CHUNKS\s*\((\d+)\)/i,
-        copy: (m) => `This contract is too large to deploy: it would take ${m[1]} parts and a deploy may use at most ${m[2]}. Remove unused code or split it into smaller contracts.`,
+        copy: (m) => t('screen.deployDiagnostic.chunkOverflow', { parts: m[1], max: m[2] }, 'This contract is too large to deploy: it would take {parts} parts and a deploy may use at most {max}. Remove unused code or split it into smaller contracts.'),
     },
     {
         // xchain-sdk/src/contracts.js validate(): 'Contract code exceeds N byte
@@ -72,33 +75,33 @@ const RULES = [
         // in case that source order is ever reversed.
         rule: 'code-size',
         test: /Contract code exceeds\s*(\d+)\s*byte limit\s*\((\d+)\s*bytes\)/i,
-        copy: (m) => `This contract is ${m[2]} bytes, over the ${m[1]}-byte deploy limit. Remove unused code, then check the size again.`,
+        copy: (m) => t('screen.deployDiagnostic.codeSize', { bytes: m[2], max: m[1] }, 'This contract is {bytes} bytes, over the {max}-byte deploy limit. Remove unused code, then check the size again.'),
     },
     {
         rule: 'code-size',
         test: /code size exceeds limit\s*\((\d+)\s*bytes\)/i,
-        copy: (m) => `This contract is over the ${m[1]}-byte deploy limit. Remove unused code, then check the size again.`,
+        copy: (m) => t('screen.deployDiagnostic.codeSizeUnknown', { max: m[1] }, 'This contract is over the {max}-byte deploy limit. Remove unused code, then check the size again.'),
     },
     {
         // lint-core rule 'unsupported-syntax': 'unsupported syntax (ESxxxx
         // maximum): <parser message>'.
         rule: 'unsupported-syntax',
         test: /unsupported syntax\s*\(ES(\d+) maximum\):\s*(.+)$/i,
-        copy: (m) => `Contracts must use ES${m[1]} JavaScript or older, and this source uses something newer. The parser stopped at: ${m[2]}`,
+        copy: (m) => t('screen.deployDiagnostic.unsupportedSyntax', { version: m[1], detail: m[2] }, 'Contracts must use ES{version} JavaScript or older, and this source uses something newer. The parser stopped at: {detail}'),
     },
     {
         // lint-core rule 'reserved-identifier': 'reserved identifier: <name>'.
         // The identifier IS the fix, so it is kept verbatim in the copy.
         rule: 'reserved-identifier',
         test: /^reserved identifier:\s*(\S+)/i,
-        copy: (m) => `The name \`${m[1]}\` is reserved by the contract runtime and cannot appear in contract source. Rename it, then validate again.`,
+        copy: (m) => t('screen.deployDiagnostic.reservedName', { name: m[1] }, "The name `{name}` is reserved by the contract runtime and can't appear in contract source. Rename it, then validate again."),
     },
     {
         // lint-core rule 'banned-wasm', whose raw text explains itself in terms
         // of __gas metering and consensus forks.
         rule: 'banned-wasm',
         test: /banned global:\s*WebAssembly at line\s*(\d+)/i,
-        copy: (m) => `WebAssembly is not available to contracts (line ${m[1]}). The sandbox removes it, so that code cannot run and its cost cannot be measured. Rewrite that section in plain JavaScript.`,
+        copy: (m) => t('screen.deployDiagnostic.webAssembly', { line: m[1] }, "WebAssembly isn't available to contracts (line {line}). The sandbox removes it, so that code can't run and its cost can't be measured. Rewrite that section in plain JavaScript."),
     },
     {
         // lint-core rule 'unbounded-loop' (severity warning): 'unbounded loop at
@@ -106,7 +109,7 @@ const RULES = [
         // ceiling will halt it otherwise)'. Reachable at the warnings render.
         rule: 'unbounded-loop',
         test: /unbounded loop at line\s*(\d+);\s*termination depends entirely on an internal break/i,
-        copy: (m) => `The loop at line ${m[1]} has no exit condition, so it ends only if code inside it breaks out. If nothing does, it keeps running until the deploy runs out of gas and the transaction fails.`,
+        copy: (m) => t('screen.deployDiagnostic.unboundedLoop', { line: m[1] }, 'The loop at line {line} has no exit condition, so it ends only if code inside it breaks out. If nothing does, it keeps running until the deploy runs out of gas and the transaction fails.'),
     },
     {
         // lint-core rule 'large-allocation' (severity warning): 'bulk allocation
@@ -115,7 +118,7 @@ const RULES = [
         // is kept verbatim. Reachable at the warnings render.
         rule: 'large-allocation',
         test: /bulk allocation\s*\(([^)]+)\)\s*at line\s*(\d+);\s*gas-metered at runtime/i,
-        copy: (m) => `The bulk allocation \`${m[1]}\` at line ${m[2]} is charged for by its size while the contract runs. Keep that size bounded, or a large input can use up all the gas and fail the transaction.`,
+        copy: (m) => t('screen.deployDiagnostic.largeAllocation', { allocation: m[1], line: m[2] }, 'The bulk allocation `{allocation}` at line {line} is charged for by its size while the contract runs. Keep that size bounded, or a large input can use up all the gas and fail the transaction.'),
     },
 ];
 

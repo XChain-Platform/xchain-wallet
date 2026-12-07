@@ -1,3 +1,5 @@
+import '../i18n/locales/en/screens/g16Boot.js';
+import { t } from '../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -69,14 +71,23 @@ function quotedAmount(body) {
 }
 
 const MANUAL_COPY = {
-    locked: (amount) => ({ title: 'Auto pay is paused', message: amount ? `Unlock to pay ${amount}` : 'Unlock to resume auto pay' }),
-    'unusable-amount': () => ({ title: 'Payment needs attention', message: 'Amount due could not be read' }),
-    'amounts-unavailable': () => ({ title: 'Payment needs attention', message: 'Payment could not be verified' }),
-    'match-unavailable': () => ({ title: 'Payment needs attention', message: 'Payment could not be verified' }),
-    'balance-short': (_amount, title) => ({ title, message: 'Fund its address or open Payments' }),
-    'pay-failed': () => ({ title: 'Auto pay failed', message: 'Open Payments due before deadline' }),
-    'past-arming-cutoff': (amount) => ({ title: amount ? `Pay ${amount}` : 'Payment is due', message: 'Auto pay is off, pay by hand' }),
-    'past-retry-cutoff': (amount) => ({ title: amount ? `Pay ${amount}` : 'Payment is due', message: 'Auto pay is off, pay by hand' }),
+    locked: (amount) => ({
+        title: t("screen.alertCopy.autoPayIsPaused", {}, "Auto pay is paused"),
+        message: amount
+            ? t('screen.alertCopy.unlockToPay', { amount }, 'Unlock to pay {amount}')
+            : t('screen.alertCopy.unlockToResumeAutoPay', {}, 'Unlock to resume auto pay'),
+    }),
+    'unusable-amount': () => ({ title: t("screen.alertCopy.paymentNeedsAttention", {}, "Payment needs attention"), message: t("screen.alertCopy.amountDueCouldNotBeRead", {}, "Amount due couldn't be read") }),
+    'amounts-unavailable': () => ({ title: t("screen.alertCopy.paymentNeedsAttention", {}, "Payment needs attention"), message: t("screen.alertCopy.paymentCouldNotBeVerified", {}, "Payment couldn't be verified") }),
+    'match-unavailable': () => ({ title: t("screen.alertCopy.paymentNeedsAttention", {}, "Payment needs attention"), message: t("screen.alertCopy.paymentCouldNotBeVerified", {}, "Payment couldn't be verified") }),
+    'balance-short': (_amount, title) => ({ title, message: t("screen.alertCopy.fundItsAddressOrOpenPayments", {}, "Fund its address or open Payments") }),
+    'pay-failed': () => ({ title: t("screen.alertCopy.autoPayFailed", {}, "Auto pay failed"), message: t("screen.alertCopy.openPaymentsDueBeforeDeadline", {}, "Open Payments due before deadline") }),
+    'past-arming-cutoff': (amount) => ({ title: amount
+        ? t('screen.alertCopy.payAmount', { amount }, 'Pay {amount}')
+        : t('screen.alertCopy.paymentIsDue', {}, 'Payment is due'), message: t("screen.alertCopy.autoPayIsOffPayByHand", {}, "Auto pay is off, pay by hand") }),
+    'past-retry-cutoff': (amount) => ({ title: amount
+        ? t('screen.alertCopy.payAmount', { amount }, 'Pay {amount}')
+        : t('screen.alertCopy.paymentIsDue', {}, 'Payment is due'), message: t("screen.alertCopy.autoPayIsOffPayByHand", {}, "Auto pay is off, pay by hand") }),
 };
 
 /**
@@ -89,67 +100,90 @@ const MANUAL_COPY = {
  */
 export function compactNotification(payload) {
     const kind = String(payload?.kind || '');
-    const title = String(payload?.title || 'Wallet alert');
+    const title = String(payload?.title || t('screen.alertCopy.walletAlert', {}, 'Wallet alert'));
     const body = String(payload?.body || '');
     const data = payload?.data || {};
     switch (kind) {
         case 'incoming-pending':
-            return fit({ label: 'Incoming payment', title, message: 'Waiting for confirmation' });
+            return fit({ label: t("screen.alertCopy.incomingPayment", {}, "Incoming payment"), title, message: t("screen.alertCopy.waitingForConfirmation", {}, "Waiting for confirmation") });
         case 'tx-confirmed':
-            return fit({ label: 'Transaction', title, message: 'Your transaction is confirmed' });
+            return fit({ label: t("screen.alertCopy.transaction", {}, "Transaction"), title, message: t("screen.alertCopy.yourTransactionIsConfirmed", {}, "Your transaction is confirmed") });
         case 'incoming-message':
-            return fit({ label: 'New message', title: 'You received a message', message: 'Open Messaging to read it' });
+            return fit({ label: t("screen.alertCopy.newMessage", {}, "New message"), title: t("screen.alertCopy.youReceivedAMessage", {}, "You received a message"), message: t("screen.alertCopy.openMessagingToReadIt", {}, "Open Messaging to read it") });
         case 'incoming-receipt':
-            return fit({ label: 'Payment received', title, message: 'Arrived at your address' });
+            return fit({ label: t("screen.alertCopy.paymentReceived", {}, "Payment received"), title, message: t("screen.alertCopy.arrivedAtYourAddress", {}, "Arrived at your address") });
         case 'order-fill':
-            return fit({ label: 'Order match', title, message: /^Swap/.test(title) ? 'Your swap was matched' : 'Your order was matched' });
+            return fit({ label: t("screen.alertCopy.orderMatch", {}, "Order match"), title, message: /^Swap/.test(title)
+                ? t('screen.alertCopy.swapWasMatched', {}, 'Your swap was matched')
+                : t('screen.alertCopy.orderWasMatched', {}, 'Your order was matched') });
         case 'dispenser-fill':
-            return fit({ label: 'Dispenser', title: 'Dispenser sale', message: 'Someone bought from your dispenser' });
+            return fit({ label: t("screen.actionDisplayLabel.DISPENSER", {}, "Dispenser"), title: t("screen.alertCopy.dispenserSale", {}, "Dispenser sale"), message: t("screen.alertCopy.someoneBoughtFromYourDispenser", {}, "Someone bought from your dispenser") });
         case 'coinpay-required': {
-            if (/^Payment due/.test(title)) return fit({ label: 'Payment due', title: 'Pay for a matched order', message: 'Pay before the window closes' });
-            if (/^Order matched/.test(title)) return fit({ label: 'Order match', title: 'Awaiting the buyer payment', message: 'Buyer pays before window closes' });
-            return fit({ label: 'Payment due', title: 'Coin payment due', message: 'Pay before the window closes' });
+            if (/^Payment due/.test(title)) return fit({ label: t("screen.alertCopy.paymentDue", {}, "Payment due"), title: t("screen.actionEntries.payForAMatchedOrder", {}, "Pay for a matched order"), message: t("screen.alertCopy.payBeforeTheWindowCloses", {}, "Pay before the window closes") });
+            if (/^Order matched/.test(title)) return fit({ label: t("screen.alertCopy.orderMatch", {}, "Order match"), title: t("screen.alertCopy.awaitingTheBuyerPayment", {}, "Awaiting the buyer payment"), message: t("screen.alertCopy.buyerPaysBeforeWindowCloses", {}, "Buyer pays before window closes") });
+            return fit({ label: t("screen.alertCopy.paymentDue", {}, "Payment due"), title: t("screen.alertCopy.coinPaymentDue", {}, "Coin payment due"), message: t("screen.alertCopy.payBeforeTheWindowCloses", {}, "Pay before the window closes") });
         }
         case 'coinpay-autopay-manual': {
             const amount = quotedAmount(body) || quotedAmount(`${title}`);
             const make = MANUAL_COPY[data.reason];
-            const copy = make ? make(amount, title) : { title: amount ? `Pay ${amount}` : 'Payment needs attention', message: 'Open Payments due to review' };
-            return fit({ label: 'Payment due', ...copy });
+            const copy = make ? make(amount, title) : { title: amount
+                ? t('screen.alertCopy.payAmount', { amount }, 'Pay {amount}')
+                : t("screen.alertCopy.paymentNeedsAttention", {}, "Payment needs attention"), message: t("screen.alertCopy.openPaymentsDueToReview", {}, "Open Payments due to review") };
+            return fit({ label: t("screen.alertCopy.paymentDue", {}, "Payment due"), ...copy });
         }
         case 'coinpay-autopaid': {
             const amount = quotedAmount(body);
-            return fit({ label: 'Auto pay', title: 'Auto pay complete', message: amount ? `Paid ${amount}` : 'Your payment was sent' });
+            return fit({ label: t("screen.alertCopy.autoPay", {}, "Auto pay"), title: t("screen.alertCopy.autoPayComplete", {}, "Auto pay complete"), message: amount
+                ? t('screen.alertCopy.paidAmount', { amount }, 'Paid {amount}')
+                : t('screen.alertCopy.paymentWasSent', {}, 'Your payment was sent') });
         }
         case 'deadline-summary': {
             const window = body.match(/within (.+?)\./);
-            return fit({ label: 'Deadlines', title, message: window ? `Items close within ${window[1]}` : 'Open Notifications to review' });
+            return fit({ label: t("screen.alertCopy.deadlines", {}, "Deadlines"), title, message: window
+                ? t('screen.alertCopy.itemsCloseWithin', { window: window[1] }, 'Items close within {window}')
+                : t('screen.alertCopy.openNotifications', {}, 'Open Notifications to review') });
         }
         case 'deadline': {
             const when = body.match(/(?:expires|closes) (in [^.(]+?)(?: \(block|\.|$)/);
             const ref = data.actionIndex != null && data.actionIndex !== '' && data.kind !== 'poll' ? `#${shortId(data.actionIndex)} ` : '';
-            const verb = data.kind === 'poll' ? 'Closes' : 'expires';
-            const text = when ? `${ref}${verb} ${when[1]}` : firstSentence(body);
-            return fit({ label: 'Expiring soon', title, message: text.charAt(0).toUpperCase() + text.slice(1) });
+            const text = when
+                ? data.kind === 'poll'
+                    ? t('screen.alertCopy.pollCloses', { ref, when: when[1] }, '{ref}Closes {when}')
+                    : t('screen.alertCopy.itemExpires', { ref, when: when[1] }, '{ref}expires {when}')
+                : firstSentence(body);
+            return fit({ label: t("screen.alertCopy.expiringSoon", {}, "Expiring soon"), title, message: text.charAt(0).toUpperCase() + text.slice(1) });
         }
         case 'dispenser-escrow': {
             const left = Number(data.dispensesLeft);
             const empty = /is empty$/.test(title);
             return fit({
-                label: 'Dispenser',
+                label: t("screen.actionDisplayLabel.DISPENSER", {}, "Dispenser"),
                 title,
-                message: empty ? 'Top it up to resume sales' : Number.isFinite(left) ? `Enough for ${left} more buyer${left === 1 ? '' : 's'}` : 'Top it up soon',
+                message: empty
+                    ? t('screen.alertCopy.topUpToResume', {}, 'Top it up to resume sales')
+                    : Number.isFinite(left)
+                        ? t('screen.alertCopy.enoughForBuyers', { left }, 'Enough for {left} more {left, plural, one {buyer} other {buyers}}')
+                        : t('screen.alertCopy.topUpSoon', {}, 'Top it up soon'),
             });
         }
         case 'governance-poll': {
             const tick = String(data.tick || '').trim();
             return fit({
-                label: data.binding ? 'Binding poll' : 'Governance poll',
-                title: tick ? `${tick} poll is open` : 'A poll is open',
-                message: data.binding ? 'Its result triggers a contract' : data.endBlock != null ? `Closes at block ${data.endBlock}` : 'Open it to review',
+                label: data.binding
+                    ? t('screen.alertCopy.bindingPoll', {}, 'Binding poll')
+                    : t('screen.alertCopy.governancePoll', {}, 'Governance poll'),
+                title: tick
+                    ? t('screen.alertCopy.tickPollOpen', { tick }, '{tick} poll is open')
+                    : t('screen.alertCopy.pollOpen', {}, 'A poll is open'),
+                message: data.binding
+                    ? t('screen.alertCopy.resultTriggersContract', {}, 'Its result triggers a contract')
+                    : data.endBlock != null
+                        ? t('screen.alertCopy.closesAtBlock', { block: data.endBlock }, 'Closes at block {block}')
+                        : t('screen.alertCopy.openToReview', {}, 'Open it to review'),
             });
         }
         case 'price-alert':
-            return fit({ label: 'Price alert', title: firstSentence(body) || title, message: 'Your price alert was triggered' });
+            return fit({ label: t("screen.alertCopy.priceAlert", {}, "Price alert"), title: firstSentence(body) || title, message: t("screen.alertCopy.yourPriceAlertWasTriggered", {}, "Your price alert was triggered") });
         default:
             return fit({ label: '', title, message: firstSentence(body) });
     }
@@ -158,16 +192,25 @@ export function compactNotification(payload) {
 /** The three-line copy of the Home-notice alerts (payment due, pending airdrop). */
 export function paymentDueCopy({ amount, ticker, order, watcher = false }) {
     return fit({
-        label: 'Payment due',
-        title: `Pay ${shortAmount(amount)}${ticker ? ` ${ticker}` : ''}`,
-        message: watcher ? `Order #${shortId(order)}: build unsigned tx` : `Order #${shortId(order)}: sign to pay`,
+        label: t("screen.alertCopy.paymentDue", {}, "Payment due"),
+        title: t('screen.alertCopy.payTickerAmount', {
+            amount: shortAmount(amount),
+            ticker: ticker ? ` ${ticker}` : '',
+        }, 'Pay {amount}{ticker}'),
+        message: watcher
+            ? t('screen.alertCopy.buildUnsignedOrder', { order: shortId(order) }, 'Order #{order}: build unsigned tx')
+            : t('screen.alertCopy.signOrderToPay', { order: shortId(order) }, 'Order #{order}: sign to pay'),
     });
 }
 
 export function airdropCopy({ amount, token, count, stage }) {
     return fit({
-        label: 'Airdrop',
-        title: `${shortAmount(amount)} ${token} to ${count} ${count === 1 ? 'address' : 'addresses'}`,
-        message: stage === 'waiting-index' ? 'Waiting for the list to index' : 'Ready to sign',
+        label: t("screen.actionDisplayLabel.AIRDROP", {}, "Airdrop"),
+        title: t('screen.alertCopy.airdropRecipients', {
+            amount: shortAmount(amount), token, count,
+        }, '{amount} {token} to {count} {count, plural, one {address} other {addresses}}'),
+        message: stage === 'waiting-index'
+            ? t('screen.alertCopy.waitingForList', {}, 'Waiting for the list to index')
+            : t('screen.alertCopy.readyToSign', {}, 'Ready to sign'),
     });
 }

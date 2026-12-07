@@ -15,11 +15,12 @@
 // 'disconnected' (user is acting on the device).
 //
 // Shapes itself as a React hook so per-form wiring is one line; the
-// underlying polling is plain setInterval so any signer with a
-// working `getStatus` method. RemoteSigner, TrezorSigner, and
+// underlying polling uses shared visibility-aware scheduling, so any signer
+// with a working `getStatus` method. RemoteSigner, TrezorSigner, and
 // LedgerSigner all plug in without change.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { startVisiblePoll } from '../utils/visibleInterval.js';
 
 /**
  * @typedef {'idle'|'available'|'locked'|'disconnected'|'wrong-app'|'unsupported-network'|'cancelled'|'error'} SignerStatus
@@ -27,10 +28,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 const FAST_INTERVAL_MS = 2000;
 const STEADY_INTERVAL_MS = 10000;
-
-function isDocumentHidden() {
-    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
-}
 
 function isDeviceCancellation(error) {
     return error?.name === 'UserRejectedError'
@@ -102,7 +99,6 @@ export function useSignerStatus({ getStatus, chainId }) {
         chainId,
     }));
     const requestRef = useRef(0);
-    const timerRef = useRef(/** @type {any} */ (null));
     const generationRef = useRef(0);
     // Mirror the latest status into a ref so the long-lived polling
     // loop below reads the *current* value when picking its cadence.
@@ -183,39 +179,13 @@ export function useSignerStatus({ getStatus, chainId }) {
                 if (generationRef.current === generation) generationRef.current += 1;
             };
         }
-        const scheduleNext = () => {
-            if (generation !== generationRef.current) return;
-            const interval = statusRef.current === 'available'
-                ? STEADY_INTERVAL_MS
-                : FAST_INTERVAL_MS;
-            timerRef.current = setTimeout(async () => {
-                if (generation !== generationRef.current) return;
-                if (!isDocumentHidden()) await doPoll(false, generation);
-                scheduleNext();
-            }, interval);
-        };
-        // The next cadence starts when the immediate answer lands, so an
-        // available signer waits the full steady interval before rereading.
-        const start = async () => {
-            if (!isDocumentHidden()) await doPoll(false, generation);
-            scheduleNext();
-        };
-        void start();
-        const onVisible = () => {
-            if (!isDocumentHidden()) void doPoll(false, generation);
-        };
-        if (typeof document !== 'undefined') {
-            document.addEventListener('visibilitychange', onVisible);
-        }
+        const stopPoll = startVisiblePoll(
+            () => doPoll(false, generation),
+            () => (statusRef.current === 'available' ? STEADY_INTERVAL_MS : FAST_INTERVAL_MS),
+        );
         return () => {
             if (generationRef.current === generation) generationRef.current += 1;
-            if (timerRef.current) {
-                clearTimeout(timerRef.current);
-                timerRef.current = null;
-            }
-            if (typeof document !== 'undefined') {
-                document.removeEventListener('visibilitychange', onVisible);
-            }
+            stopPoll();
         };
     }, [doPoll, getStatus]);
 

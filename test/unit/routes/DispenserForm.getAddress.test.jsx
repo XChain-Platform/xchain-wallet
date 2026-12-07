@@ -221,7 +221,7 @@ describe('DispenserForm GET_ADDRESS by address mode', () => {
         const raw = 'dispenserAddress: either `signer` or `password` is required';
         const { utils } = await driveCreate({ generationError: new Error(raw), walletId: 'w-prefixed-error' });
 
-        expect(utils.getByText('Could not derive a dispenser address.')).toBeTruthy();
+        expect(utils.getByText('Couldn\'t derive a dispenser address.')).toBeTruthy();
         expect(utils.queryByText(raw)).toBeNull();
     });
 
@@ -232,7 +232,7 @@ describe('DispenserForm GET_ADDRESS by address mode', () => {
         expect(utils.getByText(copy)).toBeTruthy();
     });
 
-    it('does not expose a function-prefixed error when the address picker returns', async () => {
+    it('doesn\'t expose a function-prefixed error when the address picker returns', async () => {
         const raw = 'dispenserAddress: either `signer` or `password` is required';
         const { calls, utils } = await renderForm({ generationError: new Error(raw), walletId: 'w-picker-error' });
 
@@ -255,7 +255,7 @@ describe('DispenserForm GET_ADDRESS by address mode', () => {
     });
 
     it('filters a function-prefixed address load error', async () => {
-        const raw = 'addresses.byChain: account "a1" does not belong to wallet "w1"';
+        const raw = 'addresses.byChain: account "a1" doesn\'t belong to wallet "w1"';
         const { utils } = await renderForm({ addressLoadError: new Error(raw), walletId: 'w-load-error' });
 
         expect(utils.getByText('Failed to load addresses.')).toBeTruthy();

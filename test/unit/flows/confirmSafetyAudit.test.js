@@ -26,7 +26,7 @@ describe('confirm flow safety audit', () => {
             carrierScripts: ['aa'],
             verifyCarrierScripts: () => ({ ok: true, checked: 1 }),
         });
-        const carrier = { address: 'carrier1', scriptPubKeyHex: 'a91411', scriptType: 'p2sh', value: 546 };
+        const carrier = { address: 'carrier1', scriptPubKeyHex: 'a91458d179ca6112752d00dc9b89ea4f55a585195e2687', scriptType: 'p2sh', value: 546 };
         expect(() => checked([
             carrier,
             { address: 'carrier2', scriptPubKeyHex: 'a91422', scriptType: 'p2sh', value: 100000 },

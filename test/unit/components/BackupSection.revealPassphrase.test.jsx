@@ -301,7 +301,7 @@ describe('BackupSection reveal: a failed password check', () => {
         mount(revealMnemonicRequest);
         await submitWrongPassword();
 
-        expect(await screen.findByText('Could not show the recovery phrase. Try again.')).toBeTruthy();
+        expect(await screen.findByText('Couldn\'t show the recovery phrase. Try again.')).toBeTruthy();
         expect(document.body.textContent).not.toContain('revealMnemonic:');
     });
 });

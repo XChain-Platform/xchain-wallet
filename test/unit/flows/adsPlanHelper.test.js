@@ -14,6 +14,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import {
+    adsMinPlausibleRate,
     createTxWithAdsFallback,
     foldAdsOutput,
     resolveAdsPayout,
@@ -22,6 +23,7 @@ import {
 import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
 import { dustThresholdForCoin } from '../../../packages/core/src/sdk/nativeFeePreflight.js';
+import { FIAT_CURRENCIES } from '../../../packages/core/src/shared/components/settings/LanguageRegionSection.jsx';
 
 const registry = defaultRegistry();
 
@@ -127,6 +129,46 @@ describe('resolveAdsPayout', () => {
         expect(thrown).toMatchObject({ canSubmit: false, reason: 'no-price' });
     });
 
+    it('keeps the queue when a remote rate would inflate the payout', async () => {
+        const plan = await resolveAdsPayout({
+            settings: due(), chainId: 'bitcoin-mainnet', chainRegistry: registry, rateLoader: rateOf(50),
+        });
+        expect(plan).toMatchObject({
+            canSubmit: false,
+            reason: 'implausible-price',
+            donationAmount: 0,
+            donationFiat: null,
+        });
+    });
+
+    it('applies the bound to non-USD and unknown quote currencies', async () => {
+        const euro = await resolveAdsPayout({
+            settings: due({ currency: 'EUR' }),
+            chainId: 'litecoin-mainnet',
+            chainRegistry: registry,
+            rateLoader: rateOf(0.01),
+        });
+        expect(euro).toMatchObject({ canSubmit: false, reason: 'implausible-price' });
+
+        const unknown = await resolveAdsPayout({
+            settings: due({ currency: 'ZZZ' }),
+            chainId: 'bitcoin-mainnet',
+            chainRegistry: registry,
+            rateLoader: rateOf(100000),
+        });
+        expect(unknown).toMatchObject({ canSubmit: false, reason: 'implausible-price' });
+    });
+
+    it('defines a positive bound for every supported coin and fiat currency', () => {
+        for (const coin of ['bitcoin', 'litecoin', 'dogecoin']) {
+            for (const { code } of FIAT_CURRENCIES) {
+                expect(adsMinPlausibleRate(coin, code), `${coin}/${code}`).toBeGreaterThan(0);
+            }
+        }
+        expect(adsMinPlausibleRate('bitcoin', 'USD')).toBe(10000);
+        expect(adsMinPlausibleRate('unknown', 'USD')).toBeNull();
+    });
+
     it('sends without a donation when the output would be under the dust floor', async () => {
         // $1 at $1,000,000 is 100 sats, under Bitcoin's 546.
         const plan = await resolveAdsPayout({
@@ -147,7 +189,7 @@ describe('resolveAdsPayout', () => {
             },
             rateLoader: rateOf(100000),
         });
-        expect(unknownFloor).toMatchObject({ canSubmit: false, reason: 'dust' });
+        expect(unknownFloor).toMatchObject({ canSubmit: false, reason: 'implausible-price' });
     });
 
     it('never pays a placeholder or unknown address', async () => {

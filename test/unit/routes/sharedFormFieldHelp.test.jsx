@@ -177,7 +177,7 @@ describe('Network, Token and Checkbox field help on trading, contract and stakin
 
     it('Contract funds: Network and Token tips follow the mode', async () => {
         mount(ContractFundsForm, { mode: 'deposit', chainId: CHAIN, contractActionIndex: '5' });
-        await expectTip('About Network', 'It is fixed by the contract');
+        await expectTip('About Network', 'It\'s fixed by the contract');
         await expectTip('About Token', 'The token to send into the contract.');
     });
 

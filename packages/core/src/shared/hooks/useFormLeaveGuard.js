@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -46,33 +48,35 @@ export function useFormLeaveGuard({ dirty, submitting = false, signedUnbroadcast
         let discarding = false;
         if (signedUnbroadcast) {
             request = {
-                title: 'Leave signed transaction?',
-                message: 'This signed transaction is held only in this window and may be lost if you leave. Broadcast it or copy the signed bytes first.',
-                confirmLabel: 'Leave anyway',
+                title: t("screen.useFormLeaveGuard.leaveSignedTransaction", {}, "Leave signed transaction?"),
+                message: t("screen.useFormLeaveGuard.thisSignedTransactionIsHeldOnlyInThisWindowAnd", {}, "This signed transaction is held only in this window and may be lost if you leave. Broadcast it or copy the signed bytes first."),
+                confirmLabel: t('screen.useFormLeaveGuard.leaveAnyway', {}, 'Leave anyway'),
                 danger: true,
             };
         } else if (submitting) {
             request = {
-                title: 'Leave while processing?',
-                message: 'The transaction may already be signed and waiting to broadcast. Stay until its result is shown.',
-                confirmLabel: 'Leave anyway',
+                title: t("screen.useFormLeaveGuard.leaveWhileProcessing", {}, "Leave while processing?"),
+                message: t("screen.useFormLeaveGuard.theTransactionMayAlreadyBeSignedAndWaitingToBroadcast", {}, "The transaction may already be signed and waiting to broadcast. Stay until its result is shown."),
+                confirmLabel: t('screen.useFormLeaveGuard.leaveAnyway', {}, 'Leave anyway'),
                 danger: true,
             };
         } else if (unsentRows > 0) {
             request = {
-                title: 'Leave with unsent rows?',
-                message: unsentRows === 1
-                    ? '1 row has not been sent. Leave anyway?'
-                    : `${unsentRows} rows have not been sent. Leave anyway?`,
-                confirmLabel: 'Leave anyway',
+                title: t("screen.useFormLeaveGuard.leaveWithUnsentRows", {}, "Leave with unsent rows?"),
+                message: t(
+                    'screen.useFormLeaveGuard.rowsNotSent',
+                    { count: unsentRows },
+                    "{count, plural, one {# row hasn't been sent. Leave anyway?} other {# rows haven't been sent. Leave anyway?}}",
+                ),
+                confirmLabel: t('screen.useFormLeaveGuard.leaveAnyway', {}, 'Leave anyway'),
                 danger: true,
             };
         } else {
             discarding = true;
             request = {
-                title: 'Discard changes?',
-                message: 'Your unsaved changes will be lost.',
-                confirmLabel: 'Discard and leave',
+                title: t("screen.useFormLeaveGuard.discardChanges", {}, "Discard changes?"),
+                message: t("screen.useFormLeaveGuard.yourUnsavedChangesWillBeLost", {}, "Your unsaved changes will be lost."),
+                confirmLabel: t('screen.useFormLeaveGuard.discardAndLeave', {}, 'Discard and leave'),
                 danger: true,
             };
         }

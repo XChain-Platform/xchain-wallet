@@ -9,12 +9,18 @@
 // contact legal@dankest.llc.
 
 import { registry as registryLib } from '@xchain-wallet/core';
+import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/pending.js';
+import '../../i18n/locales/en/screens/g08.js';
 import { tickerForDescriptor } from '../../registry/coinTicker.js';
 import { pendingDisplayState } from '../utils/pendingHistory.js';
 import { formatLocalDateTime } from '../utils/dateTime.js';
 
-export const OFFLINE_ACTION_REASON = 'This action needs a network connection.';
+export const OFFLINE_ACTION_REASON = t(
+    'screen.historyShared.offlineActionReason',
+    undefined,
+    'This action needs a network connection.',
+);
 
 export const chainRegistry = registryLib.defaultRegistry();
 

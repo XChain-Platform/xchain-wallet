@@ -23,6 +23,10 @@ const recvSrc = readFileSync(
     join(wsRoot, 'packages', 'core', 'src', 'shared', 'routes', 'Receive.jsx'),
     'utf8',
 );
+const g11Src = readFileSync(
+    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'screens', 'g11.js'),
+    'utf8',
+);
 const receiveQrUriSrc = readFileSync(
     join(wsRoot, 'packages', 'core', 'src', 'shared', 'utils', 'receiveQrUri.js'),
     'utf8',
@@ -91,7 +95,16 @@ assert.match(
     /await shareContent\(data, \{ fallbackText: qrUri \}\)/,
     'uses native share before platform fallbacks',
 );
-assert.match(recvSrc, /title: `Receive \$\{asset\} with XChain`/, 'shares a useful title');
+assert.match(
+    recvSrc,
+    /title: t\('screen\.receive\.shareTitle', \{ asset \}, 'Receive \{asset\} with XChain'\)/,
+    'shares a useful title',
+);
+assert.match(
+    g11Src,
+    /'screen\.receive\.shareTitle': 'Receive \{asset\} with XChain'/,
+    'share title translation preserves the useful title',
+);
 assert.match(recvSrc, /url: qrUri/, 'shares the exact payment request URL');
 assert.match(
     recvSrc,

@@ -53,9 +53,9 @@ describe('LinkForm error banner', () => {
         fireEvent.change(inputs[0], { target: { value: '10' } });
         fireEvent.change(inputs[1], { target: { value: '20' } });
         await waitFor(() => expect(screen.getByRole('alert'))
-            .toHaveTextContent('Could not verify Action 1'));
+            .toHaveTextContent('Couldn\'t verify Action 1'));
         // Both lookups have to settle before the button stops reading "Looking up actions…".
         fireEvent.click(await screen.findByRole('button', { name: 'Link Actions' }));
-        expect(screen.getAllByText(/Could not verify Action 1/)).toHaveLength(1);
+        expect(screen.getAllByText(/Couldn't verify Action 1/)).toHaveLength(1);
     });
 });

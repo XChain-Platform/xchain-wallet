@@ -52,7 +52,7 @@ for (const stage of ['form', 'review', 'submitting', 'done']) {
 // Tier and chains pickers are gone (the protocol no longer uses tiers).
 assert.ok(!/Tier 1/.test(formSrc) && !/Tier 2/.test(formSrc),
     'StakeForm does not surface tier labels (capability-staking model dropped them)');
-assert.ok(/label="Amount"/.test(formSrc),
+assert.ok(/label=\{t\('send\.fields\.amount', undefined, 'Amount'\)\}/.test(formSrc),
     'StakeForm renders an Amount input');
 assert.ok(/New stake/.test(formSrc), 'StakeForm offers "New stake" mode');
 assert.ok(/Top up an existing stake/.test(formSrc),

@@ -21,6 +21,10 @@ class WatchPrefs(context: Context) {
         get() = preferences.getBoolean(HIDE_AMOUNTS_KEY, false)
         set(value) = preferences.edit().putBoolean(HIDE_AMOUNTS_KEY, value).apply()
 
+    var watchEnabled: Boolean
+        get() = preferences.getBoolean(WATCH_ENABLED_KEY, true)
+        set(value) = preferences.edit().putBoolean(WATCH_ENABLED_KEY, value).apply()
+
     private fun storedUnitsMode(): UnitsMode? =
         preferences.getString(UNITS_MODE_KEY, null)?.let { value ->
             UnitsMode.entries.firstOrNull { it.name == value }
@@ -30,5 +34,6 @@ class WatchPrefs(context: Context) {
         const val PREFS_NAME = "watch_prefs"
         private const val UNITS_MODE_KEY = "units_mode"
         private const val HIDE_AMOUNTS_KEY = "hide_amounts"
+        private const val WATCH_ENABLED_KEY = "watch_enabled"
     }
 }

@@ -17,7 +17,16 @@ import io.xchain.wallet.android.wear.ui.AlertDetailScreen
 import io.xchain.wallet.android.wear.ui.AlertDisplay
 import io.xchain.wallet.android.wear.ui.AlertDisplayValue
 import io.xchain.wallet.android.wear.ui.RequestDisplay
+import io.xchain.wallet.android.wear.data.MarkReadIntent
+import io.xchain.wallet.android.wear.data.OpenOnPhoneIntent
+import io.xchain.wallet.android.wear.data.SnapshotStore
+import io.xchain.wallet.android.wear.sync.WatchRequestActions
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -71,6 +80,7 @@ class AlertDetailScreenTest {
 
     @Test
     fun showsPendingRequestSentenceAmountAndExpiry() {
+        var dismisses = 0
         activity.setContent {
             AlertDetailScreen(
                 alert = null,
@@ -85,6 +95,7 @@ class AlertDetailScreenTest {
                 onOpenOnPhone = {},
                 text = ::text,
                 formatAt = { "Nov 14, 10:13 PM" },
+                onDismissRequest = { dismisses++ },
             )
         }
 
@@ -94,6 +105,52 @@ class AlertDetailScreenTest {
         }
         compose.onNodeWithText("Nov 14, 10:13 PM").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Open on phone").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Dismiss").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, dismisses) }
+    }
+
+    @Test
+    fun confirmsOpenOnPhoneForThreeSeconds() {
+        activity.setContent {
+            AlertDetailScreen(
+                alert = null,
+                request = RequestDisplay(
+                    pinned = AlertDisplayValue(key = "w1.requestWaiting"),
+                    lines = emptyList(),
+                ),
+                onOpenOnPhone = {},
+                text = ::text,
+                formatAt = { "unused" },
+            )
+        }
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Open on phone").performScrollTo().performClick()
+        compose.onNodeWithText("Check your phone").performScrollTo().assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(3_001L)
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.onNodeWithText("Check your phone").assertDoesNotExist()
+    }
+
+    @Test
+    fun requestActionsRouteAndDismissTheCachedRequest() = runBlocking {
+        val snapshot = """{"v":1,"builtAt":1,"balancesAt":1,"session":"unlocked","request":{"id":"req-01"},"settings":{"enabled":true}}"""
+        assertTrue(SnapshotStore(activity).save(snapshot.encodeToByteArray()))
+        val sent = mutableListOf<Any>()
+        val actions = WatchRequestActions(activity) { sent += it; true }
+
+        assertTrue(actions.openCurrentOnPhone())
+        assertEquals("/request/req-01", (sent.single() as OpenOnPhoneIntent).route)
+        assertTrue(actions.dismissCurrent())
+        assertEquals("req-01", (sent.last() as MarkReadIntent).id)
+        assertFalse(SnapshotStore(activity).latest!!.containsKey("request"))
+
+        val repeated = actions.filter(snapshot.encodeToByteArray())
+        assertFalse(Json.parseToJsonElement(repeated.decodeToString()).jsonObject.containsKey("request"))
+        val replacement = snapshot.replace("req-01", "req-02").encodeToByteArray()
+        assertTrue(Json.parseToJsonElement(actions.filter(replacement).decodeToString())
+            .jsonObject.containsKey("request"))
     }
 
     @Test
@@ -125,6 +182,8 @@ class AlertDetailScreenTest {
     private fun text(key: String): String = mapOf(
         "w4.title" to "Alert detail",
         "w4.openOnPhone" to "Open on phone",
+        "w4.checkYourPhone" to "Check your phone",
+        "w4.dismiss" to "Dismiss",
         "w4.requestSentence" to "Request",
         "w4.requestAmount" to "Amount",
         "w4.requestExpired" to "This request expired.",

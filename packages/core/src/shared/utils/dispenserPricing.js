@@ -14,8 +14,10 @@
 // price would read "1 MGRTEST per 0 DOGE", a price of nothing.
 
 import { multiplyAmounts } from '../../market/orderMath.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g16.js';
 
-export const DISPENSER_PRICE_STALE_MESSAGE = 'Not selling right now: no price in the last 24 hours';
+export const DISPENSER_PRICE_STALE_MESSAGE = t('screen.dispenserPricing.stale', {}, 'Not selling right now: no price in the last 24 hours');
 
 export function isDispenserPriceStale(row) {
     const value = row?.price_stale;
@@ -65,9 +67,9 @@ export function isOraclePricedRow(row) {
  */
 function oraclePriceLabel(row, feeds) {
     const addr = shortAddress(row.oracle_address);
-    const unresolved = `an oracle-set price (oracle ${addr}; open the dispenser for the price)`;
+    const unresolved = t('screen.dispenserPricing.oracleUnresolved', { addr }, 'an oracle-set price (oracle {addr}; open the dispenser for the price)');
     if (feeds === null) return unresolved;
-    if (feeds === undefined) return `an oracle-set price (checking ${addr}…)`;
+    if (feeds === undefined) return t('screen.dispenserPricing.oracleChecking', { addr }, 'an oracle-set price (checking {addr}…)');
     const tick = String(row.give_tick || '').toUpperCase();
     const coin = String(row.get_coin || '').toUpperCase();
     const fiat = String(row.fiat_code || row.fiat || '').toUpperCase();
@@ -79,10 +81,14 @@ function oraclePriceLabel(row, feeds) {
     const [feed] = matches;
     // `live`, never `pending`: a maturing quote prices nothing yet.
     if (!feed.live?.value) {
-        return `${feed.fiat || '?'} (oracle ${addr}): no current price, stale`;
+        return t('screen.dispenserPricing.oracleStale', {
+            fiat: feed.fiat || '?', addr,
+        }, '{fiat} (oracle {addr}): no current price, stale');
     }
     const fillPrice = multiplyAmounts(String(feed.live.value), String(row.give_amount || '1')) ?? feed.live.value;
-    return `${formatDecimal(fillPrice)} ${feed.fiat || '?'} (oracle ${addr})`;
+    return t('screen.dispenserPricing.oraclePrice', {
+        price: formatDecimal(fillPrice), fiat: feed.fiat || '?', addr,
+    }, '{price} {fiat} (oracle {addr})');
 }
 
 /**
@@ -97,9 +103,11 @@ export function dispenserRateLabel(row, oracleFeeds) {
     const give = `${formatDecimal(row.give_amount)} ${row.give_tick || '?'}`;
     if (isFiatPricedRow(row) && !isOraclePricedRow(row)
         && !(row.fiat_amount != null && row.fiat_code)) {
-        return `${give}, priced in fiat: open the dispenser for the current price`;
+        return t('screen.dispenserPricing.fiatRate', { give }, '{give}, priced in fiat: open the dispenser for the current price');
     }
-    return `${give} per ${dispenserFillPriceLabel(row, oracleFeeds)}`;
+    return t('screen.dispenserPricing.rate', {
+        give, price: dispenserFillPriceLabel(row, oracleFeeds),
+    }, '{give} per {price}');
 }
 
 /** Price of one complete fill, without repeating the quantity dispensed. */
@@ -109,10 +117,12 @@ export function dispenserFillPriceLabel(row, oracleFeeds) {
         if (isOraclePricedRow(row)) return oraclePriceLabel(row, oracleFeeds);
         return row.fiat_amount != null && row.fiat_code
             ? `${formatDecimal(row.fiat_amount)} ${row.fiat_code}`
-            : 'priced in fiat: open the dispenser for the current price';
+            : t('screen.dispenserPricing.fiatPrice', {}, 'priced in fiat: open the dispenser for the current price');
     }
     const payAsset = row.get_tick || row.get_coin || '?';
-    return `${formatDecimal(row.get_amount)} ${payAsset}`;
+    return t('screen.dispenserPricing.amountAsset', {
+        amount: formatDecimal(row.get_amount), payAsset,
+    }, '{amount} {payAsset}');
 }
 
 /**

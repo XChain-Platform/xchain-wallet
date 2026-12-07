@@ -275,13 +275,13 @@ describe('AttachContentForm title safety', () => {
         await review();
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Title cannot be longer than 100 characters.',
+            'Title can\'t be longer than 100 characters.',
         );
     });
 
     it.each([
-        ['Title', 'safe\u202eunsafe', 'Title cannot contain text-direction control characters.'],
-        ['Memo', 'safe\u200bunsafe', 'Memo cannot contain zero-width characters.'],
+        ['Title', 'safe\u202eunsafe', 'Title can\'t contain text-direction control characters.'],
+        ['Memo', 'safe\u200bunsafe', 'Memo can\'t contain zero-width characters.'],
     ])('refuses hostile %s text before review', async (label, value, message) => {
         mount();
         await chooseFile();
@@ -362,7 +362,7 @@ describe('AttachContentForm signing address validation', () => {
         await review();
 
         expect(await screen.findByText(
-            'The selected signing address is not valid for this network.',
+            'The selected signing address isn\'t valid for this network.',
         )).toBeInTheDocument();
         expect(screen.queryByRole('form', { name: 'Review artwork upload' })).toBeNull();
     });

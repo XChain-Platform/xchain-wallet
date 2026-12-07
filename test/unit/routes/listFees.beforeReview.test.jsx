@@ -177,12 +177,12 @@ describe('List form: Share, fee before review', () => {
         expect(screen.getByRole('slider', { name: 'Network fee' })).toBeTruthy();
     });
 
-    it('shows the fee even while the form cannot be submitted (not the owner)', async () => {
+    it('shows the fee even while the form can\'t be submitted (not the owner)', async () => {
         mount(
             <ListShareRoute walletId="wallet-1" listRef={listRef()} onBack={() => {}} />,
             makeMessaging({ getListByActionIndex: vi.fn().mockResolvedValue(detail('bc1qsomeoneelse')) }),
         );
-        expect(await screen.findByText(/is not an address in this wallet/i)).toBeTruthy();
+        expect(await screen.findByText(/isn't an address in this wallet/i)).toBeTruthy();
         await waitFor(() => expect(protocolRow()).toHaveTextContent('1 XCHAIN'));
         expect(shareFeeRow()).toHaveTextContent('1 XCHAIN');
     });
@@ -297,7 +297,7 @@ describe('sibling list forms, fee before review', () => {
         await waitFor(() => expect(protocolRow()).toHaveTextContent('0.05 XCHAIN'));
     });
 
-    it('Fork of a list this wallet does not own is a new list, so it reads Free', async () => {
+    it('Fork of a list this wallet doesn\'t own is a new list, so it reads Free', async () => {
         mount(
             <ListForkRoute walletId="wallet-1" listRef={listRef()} onBack={() => {}} />,
             makeMessaging({ getListByActionIndex: vi.fn().mockResolvedValue(detail('bc1qsomeoneelse')) }),

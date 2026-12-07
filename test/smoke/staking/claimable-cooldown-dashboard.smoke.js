@@ -35,6 +35,7 @@ const wsRoot = join(here, '..', '..', '..');
 const core = join(wsRoot, 'packages', 'core');
 const routes = join(core, 'src', 'shared', 'routes');
 const read = (p) => readFileSync(p, 'utf8');
+const stakingCopy = read(join(core, 'src', 'i18n', 'locales', 'en', 'screens', 'g13Staking.js'));
 
 // 1: the sum, and the claim ledger behind it.
 const flowPath = join(core, 'src', 'flows', 'stakingDashboard.js');
@@ -93,8 +94,12 @@ assert.ok(
 const listSrc = read(join(routes, 'StakingList.jsx'));
 assert.ok(/ready to claim/.test(listSrc), 'the claimable banner states what the figure is');
 assert.ok(
-    /firstValidatorRef \? \([\s\S]{0,200}Claim<\/Button>/.test(listSrc),
+    /firstValidatorRef \? \([\s\S]{0,300}<Button[^>]*onClick=\{\(\) => openClaim\(firstValidatorRef\)\}[^>]*>\{t\(["']screen\.StakeDetail\.claim["'][^)]*\)\}<\/Button>/.test(listSrc),
     'the banner offers a Claim control that deep-links to the validator detail page',
+);
+assert.ok(
+    /["']screen\.StakeDetail\.claim["']:\s*["']Claim["']/.test(stakingCopy),
+    'the banner Claim control keeps its English copy',
 );
 assert.ok(
     /reward pool is short/.test(listSrc),

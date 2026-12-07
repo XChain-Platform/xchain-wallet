@@ -23,6 +23,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { COMMON_ACTIONS, PROTOCOL_ONLY_ACTIONS } from '../../../packages/core/src/registry/actions.js';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -35,11 +36,20 @@ assert.match(form, /submitMethods: \{ hw: 'sweepTokenHw', software: 'sweepToken'
 // The options are Switch rows (ruling G118): each CATEGORY_META row carries an
 // icon between its label and defaultOn, and the list renders them as
 // role=switch rows whose on/off is aria-checked, bound to the flags state.
-assert.match(form, /key: 'balances', label: [^,]+, icon: '\w+', defaultOn: true/, 'balances default ON');
-assert.match(form, /key: 'ownerships', label: [^,]+, icon: '\w+', defaultOn: true/, 'ownerships default ON');
-assert.match(form, /key: 'orders', label: [^,]+, icon: '\w+', defaultOn: false/, 'orders default OFF');
-assert.match(form, /key: 'swaps', label: [^,]+, icon: '\w+', defaultOn: false/, 'swaps default OFF');
-assert.match(form, /key: 'dispensers', label: [^,]+, icon: '\w+', defaultOn: false/, 'dispensers default OFF');
+for (const [key, labelKey, label, defaultOn] of [
+    ['balances', 'screen.SweepForm.tokenBalances', 'Token balances', true],
+    ['ownerships', 'screen.SweepForm.tokenOwnerships', 'Token ownerships', true],
+    ['orders', 'screen.SweepForm.openOrdersForceClose', 'Open orders (force-close)', false],
+    ['swaps', 'screen.SweepForm.openSwapsForceClose', 'Open swaps (force-close)', false],
+    ['dispensers', 'screen.SweepForm.openDispensersForceClose', 'Open dispensers (force-close)', false],
+]) {
+    assert.match(
+        form,
+        new RegExp(`key: '${key}', label: t\\(["']${labelKey}["'][\\s\\S]{0,120}?\\), icon: '\\w+', defaultOn: ${defaultOn}`),
+        `${key} defaults ${defaultOn ? 'ON' : 'OFF'}`,
+    );
+    assert.equal(en[labelKey], label, `${key} label remains in the English dictionary`);
+}
 assert.match(form, /<OptionSwitchList\b[^>]*data-sweep-what-list="">[\s\S]*?<OptionSwitch\b[\s\S]*?checked=\{flags\[c\.key\]\}/,
     'the sweep options are OptionSwitch rows inside [data-sweep-what-list] bound to flags');
 assert.match(
@@ -55,16 +65,24 @@ assert.match(form, /typed confirm covers everything in the selected categories/,
 assert.match(form, /The counts show what the address holds now; the sweep moves whatever it holds when the transaction confirms/,
     'the What to sweep help tip says the counts are a snapshot');
 assert.match(form, /thirdPartyDestination/, 'third-party destination detection present');
-assert.match(form, /not one of this wallet's addresses/,
+assert.match(form, /t\("screen\.SweepForm\.thisDestinationIsNotOneOfThisWallets"/,
     'loud third-party warning copy present');
+assert.equal(en['screen.SweepForm.thisDestinationIsNotOneOfThisWallets'],
+    "This destination isn't one of this wallet's addresses.",
+    'third-party warning remains in the English dictionary');
 assert.match(form, /destinationAddressError/, 'checksum-level destination validation');
-assert.match(form, /gatedTickWarningCopy\(tick, 'sweep recipients'\)/,
+assert.match(form, /gatedTickWarningCopy\(tick, t\('screen\.SweepForm\.sweepRecipients'/,
     'PC-26 warning leg: sweep hands off no unlock keys');
+assert.equal(en['screen.SweepForm.sweepRecipients'], 'sweep recipients',
+    'sweep recipient copy remains in the English dictionary');
 assert.match(form, /copyGatedKeysToWallet/, 'migrate gate re-scopes keys to the new wallet');
 assert.match(form, /gatedContentScan/, 'migrate gate runs the PC-26 recovery scan');
 assert.match(form, /listGatedKeys/, 'gate checks vault custody before prompting');
-assert.match(form, /cannot run the key recovery scan/,
+assert.match(form, /t\('screen\.SweepForm\.cannotRunKeyRecoveryScan'/,
     'HW / watch-only degrade to a per-tick warning (§5 signer note)');
+assert.equal(en['screen.SweepForm.cannotRunKeyRecoveryScan'],
+    "This wallet can't run the key recovery scan ({reason}, so no key can be exported). Unlock keys for {ticks} may be lost after migration.",
+    'key recovery warning remains in the English dictionary');
 assert.match(form, /missingKeysNotice/, 'missing keys are said as a confirm-step notice');
 assert.doesNotMatch(form, /ackMissingKeys/, 'the form carries no acknowledgement gate');
 assert.match(form, /ResultScreen/, 'watcher (encode-only) result surface');

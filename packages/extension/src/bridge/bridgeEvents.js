@@ -161,10 +161,20 @@ async function notifyWalletSwitch(deps, accounts, sites) {
     }
 }
 
-// Narrow to the site's account grant, where an empty grant means every account.
+// Narrow to the site's account grant while denying poisoned sign-in wildcards.
 function accountsGrantedTo(site, accounts) {
     const granted = new Set(Array.isArray(site?.permissions?.accounts) ? site.permissions.accounts : []);
-    return granted.size > 0 ? accounts.filter((account) => granted.has(account?.id)) : accounts;
+    const coversAll = accountGrantCoversAllAccounts(site, accounts.length > 0);
+    return coversAll ? accounts : accounts.filter((account) => granted.has(account?.id));
+}
+
+// Preserve empty-account wildcards unless sign-in addresses make a populated
+// vault grant ambiguous. Treat that legacy shape as deny-only.
+export function accountGrantCoversAllAccounts(site, hasAccounts) {
+    const accountIds = site?.permissions?.accounts ?? [];
+    if (accountIds.length > 0) return false;
+    const addresses = site?.permissions?.addresses;
+    return !Array.isArray(addresses) || addresses.length === 0 || !hasAccounts;
 }
 
 function eventAccounts(accounts) {

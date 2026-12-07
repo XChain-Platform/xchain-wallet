@@ -40,9 +40,19 @@
 import { taggedLogger } from './taggedLogger.js';
 import { withAlertInbox } from './notificationInbox.js';
 import { ActiveAddressPoll, isVaultLockedError } from './activeAddressPoll.js';
+import {
+    BALANCES_BATCH_MAX_ADDRESSES,
+    BATCH_FEATURE_BALANCES,
+    isBatchUnsupported,
+    isBatchUnsupportedError,
+    rememberBatchUnsupported,
+} from '../flows/balances.js';
+import { EXPLORER_BACKGROUND_REQUEST } from '../sdk/explorerRateLimit.js';
 
 // 15 min: BTC blocks are 10 min apart, so new polls appear at most once per block.
 const DEFAULT_INTERVAL_MS = 15 * 60 * 1000;
+const INITIAL_POLL_DELAY_MS = 8 * 1000;
+const READ_CONCURRENCY = 4;
 const SEEN_CAP_PER_CHAIN = 500; // prune guard; open polls per chain stay far below this
 
 export class GovernancePollWatcher {
@@ -95,6 +105,8 @@ export class GovernancePollWatcher {
         });
 
         this._timer = null;
+        this._initialTimer = null;
+        this._started = false;
         this._ticking = false;
         // Bumped by stop() so a tick still awaiting the network delivers nothing after a lock.
         this._generation = 0;
@@ -104,25 +116,36 @@ export class GovernancePollWatcher {
         this._seenDirty = false;
     }
 
-    /** Begin polling. Fires an immediate tick, then every intervalMs. Idempotent. */
+    /** Begin polling after the cold-open window, then every intervalMs. Idempotent. */
     start() {
-        if (this._timer) return this;
-        this.pollOnce().catch((e) => this._log.error('GovernancePollWatcher: initial poll failed', e));
+        if (this._started) return this;
+        this._started = true;
         this._timer = setInterval(() => {
             this.pollOnce().catch((e) => this._log.error('GovernancePollWatcher: poll failed', e));
         }, this._intervalMs);
-        // Don't keep a Node process (Electron main) alive just for this timer.
-        if (this._timer && typeof this._timer.unref === 'function') this._timer.unref();
+        if (typeof this._timer?.unref === 'function') this._timer.unref();
+        if (this._intervalMs > INITIAL_POLL_DELAY_MS) {
+            this._initialTimer = setTimeout(() => {
+                this._initialTimer = null;
+                this.pollOnce().catch((e) => this._log.error('GovernancePollWatcher: initial poll failed', e));
+            }, INITIAL_POLL_DELAY_MS);
+            if (typeof this._initialTimer?.unref === 'function') this._initialTimer.unref();
+        }
         return this;
+    }
+
+    _clearPollingTimers() {
+        if (this._initialTimer) clearTimeout(this._initialTimer);
+        if (this._timer) clearInterval(this._timer);
+        this._initialTimer = null;
+        this._timer = null;
     }
 
     /** Stop polling and clear session state. */
     stop() {
         this._generation += 1;
-        if (this._timer) {
-            clearInterval(this._timer);
-            this._timer = null;
-        }
+        this._started = false;
+        this._clearPollingTimers();
         this._seen.clear();
         this._seenLoaded = false;
         this._seenDirty = false;
@@ -222,7 +245,10 @@ export class GovernancePollWatcher {
         // noRetry: a background poll must fail fast (the next tick IS the
         // retry); the SDK's backoff would otherwise hold the event loop open
         // and hammer an explorer that predates the polls endpoint (404).
-        const openRaw = await sdk.getPolls('open', 'status', { noRetry: true });
+        const openRaw = await sdk.getPolls('open', 'status', {
+            noRetry: true,
+            ...EXPLORER_BACKGROUND_REQUEST,
+        });
         const open = normalizeRows(openRaw);
         const firstSight = !this._seen.has(chainId);
         const seen = firstSight ? new Set() : this._seen.get(chainId);
@@ -295,25 +321,69 @@ export class GovernancePollWatcher {
     async _getHeldTicks(sdk, addrs) {
         const held = new Set();
         if (typeof sdk.getBalances !== 'function') return held;
-        let failed = false;
-        for (const address of addrs) {
-            let raw;
-            try {
-                raw = await sdk.getBalances(address, { noRetry: true });
-            } catch (e) {
-                this._log.warn('GovernancePollWatcher: getBalances failed', e);
-                failed = true;
-                continue;
-            }
-            // Accept the explorer's flat array (real SDK) or the wallet's
-            // `{ tokens: [...] }` shape (dev-mock SDK), like listOwnedTokens.
+        const addRows = (raw) => {
             for (const r of normalizeRows(raw)) {
                 const tick = typeof r?.tick === 'string' ? r.tick.toUpperCase() : null;
                 const qty = r?.quantity ?? r?.amount ?? r?.balance ?? null;
                 if (tick && qty != null && String(qty) !== '0' && Number(qty) > 0) held.add(tick);
             }
+        };
+        if (typeof sdk.getBalancesBatch === 'function'
+            && !isBatchUnsupported(sdk, BATCH_FEATURE_BALANCES)) {
+            for (let i = 0; i < addrs.length; i += BALANCES_BATCH_MAX_ADDRESSES) {
+                const chunk = addrs.slice(i, i + BALANCES_BATCH_MAX_ADDRESSES);
+                let batch;
+                try {
+                    batch = await sdk.getBalancesBatch(chunk, {
+                        noRetry: true,
+                        ...EXPLORER_BACKGROUND_REQUEST,
+                    });
+                } catch (e) {
+                    if (isBatchUnsupportedError(e)) {
+                        rememberBatchUnsupported(sdk, BATCH_FEATURE_BALANCES);
+                        return this._getHeldTicksPerAddress(sdk, addrs, addRows, held);
+                    }
+                    this._log.warn('GovernancePollWatcher: getBalancesBatch failed', e);
+                    return null;
+                }
+                if (!batch || typeof batch !== 'object'
+                    || !Object.prototype.hasOwnProperty.call(batch, chunk[0])) {
+                    rememberBatchUnsupported(sdk, BATCH_FEATURE_BALANCES);
+                    return this._getHeldTicksPerAddress(sdk, addrs, addRows, held);
+                }
+                for (const address of chunk) {
+                    const entry = batch[address];
+                    if (!entry || entry.error) {
+                        this._log.warn(`GovernancePollWatcher: getBalancesBatch missing ${address}`);
+                        return null;
+                    }
+                    addRows(entry.balances ?? entry);
+                }
+            }
+            return held;
         }
-        return failed ? null : held;
+        return this._getHeldTicksPerAddress(sdk, addrs, addRows, held);
+    }
+
+    async _getHeldTicksPerAddress(sdk, addrs, addRows, held) {
+        const rows = await mapWithConcurrency(addrs, READ_CONCURRENCY, async (address) => {
+            try {
+                return await sdk.getBalances(address, {
+                    noRetry: true,
+                    ...EXPLORER_BACKGROUND_REQUEST,
+                });
+            } catch (e) {
+                this._log.warn('GovernancePollWatcher: getBalances failed', e);
+                return null;
+            }
+        });
+        if (rows.some((raw) => raw === null)) return null;
+        for (const raw of rows) {
+            // Accept the explorer's flat array (real SDK) or the wallet's
+            // `{ tokens: [...] }` shape (dev-mock SDK), like listOwnedTokens.
+            addRows(raw);
+        }
+        return held;
     }
 }
 
@@ -323,4 +393,18 @@ function normalizeRows(raw) {
     if (Array.isArray(raw?.data)) return raw.data;
     if (Array.isArray(raw?.tokens)) return raw.tokens;
     return [];
+}
+
+async function mapWithConcurrency(items, concurrency, task) {
+    const results = new Array(items.length);
+    let next = 0;
+    const worker = async () => {
+        while (next < items.length) {
+            const index = next;
+            next += 1;
+            results[index] = await task(items[index], index);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+    return results;
 }

@@ -21,6 +21,10 @@ import { FormSection } from '../../../packages/core/src/ui/FormSection.jsx';
 
 afterEach(() => cleanup());
 
+const priceTitlePattern = /title=(?:"Price"|\{t\(\s*['"][^'"]+['"]\s*,[\s\S]*?,\s*['"]Price['"]\s*\)\})/;
+const publishedPricesTitlePattern = /title=(?:"Published Prices"|\{t\(\s*['"][^'"]+['"]\s*,[\s\S]*?,\s*['"]Published Prices['"]\s*\)\})/;
+const priceHelpPattern = /help=(?:"The price published for one token in the selected currency, with up to 8 decimal places\."|\{t\(\s*['"][^'"]+['"]\s*,[\s\S]*?,\s*['"]The price published for one token in the selected currency, with up to 8 decimal places\.['"]\s*\)\})/;
+
 describe('FormSection trailing slot', () => {
     it('renders the trailing node in the same header row as the title', () => {
         render(<FormSection title="My published prices" trailing={<button type="button">More info</button>}>body</FormSection>);
@@ -32,10 +36,22 @@ describe('FormSection trailing slot', () => {
 describe('OracleForm help affordance', () => {
     it('hands each explanation to a field help prop instead of a tip floating above a section', () => {
         const source = readFileSync('packages/core/src/shared/routes/OracleForm.jsx', 'utf8');
-        expect(source).toMatch(/title="Price"/);
-        expect(source).toMatch(/title="Published Prices"/);
-        expect(source).toMatch(/help="The price published for one token in the selected currency, with up to 8 decimal places\."/);
+        expect(source).toMatch(priceTitlePattern);
+        expect(source).toMatch(publishedPricesTitlePattern);
+        expect(source).toMatch(priceHelpPattern);
         expect(source).not.toMatch(/trailing=\{<InfoTip/);
         expect(source.match(/<InfoTip/g)).toBeNull();
+    });
+
+    it('accepts translated expression attributes with the English copy as the fallback', () => {
+        const source = `
+            <Field title={t('oracle.price', priceArgs, 'Price')} />
+            <FormSection title={t('oracle.publishedPrices', sectionArgs, 'Published Prices')} />
+            <Field help={t('oracle.priceHelp', helpArgs, 'The price published for one token in the selected currency, with up to 8 decimal places.')} />
+        `;
+
+        expect(source).toMatch(priceTitlePattern);
+        expect(source).toMatch(publishedPricesTitlePattern);
+        expect(source).toMatch(priceHelpPattern);
     });
 });

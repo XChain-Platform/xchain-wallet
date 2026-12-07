@@ -67,6 +67,13 @@ assert.match(src, /custom: !matchesDefault/, 'custom flag set when draft diverge
 assert.match(src, /sdkLib\.joinEndpoint\(descriptor\.explorer\)/, 'draft seeded with the joined default URL');
 assert.ok(!/descriptor\.explorer\?\.defaultUrl/.test(src), 'no bare defaultUrl seeding (drops the port)');
 assert.match(src, /function endpointError\(/, 'endpoint URLs are validated before they persist');
+assert.match(src, /checkEndpoints\(changed,/, 'changed endpoint URLs are checked before they persist');
+assert.match(
+    src,
+    /(?:t\('settings\.endpoints\.checkingEndpoints'\)|Checking Endpoints)/,
+    'Save shows its endpoint-checking state',
+);
+assert.match(src, /if \(!checked\.ok\)/, 'a failed endpoint check refuses the save');
 
 const registryPath = join(wsRoot, 'packages', 'core', 'src', 'sdk', 'SDKRegistry.js');
 const registrySrc = readFileSync(registryPath, 'utf8');

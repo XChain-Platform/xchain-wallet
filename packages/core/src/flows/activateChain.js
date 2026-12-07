@@ -43,6 +43,7 @@
 import { createAddress } from '../schemas/address.js';
 import { addressSourceForSignerKind } from '../schemas/constants.js';
 import { tickerForCoin } from '../registry/coinTicker.js';
+import { defaultAddressLabelNumbered, highestDefaultAddressNumber, walletChainAddressLabels } from './_defaultAddressLabel.js';
 import { unlockWalletRecord, WalletNotFoundError } from './unlockWallet.js';
 import { seedSettingsForChains } from './seedSettings.js';
 import { serializeSettingsWrites } from './settings.js';
@@ -183,6 +184,16 @@ export async function activateChain({
         let skipped = 0;
         const skippedAccountDetails = [];
         const custodySkippedAccountDetails = [];
+        // Another account of the wallet may already hold this chain, and one
+        // pass can add it to several accounts: number on from the wallet's
+        // highest "<TICKER> Address #N" so no default label repeats.
+        const ticker = tickerForCoin(descriptor.coin);
+        let labelNumber = highestDefaultAddressNumber(ticker, walletChainAddressLabels(allAddresses, {
+            accountIds: walletAccounts.map((a) => a.id),
+            wallet,
+            coin: descriptor.coin,
+            network: descriptor.networkKind,
+        }));
         for (const account of accounts) {
             const accountAddrs = allAddresses.filter((a) => a.accountId === account.id);
             const alreadyHasOnChain = accountAddrs.some(
@@ -217,6 +228,7 @@ export async function activateChain({
                 waitingForApp = true;
                 break;
             }
+            labelNumber += 1;
             const record = createAddress({
                 accountId: account.id,
                 chain: descriptor.coin,
@@ -226,7 +238,7 @@ export async function activateChain({
                 derivationPath: derived.path,
                 address: derived.address,
                 publicKey: derived.publicKey,
-                label: `${tickerForCoin(descriptor.coin)} Address #1`,
+                label: defaultAddressLabelNumbered(ticker, labelNumber),
                 signerId: signer.id,
             });
             await vault.addresses.put(record);

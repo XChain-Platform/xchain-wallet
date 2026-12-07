@@ -18,7 +18,7 @@ const host = vi.hoisted(() => ({
     wallet: { id: 'wallet-1', name: 'First Wallet', format: 'bip39' },
 }));
 
-vi.mock('../../../packages/web/src/messaging.js', async (importOriginal) => ({
+vi.mock('../../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
     ...await importOriginal(),
     getSessionStatus: vi.fn(async () => ({ state: 'unlocked' })),
     listWallets: vi.fn(async () => [host.wallet]),

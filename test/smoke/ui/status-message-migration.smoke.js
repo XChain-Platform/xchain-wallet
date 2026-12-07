@@ -81,9 +81,13 @@ assert.ok(
 
 // --- 2. every adopter imports the primitive ---------------------------
 
+// First-paint screens (Loading, Locked, VaultUnavailable, the startup banners)
+// import the primitive from its own module, ui/StatusMessage.jsx, so the ui
+// barrel stays out of the startup bundle (test/unit/web/startupImports.test.js);
+// that is the same shared primitive, never a local copy.
 for (const f of adopters) {
     assert.ok(
-        /import \{[^}]*\bStatusMessage\b[^}]*\} from '(@xchain-wallet\/core\/ui|(?:\.\.\/)+ui\/index\.js)';/.test(f.src),
+        /import \{[^}]*\bStatusMessage\b[^}]*\} from '(@xchain-wallet\/core\/ui|(?:\.\.\/)+ui\/index\.js|(?:\.\.\/)+ui\/StatusMessage\.jsx)';/.test(f.src),
         `${f.path} renders <StatusMessage> but does not import it from the ui barrel`,
     );
     assert.ok(

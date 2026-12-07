@@ -30,7 +30,11 @@ import { colorMixFallback } from './cssFallbacks.js';
 import { deterministicCssModuleOrderPlugin } from './cssDeterminism.js';
 import react from '@vitejs/plugin-react';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
-import { metaContentSecurityPolicyFor, profileAllowsTrezorConnect } from './src/csp.js';
+import {
+    buildMetaContentSecurityPolicyFor,
+    metaContentSecurityPolicyFor,
+    profileAllowsTrezorConnect,
+} from './src/csp.js';
 // Which feature set this build carries. Resolved once,
 // here, so the CSP and the stamp written into the dist cannot disagree.
 import {
@@ -217,7 +221,9 @@ const cspPlugin = {
                     // Trezor origins, which no WebView can reach anyway, rather
                     // than shipping a permanently-allowed remote script origin
                     // for a feature it does not have.
-                    content: metaContentSecurityPolicyFor(BUILD_PROFILE),
+                    content: STYLE_GUIDE_PASS
+                        ? metaContentSecurityPolicyFor(BUILD_PROFILE)
+                        : buildMetaContentSecurityPolicyFor(BUILD_PROFILE),
                 },
                 injectTo: 'head-prepend',
             },
@@ -364,6 +370,13 @@ export default defineConfig({
         // they did; the surface entries are empty in a `default` build.
         alias: [
             ...surfaceAliases,
+            // Worker requests have no SRI option and import-map integrity does
+            // not cover their entry script. Replacing the factory keeps the
+            // public web graph from emitting or starting that unchecked asset.
+            {
+                find: /^\.\/kdf\.worker-client\.js$/,
+                replacement: fileURLToPath(new URL('./src/kdfWorkerDisabled.js', import.meta.url)),
+            },
             { find: 'ws', replacement: wsBrowserShim },
             // xchain-sdk's encoder.js + explorer.js use `new http.Agent`
             // for connection pooling; browser manages its own pool, so
@@ -441,11 +454,15 @@ export default defineConfig({
     // only WalletUtils (pure PSBT helpers), never an explorer or encoder
     // client, so pre-bundling it hands the dev shell no path to a live SDK and
     // the flag above still decides that alone.
+    // bind_action_carrier.js and bind_reveal_inputs.js are deep CJS files the
+    // large multi-send runner imports, and hostBridge loads that runner at
+    // start-up. Served raw their named exports are missing and the session
+    // read fails into the Wallet Unavailable screen.
     // The real-SDK venue also pre-bundles the pre-flight amount validators that
     // hostBridge loads by path; off the flag that load fails and reports pass through.
     optimizeDeps: process.env.VITE_XCHAIN_REAL_SDK === '1'
-        ? { include: ['xchain-sdk', 'xchain-sdk/src/wallet.js', 'xchain-sdk/src/preflight/numeric.js', 'xchain-sdk/src/preflight/checks/amount_format.js'] }
-        : { include: ['xchain-sdk/src/wallet.js'], exclude: ['xchain-sdk'] },
+        ? { include: ['xchain-sdk', 'xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js', 'xchain-sdk/src/preflight/numeric.js', 'xchain-sdk/src/preflight/checks/amount_format.js'] }
+        : { include: ['xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js'], exclude: ['xchain-sdk'] },
     // Old-but-capable WebViews (below the soft floor in
     // src/platform/webviewFloor.js) drop any declaration that uses
     // `color-mix()`; this appends an `@supports not (...)` copy of each

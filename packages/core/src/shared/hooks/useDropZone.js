@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -52,7 +54,7 @@ function matchesAccept(file, accept) {
 function readFile(file, readAs) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onerror = () => reject(reader.error || new Error('Could not read the file.'));
+        reader.onerror = () => reject(reader.error || new Error(t("screen.useDropZone.couldNotReadTheFile", {}, "Couldn't read the file.")));
         reader.onload = () => resolve(reader.result);
         if (readAs === 'arrayBuffer') reader.readAsArrayBuffer(file);
         else reader.readAsText(file);
@@ -98,7 +100,7 @@ export function useDropZone({
             if (!mountedRef.current) return;
             await onFile({ file, content });
         } catch (err) {
-            if (mountedRef.current) onError?.(err?.message || 'Could not read the file.');
+            if (mountedRef.current) onError?.(err?.message || t("screen.useDropZone.couldNotReadTheFile", {}, "Couldn't read the file."));
         }
     }, [onFile, onError, accept, maxBytes, readAs]);
 

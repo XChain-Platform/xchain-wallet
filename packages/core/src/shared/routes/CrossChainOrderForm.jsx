@@ -31,9 +31,16 @@ import { withAdvancedOptions } from '../components/formStandard/advancedOptions.
 import { TypedNameContext, TypedNameListPage } from './CreateOrderForm.jsx';
 import { formatLocalDateTime } from '../utils/dateTime.js';
 import { decoder as decoderLib, registry as registryLib } from '@xchain-wallet/core';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/crossChainOrder.js';
 import '../../i18n/locales/en/crossChainSwap.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/palette.js';
+import '../../i18n/locales/en/receive.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/ui.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { useSettings } from '../hooks/useSettings.js';
@@ -73,6 +80,9 @@ import {
 import { customFeeReviewStop } from '../../flows/feeEstimate.js';
 import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 import styles from './IssueTokenForm.module.css';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned14b.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const NO_ACKNOWLEDGMENTS = new Set();
@@ -90,9 +100,9 @@ const PROTOCOL_COIN_TICKER = {
 // a valid future Expires.
 function expirationRefusal(mode, input, nowSec = Math.floor(Date.now() / 1000)) {
     if (mode === 'default') return null;
-    if (!String(input || '').trim()) return 'Pick an expiration date and time, or choose a common term.';
+    if (!String(input || '').trim()) return t('screen.CreateOrderForm.expirationRequired', {}, "Pick an expiration date and time, or choose a common term.");
     const unix = Number(expirationParam(mode, input));
-    if (!unix || unix <= nowSec) return 'Expiration must be a future date and time.';
+    if (!unix || unix <= nowSec) return t('screen.CreateOrderForm.expirationInvalid', {}, "Expiration must be a future date and time.");
     return null;
 }
 
@@ -151,7 +161,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
         submitMethods: { hw: 'orderActionHw', software: 'orderAction' },
         initialChainId,
         initialFromAddress,
-        noAddressMessage: 'No addresses on any network yet. Use Receive to generate addresses on at least two networks before creating a cross-chain order.',
+        noAddressMessage: t('screen.CrossChainOrderForm.noAddressesOnAnyNetworkYetUseReceive', {}, "No addresses on any network yet. Use Receive to generate addresses on at least two networks before creating a cross-chain order."),
     });
 
     const [getChainId, setGetChainId] = useState(/** @type {string | null} */ (null));
@@ -311,45 +321,45 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
     const validationError = useMemo(() => {
         if (!giveCoinTicker || !getCoinTicker) return null;
         if (giveCoinTicker === getCoinTicker) {
-            return 'Give and get networks must differ. For a same-chain order use Create order.';
+            return t('screen.CrossChainOrderForm.giveAndGetNetworksMustDifferForA', {}, "Give and get networks must differ. For a same-chain order use Create order.");
         }
         if (giveTick && giveTick.trim().toUpperCase() === giveCoinTicker) {
-            return `A cross-chain order cannot give native ${giveCoinTicker}. Pick a token to offer.`;
+            return t('screen.CrossChainOrderForm.aCrossChainOrderCanTGiveNative', { giveCoinTicker }, "A cross-chain order can't give native {giveCoinTicker}. Pick a token to offer.");
         }
         if (getTick && getTick.trim().toUpperCase() === getCoinTicker) {
-            return `A cross-chain order cannot get native ${getCoinTicker}; ask for a token on the get network.`;
+            return t('screen.CrossChainOrderForm.cannotGetNative', { getCoinTicker }, "A cross-chain order can't get native {getCoinTicker}; ask for a token on the get network.");
         }
         if (giveTick.trim()) {
-            const tickError = tickerReferenceError(giveTick, { noun: 'Give token', allowRef: true });
+            const tickError = tickerReferenceError(giveTick, { noun: t('screen.CrossChainOrderForm.giveToken', {}, "Give token"), allowRef: true });
             if (tickError) return tickError;
         }
         if (getTick.trim()) {
-            const tickError = tickerReferenceError(getTick, { noun: 'Get token', allowRef: true });
+            const tickError = tickerReferenceError(getTick, { noun: t('screen.CrossChainOrderForm.getToken', {}, "Get token"), allowRef: true });
             if (tickError) return tickError;
         }
         if (!giveOwnership && giveAmount) {
-            if (!isPlainPositive(giveAmount)) return 'Give amount must be a positive decimal number.';
+            if (!isPlainPositive(giveAmount)) return t('screen.CrossChainOrderForm.giveAmountMustBeAPositiveDecimalNumber', {}, "Give amount must be a positive decimal number.");
             const precisionError = tokenAmountPrecisionError(giveAmount, {
                 divisibility: giveTokenInfo?.divisibility,
                 tick: giveTick,
-                noun: 'Give amount',
+                noun: t('screen.CreateOrderForm.giveAmount', {}, "Give amount"),
             });
             if (precisionError) return precisionError;
             if (giveBalance !== null && compareDecimalStrings(giveAmount, giveBalance) === 1) {
-                return `Give amount is above your available ${giveTick.trim().toUpperCase()} balance.`;
+                return t('screen.CrossChainOrderForm.giveAmountIsAboveYourAvailableBalance', { toUpperCase: giveTick.trim().toUpperCase() }, "Give amount is above your available {toUpperCase} balance.");
             }
         }
         if (!getOwnership && getAmount) {
-            if (!isPlainPositive(getAmount)) return 'Get amount must be a positive decimal number.';
+            if (!isPlainPositive(getAmount)) return t('screen.CrossChainOrderForm.getAmountMustBeAPositiveDecimalNumber', {}, "Get amount must be a positive decimal number.");
             const precisionError = tokenAmountPrecisionError(getAmount, {
                 divisibility: getTokenInfo?.divisibility,
                 tick: getTick,
-                noun: 'Get amount',
+                noun: t('screen.CreateOrderForm.getAmount', {}, "Get amount"),
             });
             if (precisionError) return precisionError;
         }
         if (receiveAddressError) return receiveAddressError;
-        if (memo.includes('|') || memo.includes(';')) return 'Memo cannot contain "|" or ";".';
+        if (memo.includes('|') || memo.includes(';')) return t('screen.CrossChainOrderForm.memoCanTContainOr', {}, "Memo can't contain \"|\" or \";\".");
         const memoError = memoLengthError(memo.trim()) || memoCharacterError(memo.trim());
         if (memoError) return memoError;
         return null;
@@ -403,18 +413,18 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                                 ? 'xorder-memo'
                                 : 'form:order';
         const problems = {
-            'cross-chain-order-from': (!giveChainId || !fromAddress) ? 'Pick a source address first.' : null,
-            'cross-chain-order-give-token': !giveTick.trim() ? 'Enter the ticker to give.' : null,
-            'cross-chain-order-give-amount': !giveOwnership && !isPlainPositive(giveAmount) ? 'Enter a positive amount to give.' : null,
+            'cross-chain-order-from': (!giveChainId || !fromAddress) ? t('screen.CreateOrderForm.sourceAddressRequired', {}, "Pick a source address first.") : null,
+            'cross-chain-order-give-token': !giveTick.trim() ? t('screen.CreateOrderForm.giveTickerRequired', {}, "Enter the ticker to give.") : null,
+            'cross-chain-order-give-amount': !giveOwnership && !isPlainPositive(giveAmount) ? t('screen.CreateOrderForm.giveAmountRequired', {}, "Enter a positive amount to give.") : null,
             'cross-chain-order-get-token': !getChainId
-                ? 'Pick the network where you want to get assets.'
-                : (!getTick.trim() ? 'Enter the ticker to get.' : null),
-            'cross-chain-order-get-amount': !getOwnership && !isPlainPositive(getAmount) ? 'Enter a positive amount to get.' : null,
+                ? t('screen.CrossChainOrderForm.pickTheNetworkWhereYouWantToGet', {}, "Pick the network where you want to get assets.")
+                : (!getTick.trim() ? t('screen.CreateOrderForm.getTickerRequired', {}, "Enter the ticker to get.") : null),
+            'cross-chain-order-get-amount': !getOwnership && !isPlainPositive(getAmount) ? t('screen.CreateOrderForm.getAmountRequired', {}, "Enter a positive amount to get.") : null,
             'cross-chain-order-receive': !getAddress.trim()
-                ? `Receive address on ${getDescriptor?.displayName || 'the get network'} is required.`
+                ? t('screen.CrossChainOrderForm.receiveAddressOnIsRequired', { network: getDescriptor?.displayName || t('screen.CrossChainOrderForm.theGetNetwork', {}, "the get network") }, "Receive address on {network} is required.")
                 : null,
             'xorder-expires': expRefusal,
-            'xorder-memo': m.includes('|') || m.includes(';') ? 'Memo cannot contain "|" or ";".' : memoError,
+            'xorder-memo': m.includes('|') || m.includes(';') ? t('screen.CrossChainOrderForm.memoCanTContainOr', {}, "Memo can't contain \"|\" or \";\".") : memoError,
         };
         if (validationError && !problems[validationField]) problems[validationField] = validationError;
         return formErrors.validate(problems);
@@ -468,7 +478,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                 onApprove: (_creds, composed) => {
                     if (actionParams.EXPIRATION
                         && Number(actionParams.EXPIRATION) <= Math.floor(Date.now() / 1000)) {
-                        const error = new Error('Expiration must be a future date and time.');
+                        const error = new Error(t('screen.CreateOrderForm.expirationInvalid', {}, "Expiration must be a future date and time."));
                         error.code = 'EXPIRATION_STALE';
                         throw error;
                     }
@@ -481,7 +491,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
             });
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             if (err && (err.reason === 'user-rejected' || err.name === 'UserRejectedError')) return;
             if (err?.code !== 'EXPIRATION_STALE') {
@@ -493,7 +503,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                     chainId: giveChainId,
                     coinTicker: giveCoinTicker,
                     mandatory: nativeFee.mandatory,
-                    fallback: humanizeError(err, 'order').message,
+                    fallback: humanizeError(err, t('screen.CreateOrderForm.orderLower', {}, "order")).message,
                 }));
         } finally {
             submitInFlightRef.current = false;
@@ -510,7 +520,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
         if (!guardBeforeSign()) return;
         setFormError(null);
         if (singleEncode) { void openConfirmModal(); return; }
-        setStage('review');
+        setStage('review'); // i18n-ignore: internal state identifier
     }
 
     const hwSignerInfo = useSignerInfo({ walletId, signerId: isHwSource ? fromAddress?.signerId : null });
@@ -520,13 +530,13 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
         if (stage === 'submitting' || submitInFlightRef.current) return;
         if (!guardBeforeSign()) {
             setSubmitError(null);
-            setStage('form');
+            setStage('form'); // i18n-ignore: internal state identifier
             return;
         }
         if (!isWatcherMode && !isHwSource && (!signerReady && password.length === 0)) return;
         if (!isWatcherMode && isHwSource && hwStatus !== 'available') return;
         submitInFlightRef.current = true;
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: internal state identifier
         setSubmitError(null);
         try {
             const res = await submit({
@@ -540,14 +550,14 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
             });
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
-            setSubmitError(isBadPassword ? 'Incorrect password.' : submitFailureMessage(err, {
+            setSubmitError(isBadPassword ? t('composeMessage.incorrectPassword', {}, "Incorrect password.") : submitFailureMessage(err, {
                 chainId: giveChainId,
-                coinTicker: giveCoinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || 'Order failed.',
+                coinTicker: giveCoinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || t('screen.CrossChainOrderForm.orderFailed', {}, "Order failed."),
             }));
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal state identifier
             if (!isWatcherMode && !isHwSource) { passwordRef.current?.focus(); passwordRef.current?.select(); }
         } finally {
             submitInFlightRef.current = false;
@@ -579,12 +589,12 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
         clearGetAsset();
     }
 
-    function handleBuildAnother() { setResult(null); setSubmitError(null); setStage('form'); }
+    function handleBuildAnother() { setResult(null); setSubmitError(null); setStage('form'); } // i18n-ignore: internal state identifier
 
     function handleBack() {
         if (stage === 'review') {
             setSubmitError(null);
-            setStage('form');
+            setStage('form'); // i18n-ignore: internal state identifier
             return;
         }
         onBack();
@@ -595,7 +605,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
             nested={stage === 'review' || stage === 'submitting'}
             onBack={handleBack}
             backDisabled={stage === 'submitting'}
-            title={stage === 'review' || stage === 'submitting' ? 'Review Order' : 'Cross-Chain Order'}
+            title={stage === 'review' || stage === 'submitting' ? t('screen.CreateOrderForm.reviewOrder', {}, "Review Order") : t('screen.CrossChainOrderForm.crossChainOrder', {}, "Cross-Chain Order")}
             /* No My orders button on the form: the standard allows one action,
                and My orders has its own page and nav entry. The broadcast panel
                still links to it. */
@@ -608,16 +618,14 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
     );
 
     if (loadError) return wrap(<ListPage><StatusMessage variant="error">{loadError}</StatusMessage></ListPage>);
-    if (!addressesByChain || !giveChainId) return wrap(<ListPage><p className={styles.hint}>Loading…</p></ListPage>);
+    if (!addressesByChain || !giveChainId) return wrap(<ListPage><p className={styles.hint}>{t('addressList.detail.loading', {}, "Loading…")}</p></ListPage>);
 
     const chainIds = chainsWithAddresses.length ? chainsWithAddresses : [giveChainId];
     const distinctCoins = new Set(chainIds.map((cid) => chainRegistry.get(cid)?.coin).filter(Boolean));
     if (distinctCoins.size < 2) {
         return wrap(
             <ListPage>
-                <StatusMessage variant="error">
-                    A cross-chain order needs addresses on two different networks. Use Receive on a second network and try again.
-                </StatusMessage>
+                <StatusMessage variant="error">{t('screen.CrossChainOrderForm.aCrossChainOrderNeedsAddressesOnTwo', {}, "A cross-chain order needs addresses on two different networks. Use Receive on a second network and try again.")}</StatusMessage>
             </ListPage>,
         );
     }
@@ -628,22 +636,22 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
             return wrap(<ListPage><ResultScreen state="unsigned" result={result} onBuildAnother={handleBuildAnother} onDone={onBack} /></ListPage>);
         }
         if (result?.queued) {
-            return wrap(<ListPage><ResultScreen state="signed-not-broadcast" onDone={onBack} what="cross-chain order" unsaved={result.unsaved} /></ListPage>);
+            return wrap(<ListPage><ResultScreen state="signed-not-broadcast" onDone={onBack} what={t('screen.CrossChainOrderForm.crossChainOrder2', {}, "cross-chain order")} unsaved={result.unsaved} /></ListPage>);
         }
         return wrap(
             <ListPage>
-                <SectionHeader title="Cross-chain order broadcast" />
+                <SectionHeader title={t('screen.CrossChainOrderForm.broadcastTitle', undefined, 'Cross-chain order broadcast')} />
                 {txid ? (
                     <>
                         <p className={styles.successLabel}>{t('crossChainSwap.success.giveTxLabel')}</p>
                         <code className={styles.txid}>{txid}</code>
-                        <CopyButton value={txid} label="Copy Transaction ID" />
+                        <CopyButton value={txid} label={t('common.copyTransactionId', undefined, 'Copy Transaction ID')} />
                     </>
-                ) : <p className={styles.hint}>Broadcast complete.</p>}
+                ) : <p className={styles.hint}>{t('issue.broadcastComplete', {}, "Broadcast complete.")}</p>}
                 <p className={styles.hint}>{t('crossChainOrder.success.hint', { tick: giveTick.trim().toUpperCase() })}</p>
                 <div className={styles.actions}>
-                    {onManageOrders ? <Button variant="secondary" icon={<Icon.MarketIcon />} onClick={onManageOrders}>My Orders</Button> : null}
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                    {onManageOrders ? <Button variant="secondary" icon={<Icon.MarketIcon />} onClick={onManageOrders}>{t('palette.navMyOrders.title', {}, "My Orders")}</Button> : null}
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', undefined, 'Done')}</Button>
                 </div>
             </ListPage>,
         );
@@ -662,7 +670,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                 screenVariant={variant}
                 chainLabel={giveDescriptor?.displayName || giveChainId}
                 feeEstimate={feeEstimate}
-                feeText={feeEstimate?.coinAmount ? `Network fee: ${feeEstimate.coinAmount} ${giveCoinTicker}`.trim() : undefined}
+                feeText={feeEstimate?.coinAmount ? t('screen.CrossChainOrderForm.networkFee', { coinAmount: feeEstimate.coinAmount, giveCoinTicker: giveCoinTicker }, "Network fee: {coinAmount} {giveCoinTicker}").trim() : undefined}
                 signerReady={signerReady}
                 password={password}
                 onPasswordChange={setPassword}
@@ -682,7 +690,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, "From Address")}
                 walletId={walletId}
                 chainId={giveChainId}
                 // A picked give token holds From to its network, as on the
@@ -692,7 +700,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                 lockNetwork={Boolean(giveTick.trim())}
                 onChainChange={handleGiveChainChange}
                 unavailableReason={(_address, cid) => (cid && cid === getChainId
-                    ? 'This address is on the Get network. Give and Get use different networks.'
+                    ? t('screen.CrossChainOrderForm.thisAddressIsOnTheGetNetworkGive', {}, "This address is on the Get network. Give and Get use different networks.")
                     : null)}
                 onPick={(a) => { setFromAddressId(a.id); setSourcePickerOpen(false); }}
                 onBack={() => setSourcePickerOpen(false)}
@@ -706,7 +714,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                 <TokenPicker
                     purpose="send"
                     walletId={walletId}
-                    title="Select Give Token"
+                    title={t('screen.CrossChainOrderForm.selectGiveToken', {}, "Select Give Token")}
                     kindFilter="tokens"
                     kindLocked
                     onSelect={(selection) => {
@@ -738,7 +746,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                 <TokenPicker
                     purpose="receive"
                     walletId={walletId}
-                    title="Select Get Token"
+                    title={t('screen.CrossChainOrderForm.selectGetToken', {}, "Select Get Token")}
                     kindFilter="tokens"
                     kindLocked
                     tokenQuery={getTypedQuery}
@@ -761,7 +769,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="Receive At"
+                title={t('screen.CreateOrderForm.receiveAtTitle', {}, "Receive At")}
                 walletId={walletId}
                 chainId={getChainId}
                 lockNetwork
@@ -786,7 +794,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setStage('form'); setSubmitError(null); }}
+                onReject={() => { setStage('form'); setSubmitError(null); }} // i18n-ignore: internal state identifier
                 decoded={legacyDecoded}
                 chainLabel={giveDescriptor?.displayName || giveChainId}
                 screenVariant={variant}
@@ -841,7 +849,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
     const giveTickUpper = giveTick.trim().toUpperCase();
     const getTickUpper = getTick.trim().toUpperCase();
     const giveBalanceText = giveBalance != null && giveTick.trim()
-        ? `${formatWithThousands(giveBalance)} ${giveTickUpper} available`
+        ? t('screen.CrossChainOrderForm.available', { formatWithThousands: formatWithThousands(giveBalance), giveTickUpper: giveTickUpper }, "{formatWithThousands} {giveTickUpper} available")
         : null;
     const onGiveMax = giveBalance && Number(giveBalance) > 0
         ? () => setGiveAmount(giveBalance)
@@ -853,28 +861,28 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
         : null;
     const displayedRate = rate === '0' ? '< 0.00000001' : rate;
     const rateText = displayedRate && giveTickUpper && getTickUpper
-        ? `1 ${giveTickUpper} = ${displayedRate} ${getTickUpper}`
-        : 'Enter both amounts to see the rate';
+        ? t('screen.CrossChainOrderForm.copy1', { giveTickUpper: giveTickUpper, displayedRate: displayedRate, getTickUpper: getTickUpper }, "1 {giveTickUpper} = {displayedRate} {getTickUpper}")
+        : t('screen.CreateOrderForm.rateMissing', {}, "Enter both amounts to see the rate");
     const rateLine = <RateLine text={rateText} />;
 
     // Order Terms reads the expiry: "3 months" or "Expires <time>".
     const termsParts = [];
     const expParam = expirationParam(expMode, expInput);
-    if (expMode === 'default') termsParts.push('3 months');
-    else termsParts.push(expParam ? `Expires ${formatLocalDateTime(Number(expParam))}` : 'Custom expiry');
+    if (expMode === 'default') termsParts.push(t('components.expiration.threeMonths', {}, "3 months"));
+    else termsParts.push(expParam ? t('screen.CrossChainOrderForm.expires', { formatLocalDateTime: formatLocalDateTime(Number(expParam)) }, "Expires {formatLocalDateTime}") : t('screen.CreateOrderForm.customExpiry', {}, "Custom expiry"));
     // The standard's summaries join their parts with ", ".
     const termsSummary = joinSummary(...termsParts);
 
     const sideSummary = (tick, amount, ownership) => {
         const upper = tick.trim().toUpperCase();
-        if (!upper) return 'No token yet';
-        if (ownership) return `Ownership of ${upper}`;
-        return amount ? `${formatWithThousands(amount)} ${upper}` : upper;
+        if (!upper) return t('screen.CreateBetFeedForm.noTokenYet', {}, "No token yet");
+        if (ownership) return t('screen.CrossChainOrderForm.ownershipOf', { upper: upper }, "Ownership of {upper}");
+        return amount ? t('screen.CrossChainOrderForm.copy', { formatWithThousands: formatWithThousands(amount), upper: upper }, "{formatWithThousands} {upper}") : upper;
     };
     // The main section's closed summary, "100 DANKEST for 5 COOL".
     const orderSummary = giveTickUpper || getTickUpper
-        ? `${sideSummary(giveTick, giveAmount, giveOwnership)} for ${sideSummary(getTick, getAmount, getOwnership)}`
-        : 'No tokens yet';
+        ? t('screen.CrossChainOrderForm.for', { sideSummary: sideSummary(giveTick, giveAmount, giveOwnership), sideSummary2: sideSummary(getTick, getAmount, getOwnership) }, "{sideSummary} for {sideSummary2}")
+        : t('home.tabs.noTokensYet', {}, "No tokens yet");
 
     const { view, setView, sections, setSectionOpen } = giveGetView;
     // Spread onto a standard section; the open state lives in
@@ -885,7 +893,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
     // Which section holds an error, so each review attempt reopens it.
     const termsHasError = Boolean(expirationRefusal(expMode, expInput));
     const memoError = memo.includes('|') || memo.includes(';')
-        ? 'Memo cannot contain "|" or ";".'
+        ? t('screen.CrossChainOrderForm.memoCanTContainOr', {}, "Memo can't contain \"|\" or \";\".")
         : (memoLengthError(memo.trim()) || memoCharacterError(memo.trim()) || null);
     const feeHasError = Boolean(customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate }));
     const orderHasError = Boolean(validationError || formError) && !termsHasError && !memoError && !feeHasError;
@@ -895,8 +903,8 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
     // Flipping one clears that side's amount.
     const giveOwnershipToggle = (
         <OwnershipToggle
-            label="Give this token's ownership (not a balance)"
-            help={`Offer control of the whole token instead of a quantity. Transfers the entire ownership of ${giveTickUpper || 'this token'} when the order fills.`}
+            label={t('screen.CrossChainOrderForm.giveThisTokenSOwnershipNotABalance', {}, "Give this token's ownership (not a balance)")}
+            help={t('screen.CrossChainOrderForm.offerControlOfTheWholeTokenInsteadOf', { token: giveTickUpper || t('components.giveGet.thisToken', {}, "this token") }, "Offer control of the whole token instead of a quantity. Transfers the entire ownership of {token} when the order fills.")}
             checked={giveOwnership}
             onChange={(checked) => {
                 if (checked !== giveOwnership) setGiveAmount('');
@@ -906,8 +914,8 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
     );
     const getOwnershipToggle = (
         <OwnershipToggle
-            label="Require the matcher to give that token's ownership"
-            help={`Ask for control of the whole token instead of a quantity. The matcher must currently own ${getTickUpper || 'this token'}; on a fill its ownership is released to your Receive at address.`}
+            label={t('screen.CrossChainOrderForm.requireTheMatcherToGiveThatTokenS', {}, "Require the matcher to give that token's ownership")}
+            help={t('screen.CrossChainOrderForm.askForControlOfTheWholeTokenInstead', { token: getTickUpper || t('components.giveGet.thisToken', {}, "this token") }, "Ask for control of the whole token instead of a quantity. The matcher must currently own {token}; on a fill its ownership is released to your Receive at address.")}
             checked={getOwnership}
             onChange={(checked) => {
                 if (checked !== getOwnership) setGetAmount('');
@@ -916,14 +924,14 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
         />
     );
 
-    const giveNetworkHelp = 'The chain you pay from. The token you give, your From address and the network fee are on this chain.';
-    const getNetworkHelp = 'The chain you want to be paid on. The token you get and your Receive at address are on this chain.';
-    const fromHelp = 'The wallet address that offers the give token and signs this cross-chain order.';
-    const receiveHelp = 'Your address on the get network. Each fill is released to it.';
+    const giveNetworkHelp = t('screen.CrossChainOrderForm.theChainYouPayFromTheTokenYou', {}, "The chain you pay from. The token you give, your From address and the network fee are on this chain.");
+    const getNetworkHelp = t('screen.CrossChainOrderForm.theChainYouWantToBePaidOn', {}, "The chain you want to be paid on. The token you get and your Receive at address are on this chain.");
+    const fromHelp = t('screen.CrossChainOrderForm.theWalletAddressThatOffersTheGiveToken', {}, "The wallet address that offers the give token and signs this cross-chain order.");
+    const receiveHelp = t('screen.CrossChainOrderForm.yourAddressOnTheGetNetworkEachFill', {}, "Your address on the get network. Each fill is released to it.");
     // Shown inside From, and only when the give network has no
     // address at all, so the first default pick never opens From for good.
     const noAddressNotice = !(addressesByChain[giveChainId] || []).length ? (
-        <FormNotice variant="error">No address on this network. Use Receive to generate one first.</FormNotice>
+        <FormNotice variant="error">{t('send.source.noAddress', {}, "No address on this network. Use Receive to generate one first.")}</FormNotice>
     ) : null;
 
     // Receive at: a standard address field right under You get in both views.
@@ -932,18 +940,18 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
     // Place Order); an empty one errors once a review attempt has refused it.
     const receiveFieldError = receiveAddressError
         || (reviewAttempt > 0 && !getAddress.trim() && getChainId
-            ? `Receive address on ${getDescriptor?.displayName || 'the get network'} is required.`
+            ? t('screen.CrossChainOrderForm.receiveAddressOnIsRequired', { network: getDescriptor?.displayName || t('screen.CrossChainOrderForm.theGetNetwork', {}, "the get network") }, "Receive address on {network} is required.")
             : null);
     const receiveField = (
         <AddressField
             id="cross-chain-order-receive"
-            label="Receive at"
+            label={t('screen.CrossChainOrderForm.receiveAt2', {}, 'Receive at')}
             help={receiveHelp}
             value={getAddress}
             onChange={(e) => setGetAddress(e.target.value)}
             error={receiveFieldError || undefined}
             icon={getChainId ? 'addresses' : undefined}
-            iconLabel="Choose receive address"
+            iconLabel={t('receive.chooseReceiveAddress', {}, "Choose receive address")}
             onIconClick={getChainId ? () => setReceivePickerOpen(true) : undefined}
             autoComplete="off"
             autoCorrect="off"
@@ -956,18 +964,18 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
     const quickOrder = (
         <GiveGetQuick
             give={{
-                label: 'You give',
-                help: 'The token you offer on the give network. It is held in escrow while the order rests on the book, and may fill in parts.',
+                label: t('components.giveGet.youGive', {}, "You give"),
+                help: t('screen.CrossChainOrderForm.theTokenYouOfferOnTheGiveNetwork', {}, "The token you offer on the give network. It's held in escrow while the order rests on the book, and may fill in parts."),
                 // No network control; the card shows the asset's network read-only.
                 asset: giveTick && giveChainId ? { chainId: giveChainId, tick: giveTick } : null,
-                assetLabel: 'Give token',
+                assetLabel: t('screen.CrossChainOrderForm.giveToken', {}, "Give token"),
                 onOpenAsset: () => setGivePickerOpen(true),
                 amount: giveAmount,
                 onAmountChange: amountInput(setGiveAmount),
-                amountLabel: 'Give amount',
+                amountLabel: t('screen.CreateOrderForm.giveAmount', {}, "Give amount"),
                 divisibility: giveTokenInfo?.divisibility,
                 ownership: giveOwnership,
-                ownershipHint: 'Moves as one piece when the order fills.',
+                ownershipHint: t('screen.CrossChainOrderForm.movesAsOnePieceWhenTheOrderFills', {}, "Moves as one piece when the order fills."),
                 balanceText: giveBalanceText,
                 onMax: onGiveMax || null,
                 maxDisabled: !giveBalance,
@@ -975,21 +983,21 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                 // live in From, the standard's first section.
             }}
             get={{
-                label: 'You get',
-                help: 'The token you want on the get network. Each fill is released to your Receive at address there.',
+                label: t('components.giveGet.youGet', {}, "You get"),
+                help: t('screen.CrossChainOrderForm.theTokenYouWantOnTheGetNetwork', {}, "The token you want on the get network. Each fill is released to your Receive at address there."),
                 // No network control; the card shows the asset's network read-only.
                 asset: getTick && getChainId ? { chainId: getChainId, tick: getTick } : null,
-                assetLabel: 'Get token',
+                assetLabel: t('screen.CrossChainOrderForm.getToken', {}, "Get token"),
                 onOpenAsset: () => setGetPickerOpen(true),
                 amount: getAmount,
                 onAmountChange: amountInput(setGetAmount),
-                amountLabel: 'Get amount',
+                amountLabel: t('screen.CreateOrderForm.getAmount', {}, "Get amount"),
                 divisibility: getTokenInfo?.divisibility,
                 ownership: getOwnership,
-                ownershipHint: 'The matcher hands over this token name.',
+                ownershipHint: t('screen.CreateOrderForm.getOwnershipHint', {}, "The matcher hands over this token name."),
             }}
             onFlip={getChainId ? flipSides : undefined}
-            flipLabel="Flip give and get, networks included"
+            flipLabel={t('screen.CrossChainOrderForm.flipGiveAndGetNetworksIncluded', {}, "Flip give and get, networks included")}
             rate={<>{receiveField}{rateLine}</>}
         />
     );
@@ -1000,16 +1008,16 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
         <>
                         <TokenFieldWithHelp
                             id="cross-chain-order-give-token"
-                            label="Give token"
-                            help="The token ticker or token reference you are offering on the give network."
+                            label={t('screen.CrossChainOrderForm.giveToken', {}, "Give token")}
+                            help={t('screen.CrossChainOrderForm.theTokenTickerOrTokenReferenceYouAre', {}, "The token ticker or token reference you are offering on the give network.")}
                             value={giveTick && giveChainId ? { chainId: giveChainId, tick: giveTick } : null}
                             onOpenPicker={() => setGivePickerOpen(true)}
                         />
                         {!giveOwnership ? (
                             <AmountField
                                 id="cross-chain-order-give-amount"
-                                label="Give amount"
-                                help="The amount of the give token placed in escrow. The order waits on the network's order book and may fill in parts. Use Cross-chain swap for one all-or-nothing fill."
+                                label={t('screen.CreateOrderForm.giveAmount', {}, "Give amount")}
+                                help={t('screen.CrossChainOrderForm.theAmountOfTheGiveTokenPlacedIn', {}, "The amount of the give token placed in escrow. The order waits on the network's order book and may fill in parts. Use Cross-chain swap for one all-or-nothing fill.")}
                                 amount={giveAmount}
                                 tick={giveTick}
                                 divisibility={giveTokenInfo?.divisibility}
@@ -1024,16 +1032,16 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                             chain decides the get network; a typed name named no chain. */}
                         <TokenFieldWithHelp
                             id="cross-chain-order-get-token"
-                            label="Get token"
-                            help="The token you want to receive. Its network is the get network."
+                            label={t('screen.CrossChainOrderForm.getToken', {}, "Get token")}
+                            help={t('screen.CrossChainOrderForm.theTokenYouWantToReceiveItsNetwork', {}, "The token you want to receive. Its network is the get network.")}
                             value={getTick && getChainId ? { chainId: getChainId, tick: getTick } : null}
                             onOpenPicker={() => setGetPickerOpen(true)}
                         />
                         {!getOwnership ? (
                             <AmountField
                                 id="cross-chain-order-get-amount"
-                                label="Get amount"
-                                help="The total amount of the get token required in exchange for the offered asset."
+                                label={t('screen.CreateOrderForm.getAmount', {}, "Get amount")}
+                                help={t('screen.CrossChainOrderForm.theTotalAmountOfTheGetTokenRequired', {}, "The total amount of the get token required in exchange for the offered asset.")}
                                 amount={getAmount}
                                 tick={getTick}
                                 divisibility={getTokenInfo?.divisibility}
@@ -1060,8 +1068,8 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                             mode={expMode}
                             input={expInput}
                             onChange={(mode, input) => { setExpMode(mode); setExpInput(input); }}
-                            help="Pick a common term or set the exact date and time when this order stops accepting fills."
-                            expiresHelp="When the order stops accepting fills. Set by the Expiration choice, or pick a time to expire at a specific time."
+                            help={t('screen.CrossChainOrderForm.pickACommonTermOrSetTheExact', {}, "Pick a common term or set the exact date and time when this order stops accepting fills.")}
+                            expiresHelp={t('screen.CrossChainOrderForm.whenTheOrderStopsAcceptingFillsSetBy', {}, "When the order stops accepting fills. Set by the Expiration choice, or pick a time to expire at a specific time.")}
                         />
         </>
     );
@@ -1069,7 +1077,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Create cross-chain order"
+            label={t('screen.CrossChainOrderForm.createCrossChainOrder', {}, "Create cross-chain order")}
             onSubmit={handleReview}
             errors={formErrors}
             data-form-standard="cross-chain-order"
@@ -1096,7 +1104,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                     addressId="cross-chain-order-from"
                     formErrorKey="cross-chain-order-from"
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', {}, "Choose source address")}
                     addressHelp={fromHelp}
                     revealKey={revealOn(!fromAddress)}
                     missing={noAddressNotice}
@@ -1126,15 +1134,13 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
                 <FormAction
                     icon={<Icon.MarketIcon />}
                     loading={confirmAction.composing}
-                >
-                    Place Order
-                </FormAction>
+                >{t('components.confirmSummary.verbPlaceOrder', {}, "Place Order")}</FormAction>
             )}
         >
             {/* The main section, open, holds both sides in either view. */}
             <FormSection
                 id="order"
-                title="Order"
+                title={t('screen.CreateOrderForm.order', {}, "Order")}
                 icon={Icon.MarketIcon}
                 {...bind('order')}
                 revealKey={revealOn(orderHasError)}
@@ -1142,24 +1148,26 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
             >
                 {/* One form either way (operator 2026-11-13): Quick | Full only
                     restyles this section's give and get inputs. */}
-                <ViewSwitch value={view} onChange={setView} label="Order input style" inSection />
+                <ViewSwitch value={view} onChange={setView} label={t('screen.CreateOrderForm.inputStyle', {}, "Order input style")} inSection />
                 {view === 'quick' ? quickOrder : fullOrder}
             </FormSection>
             {/* Both ownership switches live in one optional section in both styles. */}
             <FormSection
                 id="ownership"
-                title="Ownership"
+                title={t('components.giveGet.ownership', {}, "Ownership")}
                 icon={Icon.KeyIcon}
                 optional
                 {...bind('ownership')}
-                summary={giveOwnership || getOwnership ? 'Ownership' : 'Amounts'}
+                summary={giveOwnership || getOwnership
+                    ? t('components.giveGet.ownership', {}, "Ownership")
+                    : t('screen.CrossChainOrderForm.amounts', {}, "Amounts")}
             >
                 {giveOwnershipToggle}
                 {getOwnershipToggle}
             </FormSection>
             <FormSection
                 id="options"
-                title="Order Terms"
+                title={t('screen.CreateOrderForm.orderTerms', {}, "Order Terms")}
                 icon={Icon.FilterIcon}
                 optional
                 {...bind('options')}
@@ -1193,7 +1201,7 @@ function TokenFieldWithHelp({ help, ...props }) {
         <div ref={rootRef}>
             <TokenField {...props} />
             {labelHost ? createPortal(
-                <InfoTip label={help} aria={`About ${props.label}`} />,
+                <InfoTip label={help} aria={t('ui.field.about', { label: props.label }, "About {label}")} />,
                 labelHost,
             ) : null}
         </div>

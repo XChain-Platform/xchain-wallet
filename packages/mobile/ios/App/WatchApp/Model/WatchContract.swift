@@ -31,6 +31,8 @@ struct SnapshotNetwork: Codable {
 struct SnapshotTotals: Codable {
     let fiatText: String
     let unitsText: String
+    var changeText: String? = nil
+    var up: Bool? = nil
 }
 
 struct SnapshotRow: Codable {
@@ -40,6 +42,8 @@ struct SnapshotRow: Codable {
     let displayName: String
     let amountText: String
     let fiatText: String
+    var changeText: String? = nil
+    var up: Bool? = nil
     let noPrice: Bool
     let pendingText: String
     let unavailable: Bool

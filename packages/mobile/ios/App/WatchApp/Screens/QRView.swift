@@ -4,9 +4,21 @@
 import SwiftUI
 
 struct QRView: View {
-    private static let quietZoneModules = 4
+    static let quietZoneModules = 2
 
     let qr: SnapshotQr
+
+    static func moduleSide(qrSize: Int, availableWidth: CGFloat) -> CGFloat {
+        availableWidth / CGFloat(qrSize + quietZoneModules * 2)
+    }
+
+    static func codeSide(qrSize: Int, availableWidth: CGFloat) -> CGFloat {
+        moduleSide(qrSize: qrSize, availableWidth: availableWidth) * CGFloat(qrSize)
+    }
+
+    static func quietZoneSide(qrSize: Int, availableWidth: CGFloat) -> CGFloat {
+        availableWidth - codeSide(qrSize: qrSize, availableWidth: availableWidth)
+    }
 
     var body: some View {
         Canvas { context, size in
@@ -14,18 +26,18 @@ struct QRView: View {
                 return
             }
 
-            let diameter = min(size.width, size.height)
-            let side = diameter / sqrt(2)
+            let side = min(size.width, size.height)
             let origin = CGPoint(
                 x: (size.width - side) / 2,
                 y: (size.height - side) / 2
             )
+            let square = CGRect(origin: origin, size: CGSize(width: side, height: side))
             context.fill(
-                Path(CGRect(origin: origin, size: CGSize(width: side, height: side))),
+                Path(roundedRect: square, cornerRadius: 12),
                 with: .color(.white)
             )
 
-            let moduleSide = side / CGFloat(qr.size + Self.quietZoneModules * 2)
+            let moduleSide = Self.moduleSide(qrSize: qr.size, availableWidth: side)
             for (index, filled) in modules.enumerated() where filled {
                 let column = index % qr.size + Self.quietZoneModules
                 let row = index / qr.size + Self.quietZoneModules

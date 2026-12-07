@@ -30,10 +30,12 @@
 
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { flows } from '../../../packages/core/src/index.js';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -50,6 +52,7 @@ assert.ok(existsSync(listPath), 'ContractsList.jsx exists');
 assert.ok(existsSync(hookPath), 'useBtcAddressesPresent.js exists');
 
 const listSrc = readFileSync(listPath, 'utf8');
+const rawListSrc = await readFile(listPath, 'utf8');
 const hookSrc = readFileSync(hookPath, 'utf8');
 
 // --- 1. Single-component export --------------------------------------
@@ -64,14 +67,24 @@ assert.equal(
 // --- 2. Three sections ------------------------------------------------
 
 // One list at a time, picked by the operator-ruled icon tabs above it.
-assert.ok(/<Icon\.GridIcon \/>All</.test(listSrc), 'All contracts tab');
+assert.ok(
+    /<Icon\.GridIcon \/>\{t\('components\.listPickerScreen\.tabAll'/.test(rawListSrc),
+    'All contracts tab uses its translation key',
+);
+assert.equal(en['components.listPickerScreen.tabAll'], 'All',
+    'All contracts tab keeps its English copy');
 // The smoke runner's English-copy loader swaps t('key') for its English text,
 // and a bare node run reads the call itself, so either form passes.
 assert.ok(
     /<Icon\.UserIcon \/>(?:\{t\('routes\.contractsList\.myContracts'\)\}|My Contracts)</.test(listSrc),
     'My Contracts tab uses its translation key',
 );
-assert.ok(/<Icon\.DollarIcon \/>Interactions</.test(listSrc), 'Interactions tab');
+assert.ok(
+    /<Icon\.DollarIcon \/>\{t\('screen\.ContractsList\.interactions'/.test(rawListSrc),
+    'Interactions tab uses its translation key',
+);
+assert.equal(en['screen.ContractsList.interactions'], 'Interactions',
+    'Interactions tab keeps its English copy');
 
 // --- 3. Messaging wiring + row merging --------------------------------
 
@@ -101,9 +114,11 @@ assert.ok(
     'ContractsList sorts rows newest-block-first',
 );
 assert.ok(
-    /searchPlaceholder="Search"[\s\S]*?searchLabel="Search contracts"/.test(listSrc),
+    /searchPlaceholder=\{t\('routes\.addressList\.search'[\s\S]*?searchLabel="Search contracts"/.test(rawListSrc),
     'ContractsList renders a client-side search input',
 );
+assert.equal(en['routes.addressList.search'], 'Search',
+    'ContractsList search input keeps its English placeholder');
 
 // --- 4. Chain gating + empty states -----------------------------------
 
@@ -146,8 +161,13 @@ assert.ok(
     'ContractsList surfaces the empty "My contracts" state once for the section',
 );
 assert.ok(
-    /actionDisplayLabel\('DEPOSIT'\)[\s\S]{0,60}?actionDisplayLabel\('WITHDRAW'\)[\s\S]{0,60}?actions appear here/.test(listSrc),
+    /emptyText=\{t\('screen\.ContractsList\.noContractInteractionsBody',\s*\{\s*deposit:\s*actionDisplayLabel\('DEPOSIT'\),\s*withdraw:\s*actionDisplayLabel\('WITHDRAW'\)\.toLowerCase\(\)/.test(rawListSrc),
     'ContractsList surfaces the empty "My interactions" state once for the section',
+);
+assert.equal(
+    en['screen.ContractsList.noContractInteractionsBody'],
+    '{deposit} and {withdraw} actions appear here after one of your addresses interacts with a contract.',
+    'ContractsList My interactions empty state keeps its English copy',
 );
 assert.ok(
     /Published and indexed contracts appear here after one is created\./.test(listSrc),

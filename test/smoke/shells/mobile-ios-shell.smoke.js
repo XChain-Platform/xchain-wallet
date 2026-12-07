@@ -326,6 +326,10 @@ const disabledPluginsSrc = readFileSync(
     join(ios, 'App', 'App', 'DisabledCapacitorPlugins.swift'),
     'utf8',
 );
+const contactsPluginSrc = readFileSync(
+    join(ios, 'App', 'App', 'contacts', 'XChainContactsPlugin.swift'),
+    'utf8',
+);
 
 // The native edge gesture must enter the SPA handler stack. WebKit history
 // bypasses route-local confirmation state and the signing-time back lock.
@@ -353,6 +357,19 @@ const didLoadBody = mainVCSrc.match(
     /override func capacitorDidLoad\(\) \{([\s\S]*?)\n    \}/,
 );
 assert.ok(didLoadBody, 'MainViewController still overrides capacitorDidLoad');
+assert.match(
+    didLoadBody[1],
+    /registerPluginInstance\(XChainContactsPlugin\(\)\)/,
+    'MainViewController must register the app-local contacts plugin',
+);
+assert.match(contactsPluginSrc, /jsName\s*=\s*"XChainContacts"/);
+for (const method of ['pick', 'saveCard']) {
+    assert.match(
+        contactsPluginSrc,
+        new RegExp(`CAPPluginMethod\\(name: "${method}", returnType: CAPPluginReturnPromise\\)`),
+        `XChainContacts must expose ${method} as a promise method`,
+    );
+}
 assert.match(
     didLoadBody[1],
     /disableUnusedCapacitorPlugins\(\)/,

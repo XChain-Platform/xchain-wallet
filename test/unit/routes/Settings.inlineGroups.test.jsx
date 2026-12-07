@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MessagingContext } from '../../../packages/core/src/shared/MessagingContext.js';
+import { languageChoices } from '../../../packages/core/src/shared/components/settings/AppearancePages.jsx';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
 import { resetBackStackForTests } from '../../../packages/core/src/ui/backStack.js';
 import {
@@ -353,7 +354,7 @@ describe('Backup and Recovery', () => {
             expect(formatField()).toHaveAccessibleName('File format: JSON File');
             fireEvent.click(formatField());
             const choices = screen.getAllByRole('option');
-            expect(choices.map((o) => o.textContent.trim())).toEqual(['JSON File', 'CSV File']);
+            expect(choices.map((o) => o.textContent.trim())).toEqual(['JSON File', 'CSV File', 'vCard file']);
             for (const option of choices) expect(option.querySelector('svg')).not.toBeNull();
             fireEvent.click(choices[0]);
             expect(screen.getByText('Neither format is encrypted.')).toBeTruthy();
@@ -395,7 +396,7 @@ describe('Backup and Recovery', () => {
     it('imports contacts from a picked file behind the replace confirmation', async () => {
         const { container } = await openGroup('g-backup');
         const input = container.querySelector('[data-settings-row-id="backup-contacts-import"] input[type="file"]');
-        expect(input.getAttribute('accept')).toBe('application/json,text/csv,.json,.csv');
+        expect(input.getAttribute('accept')).toBe('application/json,text/csv,.json,.csv,text/vcard,text/x-vcard,.vcf');
         // A file-like object: jsdom's File has no text() reader.
         const file = { name: 'contacts.json', type: 'application/json', size: 2, text: async () => '[]' };
         fireEvent.change(input, { target: { files: [file] } });
@@ -477,7 +478,9 @@ describe('Appearance', () => {
         // Theme stays open so the new look shows with the check moved.
         await waitFor(() => expect(current()[0].textContent).toContain('Dark'));
         expect(screen.getByRole('heading', { level: 1, name: 'Theme' })).toBeTruthy();
-        expect(document.querySelectorAll('[data-settings-choice-check]')).toHaveLength(1);
+        expect(document.querySelectorAll('[data-settings-choice-check]')).toHaveLength(2);
+        const colorThemes = screen.getByRole('list', { name: 'Color themes' });
+        expect(within(colorThemes).getByRole('button', { name: 'XChain' }).getAttribute('aria-current')).toBe('true');
         back();
         expect(await appearanceHeading()).toBeTruthy();
         await waitFor(() => expect(screen.getByRole('button', { name: /^Theme/ }).textContent).toContain('Dark'));
@@ -548,11 +551,19 @@ describe('Appearance', () => {
 
     it('filters the languages from the header filter button: tap, the search box appears, typing narrows the list', async () => {
         const initial = createDefaultSettings();
-        // Developer mode adds the pseudo-RTL test locale, so there are two rows to narrow.
+        // Developer mode adds the pseudo-RTL test locale to the launch languages.
         initial.developerMode = true;
         await openFromAppearance('appearance-language', harness(initial));
         const rows = () => within(screen.getByRole('list', { name: 'Languages' })).getAllByRole('button').map((r) => r.textContent);
-        await waitFor(() => expect(rows()).toHaveLength(2));
+        const expectedInitialRowCount = languageChoices(true).length;
+        await waitFor(() => expect(rows()).toHaveLength(expectedInitialRowCount));
+        expect(expectedInitialRowCount).toBeGreaterThanOrEqual(2);
+        const initialRows = rows();
+        expect(new Set(initialRows).size).toBe(initialRows.length);
+        await waitFor(() => expect(rows()).toEqual(expect.arrayContaining([
+            expect.stringContaining('English'),
+            expect.stringContaining('pseudo-rtl'),
+        ])));
         expect(screen.queryByRole('searchbox')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Filter languages' }));
         const search = await screen.findByRole('searchbox', { name: 'Search languages' });

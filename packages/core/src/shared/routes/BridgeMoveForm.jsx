@@ -76,7 +76,17 @@ import {
 } from './BridgeTick.js';
 import styles from './IssueTokenForm.module.css';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/common.js';
+import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/screens/g03.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/pinned15.js';
+import '../../i18n/locales/en/screens/pinned22.js';
+import '../../i18n/locales/en/send.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
@@ -191,13 +201,13 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                 setActiveByChain(active || {});
                 const chains = chainsWithAddresses(byChain);
                 if (chains.length === 0) {
-                    setLoadError('No addresses on any network yet. Use Receive to create one before moving anything across the bridge.');
+                    setLoadError(t('screen.BridgeMoveForm.noAddresses', {}, 'No addresses on any network yet. Use Receive to create one before moving anything across the bridge.'));
                     return;
                 }
                 setSourceChainId((current) => (current && chains.includes(current) ? current : chains[0]));
             })
             .catch(() => {
-                if (!cancelled) setLoadError('Could not load your addresses. Try again.');
+                if (!cancelled) setLoadError(t('screen.BridgeMoveForm.loadAddressesError', undefined, "Couldn't load your addresses. Try again."));
             });
         return () => { cancelled = true; };
     }, [walletId, accountId, messaging]);
@@ -392,7 +402,9 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
         const error = bridgeDestinationError({
             tick, sourceCoin, destCoin, bridgeChains,
         });
-        return error ? 'This token cannot move to the selected destination network.' : null;
+        return error
+            ? t('screen.BridgeMoveForm.destinationUnsupported', undefined, "This token can't move to the selected destination network.")
+            : null;
     }, [tick, sourceCoin, destCoin, bridgeChains]);
 
     const overBalanceError = useMemo(() => {
@@ -400,14 +412,16 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
         if (!amt || balance === null) return null;
         const cmp = compareDecimal(amt, balance);
         if (cmp === null || cmp <= 0) return null;
-        return `You hold ${formatWithThousands(balance)} ${shown.label} at the source address.`
-            + ' A bridge move cannot be partly funded: reduce the amount or move a different token.';
+        return t('screen.BridgeMoveForm.sourceBalanceError', {
+            balance: formatWithThousands(balance),
+            token: shown.label,
+        }, "You hold {balance} {token} at the source address. A bridge move can't be partly funded: reduce the amount or move a different token.");
     }, [amount, balance, shown.label, sourceDescriptor, sourceChainId]);
 
     const amountError = useMemo(() => {
         const value = String(amount).trim();
         if (!value) return null;
-        if (compareDecimal(value, '0') !== 1) return 'Enter a positive amount to move.';
+        if (compareDecimal(value, '0') !== 1) return t('screen.BridgeMoveForm.positiveAmount', {}, 'Enter a positive amount to move.');
         return tokenAmountPrecisionError(value, {
             divisibility: tick.toUpperCase() === GAS_TICK ? 8 : tokenInfo?.divisibility,
             tick: shown.label,
@@ -417,7 +431,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
     const sourceAddressError = fromAddress
         ? addressValidationError(fromAddress.address, sourceDescriptor)
         : sourceChainId && (addressesByChain?.[sourceChainId] || []).length > 0
-            ? 'No usable source address is available. Choose another source address.'
+            ? t('screen.BridgeMoveForm.noUsableSource', {}, 'No usable source address is available. Choose another source address.')
             : null;
     const destinationAddressValid = !!destAddress
         && !!destDescriptor?.coin
@@ -428,9 +442,9 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
         : null;
     const tokenError = tick.toUpperCase() === GAS_TICK
         ? null
-        : tickerReferenceError(tick, { noun: 'Token', allowRef: true });
+        : tickerReferenceError(tick, { noun: t('send.fields.token', {}, 'Token'), allowRef: true });
     const memoError = memo.includes('|') || memo.includes(';')
-        ? 'Memo cannot contain "|" or ";".'
+        ? t('screen.pinned22.memoDelimiter', undefined, "Memo can't contain \"|\" or \";\".")
         : memoLengthError(memo.trim());
 
     const feeWarning = useMemo(
@@ -507,14 +521,14 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
             });
             setResult(r);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             if (isUserRejection(err)) return;
             form.fail(submitFailureMessage(err, {
                 chainId: sourceChainId,
                 coinTicker: sourceCoin,
                 mandatory: nativeFee.mandatory,
-                fallback: err?.message || 'Sign failed.',
+                fallback: err?.message || t('screen.CrossChainSwapForm.signFailed', {}, 'Sign failed.'),
             }));
         }
     }
@@ -529,15 +543,15 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
         const problems = {
             'form:fee': feeStop ? feeStop.formError : null,
             'form:from': sourceAddressError || (!fromAddress || !sourceChainId
-                ? 'No usable source address is available. Choose another source address.' : null),
+                ? t('screen.BridgeMoveForm.noUsableSource', {}, 'No usable source address is available. Choose another source address.') : null),
             'form:dest-network': !destChainId
-                ? 'Pick a destination network for this bridge move.' : destinationError,
+                ? t('screen.BridgeMoveForm.pickDestinationNetwork', {}, 'Pick a destination network for this bridge move.') : destinationError,
             'bridge-token': tokenError || leg.reason,
             'bridge-dest-address': !destAddress
-                ? 'Enter a destination address to receive the transfer.'
+                ? t('screen.BridgeMoveForm.enterDestinationAddress', {}, 'Enter a destination address to receive the transfer.')
                 : destinationAddressError,
             'bridge-amount': !String(amount).trim()
-                ? 'Enter an amount to move.' : (amountInputError || amountError || overBalanceError),
+                ? t('screen.BridgeMoveForm.enterAmount', {}, 'Enter an amount to move.') : (amountInputError || amountError || overBalanceError),
             'form:memo': memoError,
         };
         // Name the section each refusal belongs to (fee, From, else
@@ -556,17 +570,17 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                         demo: false,
                     });
                 } catch {
-                    form.fail('Could not refresh this token\'s bridge settings. Check your connection and try again.');
+                    form.fail(t('screen.BridgeMoveForm.refreshSettingsFailed', {}, "Couldn't refresh this token's bridge settings. Check your connection and try again."));
                     return;
                 }
                 if (bridgeSettingsSnapshot(freshTokenInfo) !== bridgeSettingsSnapshot(tokenInfo)) {
                     invalidateTokenInfo(sourceChainId, tick);
-                    form.fail('This token\'s bridge settings changed. The form is refreshing them; review the route and try again.');
+                    form.fail(t('screen.BridgeMoveForm.settingsChanged', {}, "This token's bridge settings changed. The form is refreshing them; review the route and try again."));
                     return;
                 }
             }
             if (isWatcherMode) {
-                setStage('submitting');
+                setStage('submitting'); // i18n-ignore: internal state identifier
                 const r = await messaging.buildActionPsbtRequest({
                     chainId: sourceChainId,
                     from: {
@@ -583,7 +597,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                     },
                 });
                 setResult(r);
-                setStage('done');
+                setStage('done'); // i18n-ignore: internal state identifier
                 return;
             }
             await openConfirmScreen();
@@ -592,21 +606,21 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                 chainId: sourceChainId,
                 coinTicker: sourceCoin,
                 mandatory: nativeFee.mandatory,
-                fallback: 'Could not build the unsigned transaction. Review the form and try again.',
+                fallback: t('screen.BridgeMoveForm.unsignedBuildFailed', {}, "Couldn't build the unsigned transaction. Review the form and try again."),
             }));
-            setStage('form');
+            setStage('form'); // i18n-ignore: internal state identifier
         } finally {
             submitInFlightRef.current = false;
         }
     }
 
     const doneTitle = result?.queued
-        ? 'Bridge Transfer Queued'
+        ? t('screen.BridgeMoveForm.bridgeTransferQueued', {}, 'Bridge Transfer Queued')
         : result?.psbtHex && !result?.txid
-            ? 'Unsigned Bridge Transfer'
-            : 'Bridge Transfer Pending';
+            ? t('screen.BridgeMoveForm.unsignedBridgeTransfer', {}, 'Unsigned Bridge Transfer')
+            : t('screen.BridgeMoveForm.bridgeTransferPendingTitle', {}, 'Bridge Transfer Pending');
     const header = (
-        <PageHeader onBack={onBack} title={stage === 'done' ? doneTitle : 'Move Across Networks'} />
+        <PageHeader onBack={onBack} title={stage === 'done' ? doneTitle : t('screen.BridgeMoveForm.moveAcrossNetworksTitle', {}, 'Move Across Networks')} />
     );
     const wrap = (children) => (
         <Screen variant={variant} header={header}>
@@ -619,13 +633,13 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
     if (loadError) {
         return wrap(
             <FormPage
-                label="Move across networks"
+                label={t('screen.BridgeMoveForm.moveAcrossNetworks', {}, 'Move across networks')}
                 status={<StatusMessage variant="error">{loadError}</StatusMessage>}
             />,
         );
     }
     if (!addressesByChain) {
-        return wrap(<FormPage label="Move across networks"><p className={styles.hint}>Loading wallet…</p></FormPage>);
+        return wrap(<FormPage label={t('screen.BridgeMoveForm.moveAcrossNetworks', {}, 'Move across networks')}><p className={styles.hint}>{t('composeMessage.loadingWallet', {}, 'Loading wallet…')}</p></FormPage>);
     }
 
     if (stage === 'done') {
@@ -635,7 +649,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                     <ResultScreen
                         state="unsigned"
                         result={result}
-                        onBuildAnother={() => { setResult(null); setStage('form'); }}
+                        onBuildAnother={() => { /* i18n-ignore: internal state identifier */ setResult(null); setStage('form'); }}
                         onDone={onBack}
                     />
                 </FormPage>,
@@ -647,7 +661,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                     <ResultScreen
                         state="signed-not-broadcast"
                         onDone={onBack}
-                        what="bridge transfer"
+                        what={t('screen.BridgeMoveForm.bridgeTransfer', {}, 'bridge transfer')}
                         unsaved={result?.unsaved}
                     />
                 </FormPage>,
@@ -714,7 +728,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, 'From Address')}
                 walletId={walletId}
                 chainId={sourceChainId}
                 onChainChange={(cid) => {
@@ -736,7 +750,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="Receive At"
+                title={t('screen.CreateOrderForm.receiveAtTitle', {}, 'Receive At')}
                 walletId={walletId}
                 chainId={destChainId}
                 onChainChange={(cid) => {
@@ -755,7 +769,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                 purpose="send"
                 walletId={walletId}
                 accountId={accountId}
-                title="Select Token to Move"
+                title={t('screen.BridgeMoveForm.selectTokenToMove', {}, 'Select Token to Move')}
                 networkFilter={coinFromChainId(sourceChainId)}
                 // The bridge moves TOKENS. A chain's native coin has no token
                 // row to lock and no escrow to hold it, so offering BTC/LTC/DOGE
@@ -797,7 +811,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
     const amountText = String(amount).trim();
     const mainSummary = joinSummaryParts([
         amountText ? amountText : shown.label,
-        destAddress ? <>to <SummaryAddress address={destAddress} /></> : null,
+        destAddress ? <>{t('screen.DelegateVoteForm.to', {}, 'to')} <SummaryAddress address={destAddress} /></> : null,
     ], ' ') || null;
     const onSourceNetworkChange = (cid) => {
         if (cid === sourceChainId) return;
@@ -812,7 +826,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Move across networks"
+            label={t('screen.BridgeMoveForm.moveAcrossNetworks', {}, 'Move across networks')}
             onSubmit={handleSubmit}
             data-form-standard="bridge-move"
             errors={form}
@@ -838,11 +852,11 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                     chainIds={sourceChainIds}
                     chainRegistry={chainRegistry}
                     onNetworkChange={onSourceNetworkChange}
-                    networkHelp="The network the token leaves. Your From address, the token and the network fee are on this network."
+                    networkHelp={t('screen.BridgeMoveForm.networkHelp', {}, 'The network the token leaves. Your From address, the token and the network fee are on this network.')}
                     address={fromAddress?.address || null}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
-                    addressHelp="Your address on the source network that holds the tokens to move."
+                    pickerLabel={t('send.source.choose', {}, 'Choose source address')}
+                    addressHelp={t('screen.BridgeMoveForm.sourceAddressHelp', {}, 'Your address on the source network that holds the tokens to move.')}
                     revealKey={errorKey('from')}
                     formErrorKey="form:from"
                 />
@@ -871,7 +885,9 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                     loading={actionConfirm.composing || stage === 'submitting'}
                     aria-disabled={destinationUnavailable ? 'true' : undefined}
                 >
-                    {leg.leg === 'burn' ? 'Move Back' : 'Move'}
+                    {leg.leg === 'burn'
+                        ? t('screen.BridgeMoveForm.moveBack', {}, 'Move Back')
+                        : t('components.confirmSummary.verbMove', {}, 'Move')}
                 </FormAction>
             )}
         >
@@ -880,7 +896,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                 because a typed Receive at address is validated against it. */}
             <FormSection
                 id="main"
-                title="Bridge Transfer"
+                title={t('screen.BridgeMoveForm.bridgeTransferTitle', {}, 'Bridge Transfer')}
                 icon={Icon.MigrateIcon}
                 {...formSections.bind('main')}
                 revealKey={errorKey('main')}
@@ -888,37 +904,32 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
             >
             <TokenField
                 id="bridge-token"
-                label="Token"
-                help="The token to move across the bridge. Only tokens with a bridge route from the source network can be moved."
+                label={t('send.fields.token', {}, 'Token')}
+                help={t('screen.BridgeMoveForm.tokenHelp', {}, 'The token to move across the bridge. Only tokens with a bridge route from the source network can be moved.')}
                 value={tick && sourceChainId ? { chainId: sourceChainId, tick } : null}
                 onOpenPicker={() => setTokenPickerOpen(true)}
             />
             {shown.origin ? (
                 <p className={styles.hint}>
-                    {shown.label} here is a bridged copy of its origin-chain asset.
+                    {t('screen.BridgeMoveForm.bridgedCopy', { token: shown.label }, '{token} here is a bridged copy of its origin-chain asset.')}
                 </p>
             ) : null}
 
             {noDestinationAccount ? (
                 <FormNotice variant="error">
                     {leg.fixedDestination
-                        ? 'You have no address on the required destination network in this wallet yet.'
-                            + ' Use Receive to create one first: this bridged copy can only move back to its origin network,'
-                            + ' and the release cannot be redirected once it applies.'
-                        : 'You have no address on another network yet.'
-                            + ' Use Receive to create one first: a bridge transfer credits an address you control,'
-                            + ' and the credit cannot be redirected once it applies.'}
+                        ? t('screen.BridgeMoveForm.noRequiredDestinationAddress', undefined, "You have no address on the required destination network in this wallet yet. Use Receive to create one first: this bridged copy can only move back to its origin network, and the release can't be redirected once it applies.")
+                        : t('screen.BridgeMoveForm.noOtherNetworkAddress', undefined, "You have no address on another network yet. Use Receive to create one first: a bridge transfer credits an address you control, and the credit can't be redirected once it applies.")}
                 </FormNotice>
             ) : requiredDestinationMissing ? (
                 <FormNotice variant="error">
-                    This bridge route is unavailable because this wallet has no address on
-                    the required destination chain. Use Receive there to create one first.
+                    {t('screen.BridgeMoveForm.requiredDestinationUnavailable', {}, 'This bridge route is unavailable because this wallet has no address on the required destination chain. Use Receive there to create one first.')}
                 </FormNotice>
             ) : (
                 <>
                     <NetworkField
-                        label="Move to"
-                        help="The network that receives the token. It is credited to the Receive at address below, which you control, and the credit cannot be redirected once it applies."
+                        label={t('screen.BridgeMoveForm.moveTo', {}, 'Move to')}
+                        help={t('screen.BridgeMoveForm.destinationNetworkHelp', undefined, "The network that receives the token. It's credited to the Receive at address below, which you control, and the credit can't be redirected once it applies.")}
                         value={destChainId || ''}
                         onChange={(cid) => {
                             if (cid === destChainId) return;
@@ -932,13 +943,13 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                     />
                     <AddressField
                         id="bridge-dest-address"
-                        label="Receive at"
-                        help="The address on the destination network that receives the tokens. It starts as one of your own addresses; you can type or paste any valid address on that network."
+                        label={t('screen.CrossChainOrderForm.receiveAt2', {}, 'Receive at')}
+                        help={t('screen.BridgeMoveForm.receiveAddressHelp', {}, 'The address on the destination network that receives the tokens. It starts as one of your own addresses; you can type or paste any valid address on that network.')}
                         icon="addresses"
                         value={destAddress}
                         onChange={(event) => setDestAddress(event.target.value)}
                         onIconClick={() => setDestPickerOpen(true)}
-                        iconLabel="Choose receiving address"
+                        iconLabel={t('screen.CrossChainSwapForm.chooseReceivingAddress', {}, 'Choose receiving address')}
                         error={destinationAddressError}
                     />
                 </>
@@ -946,8 +957,8 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
 
             <AmountField
                 id="bridge-amount"
-                label="Amount"
-                help="How much of the token to move. It must fit the token's decimal places."
+                label={t('send.fields.amount', {}, 'Amount')}
+                help={t('screen.BridgeMoveForm.amountHelp', {}, "How much of the token to move. It must fit the token's decimal places.")}
                 amount={amount}
                 tick={shown.label}
                 divisibility={tick.toUpperCase() === GAS_TICK ? 8 : tokenInfo?.divisibility}
@@ -960,7 +971,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                 onMax={balance && Number(balance) > 0 ? () => { setAmount(balance); form.clear('bridge-amount'); } : undefined}
                 maxDisabled={!balance}
                 balanceText={balance != null
-                    ? `${formatWithThousands(balance)} ${shown.label} available`
+                    ? t('screen.BridgeMoveForm.balanceAvailable', { balance: formatWithThousands(balance), token: shown.label }, '{balance} {token} available')
                     : null}
             />
 
@@ -1023,20 +1034,20 @@ export function BridgePendingPanel({
     return (
         <>
             <p className={styles.successTitle} role="status">
-                Bridge transfer pending
+                {t('screen.BridgeMoveForm.bridgeTransferPending', {}, 'Bridge transfer pending')}
             </p>
             {txid ? (
                 <>
-                    <p className={styles.successLabel}>Source transaction</p>
+                    <p className={styles.successLabel}>{t('screen.BridgeMoveForm.sourceTransaction', {}, 'Source transaction')}</p>
                     <code className={styles.txid}>{txid}</code>
                 </>
             ) : null}
             <dl className={styles.detailsList}>
-                <dt className={styles.detailsLabel}>Moving</dt>
+                <dt className={styles.detailsLabel}>{t('screen.BridgeMoveForm.moving', {}, 'Moving')}</dt>
                 <dd className={styles.detailsValue}>{moved}</dd>
                 {sourceDescriptor ? (
                     <>
-                        <dt className={styles.detailsLabel}>Source network</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.BridgeMoveForm.sourceNetwork', {}, 'Source network')}</dt>
                         <dd className={styles.detailsValue}>
                             <ChainBadge descriptor={sourceDescriptor} size="sm" showName={false} />
                         </dd>
@@ -1044,29 +1055,41 @@ export function BridgePendingPanel({
                 ) : null}
                 {destDescriptor ? (
                     <>
-                        <dt className={styles.detailsLabel}>Destination network</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.BridgeMoveForm.destinationNetwork', {}, 'Destination network')}</dt>
                         <dd className={styles.detailsValue}>
                             <ChainBadge descriptor={destDescriptor} size="sm" showName={false} />
                         </dd>
                     </>
                 ) : null}
-                <dt className={styles.detailsLabel}>Receive at</dt>
+                <dt className={styles.detailsLabel}>{t('screen.CrossChainOrderForm.receiveAt2', {}, 'Receive at')}</dt>
                 <dd className={styles.detailsValue}><AddressText address={destAddress} /></dd>
-                <dt className={styles.detailsLabel}>Status</dt>
+                <dt className={styles.detailsLabel}>{t('governance.statusFilter.label', {}, 'Status')}</dt>
                 <dd className={styles.detailsValue}>
-                    {`${leg.leg === 'lock' ? 'Lock' : 'Burn'} broadcast; destination pending`}
+                    {t('screen.BridgeMoveForm.sourceBroadcastDestinationPending', {
+                        action: leg.leg === 'lock'
+                            ? t('screen.SleepForm.lock', {}, 'Lock')
+                            : t('screen.BridgeMoveForm.burn', {}, 'Burn'),
+                    }, '{action} broadcast; destination pending')}
                 </dd>
-                <dt className={styles.detailsLabel}>Expected arrival</dt>
+                <dt className={styles.detailsLabel}>{t('screen.BridgeMoveForm.expectedArrival', {}, 'Expected arrival')}</dt>
                 <dd className={styles.detailsValue}>{expectedArrivalText(minDepth)}</dd>
             </dl>
             <p className={styles.hint}>
-                {`This transfer is in flight. The ${leg.leg === 'lock' ? 'credit' : 'release'} appears on the destination network`
-                    + ' once the validators have seen the source transaction confirmed and signed the transfer'
-                    + (minDepth ? `, which this token requires to be at least ${minDepth} confirmations deep` : '')
-                    + '. Nothing further is needed from you, and it cannot be cancelled or redirected.'}
+                {minDepth
+                    ? t('screen.BridgeMoveForm.transferInFlightWithDepth', {
+                        result: leg.leg === 'lock'
+                            ? t('screen.BridgeMoveForm.credit', {}, 'credit')
+                            : t('screen.BridgeMoveForm.release', {}, 'release'),
+                        depth: minDepth,
+                    }, "This transfer is in flight. The {result} appears on the destination network once the validators have seen the source transaction confirmed and signed the transfer, which this token requires to be at least {depth} confirmations deep. Nothing further is needed from you, and it can't be cancelled or redirected.")
+                    : t('screen.BridgeMoveForm.transferInFlight', {
+                        result: leg.leg === 'lock'
+                            ? t('screen.BridgeMoveForm.credit', {}, 'credit')
+                            : t('screen.BridgeMoveForm.release', {}, 'release'),
+                    }, "This transfer is in flight. The {result} appears on the destination network once the validators have seen the source transaction confirmed and signed the transfer. Nothing further is needed from you, and it can't be cancelled or redirected.")}
             </p>
             <div className={styles.actions}>
-                <Button variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>Done</Button>
+                <Button variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>{t('common.done', {}, 'Done')}</Button>
             </div>
         </>
     );
@@ -1086,37 +1109,37 @@ function requiredBridgeDepth(sourceDescriptor, minDepth) {
 function bridgeMoveNoticeText({
     leg, amount, tickLabel, sourceDescriptor, destDescriptor, requiredDepth,
 }) {
-    const sourceName = sourceDescriptor?.displayName || 'the source network';
-    const destinationName = destDescriptor?.displayName || 'the destination network';
+    const sourceName = sourceDescriptor?.displayName || t('screen.BridgeMoveForm.sourceNetworkFallback', {}, 'the source network');
+    const destinationName = destDescriptor?.displayName || t('screen.BridgeMoveForm.destinationNetworkFallback', {}, 'the destination network');
     const enteredAmount = String(amount).trim();
-    const moved = enteredAmount ? `${formatWithThousands(enteredAmount)} ${tickLabel}` : 'the amount';
+    const moved = enteredAmount ? `${formatWithThousands(enteredAmount)} ${tickLabel}` : t('screen.BridgeMoveForm.amountFallback', {}, 'the amount');
     const depth = requiredDepth || 1;
-    const confirmationWord = depth === 1 ? 'confirmation' : 'confirmations';
     const targetSeconds = targetBlockSecondsForCoin(sourceDescriptor?.coin);
     const duration = targetSeconds ? approximateDurationText(depth * targetSeconds) : null;
-    const arrival = `after ${depth} ${confirmationWord}${duration ? ` (~${duration})` : ''}`;
+    const arrival = duration
+        ? t('screen.BridgeMoveForm.arrivalWithDuration', { depth, duration }, 'after {depth} {depth, plural, one {confirmation} other {confirmations}} (~{duration})')
+        : t('screen.BridgeMoveForm.arrival', { depth }, 'after {depth} {depth, plural, one {confirmation} other {confirmations}}');
     // That the move can't be undone or redirected is the warnings card's
     // line (flows/actionWarnings.js BRIDGE_MOVE), so it is not said here too.
     if (leg.leg === 'burn') {
-        return `Burns ${moved} on ${sourceName} and releases it on ${destinationName} ${arrival}.`;
+        return t('screen.BridgeMoveForm.burnNotice', { moved, source: sourceName, destination: destinationName, arrival }, 'Burns {moved} on {source} and releases it on {destination} {arrival}.');
     }
-    return `Locks ${moved} on ${sourceName} and credits it on ${destinationName} ${arrival}.`;
+    return t('screen.BridgeMoveForm.lockNotice', { moved, source: sourceName, destination: destinationName, arrival }, 'Locks {moved} on {source} and credits it on {destination} {arrival}.');
 }
 
 function approximateDurationText(seconds) {
     const minutes = Math.max(1, Math.round(seconds / 60));
-    if (minutes < 120) return `${minutes} min`;
+    if (minutes < 120) return t('screen.BridgeMoveForm.minutes', { minutes }, '{minutes} min');
     const hours = Math.round(minutes / 60);
-    if (hours < 48) return `${hours} hr`;
-    return `${Math.round(hours / 24)} days`;
+    if (hours < 48) return t('screen.BridgeMoveForm.hours', { hours }, '{hours} hr');
+    return t('screen.CreateBetFeedForm.customDays', { days: Math.round(hours / 24) }, '{days} days');
 }
 
 function expectedArrivalText(minDepth) {
     const confirmationNote = minDepth
-        ? ` This token requires at least ${minDepth} confirmations.`
+        ? t('screen.BridgeMoveForm.confirmationRequirement', { depth: minDepth }, ' This token requires at least {depth} confirmations.')
         : '';
-    return 'After the source transaction reaches its required confirmation depth and validators sign the transfer.'
-        + confirmationNote;
+    return t('screen.BridgeMoveForm.expectedArrivalText', { requirement: confirmationNote }, 'After the source transaction reaches its required confirmation depth and validators sign the transfer.{requirement}');
 }
 
 // The issuer-raised confirmation depth off the origin token row, when the venue

@@ -59,7 +59,12 @@ import { toggleActionClass, waitForTxOutputsVisible } from '../utils/controllerB
 import { MAX_MEMO_LENGTH } from '../utils/memoLimit.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned11.js';
 // Bind controller is laid out on the Wallet Form Standard frame.
 import {
     FeeSection,
@@ -89,7 +94,7 @@ const FALLBACK_ACTION_CLASSES = ['transfer', 'trade', 'burn', 'mint', 'stake', '
 
 // The Action class group's one ? tip (the items carry none). It folds in the
 // two classes whose names mislead: ownership and all.
-const ACTION_CLASS_GROUP_HELP = 'One binding is sent per ticked class. Ownership covers transfers of the token itself, including a sweep, not of its balances. All covers every current and future class; a class-specific binding still wins.';
+const ACTION_CLASS_GROUP_HELP = t('screen.ControllerBindForm.actionClassHelp', {}, "One binding is sent per ticked class. Ownership covers transfers of the token itself, including a sweep, not of its balances. All covers every current and future class; a class-specific binding still wins.");
 
 // Sources the form can author a bind from: an HD external address signs with
 // the password, a Trezor or Ledger address signs on its device, and a
@@ -101,7 +106,7 @@ function isFormSource(address) {
     return address?.source === 'watch-only';
 }
 
-const NO_SOURCE_MESSAGE = 'No address on this network to sign from. Use Receive to generate one first.';
+const NO_SOURCE_MESSAGE = t('unbindForm.noSource', {}, "No address on this network to sign from. Use Receive to generate one first.");
 
 // Which input a controllerBindValidationError message is about, by the field name
 // the message leads with; null when it concerns the form as a whole.
@@ -236,7 +241,7 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
                         .filter(([, list]) => list.length > 0),
                 );
                 if (!hasAnyAddress(allByChain)) {
-                    setLoadError('No addresses on any network yet. Use Receive to generate one first.');
+                    setLoadError(t('unbindForm.noAddresses', {}, "No addresses on any network yet. Use Receive to generate one first."));
                     return;
                 }
                 // D-153: opened WITHOUT a token (the address-controller lane),
@@ -273,7 +278,7 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
                 setFromAddressId(picked);
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('composeMessage.loadFailed', {}, "Failed to load addresses.")));
             });
         return () => { cancelled = true; };
     }, [walletId, chainId, messaging, isWatcherMode]);
@@ -445,10 +450,10 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
     });
     // Label the pending record: on the wire a bind is an ADDRESS or ISSUE, not a bind.
     const bindSummary = (actionClass) => {
-        const verb = unbind ? 'Unbind' : 'Bind';
+        const verb = unbind ? t('unbindForm.action', {}, "Unbind") : t('screen.ControllerBindForm.bind', {}, "Bind");
         return target === 'token'
-            ? `${verb} controller on ${selectedTick} (${actionClass})`
-            : `${verb} address controller (${actionClass})`;
+            ? t('screen.ControllerBindForm.tokenActionSummary', { verb, ticker: selectedTick, actionClass }, "{verb} controller on {ticker} ({actionClass})")
+            : t('screen.ControllerBindForm.addressActionSummary', { verb, actionClass }, "{verb} address controller ({actionClass})");
     };
 
     const bindRequest = (actionClass) => ({
@@ -498,7 +503,9 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(submitFailureMessage(err, {
-                chainId, coinTicker, fallback: err?.message || `${unbind ? 'Unbind' : 'Bind'} failed.`,
+                chainId, coinTicker, fallback: err?.message || t('screen.DelegateVoteForm.failed', {
+                    verb: unbind ? t('unbindForm.action', {}, "Unbind") : t('screen.ControllerBindForm.bind', {}, "Bind"),
+                }, "{verb} failed."),
             }));
         } finally {
             composingRef.current = false;
@@ -522,7 +529,7 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
         if (feeStop) { setFormError(feeStop.formError); setFormErrorSection('fee'); return; }
         if (!fromAddress) {
-            setFormError('No source address available.');
+            setFormError(t('unbindForm.noSourceSelected', {}, "No source address available."));
             setFormErrorSection('from');
             return;
         }
@@ -530,7 +537,7 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
             // A tick read before it was issued can sit cached as unknown, so
             // the refused tap asks again.
             invalidateTokenInfo(chainId, selectedTick);
-            setFormError(`Wait for the wallet to verify the current owner of ${selectedTick}.`);
+            setFormError(t('screen.CallbackForm.verifyOwner', { ticker: selectedTick }, "Wait for the wallet to verify the current owner of {ticker}."));
             setFormErrorSection('controller');
             return;
         }
@@ -544,17 +551,17 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
             descriptor.coin,
             descriptor.networkKind,
         )) {
-            setFormError('The selected source address is not valid for this network.');
+            setFormError(t('screen.ControllerBindForm.sourceInvalid', undefined, "The selected source address isn't valid for this network."));
             setFormErrorSection('from');
             return;
         }
         if (actionClassesChainId !== chainId) {
-            setFormError('Action classes are still refreshing for this network. Try again in a moment.');
+            setFormError(t('unbindForm.classesRefreshing', {}, "Action classes are still refreshing for this network. Try again in a moment."));
             setFormErrorSection('controller');
             return;
         }
         if (selectedActionClasses.length === 0) {
-            setFieldError({ field: 'actionClass', message: 'Choose at least one action class.' });
+            setFieldError({ field: 'actionClass', message: t('screen.ControllerBindForm.chooseActionClass', {}, "Choose at least one action class.") });
             setFormError(null);
             return;
         }
@@ -664,11 +671,13 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
                 }
                 const isBadPassword = err?.name === 'InvalidPasswordError';
                 const message = isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', {}, "Incorrect password.")
                     : submitFailureMessage(err, {
                         chainId,
                         coinTicker,
-                        fallback: err?.message || `${unbind ? 'Unbind' : 'Bind'} failed.`,
+                        fallback: err?.message || t('screen.DelegateVoteForm.failed', {
+                            verb: unbind ? t('unbindForm.action', {}, "Unbind") : t('screen.ControllerBindForm.bind', {}, "Bind"),
+                        }, "{verb} failed."),
                     });
                 nextResults = nextResults.map((entry, rowIndex) => (
                     rowIndex === index ? { ...entry, status: 'failed', error: message } : entry
@@ -711,16 +720,19 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
         skip: unbind || (stage !== 'review' && stage !== 'submitting'),
     });
 
-    const verb = unbind ? 'Unbind' : 'Bind';
+    const verb = unbind ? t('unbindForm.action', {}, "Unbind") : t('screen.ControllerBindForm.bind', {}, "Bind");
     // Title Case verb label ("Bind Token", "Bind Address").
-    const actionButtonLabel = `${verb} ${target === 'token' ? 'Token' : 'Address'}`;
+    const actionButtonLabel = t('screen.ControllerBindForm.actionButton', {
+        verb,
+        target: target === 'token' ? t('unbindForm.token', {}, "Token") : t('unbindForm.targetAddress', {}, "Address"),
+    }, "{verb} {target}");
     // Keep the current chain listed so the field always shows its value.
     const networkChainIds = walletChainIds
         ? (chainId && !walletChainIds.includes(chainId) ? [...walletChainIds, chainId] : walletChainIds)
         : [chainId];
     const subjectLabel = target === 'token'
-        ? `token ${selectedTick}`.trim()
-        : 'this address';
+        ? t('screen.ControllerBindForm.tokenSubject', { ticker: selectedTick }, "token {ticker}").trim()
+        : t('screen.ControllerBindForm.thisAddressLower', {}, "this address");
     const consentFacts = useMemo(() => {
         if (unbind) return [];
         const permissions = manifest?.permissions ?? null;
@@ -756,23 +768,26 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
         ];
     }, [manifest, unbind]);
     const controllerFacts = [
-        { label: 'Subject', value: subjectLabel },
-        ...(!unbind ? [{ label: 'Guard contract', value: `#${String(controller).trim()}` }] : []),
+        { label: t('screen.ControllerBindForm.subject', {}, "Subject"), value: subjectLabel },
+        ...(!unbind ? [{ label: t('screen.ControllerBindForm.guardContract', {}, "Guard contract"), value: `#${String(controller).trim()}` }] : []),
         {
-            label: 'Action classes',
+            label: t('screen.ControllerBindForm.actionClasses', {}, "Action classes"),
             value: sequenceResults.map((entry) => {
-                if (entry.status === 'success') return `${entry.actionClass} (sent: ${entry.txid || 'broadcast queued'})`;
-                if (entry.status === 'failed') return `${entry.actionClass} (failed: ${entry.error})`;
+                if (entry.status === 'success') return t('screen.ControllerBindForm.sentStatus', {
+                    actionClass: entry.actionClass,
+                    transactionId: entry.txid || t('screen.ControllerBindForm.broadcastQueuedLower', {}, "broadcast queued"),
+                }, "{actionClass} (sent: {transactionId})");
+                if (entry.status === 'failed') return t('screen.ControllerBindForm.failedStatus', { actionClass: entry.actionClass, error: entry.error }, "{actionClass} (failed: {error})");
                 return entry.actionClass;
             }).join(', '),
         },
-        { label: 'Operation', value: verb },
-        ...(!unbind && cooldownBlocks.trim() !== '' ? [{ label: 'Cooldown', value: `${cooldownBlocks.trim()} blocks` }] : []),
-        ...(memo.trim() !== '' ? [{ label: 'Memo', value: memo.trim() }] : []),
+        { label: t('screen.ControllerBindForm.operation', {}, "Operation"), value: verb },
+        ...(!unbind && cooldownBlocks.trim() !== '' ? [{ label: t('screen.DeployContractForm.cooldown', {}, "Cooldown"), value: t('screen.DeployContractForm.blockCount', { count: cooldownBlocks.trim() }, "{count} blocks") }] : []),
+        ...(memo.trim() !== '' ? [{ label: t('send.memo', {}, "Memo"), value: memo.trim() }] : []),
         ...consentFacts,
     ];
     const legacyDecoded = useMemo(() => ({
-        summary: `${verb} controller on ${subjectLabel}.`,
+        summary: t('screen.ControllerBindForm.controllerSummary', { verb, subject: subjectLabel }, "{verb} controller on {subject}."),
         details: [],
         warnings: [],
     }), [subjectLabel, verb]);
@@ -792,8 +807,8 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
                 : onBack}
             backDisabled={stage === 'submitting'}
             title={stage === 'review' || stage === 'submitting'
-                    ? `Review ${verb} Controller`
-                    : `${verb} Controller`}
+                    ? t('screen.ControllerBindForm.reviewTitle', { verb }, "Review {verb} Controller")
+                    : t('screen.ControllerBindForm.title', { verb }, "{verb} Controller")}
         />
     );
     const wrap = (children) => (
@@ -806,21 +821,21 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
         return wrap(<ListPage notices={<StatusMessage variant="error">{loadError}</StatusMessage>} />);
     }
     if (!addressesByChain) {
-        return wrap(<ListPage><p className={styles.hint}>Loading addresses…</p></ListPage>);
+        return wrap(<ListPage><p className={styles.hint}>{t('unbindForm.loadingAddresses', {}, "Loading addresses…")}</p></ListPage>);
     }
 
     if (stage === 'done' && result?.sequence) {
         return wrap(
-            <ListPage actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>}>
+            <ListPage actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', {}, "Done")}</Button>}>
                 <p className={styles.summary}>
-                    {verb} sequence completed. The network will apply each controller change shortly.
+                    {t('screen.ControllerBindForm.sequenceComplete', { verb }, "{verb} sequence completed. The network will apply each controller change shortly.")}
                 </p>
                 <dl className={styles.detailsList}>
                     {result.sequence.map((entry) => (
                         // A fragment, so each dt and dd stay direct grid cells of the list.
                         <Fragment key={entry.actionClass}>
                             <dt className={styles.detailsLabel}>{entry.actionClass}</dt>
-                            <dd className={styles.detailsValue}>{entry.txid || 'Broadcast queued'}</dd>
+                            <dd className={styles.detailsValue}>{entry.txid || t('screen.ControllerBindForm.broadcastQueued', {}, "Broadcast queued")}</dd>
                         </Fragment>
                     ))}
                 </dl>
@@ -847,12 +862,12 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
             );
         }
         return wrap(
-            <ListPage actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>}>
+            <ListPage actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', {}, "Done")}</Button>}>
                 <p className={styles.summary}>
-                    {verb} broadcast. The network will apply the controller change shortly.
+                    {t('screen.ControllerBindForm.broadcastComplete', { verb }, "{verb} broadcast. The network will apply the controller change shortly.")}
                 </p>
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>Transaction ID</dt>
+                    <dt className={styles.detailsLabel}>{t('unbindForm.transactionId', {}, "Transaction ID")}</dt>
                     <dd className={styles.detailsValue}>{String(txid || '-')}</dd>
                 </dl>
             </ListPage>,
@@ -935,7 +950,7 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
                 chainLabel={descriptor?.displayName || chainId}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', { amount: feeEstimate.coinAmount, ticker: coinTicker }, "Network fee: {amount} {ticker}").trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -956,7 +971,7 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={(cid) => {
@@ -999,8 +1014,8 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
                 kindFilter="tokens"
                 kindLocked
                 rows={ownedTokens === null ? null : ownedTokens.map((token) => ({ chainId, tick: token.tick }))}
-                emptyTitle="No owned tokens"
-                emptyBody="Tokens owned by this wallet on this network appear here."
+                emptyTitle={t('unbindForm.noTokensTitle', {}, "No owned tokens")}
+                emptyBody={t('unbindForm.noTokensBody', {}, "Tokens owned by this wallet on this network appear here.")}
                 networkFilter={coinFromChainId(chainId)}
                 chainIdFilter={chainId}
                 onSelect={(sel) => {
@@ -1037,13 +1052,13 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
             chainIds={networkChainIds}
             chainRegistry={chainRegistry}
             onNetworkChange={onNetworkChange}
-            networkHelp="The chain the token and its controller binding are on. Your From address and the fee are on this network."
+            networkHelp={t('screen.ControllerBindForm.networkHelp', {}, "The chain the token and its controller binding are on. Your From address and the fee are on this network.")}
             address={sourceError ? null : (fromAddress?.address || null)}
-            addressLabel="From"
-            addressHelp="The owner address that signs this bind. Binding a token needs the token owner; binding an address uses that address."
+            addressLabel={t('unbindForm.from', {}, "From")}
+            addressHelp={t('screen.ControllerBindForm.addressHelp', {}, "The owner address that signs this bind. Binding a token needs the token owner; binding an address uses that address.")}
             onOpenPicker={target === 'address' ? () => setSourcePickerOpen(true) : undefined}
-            pickerLabel="Choose source address"
-            pickerLockedReason="The token's owner address signs this bind"
+            pickerLabel={t('unbindForm.choosePicker', {}, "Choose source address")}
+            pickerLockedReason={t('screen.ControllerBindForm.pickerLockedReason', {}, "The token's owner address signs this bind")}
             // A network with no address to sign from opens From and says so.
             missing={sourceError ? <FormNotice variant="error">{sourceError}</FormNotice> : null}
             revealKey={sectionErrorKey(formErrorIn('from')) || (hwBlocked ? 'hw' : 0)}
@@ -1066,7 +1081,7 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
         return wrap(
             <FormFrame
                 demoGuard={demoGuard}
-                label={`${verb} controller`}
+                label={t('screen.ControllerBindForm.formLabel', { verb }, "{verb} controller")}
                 onSubmit={(event) => event.preventDefault()}
                 action={(
                     <FormAction icon={<Icon.LinkIcon />} disabled>
@@ -1082,19 +1097,19 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
 
     const classesSummary = selectedActionClasses.join(', ');
     const controllerSummary = joinSummary(
-        target === 'token' ? (selectedTick || 'Token') : 'This address',
-        !unbind && String(controller).trim() ? `contract #${String(controller).trim()}` : null,
+        target === 'token' ? (selectedTick || t('unbindForm.token', {}, "Token")) : t('unbindForm.thisAddress', {}, "This address"),
+        !unbind && String(controller).trim() ? t('screen.ControllerBindForm.contractNumber', { index: String(controller).trim() }, "contract #{index}") : null,
         classesSummary,
     );
     // G22 mark: shown once Bind was pressed, cleared once a token is picked.
     const tokenMark = attempted && target === 'token' && ownedTokens !== null && !selectedTick
-        ? 'Pick the token to protect.' : undefined;
+        ? t('screen.ControllerBindForm.pickTokenError', {}, "Pick the token to protect.") : undefined;
     const controllerHasError = Boolean(formErrorIn('controller') || errorFor('controller') || errorFor('actionClass') || tokenMark);
 
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label={`${verb} controller`}
+            label={t('screen.ControllerBindForm.formLabel', { verb }, "{verb} controller")}
             onSubmit={handleReview}
             status={formError ? (
                 <StatusMessage variant="error">{formError}</StatusMessage>
@@ -1135,15 +1150,15 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
                 framed checkbox list. */}
             <FormSection
                 id="controller"
-                title="Controller"
+                title={t('unbindForm.section', {}, "Controller")}
                 icon={Icon.LinkIcon}
                 {...formSections.bind('controller')}
                 revealKey={sectionErrorKey(controllerHasError)}
                 summary={controllerSummary}
             >
             <Select
-                label="What to protect"
-                help="Choose Token to let the guard contract approve or block actions for a token this wallet owns. Choose Address to protect actions from the selected address."
+                label={t('screen.ControllerBindForm.whatToProtect', {}, "What to protect")}
+                help={t('screen.ControllerBindForm.whatToProtectHelp', {}, "Choose Token to let the guard contract approve or block actions for a token this wallet owns. Choose Address to protect actions from the selected address.")}
                 value={target}
                 onChange={(e) => {
                     const nextTarget = /** @type {'token' | 'address'} */ (e.target.value);
@@ -1158,19 +1173,19 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
                 }}
             >
                 {ownedTokens === null || ownedTokens.length > 0
-                    ? <Select.Option value="token" icon={CONTROLLER_TARGET_ICONS.token}>Token</Select.Option>
+                    ? <Select.Option value="token" icon={CONTROLLER_TARGET_ICONS.token}>{t('unbindForm.token', {}, "Token")}</Select.Option>
                     : null}
-                <Select.Option value="address" icon={CONTROLLER_TARGET_ICONS.address}>Address</Select.Option>
+                <Select.Option value="address" icon={CONTROLLER_TARGET_ICONS.address}>{t('unbindForm.targetAddress', {}, "Address")}</Select.Option>
             </Select>
 
             {target === 'token' ? (
                 <TokenField
                     id="controller-bind-token"
                     error={tokenMark}
-                    label="Token"
-                    help="The token this wallet owns that the guard contract will approve or block actions for."
+                    label={t('unbindForm.token', {}, "Token")}
+                    help={t('screen.ControllerBindForm.tokenHelp', {}, "The token this wallet owns that the guard contract will approve or block actions for.")}
                     value={ownedTokens !== null && selectedTick ? { chainId, tick: selectedTick } : null}
-                    placeholder={ownedTokens === null ? 'Loading tokens' : 'Select a token'}
+                    placeholder={ownedTokens === null ? t('screen.ControllerBindForm.loadingTokens', {}, "Loading tokens") : t('unbindForm.selectToken', {}, "Select a token")}
                     disabled={ownedTokens === null}
                     onOpenPicker={() => setTokenPickerOpen(true)}
                 />
@@ -1178,7 +1193,7 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
 
             {isWatcherMode ? (
                 <p className={styles.hintLeft}>
-                    Another phone signs for this wallet, so this creates an unsigned transaction and cannot sign it.
+                    {t('screen.ControllerBindForm.watcherNote', undefined, "Another phone signs for this wallet, so this creates an unsigned transaction and can't sign it.")}
                 </p>
             ) : null}
 
@@ -1192,8 +1207,8 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
               */}
             {!unbind ? (
                 <Input
-                    label="Guard contract"
-                    help="The action number of the deployed contract that will gate the selected actions."
+                    label={t('screen.ControllerBindForm.guardContract', {}, "Guard contract")}
+                    help={t('screen.ControllerBindForm.guardContractHelp', {}, "The action number of the deployed contract that will gate the selected actions.")}
                     inputMode="numeric"
                     pasteGuard
                     value={controller}
@@ -1202,7 +1217,7 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
                     fieldAction={(
                         <FieldIconButton
                             icon={<Icon.ContractIcon />}
-                            label="Choose guard contract"
+                            label={t('screen.ControllerBindForm.chooseGuardContract', {}, "Choose guard contract")}
                             onClick={() => setContractPickerOpen(true)}
                         />
                     )}
@@ -1216,10 +1231,10 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
             {/* The Action class box is framed, with rounded corners. */}
             <fieldset className={styles.roundedFieldset} aria-describedby={errorFor('actionClass') ? 'controller-bind-action-class-error' : undefined}>
                 <legend>
-                    <span>Action class</span>
+                    <span>{t('unbindForm.actionClass', {}, "Action class")}</span>
                     {' '}
                     <InfoTip
-                        aria="About Action class"
+                        aria={t('screen.ControllerBindForm.aboutActionClass', {}, "About Action class")}
                         label={ACTION_CLASS_GROUP_HELP}
                     />
                 </legend>
@@ -1265,10 +1280,10 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
             {isWatcherMode || selectedActionClasses.includes('all') || selectedActionClasses.includes('ownership') ? (
                 <p className={styles.hintLeft}>
                     {isWatcherMode
-                        ? 'When another phone signs, this wallet builds one bind at a time.'
+                        ? t('screen.ControllerBindForm.watcherSequenceHint', {}, "When another phone signs, this wallet builds one bind at a time.")
                         : selectedActionClasses.includes('all')
-                            ? 'Covers every current and future class. A class-specific binding still wins over this one.'
-                            : 'ownership: transfers of the token itself (including a sweep), not transfers of its balances.'}
+                            ? t('screen.ControllerBindForm.allClassesHint', {}, "Covers every current and future class. A class-specific binding still wins over this one.")
+                            : t('unbindForm.ownershipNote', {}, "ownership: transfers of the token itself (including a sweep), not transfers of its balances.")}
                 </p>
             ) : null}
 
@@ -1279,16 +1294,16 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
             {!unbind ? (
                 <FormSection
                     id="cooldown"
-                    title="Cooldown"
+                    title={t('screen.DeployContractForm.cooldown', {}, "Cooldown")}
                     icon={Icon.ClockIcon}
                     optional
                     {...formSections.bind('cooldown')}
                     revealKey={sectionErrorKey(Boolean(errorFor('cooldown')))}
-                    summary={cooldownBlocks.trim() ? `${cooldownBlocks.trim()} blocks` : 'None'}
+                    summary={cooldownBlocks.trim() ? t('screen.DeployContractForm.blockCount', { count: cooldownBlocks.trim() }, "{count} blocks") : t('unbindForm.none', {}, "None")}
                 >
                 <Input
-                    label="Cooldown blocks"
-                    help="Blocks a later unbind must wait before it takes effect. Leave blank for none."
+                    label={t('screen.DeployContractForm.cooldownBlocks', {}, "Cooldown blocks")}
+                    help={t('screen.ControllerBindForm.cooldownHelp', {}, "Blocks a later unbind must wait before it takes effect. Leave blank for none.")}
                     inputMode="numeric"
                     value={cooldownBlocks}
                     error={errorFor('cooldown')}

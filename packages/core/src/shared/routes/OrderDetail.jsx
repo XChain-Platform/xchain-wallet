@@ -29,6 +29,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EmptyState, Icon, ListPage, PageHeader, Screen, StatusMessage, Switch } from '@xchain-wallet/core/ui';
 import { flows as flowsLib } from '@xchain-wallet/core';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/actionDetail.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/mySwaps.js';
+import '../../i18n/locales/en/screens/g10c.js';
+import '../../i18n/locales/en/screens/g10d.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { copyText } from '../clipboard.js';
@@ -202,16 +209,19 @@ export function OrderDetail({
         setData((current) => (current ? { ...current, autopay: next || current.autopay } : current));
     }
 
-    const header = <PageHeader onBack={onBack} title="Order Detail" />;
+    const header = <PageHeader onBack={onBack} title={t('screen.OrderDetail.orderDetail', {}, 'Order Detail')} />;
     const wrap = (children) => (
         <Screen variant={variant} header={header}>
             <ListPage>{children}</ListPage>
         </Screen>
     );
 
-    if (data === null) return wrap(<StatusMessage variant="status">Loading order…</StatusMessage>);
+    if (data === null) return wrap(<StatusMessage variant="status">{t('screen.OrderActionForms.loadingOrder', {}, 'Loading order…')}</StatusMessage>);
     const { item, chainAddresses, autopay } = data;
-    if (!item) return wrap(<EmptyState title="Order not found" body="It may not be indexed yet." />);
+    if (!item) return wrap(<EmptyState
+        title={t('screen.OrderActionForms.orderNotFoundTitle', {}, 'Order not found')}
+        body={t('screen.OrderActionForms.orderNotFoundBody', {}, 'It may not be indexed yet.')}
+    />);
 
     const derived = deriveStatus(item, item.cancelledKeys, nowSec);
     const status = derived === 'open' && hasOrderCancelBroadcast(messaging, item.key) ? 'cancelling' : derived;
@@ -255,7 +265,9 @@ export function OrderDetail({
 
     async function copyTxHash() {
         const { ok } = await copyText(txHash);
-        setCopyNote(ok ? 'Copied' : 'Copy failed: the clipboard is unavailable');
+        setCopyNote(ok
+            ? t('addressList.detail.copied', {}, 'Copied')
+            : t('mySwaps.actions.copyFailed', {}, 'Copy failed: the clipboard is unavailable'));
         clearTimeout(copyNoteTimer.current);
         copyNoteTimer.current = setTimeout(() => setCopyNote(null), 1500);
     }
@@ -268,8 +280,8 @@ export function OrderDetail({
             <ActionListItem
                 key="edit"
                 icon={<Icon.PencilIcon />}
-                title="Edit order"
-                description="Change the expiry or the allow and block lists"
+                title={t('screen.OrderActionForms.editOrderLabel', {}, 'Edit order')}
+                description={t('mySwaps.actions.editDetail', {}, 'Change the expiry or the allow and block lists')}
                 onClick={() => openAction('edit')}
             />
         ) : null,
@@ -277,8 +289,11 @@ export function OrderDetail({
             <ActionListItem
                 key="market"
                 icon={<Icon.SwapIcon />}
-                title={`Open the ${terms.base} / ${terms.quote} market`}
-                description="See the book and trade"
+                title={t('screen.OrderDetail.openMarket', {
+                    base: terms.base,
+                    quote: terms.quote,
+                }, 'Open the {base} / {quote} market')}
+                description={t('screen.OrderDetail.openMarketDesc', {}, 'See the book and trade')}
                 onClick={() => onOpenMarket(item.chainId, terms.base, terms.quote)}
             />
         ) : null,
@@ -286,8 +301,8 @@ export function OrderDetail({
             <ActionListItem
                 key="explorer"
                 icon={<Icon.ExternalLinkIcon />}
-                title="View on the explorer"
-                description="The order's transaction"
+                title={t('actionDetail.actions.viewOnExplorer', {}, 'View on the explorer')}
+                description={t('screen.OrderDetail.orderTransactionDesc', {}, "The order's transaction")}
                 href={explorerUrl}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -297,7 +312,7 @@ export function OrderDetail({
             <ActionListItem
                 key="copy"
                 icon={<Icon.CopyIcon />}
-                title="Copy transaction ID"
+                title={t('mySwaps.detail.copyTransaction', {}, 'Copy transaction ID')}
                 description={copyNote || shortHash(txHash)}
                 onClick={copyTxHash}
                 chevron={false}
@@ -307,14 +322,16 @@ export function OrderDetail({
             <ActionListItem
                 key="cancel"
                 icon={<Icon.XIcon />}
-                title="Cancel order"
+                title={t('screen.OrderActionForms.cancelOrderLabel', {}, 'Cancel order')}
                 description={cancelDescription(item, status, terms)}
                 tone="danger"
                 onClick={() => openAction('cancel')}
             />
         ) : null,
     ].filter(Boolean);
-    const actionList = actionRows.length > 0 ? <ActionList label="Order actions">{actionRows}</ActionList> : null;
+    const actionList = actionRows.length > 0 ? (
+        <ActionList label={t('screen.OrderDetail.orderActions', {}, 'Order actions')}>{actionRows}</ActionList>
+    ) : null;
 
     const details = (
         <OrderDetailBody
@@ -325,8 +342,10 @@ export function OrderDetail({
             setting={autopay && isNativeGive(item.row) ? (
                 <>
                     <Switch
-                        label={`Auto-pay ${autopay.autopay === true ? 'on' : 'off (notify-only)'}`}
-                        help="On, this wallet sends the coin payment for a match on this order before its payment window closes. Off, it only notifies you so you can pay by hand."
+                        label={autopay.autopay === true
+                            ? t('screen.OrderDetail.autoPayOn', {}, 'Auto-pay on')
+                            : t('screen.OrderDetail.autoPayOff', {}, 'Auto-pay off (notify-only)')}
+                        help={t('components.openOrdersPanel.autoPayHelp', {}, 'On, this wallet sends the coin payment for a match on this order before its payment window closes. Off, it only notifies you so you can pay by hand.')}
                         checked={autopay.autopay === true}
                         onChange={() => toggleAutopay(autopay)}
                     />
@@ -371,11 +390,19 @@ export function OrderDetail({
 // cancelling only takes the order off the book.
 function cancelDescription(item, status, terms) {
     const row = item.row;
-    if (isNativeGive(row) && Number(row.give_ownership) !== 1) return 'Takes the order off the book';
-    if (Number(row.give_ownership) === 1) return `Returns the ${terms.give} still escrowed`;
+    if (isNativeGive(row) && Number(row.give_ownership) !== 1) {
+        return t('screen.OrderDetail.takesOrderOffBook', {}, 'Takes the order off the book');
+    }
+    if (Number(row.give_ownership) === 1) {
+        return t('mySwaps.actions.cancelDetail', { amount: terms.give }, 'Returns the {amount} still escrowed');
+    }
     const { remaining } = fillAmounts(item, status);
     const rest = remaining ?? (item.fill ? null : row.give_amount);
     const unit = terms.giveUnit;
-    if (rest == null || detailText(rest) === '-') return `Returns the ${unit} still escrowed`;
-    return `Returns the ${sideAmountText(row.give_tick, row.give_coin, rest, 0)} still escrowed`;
+    if (rest == null || detailText(rest) === '-') {
+        return t('mySwaps.actions.cancelDetail', { amount: unit }, 'Returns the {amount} still escrowed');
+    }
+    return t('mySwaps.actions.cancelDetail', {
+        amount: sideAmountText(row.give_tick, row.give_coin, rest, 0),
+    }, 'Returns the {amount} still escrowed');
 }

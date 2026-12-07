@@ -70,7 +70,7 @@ function vaultFixture() {
     const otherAddress = { id: 'address-2', accountId: otherAccount.id, address: 'bc1qother' };
     const ownPending = { id: 'pending-1', fromAddress: ownAddress.address };
     const otherPending = { id: 'pending-2', fromAddress: otherAddress.address };
-    const contact = { id: 'contact-1' };
+    const contact = { schemaVersion: 1, id: 'contact-1' };
     const connectedSite = { id: 'site-1' };
     const signerRecord = (id, walletId, kind) => ({
         schemaVersion: 1,
@@ -156,6 +156,31 @@ describe('exportBackupFile', () => {
         expect(typeof result.fileContent).toBe('string');
         expect(JSON.parse(result.fileContent)).toEqual(result.envelope);
         expect(result.fileContent).toContain('\n  "magic": "XCHAIN-WALLET-BACKUP"');
+    });
+
+    it('does not export an imported-key id attached to another wallet account', async () => {
+        const fixture = vaultFixture();
+        const smuggled = {
+            id: 'smuggled-address',
+            accountId: 'account-2',
+            address: 'bc1qsmuggled',
+        };
+        fixture.wallet.importedKeys.push({ addressId: smuggled.id });
+        fixture.vault.addresses = collection([
+            fixture.ownAddress,
+            fixture.importedAddress,
+            smuggled,
+        ]);
+
+        await exportBackupFile({
+            vault: fixture.vault,
+            walletId: fixture.wallet.id,
+            password: 'backup-secret',
+            kdfParams: KDF_PARAMS,
+        });
+
+        expect(capture.encoded.payload.addresses.map(({ id }) => id))
+            .toEqual([fixture.ownAddress.id, fixture.importedAddress.id]);
     });
 
     it('restores an address label already carried by the backup payload', async () => {

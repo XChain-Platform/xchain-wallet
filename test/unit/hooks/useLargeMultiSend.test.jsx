@@ -1,0 +1,290 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC - https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of XChain Platform. Licensed under the GNU Affero
+// General Public License v3.0 or later; see LICENSE.md. A commercial
+// license (without AGPL source-disclosure terms) is available -
+// contact legal@dankest.llc.
+
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useLargeMultiSend } from '../../../packages/core/src/shared/hooks/useLargeMultiSend.js';
+import { isAutoLockHeld } from '../../../packages/core/src/shared/hooks/autoLockGuard.js';
+
+const mocked = vi.hoisted(() => ({ messaging: undefined }));
+
+vi.mock('../../../packages/core/src/shared/useMessaging.js', () => ({
+    useMessaging: () => ({ messaging: mocked.messaging }),
+}));
+
+function deferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((resolvePromise, rejectPromise) => {
+        resolve = resolvePromise;
+        reject = rejectPromise;
+    });
+    return { promise, resolve, reject };
+}
+
+const input = {
+    chainId: 'bitcoin',
+    from: 'source-address',
+    rows: [{ address: 'recipient-address', amount: 1000n }],
+    feeRate: 2,
+};
+
+beforeEach(() => {
+    mocked.messaging = {
+        largeMultiSendStart: vi.fn(),
+        largeMultiSendStatus: vi.fn(),
+        largeMultiSendResume: vi.fn(),
+        largeMultiSendList: vi.fn().mockResolvedValue({ jobs: [] }),
+    };
+});
+
+afterEach(() => {
+    mocked.messaging = undefined;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
+
+describe('useLargeMultiSend list loading', () => {
+    it('reads the list once on mount and exposes unfinished jobs', async () => {
+        const jobs = [{ jobId: 'job-a', state: 'stopped' }];
+        mocked.messaging.largeMultiSendList.mockResolvedValue({ jobs });
+
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a'));
+
+        await waitFor(() => expect(result.current.unfinished).toEqual(jobs));
+        expect(mocked.messaging.largeMultiSendList).toHaveBeenCalledOnce();
+        expect(mocked.messaging.largeMultiSendList).toHaveBeenCalledWith({ walletId: 'wallet-a' });
+    });
+
+    it('reads the list once for each wallet', async () => {
+        const { rerender } = renderHook(
+            ({ walletId }) => useLargeMultiSend(walletId),
+            { initialProps: { walletId: 'wallet-a' } },
+        );
+        await waitFor(() => expect(mocked.messaging.largeMultiSendList).toHaveBeenCalledTimes(1));
+
+        rerender({ walletId: 'wallet-b' });
+
+        await waitFor(() => expect(mocked.messaging.largeMultiSendList).toHaveBeenCalledTimes(2));
+        expect(mocked.messaging.largeMultiSendList).toHaveBeenLastCalledWith({ walletId: 'wallet-b' });
+    });
+});
+
+describe('useLargeMultiSend operations', () => {
+    it('starts once, reads status once, and opens the new job', async () => {
+        mocked.messaging.largeMultiSendStart.mockResolvedValue({ jobId: 'job-a' });
+        mocked.messaging.largeMultiSendStatus.mockResolvedValue({ state: 'stopped', batchIndex: 2 });
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a'));
+        await waitFor(() => expect(result.current.busy).toBe(false));
+
+        let jobId;
+        await act(async () => {
+            jobId = await result.current.start(input);
+        });
+
+        expect(jobId).toBe('job-a');
+        expect(mocked.messaging.largeMultiSendStart).toHaveBeenCalledOnce();
+        expect(mocked.messaging.largeMultiSendStart).toHaveBeenCalledWith({
+            walletId: 'wallet-a',
+            ...input,
+        });
+        expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledOnce();
+        expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledWith({
+            walletId: 'wallet-a',
+            jobId: 'job-a',
+        });
+        expect(result.current.job).toEqual({
+            jobId: 'job-a',
+            state: 'stopped',
+            batchIndex: 2,
+            chainId: 'bitcoin',
+        });
+    });
+
+    it('does not start a second job while the first start is pending', async () => {
+        const pending = deferred();
+        mocked.messaging.largeMultiSendStart.mockReturnValue(pending.promise);
+        mocked.messaging.largeMultiSendStatus.mockResolvedValue({ state: 'stopped' });
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a'));
+        await waitFor(() => expect(result.current.busy).toBe(false));
+
+        let first;
+        let second;
+        act(() => {
+            first = result.current.start(input);
+            second = result.current.start(input);
+        });
+
+        await expect(second).resolves.toBeNull();
+        expect(mocked.messaging.largeMultiSendStart).toHaveBeenCalledOnce();
+        await act(async () => {
+            pending.resolve({ jobId: 'job-a' });
+            await first;
+        });
+        expect(mocked.messaging.largeMultiSendStart).toHaveBeenCalledOnce();
+    });
+
+    it('holds auto-lock while a start or a resume is running, then releases it', async () => {
+        const startPending = deferred();
+        mocked.messaging.largeMultiSendStart.mockReturnValue(startPending.promise);
+        mocked.messaging.largeMultiSendStatus.mockResolvedValue({ state: 'running' });
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a'));
+        await waitFor(() => expect(result.current.busy).toBe(false));
+
+        let started;
+        act(() => { started = result.current.start(input); });
+        await waitFor(() => expect(isAutoLockHeld()).toBe(true));
+        await act(async () => {
+            startPending.resolve({ jobId: 'job-a' });
+            await started;
+        });
+        expect(isAutoLockHeld()).toBe(false);
+
+        const resumePending = deferred();
+        mocked.messaging.largeMultiSendResume.mockReturnValue(resumePending.promise);
+        let resumed;
+        act(() => { resumed = result.current.resume(); });
+        await waitFor(() => expect(isAutoLockHeld()).toBe(true));
+        await act(async () => {
+            resumePending.resolve({ jobId: 'job-a' });
+            await resumed;
+        });
+        expect(isAutoLockHeld()).toBe(false);
+    });
+
+    it('opens a job by status without resuming it', async () => {
+        mocked.messaging.largeMultiSendStatus.mockResolvedValue({ state: 'stopped' });
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a'));
+        await waitFor(() => expect(result.current.busy).toBe(false));
+
+        await act(async () => {
+            await result.current.open('job-a');
+        });
+
+        expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledOnce();
+        expect(mocked.messaging.largeMultiSendResume).not.toHaveBeenCalled();
+        expect(result.current.job).toEqual({ jobId: 'job-a', state: 'stopped' });
+    });
+
+    it('resumes the open job once, then refreshes its status and the list', async () => {
+        mocked.messaging.largeMultiSendStatus
+            .mockResolvedValueOnce({ state: 'stopped' })
+            .mockResolvedValueOnce({ state: 'complete' });
+        mocked.messaging.largeMultiSendResume.mockResolvedValue({ jobId: 'job-a' });
+        const jobs = [{ jobId: 'job-b', state: 'stopped' }];
+        mocked.messaging.largeMultiSendList
+            .mockResolvedValueOnce({ jobs: [] })
+            .mockResolvedValueOnce({ jobs });
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a'));
+        await waitFor(() => expect(result.current.busy).toBe(false));
+        await act(async () => {
+            await result.current.open('job-a');
+        });
+        mocked.messaging.largeMultiSendResume.mockClear();
+        mocked.messaging.largeMultiSendStatus.mockClear();
+        mocked.messaging.largeMultiSendList.mockClear();
+
+        await act(async () => {
+            await result.current.resume();
+        });
+
+        expect(mocked.messaging.largeMultiSendResume).toHaveBeenCalledOnce();
+        expect(mocked.messaging.largeMultiSendResume).toHaveBeenCalledWith({
+            walletId: 'wallet-a',
+            jobId: 'job-a',
+        });
+        expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledOnce();
+        expect(mocked.messaging.largeMultiSendList).toHaveBeenCalledOnce();
+        expect(result.current.job).toEqual({ jobId: 'job-a', state: 'complete' });
+        expect(result.current.unfinished).toEqual(jobs);
+    });
+
+    it('stores a rejected start error and resolves null', async () => {
+        const failure = new Error('start failed');
+        mocked.messaging.largeMultiSendStart.mockRejectedValue(failure);
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a'));
+        await waitFor(() => expect(result.current.busy).toBe(false));
+
+        let returned;
+        await act(async () => {
+            returned = await result.current.start(input);
+        });
+
+        expect(returned).toBeNull();
+        expect(result.current.error).toBe(failure);
+        expect(result.current.busy).toBe(false);
+        expect(mocked.messaging.largeMultiSendStatus).not.toHaveBeenCalled();
+    });
+});
+
+describe('useLargeMultiSend polling', () => {
+    it.each(['stopped', 'complete'])('stops polling when status becomes %s', async (state) => {
+        vi.useFakeTimers();
+        mocked.messaging.largeMultiSendStatus
+            .mockResolvedValueOnce({ state: 'running' })
+            .mockResolvedValueOnce({ state });
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a', { intervalMs: 1000 }));
+        await act(async () => {});
+        await act(async () => {
+            await result.current.open('job-a');
+        });
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1000);
+        });
+        expect(result.current.job).toEqual({ jobId: 'job-a', state });
+        expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledTimes(2);
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(5000);
+        });
+        expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops polling when another job is opened', async () => {
+        vi.useFakeTimers();
+        mocked.messaging.largeMultiSendStatus
+            .mockResolvedValueOnce({ state: 'running' })
+            .mockResolvedValueOnce({ state: 'stopped' });
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a', { intervalMs: 1000 }));
+        await act(async () => {});
+        await act(async () => {
+            await result.current.open('job-a');
+            await result.current.open('job-b');
+        });
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(5000);
+        });
+        expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledTimes(2);
+        expect(result.current.job).toEqual({ jobId: 'job-b', state: 'stopped' });
+    });
+
+    it('stops polling after unmount', async () => {
+        vi.useFakeTimers();
+        mocked.messaging.largeMultiSendStatus.mockResolvedValue({ state: 'running' });
+        const { result, unmount } = renderHook(
+            () => useLargeMultiSend('wallet-a', { intervalMs: 1000 }),
+        );
+        await act(async () => {});
+        await act(async () => {
+            await result.current.open('job-a');
+        });
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1000);
+        });
+        expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledTimes(2);
+
+        unmount();
+        await vi.advanceTimersByTimeAsync(5000);
+
+        expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledTimes(2);
+    });
+});

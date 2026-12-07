@@ -187,7 +187,7 @@ describe('DispenserForm "Another address": format', () => {
     it('refuses a mistyped address with the Send wording and reads nothing', async () => {
         const { utils, calls } = await mountWithOutsideAddress(STATE.fresh, 'bc1qnotanaddress');
         await settle();
-        expect(utils.container.textContent).toContain('This is not a valid Bitcoin address. Check it for typos.');
+        expect(utils.container.textContent).toContain('This isn\'t a valid Bitcoin address. Check it for typos.');
         expect(verdictOf(utils)).toBeNull();
         expect(calls.some((c) => c.method === 'getAddressPreferences')).toBe(false);
         await domAct(async () => { fireEvent.click(createButton(utils)); await drainMicrotasks(); });
@@ -266,7 +266,7 @@ describe('DispenserForm "Another address": pre-flight verdict', () => {
         expect(calls.some((c) => c.method === 'composeForConfirm')).toBe(false);
     });
 
-    it('warns but allows when the preference cannot be read', async () => {
+    it('warns but allows when the preference can\'t be read', async () => {
         const { utils } = await mountWithOutsideAddress(STATE.unknown, OUTSIDE);
         await settle();
         const verdict = verdictOf(utils);

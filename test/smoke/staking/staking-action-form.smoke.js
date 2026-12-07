@@ -45,7 +45,8 @@ const claimRow = actionRow('network:claim-rewards');
 assert.ok(unstakeRow && claimRow, 'StakingForm has network unstake and claim action rows');
 assert.ok(/currentAction\s*===\s*['"]unstake['"]/.test(formSrc),
     'StakingForm branches on the unstake action');
-assert.ok(/verb:\s*'Unstake'/.test(unstakeRow) && /verb:\s*'Claim Rewards'/.test(claimRow),
+assert.ok(/get\s+verb\(\)\s*\{\s*return\s+t\([^;]*'Unstake'\);\s*\}/.test(unstakeRow)
+    && /get\s+verb\(\)\s*\{\s*return\s+t\([^;]*'Claim Rewards'\);\s*\}/.test(claimRow),
     'StakingForm names both verbs');
 assert.ok(/amount:\s*'position'/.test(unstakeRow) && /amount:\s*'position'/.test(claimRow),
     'Unstake and Claim judge their amount against a known position total');
@@ -59,7 +60,8 @@ for (const stage of ['form', 'review', 'submitting', 'done']) {
 // Capability-staking model: UNSTAKE addresses a signing pubkey, not a tier.
 assert.ok(!/Tier 1/.test(formSrc) && !/Tier 2/.test(formSrc),
     'StakingActionForm does not surface tier labels (capability-staking model dropped tiers)');
-assert.ok(/key:\s*\{\s*label:\s*'Signing public key'/.test(unstakeRow) && /label=\{cfg\.key\.label\}/.test(formSrc),
+assert.ok(/key:\s*\{\s*get\s+label\(\)\s*\{\s*return\s+t\([^;]*'Signing public key'\);\s*\}/.test(unstakeRow)
+    && /label=\{cfg\.key\.label\}/.test(formSrc),
     'StakingForm renders a Signing public key input for unstake');
 // The wire params are built by stakingActionParams in the flows module, so
 // the route file keeps exporting only the component.

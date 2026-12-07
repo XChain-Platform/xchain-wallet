@@ -32,6 +32,14 @@ import {
     pinnedTokensPatchForWallet,
     resolveSmallBalanceFiat,
 } from '../../schemas/settings.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/history.js';
+import '../../i18n/locales/en/screens/g09.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/g15.js';
+import '../../i18n/locales/en/screens/pinned22.js';
+import '../../i18n/locales/en/send.js';
 import styles from './TokenPicker.module.css';
 
 const PLATFORM_QUERY_MIN_CHARS = 3;
@@ -44,7 +52,18 @@ const chainRegistry = registryLib.defaultRegistry();
 // kind) the asset is on.
 function tokenSelectionLabel(row) {
     const chain = chainRegistry.get(row.chainId)?.displayName;
-    return `Select ${row.displayName || row.tick}${chain ? ` on ${chain}` : ''}`;
+    const chainContext = chain
+        ? t('screen.TokenPicker.onChain', { chain }, ' on {chain}')
+        : '';
+    return t(
+        'screen.TokenPicker.selectAsset',
+        { asset: row.displayName || row.tick, chain: chainContext },
+        'Select {asset}{chain}',
+    );
+}
+
+function slowChainMessage(chain) {
+    return t('screen.pinned22.slowChain', { chain }, "{chain} isn't responding. Its assets appear when it answers.");
 }
 
 function withoutRenderedChainLabels(rows) {
@@ -319,7 +338,11 @@ export function TokenPicker({
                             // screen and offers one retry for the whole read.
                             patch((prev) => ({
                                 ...prev,
-                                error: prev.error || userFacingMessage(err, 'Failed to load balances.'),
+                                error: prev.error || userFacingMessage(err, t(
+                                    'screen.TokenPicker.loadBalancesFailed',
+                                    undefined,
+                                    'Failed to load balances.',
+                                )),
                                 slowChainIds: prev.slowChainIds.filter((id) => id !== chainId),
                                 pendingCount: Math.max(0, prev.pendingCount - 1),
                             }));
@@ -355,7 +378,11 @@ export function TokenPicker({
                 if (!cancelled) {
                     setBalanceLoad({
                         ...pendingLoad,
-                        error: userFacingMessage(err, 'Failed to load balances.'),
+                        error: userFacingMessage(err, t(
+                            'screen.TokenPicker.loadBalancesFailed',
+                            undefined,
+                            'Failed to load balances.',
+                        )),
                     });
                 }
             }
@@ -564,7 +591,7 @@ export function TokenPicker({
                 }
                 setPlatformResults(sortByChainThenAsset(found));
                 if (lookups.some(({ failed }) => failed)) {
-                    setPlatformError('Could not search all platform tokens. Try again.');
+                    setPlatformError(t('screen.pinned22.platformTokenSearchFailed', undefined, "Couldn't search all platform tokens. Try again."));
                 }
             } finally {
                 if (!cancelled) setPlatformBusy(false);
@@ -655,8 +682,16 @@ export function TokenPicker({
     };
 
     // An explicit list is always tokens, so its own title says Token.
-    const headerTitle = title ?? (explicit ? 'Select Token' : (isReceive ? 'Receive' : 'Send'));
-    const headerBackLabel = backLabel ?? 'Back to home';
+    const headerTitle = title ?? (explicit
+        ? t('airdrop.picker.selectToken', undefined, 'Select Token')
+        : (isReceive
+            ? t('home.receive', undefined, 'Receive')
+            : t('send.title', undefined, 'Send')));
+    const headerBackLabel = backLabel ?? t(
+        'screen.StakingList.backToHome',
+        undefined,
+        'Back to home',
+    );
     // Balances still arriving from chains that have not answered or gone slow.
     const waitingOnChains = pendingChainCount > 0 && allRows.length === 0 && slowChainIds.length < pendingChainCount;
     // Explicit rows list once the caller has them and, where a row shows the
@@ -681,9 +716,9 @@ export function TokenPicker({
             query={tokenQuery}
             onQueryChange={setTokenQuery}
             active={!kindLocked && Boolean(kindFilter) && kindFilter !== 'all'}
-            label="Filter coins and tokens"
-            searchPlaceholder="Search coins or tokens..."
-            searchLabel="Search coins or tokens"
+            label={t('screen.TokenPicker.filter', undefined, 'Filter coins and tokens')}
+            searchPlaceholder={t('screen.MarketActivity.searchCoinsOrTokensPlaceholder', undefined, 'Search coins or tokens…')}
+            searchLabel={t('screen.MarketActivity.searchCoinsOrTokens', undefined, 'Search coins or tokens')}
             // Home's network picker, from the shared filter.
             chainRegistry={chainRegistry}
             coinFamilies={coinFamilies}
@@ -697,13 +732,13 @@ export function TokenPicker({
             {kindLocked ? null : (
                 <IconSelect
                     size="md"
-                    aria-label="Asset kind"
+                    aria-label={t('screen.MarketActivity.assetKind', undefined, 'Asset kind')}
                     value={kindFilter || 'all'}
                     onChange={(value) => setKindFilter(value)}
                     options={[
-                        { value: 'all', label: 'Coins and tokens', icon: <Icon.TokenListIcon /> },
-                        { value: 'coins', label: 'Coins', icon: <Icon.CoinsIcon /> },
-                        { value: 'tokens', label: 'Tokens', icon: <Icon.TokenIcon /> },
+                        { value: 'all', label: t('screen.MarketActivity.labelCoinsAndTokens', undefined, 'Coins and tokens'), icon: <Icon.TokenListIcon /> },
+                        { value: 'coins', label: t('home.tabs.coins', undefined, 'Coins'), icon: <Icon.CoinsIcon /> },
+                        { value: 'tokens', label: t('home.tabs.tokens', undefined, 'Tokens'), icon: <Icon.TokenIcon /> },
                     ]}
                 />
             )}
@@ -743,25 +778,27 @@ export function TokenPicker({
     // say the caller's words and offer no reset.
     const explicitEmpty = explicit && allRows.length === 0;
     const emptyTitle = explicitEmpty
-        ? (explicitEmptyTitle || 'No tokens to choose')
+        ? (explicitEmptyTitle || t('screen.TokenPicker.noTokensTitle', undefined, 'No tokens to choose'))
         : partialRead
-        ? 'Incomplete balance data'
+        ? t('screen.TokenPicker.incompleteBalanceTitle', undefined, 'Incomplete balance data')
         : tokenQueryTrim
-            ? 'No matching balances'
+            ? t('screen.TokenPicker.noMatchesTitle', undefined, 'No matching balances')
             : (networkFilter === 'all'
-                ? (isReceive ? 'No balances to receive against yet' : 'Nothing to send yet')
-                : 'No balances on this network');
+                ? (isReceive
+                    ? t('screen.TokenPicker.noReceiveBalancesTitle', undefined, 'No balances to receive against yet')
+                    : t('send.empty.title', undefined, 'Nothing to send yet'))
+                : t('screen.TokenPicker.noNetworkBalancesTitle', undefined, 'No balances on this network'));
     const emptyBody = explicitEmpty
-        ? (explicitEmptyBody || 'Tokens this form can use appear here.')
+        ? (explicitEmptyBody || t('screen.TokenPicker.explicitEmptyBody', undefined, 'Tokens this form can use appear here.'))
         : partialRead
-        ? 'Some token balances could not be read, so this list may be incomplete.'
+        ? t('screen.TokenPicker.incompleteBalanceBody', undefined, "Some token balances couldn't be read, so this list may be incomplete.")
         : tokenQueryTrim
-        ? `No balances match "${tokenQuery.trim()}".`
+        ? t('screen.TokenPicker.noMatchesBody', { query: tokenQuery.trim() }, 'No balances match "{query}".')
         : (networkFilter === 'all'
             ? (isReceive
-                ? 'Choose a network to display a fresh receive address for it.'
-                : 'Sendable coin and token balances appear here after funds are received.')
-            : 'Balances on this network appear here after this wallet receives funds.');
+                ? t('screen.TokenPicker.receiveEmptyBody', undefined, 'Choose a network to display a fresh receive address for it.')
+                : t('screen.TokenPicker.sendEmptyBody', undefined, 'Sendable coin and token balances appear here after funds are received.'))
+            : t('screen.TokenPicker.networkEmptyBody', undefined, 'Balances on this network appear here after this wallet receives funds.'));
 
     const body = (
         // No toolbar above the list; its controls live in the filter.
@@ -769,23 +806,23 @@ export function TokenPicker({
             {loadError ? (
                 <Notice
                     tone="danger"
-                    action={{ label: 'Try Again', onAction: () => setBalanceReload((value) => value + 1) }}
+                    action={{ label: t('common.tryAgain', undefined, 'Try Again'), onAction: () => setBalanceReload((value) => value + 1) }}
                 >
                     {loadError}
                 </Notice>
             ) : null}
             {slowChainIds.map((chainId) => (
                 <Notice key={chainId} variant="warning">
-                    {`${chainRegistry.get(chainId)?.displayName || chainId} is not responding. Its assets appear when it answers.`}
+                    {slowChainMessage(chainRegistry.get(chainId)?.displayName || chainId)}
                 </Notice>
             ))}
             {showSkeleton ? (
-                <div role="status" aria-label="Loading balances">
+                <div role="status" aria-label={t('home.loadingBalances', undefined, 'Loading balances')}>
                     <Skeleton.List rows={5} />
                 </div>
             ) : null}
             {listReady ? (
-                <div id="xc-token-picker-results" ref={resultsRef} role="group" aria-label="Coins and tokens">
+                <div id="xc-token-picker-results" ref={resultsRef} role="group" aria-label={t('screen.MarketActivity.labelCoinsAndTokens', undefined, 'Coins and tokens')}>
                     {rows.length > 0 ? (
                         <BalanceList
                             rows={renderedRows}
@@ -823,23 +860,23 @@ export function TokenPicker({
                         <EmptyState
                             title={emptyTitle}
                             body={emptyBody}
-                            actionLabel={filtersActive && !explicitEmpty ? 'Reset Filters' : undefined}
+                            actionLabel={filtersActive && !explicitEmpty ? t('history.empty.clearFilters', undefined, 'Reset Filters') : undefined}
                             actionIcon={<Icon.RefreshIcon />}
                             onAction={filtersActive && !explicitEmpty ? resetFilters : undefined}
                         />
                     ) : null}
                     {(platformResults.length > 0 || platformBusy || platformError) ? (
                         <div className={styles.platformSection}>
-                            <SectionHeader title="On the platform" />
+                            <SectionHeader title={t('screen.TokenPicker.onPlatform', undefined, 'On the platform')} />
                             {platformBusy && platformResults.length === 0 ? (
-                                <div role="status" aria-label="Searching platform">
+                                <div role="status" aria-label={t('screen.TokenPicker.searchingPlatform', undefined, 'Searching platform')}>
                                     <Skeleton.List rows={1} />
                                 </div>
                             ) : null}
                             {platformError ? (
                                 <Notice
                                     tone="danger"
-                                    action={{ label: 'Try Again', onAction: () => setPlatformReload((value) => value + 1) }}
+                                    action={{ label: t('common.tryAgain', undefined, 'Try Again'), onAction: () => setPlatformReload((value) => value + 1) }}
                                 >
                                     {platformError}
                                 </Notice>

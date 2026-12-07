@@ -126,7 +126,7 @@ describe('chaos/background/restart-mid-flow', () => {
 
         // The lock screen reports the failure in plain copy, never the raw
         // runtime message about the closed port.
-        expect(await screen.findByText('Could not unlock the wallet. Close and reopen the app, then try again.')).toBeInTheDocument();
+        expect(await screen.findByText("Couldn't unlock the wallet. Close and reopen the app, then try again.")).toBeInTheDocument();
         expect(screen.queryByText(RESTART_MESSAGE)).toBeNull();
         expect(onUnlocked).not.toHaveBeenCalled();
         // The failed attempt clears the typed password; retype it for a fresh unlock.
@@ -282,7 +282,7 @@ describe('chaos/background/restart-mid-flow', () => {
             });
             fireEvent.click(screen.getByRole('button', { name: 'Export Backup' }));
 
-            expect(await screen.findByText('Could not export the backup. Try again.')).toBeInTheDocument();
+            expect(await screen.findByText("Couldn't export the backup. Try again.")).toBeInTheDocument();
             expect(screen.queryByText(RESTART_MESSAGE)).not.toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'Export Backup' })).toBeEnabled();
             expect(URL.createObjectURL).not.toHaveBeenCalled();

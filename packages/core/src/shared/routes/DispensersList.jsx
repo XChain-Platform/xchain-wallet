@@ -36,6 +36,16 @@ import {
 } from '../components/PanelSplit.jsx';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/history.js';
+import '../../i18n/locales/en/mySwaps.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g07.js';
+import '../../i18n/locales/en/screens/g10a.js';
+import '../../i18n/locales/en/screens/g13.js';
 import styles from './ActionsMenu.module.css';
 import local from './DispensersList.module.css';
 
@@ -165,7 +175,11 @@ export function DispensersList({
                 setAddressesByChain(byChain || {});
             })
             .catch(() => {
-                if (!cancelled) setAddressesError('Could not load addresses. Try again.');
+                if (!cancelled) setAddressesError(t(
+                    'screen.MyTokens.addressesLoadFailed',
+                    undefined,
+                    "Couldn't load addresses. Try again.",
+                ));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging, activeAccountId, addressesReload, listShown, view]);
@@ -198,7 +212,11 @@ export function DispensersList({
                     key: marketKey,
                     loading: false,
                     rows: [],
-                    error: 'Could not load market dispensers. Try again.',
+                    error: t(
+                        'screen.DispensersList.loadMarketFailed',
+                        undefined,
+                        "Couldn't load market dispensers. Try again.",
+                    ),
                 });
             }
         });
@@ -270,7 +288,17 @@ export function DispensersList({
             Promise.all(addrs.map((addr) =>
                 messaging.getDispensersForSource({ chainId: cid, address: addr })
                     .then((resp) => ({ addr, rows: extractRows(resp) }))
-                    .catch((err) => ({ addr, error: userFacingMessage(err, 'Failed to load dispensers.') }))
+                    .catch((err) => ({
+                        addr,
+                        error: userFacingMessage(
+                            err,
+                            t(
+                                'screen.DispensersList.loadDispensersFailed',
+                                undefined,
+                                'Failed to load dispensers.',
+                            ),
+                        ),
+                    }))
             )).then((results) => {
                 if (cancelled) return;
                 /** @type {any[]} */
@@ -352,8 +380,8 @@ export function DispensersList({
             }
         };
         tick();
-        const timer = setInterval(tick, 60000);
-        return () => { stopped = true; clearInterval(timer); };
+        const stopTimer = startVisibleInterval(tick, 60000);
+        return () => { stopped = true; stopTimer(); };
     }, [countdownChains, messaging, source.live]);
     // Flatten every chain's rows into one list, newest first. Each row is
     // annotated with its chainId for the network overlay + detail link.
@@ -395,7 +423,11 @@ export function DispensersList({
         : anyLoading;
     const activeError = view === 'all'
         ? (marketState.key === marketKey ? marketState.error : null)
-        : (hasLoadErrors ? "Couldn't load some dispensers. Try again." : null);
+        : (hasLoadErrors ? t(
+            'screen.DispensersList.loadSomeFailed',
+            undefined,
+            "Couldn't load some dispensers. Try again.",
+        ) : null);
     const selectedAsset = String(marketAsset?.tick || '').toUpperCase();
 
     const visibleRows = useMemo(() => {
@@ -492,74 +524,89 @@ export function DispensersList({
 
     // The title bar holds the filter and New dispenser icons. The fixed list
     // header holds the marketplace controls above the scrolling rows.
+    // i18n-ignore: developer layout note, not rendered
     const filterMenu = (
         <ListFilterMenu
             query={query}
             onQueryChange={setQuery}
             active={statusFilter !== 'all' || sortBy !== 'newest'}
-            label="Filter dispensers"
-            searchPlaceholder="Search"
-            searchLabel="Search dispensers"
+            label={t('screen.DispenserExplorer.filterDispensers', undefined, 'Filter dispensers')}
+            searchPlaceholder={t('routes.addressList.search', undefined, "Search")}
+            searchLabel={t('screen.DispensersList.searchDispensers', undefined, 'Search dispensers')}
             chainRegistry={chainRegistry}
             coinFamilies={coinFamilies}
             networkFilter={network}
             onNetworkFilterChange={setNetwork}
         >
             <Select
-                label="Status"
-                help="Shows only dispensers in the status you pick, such as open or sold out."
+                label={t('governance.statusFilter.label', undefined, 'Status')}
+                help={t(
+                    'screen.DispensersList.statusHelp',
+                    undefined,
+                    'Shows only dispensers in the status you pick, such as open or sold out.',
+                )}
                 size="md"
                 value={statusFilter}
                 onChange={(event) => setStatusFilter(event.target.value)}
             >
-                <Select.Option value="all" icon={<Icon.ListIcon />}>All statuses</Select.Option>
-                <Select.Option value="open" icon={<Icon.PlayIcon />}>Open</Select.Option>
-                <Select.Option value="closing" icon={<Icon.ClockIcon />}>Closing</Select.Option>
-                <Select.Option value="soldout" icon={<Icon.CheckIcon />}>Sold out</Select.Option>
-                <Select.Option value="limit" icon={<Icon.MaxIcon />}>Limit reached</Select.Option>
-                <Select.Option value="closed" icon={<Icon.LockIcon />}>Closed</Select.Option>
-                <Select.Option value="expired" icon={<Icon.HistoryIcon />}>Expired</Select.Option>
+                <Select.Option value="all" icon={<Icon.ListIcon />}>{t('history.filters.allStatuses', undefined, 'All statuses')}</Select.Option>
+                <Select.Option value="open" icon={<Icon.PlayIcon />}>{t('governance.statusFilter.open', undefined, 'Open')}</Select.Option>
+                <Select.Option value="closing" icon={<Icon.ClockIcon />}>{t('mySwaps.status.cancelling', undefined, 'Closing')}</Select.Option>
+                <Select.Option value="soldout" icon={<Icon.CheckIcon />}>{t('screen.DispensersList.soldOut', undefined, 'Sold out')}</Select.Option>
+                <Select.Option value="limit" icon={<Icon.MaxIcon />}>{t('screen.DispensersList.limitReached', undefined, 'Limit reached')}</Select.Option>
+                <Select.Option value="closed" icon={<Icon.LockIcon />}>{t('governance.statusFilter.closed', undefined, 'Closed')}</Select.Option>
+                <Select.Option value="expired" icon={<Icon.HistoryIcon />}>{t('mySwaps.status.expired', undefined, 'Expired')}</Select.Option>
             </Select>
             <Select
-                label="Sort"
-                help="The order your dispensers are listed in: newest, oldest, or by token name."
+                label={t('home.filter.sort', undefined, 'Sort')}
+                help={t(
+                    'screen.DispensersList.sortHelp',
+                    undefined,
+                    'The order your dispensers are listed in: newest, oldest, or by token name.',
+                )}
                 size="md"
                 value={sortBy}
                 onChange={(event) => setSortBy(event.target.value)}
             >
-                <Select.Option value="newest" icon={<Icon.HistoryIcon />}>Newest first</Select.Option>
-                <Select.Option value="oldest" icon={<Icon.ClockIcon />}>Oldest first</Select.Option>
-                <Select.Option value="token" icon={<Icon.TokenIcon />}>Token A to Z</Select.Option>
+                <Select.Option value="newest" icon={<Icon.HistoryIcon />}>{t('screen.StakingList.newestFirst', undefined, 'Newest first')}</Select.Option>
+                <Select.Option value="oldest" icon={<Icon.ClockIcon />}>{t('screen.StakingList.oldestFirst', undefined, 'Oldest first')}</Select.Option>
+                <Select.Option value="token" icon={<Icon.TokenIcon />}>{t('screen.StakingList.tokenAToZ', undefined, 'Token A to Z')}</Select.Option>
             </Select>
         </ListFilterMenu>
     );
     const viewToggle = (
         <SegmentedControl
-            aria-label="Dispenser views"
+            aria-label={t('screen.DispensersList.views', undefined, 'Dispenser views')}
             value={view}
             onChange={(next) => {
                 setView(next);
             }}
             items={[
-                { id: 'all', disabled: !marketReadSupported, label: <><Icon.GridIcon aria-hidden="true" /><span>All</span></> },
+                { id: 'all', disabled: !marketReadSupported, label: <><Icon.GridIcon aria-hidden="true" /><span>{t('components.listPickerScreen.tabAll', undefined, "All")}</span></> },
                 { id: 'mine', label: <><Icon.WalletIcon aria-hidden="true" /><span>{t('routes.dispensersList.myDispensers')}</span></> },
             ]}
         />
     );
-    const marketTick = marketAsset?.displayName || marketAsset?.tick || 'an asset';
-    const marketCardLabel = marketSide === 'buy' ? 'You get' : 'You pay with';
+    const marketTick = marketAsset?.displayName || marketAsset?.tick || t(
+        'screen.DispensersList.assetFallback',
+        undefined,
+        'an asset',
+    );
+    const marketCardLabel = marketSide === 'buy'
+        ? t('components.giveGet.youGet', undefined, 'You get')
+        : t('screen.DispensersList.youPayWith', undefined, 'You pay with');
     const marketCardHelp = marketSide === 'buy'
-        ? `Dispensers that give ${marketTick}`
-        : `Dispensers that take ${marketTick} as payment`;
+        ? t('screen.DispensersList.giveAsset', { asset: marketTick }, 'Dispensers that give {asset}')
+        : t('screen.DispensersList.takeAsset', { asset: marketTick }, 'Dispensers that take {asset} as payment');
     const marketCardSide = {
         label: marketCardLabel,
         asset: marketAsset,
-        assetLabel: 'Market asset',
-        assetPlaceholder: 'Select an asset',
+        assetLabel: t('screen.DispensersList.marketAsset', undefined, 'Market asset'),
+        assetPlaceholder: t('send.selectAsset', undefined, 'Select an asset'),
         onOpenAsset: onChangeMarket,
         amount: '',
         onAmountChange: () => {},
-        amountLabel: 'Market amount',
+        amountLabel: t('screen.DispensersList.marketAmount', undefined, 'Market amount'),
         footNote: marketCardHelp,
     };
     const marketSelector = view === 'all' ? (
@@ -571,7 +618,12 @@ export function DispensersList({
                 onFlip={() => {
                     setMarketSide((current) => current === 'buy' ? 'sell' : 'buy');
                 }}
-                flipLabel={`Flip to ${marketSide === 'buy' ? 'You pay with' : 'You get'} ${marketTick}`}
+                flipLabel={t('screen.DispensersList.flipTo', {
+                    side: marketSide === 'buy'
+                        ? t('screen.DispensersList.youPayWith', undefined, 'You pay with')
+                        : t('components.giveGet.youGet', undefined, 'You get'),
+                    asset: marketTick,
+                }, 'Flip to {side} {asset}')}
             />
         </div>
     ) : null;
@@ -584,13 +636,19 @@ export function DispensersList({
     const header = (
         <PageHeader
             onBack={onBack}
-            backLabel="Back to home"
-            title="Dispensers"
+            backLabel={t('screen.StakingList.backToHome', undefined, 'Back to home')}
+            title={t('addressList.detail.dispensers', undefined, "Dispensers")}
             trailing={(
                 <>
                     {filterMenu}
                     {onCreateDispenser ? (
-                        <Button variant="secondary" icon={<Icon.PlusIcon />} aria-label="New dispenser" title="New dispenser" onClick={() => onCreateDispenser()}>
+                        <Button
+                            variant="secondary"
+                            icon={<Icon.PlusIcon />}
+                            aria-label={t('screen.DispensersList.newDispenser', undefined, 'New dispenser')}
+                            title={t('screen.DispensersList.newDispenser', undefined, 'New dispenser')}
+                            onClick={() => onCreateDispenser()}
+                        >
                             {null}
                         </Button>
                     ) : null}
@@ -611,8 +669,12 @@ export function DispensersList({
         const detailSkeleton = <div aria-hidden="true"><Skeleton height={190} /></div>;
         const detailEmpty = (
             <EmptyState
-                title="Select a dispenser"
-                body="Choose a dispenser from the list to see its details."
+                title={t('screen.DispensersList.selectDispenser', undefined, 'Select a dispenser')}
+                body={t(
+                    'screen.DispensersList.selectDispenserBody',
+                    undefined,
+                    'Choose a dispenser from the list to see its details.',
+                )}
             />
         );
         const detailPlaceholder = dataPending && !offline ? detailSkeleton : detailEmpty;
@@ -621,16 +683,33 @@ export function DispensersList({
                 <ListDetailSplit
                     measureRef={layoutRef}
                     storageKey="dispensers"
-                    resizeLabel="Resize the dispensers list"
-                    resizeHint="Drag to resize the dispensers list, or press Enter to reset."
+                    resizeLabel={t(
+                        'screen.DispensersList.resizeList',
+                        undefined,
+                        'Resize the dispensers list',
+                    )}
+                    resizeHint={t(
+                        'screen.DispensersList.resizeListHint',
+                        undefined,
+                        'Drag to resize the dispensers list, or press Enter to reset.',
+                    )}
                     layoutName="two-panel"
                     listMax={420}
                     listHeader={<ListPage notices={notices} toolbar={listToolbar} />}
                     list={<ListPage>{body}</ListPage>}
-                    listLabel="Dispensers"
+                    listLabel={t('addressList.detail.dispensers', undefined, "Dispensers")}
                     detailLabel={shownRow
-                        ? `${giveAsset(shownRow) || 'Asset'} dispenser #${shownRow.action_index}`
-                        : shownDispenser ? `Dispenser #${shownDispenser.actionIndex}` : 'Dispenser'}
+                        ? t('screen.DispensersList.assetDispenserNumber', {
+                            asset: giveAsset(shownRow) || t(
+                                'send.asset',
+                                undefined,
+                                'Asset',
+                            ),
+                            index: shownRow.action_index,
+                        }, '{asset} dispenser #{index}')
+                        : shownDispenser ? t('screen.DispensersList.dispenserNumber', {
+                            index: shownDispenser.actionIndex,
+                        }, 'Dispenser #{index}') : t('routes.manageToken.dispenser', undefined, "Dispenser")}
                     detailBusy={!shownDispenser && dataPending && !offline}
                     detailFallback={detailSkeleton}
                     detail={shownDispenser ? (
@@ -661,7 +740,7 @@ export function DispensersList({
                 variant="error"
                 className={styles.entryDescription}
                 recovery={{
-                    label: 'Try Again',
+                    label: t('common.tryAgain', undefined, "Try Again"),
                     onAction: () => {
                         setAddressesError(null);
                         setAddressesByChain(null);
@@ -675,7 +754,7 @@ export function DispensersList({
     }
     if (view === 'mine' && !addressesByChain) {
         return wrap(
-            <div role="status" aria-label="Loading dispensers">
+            <div role="status" aria-label={t('screen.DispenserExplorer.loadingDispensers', undefined, 'Loading dispensers')}>
                 <Skeleton.List rows={5} />
             </div>,
         );
@@ -683,8 +762,12 @@ export function DispensersList({
     if (view === 'mine' && chainsWithAddresses.length === 0) {
         return wrap(
             <EmptyState
-                title="No supported address"
-                body="A supported address is required before dispensers can be created or viewed."
+                title={t('screen.ContractsList.noSupportedAddress', undefined, 'No supported address')}
+                body={t(
+                    'screen.DispensersList.noSupportedAddressBody',
+                    undefined,
+                    'A supported address is required before dispensers can be created or viewed.',
+                )}
             />,
         );
     }
@@ -699,27 +782,46 @@ export function DispensersList({
         <StatusMessage
             variant="error"
             className={styles.entryDescription}
-            recovery={{ label: 'Try Again', onAction: retryActive }}
+            recovery={{ label: t('common.tryAgain', undefined, "Try Again"), onAction: retryActive }}
         >
             {activeError}
         </StatusMessage>
     ) : null;
     const body = nativeMarketUnsupported ? (
         <EmptyState
-            title="Market unavailable"
-            body="Choose a token market because explorer discovery is not available for native coin dispensers yet."
+            title={t('screen.DispensersList.marketUnavailable', undefined, 'Market unavailable')}
+            body={t(
+                'screen.DispensersList.marketUnavailableBody',
+                undefined,
+                "Choose a token market because explorer discovery isn't available for native coin dispensers yet.",
+            )}
         />
     ) : !marketAsset && view === 'all' ? (
-        <EmptyState title="No market selected" body="Choose a token to view its dispensers." />
+        <EmptyState
+            title={t('screen.DispensersList.noMarketSelected', undefined, 'No market selected')}
+            body={t(
+                'screen.DispensersList.noMarketSelectedBody',
+                undefined,
+                'Choose a token to view its dispensers.',
+            )}
+        />
     ) : offline && rowsForView.length === 0 ? (
         <OfflineEmptyState
             body={view === 'mine'
-                ? 'Your dispensers load when the connection returns.'
-                : 'Dispensers load when the connection returns.'}
+                ? t(
+                    'screen.DispensersList.mineOfflineBody',
+                    undefined,
+                    'Your dispensers load when the connection returns.',
+                )
+                : t(
+                    'screen.DispensersList.offlineBody',
+                    undefined,
+                    'Dispensers load when the connection returns.',
+                )}
             onRetry={recheck}
         />
     ) : activeLoading && visibleRows.length === 0 ? (
-                <div role="status" aria-label="Loading dispensers">
+                <div role="status" aria-label={t('screen.DispenserExplorer.loadingDispensers', undefined, 'Loading dispensers')}>
                     <Skeleton.List rows={5} />
                 </div>
     ) : activeError && rowsForView.length === 0 ? (
@@ -727,15 +829,38 @@ export function DispensersList({
     ) : visibleRows.length === 0 ? (
                 rowsForView.length === 0 ? (
                     <EmptyState
-                        title={view === 'all' ? `No ${marketSide} dispensers` : 'No dispensers yet'}
+                        title={view === 'all' ? t('screen.DispensersList.noSideDispensers', {
+                            side: marketSide,
+                        }, 'No {side} dispensers') : t(
+                            'screen.DispensersList.noDispensersYet',
+                            undefined,
+                            'No dispensers yet',
+                        )}
                         body={view === 'all'
-                            ? `No dispensers ${marketSide === 'buy' ? 'give' : 'accept'} ${selectedAsset}.`
-                            : 'A dispenser sells an asset at a fixed price.'}
+                            ? t('screen.DispensersList.noAssetDispensers', {
+                                verb: marketSide === 'buy'
+                                    ? t('screen.DispensersList.give', undefined, 'give')
+                                    : t('screen.DispensersList.accept', undefined, 'accept'),
+                                asset: selectedAsset,
+                            }, 'No dispensers {verb} {asset}.')
+                            : t(
+                                'screen.DispensersList.noDispensersBody',
+                                undefined,
+                                'A dispenser sells an asset at a fixed price.',
+                            )}
                     />
                 ) : (
                     <EmptyState
-                        title="No matching dispensers"
-                        body="Change or clear the filter to see more."
+                        title={t(
+                            'screen.DispenserExplorer.noMatchingDispensers',
+                            undefined,
+                            'No matching dispensers',
+                        )}
+                        body={t(
+                            'screen.MyOrdersView.noMatchesBody',
+                            undefined,
+                            'Change or clear the filter to see more.',
+                        )}
                     />
                 )
     ) : (
@@ -804,7 +929,10 @@ function MarketDispenserRow({ row, onSelect, selected = false, split = false }) 
             data-xc-split-row={split ? '' : undefined}
             onClick={onSelect}
             aria-current={selected ? 'true' : undefined}
-            aria-label={`Open ${give} dispenser #${row.action_index ?? '?'}`}
+            aria-label={t('screen.DispensersList.openDispenser', {
+                asset: give,
+                index: row.action_index ?? '?',
+            }, 'Open {asset} dispenser #{index}')}
             chevron
             leading={<TickerIcon chainId={row.chainId} tick={give} />}
             title={<DispenserRowSummary row={row} stock={stock} give={give} get={get} />}
@@ -830,7 +958,9 @@ function DispenserRow({ row, label, oracleFeeds, cancelTimestamp, nowMs, chainCl
         ? dispenserCloseEta(cancelTimestamp, { nowMs, ...(chainClock || {}) })
         : null;
     const badge = status === 'cancelling'
-        ? (closeEta ? `Closing, ${closeEta.shortCountdown}` : 'Closing')
+        ? (closeEta ? t('screen.DispensersList.closingCountdown', {
+            countdown: closeEta.shortCountdown,
+        }, 'Closing, {countdown}') : t('mySwaps.status.cancelling', undefined, "Closing"))
         : dispenserStatusLabel(status);
     const give = giveAsset(row) || '?';
     const get = getAsset(row) || '?';
@@ -842,7 +972,10 @@ function DispenserRow({ row, label, oracleFeeds, cancelTimestamp, nowMs, chainCl
             data-xc-split-row={split ? '' : undefined}
             onClick={onSelect}
             aria-current={selected ? 'true' : undefined}
-            aria-label={`Open ${row.give_tick || '?'} dispenser #${row.action_index ?? '?'}`}
+            aria-label={t('screen.DispensersList.openDispenser', {
+                asset: row.give_tick || '?',
+                index: row.action_index ?? '?',
+            }, 'Open {asset} dispenser #{index}')}
             chevron
             leading={<span className={local.iconWrap}>
                 <span
@@ -883,7 +1016,11 @@ function DispenserRow({ row, label, oracleFeeds, cancelTimestamp, nowMs, chainCl
                     get={get}
                     status={status}
                     badge={badge}
-                    badgeTitle={closeEta && !closeEta.pastDue ? `Earliest close ${new Date(closeEta.closeAtMs).toLocaleString()}` : undefined}
+                    badgeTitle={closeEta && !closeEta.pastDue ? t(
+                        'screen.DispensersList.earliestClose',
+                        { time: new Date(closeEta.closeAtMs).toLocaleString() },
+                        'Earliest close {time}',
+                    ) : undefined}
                     label={label}
                     oracleFeeds={oracleFeeds}
                 />
@@ -912,7 +1049,7 @@ function DispenserRowSummary({ row, stock, give, get, status, badge, badgeTitle,
             </span>
             <span className={local.secondaryLine}>
                 <span className={local.priceText}>
-                    <span>for </span>
+                    <span>{t('screen.DispensersList.forPrice', undefined, 'for ')}</span>
                     <strong><bdi dir="ltr">{payText}</bdi></strong>
                 </span>
                 {mine ? <span className={local.stockCount}>{stock.label}</span> : null}
@@ -920,7 +1057,7 @@ function DispenserRowSummary({ row, stock, give, get, status, badge, badgeTitle,
             <span
                 className={local.stockTrack}
                 role="progressbar"
-                aria-label={`${give} stock`}
+                aria-label={t('screen.DispensersList.stock', { asset: give }, '{asset} stock')}
                 aria-valuemin="0"
                 aria-valuemax="100"
                 aria-valuenow={stock.percent}

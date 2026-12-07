@@ -42,6 +42,7 @@ import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 import { armsEntry, entryLabel } from '../_action-entries.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -90,7 +91,7 @@ for (const [key, field] of EXPECTED_FLAGS) {
         `LOCK_FLAGS entry for ${key} maps to ${field}`,
     );
     assert.ok(
-        new RegExp(`key:\\s*'${key}'[\\s\\S]{0,200}hint:\\s*(?:'[^']+'|\x22[^\x22]+\x22)`).test(lockFlags),
+        new RegExp(`key:\\s*'${key}'(?:(?!key:)[\\s\\S]){0,400}hint:\\s*(?:'[^']+'|\x22[^\x22]+\x22|t\\([^)]*?,\\s*(?:'[^']+'|\x22[^\x22]+\x22)\\s*\\))`).test(lockFlags),
         `LOCK_FLAGS entry for ${key} carries a permanence hint`,
     );
 }
@@ -166,7 +167,9 @@ assert.ok(
 
 // --- 6. Typed LOCK confirmation remains on both signing paths ------------
 
-assert.ok(/mode === 'lock' \? \(\s*<Input\s*\n\s*label="Type LOCK to confirm"/.test(src), 'reuses the typed "Type LOCK to confirm" gate');
+assert.ok(/mode === 'lock' \? \(\s*<Input\s*\n\s*label=\{t\(["']screen\.SleepForm\.typeLOCKToConfirm["'], \{\}, ["']Type LOCK to confirm["']\)\}/.test(src), 'reuses the typed "Type LOCK to confirm" gate');
+assert.equal(en['screen.SleepForm.typeLOCKToConfirm'], 'Type LOCK to confirm',
+    'typed LOCK label remains in the English dictionary');
 assert.ok(
     /typedConfirmOk = isExactTypedConfirmation\(typedConfirm, 'LOCK'\)/.test(src),
     'typed confirm uses the shared exact-match gate with the literal word LOCK',

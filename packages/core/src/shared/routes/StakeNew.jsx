@@ -100,7 +100,7 @@ export function StakeNew({ walletId, onPickValidator, onPickContract, onBack }) 
     const header = (
         <PageHeader
             nested={step === 'chain'}
-            onBack={step === 'chain' ? () => setStep('options') : onBack}
+            onBack={step === 'chain' ? () => setStep('options') : onBack} // i18n-ignore: staking step identifier
             backLabel={step === 'chain' ? t('common.back') : t('stakeNew.backToStaking')}
             title={t('stakeNew.title')}
         />
@@ -159,7 +159,7 @@ export function StakeNew({ walletId, onPickValidator, onPickContract, onBack }) 
                     disabled={noStakingChain}
                     onClick={() => {
                         if (stakingChains.length === 1) onPickValidator(stakingChains[0]);
-                        else setStep('chain');
+                        else setStep('chain'); // i18n-ignore: staking step identifier
                     }}
                     icon={<Icon.StakeIcon />}
                     title={t('stakeNew.validatorTitle')}

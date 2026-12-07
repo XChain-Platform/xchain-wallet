@@ -20,6 +20,7 @@
  * @property {string} chainId   e.g. 'bitcoin-mainnet'
  * @property {string} label     human chain name for notification text, e.g. 'Bitcoin'
  * @property {string} network   'mainnet' | 'testnet' | 'regtest'
+ * @property {string} [walletId] wallet that owns the address
  * @property {string} [walletName] wallet name for distinguishing background events
  */
 
@@ -58,13 +59,15 @@ export async function getActiveAddresses(vault, chainRegistry, opts = {}) {
         if (seen.has(key)) continue;
         seen.add(key);
         const descriptor = chainRegistry.descriptorFor(chainId);
-        const walletName = a.accountId ? walletNameById.get(walletIdByAccount.get(a.accountId)) : null;
+        const walletId = a.accountId ? walletIdByAccount.get(a.accountId) : null;
+        const walletName = walletId ? walletNameById.get(walletId) : null;
         const entry = {
             address: a.address,
             chainId,
             label: (descriptor && descriptor.displayName) || a.chain,
             network: a.network,
         };
+        if (typeof walletId === 'string' && walletId) entry.walletId = walletId;
         if (typeof walletName === 'string' && walletName.trim()) entry.walletName = walletName.trim();
         out.push(entry);
     }

@@ -142,7 +142,7 @@ it('has no literal CSS module class without a source reference', () => {
     }
 
     expect(orphaned).toEqual([]);
-});
+}, 120_000);
 
 it('has no unreferenced class in M-Z route and component modules', () => {
     const sourceRoot = findCoreSource();

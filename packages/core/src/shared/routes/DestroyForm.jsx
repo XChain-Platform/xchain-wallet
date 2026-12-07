@@ -30,6 +30,11 @@ import {
 } from '@xchain-wallet/core';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/issue.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { useSettings } from '../hooks/useSettings.js';
@@ -66,6 +71,8 @@ import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { tickerReferenceError } from '../utils/tickerGrammar.js';
 import { isExactTypedConfirmation } from '../../flows/typedConfirmation.js';
 import { destroyRefusalFor } from '../../registry/destroyPolicy.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const NO_ACKNOWLEDGMENTS = new Set();
@@ -128,7 +135,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
         initialFromAddress,
         lockedToken,
         noAddressMessage:
-            'No addresses on any network yet. Use Receive to generate one before destroying.',
+            t('screen.DestroyForm.noAddressesOnAnyNetworkYetUseReceive', {}, "No addresses on any network yet. Use Receive to generate one before destroying."),
     });
 
 
@@ -367,7 +374,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
             });
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             if (err && (err.reason === 'user-rejected' || err.name === 'UserRejectedError')) return;
             if (err && err.code === DESTROY_BALANCE_REFUSED) {
@@ -382,7 +389,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                 chainId,
                 coinTicker,
                 mandatory: nativeFee.mandatory,
-                fallback: humanizeError(err, 'destroy').message,
+                fallback: humanizeError(err, t('screen.DestroyForm.destroy', {}, "destroy")).message,
             }));
         }
     }
@@ -404,11 +411,11 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
         if (feeStop) { setFormError(feeStop.formError); return; }
         if (!chainId || !fromAddress) {
-            setFormError('Pick a source address first.');
+            setFormError(t('screen.CreateOrderForm.sourceAddressRequired', {}, "Pick a source address first."));
             return;
         }
         if (!ticker.trim()) {
-            setFormError('Ticker is required.');
+            setFormError(t('screen.DestroyForm.tickerIsRequired', {}, "Ticker is required."));
             return;
         }
         const tickerError = tickerReferenceError(ticker);
@@ -428,11 +435,11 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
         // Digits, not a float: Number('.') is NaN and slips past a <= 0 test.
         const amountProblem = amountEntryProblem(amt);
         if (amountProblem === 'shape') {
-            refuseAmount('Write the amount with digits on both sides of the decimal point, such as 0.5.');
+            refuseAmount(t('screen.DestroyForm.writeTheAmountWithDigitsOnBothSides', {}, "Write the amount with digits on both sides of the decimal point, such as 0.5."));
             return;
         }
         if (amountProblem) {
-            refuseAmount('Amount must be a positive number.');
+            refuseAmount(t('screen.DestroyForm.amountMustBeAPositiveNumber', {}, "Amount must be a positive number."));
             return;
         }
         // Keep the burn within the token's on-chain decimal scale.
@@ -470,8 +477,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
         // Refuse a burn the selected source address cannot fund.
         if (exceedsBalance(amt, balance)) {
             refuseAmount(
-                `This address holds only ${formatWithThousands(balance)} ${TICK}. `
-                + 'Enter an amount at or below that balance.',
+                t('screen.DestroyForm.thisAddressHoldsOnlyEnterAnAmountAt', { formatWithThousands: formatWithThousands(balance), TICK: TICK }, "This address holds only {formatWithThousands} {TICK}. Enter an amount at or below that balance."),
             );
             return;
         }
@@ -483,7 +489,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
             openConfirmModal();
             return;
         }
-        setStage('review');
+        setStage('review'); // i18n-ignore: internal state identifier
     }
 
     // §18.4 / Cluster N: HW signer info threads into <SignCredentials>.
@@ -498,7 +504,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
         if (stage === 'submitting') return;
         if (!isWatcherMode && !isHwSource && (!signerReady && password.length === 0)) return;
         if (!isWatcherMode && isHwSource && hwStatus !== 'available') return;
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: internal state identifier
         setSubmitError(null);
         try {
             const res = await submit({
@@ -515,20 +521,20 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
             });
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
                 isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', {}, "Incorrect password.")
                     : submitFailureMessage(err, {
                         chainId,
                         coinTicker,
                         mandatory: nativeFee.mandatory,
-                        fallback: err?.message || 'Destroy failed.',
+                        fallback: err?.message || t('screen.DestroyForm.destroyFailed', {}, "Destroy failed."),
                     }),
             );
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal state identifier
             if (!isWatcherMode && !isHwSource) {
                 passwordRef.current?.focus();
                 passwordRef.current?.select();
@@ -540,18 +546,18 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
         setResult(null);
         setAttempted(false); // a fresh form opens with no G22 marks
         setSubmitError(null);
-        setStage('form');
+        setStage('form'); // i18n-ignore: internal state identifier
     }
     const header = (
         <PageHeader
             nested={stage === 'review' || stage === 'submitting'}
             onBack={stage === 'review'
-                ? () => { setSubmitError(null); setStage('form'); }
+                ? () => { setSubmitError(null); setStage('form'); } // i18n-ignore: internal state identifier
                 : onBack}
             backDisabled={stage === 'submitting'}
             title={stage === 'review' || stage === 'submitting'
-                    ? 'Review Destroy'
-                    : `Destroy`}
+                    ? t('screen.DestroyForm.reviewDestroy', {}, "Review Destroy")
+                    : t('routes.manageToken.destroy', {}, "Destroy")}
         />
     );
     const wrap = (children) => (
@@ -564,20 +570,20 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
         return wrap(
             <FormPage
                 demoGuard={demoGuard}
-                label="Destroy token"
+                label={t('screen.DestroyForm.destroyToken', {}, "Destroy token")}
                 status={<StatusMessage variant="error">{loadError}</StatusMessage>}
             />,
         );
     }
     if (!addressesByChain || !chainId) {
-        return wrap(<FormPage demoGuard={demoGuard} label="Destroy token"><p className={styles.hint}>Loading…</p></FormPage>);
+        return wrap(<FormPage demoGuard={demoGuard} label={t('screen.DestroyForm.destroyToken', {}, "Destroy token")}><p className={styles.hint}>{t('addressList.detail.loading', {}, "Loading…")}</p></FormPage>);
     }
 
     if (stage === 'done') {
         const txid = result?.txid || result?.broadcast?.txid;
         if (result?.psbtHex && !txid) {
             return wrap(
-                <FormPage demoGuard={demoGuard} label="Unsigned destroy transaction">
+                <FormPage demoGuard={demoGuard} label={t('screen.DestroyForm.unsignedDestroyTransaction', {}, "Unsigned destroy transaction")}>
                     <ResultScreen
                         state="unsigned"
                         result={result}
@@ -590,25 +596,25 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
         // Signed but not broadcast. Nothing has been destroyed yet.
         if (result?.queued) {
             return wrap(
-                <FormPage demoGuard={demoGuard} label="Queued destroy transaction">
-                    <ResultScreen state="signed-not-broadcast" onDone={onBack} what="destroy" unsaved={result.unsaved} />
+                <FormPage demoGuard={demoGuard} label={t('screen.DestroyForm.queuedDestroyTransaction', {}, "Queued destroy transaction")}>
+                    <ResultScreen state="signed-not-broadcast" onDone={onBack} what={t('screen.DestroyForm.destroy', {}, "destroy")} unsaved={result.unsaved} />
                 </FormPage>,
             );
         }
         return wrap(
             <FormPage
                 demoGuard={demoGuard}
-                label="Destroy result"
-                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>}
+                label={t('screen.DestroyForm.destroyResult', {}, "Destroy result")}
+                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', {}, "Done")}</Button>}
             >
-                <h2 className={styles.successTitle}>Destroyed</h2>
+                <h2 className={styles.successTitle}>{t('screen.DestroyForm.destroyed', {}, "Destroyed")}</h2>
                 {txid ? (
                     <>
-                        <p className={styles.successLabel}>Transaction ID</p>
+                        <p className={styles.successLabel}>{t('send.txid', {}, "Transaction ID")}</p>
                         <code className={styles.txid}>{txid}</code>
                     </>
                 ) : (
-                    <p className={styles.hint}>Broadcast complete.</p>
+                    <p className={styles.hint}>{t('issue.broadcastComplete', {}, "Broadcast complete.")}</p>
                 )}
             </FormPage>,
         );
@@ -625,7 +631,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setSubmitError(null); setTypedConfirm(''); setStage('form'); }}
+                onReject={() => { setSubmitError(null); setTypedConfirm(''); setStage('form'); }} // i18n-ignore: internal state identifier
                 decoded={decoded}
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
@@ -637,7 +643,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                     <>
                         <p className={styles.hint}>{t('common.watcherBuildsUnsigned')}</p>
                         <Input
-                            label='Type "DESTROY" to confirm'
+                            label={t('screen.DestroyForm.typeDestroyToConfirm', {}, "Type \"DESTROY\" to confirm")}
                             help={t('common.typedConfirmationHint', { word: 'DESTROY' })}
                             value={typedConfirm}
                             onChange={(event) => setTypedConfirm(event.target.value)}
@@ -685,7 +691,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                 // Fallback only: the composed PSBT's exact fee wins (§5.2.5).
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('screen.DelegateVoteForm.networkFee', { coinAmount: feeEstimate.coinAmount, coinTicker: coinTicker }, "Network fee: {coinAmount} {coinTicker}").trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -698,7 +704,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                     : (signerReady || password.length > 0)) && typedConfirmOk}
                 extraCredentials={(
                     <Input
-                        label='Type "DESTROY" to confirm'
+                        label={t('screen.DestroyForm.typeDestroyToConfirm', {}, "Type \"DESTROY\" to confirm")}
                         help={t('common.typedConfirmationHint', { word: 'DESTROY' })}
                         value={typedConfirm}
                         onChange={(e) => setTypedConfirm(e.target.value)}
@@ -719,7 +725,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={setChainId}
@@ -740,7 +746,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                 // DESTROY burns token supply; the network coin is not a token.
                 kindFilter="tokens"
                 kindLocked
-                title="Select Token"
+                title={t('airdrop.picker.selectToken', {}, "Select Token")}
                 onSelect={(sel) => {
                     setTicker(String(sel.tick || ''));
                     // The Token field is live with a preset token
@@ -764,8 +770,8 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
         return 'destroy';
     })();
     // G22 marks: shown once Destroy was pressed, cleared as soon as filled.
-    const tokenMark = attempted && !ticker.trim() ? 'Pick the token to destroy.' : undefined;
-    const amountMark = attempted && !String(amount).trim() ? 'Enter how much to destroy.' : undefined;
+    const tokenMark = attempted && !ticker.trim() ? t('screen.DestroyForm.pickTheTokenToDestroy', {}, "Pick the token to destroy.") : undefined;
+    const amountMark = attempted && !String(amount).trim() ? t('screen.DestroyForm.enterHowMuchToDestroy', {}, "Enter how much to destroy.") : undefined;
     const sectionErrorKey = (id) => (
         errorSection === id || (id === 'destroy' && (tokenMark || amountMark)) ? reviewAttempt + 1 : 0
     );
@@ -776,7 +782,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Destroy token"
+            label={t('screen.DestroyForm.destroyToken', {}, "Destroy token")}
             onSubmit={handleReview}
             status={formError ? (
                 <StatusMessage variant="error">{formError}</StatusMessage>
@@ -786,9 +792,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                     icon={<Icon.TrashIcon />}
                     loading={confirmAction.composing || checkingBalance}
                     disabled={confirmAction.composing || checkingBalance}
-                >
-                    Destroy
-                </FormAction>
+                >{t('routes.manageToken.destroy', {}, "Destroy")}</FormAction>
             )}
             from={(
                 // Network and From live in the closed From section.
@@ -802,11 +806,11 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                     chainRegistry={chainRegistry}
                     onNetworkChange={setChainId}
                     lockNetwork={Boolean(ticker)}
-                    networkHelp="The chain the destroy is recorded on. Your From address, token balance, and network fee are on this network."
+                    networkHelp={t('screen.DestroyForm.theChainTheDestroyIsRecordedOnYour', {}, "The chain the destroy is recorded on. Your From address, token balance, and network fee are on this network.")}
                     address={fromAddress?.address || null}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
-                    addressHelp="The address whose balance is burned. It signs this destroy and pays the network fee."
+                    pickerLabel={t('send.source.choose', {}, "Choose source address")}
+                    addressHelp={t('screen.DestroyForm.theAddressWhoseBalanceIsBurnedItSigns', {}, "The address whose balance is burned. It signs this destroy and pays the network fee.")}
                     missing={sourceMissing ? (
                         <FormNotice variant="error">
                             {t('send.source.noAddress')}
@@ -831,7 +835,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                 id="destroy"
                 // The main section names the action without repeating
                 // the Destroy button's own name.
-                title="Tokens to Destroy"
+                title={t('screen.DestroyForm.tokensToDestroy', {}, "Tokens to Destroy")}
                 icon={Icon.TrashIcon}
                 {...formSections.bind('destroy')}
                 revealKey={sectionErrorKey('destroy')}
@@ -843,15 +847,15 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                 <TokenField
                     id="destroy-token"
                     error={tokenMark}
-                    label="Token"
-                    help="The token balance you are permanently destroying. Only tokens available to send from this wallet are listed."
+                    label={t('execute.tokenLabel', {}, "Token")}
+                    help={t('screen.DestroyForm.theTokenBalanceYouArePermanentlyDestroyingOnly', {}, "The token balance you are permanently destroying. Only tokens available to send from this wallet are listed.")}
                     value={ticker && chainId ? { chainId, tick: ticker } : null}
                     onOpenPicker={() => setTokenPickerOpen(true)}
                 />
             )}
             <AmountField
-                label="Amount"
-                help="How much to destroy."
+                label={t('send.fields.amount', {}, "Amount")}
+                help={t('screen.DestroyForm.howMuchToDestroy', {}, "How much to destroy.")}
                 id="destroy-amount"
                 amount={amount}
                 tick={ticker}
@@ -870,7 +874,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                     : undefined}
                 maxDisabled={!tickAmtBalance}
                 balanceText={tickAmtBalance != null && (ticker)
-                    ? `${formatWithThousands(tickAmtBalance)} ${String(ticker)} available`
+                    ? t('screen.CrossChainOrderForm.available', { formatWithThousands: formatWithThousands(tickAmtBalance), giveTickUpper: String(ticker) }, "{formatWithThousands} {giveTickUpper} available")
                     : (sourceBalance.unreadable && ticker ? t('send.balance.unknown') : null)}
             />
             </FormSection>

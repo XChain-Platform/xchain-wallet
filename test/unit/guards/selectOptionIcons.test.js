@@ -27,6 +27,8 @@ const relPath = (key) => key.replace(/^(\.\.\/)+/, '');
 const UNRESOLVED = new Map([
     ['packages/core/src/shared/routes/ListCreateForm.jsx :: options',
         'the Action field receives its options from the caller, and every caller builds them with an icon per action'],
+    ['packages/core/src/shared/components/contactProfile/PostalAddressFields.jsx :: options',
+        'postalCountryOptions() gives every option an icon and postalCountry.test.js proves it'],
 ]);
 
 function nameOf(node) {

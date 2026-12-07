@@ -17,6 +17,7 @@
 
 import { installSdkNetworkPolicy, sharedExplorerLimiter } from './explorerRateLimit.js';
 import { explorerPubkeyMatchesAddress } from './recipientPubkeyBinding.js';
+import { installExactNativeFeeQuoteFallback } from '../flows/nativeFeeRequote.js';
 
 function bindMessagingPubkeyLookups(sdk, descriptor) {
     if (!sdk?.messaging || typeof sdk.messaging.getPublicKey !== 'function') return sdk;
@@ -32,6 +33,7 @@ function bindMessagingPubkeyLookups(sdk, descriptor) {
  * @typedef {Object} SDKConstructorOpts
  * @property {string} network           chainId, e.g. 'bitcoin-mainnet'
  * @property {string} explorerUrl       fully-formed URL
+ * @property {string} exactQuoteUrl     explorer URL for keyed EXECUTE quotes
  * @property {string} encoderUrl
  * @property {string} [hubUrl]
  * @property {number} [timeout] per-request ms budget (; see DEFAULT_SDK_NETWORK_OPTIONS)
@@ -264,9 +266,11 @@ export class SDKRegistry {
         if (!d) throw new UnknownChainError(chainId);
         const over = this._endpointOverrides[chainId] ?? {};
         const hubUrl = overrideUrl(over.hubUrl) ?? joinEndpoint(d.hub);
+        const explorerUrl = overrideUrl(over.explorerUrl) ?? joinEndpoint(d.explorer);
         const sdk = this._sdkFactory({
             network: chainId,
-            explorerUrl: overrideUrl(over.explorerUrl) ?? joinEndpoint(d.explorer),
+            explorerUrl,
+            exactQuoteUrl: explorerUrl,
             encoderUrl: overrideUrl(over.encoderUrl) ?? joinEndpoint(d.encoder),
             ...(hubUrl ? { hubUrl } : {}),
             // Bounded network patience: the real XChainSDK honors
@@ -276,6 +280,7 @@ export class SDKRegistry {
             ...(this._networkOptions.pool ? { pool: this._networkOptions.pool } : {}),
         });
         bindMessagingPubkeyLookups(sdk, d);
+        installExactNativeFeeQuoteFallback(sdk, explorerUrl);
         // Every chain's SDK traffic shares one per-host gate for retries and pacing.
         return this._rateLimiter ? installSdkNetworkPolicy(sdk, this._rateLimiter) : sdk;
     }

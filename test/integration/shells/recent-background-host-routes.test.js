@@ -136,6 +136,14 @@ describe('recent background host routes across extension, web, and desktop shell
                     source: 'imported',
                     derivationPath: "m/84'/1'/0'/0/9",
                 },
+                {
+                    ...newest,
+                    id: 'address-dispenser-10',
+                    address: 'bcrt1qdispenser10',
+                    source: 'hd',
+                    role: 'dispenser',
+                    derivationPath: "m/84'/1'/0'/0/10",
+                },
             ]),
         });
         const descriptor = { id: CHAIN, coin: 'bitcoin', networkKind: 'regtest' };
@@ -168,6 +176,57 @@ describe('recent background host routes across extension, web, and desktop shell
             chainId: CHAIN,
             addressType: 'p2wpkh',
         })).toMatchObject({ ok: false, error: { name: 'VaultLockedError' } });
+    });
+
+    it('addresses.newest resolves the default address type for the requested account', async () => {
+        const seedNewest = {
+            id: 'seed-address-1',
+            accountId: 'seed-account',
+            chain: 'bitcoin',
+            network: 'regtest',
+            address: 'mlegacyseed1',
+            addressType: 'p2pkh',
+            source: 'hd',
+            derivationPath: "m/0'/0/1",
+        };
+        const deviceNewest = {
+            id: 'device-address-3',
+            accountId: 'device-account',
+            chain: 'bitcoin',
+            network: 'regtest',
+            address: 'bcrt1qdevice3',
+            addressType: 'p2wpkh',
+            source: 'trezor',
+            derivationPath: "m/84'/1'/0'/0/3",
+        };
+        const vault = makeVault({
+            wallets: collection([{ id: 'wallet-1', format: 'counterwallet-legacy' }]),
+            accounts: collection([
+                { id: 'seed-account', walletId: 'wallet-1', index: 0 },
+                { id: 'device-account', walletId: 'wallet-1', index: 1 },
+            ]),
+            addresses: collection([seedNewest, deviceNewest]),
+        });
+        const descriptor = {
+            id: CHAIN,
+            coin: 'bitcoin',
+            networkKind: 'regtest',
+            defaultAddressType: 'p2wpkh',
+        };
+        const host = makeHost({
+            vault,
+            chainRegistry: { get: () => descriptor, list: () => [descriptor], supportedChains: () => [descriptor] },
+        });
+
+        await expect(call(host, 'addresses.newest', {
+            walletId: 'wallet-1', chainId: CHAIN, accountId: 'device-account',
+        })).resolves.toEqual({ ok: true, result: deviceNewest });
+        await expect(call(host, 'addresses.newest', {
+            walletId: 'wallet-1', chainId: CHAIN, accountId: 'seed-account',
+        })).resolves.toEqual({ ok: true, result: seedNewest });
+        await expect(call(host, 'addresses.newest', {
+            walletId: 'wallet-1', chainId: CHAIN,
+        })).resolves.toEqual({ ok: true, result: seedNewest });
     });
 
     it('multisigSign.finalize returns the finalized session and rejects invalid or locked reads', async () => {

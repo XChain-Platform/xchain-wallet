@@ -166,7 +166,7 @@ describe('ListCreateForm screen rules', () => {
         expect(memoHeader).toHaveAttribute('aria-expanded', 'false');
         fireEvent.change(screen.getByLabelText('Memo'), { target: { value: 'a|b' } });
         fireEvent.click(screen.getByRole('button', { name: /^Publish List$/ }));
-        expect(await screen.findByText('Memo cannot contain | or ; characters.')).toBeInTheDocument();
+        expect(await screen.findByText('Memo can\'t contain | or ; characters.')).toBeInTheDocument();
         await waitFor(() => expect(memoHeader).toHaveAttribute('aria-expanded', 'true'));
         fireEvent.click(memoHeader);
         expect(memoHeader).toHaveAttribute('aria-expanded', 'false');

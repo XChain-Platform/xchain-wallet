@@ -185,7 +185,7 @@ describe('DispenserExplorer network scoping', () => {
         const queried = getDispensersForToken.mock.calls.map((c) => c[0].chainId).sort();
         expect(queried,
             'the regtest wallet queried chains outside its active network - the mainnet and '
-            + 'testnet explorers it is not configured to reach')
+            + 'testnet explorers it isn\'t configured to reach')
             .toEqual([...regtest].sort());
     });
 
@@ -232,7 +232,7 @@ describe('DispenserExplorer network scoping', () => {
         // Keep one alert per failing chain because the fan-out can return
         // partial results and each failed network remains independently retryable.
         const alerts = await waitFor(() => screen.getAllByRole('alert'));
-        expect(alerts.every((el) => /Could not search for dispensers\. Try again\./.test(el.textContent)))
+        expect(alerts.every((el) => /Couldn't search for dispensers\. Try again\./.test(el.textContent)))
             .toBe(true);
         expect(alerts.every((el) => !/HTTP|\/api\//.test(el.textContent))).toBe(true);
         expect(screen.queryByText(/No matching dispensers/i),
@@ -254,7 +254,7 @@ describe('DispenserExplorer network scoping', () => {
         const alerts = await waitFor(() => screen.getAllByRole('alert'));
         expect(alerts.map((el) => el.textContent).join(' '),
             'a real explorer failure was swallowed along with the 404s')
-            .toMatch(/Could not search for dispensers\. Try again\./);
+            .toMatch(/Couldn't search for dispensers\. Try again\./);
         expect(alerts.map((el) => el.textContent).join(' ')).not.toMatch(/HTTP 500|\/api\//);
     });
 

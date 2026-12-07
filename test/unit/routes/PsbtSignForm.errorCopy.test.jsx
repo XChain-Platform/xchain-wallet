@@ -174,7 +174,7 @@ async function broadcastWith(broadcastSignedTxRequest) {
     return utils;
 }
 
-describe('PSBT sign screen: a paste that cannot be read', () => {
+describe('PSBT sign screen: a paste that can\'t be read', () => {
     const PARSE_COPY = /doesn't look like a transaction this wallet can read/i;
 
     it('hides the handler precondition prefix', async () => {
@@ -226,7 +226,7 @@ describe('PSBT sign screen: a paste that cannot be read', () => {
         expect(text).not.toMatch(/decomposePsbt/);
     });
 
-    it('names no shell API when this shell cannot parse at all', async () => {
+    it('names no shell API when this shell can\'t parse at all', async () => {
         const utils = await mountAndPaste({ __absent: ['parsePsbtRequest'] });
         const text = alertsText(utils);
         expect(text).toMatch(/can't read pasted transactions/i);
@@ -251,7 +251,7 @@ describe('PSBT sign screen: an address load that fails', () => {
         // The wallet mode now comes from the wallet's own record.
         publishWalletModes({ wallets: [{ id: 'w', walletMode: 'watcher' }], activeWalletId: 'w' });
         const watcher = await mountOnly();
-        const watcherClass = expectNoticeInListPage(watcher, /cannot sign transactions/).className;
+        const watcherClass = expectNoticeInListPage(watcher, /can't sign transactions/).className;
         cleanup();
         resetWalletModes();
         const failed = await mountOnly({
@@ -289,7 +289,7 @@ describe('PSBT sign screen: a broadcast that fails', () => {
         expect(text).not.toMatch(/nothing was (sent|broadcast)/i);
     });
 
-    it('never promises the queued-transactions banner this route does not use', async () => {
+    it('never promises the queued-transactions banner this route doesn\'t use', async () => {
         const err = new Error('socket hang up');
         err.name = 'BroadcastFailedTransientError';
         const utils = await broadcastWith(() => Promise.reject(err));
@@ -299,15 +299,15 @@ describe('PSBT sign screen: a broadcast that fails', () => {
     });
 
     it('sends the signed PSBT so the host verifies against its prevouts, and shows the refusal', async () => {
-        const err = new Error('The signer returned a signature that does not match this transaction. Nothing was broadcast.');
+        const err = new Error('The signer returned a signature that doesn\'t match this transaction. Nothing was broadcast.');
         err.name = 'SignatureMismatchError';
         const broadcast = vi.fn(() => Promise.reject(err));
         const utils = await broadcastWith(broadcast);
         expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ psbtHex: PSBT_HEX }));
-        expect(alertsText(utils)).toMatch(/does not match this transaction\. Nothing was broadcast\./);
+        expect(alertsText(utils)).toMatch(/doesn't match this transaction\. Nothing was broadcast\./);
     });
 
-    it('names no shell API when this shell cannot broadcast', async () => {
+    it('names no shell API when this shell can\'t broadcast', async () => {
         const utils = await broadcastWith(null);
         const text = alertsText(utils);
         expect(text).toMatch(/can't broadcast from here/i);
@@ -324,7 +324,7 @@ describe('PSBT sign screen: a broadcast the host queued', () => {
 
     it('warns instead of promising the banner when the queue save was refused', async () => {
         const utils = await queuedWith(false);
-        expect(alertsText(utils)).toMatch(/could not be saved to the queue/);
+        expect(alertsText(utils)).toMatch(/couldn't be saved to the queue/);
         expect(utils.container.textContent).not.toMatch(/saved in the\s+queued-transactions banner/);
         // The warning tells the user to copy the bytes, so the copy control must still be there.
         expect(utils.container.querySelector('[data-testid="signed-tx-hex"]')).toBeTruthy();
@@ -332,7 +332,7 @@ describe('PSBT sign screen: a broadcast the host queued', () => {
 
     it('keeps the banner copy when the queue save landed', async () => {
         const utils = await queuedWith(true);
-        expect(alertsText(utils)).not.toMatch(/could not be saved to the queue/);
+        expect(alertsText(utils)).not.toMatch(/couldn't be saved to the queue/);
         expect(utils.container.textContent).toMatch(/saved in the\s+queued-transactions banner/);
     });
 });
@@ -392,7 +392,7 @@ describe('PSBT sign screen: a signing attempt that fails', () => {
         expect(utils.container.textContent).toMatch(/Incorrect password\./);
     });
 
-    it('names no shell API when this shell cannot sign on a device', async () => {
+    it('names no shell API when this shell can\'t sign on a device', async () => {
         const utils = await mountAndPaste({ __absent: ['signPsbtUserInitiatedHw'] });
         const submitBtn = findButton(utils, /^Sign Transaction$/);
         await domAct(async () => {

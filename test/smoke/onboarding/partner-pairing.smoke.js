@@ -143,7 +143,7 @@ for (const [name, rel] of appShells) {
         `${name} shell routes the pair-partner page inside an open vault`,
     );
     assert.ok(
-        src.includes("onPairAnotherPhone={() => setUnlockedView('pair-partner')}"),
+        /onPairAnotherPhone=\{\(\) => \{\s*setSettingsInitialSection\('g-advanced'\);\s*setUnlockedView\('pair-partner'\);\s*\}\}/.test(src),
         `${name} shell wires the Settings, Advanced entry point`,
     );
 }

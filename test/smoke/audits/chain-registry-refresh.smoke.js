@@ -132,7 +132,11 @@ assert.equal(status.get(), null);
 // 3. Background host wires the new handlers + the boot-time refresh.
 
 const hostSrc = read('packages/extension/src/background/createBackgroundHost.js');
-assert.ok(/refreshChainRegistry,\s*\n\s*createChainRegistryStatus,/.test(hostSrc),
+// The host imports the status holder eagerly from its own module and takes the
+// network refresh from the lazy flows proxy, so the pair no longer sits side by
+// side in one destructure; both must still be wired.
+assert.ok(/const \{[^}]*\brefreshChainRegistry,[^}]*\}\s*=\s*flows;/.test(hostSrc)
+    && /import \{ createChainRegistryStatus \} from '@xchain-wallet\/core\/flows\/refreshChainRegistry\.js'/.test(hostSrc),
     'host destructures both new flows');
 assert.ok(/host\.register\('chainRegistry\.status'/.test(hostSrc),
     'host registers chainRegistry.status handler');

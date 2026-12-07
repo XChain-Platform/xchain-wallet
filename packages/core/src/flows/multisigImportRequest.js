@@ -14,6 +14,7 @@ import {
 import { startMultisigSigningSession } from './multisigSigning.js';
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/multisig.js';
+import '../i18n/locales/en/firstPaint.js';
 
 const REQUEST_KINDS = new Set([
     'multisig-request-signature',

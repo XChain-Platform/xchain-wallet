@@ -198,8 +198,7 @@ const messages = {
     'send.multi.editRow': 'Edit recipient {number}: {amount} to {address}',
     'send.multi.removeRow': 'Remove Recipient {number}',
     'send.multi.addRecipient': 'Add Recipient',
-    'send.multi.limit':
-        'One transaction carries at most {count, plural, one {# recipient} other {# recipients}}. Send to anyone else in another payment.',
+    'send.multi.largeList': 'Open Large-List Mode',
     'send.multi.total':
         'Total: {total} to {count, plural, one {# recipient} other {# recipients}}, in one transaction with one network fee.',
     'send.multiText.placeholder':

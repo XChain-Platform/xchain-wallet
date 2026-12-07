@@ -25,7 +25,13 @@ const FROM = { address: 'addr', publicKey: '02'.padEnd(66, '1'), addressId: 'a1'
 function makeSdk(version = 0) {
     return {
         actions: {
-            composeActionString: vi.fn(({ action }) => ({ action, version })),
+            composeActionString: vi.fn(({ action, params }) => ({
+                action,
+                version,
+                actionString: action === 'BATCH'
+                    ? `BATCH|${version}|${params?.COMMAND || ''}`
+                    : `${action}|${version}`,
+            })),
             createAction: vi.fn(() => { throw new Error('reached createAction'); }),
         },
         encoder: { createTx: vi.fn() },
@@ -98,6 +104,18 @@ describe('raw BATCH in the signing lane', () => {
             chainId: 'litecoin-regtest', action: 'BATCH', params: { command: 'SEND|0|a|1|;COLLECT|0|x' },
         });
         await expect(run).rejects.toThrow(/COLLECT version 0 is accepted on Bitcoin only/);
+    });
+
+    it('checks the composed command when a LEGS object hides the raw command', async () => {
+        const sdk = makeSdk();
+        sdk.actions.composeActionString.mockReturnValue({
+            action: 'BATCH', version: 0, actionString: 'BATCH|0|STAKE|1|x',
+        });
+        const { run } = signingRun({
+            chainId: 'litecoin-regtest', action: 'BATCH',
+            params: { LEGS: [{ COMMAND: 'STAKE|1|x' }] }, sdk,
+        });
+        await expect(run).rejects.toThrow(/STAKE version 1 is accepted on Bitcoin only/);
     });
 
     it('leaves ungated legs alone on Litecoin', async () => {

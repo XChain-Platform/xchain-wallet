@@ -38,19 +38,28 @@ describe('walletHistoryBatch', () => {
         const post = vi.fn(async () => HISTORY_PAGE);
         const answer = await walletHistoryBatch({
             sdkRegistry: registryWith({ explorer: { post } }), chainId: BTC,
-            addresses: ['a', 'b'], before: '9', since: 100, limit: 100, extra: 'dropped',
+            addresses: ['a', 'b'], before: '9', since: 100, limit: 100,
+            include: ['details', 'status'], extra: 'dropped',
         });
         expect(answer).toBe(HISTORY_PAGE);
         expect(post).toHaveBeenCalledTimes(1);
         expect(post.mock.calls[0][0]).toBe('/history');
-        expect(post.mock.calls[0][1]).toEqual({ addresses: ['a', 'b'], before: '9', since: 100, limit: 100 });
+        expect(post.mock.calls[0][1]).toEqual({
+            addresses: ['a', 'b'], before: '9', since: 100, limit: 100,
+            include: ['details', 'status'],
+        });
     });
 
     it('uses the SDK\'s own method when a later SDK carries it', async () => {
         const getHistoryBatch = vi.fn(async () => HISTORY_PAGE);
         const post = vi.fn();
-        await walletHistoryBatch({ sdkRegistry: registryWith({ getHistoryBatch, explorer: { post } }), chainId: BTC, addresses: ['a'] });
-        expect(getHistoryBatch).toHaveBeenCalledWith(['a'], {});
+        await walletHistoryBatch({
+            sdkRegistry: registryWith({ getHistoryBatch, explorer: { post } }),
+            chainId: BTC,
+            addresses: ['a'],
+            include: ['details', 'status'],
+        });
+        expect(getHistoryBatch).toHaveBeenCalledWith(['a'], { include: ['details', 'status'] });
         expect(post).not.toHaveBeenCalled();
     });
 

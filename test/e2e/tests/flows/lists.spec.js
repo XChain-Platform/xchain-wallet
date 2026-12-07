@@ -70,15 +70,15 @@ function describedListAction(params) {
 }
 
 async function installListFixtures(page) {
-    await page.route('**/src/messaging.js*', async (route) => {
+    await page.route('**/src/messagingTransport.js*', async (route) => {
         const response = await route.fetch();
         const source = await response.text();
-        const original = `const sendMessage = async (type, request) => {
+        const original = `export const sendMessage = async (type, request) => {
     const { sendMessage: sendToHost } = await loadHostBridge();
     return sendToHost(type, request);
 };`;
         const replacement = `let e2eListOwner = null;
-const sendMessage = async (type, request) => {
+export const sendMessage = async (type, request) => {
     if (type === 'sdk.getActionFormats' && request?.action === 'LIST') {
         return { 0: 'create', 1: 'edit', 2: 'share', 3: 'transfer', 4: 'create-meta', 5: 'rename' };
     }

@@ -24,6 +24,8 @@
 
 import { explorerReadFailure } from '../../sdk/explorerErrors.js';
 import { containsInternalErrorIdentifier, DEV_PREFIX } from './userFacingMessage.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g16.js';
 
 const NETWORK_ERRNO = /\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|EPIPE|EHOSTUNREACH|ECONNABORTED)\b/i;
 const CONNECTION_FAILURE = /network request failed|request timed out|timeout of \d+ms exceeded|you are offline|fetch failed|failed to fetch|would be rejected by the network/i;
@@ -90,7 +92,7 @@ function userFacingResult(err, verb, raw) {
     if (!err || typeof err !== 'object' || /** @type {any} */ (err).userFacing !== true || !raw) return null;
     const named = /** @type {any} */ (err).cause;
     return {
-        message: `Couldn't ${verb}. ${raw}`,
+        message: t('screen.humanizeError.withDetail', { verb, detail: raw }, "Couldn't {verb}. {detail}"),
         cause: typeof named === 'string' ? /** @type {any} */ (named) : 'unknown',
         raw,
         details: '',
@@ -114,28 +116,26 @@ function classifiedResult(raw, hay, verb) {
         // user holding 2,000 TDOGE in circles. Waiting fixes it; funding
         // the address does not.
         cause = 'inputs_on_hold';
-        message = `Couldn't ${verb}. Coins at this address are still on hold for a transaction `
-            + 'prepared in the last 5 minutes. Broadcast that transaction, or wait 5 minutes and try again.';
+        message = t('screen.humanizeError.inputsOnHold', { verb }, "Couldn't {verb}. Coins at this address are still on hold for a transaction prepared in the last 5 minutes. Broadcast that transaction, or wait 5 minutes and try again.");
     } else if (/\bno spendable utxos\b|\bno utxos (?:were provided|found)\b/.test(hay)) {
         // The encoder's word for an address holding no coin at all. A phone
         // showed "no spendable UTXOs found for the funding address" verbatim.
         cause = 'insufficient_funds';
-        message = `Couldn't ${verb}. This address has no coins to spend yet. Receive some first, `
-            + 'or choose an address that holds coins.';
+        message = t('screen.humanizeError.noCoins', { verb }, "Couldn't {verb}. This address has no coins to spend yet. Receive some first, or choose an address that holds coins.");
     } else if (/\binsufficient funds\b|\binsufficient balance\b|\b(?:not|no) (?:have )?enough (?:funds|balance|coins?|xcp)\b|\bbalance (?:is )?too low\b|\binadequate funds\b/.test(hay)) {
         cause = 'insufficient_funds';
-        message = `Couldn't ${verb}. You don't have enough funds for this transaction.`;
+        message = t('screen.humanizeError.insufficientFunds', { verb }, "Couldn't {verb}. You don't have enough funds for this transaction.");
         if (/\d/.test(raw)) details = raw;
     } else if (NETWORK_ERRNO.test(hay) || CONNECTION_FAILURE.test(hay)) {
         cause = 'network';
-        message = `Couldn't ${verb}. The network is unreachable. Check your connection and try again.`;
+        message = t('screen.humanizeError.network', { verb }, "Couldn't {verb}. The network is unreachable. Check your connection and try again.");
     } else if (BACKEND_SERVICE.test(hay) && BACKEND_DELAY.test(hay)) {
         // A backend index (utxo-tracker / decoder / indexer) that is behind or
         // halted cannot answer, but nothing is wrong with the user's funds or
         // their input, and retrying later genuinely works. Tested before
         // 'rejected' because these messages often also say "refusing".
         cause = 'backend_behind';
-        message = `Couldn't ${verb}. The service is still catching up with the chain. Try again in a few minutes.`;
+        message = t('screen.humanizeError.backendBehind', { verb }, "Couldn't {verb}. The service is still catching up with the chain. Try again in a few minutes.");
     } else if (/\bdust\b/.test(hay)) {
         // A dust rejection is the one member of the `rejected` family the user can
         // fix, and "the network rejected this transaction" told them nothing, so the same
@@ -145,12 +145,10 @@ function classifiedResult(raw, hay, verb) {
         // out under the floor (a scaled protocol fee, a change remainder), which is why
         // this names the shape of the problem rather than a specific field.
         cause = 'rejected';
-        message = `Couldn't ${verb}. One of the amounts in this transaction is below the `
-            + 'smallest payment the network will carry, so it was refused before it went out. '
-            + 'Nothing was spent. Raise the amount and try again.';
+        message = t('screen.humanizeError.dust', { verb }, "Couldn't {verb}. One of the amounts in this transaction is below the smallest payment the network will carry, so it was refused before it went out. Nothing was spent. Raise the amount and try again.");
     } else if (/\b(?:bad-txns[\w-]*|txn-[\w-]*|non-final|nonfinal|minrelay|already known)\b|\(code\s*-?\d+\)/.test(hay)) {
         cause = 'rejected';
-        message = `Couldn't ${verb}. The network rejected this transaction.`;
+        message = t('screen.humanizeError.rejected', { verb }, "Couldn't {verb}. The network rejected this transaction.");
     }
 
     return { cause, message, details };
@@ -186,14 +184,16 @@ export function humanizeError(err, verb = 'complete this') {
     if (cause !== 'unknown') return { message, cause, raw, details };
     if (isRawTechnicalText(raw)) {
         return {
-            message: `Couldn't ${verb}. Something went wrong. Try again.`,
+            message: t('screen.humanizeError.generic', { verb }, "Couldn't {verb}. Something went wrong. Try again."),
             cause,
             raw,
             details: raw,
         };
     }
     return {
-        message: raw ? `Couldn't ${verb}. ${raw}` : `Couldn't ${verb}.`,
+        message: raw
+            ? t('screen.humanizeError.withDetail', { verb, detail: raw }, "Couldn't {verb}. {detail}")
+            : t('screen.humanizeError.withoutDetail', { verb }, "Couldn't {verb}."),
         cause,
         raw,
         details: '',

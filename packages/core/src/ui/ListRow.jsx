@@ -8,7 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { ForwardIcon } from './icons/index.jsx';
+import { ForwardIcon } from './icons/startup.jsx';
 import styles from './ListRow.module.css';
 
 /**

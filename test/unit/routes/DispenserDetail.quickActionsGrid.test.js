@@ -32,7 +32,7 @@ describe('Dispenser detail actions', () => {
 
     it('draws the actions through the shared action list', () => {
         const source = read('packages/core/src/shared/routes/DispenserDetail.jsx');
-        expect(source).toMatch(/<ActionList label="Dispenser actions">/);
+        expect(source).toMatch(/<ActionList label=\{t\('screen\.DispenserDetail\.dispenserActions'/);
         expect(source).not.toMatch(/role="group" aria-label="Dispenser (actions|links)"/);
     });
 });

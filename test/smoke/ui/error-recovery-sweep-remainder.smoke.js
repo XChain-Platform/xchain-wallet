@@ -37,6 +37,7 @@ const multisigSrc = read('packages/core/src/shared/routes/MultisigSigningSession
 const biometricSrc = read('packages/core/src/shared/components/settings/BiometricRow.jsx');
 const duressSrc = read('packages/core/src/shared/components/settings/DuressPassphraseRow.jsx');
 const aboutSrc = read('packages/core/src/shared/components/settings/AboutSection.jsx');
+const g02aEnglishSrc = read('packages/core/src/i18n/locales/en/screens/g02a.js');
 
 // --- 1. MultisigSigningSession ---------------------------------------
 
@@ -63,7 +64,7 @@ assert.ok(
     'MultisigSigningSession funnels errors through a fail(message, retryFn) helper',
 );
 assert.ok(
-    /const errorRecovery = retryRef\.current[\s\S]{0,120}label: 'Try Again', onAction: retryRef\.current/.test(multisigSrc),
+    /const errorRecovery = retryRef\.current[\s\S]{0,180}label: (?:'Try Again'|t\('common\.tryAgain', \{\}, 'Try Again'\)), onAction: retryRef\.current/.test(multisigSrc),
     'MultisigSigningSession builds a Try again recovery from retryRef',
 );
 
@@ -133,8 +134,13 @@ assert.ok(
 // Validation messages leave retryRef null: they precede the try block and
 // reset the ref, so no button renders for "does not match".
 assert.ok(
-    /retryRef\.current = null;[\s\S]{0,200}Pick a passphrase/.test(duressSrc),
+    /retryRef\.current = null;[\s\S]{0,400}t\('screen\.DuressPassphraseRow\.pickPassphrase'/.test(duressSrc),
     'DuressPassphraseRow clears retryRef before validation so validation errors have no button',
+);
+assert.match(
+    g02aEnglishSrc,
+    /"screen\.DuressPassphraseRow\.pickPassphrase": "Pick a passphrase\."/,
+    'DuressPassphraseRow validation English copy is present',
 );
 
 // --- 4. AboutSection --------------------------------------------------

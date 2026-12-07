@@ -10,6 +10,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from '@babel/parser';
 import { describe, expect, it } from 'vitest';
 
 import { withEnglishCopy } from '../helpers/englishSource.js';
@@ -17,6 +18,40 @@ import { withEnglishCopy } from '../helpers/englishSource.js';
 const root = process.cwd();
 const read = (...parts) => withEnglishCopy(readFileSync(join(root, ...parts), 'utf8'));
 const guide = read('STYLE_GUIDE.md');
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function matchesVisibleEnglish(source, prefix, english, { contains = false } = {}) {
+    const escaped = escapeRegExp(english);
+    const copy = contains ? `[^"'\\r\\n]*${escaped}[^"'\\r\\n]*` : escaped;
+    const literal = `["']${copy}["']`;
+    if (new RegExp(`${prefix}${literal}`, 's').test(source)) return true;
+
+    const tree = parse(source, { sourceType: 'module', plugins: ['jsx'] });
+    let matched = false;
+    const visit = (node) => {
+        if (matched || !node || typeof node !== 'object') return;
+        if (node.type === 'CallExpression'
+            && node.callee.type === 'Identifier'
+            && node.callee.name === 't'
+            && node.arguments[2]?.type === 'StringLiteral'
+            && (contains ? node.arguments[2].value.includes(english) : node.arguments[2].value === english)
+        ) {
+            let brace = node.start - 1;
+            while (/\\s/.test(source[brace])) brace -= 1;
+            if (source[brace] === '{' && new RegExp(`${prefix}$`, 's').test(source.slice(0, brace))) {
+                matched = true;
+                return;
+            }
+        }
+        for (const value of Object.values(node)) {
+            if (Array.isArray(value)) value.forEach(visit);
+            else if (value && typeof value === 'object') visit(value);
+        }
+    };
+    visit(tree.program);
+    return matched;
+}
 
 describe('STYLE_GUIDE component contracts', () => {
     it('lists every supported Button variant and size', () => {
@@ -60,7 +95,7 @@ describe('STYLE_GUIDE component contracts', () => {
         const amountFieldCss = read('packages/core/src/shared/components/AmountField.module.css');
 
         // Max is an in-field icon: the shared FieldIconButton, not a Button.
-        expect(amountField).toMatch(/<FieldIconButton[\s\S]*?label="Use max available amount"/);
+        expect(matchesVisibleEnglish(amountField, '<FieldIconButton[\\s\\S]*?label=', 'Use max available amount')).toBe(true);
         expect(alertsRoute).toMatch(/<Button[\s\S]*?variant="rowAction"[\s\S]*?openAlert\(alert\)/);
         expect(amountField).not.toContain('className={styles.amountMaxInline}');
         expect(alertsRoute).not.toContain('className={styles.alertAction}');
@@ -84,16 +119,23 @@ describe('STYLE_GUIDE component contracts', () => {
         for (const [name, source] of Object.entries(routes)) {
             expect(source, name).not.toMatch(/<(?:input|select|textarea)\b/);
         }
-        expect(routes['AdvancedActionsForm.jsx']).toMatch(/<Select[\s\S]*label="Action"/);
-        expect(routes['AdvancedActionsForm.jsx']).toMatch(/<Textarea[\s\S]*list values/);
-        expect(routes['MultisigSigningSession.jsx']).toMatch(/<Textarea[\s\S]*aria-label="Cosigner reply chunks"/);
-        expect(routes['MyLists.jsx']).toMatch(/<ListFilterMenu[\s\S]*searchLabel="Search lists"/);
-        expect(routes['MyLists.jsx']).toMatch(/<Button[\s\S]*icon=\{<Icon\.PlusIcon \/>\}[\s\S]*aria-label="Create list"/);
+        expect(matchesVisibleEnglish(routes['AdvancedActionsForm.jsx'], '<Select[\\s\\S]*label=', 'Action')).toBe(true);
+        expect(matchesVisibleEnglish(routes['AdvancedActionsForm.jsx'], '<Textarea[\\s\\S]*aria-label=', 'list values', { contains: true })).toBe(true);
+        expect(matchesVisibleEnglish(routes['MultisigSigningSession.jsx'], '<Textarea[\\s\\S]*aria-label=', 'Cosigner reply chunks')).toBe(true);
+        expect(matchesVisibleEnglish(routes['MyLists.jsx'], '<ListFilterMenu[\\s\\S]*searchLabel=', 'Search lists')).toBe(true);
+        expect(matchesVisibleEnglish(routes['MyLists.jsx'], '<Button[\\s\\S]*icon=\\{<Icon\\.PlusIcon \\/>\\}[\\s\\S]*aria-label=', 'Create list')).toBe(true);
         // The standard FromSection draws the read-only signing address field.
-        expect(routes['PsbtSignForm.jsx']).toMatch(/<FromSection[\s\S]*addressLabel="Signing address"/);
-        expect(routes['PsbtSignForm.jsx']).toMatch(/<Textarea[\s\S]*label="Unsigned transaction/);
-        expect(routes['StakingList.jsx']).toMatch(/<ListFilterMenu[\s\S]*searchLabel="Search staking positions"/);
-        expect(routes['StakingList.jsx']).toMatch(/<Button[\s\S]*<Icon\.PlusIcon[\s\S]*aria-label="New Stake"/);
+        expect(matchesVisibleEnglish(routes['PsbtSignForm.jsx'], '<FromSection[\\s\\S]*addressLabel=', 'Signing address')).toBe(true);
+        expect(matchesVisibleEnglish(routes['PsbtSignForm.jsx'], '<Textarea[\\s\\S]*label=', 'Unsigned transaction', { contains: true })).toBe(true);
+        expect(matchesVisibleEnglish(routes['StakingList.jsx'], '<ListFilterMenu[\\s\\S]*searchLabel=', 'Search staking positions')).toBe(true);
+        expect(matchesVisibleEnglish(routes['StakingList.jsx'], '<Button[\\s\\S]*<Icon\\.PlusIcon[\\s\\S]*aria-label=', 'New Stake')).toBe(true);
+    });
+
+    it('accepts visible English as the third argument of a translation call', () => {
+        const matches = (source) => matchesVisibleEnglish(source, '<Button[\\s\\S]*label=', 'Create list');
+        expect(matches("<Button label={t('screen.MyLists.createList', {}, 'Create list')} />")).toBe(true);
+        expect(matches("<Button label={t('screen.MyLists.createList', 'Create list', 'Other')} />")).toBe(false);
+        expect(matches("<Button label={t('screen.MyLists.createList', {}, 'Other', 'Create list')} />")).toBe(false);
     });
 
     it('documents the shared Input size prop instead of inline big-field values', () => {

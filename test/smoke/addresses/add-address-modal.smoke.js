@@ -22,14 +22,22 @@ const sharedRoutes = join(here, '..', '..', '..', 'packages', 'core', 'src', 'sh
 const modalPath = join(sharedRoutes, 'AddAddressModal.jsx');
 assert.ok(existsSync(modalPath), 'AddAddressModal.jsx exists');
 const modal = readFileSync(modalPath, 'utf8');
+const localeRoot = join(sharedRoutes, '..', '..', 'i18n', 'locales', 'en');
+const screenCopy = readFileSync(join(localeRoot, 'screens', 'g02b.js'), 'utf8');
+const importWalletCopy = readFileSync(join(localeRoot, 'importWallet.js'), 'utf8');
+const addressListCopy = readFileSync(join(localeRoot, 'addressList.js'), 'utf8');
 
 // Four fields: coin (the icon-bearing NetworkField, U59), type, purpose,
 // number of addresses.
-assert.ok(/<NetworkField\b/.test(modal) && /label="Coin"/.test(modal),
+assert.ok(/<NetworkField\b/.test(modal) && /label=\{t\('importWallet\.wif\.coin'/.test(modal),
     'modal has a Coin field rendered via NetworkField (shows coin icons)');
-assert.ok(/label="Type"/.test(modal), 'modal has a Type field');
-assert.ok(/label="Purpose"/.test(modal), 'modal has a Purpose field');
-assert.ok(/label="Number of addresses"/.test(modal), 'modal has a count field');
+assert.match(importWalletCopy, /'importWallet\.wif\.coin': 'Coin'/, 'the Coin field keeps its English copy');
+assert.ok(/label=\{t\('addressList\.detail\.type'/.test(modal), 'modal has a Type field');
+assert.match(addressListCopy, /'addressList\.detail\.type': 'Type'/, 'the Type field keeps its English copy');
+assert.ok(/label=\{t\('screen\.AddAddressModal\.purpose'/.test(modal), 'modal has a Purpose field');
+assert.match(screenCopy, /"screen\.AddAddressModal\.purpose": "Purpose"/, 'the Purpose field keeps its English copy');
+assert.ok(/label=\{t\('screen\.AddAddressModal\.numberOfAddresses'/.test(modal), 'modal has a count field');
+assert.match(screenCopy, /"screen\.AddAddressModal\.numberOfAddresses": "Number of addresses"/, 'the count field keeps its English copy');
 
 // Purpose offers receive (default) and dispenser, and only renders when
 // the shell's messaging exposes generateDispenserAddress.
@@ -70,11 +78,14 @@ assert.ok(/offeredChainIds/.test(modal),
 // Page semantics (0375b8f): renders as its own Screen with a back-arrow
 // PageHeader, same pattern as Import address, not an overlay dialog.
 assert.ok(/<Screen variant=\{variant\} header=\{header\} footer=\{footer\}>/.test(modal)
-    && /<PageHeader[\s\S]*?title="Add Addresses"/.test(modal),
+    && /<PageHeader[\s\S]*?title=\{t\('screen\.AddAddressModal\.title'/.test(modal),
     'renders as a page with a back-navigable header');
-assert.ok(/const footer = coinOptions\.length > 0 \? \([\s\S]*?<form aria-label="Generate addresses" onSubmit=\{handleGenerate\}>/.test(modal)
+assert.match(screenCopy, /"screen\.AddAddressModal\.title": "Add Addresses"/, 'the page title keeps its English copy');
+assert.ok(/const footer = coinOptions\.length > 0 \? \([\s\S]*?<form aria-label=\{t\('screen\.AddAddressModal\.generateAddresses'[\s\S]*?onSubmit=\{handleGenerate\}>/.test(modal)
     && /<FormPage[\s\S]*?onSubmit=\{handleGenerate\}/.test(modal),
     'keeps Generate pinned in the Screen footer while both submit paths share one handler');
+assert.match(screenCopy, /"screen\.AddAddressModal\.generateAddresses": "Generate addresses"/,
+    'the footer form label keeps its English copy');
 
 // AddressList opens the modal from the "Add address" menu item and
 // refreshes the list after a successful batch.

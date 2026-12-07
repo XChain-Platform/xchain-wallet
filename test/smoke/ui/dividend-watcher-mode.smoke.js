@@ -14,6 +14,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -33,5 +34,6 @@ assert.match(formSrc, /if \(!isWatcherMode && !isHwSource && \(!signerReady && p
 assert.match(formSrc, /if \(result\?\.psbtHex && !txid\) \{[\s\S]+?<ResultScreen/);
 assert.match(formSrc, /singleEncode = !isWatcherMode/);
 assert.match(formSrc, /<ConfirmActionModal[\s\S]+?credentials=\{<p[^>]*>\{t\('common\.watcherBuildsUnsigned'\)\}<\/p>\}/);
-assert.match(formSrc, /<FormAction[\s\S]+?<Icon\.CoinsIcon \/>[\s\S]+?>\s*Pay Dividend\s*<\/FormAction>/);
+assert.match(formSrc, /<FormAction[\s\S]+?<Icon\.CoinsIcon \/>[\s\S]+?>\s*\{t\('components\.confirmSummary\.verbPayDividend'[\s\S]{0,100}<\/FormAction>/);
+assert.equal(en['components.confirmSummary.verbPayDividend'], 'Pay Dividend');
 console.log('dividend-watcher-mode smoke OK');

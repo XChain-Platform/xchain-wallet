@@ -47,13 +47,13 @@ function bubbleAmount(label) {
     return within(bubbles).getByText(label).nextElementSibling;
 }
 
-describe('StakeDetail when the claim ledger cannot be read', () => {
+describe('StakeDetail when the claim ledger can\'t be read', () => {
     it('shows the claimable figure as unknown and locks Claim with its reason', async () => {
         mount({ getRewardClaimsForAddress: vi.fn().mockRejectedValue(new Error('explorer down')) });
 
         expect(await screen.findByRole('alert')).toHaveTextContent(/claimed rewards/i);
         expect(screen.getByRole('button', { name: /^Claim\b/ })).toHaveAttribute('aria-disabled', 'true');
-        expect(screen.getByRole('button', { name: /^Claim\b/ })).toHaveAccessibleDescription('Claimed rewards could not be loaded.');
+        expect(screen.getByRole('button', { name: /^Claim\b/ })).toHaveAccessibleDescription('Claimed rewards couldn\'t be loaded.');
         expect(bubbleAmount('Claimable')).toHaveTextContent('-');
         expect(bubbleAmount('Earned')).toHaveTextContent('30');
     });

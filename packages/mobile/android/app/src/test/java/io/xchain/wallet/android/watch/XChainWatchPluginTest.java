@@ -12,6 +12,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
@@ -166,6 +167,34 @@ public final class XChainWatchPluginTest {
         assertEquals("alert-1", plugin.events.get(0).getJSObject("value").getString("id"));
     }
 
+    @Test
+    public void openOnPhonePublishesInForegroundAndPostsInBackground() {
+        byte[] payload = "{\"route\":\"/request/req-01\"}".getBytes(StandardCharsets.UTF_8);
+        plugin.foreground = true;
+        plugin.onIntent("openOnPhone", payload);
+        plugin.foreground = false;
+        plugin.onIntent("openOnPhone", payload);
+
+        assertEquals(1, plugin.launchEvents.size());
+        assertEquals("/request/req-01",
+                plugin.launchEvents.get(0).getJSObject("value").getString("route"));
+        assertEquals("/request/req-01", plugin.postedRoute);
+    }
+
+    @Test
+    public void notificationTapPublishesRouteOnce() {
+        Intent intent = new Intent().putExtra(
+                OpenOnPhoneNotice.EXTRA_ROUTE, "/request/req-01");
+
+        plugin.dispatchOpenOnPhone(intent);
+        plugin.dispatchOpenOnPhone(intent);
+
+        assertEquals(1, plugin.launchEvents.size());
+        assertEquals("openOnPhone", plugin.launchEvents.get(0).getString("kind"));
+        assertEquals("/request/req-01",
+                plugin.launchEvents.get(0).getJSObject("value").getString("route"));
+    }
+
     private static String hex(byte[] bytes) {
         StringBuilder result = new StringBuilder(bytes.length * 2);
         for (byte value : bytes) result.append(String.format("%02x", value & 0xff));
@@ -187,6 +216,9 @@ public final class XChainWatchPluginTest {
 
     private static final class RecordingPlugin extends XChainWatchPlugin {
         final List<JSObject> events = new ArrayList<>();
+        final List<JSObject> launchEvents = new ArrayList<>();
+        boolean foreground = true;
+        String postedRoute;
 
         RecordingPlugin(boolean available, WearTransport transport, LinkProbe probe,
                 java.io.File cache) {
@@ -196,6 +228,21 @@ public final class XChainWatchPluginTest {
         @Override
         void publishIntent(JSObject event) {
             events.add(event);
+        }
+
+        @Override
+        void publishLaunchIntent(JSObject event) {
+            launchEvents.add(event);
+        }
+
+        @Override
+        boolean appInForeground() {
+            return foreground;
+        }
+
+        @Override
+        void postOpenOnPhone(String route) {
+            postedRoute = route;
         }
     }
 

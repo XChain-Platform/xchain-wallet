@@ -58,12 +58,13 @@ export function canHandleGlobalShortcut(
  * action) so a rebind like 'g h' -> 't h' works without hardcoding 'g'.
  *
  * @param {Record<string, string> | null | undefined} overrides
+ * @param {{ hasDexSurface?: boolean }} [gates]
  */
-function buildLookups(overrides) {
+function buildLookups(overrides, gates) {
     const combo = new Map();   // key -> action
     const single = new Map();  // key -> action
     const leader = new Map();  // lead-key -> Map(second-key -> action)
-    for (const s of resolveBindings(overrides)) {
+    for (const s of resolveBindings(overrides, gates)) {
         if (!s.dispatch) continue;
         for (const binding of [s.binding, s.altBinding].filter(Boolean)) {
             const p = parseBinding(binding);
@@ -82,17 +83,21 @@ function buildLookups(overrides) {
  * @param {object} opts
  * @param {boolean} [opts.enabled=true]
  * @param {Record<string, string>} [opts.overrides]  settings.keyboard.bindings (§34.1)
+ * @param {boolean} [opts.hasDexSurface]
  * @param {object} opts.handlers
  * @param {(view: string) => void} opts.handlers.navigate
  * @param {() => void} [opts.handlers.lock]
  * @param {() => void} [opts.handlers.openHelp]
  */
-export function useKeyboardShortcuts({ enabled = true, overrides, handlers }) {
+export function useKeyboardShortcuts({ enabled = true, overrides, hasDexSurface, handlers }) {
     // Every shell installs this hook once, so the arrow keys of tab strips and
     // popup menus ride along with it rather than needing a call in each shell.
     useTablistKeys();
     useMenuKeys();
-    const lookups = useMemo(() => buildLookups(overrides), [overrides]);
+    const lookups = useMemo(
+        () => buildLookups(overrides, { hasDexSurface }),
+        [overrides, hasDexSurface],
+    );
     // Keep the latest handlers in a ref so the listener effect doesn't need to
     // re-bind (and lose leader state) every time the shell re-renders new
     // closures.

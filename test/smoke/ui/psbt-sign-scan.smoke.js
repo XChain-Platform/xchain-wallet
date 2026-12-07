@@ -35,6 +35,10 @@ const formSrc = readFileSync(
     join(wsRoot, 'packages', 'core', 'src', 'shared', 'routes', 'PsbtSignForm.jsx'),
     'utf8',
 );
+const g11Src = readFileSync(
+    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'screens', 'g11.js'),
+    'utf8',
+);
 
 // ─── 1. imports ─────────────────────────────────────────────────────────
 
@@ -116,24 +120,37 @@ assert.match(
 
 assert.match(
     formSrc,
-    /\{scannerOpen \? 'Close scanner' : 'Scan transaction'\}/,
+    /scannerOpen\s*\? t\('screen\.psbtSignForm\.closeScanner'[\s\S]{0,180}: t\('screen\.psbtSignForm\.scanTransaction'/,
     'Scan-toggle button label flips on scannerOpen',
 );
 assert.match(
     formSrc,
-    /<QrScanner onFrame=\{handleScannerFrame\} alt="Transaction QR scanner"/,
+    /<QrScanner onFrame=\{handleScannerFrame\} alt=\{t\('screen\.psbtSignForm\.scannerAlt'/,
     'QrScanner is mounted with handleScannerFrame + alt label',
 );
 assert.match(
     formSrc,
-    /`\$\{scanProgress\.format\} frames received: \$\{scanProgress\.received\} of \$\{scanProgress\.total\}`/,
+    /t\('screen\.psbtSignForm\.frameProgress', \{[\s\S]{0,240}format: scanProgress\.format,[\s\S]{0,240}received: scanProgress\.received,[\s\S]{0,240}total: scanProgress\.total/,
     'XCW and BBQr progress labels surface received / total',
 );
 assert.match(
     formSrc,
-    /`UR decoding progress: \$\{scanProgress\.percent\}%`/,
+    /t\('screen\.psbtSignForm\.urProgress', \{ percent: scanProgress\.percent \}/,
     'UR progress label surfaces decoder progress',
 );
+for (const [key, value] of [
+    ['closeScanner', 'Close scanner'],
+    ['scanTransaction', 'Scan transaction'],
+    ['scannerAlt', 'Transaction QR scanner'],
+    ['urProgress', 'UR decoding progress: \\{percent\\}%'],
+    ['frameProgress', '\\{format\\} frames received: \\{received\\} of \\{total\\}'],
+]) {
+    assert.match(
+        g11Src,
+        new RegExp(`'screen\\.psbtSignForm\\.${key}': '${value}'`),
+        `${key} translation preserves the visible text`,
+    );
+}
 
 // ─── 4. open-scanner reset ──────────────────────────────────────────────
 

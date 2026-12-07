@@ -37,18 +37,18 @@ describe('parseBridgedTick', () => {
         expect(parseBridgedTick('DOGE.FUFU', 'BTC')).toEqual({ origin: 'DOGE', name: 'FUFU' });
     });
 
-    it('is not bridged when the root is THIS chain\'s own coin (an ordinary subasset)', () => {
+    it('isn\'t bridged when the root is THIS chain\'s own coin (an ordinary subasset)', () => {
         expect(parseBridgedTick('BTC.PEPECASH', 'BTC')).toBeNull();
         expect(parseBridgedTick('DOGE.FUFU', 'dogecoin')).toBeNull();
     });
 
-    it('is not bridged without exactly one dot', () => {
+    it('isn\'t bridged without exactly one dot', () => {
         expect(parseBridgedTick('PEPECASH', 'DOGE')).toBeNull();
         expect(parseBridgedTick('BTC.PEPE.CASH', 'DOGE')).toBeNull();
         expect(parseBridgedTick('BTC.', 'DOGE')).toBeNull();
     });
 
-    it('is not bridged when the root is not a protocol coin', () => {
+    it('isn\'t bridged when the root isn\'t a protocol coin', () => {
         expect(parseBridgedTick('ETH.USDT', 'DOGE')).toBeNull();
         expect(parseBridgedTick('MYTOKEN.SUB', 'DOGE')).toBeNull();
     });
@@ -80,7 +80,7 @@ describe('bridgeLegFor', () => {
     it('refuses a subtoken with a reason, rather than composing a doomed lock', () => {
         const leg = bridgeLegFor({ tick: 'PEPE.CASH', sourceCoin: 'BTC' });
         expect(leg.version).toBeNull();
-        expect(leg.reason).toContain('Subtokens cannot be bridged yet');
+        expect(leg.reason).toContain('Subtokens can\'t be bridged yet');
     });
 
     it('refuses a native tick whose rooted copy would pass the tick length limit', () => {
@@ -193,7 +193,7 @@ describe('compareDecimal', () => {
         expect(compareDecimal('0.30000000', '0.3')).toBe(0);
     });
 
-    it('answers null (no claim) on anything that is not a plain decimal', () => {
+    it('answers null (no claim) on anything that isn\'t a plain decimal', () => {
         expect(compareDecimal('', '1')).toBeNull();
         expect(compareDecimal('-1', '1')).toBeNull();
         expect(compareDecimal('1e3', '1')).toBeNull();

@@ -19,8 +19,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
 const sectionPath = join(wsRoot, 'packages', 'core', 'src', 'shared', 'components', 'settings', 'LanguageRegionSection.jsx');
 const settingsPath = join(wsRoot, 'packages', 'core', 'src', 'shared', 'routes', 'Settings.jsx');
+const englishPath = join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'screens', 'g02a.js');
 
 const src = readFileSync(sectionPath, 'utf8');
+const englishSrc = readFileSync(englishPath, 'utf8');
 
 // useSettings + write paths
 assert.match(src, /import \{ useSettings \}/, 'imports useSettings');
@@ -36,7 +38,10 @@ assert.match(src, /const codes = availableLocales\(\);[\s\S]*?return codes[\s\S]
     'buildLanguageOptions reads availableLocales() then maps each code');
 assert.match(src, /filter\(\(code\) => developerMode \|\| code !== 'pseudo-rtl'\)/,
     'hides pseudo-rtl unless developer mode is enabled');
-assert.match(src, /en:\s*'English'/, 'LANGUAGE_LABELS map carries the English display name');
+assert.match(src, /en:\s*t\('screen\.LanguageRegionSection\.english'/,
+    'LANGUAGE_LABELS map uses the English display-name translation key');
+assert.match(englishSrc, /"screen\.LanguageRegionSection\.english": "English"/,
+    'English dictionary carries the language display name');
 assert.match(src, /availableLocales\(\)\.includes\(next\)/,
     'onLanguageChange guards setLocale against unknown locale codes');
 assert.match(src, /setI18nLocale\(next\)/, 'onLanguageChange flips the live i18n locale');

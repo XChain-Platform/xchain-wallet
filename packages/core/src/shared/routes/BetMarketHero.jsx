@@ -23,6 +23,17 @@ import { safeOutcomeLabel } from '../utils/betOutcomeLabels.js';
 import { neutralizeControlText } from '../utils/textHardening.js';
 import { formatWithThousands, trimAmountTail } from '../utils/amountFormat.js';
 import { BET_RANGE_WINDOWS, lineChange, probabilitySeries } from './betMarketSeries.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/flows.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/locked.js';
+import '../../i18n/locales/en/multisig.js';
+import '../../i18n/locales/en/mySwaps.js';
+import '../../i18n/locales/en/screens/g03.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g10c.js';
+import '../../i18n/locales/en/screens/g13.js';
 
 /** The card's seven range chips (Home's, without YTD). */
 const BET_RANGES = CHART_RANGES.filter((r) => r.id in BET_RANGE_WINDOWS);
@@ -34,13 +45,11 @@ function pctText(value) {
     return `${fixed.endsWith('.0') ? fixed.slice(0, -2) : fixed}%`;
 }
 
-const plural = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
-
 /** "12 days", "5 hours", "3 minutes" for a span of seconds. */
 function spanText(seconds) {
-    if (seconds >= 86400) return plural(Math.floor(seconds / 86400), 'day');
-    if (seconds >= 3600) return plural(Math.floor(seconds / 3600), 'hour');
-    return plural(Math.max(1, Math.floor(seconds / 60)), 'minute');
+    if (seconds >= 86400) return t('screen.CreateBetFeedForm.dayCount', { count: Math.floor(seconds / 86400) }, '{count, plural, one {# day} other {# days}}');
+    if (seconds >= 3600) return t('locked.countdown.hours', { count: Math.floor(seconds / 3600) }, '{count, plural, one {# hour} other {# hours}}');
+    return t('locked.countdown.minutes', { count: Math.max(1, Math.floor(seconds / 60)) }, '{count, plural, one {# minute} other {# minutes}}');
 }
 
 /**
@@ -50,18 +59,20 @@ function spanText(seconds) {
 function betClosingText(deadline, now = Math.floor(Date.now() / 1000)) {
     const left = Number(deadline) - now;
     if (!Number.isFinite(left) || Number(deadline) <= 0) return null;
-    return left > 0 ? `Closes in ${spanText(left)}` : `Closed ${spanText(-left)} ago`;
+    return left > 0
+        ? t('screen.BetMarketHero.closesIn', { span: spanText(left) }, 'Closes in {span}')
+        : t('screen.BetMarketHero.closedAgo', { span: spanText(-left) }, 'Closed {span} ago');
 }
 
 /** The status chip's short word and dot for each market status. */
 function betStatusChip(status) {
-    if (status === 'open') return { text: 'Open', dot: 'open' };
-    if (status === 'closed') return { text: 'Purchases closed', dot: 'closed' };
-    if (status === 'resolved') return { text: 'Settled', dot: 'done' };
-    if (status === 'resolved_void') return { text: 'Void', dot: 'done' };
-    if (status === 'cancelled') return { text: 'Cancelled', dot: 'done' };
-    if (status === 'expired') return { text: 'Expired', dot: 'done' };
-    return { text: status ? String(status) : 'Unknown', dot: 'done' };
+    if (status === 'open') return { text: t('governance.statusFilter.open', {}, 'Open'), dot: 'open' };
+    if (status === 'closed') return { text: t('screen.BetMarketHero.purchasesClosed', {}, 'Purchases closed'), dot: 'closed' };
+    if (status === 'resolved') return { text: t('mySwaps.status.settled', {}, 'Settled'), dot: 'done' };
+    if (status === 'resolved_void') return { text: t('screen.BetMarketHero.void', {}, 'Void'), dot: 'done' };
+    if (status === 'cancelled') return { text: t('multisig.sessions.pillCancelled', {}, 'Cancelled'), dot: 'done' };
+    if (status === 'expired') return { text: t('mySwaps.status.expired', {}, 'Expired'), dot: 'done' };
+    return { text: status ? String(status) : t('screen.StakingList.unknown', {}, 'Unknown'), dot: 'done' };
 }
 
 /**
@@ -95,7 +106,7 @@ export function BetMarketHero({ feed = null, outcomes: outcomesProp, pools = [],
     if (current) {
         for (let i = 1; i < current.length; i += 1) if (current[i] > current[leading]) leading = i;
     }
-    const labelOf = (i) => safeOutcomeLabel(outcomes[i]) || `Outcome ${i}`;
+    const labelOf = (i) => safeOutcomeLabel(outcomes[i]) || t('screen.CreateBetFeedForm.outcomeNumber', { number: i }, 'Outcome {number}');
     const leadingLabel = labelOf(leading);
     const change = current && series.fromBets ? lineChange(series.lines[leading]?.values) : null;
     const changeRounded = change === null ? null : Math.round(change * 10) / 10;
@@ -114,10 +125,10 @@ export function BetMarketHero({ feed = null, outcomes: outcomesProp, pools = [],
     ];
     const tick = feed?.tick ? String(feed.tick).toUpperCase() : '';
     const chartLabel = !current
-        ? 'No positions to chart yet'
+        ? t('screen.BetMarketHero.noPositionsToChartYet', {}, 'No positions to chart yet')
         : series.fromBets
-            ? `Probability of each outcome over ${range.label}, rebuilt from position history`
-            : `Current pool share of each outcome over ${range.label}; no earlier position history available`;
+            ? t('screen.BetMarketHero.probabilityOverRange', { range: range.label }, 'Probability of each outcome over {range}, rebuilt from position history')
+            : t('screen.BetMarketHero.currentPoolShareOverRange', { range: range.label }, 'Current pool share of each outcome over {range}; no earlier position history available');
 
     // A current split can draw flat while the one bulk position-history read
     // loads or when it has no earlier rows. Markets with no split keep G16.
@@ -127,24 +138,24 @@ export function BetMarketHero({ feed = null, outcomes: outcomesProp, pools = [],
         <OutcomeHero
             hasChart={hasChart}
             chips={chips}
-            title={neutralizeControlText(feed?.label, { maxLength: 250 }) || '(untitled market)'}
+            title={neutralizeControlText(feed?.label, { maxLength: 250 }) || t('screen.OracleRecord.untitledMarket', {}, '(untitled market)')}
             lead={current ? {
                 value: pctText(current[leading]),
                 label: leadingLabel,
                 change: changeRounded === null ? null : {
-                    text: `${arrow ? `${arrow} ` : ''}${Math.abs(changeRounded)} pts ${range.label}`,
+                    text: t('screen.BetMarketHero.pointsOverRange', { arrow: arrow ? `${arrow} ` : '', points: Math.abs(changeRounded), range: range.label }, '{arrow}{points} pts {range}'),
                     direction,
-                    label: `${leadingLabel} moved ${changeRounded} points over ${range.label}`,
+                    label: t('screen.BetMarketHero.outcomeMoved', { outcome: leadingLabel, points: changeRounded, range: range.label }, '{outcome} moved {points} points over {range}'),
                 },
             } : null}
-            leadMessage={live ? 'No positions yet' : 'No positions'}
+            leadMessage={live ? t('components.betMarketCard.noBets', {}, 'No positions yet') : t('screen.BetFeedDetail.noPositions', {}, 'No positions')}
             lines={series.lines.map((line) => ({ key: line.outcome, values: line.values }))}
             chartLabel={chartLabel}
-            chartRegionLabel="Outcome probabilities over time"
+            chartRegionLabel={t('screen.BetMarketHero.outcomeProbabilitiesOverTime', {}, 'Outcome probabilities over time')}
             // Without a chart the split is drawn as the stacked bar a poll
             // shows, named by the legend, in place of the range chips.
             legend={current ? {
-                label: 'Current probability by outcome',
+                label: t('screen.BetMarketHero.currentProbabilityByOutcome', {}, 'Current probability by outcome'),
                 items: outcomes.map((_, i) => ({ key: i, label: labelOf(i), value: pctText(current[i]) })),
             } : null}
             bar={!hasChart && current ? {
@@ -153,8 +164,8 @@ export function BetMarketHero({ feed = null, outcomes: outcomesProp, pools = [],
             foot={(
                 <p className={outcomeStyles.footLine} data-bet-hero-stats="">
                     <span>
-                        Total <strong>{formatWithThousands(trimAmountTail(total) || '0')}{tick ? ` ${tick}` : ''}</strong>
-                        {' · '}<strong>{betCount}</strong> position{betCount === 1 ? '' : 's'}
+                        {t('flows.feesCard.total', {}, 'Total')} <strong>{formatWithThousands(trimAmountTail(total) || '0')}{tick ? ` ${tick}` : ''}</strong>
+                        {' · '}<strong>{t('components.outcomeDetailLayout.positionCount', { count: betCount }, '{count, plural, one {# position} other {# positions}}')}</strong>
                     </span>
                 </p>
             )}

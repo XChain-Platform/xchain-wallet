@@ -6,6 +6,7 @@
 package io.xchain.wallet.android.watch;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -62,6 +63,7 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
     private byte[] lastSnapshot;
     private Long lastSyncAt;
     private Context appInfoContext;
+    private Context noticeContext;
 
     public XChainWatchPlugin() {}
 
@@ -76,6 +78,7 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
         this.linkProbe = linkProbe;
         this.imageDirectory = new File(cache, "xchain-watch-images");
         this.appInfoContext = appInfoContext;
+        this.noticeContext = appInfoContext;
     }
 
     XChainWatchPlugin(Context context) {
@@ -85,11 +88,13 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
     @Override
     public void load() {
         initialize(getContext());
+        dispatchOpenOnPhone(getActivity() == null ? null : getActivity().getIntent());
     }
 
     private void initialize(Context context) {
         if (transport != null) return;
         appInfoContext = context;
+        noticeContext = context;
         available = WatchAvailability.watchAllowed(
                 installerPackageName(context),
                 (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
@@ -220,15 +225,51 @@ public class XChainWatchPlugin extends Plugin implements WatchMessageRouter.List
     public void onIntent(String kind, byte[] payload) {
         try {
             JSONObject value = new JSONObject(new String(payload, StandardCharsets.UTF_8));
+            String route = "openOnPhone".equals(kind) ? OpenOnPhoneNotice.route(value) : null;
+            if ("openOnPhone".equals(kind) && route == null) return;
+            if (OpenOnPhoneNotice.shouldPostNotice(kind, appInForeground())) {
+                postOpenOnPhone(route);
+                return;
+            }
             JSObject event = new JSObject();
             event.put("kind", kind);
             event.put("value", value);
-            publishIntent(event);
+            if ("openOnPhone".equals(kind)) publishLaunchIntent(event);
+            else publishIntent(event);
         } catch (JSONException ignored) {}
     }
 
     void publishIntent(JSObject event) {
         notifyListeners("intent", event, false);
+    }
+
+    void publishLaunchIntent(JSObject event) {
+        notifyListeners("intent", event, true);
+    }
+
+    boolean appInForeground() {
+        return OpenOnPhoneNotice.appInForeground();
+    }
+
+    void postOpenOnPhone(String route) {
+        if (noticeContext != null) OpenOnPhoneNotice.post(noticeContext, route);
+    }
+
+    void dispatchOpenOnPhone(Intent intent) {
+        String route = OpenOnPhoneNotice.takeRoute(intent);
+        if (route == null) return;
+        JSObject value = new JSObject();
+        value.put("route", route);
+        JSObject event = new JSObject();
+        event.put("kind", "openOnPhone");
+        event.put("value", value);
+        publishLaunchIntent(event);
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        dispatchOpenOnPhone(intent);
     }
 
     @Override

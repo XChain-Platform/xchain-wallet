@@ -106,8 +106,9 @@ function isAmountItem(u) {
 }
 
 /**
- * The report with AMOUNT_REPRESENTABILITY dropped when every amount passes the
- * newer rule, else the same report. Never mutates the report it is given.
+ * Retains AMOUNT_REPRESENTABILITY for an amount refusal downgraded by a dry run.
+ * Otherwise drops the item when every amount passes the newer rule.
+ * Never mutates the report it is given.
  *
  * @param {any} report               the SDK pre-flight report
  * @param {Object} opts
@@ -117,7 +118,17 @@ function isAmountItem(u) {
  * @returns {Promise<any>}
  */
 export async function settleAmountRepresentability(report, { parsed, rules, tokenFor } = {}) {
-    if (!report || !Array.isArray(report.unverified) || !report.unverified.some(isAmountItem)) return report;
+    if (!report || !Array.isArray(report.unverified)) return report;
+    const refused = (Array.isArray(report.findings) ? report.findings : []).find((f) => f?.code === 'AMOUNT_FORMAT_INVALID'
+        && f.source === 'client' && f._downgradedBy && !isBlank(f.data?.amount));
+    if (refused) {
+        if (report.unverified.some(isAmountItem)) return report;
+        return { ...report, unverified: [
+            { check: AMOUNT_REPRESENTABILITY, reason: refused.message },
+            ...report.unverified,
+        ] };
+    }
+    if (!report.unverified.some(isAmountItem)) return report;
     if (!rules || typeof tokenFor !== 'function') return report;
     const legs = actionAmounts(parsed);
     if (!legs || legs.length === 0) return report;

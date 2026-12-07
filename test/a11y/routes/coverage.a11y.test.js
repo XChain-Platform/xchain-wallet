@@ -94,6 +94,7 @@ const ROUTES_RENDERED_BY_AXE = [
     'Home',
     'ImportWallet',
     'IssueTokenForm',
+    'LargeMultiSend',
     'LinkForm',
     'ListCreateForm',
     'ListDetail',

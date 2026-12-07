@@ -71,7 +71,7 @@ describe('chaos/ui/concurrent-storage-network-failure', () => {
         const savings = await screen.findByRole('button', { name: /Savings/ });
         fireEvent.click(savings);
 
-        expect(await screen.findByRole('alert')).toHaveTextContent('Could not switch wallets. Try again.');
+        expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't switch wallets. Try again.");
         expect(failure.storage).toHaveBeenCalledOnce();
         expect(failure.network).toHaveBeenCalledOnce();
         expect(screen.getByRole('button', { name: /Primary/ })).toHaveAttribute('aria-current', 'true');
@@ -106,7 +106,7 @@ describe('chaos/ui/concurrent-storage-network-failure', () => {
         fireEvent.click(generate);
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Could not generate addresses. Make sure the wallet is unlocked or your hardware device is connected.',
+            "Couldn't generate addresses. Make sure the wallet is unlocked or your hardware device is connected.",
         );
         expect(failure.storage).toHaveBeenCalledOnce();
         expect(failure.network).toHaveBeenCalledOnce();
@@ -135,7 +135,7 @@ describe('chaos/ui/concurrent-storage-network-failure', () => {
         selectOption(theme, 'dark');
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Could not save appearance settings. Try again.',
+            "Couldn't save appearance settings. Try again.",
         );
         expect(failure.storage).toHaveBeenCalledOnce();
         expect(failure.network).toHaveBeenCalledOnce();

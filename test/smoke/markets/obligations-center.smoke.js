@@ -43,7 +43,7 @@ assert.match(view, /base units/, 'falls back to labeled base units when unconver
 assert.match(view, /<FillRing[\s\S]*?mark="clock"/, 'each row shows the time ring');
 assert.match(view, /shortTimeLeft\(row\.secondsLeft\)/, 'the ring caption is the live time left');
 assert.match(view, /<PairIcons /, 'rows lead with the pair icons');
-assert.match(view, /<ListFilterMenu[\s\S]{0,300}label="Filter payments due"/, 'header carries the filter');
+assert.match(view, /<ListFilterMenu[\s\S]{0,300}label=\{t\('screen\.ObligationsView\.filterLabel', undefined, 'Filter payments due'\)\}/, 'header carries the filter');
 
 // What each payment buys comes from ONE call for the whole list, keyed on
 // the payments' identities, never one read per row.
@@ -67,7 +67,11 @@ const hook = read('packages', 'core', 'src', 'shared', 'hooks', 'useCoinpayOblig
 assert.match(hook, /export async function scanCoinpayObligations/, 'pure scan exported for unit tests');
 assert.match(hook, /getCoinpayObligationsForAddress/, 'scan uses the existing messaging method');
 assert.match(hook, /isDemoWallet/, 'demo wallet never scans the explorer');
-assert.match(hook, /visibilitychange/, 'refreshes on tab refocus');
+// The refocus refresh comes from the shared startVisibleInterval helper,
+// which listens for visibilitychange and runs the scan once on return.
+assert.match(hook, /import \{ startVisibleInterval \} from '\.\.\/utils\/visibleInterval\.js';/,
+    'refreshes on tab refocus');
+assert.match(hook, /startVisibleInterval\(run,\s*pollMs\)/, 'refreshes on tab refocus');
 assert.match(hook, /payableCount/, 'exposes the badge count');
 assert.match(hook, /state !== 'expired'/, 'badge counts only payable rows');
 

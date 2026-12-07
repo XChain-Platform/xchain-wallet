@@ -86,6 +86,7 @@ run_xcode() {
     write_xcconfig
     rm -rf "$result"
     xcodebuild test -project packages/mobile/ios/App/App.xcodeproj -scheme "$scheme" \
+        -derivedDataPath "$logs/DerivedData" \
         -destination "id=$destination" \
         -only-testing:"$suite/$test_case" -resultBundlePath "$result" 2>&1 | tee "$logs/${scheme}.log"
     xcrun xcresulttool get test-results summary --path "$result" > "$summary"
@@ -150,6 +151,37 @@ shift
 case "$target" in
     watch41|watch49|phone)
         [ "$#" -eq 1 ] && [ -n "$1" ] || usage
+        ;;
+    wear|app)
+        [ "$#" -eq 1 ] && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_\$]*$ ]] || die "Android case must be one bare class name"
+        ;;
+    gradle)
+        [ "$#" -gt 0 ] || usage
+        ;;
+    *) usage ;;
+esac
+
+if [ "${XCHAIN_WATCH_SIM_LOCK_HELD:-}" != 1 ]; then
+    lock="${TMPDIR:-/tmp}/xchain-watch-simulators.lock"
+    if lock_tool="$(command -v lockf)"; then
+        if ! "$lock_tool" -s -t 0 "$lock" /usr/bin/true; then
+            echo "watch-test: waiting for the watch simulator lock" >&2
+        fi
+        exec /usr/bin/env XCHAIN_WATCH_SIM_LOCK_HELD=1 \
+            "$lock_tool" -k -t 3600 "$lock" "$root/packages/mobile/scripts/watch-test.sh" "$target" "$@"
+    elif lock_tool="$(command -v flock)"; then
+        if ! "$lock_tool" -n "$lock" /usr/bin/true; then
+            echo "watch-test: waiting for the watch simulator lock" >&2
+        fi
+        exec /usr/bin/env XCHAIN_WATCH_SIM_LOCK_HELD=1 \
+            "$lock_tool" -w 3600 "$lock" "$root/packages/mobile/scripts/watch-test.sh" "$target" "$@"
+    else
+        echo "watch-test: lockf and flock unavailable; running without the watch simulator lock" >&2
+    fi
+fi
+
+case "$target" in
+    watch41|watch49|phone)
         if [ "$target" = phone ]; then
             if [ ! -d packages/mobile/ios/App/App/public ]; then
                 prepare_web
@@ -162,7 +194,6 @@ case "$target" in
         fi
         ;;
     wear|app)
-        [ "$#" -eq 1 ] && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_\$]*$ ]] || die "Android case must be one bare class name"
         prepare_gradle
         results="packages/mobile/android/$target/build/test-results/testDebugUnitTest"
         rm -rf "$results"
@@ -170,7 +201,6 @@ case "$target" in
         prove_gradle_tests "$results"
         ;;
     gradle)
-        [ "$#" -gt 0 ] || usage
         prepare_gradle
         packages/mobile/android/gradlew --no-daemon -p packages/mobile/android "$@" 2>&1 | tee "$logs/gradle.log"
         ;;

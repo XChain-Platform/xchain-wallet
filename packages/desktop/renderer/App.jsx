@@ -84,6 +84,7 @@ import { Locked } from '@xchain-wallet/core/shared/routes/Locked.jsx';
 import { Home } from '@xchain-wallet/core/shared/routes/Home.jsx';
 import { Settings } from '@xchain-wallet/core/shared/routes/Settings.jsx';
 import { Send } from '@xchain-wallet/core/shared/routes/Send.jsx';
+import { LargeMultiSend, LargeMultiSendResumeBanner } from '@xchain-wallet/core/shared/routes/LargeMultiSend.jsx';
 import { SendPicker } from '@xchain-wallet/core/shared/routes/SendPicker.jsx';
 import { ReceivePicker } from '@xchain-wallet/core/shared/routes/ReceivePicker.jsx';
 import { Receive } from '@xchain-wallet/core/shared/routes/Receive.jsx';
@@ -320,9 +321,13 @@ function AppInner() {
     // the history starts over on it and it shows no Back.
     // Every root open clears the form's source token, so no shell entry point
     // (menu, bottom bar, palette, go-to shortcut) can leak one into another form.
+    // It drops the Settings section stamp too, so a Settings root opens on its
+    // list rather than the page a Back return left stamped (Advanced, #133);
+    // Back still reopens that page from its history entry.
     const openRootView = createRootViewOpener(nav.navigateRoot, () => {
         setFormSource(null);
         setTokenAdminInitialPicker(null);
+        setSettingsInitialSection(null);
     });
     const goBack = nav.back;
     const resetNav = nav.reset;
@@ -1383,6 +1388,13 @@ function AppInner() {
                             goBack();
                         }}
                         onReceive={() => { setReceivePrefill(null); setUnlockedView('receive'); }}
+                        onOpenSendList={() => setUnlockedView('send-list')}
+                        formLead={(
+                            <LargeMultiSendResumeBanner
+                                walletId={activeWalletId}
+                                onOpen={() => setUnlockedView('send-list')}
+                            />
+                        )}
                         onDone={() => {
                             setSendPrefill(null);
                             setUnlockedView('home');
@@ -1391,6 +1403,17 @@ function AppInner() {
                             setSendPrefill((prev) => beginSendAssetSwitch(prev, carry));
                             setUnlockedView('send-picker');
                         }}
+                    />
+                );
+            }
+            if (unlockedView === 'send-list' && activeWalletId) {
+                return (
+                    <LargeMultiSend
+                        key={`${activeWalletId}:${activeAccountId || 'all'}`}
+                        walletId={activeWalletId}
+                        accountId={activeAccountId || undefined}
+                        onBack={goBack}
+                        onDone={() => setUnlockedView('home')}
                     />
                 );
             }
@@ -3286,9 +3309,18 @@ function AppInner() {
                             setUnlockedView('token-detail');
                         }}
                         onNavigateToMint={handleFaucetMint}
-                        onNavigateToAdvanced={() => setUnlockedView('advanced')}
-                        onNavigateToActionQueue={() => setUnlockedView('parallel-compose')}
-                        onPairAnotherPhone={() => setUnlockedView('pair-partner')}
+                        onNavigateToAdvanced={() => {
+                            setSettingsInitialSection('g-advanced');
+                            setUnlockedView('advanced');
+                        }}
+                        onNavigateToActionQueue={() => {
+                            setSettingsInitialSection('g-advanced');
+                            setUnlockedView('parallel-compose');
+                        }}
+                        onPairAnotherPhone={() => {
+                            setSettingsInitialSection('g-advanced');
+                            setUnlockedView('pair-partner');
+                        }}
                     />
                 );
             }
@@ -3642,8 +3674,9 @@ function AppInner() {
             // modal.
             const openSettingsSection = (sectionId) => {
                 if (sectionId === 'connected-sites') { palette.navigate('connected-sites'); return; }
-                setSettingsInitialSection(sectionId);
+                // A root open clears the section, so the section is set after it.
                 palette.navigate('settings');
+                setSettingsInitialSection(sectionId);
             };
             const paletteEntityCtx = {
                 openToken: (tok) => { setTokenDetailRef(tok); palette.navigate('token-detail'); },

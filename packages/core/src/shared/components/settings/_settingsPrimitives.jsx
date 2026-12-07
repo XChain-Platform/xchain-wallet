@@ -23,6 +23,7 @@ import { InfoTip } from '../../../ui/InfoTip.jsx';
 import { useBackHandler } from '../../../ui/backStack.js';
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/ui.js';
+import '../../../i18n/locales/en/screens/g01d.js';
 import { formatBytes } from '../../utils/formatBytes.js';
 
 // A row's layout. The rows below draw their surface with the shared card
@@ -364,7 +365,11 @@ export function formatByteSize(bytes) {
     return formatBytes(bytes);
 }
 
-export const SETTINGS_LOAD_FALLBACK ='Settings could not be loaded. Close and reopen the wallet, then try again.';
+export const SETTINGS_LOAD_FALLBACK = t(
+    'screen.settingsPrimitives.settingsLoadFallback',
+    {},
+    "Settings couldn't be loaded. Close and reopen the wallet, then try again.",
+);
 
 /**
  * The settings-load failure as copy a user can read. Copy written for a user
@@ -375,7 +380,13 @@ export const SETTINGS_LOAD_FALLBACK ='Settings could not be loaded. Close and re
  */
 export function settingsLoadErrorText(error) {
     const text = userFacingMessage(error, SETTINGS_LOAD_FALLBACK);
-    if (text !== SETTINGS_LOAD_FALLBACK) return `Settings unavailable: ${text}`;
+    if (text !== SETTINGS_LOAD_FALLBACK) {
+        return t(
+            'screen.settingsPrimitives.settingsUnavailableWithReason',
+            { text },
+            'Settings unavailable: {text}',
+        );
+    }
     // Keep the raw cause diagnosable without showing it to the user.
     if (error) console.warn(`[settings] load failed: ${error instanceof Error ? error.message : String(error)}`);
     return SETTINGS_LOAD_FALLBACK;

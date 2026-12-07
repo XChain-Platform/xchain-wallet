@@ -44,6 +44,28 @@ enum StateBannerRules {
         return WatchAge.of(balancesAt: balancesAt, now: now).amber ? .ageAmber : .age
     }
 
+    static func ageText(
+        hasSnapshot: Bool,
+        balancesAt: Int64?,
+        now: Int64,
+        text: (String) -> String = { NSLocalizedString($0, comment: "") }
+    ) -> String? {
+        guard hasSnapshot, let balancesAt else {
+            return nil
+        }
+        let age = WatchAge.of(balancesAt: balancesAt, now: now)
+        let value: (key: String, n: Int)
+        switch age.bucket {
+        case .justNow:
+            value = ("state.ageJustNow", 0)
+        case .minutes:
+            value = ("state.ageMinutes", age.n)
+        case .hours, .day:
+            value = ("state.ageHours", age.n)
+        }
+        return RelativeTimeText.fill(text(value.key), n: value.n)
+    }
+
     static func textKey(_ banner: WatchBanner) -> String {
         "state.\(banner.rawValue)"
     }

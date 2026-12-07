@@ -16,6 +16,8 @@ import { t } from '../../i18n/index.js';
 import { NAME_MAX_LENGTH, hasVisibleText, nameKey, nameLength } from '../../util/display_name.js';
 import '../../i18n/locales/en/renameAccount.js';
 import '../../i18n/locales/en/renameWallet.js';
+import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/pinned22.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { readActiveWallet, writeActiveWallet } from '../utils/activeWalletMemory.js';
 // The wallet tile, for its colour and image.
@@ -71,7 +73,7 @@ export function RenameWalletForm({ walletId, initialName = '', onBack, onRenamed
     useEffect(() => {
         let cancelled = false;
         if (typeof messaging.listWallets !== 'function') {
-            setWalletLoadError('Wallet names could not be checked.');
+            setWalletLoadError(t('screen.renameWalletForm.namesUnchecked', undefined, "Wallet names couldn't be checked."));
             return undefined;
         }
         messaging.listWallets()
@@ -84,7 +86,7 @@ export function RenameWalletForm({ walletId, initialName = '', onBack, onRenamed
                 firstRead.current = false;
             })
             .catch(() => {
-                if (!cancelled) setWalletLoadError('Wallet names could not be checked.');
+                if (!cancelled) setWalletLoadError(t('screen.renameWalletForm.namesUnchecked', undefined, "Wallet names couldn't be checked."));
             });
         return () => { cancelled = true; };
     }, [messaging, walletId, refreshKey]);
@@ -96,25 +98,25 @@ export function RenameWalletForm({ walletId, initialName = '', onBack, onRenamed
         const trimmed = name.trim();
         // Require a visible wallet name after surrounding whitespace is removed.
         if (!hasVisibleText(trimmed)) {
-            setError('Wallet name is required.');
+            setError(t('screen.renameWalletForm.nameRequired', undefined, 'Wallet name is required.'));
             return;
         }
         if (nameLength(trimmed) > NAME_MAX_LENGTH) {
-            setError(`Wallet name must be ${NAME_MAX_LENGTH} characters or fewer.`);
+            setError(t('screen.renameWalletForm.nameTooLong', { max: NAME_MAX_LENGTH }, 'Wallet name must be {max} characters or fewer.'));
             return;
         }
         if (wallets === null) {
-            setError('Wallet names could not be checked.');
+            setError(t('screen.renameWalletForm.namesUnchecked', undefined, "Wallet names couldn't be checked."));
             return;
         }
         if (wallets.some((wallet) => wallet?.id !== walletId
             && nameKey(wallet?.name) === nameKey(trimmed))) {
-            setError(`A wallet named "${trimmed}" already exists.`);
+            setError(t('screen.renameWalletForm.nameExists', { name: trimmed }, 'A wallet named "{name}" already exists.'));
             return;
         }
         // Refuse submission when this shell cannot persist the new name.
         if (typeof messaging.renameWallet !== 'function') {
-            setError('messaging.renameWallet is not available in this shell.');
+            setError(t('screen.pinned22.renameWalletUnavailable', undefined, "messaging.renameWallet isn't available in this shell."));
             return;
         }
         setError(null);
@@ -129,7 +131,7 @@ export function RenameWalletForm({ walletId, initialName = '', onBack, onRenamed
             if (readActiveWallet() === walletId) writeActiveWallet(walletId, trimmed);
             onRenamed(renamed);
         } catch (err) {
-            setError(userFacingMessage(err, 'Failed to rename wallet.'));
+            setError(userFacingMessage(err, t('screen.renameWalletForm.renameFailed', undefined, 'Failed to rename wallet.')));
             setBusy(false);
         }
     }
@@ -166,7 +168,7 @@ export function RenameWalletForm({ walletId, initialName = '', onBack, onRenamed
                 {/* The current look tile, centred at the top. */}
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
                     <span style={{ '--xc-avatar-shape': tileRadius(tileShape), display: 'inline-flex' }}>
-                        <IdentityAvatar name={name || 'Wallet'} text={walletTileText(name)} seed={walletId} context="hero" variant="asset" tone={tileColour} src={tileImage} />
+                        <IdentityAvatar name={name || t('settings.thisWallet.wallet', undefined, 'Wallet')} text={walletTileText(name)} seed={walletId} context="hero" variant="asset" tone={tileColour} src={tileImage} />
                     </span>
                 </div>
                 <Input
@@ -180,7 +182,7 @@ export function RenameWalletForm({ walletId, initialName = '', onBack, onRenamed
                         edited.current = true;
                         setName(nextName);
                         setError(nameLength(nextName.trim()) > NAME_MAX_LENGTH
-                            ? `Wallet name must be ${NAME_MAX_LENGTH} characters or fewer.`
+                            ? t('screen.renameWalletForm.nameTooLong', { max: NAME_MAX_LENGTH }, 'Wallet name must be {max} characters or fewer.')
                             : null);
                     }}
                     autoComplete="off"

@@ -43,7 +43,7 @@ const formSrc = read(formPath);
 
 // 1: the section exists and both param paths carry every callback field.
 assert.ok(
-    /title="Run a Contract When It Ends"/.test(formSrc),
+    /title=\{t\('screen\.CreatePollForm\.runContractWhenItEnds', \{\}, 'Run a Contract When It Ends'\)\}/.test(formSrc),
     'form offers a binding-poll disclosure',
 );
 for (const [camel, wire] of [
@@ -108,9 +108,9 @@ assert.ok(
 // 4: the map matches xchain-indexer/src/protocol_changes.js.
 const activationsSrc = read(join(core, 'src', 'flows', 'protocolActivations.js'));
 assert.ok(
-    /'bitcoin-mainnet': 1786060800/.test(activationsSrc)
+    /'bitcoin-mainnet': 0/.test(activationsSrc)
         && /'bitcoin-regtest': 0/.test(activationsSrc),
-    'VOTE flag-days match the indexer schedule (mainnet 2026-08-07, regtest genesis)',
+    'VOTE flag-days match the armed schedule (mainnet genesis, regtest genesis)',
 );
 assert.ok(
     /VOTE_BINDING_MINIMUMS_TIMES/.test(activationsSrc) && /VOTE_CALLBACK_TIMELOCK_TIMES/.test(activationsSrc),
@@ -124,8 +124,13 @@ const gateMapBody = activationsSrc
     .split('GATE_MIN_AMOUNT_ACTIVATION_HEIGHTS = Object.freeze({')[1].split('})')[0];
 for (const line of gateMapBody.split('\n').map((l) => l.trim())) {
     if (!/^'[a-z]+-(mainnet|regtest)':/.test(line)) continue;
-    assert.match(line, /: null,?$/,
-        `PC-42 must not schedule a PC-29 height: ${line}`);
+    if (/^'[a-z]+-mainnet':/.test(line)) {
+        assert.match(line, /: 0,?$/,
+            `PC-42 must preserve the armed PC-29 mainnet schedule: ${line}`);
+    } else {
+        assert.match(line, /: null,?$/,
+            `PC-42 must not schedule a PC-29 height: ${line}`);
+    }
 }
 
 // 5: chainTipBlockTime plumbing.

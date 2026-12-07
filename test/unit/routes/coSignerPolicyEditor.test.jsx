@@ -109,7 +109,7 @@ describe('CoSignerPolicyEditor helpers', () => {
             .toMatch(/hours/i);
     });
 
-    it('rejects policy amounts that are not non-negative decimals', () => {
+    it('rejects policy amounts that aren\'t non-negative decimals', () => {
         expect(buildPolicyDraft({
             ...emptyPolicyDraft(),
             allowedActionsText: 'SEND',
@@ -268,7 +268,7 @@ describe('CoSignerPolicyEditor per-action limit actions', () => {
         expect(buildPolicyDraft(withLimit('SEND', 'SENDD')).error).toMatch(/SENDD.*allowed action/);
     });
 
-    it('refuses a limit on a real action the agent is not allowed to sign', () => {
+    it('refuses a limit on a real action the agent isn\'t allowed to sign', () => {
         const error = buildPolicyDraft(withLimit('SEND', 'ISSUE')).error;
         expect(error).toMatch(/Issue.*allowed action/);
         expect(error).not.toContain('ISSUE');
@@ -428,7 +428,7 @@ describe('CoSignerPolicyEditor field guidance and actions', () => {
 
         // A group's explanation is the muted first line of its section.
         for (const line of [
-            'Choose which actions the agent may sign. The agent can never sign an action that is not selected.',
+            'Choose which actions the agent may sign. The agent can never sign an action that isn\'t selected.',
             'Optionally cap how much the agent may move in one action for a specific token or for every token.',
             "Turn this on to cap the agent's total activity over a moving time window, such as 10 actions per 24 hours.",
             'Optionally highlight requests above a token amount on the approval screen. Every request still asks for your approval.',

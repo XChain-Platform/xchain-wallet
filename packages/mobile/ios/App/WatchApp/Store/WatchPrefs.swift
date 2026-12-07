@@ -32,6 +32,20 @@ final class WatchPrefs {
     @discardableResult
     func toggleUnits(unitDefault: String?, isTest: Bool) -> WatchUnitsMode {
         let mode = unitsMode(unitDefault: unitDefault, isTest: isTest).toggled(isTest: isTest)
+        return setUnitsMode(mode, unitDefault: unitDefault, isTest: isTest)
+    }
+
+    @discardableResult
+    func setUnitsMode(
+        _ requested: WatchUnitsMode,
+        unitDefault: String?,
+        isTest: Bool
+    ) -> WatchUnitsMode {
+        let mode = WatchUnitsMode.resolve(
+            stored: requested,
+            unitDefault: unitDefault,
+            isTest: isTest
+        )
         if WatchUnitsMode.canToggle(isTest: isTest) {
             defaults.set(mode.rawValue, forKey: Key.unitsMode)
         }

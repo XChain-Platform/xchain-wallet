@@ -89,6 +89,22 @@ const STEP_BACK_REQUIRED = [
 // "Back up now" (the seed-backup prompt) is not mistaken for navigation.
 const BACK_LABEL = /^Back(\s+to\b.*)?$/;
 
+function staticEnglish(node) {
+    if (!node) return null;
+    if (node.type === 'JSXText') return node.value.trim();
+    if (node.type === 'JSXExpressionContainer') return staticEnglish(node.expression);
+    if (node.type === 'StringLiteral' || node.type === 'Literal') return node.value;
+    if (node.type !== 'CallExpression'
+        || node.callee?.type !== 'Identifier'
+        || node.callee.name !== 't'
+        || !['StringLiteral', 'Literal'].includes(node.arguments[0]?.type)) {
+        return null;
+    }
+    const fallback = node.arguments[2];
+    if (['StringLiteral', 'Literal'].includes(fallback?.type)) return fallback.value;
+    return node.arguments[0].value === 'common.back' ? 'Back' : null;
+}
+
 // True when the handler's only effect is leaving the route, i.e. `onBack`
 // itself or an arrow whose entire body is a call to it. A handler that also
 // does other work is left alone: it is not the duplicate the sweep removed.
@@ -113,19 +129,7 @@ function backControls(code) {
     traverse(ast, {
         JSXElement(path) {
             const label = path.node.children
-                .map((child) => {
-                    if (child.type === 'JSXText') return child.value.trim();
-                    const expression = child.type === 'JSXExpressionContainer'
-                        ? child.expression
-                        : null;
-                    const key = expression?.type === 'CallExpression'
-                        && expression.callee?.type === 'Identifier'
-                        && expression.callee.name === 't'
-                        && ['Literal', 'StringLiteral'].includes(expression.arguments[0]?.type)
-                        ? expression.arguments[0].value
-                        : null;
-                    return key === 'common.back' ? 'Back' : '';
-                })
+                .map((child) => staticEnglish(child) ?? '')
                 .filter(Boolean)
                 .join(' ')
                 .trim();
@@ -146,6 +150,21 @@ function backControls(code) {
     return hits;
 }
 
+function hasBareBackAriaLabel(code) {
+    const ast = parse(code, { sourceType: 'module', plugins: PARSER_PLUGINS });
+    let found = false;
+    traverse(ast, {
+        JSXAttribute(path) {
+            if (path.node.name?.name === 'aria-label'
+                && staticEnglish(path.node.value) === 'Back') {
+                found = true;
+                path.stop();
+            }
+        },
+    });
+    return found;
+}
+
 const display = (key) => key.replace(/^(\.\.\/)+/, '');
 
 const entries = Object.entries(sources)
@@ -160,10 +179,26 @@ describe('bottom Back buttons do not duplicate the header chevron', () => {
 
     it('gives bespoke back buttons a destination-specific accessible name', () => {
         const offenders = entries
-            .filter(([, code]) => /aria-label=(?:"Back"|'Back')/.test(code))
+            .filter(([, code]) => hasBareBackAriaLabel(code))
             .map(([file]) => file);
 
         expect(offenders).toEqual([]);
+    });
+
+    it('matches Back supplied as a translation fallback', () => {
+        const code = `const button = (
+            <button
+                aria-label={t('routes.previous', { destination: 'composer' }, 'Back')}
+                onClick={onBack}
+            >
+                {t('routes.backToComposer', undefined, 'Back to composer')}
+            </button>
+        );`;
+
+        expect(hasBareBackAriaLabel(code)).toBe(true);
+        expect(backControls(code)).toEqual([
+            expect.objectContaining({ label: 'Back to composer', routeLevel: true }),
+        ]);
     });
 
     for (const [file, code] of entries) {

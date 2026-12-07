@@ -111,7 +111,7 @@ assert.match(
 );
 assert.match(
     screenSrc,
-    /if \(!wipeErrors\.validate\(\{[\s\S]{0,200}isExactTypedConfirmation\(confirmText, 'WIPE'\)[\s\S]{0,120}\}\)\) return;/,
+    /if \(!wipeErrors\.validate\(\{[\s\S]{0,200}isExactTypedConfirmation\(confirmText, 'WIPE'\)\s*\?\s*null\s*:\s*t\(\s*'locked\.forgot\.typeWipe',[\s\S]{0,120}\}\)\) return;/,
     'the wipe refuses through the form error gate until WIPE matches exactly',
 );
 

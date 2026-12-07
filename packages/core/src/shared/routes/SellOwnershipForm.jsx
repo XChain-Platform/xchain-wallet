@@ -17,7 +17,6 @@ import {
     FormFrame,
     FormSection,
     FromSection,
-    joinSummary,
     MemoSection,
     useFormSections,
 } from '../components/formStandard/index.js';
@@ -47,6 +46,16 @@ import {
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/gatedPublish.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/tokenDetail.js';
+import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/pinned13.js';
 import { customFeeReviewStop } from '../../flows/feeEstimate.js';
 import styles from './IssueTokenForm.module.css';
 import inputStyles from '../../ui/Input.module.css';
@@ -79,8 +88,12 @@ const PROTOCOL_COIN_TICKER = {
 };
 
 // Named so the form can tell which section a validation error is in.
-const EXPIRATION_ERROR = 'Expiration must be a whole number of blocks.';
-const MEMO_SEPARATOR_ERROR = 'Memo cannot contain "|" or ";".';
+const EXPIRATION_ERROR = t('screen.sellOwnershipForm.expirationInvalid', undefined, 'Expiration must be a whole number of blocks.');
+const MEMO_SEPARATOR_ERROR = t(
+    'screen.SellOwnershipForm.memoSeparatorError',
+    undefined,
+    "Memo can't contain \"|\" or \";\".",
+);
 
 /**
  * Sell-ownership surface: lists a token's ownership (the asset name) for
@@ -198,7 +211,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
                     setAddressLoad({
                         ...pendingLoad,
                         addressesByChain: nextByChain,
-                        error: 'No address on this network can sign the sale. Use Receive to create one first.',
+                        error: t('screen.sellOwnershipForm.noAddress', undefined, 'No address on this network can sign the sale. Use Receive to create one first.'),
                     });
                     return;
                 }
@@ -226,7 +239,11 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
                 if (!cancelled) {
                     setAddressLoad({
                         ...pendingLoad,
-                        error: 'Could not load your addresses. Check your connection and try again.',
+                        error: t(
+                            'screen.SellOwnershipForm.addressLoadFailed',
+                            undefined,
+                            "Couldn't load your addresses. Check your connection and try again.",
+                        ),
                     });
                 }
             });
@@ -301,10 +318,10 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
         tick: tokenTick,
         sourceAddress: fromAddress?.address,
     });
-    const wantLabel = getMode === 'coin' ? coinTicker : (getTick.trim() || 'token');
+    const wantLabel = getMode === 'coin' ? coinTicker : (getTick.trim() || t('screen.pollDetail.token', undefined, 'token'));
     // Fiat worth of the price, from the shared price lookup (mainnet only, as
     // on Send); null when nothing can price the asset, which hides it.
-    const fiatCurrency = settings?.fiatCurrency || 'USD';
+    const fiatCurrency = settings?.fiatCurrency || t('screen.receive.usd', undefined, 'USD');
     const priceFiatRate = useTickFiatRate({
         chainCoin: descriptor?.coin || null,
         tick: getMode === 'coin' ? '' : getTick.trim(),
@@ -324,14 +341,14 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
         if (getMode === 'token') {
             const gt = getTick.trim();
             if (gt) {
-                const tickError = tickerReferenceError(gt, { noun: 'Price token', allowRef: true });
+                const tickError = tickerReferenceError(gt, { noun: t('screen.sellOwnershipForm.priceToken', undefined, 'Price token'), allowRef: true });
                 if (tickError) return tickError;
             }
             if (gt && gt === coinTicker) {
-                return `Pick "Native coin" to sell for ${coinTicker}. The token field is for selling against another token.`;
+                return t('screen.sellOwnershipForm.pickNativeCoin', { ticker: coinTicker }, 'Pick "Native coin" to sell for {ticker}. The token field is for selling against another token.');
             }
             if (gt && gt === tokenTick) {
-                return 'The price token must differ from the token being sold.';
+                return t('screen.sellOwnershipForm.sameToken', undefined, 'The price token must differ from the token being sold.');
             }
         }
         if (expiration.trim() && !/^[0-9]+$/.test(expiration.trim())) {
@@ -365,7 +382,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
     const pricePrecisionError = tokenAmountPrecisionError(price, {
         divisibility: priceDivisibility,
         tick: getMode === 'coin' ? coinTicker : getTick,
-        noun: 'Price',
+        noun: t('components.placeOrderPanel.price', undefined, 'Price'),
     });
     const priceLimitError = salePriceLimitError(price, getMode === 'token'
         ? { supplyCap: priceTokenInfo?.maxSupply, tick: getTick }
@@ -438,7 +455,11 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
             ...decoded,
             details: (decoded.details || []).map((detail) => (
                 detail.label === 'Expiration'
-                    ? { ...detail, label: 'Expires after', value: `${expiration.trim()} blocks` }
+                    ? {
+                        ...detail,
+                        label: t('screen.sellOwnershipForm.expiresAfter', undefined, 'Expires after'),
+                        value: t('screen.DeployContractForm.blockCount', { count: expiration.trim() }, '{count} blocks'),
+                    }
                     : detail
             )),
         };
@@ -537,14 +558,14 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
             });
             setResult(r);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state-machine stage token
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(submitFailureMessage(err, {
                 chainId,
                 coinTicker,
                 mandatory: nativeFee.mandatory,
-                fallback: err?.message || 'Sign failed.',
+                fallback: err?.message || t('screen.CrossChainSwapForm.signFailed', undefined, 'Sign failed.'),
             }));
         } finally {
             submitPendingRef.current = false;
@@ -560,12 +581,12 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
         if (feeStop) { setFormError(feeStop.formError); refuseIn('fee'); return; }
         if (submitPendingRef.current) return;
         if (!fromAddress || !chainId) {
-            setFormError('Pick a source address first.');
+            setFormError(t('screen.CreateOrderForm.sourceAddressRequired', undefined, 'Pick a source address first.'));
             refuseIn('from');
             return;
         }
         if (issuerEligibility.pending) {
-            setFormError(`Wait for the wallet to verify the current owner of ${tokenTick}.`);
+            setFormError(t('unbindForm.ownerPending', { tick: tokenTick }, 'Wait for the wallet to verify the current owner of {tick}.'));
             return;
         }
         if (issuerEligibility.error) {
@@ -574,18 +595,18 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
             return;
         }
         if (!tokenTick) {
-            setFormError('Select the token you are selling.');
+            setFormError(t('screen.sellOwnershipForm.saleTokenRequired', undefined, 'Select the token you are selling.'));
             refuseIn('sale');
             return;
         }
         if (getMode === 'token' && !getTick.trim()) {
-            setFormError('Select a price token.');
+            setFormError(t('screen.sellOwnershipForm.priceTokenRequired', undefined, 'Select a price token.'));
             refuseIn('sale');
             return;
         }
         if (validationError) { refuseIn(validationSection); return; }
         if (!priceReady || !getTickReady) {
-            setFormError(`Enter what you want in return and a price greater than 0.`);
+            setFormError(t('screen.sellOwnershipForm.priceRequired', undefined, 'Enter what you want in return and a price greater than 0.'));
             refuseIn('sale');
             return;
         }
@@ -625,7 +646,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
             return;
         }
         submitPendingRef.current = false;
-        setStage('review');
+        setStage('review'); // i18n-ignore: internal state-machine stage token
     }
 
     async function handleSubmit(event) {
@@ -636,7 +657,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
         if (!isWatcherMode && hw && hwStatus !== 'available') return;
 
         submitPendingRef.current = true;
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: internal state-machine stage token
         setSubmitError(null);
         try {
             const action = saleAction;
@@ -687,18 +708,18 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
                     : await messaging.orderAction({ ...base, password });
             }
             setResult(r);
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state-machine stage token
         } catch (err) {
             const bad = err?.name === 'InvalidPasswordError';
             // A native-fee refusal arrives as wire wording ("native-coin
             // fee pre-flight failed (dust): ...") which is not a sentence anyone
             // can act on. Now that this form has a native-fee lane it
             // needs the same mapping every other swept form uses.
-            setSubmitError(bad ? 'Incorrect password.' : submitFailureMessage(err, {
+            setSubmitError(bad ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.') : submitFailureMessage(err, {
                 chainId,
-                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || 'Sign failed.',
+                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || t('screen.CrossChainSwapForm.signFailed', undefined, 'Sign failed.'),
             }));
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal state-machine stage token
             if (!isWatcherMode && !hw) {
                 passwordRef.current?.focus();
                 passwordRef.current?.select();
@@ -711,18 +732,18 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
     function handleBuildAnother() {
         setResult(null);
         setSubmitError(null);
-        setStage('form');
+        setStage('form'); // i18n-ignore: internal state-machine stage token
     }
 
     // Header title switches to "Review sale" once the user leaves the form stage.
     const headerTitle = (stage === 'review' || stage === 'submitting')
-        ? 'Review Sale'
-        : 'Sell Ownership';
+        ? t('screen.sellOwnershipForm.reviewTitle', undefined, 'Review Sale')
+        : t('components.confirmSummary.verbSellOwnership', undefined, 'Sell Ownership');
     const header = (
         <PageHeader
             nested={stage === 'review' || stage === 'submitting'}
             onBack={stage === 'review'
-                ? () => { setSubmitError(null); setStage('form'); }
+                ? () => { setSubmitError(null); setStage('form'); } // i18n-ignore: internal state-machine stage token
                 : onBack}
             backDisabled={stage === 'submitting'}
             title={headerTitle}
@@ -742,7 +763,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
         return wrap(<ListPage><StatusMessage variant="error">{loadError}</StatusMessage></ListPage>);
     }
     if (!addressesByChain) {
-        return wrap(<ListPage><p className={styles.hint}>Loading your addresses.</p></ListPage>);
+        return wrap(<ListPage><p className={styles.hint}>{t('screen.sellOwnershipForm.loadingAddresses', undefined, 'Loading your addresses.')}</p></ListPage>);
     }
 
     if (stage === 'done') {
@@ -758,28 +779,29 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
         // is not.
         if (result?.queued) {
             return wrap(
-                <ListPage><ResultScreen state="signed-not-broadcast" onDone={onBack} what="ownership sale" unsaved={result.unsaved} /></ListPage>,
+                <ListPage><ResultScreen state="signed-not-broadcast" onDone={onBack} what={t('screen.sellOwnershipForm.ownershipSale', undefined, 'ownership sale')} unsaved={result.unsaved} /></ListPage>,
             );
         }
         return wrap(
             <ListPage>
-                <p style={{ margin: '0 0 0.5rem', fontWeight: 600 }}>Ownership listed for sale</p>
-                {txid ? <p style={{ margin: '0 0 0.5rem' }}>Transaction: <code>{txid}</code></p> : null}
+                <p style={{ margin: '0 0 0.5rem', fontWeight: 600 }}>{t('screen.sellOwnershipForm.listed', undefined, 'Ownership listed for sale')}</p>
+                {txid ? <p style={{ margin: '0 0 0.5rem' }}>{t('gatedPublish.transaction', undefined, 'Transaction:')} <code>{txid}</code></p> : null}
                 <p className={styles.hint}>
-                    Your {mechanism === 'dispenser' ? 'dispenser' : 'offer'} to sell ownership of {tokenTick} for {price} {wantLabel} is open.
                     {mechanism === 'dispenser'
-                        ? ' A buyer can purchase it instantly at this price; close the dispenser to reclaim ownership.'
-                        : ' Ownership is escrowed until a buyer matches; cancel before then to reclaim it.'}
+                        ? t('screen.sellOwnershipForm.dispenserOpen', { tick: tokenTick, price, asset: wantLabel }, 'Your dispenser to sell ownership of {tick} for {price} {asset} is open. A buyer can purchase it instantly at this price; close the dispenser to reclaim ownership.')
+                        : t('screen.sellOwnershipForm.offerOpen', { tick: tokenTick, price, asset: wantLabel }, 'Your offer to sell ownership of {tick} for {price} {asset} is open. Ownership is escrowed until a buyer matches; cancel before then to reclaim it.')}
                 </p>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', undefined, 'Done')}</Button>
                 </div>
             </ListPage>,
         );
     }
 
     if (stage === 'review' || stage === 'submitting') {
-        const mechanismLabel = mechanism === 'dispenser' ? 'Dispenser' : 'Exchange';
+        const mechanismLabel = mechanism === 'dispenser'
+            ? t('routes.manageToken.dispenser', undefined, 'Dispenser')
+            : t('tokenDetail.actions.exchange', undefined, 'Exchange');
         const priceLabel = `${saleParams.GET_AMOUNT} ${wantLabel}`;
         return (
             <ConfirmActionModal
@@ -791,7 +813,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setStage('form'); setSubmitError(null); }}
+                onReject={() => { setStage('form'); setSubmitError(null); }} // i18n-ignore: internal state-machine stage token
                 decoded={legacyDecoded}
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
@@ -807,9 +829,9 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
                     chainId,
                     address: fromAddress?.address,
                     facts: [
-                        { label: 'Mechanism', value: mechanismLabel },
-                        { label: 'Price', value: priceLabel },
-                        ...(priceFiatText ? [{ label: 'Price value', value: priceFiatText }] : []),
+                        { label: t('screen.sellOwnershipForm.mechanism', undefined, 'Mechanism'), value: mechanismLabel },
+                        { label: t('components.placeOrderPanel.price', undefined, 'Price'), value: priceLabel },
+                        ...(priceFiatText ? [{ label: t('screen.sellOwnershipForm.priceValue', undefined, 'Price value'), value: priceFiatText }] : []),
                     ],
                     ...(!nativeFee.flag && quotedProtocolFee.known ? {
                         protocolFee: {
@@ -844,7 +866,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
                 chainLabel={descriptor?.displayName || chainId}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', { amount: feeEstimate.coinAmount, ticker: coinTicker }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 coinTicker={coinTicker}
                 signerReady={signerReady}
@@ -865,7 +887,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', undefined, 'From Address')}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={changeChain}
@@ -897,12 +919,12 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
-                title="Token"
+                title={t('send.fields.token', undefined, 'Token')}
                 kindFilter="tokens"
                 kindLocked
                 rows={pickable}
-                emptyTitle="No owned tokens"
-                emptyBody="Tokens owned by this wallet on this network appear here."
+                emptyTitle={t('unbindForm.noTokensTitle', undefined, 'No owned tokens')}
+                emptyBody={t('unbindForm.noTokensBody', undefined, 'Tokens owned by this wallet on this network appear here.')}
                 networkFilter={coinFromChainId(chainId)}
                 chainIdFilter={chainId}
                 onSelect={(sel) => {
@@ -924,17 +946,17 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
-                title="Get Paid In"
+                title={t('screen.sellOwnershipForm.getPaidInTitle', undefined, 'Get Paid In')}
                 networkFilter={coinFromChainId(chainId)}
                 chainIdFilter={chainId}
                 onSelect={(sel) => {
                     if (sel.chainId !== chainId) return;
                     // The network coin means native payment; anything else is a token.
                     if (sel.kind === 'native') {
-                        setGetMode('coin');
+                        setGetMode('coin'); // i18n-ignore: internal asset-picker mode token
                         setGetTick('');
                     } else {
-                        setGetMode('token');
+                        setGetMode('token'); // i18n-ignore: internal asset-picker mode token
                         setGetTick(String(sel.tick || ''));
                     }
                     setTokenPickerOpen(false);
@@ -945,15 +967,17 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
     }
 
     // One-line summaries for the closed sections.
-    const mechanismName = mechanism === 'dispenser' ? 'Dispenser' : 'Exchange';
-    const saleSummary = joinSummary(
-        price.trim() ? `${price.trim()} ${wantLabel}` : wantLabel,
-        `via ${mechanismName}`,
-    ).replace(', via ', ' via ');
+    const mechanismName = mechanism === 'dispenser'
+        ? t('routes.manageToken.dispenser', undefined, 'Dispenser')
+        : t('tokenDetail.actions.exchange', undefined, 'Exchange');
+    const saleSummary = t('screen.sellOwnershipForm.saleSummary', {
+        price: price.trim() ? `${price.trim()} ${wantLabel}` : wantLabel,
+        mechanism: mechanismName,
+    }, '{price} via {mechanism}');
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Sell Ownership"
+            label={t('components.confirmSummary.verbSellOwnership', undefined, 'Sell Ownership')}
             onSubmit={handleReview}
             inert={actionConfirm.composing ? '' : undefined}
             aria-busy={actionConfirm.composing ? 'true' : undefined}
@@ -978,8 +1002,8 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
                     disabled={issuerEligibility.pending || !!issuerEligibility.error || actionConfirm.composing}
                 >
                     {actionConfirm.composing
-                        ? 'Preparing Review…'
-                        : 'List Ownership for Sale'}
+                        ? t('screen.CreateBetFeedForm.preparingReview', undefined, 'Preparing Review…')
+                        : t('screen.sellOwnershipForm.listForSale', undefined, 'List Ownership for Sale')}
                 </FormAction>
             )}
             from={(
@@ -992,11 +1016,11 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
                     chainIds={addressesByChain ? Object.keys(addressesByChain) : [chainId]}
                     chainRegistry={chainRegistry}
                     onNetworkChange={changeChain}
-                    networkHelp="The chain the ownership is listed for sale on. The token, your From address and the fee are all on this network."
+                    networkHelp={t('screen.sellOwnershipForm.networkHelp', undefined, 'The chain the ownership is listed for sale on. The token, your From address and the fee are all on this network.')}
                     address={fromAddress?.address}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
-                    addressHelp="The address that owns this token and signs the sale listing."
+                    pickerLabel={t('send.source.choose', undefined, 'Choose source address')}
+                    addressHelp={t('screen.sellOwnershipForm.addressHelp', undefined, 'The address that owns this token and signs the sale listing.')}
                 />
             )}
             fee={(
@@ -1023,7 +1047,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
             {/* The main section, open: how it sells and for what. */}
             <FormSection
                 id="sale"
-                title="Sale"
+                title={t('screen.sellOwnershipForm.sale', undefined, 'Sale')}
                 icon={Icon.MarketIcon}
                 {...formSections.bind('sale')}
                 revealKey={sectionReveal('sale')}
@@ -1032,42 +1056,50 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
             {/* The name being sold comes first: this name, this way, paid like this. */}
             <TokenField
                 id="sell-name-token"
-                label="Token"
-                placeholder={ownedNames === null ? 'Loading tokens' : 'Select a token'}
-                help="The token you are selling ownership of. Tap to choose among the tokens this wallet owns on this network."
+                label={t('send.fields.token', undefined, 'Token')}
+                placeholder={ownedNames === null
+                    ? t('screen.ControllerBindForm.loadingTokens', undefined, 'Loading tokens')
+                    : t('components.tokenField.selectAToken', undefined, 'Select a token')}
+                help={t('screen.sellOwnershipForm.tokenHelp', undefined, 'The token you are selling ownership of. Tap to choose among the tokens this wallet owns on this network.')}
                 value={chainId && tokenTick ? { chainId, tick: tokenTick } : null}
                 onOpenPicker={() => setNamePickerOpen(true)}
             />
 
             {/* "Sell via" is a dropdown carrying the menu's DEX and Dispensers icons. */}
             <IconSelect
-                label="Sell via"
-                help="Exchange posts an offer that a buyer matches, and you can cancel it before it matches. Dispenser sells the token's ownership at once to the first buyer who pays your price."
+                label={t('screen.sellOwnershipForm.sellVia', undefined, 'Sell via')}
+                help={t('screen.sellOwnershipForm.sellViaHelp', undefined, "Exchange posts an offer that a buyer matches, and you can cancel it before it matches. Dispenser sells the token's ownership at once to the first buyer who pays your price.")}
                 size="md"
                 value={mechanism}
                 onChange={(value) => setMechanism(/** @type {'order' | 'dispenser'} */ (value))}
                 options={[
-                    { value: 'order', label: 'Exchange', sub: 'A buyer matches your offer', icon: <Icon.MarketIcon /> },
-                    { value: 'dispenser', label: 'Dispenser', sub: 'First buyer at your price gets it', icon: <Icon.DollarIcon /> },
+                    { value: 'order', label: t('tokenDetail.actions.exchange', undefined, 'Exchange'), sub: t('screen.sellOwnershipForm.exchangeSub', undefined, 'A buyer matches your offer'), icon: <Icon.MarketIcon /> },
+                    { value: 'dispenser', label: t('routes.manageToken.dispenser', undefined, 'Dispenser'), sub: t('screen.sellOwnershipForm.dispenserSub', undefined, 'First buyer at your price gets it'), icon: <Icon.DollarIcon /> },
                 ]}
             />
 
             {/* One Get paid in field; the picker offers this network's
                 coin and every token on it. */}
             <TokenField
-                label="Get paid in"
+                label={t('screen.sellOwnershipForm.getPaidIn', undefined, 'Get paid in')}
                 placeholder={t('send.selectAsset')}
-                help={`The coin or token a buyer pays for its ownership: ${coinTicker || 'this network\'s coin'} or any token on this network. The price below is an amount of it.`}
+                help={t('screen.sellOwnershipForm.paymentAssetHelp', {
+                    asset: coinTicker || t('screen.sellOwnershipForm.networkCoin', undefined, "this network's coin"),
+                }, 'The coin or token a buyer pays for its ownership: {asset} or any token on this network. The price below is an amount of it.')}
                 value={chainId ? { chainId, tick: getMode === 'coin' ? (coinTicker || '') : getTick } : null}
                 onOpenPicker={() => setTokenPickerOpen(true)}
             />
 
             <AmountField
                 key={`${getMode}:${chainId}:${getTick}:${priceDivisibility ?? 'unknown'}`}
-                label="Price"
+                label={t('components.placeOrderPanel.price', undefined, 'Price')}
                 help={getMode === 'coin'
-                    ? `The amount of ${coinTicker || 'native coin'} a buyer pays for this token's ownership.`
-                    : `The amount of ${getTick || 'the selected token'} a buyer transfers for this token's ownership.`}
+                    ? t('screen.sellOwnershipForm.coinPriceHelp', {
+                        asset: coinTicker || t('screen.sellOwnershipForm.nativeCoin', undefined, 'native coin'),
+                    }, "The amount of {asset} a buyer pays for this token's ownership.")
+                    : t('screen.sellOwnershipForm.tokenPriceHelp', {
+                        asset: getTick || t('screen.sellOwnershipForm.selectedToken', undefined, 'the selected token'),
+                    }, "The amount of {asset} a buyer transfers for this token's ownership.")}
                 amount={price}
                 tick={getMode === 'coin' ? coinTicker : getTick}
                 divisibility={priceDivisibility}
@@ -1085,16 +1117,18 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
                 carry no Optional tags of their own. */}
             <FormSection
                 id="expiry"
-                title="Expiration"
+                title={t('components.expiration.label', undefined, 'Expiration')}
                 icon={Icon.ClockIcon}
                 optional
                 {...formSections.bind('expiry')}
                 revealKey={sectionReveal('expiry')}
-                summary={expiration.trim() ? `After ${expiration.trim()} blocks` : 'Open until matched'}
+                summary={expiration.trim()
+                    ? t('screen.sellOwnershipForm.afterBlocks', { count: expiration.trim() }, 'After {count} blocks')
+                    : t('screen.sellOwnershipForm.openUntilMatched', undefined, 'Open until matched')}
             >
             <Input
-                label="Expires after (blocks)"
-                help="How many blocks this listing stays open. Leave it blank to keep the listing open until it is matched or cancelled."
+                label={t('screen.sellOwnershipForm.expiresAfterBlocks', undefined, 'Expires after (blocks)')}
+                help={t('screen.sellOwnershipForm.expirationHelp', undefined, "How many blocks this listing stays open. Leave it blank to keep the listing open until it's matched or cancelled.")}
                 type="text"
                 inputMode="numeric"
                 value={expiration}

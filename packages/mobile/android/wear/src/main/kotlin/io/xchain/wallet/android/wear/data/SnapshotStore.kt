@@ -5,6 +5,7 @@ package io.xchain.wallet.android.wear.data
 
 import android.content.Context
 import java.io.File
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -13,14 +14,25 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-class SnapshotStore private constructor(private val file: SnapshotFile) {
-    constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
+class SnapshotStore private constructor(
+    private val file: SnapshotFile,
+    private val prefs: WatchPrefs?,
+) {
+    constructor(context: Context) : this(
+        SnapshotFile(File(context.filesDir, DIRECTORY_NAME)),
+        WatchPrefs(context),
+    )
 
-    internal constructor(directory: File) : this(SnapshotFile(directory))
+    internal constructor(directory: File) : this(SnapshotFile(directory), null)
 
-    @Volatile
-    var latest: JsonObject? = file.load()?.let(::decode)
-        private set
+    init {
+        reload()
+    }
+
+    val snapshots: StateFlow<JsonObject?> = WatchDataBus.snapshot
+
+    val latest: JsonObject?
+        get() = snapshots.value
 
     fun age(now: Long = System.currentTimeMillis()): WatchAge.Age? =
         latest?.get("balancesAt")?.jsonPrimitive?.longOrNull?.let { WatchAge.of(it, now) }
@@ -32,8 +44,10 @@ class SnapshotStore private constructor(private val file: SnapshotFile) {
             ?: return false
         val enabled = settings["enabled"]?.jsonPrimitive?.booleanOrNull ?: return false
         if (!enabled) {
-            latest = null
-            return file.wipe()
+            prefs?.watchEnabled = false
+            return file.wipe().also { wiped ->
+                if (wiped) WatchDataBus.publishSnapshot(null)
+            }
         }
         if (snapshot["balancesAt"]?.jsonPrimitive?.longOrNull == null ||
             snapshot["session"]?.jsonPrimitive?.contentOrNull !in SESSIONS
@@ -41,14 +55,22 @@ class SnapshotStore private constructor(private val file: SnapshotFile) {
             return false
         }
         return runCatching { file.save(data) }
-            .onSuccess { latest = snapshot }
+            .onSuccess {
+                WatchDataBus.publishSnapshot(snapshot)
+                prefs?.watchEnabled = true
+            }
             .isSuccess
     }
 
     @Synchronized
     fun wipe(): Boolean {
-        latest = null
-        return file.wipe()
+        return file.wipe().also { wiped ->
+            if (wiped) WatchDataBus.publishSnapshot(null)
+        }
+    }
+
+    fun reload() {
+        WatchDataBus.publishSnapshot(file.load()?.let(::decode))
     }
 
     private fun decode(data: ByteArray): JsonObject? = runCatching {

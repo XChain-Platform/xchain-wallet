@@ -18,7 +18,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 import {
-    MAX_MULTI_RECIPIENTS,
     addRecipient,
     parseRecipientText,
     recipientAmountText,
@@ -34,7 +33,7 @@ import {
     updateRecipient,
     validateRecipient,
 } from '../../../packages/core/src/flows/multiSendRecipients.js';
-import { buildSendParams, MAX_SEND_LEGS } from '../../../packages/core/src/flows/sendLegs.js';
+import { buildSendParams } from '../../../packages/core/src/flows/sendLegs.js';
 import { MAX_COMPILED_ACTION_BYTES } from '../../../packages/core/src/flows/fileSizeLimits.js';
 
 const A = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
@@ -117,10 +116,10 @@ describe('adding, editing and removing recipients', () => {
         expect(removeRecipient(list, 'missing')).toHaveLength(2);
     });
 
-    it('never grows a full list past the one-transaction limit', () => {
+    it('keeps adding recipients past the old count cap', () => {
         let list = [];
-        for (let i = 0; i < MAX_MULTI_RECIPIENTS + 3; i += 1) list = addRecipient(list, { to: A, tick: 'PEPE', amount: String(i + 1) });
-        expect(list).toHaveLength(MAX_MULTI_RECIPIENTS);
+        for (let i = 0; i < 13; i += 1) list = addRecipient(list, { to: A, tick: 'PEPE', amount: String(i + 1) });
+        expect(list).toHaveLength(13);
     });
 });
 
@@ -211,23 +210,12 @@ describe('review totals', () => {
 });
 
 describe('one-transaction limits', () => {
-    it('uses the send guardrail of ten recipients', () => {
-        expect(MAX_MULTI_RECIPIENTS).toBe(MAX_SEND_LEGS);
-        expect(MAX_MULTI_RECIPIENTS).toBe(10);
-    });
-
-    it('names both numbers when the list is too long, and never cuts it', () => {
-        expect(recipientLimitError(10)).toBeNull();
-        expect(recipientLimitError(11)).toBe(
-            'One transaction carries at most 10 recipients, and this list has 11. '
-            + 'Remove 1 recipient, or send the rest in another payment.',
-        );
-        expect(recipientLimitError(14)).toMatch(/has 14\. Remove 4 recipients/);
-        const fourteen = Array.from({ length: 14 }, (_, i) => ({ to: A, tick: 'PEPE', amount: String(i + 1) }));
-        expect(recipientListFitError(fourteen)).toMatch(/at most 10 recipients/);
-        // The parser keeps every valid line; the limit is the form's refusal.
-        expect(parseRecipientText(fourteen.map((r) => `${r.to},${r.tick},${r.amount}`).join('\n'), RULES).recipients)
-            .toHaveLength(14);
+    it('accepts eleven recipients and never cuts the parsed list', () => {
+        const eleven = Array.from({ length: 11 }, (_, i) => ({ to: A, tick: 'PEPE', amount: String(i + 1) }));
+        expect(recipientLimitError(eleven)).toBeNull();
+        expect(recipientListFitError(eleven)).toBeNull();
+        expect(parseRecipientText(eleven.map((r) => `${r.to},${r.tick},${r.amount}`).join('\n'), RULES).recipients)
+            .toHaveLength(11);
     });
 
     it('measures the compiled action against the 8,192-byte push', () => {
@@ -236,12 +224,14 @@ describe('one-transaction limits', () => {
         expect(recipientSizeError(legs)).toBeNull();
         const huge = [{ to: A, tick: 'PEPE', amount: '1' }, { to: B, tick: 'PEPE', amount: '2' }];
         const longMemo = 'm'.repeat(MAX_COMPILED_ACTION_BYTES);
-        expect(recipientSizeError(huge, longMemo)).toMatch(/one transaction carries at most 8,192/);
+        expect(recipientSizeError(huge, longMemo)).toBe(
+            'This list of 2 recipients is too large for one transaction. Open large-list mode to send it in batches.',
+        );
     });
 
-    it('ten recipients with long addresses and ticks still fit one transaction', () => {
-        const ten = Array.from({ length: 10 }, (_, i) => ({ to: B, tick: `TOKEN${i}`.padEnd(20, 'X'), amount: '123456789.12345678' }));
-        expect(recipientListFitError(ten)).toBeNull();
+    it('eleven recipients with long addresses and ticks still fit one transaction', () => {
+        const eleven = Array.from({ length: 11 }, (_, i) => ({ to: B, tick: `TOKEN${i}`.padEnd(20, 'X'), amount: '123456789.12345678' }));
+        expect(recipientListFitError(eleven)).toBeNull();
     });
 });
 

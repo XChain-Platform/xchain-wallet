@@ -309,7 +309,7 @@ export const HomeTabs = memo(function HomeTabs({ onWideChange, walletName = '', 
                 if (!active) return;
                 setWatchSession(status?.state === 'unlocked' ? 'unlocked' : 'locked');
             }).catch(() => {
-                if (active) setWatchSession('locked');
+                if (active) setWatchSession('locked'); // i18n-ignore: session state identifier
             });
         };
         refresh();
@@ -530,25 +530,6 @@ export const HomeTabs = memo(function HomeTabs({ onWideChange, walletName = '', 
         () => watchPublishRows(allRows, hiddenKeys, automaticHiddenKeys),
         [allRows, hiddenKeys, automaticHiddenKeys],
     );
-    useEffect(() => {
-        if (watchSession === null) return;
-        publishHomeState({
-            walletId,
-            accountId,
-            session: watchSession,
-            walletName,
-            settings,
-            hidden: balancesHidden,
-            activeByChain,
-            inbox: watchInbox,
-            rows: publishRows,
-            pinnedKeys,
-            hideSmallBalances,
-            balancesFetchedAt,
-            nativePriceMap,
-        });
-    }, [walletId, accountId, watchSession, walletName, settings, balancesHidden, activeByChain, watchInbox,
-        publishRows, pinnedKeys, hideSmallBalances, balancesFetchedAt, nativePriceMap]);
     const portfolioRows = useMemo(
         () => filteredRows.filter((row) => {
             const key = `${row.chainId}:${row.tick}`;
@@ -596,6 +577,26 @@ export const HomeTabs = memo(function HomeTabs({ onWideChange, walletName = '', 
         refreshKey: balancesFetchedAt,
         enabled: !isDemo,
     });
+    useEffect(() => {
+        if (watchSession === null) return;
+        publishHomeState({
+            walletId,
+            accountId,
+            session: watchSession,
+            walletName,
+            settings,
+            hidden: balancesHidden,
+            activeByChain,
+            inbox: watchInbox,
+            rows: publishRows,
+            pinnedKeys,
+            hideSmallBalances,
+            balancesFetchedAt,
+            nativePriceMap,
+            tokenPrices: walletHistory.tokenPrices,
+        });
+    }, [walletId, accountId, watchSession, walletName, settings, balancesHidden, activeByChain, watchInbox,
+        publishRows, pinnedKeys, hideSmallBalances, balancesFetchedAt, nativePriceMap, walletHistory.tokenPrices]);
     // The unit the balance card shows its total in; the chart follows it.
     const [heroUnit, setHeroUnit] = useState(/** @type {{ tick: string, chainId: string, price: number } | null} */ (null));
     // One valuation input for the chart and wide Home's detail panel, so the

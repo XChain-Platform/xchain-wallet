@@ -591,6 +591,14 @@ const check = (over) => assertRecord({
     // Bootstrap: the first release has nothing to update FROM, so it
     // needs no swap - but it has to say so in the record.
     assert.ok(check({ 'swap-requirement': 'bootstrap', swaps: [] }).ok);
+    assert.match(
+        check({ 'swap-requirement': 'bootstrap', 'previous-tag': '', swaps: [] }).problems.join(' '),
+        /previous-tag is empty/,
+    );
+    assert.match(
+        check({ 'swap-requirement': 'bootstrap', 'previous-tag': 'v0.0.9', swaps: [] }).problems.join(' '),
+        /bootstrap is valid only when no previous release was resolved/,
+    );
     assert.ok(!check({ 'swap-requirement': 'whatever', swaps: [] }).ok);
 }
 
@@ -981,6 +989,17 @@ const check = (over) => assertRecord({
         'the skipped unpublished tag is named');
     const explicit = cli('requirement', '--repo', repo, '--tag', 'v0.3.0', '--previous-tag', 'v0.2.1');
     assert.match(explicit.stdout, /^one-os/, 'control: an explicit --previous-tag is still the operator\'s override');
+    for (const badArgs of [
+        ['--previous-tag', ''],
+        ['--previous-tag', '--prod-feed', feedBase],
+        ['--previous-tag'],
+    ]) {
+        const bad = cli('requirement', '--repo', repo, '--tag', 'v0.3.0', ...badArgs);
+        assert.equal(bad.status, 1, `bad override ${JSON.stringify(badArgs)} must fail`);
+        assert.match(bad.stderr, /--previous-tag/);
+        assert.match(bad.stderr, /waive the\s+swap requirement/);
+        assert.doesNotMatch(bad.stdout, /^bootstrap/);
+    }
     feed.close();
 
     const unknown = cli('requirement', '--repo', repo, '--tag', 'v9.9.9');

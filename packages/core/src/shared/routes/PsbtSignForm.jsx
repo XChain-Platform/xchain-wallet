@@ -67,6 +67,15 @@ import { registry as registryLib } from '@xchain-wallet/core';
 import { FormAction, FormFrame, FormSection, FromSection, useFormSections } from '../components/formStandard/index.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/actionDetail.js';
+import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/hardwareConnect.js';
+import '../../i18n/locales/en/screens/pinned05b.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/g13.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useDropZone } from '../hooks/useDropZone.js';
@@ -114,24 +123,26 @@ import { readFailureMessage } from '../utils/readFailureMessage.js';
 import { formatBytes } from '../utils/formatBytes.js';
 import { detectBrowserFamilyForWebHidHint } from '../utils/webhidSupport.js';
 import { SIGNED_NOT_BROADCAST_UNSAVED_WARNING } from '../utils/submitFailureMessage.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/pinned05.js';
 
 // Show fixed copy for every parse failure: the parse handler throws only
 // precondition text and decoder exceptions, never wording written for a user.
-const PARSE_FAILED_MESSAGE = "This doesn't look like a transaction this wallet can read. "
-    + 'Check that you pasted the whole thing and picked the right network.';
+const PARSE_FAILED_MESSAGE = t('screen.psbtSignForm.parseFailed', undefined, "This doesn't look like a transaction this wallet can read. Check that you pasted the whole thing and picked the right network.");
 
 // Say what the user cannot do here, not which shell API is missing.
-const SIGN_UNAVAILABLE_MESSAGE = "This version of the wallet can't sign transactions on this screen.";
+const SIGN_UNAVAILABLE_MESSAGE = t('screen.psbtSignForm.signUnavailable', undefined, "This version of the wallet can't sign transactions on this screen.");
 
 // Word a failed broadcast without the handler's prefix or the node's reject code.
 // A missing txid can follow a node that accepted the bytes, so never say nothing went out.
 function broadcastFailureMessage(err) {
     const raw = err && typeof err === 'object' ? String(/** @type {any} */ (err).message || '') : String(err || '');
     if (/did not return a txid/i.test(raw)) {
-        return "The wallet couldn't confirm this transaction reached the network. "
-            + 'Check your transaction history before broadcasting it again.';
+        return t('screen.psbtSignForm.broadcastUnconfirmed', undefined, "The wallet couldn't confirm this transaction reached the network. Check your transaction history before broadcasting it again.");
     }
-    return readFailureMessage(err, 'broadcast this transaction');
+    return readFailureMessage(err, t('screen.psbtSignForm.broadcastAction', undefined, 'broadcast this transaction'));
 }
 
 function arrayBufferToHex(buf) {
@@ -171,18 +182,18 @@ function hasPsbtMagic(hex) {
 }
 
 function readCompactSize(bytes, cursor) {
-    if (cursor.offset >= bytes.length) throw new Error('Missing compact size.');
+    if (cursor.offset >= bytes.length) throw new Error('Missing compact size.'); // i18n-ignore: caught by finalizedPsbtInputCount; never displayed
     const prefix = bytes[cursor.offset];
     cursor.offset += 1;
     if (prefix < 0xfd) return prefix;
     const byteCount = prefix === 0xfd ? 2 : prefix === 0xfe ? 4 : 8;
-    if (cursor.offset + byteCount > bytes.length) throw new Error('Truncated compact size.');
+    if (cursor.offset + byteCount > bytes.length) throw new Error('Truncated compact size.'); // i18n-ignore: caught by finalizedPsbtInputCount; never displayed
     let value = 0n;
     for (let i = 0; i < byteCount; i += 1) {
         value |= BigInt(bytes[cursor.offset + i]) << BigInt(i * 8);
     }
     cursor.offset += byteCount;
-    if (value > BigInt(bytes.length)) throw new Error('Compact size exceeds PSBT length.');
+    if (value > BigInt(bytes.length)) throw new Error('Compact size exceeds PSBT length.'); // i18n-ignore: caught by finalizedPsbtInputCount; never displayed
     return Number(value);
 }
 
@@ -190,15 +201,15 @@ function readPsbtMap(bytes, cursor, onKey) {
     while (cursor.offset < bytes.length) {
         const keyLength = readCompactSize(bytes, cursor);
         if (keyLength === 0) return;
-        if (cursor.offset + keyLength > bytes.length) throw new Error('Truncated PSBT key.');
+        if (cursor.offset + keyLength > bytes.length) throw new Error('Truncated PSBT key.'); // i18n-ignore: caught by finalizedPsbtInputCount; never displayed
         const keyType = bytes[cursor.offset];
         cursor.offset += keyLength;
         const valueLength = readCompactSize(bytes, cursor);
-        if (cursor.offset + valueLength > bytes.length) throw new Error('Truncated PSBT value.');
+        if (cursor.offset + valueLength > bytes.length) throw new Error('Truncated PSBT value.'); // i18n-ignore: caught by finalizedPsbtInputCount; never displayed
         cursor.offset += valueLength;
         onKey(keyType);
     }
-    throw new Error('Unterminated PSBT map.');
+    throw new Error('Unterminated PSBT map.'); // i18n-ignore: caught by finalizedPsbtInputCount; never displayed
 }
 
 // Final script fields mean an input is complete and must not enter a signer.
@@ -298,22 +309,22 @@ export function psbtInputError(raw) {
     const frames = raw.trim().split(/\s+/).filter(Boolean);
     const firstFormat = detectQrFrameFormat(frames[0]);
     if (firstFormat === 'bbqr') {
-        return 'This BBQr transaction is incomplete or malformed. Scan every frame again.';
+        return t('screen.psbtSignForm.bbqrIncomplete', undefined, 'This BBQr transaction is incomplete or malformed. Scan every frame again.');
     }
     if (firstFormat === 'ur') {
-        return 'This UR transaction is incomplete or malformed. Keep scanning, or paste every frame.';
+        return t('screen.psbtSignForm.urIncomplete', undefined, 'This UR transaction is incomplete or malformed. Keep scanning, or paste every frame.');
     }
     const compact = raw.replace(/\s+/g, '');
     if (HEX_RE.test(compact)) {
         if (compact.length % 2 !== 0) {
-            return 'Transaction code must contain complete byte pairs.';
+            return t('screen.psbtSignForm.completeBytePairs', undefined, 'Transaction code must contain complete byte pairs.');
         }
-        return `This code is not a PSBT. A PSBT starts with ${PSBT_MAGIC_HEX}.`;
+        return t('screen.psbtSignForm.notPsbt', { magic: PSBT_MAGIC_HEX }, "This code isn't a PSBT. A PSBT starts with {magic}.");
     }
     if (compact.startsWith(BASE64_PSBT_PREFIX)) {
-        return 'Transaction base64 is incomplete or malformed.';
+        return t('screen.psbtSignForm.base64Incomplete', undefined, 'Transaction base64 is incomplete or malformed.');
     }
-    return 'Paste a PSBT transaction code, or import a .psbt file.';
+    return t('screen.psbtSignForm.pasteOrImport', undefined, 'Paste a PSBT transaction code, or import a .psbt file.');
 }
 
 /**
@@ -325,41 +336,41 @@ export function psbtInputError(raw) {
 export function psbtReviewError(decomposed) {
     if (!decomposed || typeof decomposed !== 'object'
         || !Array.isArray(decomposed.inputs) || !Array.isArray(decomposed.outputs)) {
-        return 'The wallet could not read this transaction\'s inputs and outputs.';
+        return t('screen.psbtSignForm.reviewUnreadable', undefined, "The wallet couldn't read this transaction's inputs and outputs.");
     }
-    if (decomposed.inputs.length === 0) return 'This transaction has no inputs.';
-    if (decomposed.outputs.length === 0) return 'This transaction has no outputs.';
+    if (decomposed.inputs.length === 0) return t('screen.psbtSignForm.noInputs', undefined, 'This transaction has no inputs.');
+    if (decomposed.outputs.length === 0) return t('screen.psbtSignForm.noOutputs', undefined, 'This transaction has no outputs.');
 
     for (let i = 0; i < decomposed.inputs.length; i += 1) {
         const input = decomposed.inputs[i];
         const amount = exactSats(input?.value);
-        if (amount === null) return `Input ${i + 1} has an invalid amount.`;
-        if (amount === 0n) return `Input ${i + 1} amount must be greater than zero.`;
+        if (amount === null) return t('screen.psbtSignForm.inputInvalidAmount', { index: i + 1 }, 'Input {index} has an invalid amount.');
+        if (amount === 0n) return t('screen.psbtSignForm.inputZeroAmount', { index: i + 1 }, 'Input {index} amount must be greater than zero.');
         if (input?.address !== null && input?.address !== undefined
             && (typeof input.address !== 'string' || !input.address.trim())) {
-            return `Input ${i + 1} has an invalid address.`;
+            return t('screen.psbtSignForm.inputInvalidAddress', { index: i + 1 }, 'Input {index} has an invalid address.');
         }
     }
     for (let i = 0; i < decomposed.outputs.length; i += 1) {
         const output = decomposed.outputs[i];
         const amount = exactSats(output?.value);
-        if (amount === null) return `Output ${i + 1} has an invalid amount.`;
+        if (amount === null) return t('screen.psbtSignForm.outputInvalidAmount', { index: i + 1 }, 'Output {index} has an invalid amount.');
         if (output?.address !== null && output?.address !== undefined
             && (typeof output.address !== 'string' || !output.address.trim())) {
-            return `Output ${i + 1} has an invalid address.`;
+            return t('screen.psbtSignForm.outputInvalidAddress', { index: i + 1 }, 'Output {index} has an invalid address.');
         }
         if (amount === 0n && output?.address) {
-            return `Output ${i + 1} amount must be greater than zero.`;
+            return t('screen.psbtSignForm.outputZeroAmount', { index: i + 1 }, 'Output {index} amount must be greater than zero.');
         }
     }
 
     const totalIn = sumExactSats(decomposed.inputs.map((input) => input.value));
     const totalOut = sumExactSats(decomposed.outputs.map((output) => output.value));
     if (totalIn !== null && totalOut !== null && totalOut > totalIn) {
-        return 'This transaction spends more than its inputs contain.';
+        return t('screen.psbtSignForm.overspend', undefined, 'This transaction spends more than its inputs contain.');
     }
     if (exactNetworkFeeSats(decomposed) === null) {
-        return 'The wallet could not verify this transaction\'s network fee.';
+        return t('screen.psbtSignForm.feeUnverified', undefined, "The wallet couldn't verify this transaction's network fee.");
     }
     return null;
 }
@@ -384,7 +395,7 @@ export function psbtSighashError(decomposed, signingAddress) {
         if (type === null || type === undefined) continue;
         const allowed = input.scriptType === 'p2tr' ? 0 : 1;
         if (type !== allowed) {
-            return `Input ${i + 1} asks for a signature that leaves part of the transaction open to change after you sign. This wallet does not give that signature.`;
+            return t('screen.psbtSignForm.unsafeSighash', { index: i + 1 }, "Input {index} asks for a signature that leaves part of the transaction open to change after you sign. This wallet doesn't give that signature.");
         }
     }
     return null;
@@ -417,9 +428,9 @@ export function psbtFeeShareWarnings(decomposed, ownAddresses) {
         .map((output) => output.value));
     const sent = external !== null && external > 0n ? external : totalOut;
     if (fee * 10n <= sent) return [];
-    const lines = ['The network fee is more than 10% of the amount this transaction sends.'];
-    lines.push(`The network fee is ${(fee * 100n) / totalIn}% of the coins this transaction spends.`);
-    if (fee > totalOut) lines.push('The network fee is more than the total this transaction sends.');
+    const lines = [t('screen.psbtSignForm.feeOverSend', undefined, 'The network fee is more than 10% of the amount this transaction sends.')];
+    lines.push(t('screen.psbtSignForm.feeShare', { percent: String((fee * 100n) / totalIn) }, 'The network fee is {percent}% of the coins this transaction spends.'));
+    if (fee > totalOut) lines.push(t('screen.psbtSignForm.feeOverOutput', undefined, 'The network fee is more than the total this transaction sends.'));
     return lines;
 }
 
@@ -590,7 +601,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             setXcwCollector((prev) => {
                 const next = addChunkToCollector({ ...prev }, text);
                 if (next.error) {
-                    setError('Could not read that transaction QR. Start the scan again.');
+                    setError(t('screen.psbtSignForm.xcwReadFailed', undefined, "Couldn't read that transaction QR. Start the scan again."));
                     return next;
                 }
                 if (next.total !== null) {
@@ -607,7 +618,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     }
                     const decoded = normalizePsbtInput(hex);
                     if (!decoded) {
-                        setError('That XCW code does not contain a PSBT.');
+                        setError(t('screen.psbtSignForm.xcwNotPsbt', undefined, "That XCW code doesn't contain a PSBT."));
                         return createXcwCollector();
                     }
                     setPasted(decoded);
@@ -631,13 +642,13 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 urDecoder.receive(text);
                 done = urDecoder.complete;
             } catch {
-                setError('Could not read that UR transaction QR. Keep scanning every frame.');
+                setError(t('screen.psbtSignForm.urReadFailed', undefined, "Couldn't read that UR transaction QR. Keep scanning every frame."));
                 return;
             }
             if (done) {
                 const decoded = normalizePsbtInput(urDecoder.psbtHex);
                 if (!decoded) {
-                    setError('That UR code does not contain a PSBT.');
+                    setError(t('screen.psbtSignForm.urNotPsbt', undefined, "That UR code doesn't contain a PSBT."));
                     return;
                 }
                 setPasted(decoded);
@@ -655,7 +666,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             try {
                 parsed = parseBbqrFrame(text);
             } catch {
-                setError('Could not read that BBQr transaction frame. Scan it again.');
+                setError(t('screen.psbtSignForm.bbqrReadFailed', undefined, "Couldn't read that BBQr transaction frame. Scan it again."));
                 return;
             }
             const stream = `${parsed.encoding}:${parsed.fileType}:${parsed.total}`;
@@ -666,7 +677,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             const trimmedFrame = text.trim();
             const priorFrame = bbqrFramesRef.current.get(parsed.index);
             if (priorFrame && priorFrame !== trimmedFrame) {
-                setError('These BBQr frames do not belong to one transaction. Start the scan again.');
+                setError(t('screen.psbtSignForm.bbqrMixed', undefined, "These BBQr frames don't belong to one transaction. Start the scan again."));
                 bbqrFramesRef.current = new Map();
                 setScanProgress(null);
                 return;
@@ -680,13 +691,13 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                         .sort(([a], [b]) => a - b)
                         .map(([, frame]) => frame);
                     const decoded = normalizePsbtInput(frames.join('\n'));
-                    if (!decoded) throw new Error('not a PSBT');
+                    if (!decoded) throw new Error('not a PSBT'); // i18n-ignore: caught below and replaced with translated copy
                     setPasted(decoded);
                     setScannerOpen(false);
                     setScanProgress(null);
                     if (error) setError(null);
                 } catch {
-                    setError('Could not assemble that BBQr transaction. Scan every frame again.');
+                    setError(t('screen.psbtSignForm.bbqrAssemblyFailed', undefined, "Couldn't assemble that BBQr transaction. Scan every frame again."));
                 }
             }
             return;
@@ -734,17 +745,17 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
         readAs: 'arrayBuffer',
         onError: (message) => {
             setError(message.startsWith('File is too large')
-                ? 'This transaction file is too large. Choose a .psbt file smaller than 2 MB.'
-                : 'Could not read that transaction file. Choose a .psbt file saved as a binary file or as text code.');
+                ? t('screen.psbtSignForm.fileTooLarge', undefined, 'This transaction file is too large. Choose a .psbt file smaller than 2 MB.')
+                : t('screen.psbtSignForm.fileReadFailed', undefined, "Couldn't read that transaction file. Choose a .psbt file saved as a binary file or as text code."));
         },
         disabled: busy,
         onFile: ({ file, content }) => {
             const hex = normalizePsbtFile(content);
             if (!hex) {
-                setError('This file does not contain a valid PSBT, either as a binary file or as text code.');
+                setError(t('screen.psbtSignForm.invalidFile', undefined, "This file doesn't contain a valid PSBT, either as a binary file or as text code."));
                 return;
             }
-            setPsbtFileName(file?.name || 'Transaction file', hex); // Shown in the file field
+            setPsbtFileName(file?.name || t('screen.psbtSignForm.transactionFile', undefined, 'Transaction file'), hex); // Shown in the file field
             setPasted(hex);
             if (error) setError(null);
         },
@@ -780,7 +791,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 if (Object.keys(signingByChain).length === 0) {
                     setLoadError(hasAnyAddress(byChain)
                         ? WATCH_ONLY_SIGNING_MESSAGE
-                        : 'No addresses on any network yet. Use Receive to generate one before signing.');
+                        : t('screen.SignMessageForm.noAddressesOnAnyNetworkYetUseReceiveToGenerateOneBefore', undefined, 'No addresses on any network yet. Use Receive to generate one before signing.'));
                     return;
                 }
                 // `byChain` is in address-creation order, so opening on its
@@ -793,7 +804,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 }));
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(readFailureMessage(err, 'load your addresses'));
+                if (!cancelled) setLoadError(readFailureMessage(err, t('screen.DelegateVoteForm.loadYourAddresses', undefined, 'load your addresses')));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging]);
@@ -827,7 +838,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             return undefined;
         }
         if (typeof messaging.parsePsbtRequest !== 'function') {
-            setParseError("This version of the wallet can't read pasted transactions.");
+            setParseError(t('screen.psbtSignForm.parseUnavailable', undefined, "This version of the wallet can't read pasted transactions."));
             return undefined;
         }
         let cancelled = false;
@@ -911,7 +922,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
     // signer's poll loop tears down inside HwSignBlock, but this keeps
     // the parent's submit-gate from briefly inheriting the old status.
     useEffect(() => {
-        if (!isHwSource) setHwStatus('idle');
+        if (!isHwSource) setHwStatus('idle'); // i18n-ignore: internal state identifier
     }, [addressId, isHwSource]);
 
     // How many of the parsed PSBT's inputs match the chosen signer? The
@@ -940,13 +951,13 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
         if (!decomposed) return null;
         if (finalizedInputCount > 0) {
             return finalizedInputCount === decomposed.inputs.length
-                ? 'This transaction is already finalized and cannot be signed again.'
-                : 'This transaction contains finalized inputs and cannot be signed on this screen.';
+                ? t('screen.psbtSignForm.alreadyFinalized', undefined, "This transaction is already finalized and can't be signed again.")
+                : t('screen.psbtSignForm.partlyFinalized', undefined, "This transaction contains finalized inputs and can't be signed on this screen.");
         }
         const sighashError = psbtSighashError(decomposed, selectedAddress?.address);
         if (sighashError) return sighashError;
         if (walletOwnedInputCount === 0) {
-            return 'This transaction has no inputs this wallet can sign. Check the selected network or import a different transaction.';
+            return t('screen.psbtSignForm.noSignableInputs', undefined, 'This transaction has no inputs this wallet can sign. Check the selected network or import a different transaction.');
         }
         return null;
     }, [decomposed, finalizedInputCount, walletOwnedInputCount, selectedAddress]);
@@ -1013,7 +1024,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             setSignedPsbtHex(result?.signedPsbtHex || '');
             setSignedTxHex(typeof result?.txHex === 'string' ? result.txHex : '');
             setSignedTxid(typeof result?.txid === 'string' ? result.txid : '');
-            setBroadcastState('idle');
+            setBroadcastState('idle'); // i18n-ignore: internal state identifier
             setBroadcastTxid('');
             setBroadcastError(null);
             setPassword('');
@@ -1024,8 +1035,8 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             if (err?.name === 'ConfirmActionBusyError') return;
             setError(
                 err?.name === 'InvalidPasswordError'
-                    ? 'Incorrect password.'
-                    : readFailureMessage(err, 'sign this transaction'),
+                    ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
+                    : readFailureMessage(err, t('screen.psbtSignForm.signAction', undefined, 'sign this transaction')),
             );
         }
     }
@@ -1035,24 +1046,24 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
         if (busy) return;
         setError(null);
         const codeProblem = !pasted.trim()
-            ? 'Paste the transaction code or choose a .psbt file.'
-            : inputError || (!psbtHex ? 'Paste a valid transaction code.' : null)
-                || (parsing ? 'Wait for the transaction code to finish parsing.' : null)
-                || (!decomposed ? (parseError || 'Transaction could not be parsed for this network.') : null)
+            ? t('screen.psbtSignForm.codeRequired', undefined, 'Paste the transaction code or choose a .psbt file.')
+            : inputError || (!psbtHex ? t('screen.psbtSignForm.codeInvalid', undefined, 'Paste a valid transaction code.') : null)
+                || (parsing ? t('screen.psbtSignForm.parsePending', undefined, 'Wait for the transaction code to finish parsing.') : null)
+                || (!decomposed ? (parseError || t('screen.psbtSignForm.parseNetworkFailed', undefined, "Transaction couldn't be parsed for this network.")) : null)
                 || importEligibilityError;
         const problems = {
-            'form:network': !chainId ? 'Pick a network.' : null,
+            'form:network': !chainId ? t('screen.SignMessageForm.pickANetwork', undefined, 'Pick a network.') : null,
             'psbt-sign-address': !addressId
-                ? 'Pick a signing address.'
+                ? t('screen.psbtSignForm.addressRequired', undefined, 'Pick a signing address.')
                 : (!codeProblem && ownedInputCount === 0
-                    ? `The chosen address signs none of this transaction's inputs. Pick a different address or transaction.`
+                    ? t('screen.psbtSignForm.addressSignsNone', undefined, "The chosen address signs none of this transaction's inputs. Pick a different address or transaction.")
                     : null),
             'psbt-sign-paste': codeProblem,
             'form:device': isHwSource && hwStatus !== 'available'
-                ? 'Hardware wallet is not ready yet. Connect and unlock your device.'
+                ? t('screen.psbtSignForm.hardwareNotReady', undefined, "Hardware wallet isn't ready yet. Connect and unlock your device.")
                 : null,
             'psbt-sign-password': !useConfirmPage && !isHwSource && !signerReady && password.length === 0
-                ? 'Enter your wallet password.'
+                ? t('locked.enterYourPassword', undefined, 'Enter your wallet password.')
                 : null,
         };
         if (!formErrors.validate(problems)) {
@@ -1098,7 +1109,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             setSignedPsbtHex(result?.signedPsbtHex || '');
             setSignedTxHex(typeof result?.txHex === 'string' ? result.txHex : '');
             setSignedTxid(typeof result?.txid === 'string' ? result.txid : '');
-            setBroadcastState('idle');
+            setBroadcastState('idle'); // i18n-ignore: internal state identifier
             setBroadcastTxid('');
             setBroadcastError(null);
             if (!isHwSource) setPassword('');
@@ -1107,8 +1118,8 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             if (isHwSignBack(err)) return;
             setError(
                 err?.name === 'InvalidPasswordError'
-                    ? 'Incorrect password.'
-                    : readFailureMessage(err, 'sign this transaction'),
+                    ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
+                    : readFailureMessage(err, t('screen.psbtSignForm.signAction', undefined, 'sign this transaction')),
             );
         } finally {
             setBusy(false);
@@ -1116,7 +1127,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
     }
 
     const header = (
-        <PageHeader onBack={onBack} backDisabled={busy} title="Sign Transaction" />
+        <PageHeader onBack={onBack} backDisabled={busy} title={t('screen.psbtSignForm.title', undefined, 'Sign Transaction')} />
     );
 
     if (isWatcherMode) {
@@ -1124,8 +1135,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             <Screen variant={variant} header={header}>
                 <ListPage>
                     <StatusMessage variant="status">
-                        This watch-only wallet cannot sign transactions. Move the unsigned
-                        transaction to your offline signer to sign it.
+                        {t('screen.psbtSignForm.watchOnly', undefined, "This watch-only wallet can't sign transactions. Move the unsigned transaction to your offline signer to sign it.")}
                     </StatusMessage>
                 </ListPage>
             </Screen>
@@ -1146,14 +1156,14 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="Signing Address"
+                title={t('screen.psbtSignForm.signingAddressTitle', undefined, 'Signing Address')}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={changeNetwork}
                 unavailableReason={(address, addressChainId) => (
                     (addressesByChain?.[addressChainId] || []).some((record) => record.id === address.id)
                         ? null
-                        : 'This address cannot sign on this network.'
+                        : t('screen.psbtSignForm.addressUnavailable', undefined, "This address can't sign on this network.")
                 )}
                 onPick={(address) => {
                     setAddressId(address.id);
@@ -1170,7 +1180,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--xc-space-3)' }}>
                 <div>
                     <div style={{ color: 'var(--xc-text-muted)', fontSize: 'var(--xc-text-sm)', marginBottom: 4 }}>
-                        Signed by
+                        {t('screen.psbtSignForm.signedBy', undefined, 'Signed by')}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         {/* ChainBadge takes a descriptor, not an id: passing an
@@ -1191,20 +1201,18 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     copy button that copied nothing for every hardware signing,
                     under a label naming the artifact that was not there. */}
                 {signedPsbtHex ? (
-                    <ArtifactBlock
-                        label="Signed PSBT (code)"
-                        copyLabel="Copy signed PSBT"
+                    <><ArtifactBlock label={t('screen.psbtSignForm.signedPsbtCode', undefined, 'Signed PSBT (code)')}
+                        copyLabel={t('screen.psbtSignForm.copySignedPsbt', undefined, 'Copy signed PSBT')}
                         value={signedPsbtHex}
                         testId="signed-psbt-hex"
-                    />
+                    /></>
                 ) : null}
                 {signedTxHex ? (
-                    <ArtifactBlock
-                        label="Signed transaction (code)"
-                        copyLabel="Copy signed transaction"
+                    <><ArtifactBlock label={t('screen.psbtSignForm.signedTransactionCode', undefined, 'Signed transaction (code)')}
+                        copyLabel={t('screen.psbtSignForm.copySignedTransaction', undefined, 'Copy signed transaction')}
                         value={signedTxHex}
                         testId="signed-tx-hex"
-                    />
+                    /></>
                 ) : null}
                 {broadcastState === 'broadcast' ? (
                     <div
@@ -1221,17 +1229,17 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                         }}
                     >
                         <span style={{ color: 'var(--xc-text)', fontWeight: 500 }}>
-                            Broadcast (pending)
+                            {t('screen.psbtSignForm.broadcastPending', undefined, 'Broadcast (pending)')}
                         </span>
                         <span style={{ color: 'var(--xc-text-muted)', fontSize: 'var(--xc-text-sm)' }}>
-                            Transaction ID
+                            {t('send.txid', undefined, 'Transaction ID')}
                         </span>
                         <code style={{
                             fontFamily: 'var(--xc-font-mono)',
                             fontSize: 'var(--xc-text-xs)',
                             wordBreak: 'break-all',
                         }}>{broadcastTxid}</code>
-                        <CopyButton value={broadcastTxid} label="Copy Transaction ID" />
+                        <CopyButton value={broadcastTxid} label={t('common.copyTransactionId', undefined, 'Copy Transaction ID')} />
                     </div>
                 ) : broadcastState === 'queued' && broadcastUnsaved ? (
                     // Never promise the banner holds bytes the queue failed to save;
@@ -1239,15 +1247,13 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     <StatusMessage variant="error">{SIGNED_NOT_BROADCAST_UNSAVED_WARNING}</StatusMessage>
                 ) : broadcastState === 'queued' ? (
                     <StatusMessage variant="warning">
-                        The network could not take the transaction yet. Its signed bytes are saved in the
-                        queued-transactions banner, where you can retry without signing again.
+                        {t('screen.psbtSignForm.queued', undefined, "The network couldn't take the transaction yet. Its signed bytes are saved in the queued-transactions banner, where you can retry without signing again.")}
                     </StatusMessage>
                 ) : broadcastState === 'error' ? (
                     <StatusMessage variant="error">{broadcastError}</StatusMessage>
                 ) : signedPsbtHex ? (
                     <p style={{ color: 'var(--xc-text-muted)', fontSize: 'var(--xc-text-sm)' }}>
-                        Broadcast directly from this wallet, or hand the signed transaction
-                        off to a different broadcaster (or the next cosigner).
+                        {t('screen.psbtSignForm.broadcastOrHandOff', undefined, 'Broadcast directly from this wallet, or hand the signed transaction off to a different broadcaster (or the next cosigner).')}
                     </p>
                 ) : (
                     // A device hands back a FULLY signed transaction, not a
@@ -1255,8 +1261,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     // Promising one told hardware users to do something the
                     // result of this screen cannot support.
                     <p style={{ color: 'var(--xc-text-muted)', fontSize: 'var(--xc-text-sm)' }}>
-                        This transaction is fully signed. Broadcast it directly from this
-                        wallet, or hand the signed transaction code to any other broadcaster.
+                        {t('screen.psbtSignForm.fullySigned', undefined, 'This transaction is fully signed. Broadcast it directly from this wallet, or hand the signed transaction code to any other broadcaster.')}
                     </p>
                 )}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--xc-space-2)' }}>
@@ -1270,12 +1275,11 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                             onClick={async () => {
                                 if (!signedTxHex || !chainId) return;
                                 if (typeof messaging.broadcastSignedTxRequest !== 'function') {
-                                    setBroadcastError("This version of the wallet can't broadcast from here. "
-                                        + 'Copy the signed transaction and broadcast it with another tool.');
-                                    setBroadcastState('error');
+                                    setBroadcastError(t('screen.psbtSignForm.broadcastUnavailable', undefined, "This version of the wallet can't broadcast from here. Copy the signed transaction and broadcast it with another tool."));
+                                    setBroadcastState('error'); // i18n-ignore: internal state identifier
                                     return;
                                 }
-                                setBroadcastState('broadcasting');
+                                setBroadcastState('broadcasting'); // i18n-ignore: internal state identifier
                                 setBroadcastError(null);
                                 setBroadcastUnsaved(false);
                                 try {
@@ -1291,18 +1295,20 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                                     }));
                                     if (res?.queued === true) {
                                         setBroadcastUnsaved(res?.persisted === false);
-                                        setBroadcastState('queued');
+                                        setBroadcastState('queued'); // i18n-ignore: internal state identifier
                                     } else {
                                         setBroadcastTxid(res?.txid || signedTxid);
-                                        setBroadcastState('broadcast');
+                                        setBroadcastState('broadcast'); // i18n-ignore: internal state identifier
                                     }
                                 } catch (err) {
                                     setBroadcastError(broadcastFailureMessage(err));
-                                    setBroadcastState('error');
+                                    setBroadcastState('error'); // i18n-ignore: internal state identifier
                                 }
                             }}
                         >
-                            {broadcastState === 'broadcasting' ? 'Broadcasting…' : 'Broadcast'}
+                            {broadcastState === 'broadcasting'
+                                ? t('screen.psbtSignForm.broadcasting', undefined, 'Broadcasting…')
+                                : t('actionDetail.step.broadcast', undefined, 'Broadcast')}
                         </Button>
                     ) : null}
                     <Button
@@ -1314,7 +1320,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                             setSignedPsbtHex(null);
                             setSignedTxHex('');
                             setSignedTxid('');
-                            setBroadcastState('idle');
+                            setBroadcastState('idle'); // i18n-ignore: internal state identifier
                             setBroadcastTxid('');
                             setBroadcastError(null);
                             setPasted('');
@@ -1322,7 +1328,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                             setParseError(null);
                         }}
                     >
-                        Sign Another Transaction
+                        {t('screen.psbtSignForm.signAnother', undefined, 'Sign Another Transaction')}
                     </Button>
                 </div>
             </div>
@@ -1346,19 +1352,19 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             fontSize: 'var(--xc-text-sm)',
         }}>
             <div>
-                <strong>Inputs:</strong> {decomposed.inputs.length}
+                <strong>{t('screen.psbtSignForm.inputs', undefined, 'Inputs:')}</strong> {decomposed.inputs.length}
                 {' · '}
-                <strong>Outputs:</strong> {decomposed.outputs.length}
+                <strong>{t('screen.psbtSignForm.outputs', undefined, 'Outputs:')}</strong> {decomposed.outputs.length}
             </div>
             <div>
-                <strong>Total in:</strong>{' '}
-                {totalIn != null ? nativeAmountLabel(totalIn, chainDescriptor) : 'unavailable'}
+                <strong>{t('screen.psbtSignForm.totalIn', undefined, 'Total in:')}</strong>{' '}
+                {totalIn != null ? nativeAmountLabel(totalIn, chainDescriptor) : t('screen.psbtSignForm.unavailable', undefined, 'unavailable')}
                 {' · '}
-                <strong>Total out:</strong>{' '}
-                {totalOut != null ? nativeAmountLabel(totalOut, chainDescriptor) : 'unavailable'}
+                <strong>{t('screen.psbtSignForm.totalOut', undefined, 'Total out:')}</strong>{' '}
+                {totalOut != null ? nativeAmountLabel(totalOut, chainDescriptor) : t('screen.psbtSignForm.unavailable', undefined, 'unavailable')}
                 {' · '}
-                <strong>Network fee:</strong>{' '}
-                {fee != null ? nativeAmountLabel(fee, chainDescriptor) : 'unavailable'}
+                <strong>{t('screen.psbtSignForm.networkFee', undefined, 'Network fee:')}</strong>{' '}
+                {fee != null ? nativeAmountLabel(fee, chainDescriptor) : t('screen.psbtSignForm.unavailable', undefined, 'unavailable')}
             </div>
             {feeShareWarnings.length > 0 ? (
                 <StatusMessage variant="warning" role="alert" testId="psbt-fee-share-warning">
@@ -1366,10 +1372,10 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 </StatusMessage>
             ) : null}
             <div>
-                <strong>Inputs this address signs:</strong> {ownedInputCount} of {decomposed.inputs.length}
+                <strong>{t('screen.psbtSignForm.signableInputs', undefined, 'Inputs this address signs:')}</strong> {ownedInputCount} {t('components.logConsole.of', undefined, 'of')} {decomposed.inputs.length}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 4 }}>
-                <strong>What this transaction spends:</strong>
+                <strong>{t('screen.psbtSignForm.spends', undefined, 'What this transaction spends:')}</strong>
                 {decomposed.inputs.map((input, i) => {
                     const amount = nativeAmountLabel(input.value, chainDescriptor);
                     const isUnknown = !input.address || amount === null;
@@ -1380,24 +1386,26 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                             style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}
                         >
                             <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
-                                {isUnknown ? 'Unknown input' : 'Input'}
+                                {isUnknown
+                                    ? t('screen.psbtSignForm.unknownInput', undefined, 'Unknown input')
+                                    : t('screen.psbtSignForm.input', undefined, 'Input')}
                             </span>
                             {input.address ? (
                                 <AddressText address={input.address} truncate={false} />
                             ) : (
                                 <span style={{ color: 'var(--xc-text-muted)' }}>
-                                    (unknown source script)
+                                    {t('screen.psbtSignForm.unknownSource', undefined, '(unknown source script)')}
                                 </span>
                             )}
                             <span style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}>
-                                {amount !== null ? amount : 'amount unknown'}
+                                {amount !== null ? amount : t('screen.psbtSignForm.amountUnknown', undefined, 'amount unknown')}
                             </span>
                         </div>
                     );
                 })}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 4 }}>
-                <strong>Where the coins go:</strong>
+                <strong>{t('screen.psbtSignForm.destinations', undefined, 'Where the coins go:')}</strong>
                 {decomposed.outputs.map((o, i) => {
                     const own = !!o.address && ownAddressSet.has(o.address);
                     const amount = nativeAmountLabel(o.value, chainDescriptor);
@@ -1414,17 +1422,19 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                                     whiteSpace: 'nowrap',
                                 }}
                             >
-                                {own ? 'Change (back to you)' : 'Recipient'}
+                                {own
+                                    ? t('screen.psbtSignForm.change', undefined, 'Change (back to you)')
+                                    : t('screen.ComposeMessage.recipient', undefined, 'Recipient')}
                             </span>
                             {o.address ? (
                                 <AddressText address={o.address} truncate={false} />
                             ) : (
                                 <span style={{ color: 'var(--xc-text-muted)' }}>
-                                    (data / non-address output)
+                                    {t('screen.psbtSignForm.dataOutput', undefined, '(data / non-address output)')}
                                 </span>
                             )}
                             <span style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}>
-                                {amount !== null ? amount : 'amount unknown'}
+                                {amount !== null ? amount : t('screen.psbtSignForm.amountUnknown', undefined, 'amount unknown')}
                             </span>
                         </div>
                     );
@@ -1438,7 +1448,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             <Screen variant={variant} header={header}>
                 <ListPage>
                     <StatusMessage variant="status">
-                        Watcher mode creates unsigned transactions but never signs them or asks for a signing password. Switch to Signer mode to sign an imported transaction.
+                        {t('screen.psbtSignForm.watcherMode', undefined, 'Watcher mode creates unsigned transactions but never signs them or asks for a signing password. Switch to Signer mode to sign an imported transaction.')}
                     </StatusMessage>
                 </ListPage>
             </Screen>
@@ -1450,37 +1460,42 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
     // The closed Transaction summary: the file name, else the
     // decoded size, else whether a code is in the box.
     const transactionSummary = psbtFileName
-        || (decomposed ? `${decomposed.inputs.length} in, ${decomposed.outputs.length} out` : null)
-        || (pasted.trim() ? 'Code entered' : 'Not set');
+        || (decomposed ? t('screen.psbtSignForm.transactionSummary', {
+            inputs: decomposed.inputs.length,
+            outputs: decomposed.outputs.length,
+        }, '{inputs} in, {outputs} out') : null)
+        || (pasted.trim()
+            ? t('screen.psbtSignForm.codeEntered', undefined, 'Code entered')
+            : t('addressPreferences.notSet', undefined, 'Not set'));
 
     // The Wallet Form Standard. "Signing with" (closed) holds the Network and
     // signing address; Transaction (open) holds the code, file field, scanner,
     // preview and credentials. A PSBT carries its own fee, so no fee row.
     const formBody = (
         <FormFrame
-            label="Sign transaction"
+            label={t('components.psbtConfirmScreen.signTransaction', undefined, 'Sign transaction')}
             onSubmit={handleSubmit}
             errors={formErrors}
             from={(
                 <FromSection
                     {...formSections.bind('from')}
-                    title="Signing with"
+                    title={t('components.confirmActionModal.signingWith', undefined, 'Signing with')}
                     chainId={chainId}
                     chainIds={chainIds}
                     chainRegistry={chainRegistry}
                     onNetworkChange={changeNetwork}
-                    networkHelp="The network whose rules are used to read the unsigned transaction. The signing address must belong to this network."
+                    networkHelp={t('screen.psbtSignForm.networkHelp', undefined, 'The network whose rules are used to read the unsigned transaction. The signing address must belong to this network.')}
                     address={selectedAddress?.address || null}
                     addressId="psbt-sign-address"
                     formErrorKey="psbt-sign-address"
-                    addressLabel="Signing address"
-                    addressHelp="Choose the wallet address whose keys will sign this transaction. It must hold the inputs being signed because only the keys controlling an input can authorize spending it."
+                    addressLabel={t('components.confirmActionModal.signingAddress', undefined, 'Signing address')}
+                    addressHelp={t('screen.psbtSignForm.addressHelp', undefined, 'Choose the wallet address whose keys will sign this transaction. It must hold the inputs being signed because only the keys controlling an input can authorize spending it.')}
                     onOpenPicker={() => setSigningAddressPickerOpen(true)}
-                    pickerLabel="Choose signing address"
+                    pickerLabel={t('screen.psbtSignForm.chooseAddress', undefined, 'Choose signing address')}
                     // Only once the list has loaded and this network has none,
                     // so a slow read never opens the section for good.
                     missing={addressesByChain && chainId && addressOptions.length === 0 ? (
-                        <StatusMessage variant="error">No address on this network can sign this transaction.</StatusMessage>
+                        <StatusMessage variant="error">{t('screen.psbtSignForm.noNetworkAddress', undefined, 'No address on this network can sign this transaction.')}</StatusMessage>
                     ) : null}
                 />
             )}
@@ -1489,13 +1504,13 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     icon={<Icon.SignIcon />}
                     loading={busy}
                 >
-                    Sign Transaction
+                    {t('screen.psbtSignForm.title', undefined, 'Sign Transaction')}
                 </FormAction>
             )}
         >
             <FormSection
                 id="transaction"
-                title="Transaction"
+                title={t('publishFile.done.transaction', undefined, 'Transaction')}
                 icon={Icon.DocumentIcon}
                 {...formSections.bind('transaction')}
                 // A code or file error reopens the section on its next change.
@@ -1516,22 +1531,24 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     }}
                 >
                     <Textarea
+                        label={t('components.watcherResultPanel.unsignedTransactionHex2')}
+                        aria-label={t('components.watcherResultPanel.unsignedTransactionHex2')}
                         ref={codeFieldRef}
                         id="psbt-sign-paste"
-                        label="Unsigned transaction code"
-                        help="A PSBT is a partially signed Bitcoin transaction. Paste PSBT hex starting with 70736274ff, base64 starting with cHNid, scan the code, or drop a .psbt file."
+                        help={t('screen.psbtSignForm.codeHelp', undefined, 'A PSBT is a partially signed Bitcoin transaction. Paste PSBT hex starting with 70736274ff, base64 starting with cHNid, scan the code, or drop a .psbt file.')}
                         value={pasted}
                         error={codeMissingAttempt > 0 && !pasted.trim()
-                            ? 'Paste the transaction code or choose a .psbt file.'
+                            ? t('screen.psbtSignForm.codeRequired', undefined, 'Paste the transaction code or choose a .psbt file.')
                             : undefined}
                         onChange={(e) => { setPasted(e.target.value); if (error) setError(null); }}
-                        placeholder="Paste the transaction code (it starts with 70736274ff or cHNid), or drop a .psbt file"
+                        placeholder={t('screen.psbtSignForm.codePlaceholder', undefined, 'Paste the transaction code (it starts with 70736274ff or cHNid), or drop a .psbt file')}
                         rows={6}
-                        aria-label="Unsigned transaction code"
                         fieldAction={(
                             <FieldIconButton
                                 icon={<Icon.QrCodeIcon />}
-                                label={scannerOpen ? 'Close scanner' : 'Scan transaction'}
+                                label={scannerOpen
+                                    ? t('screen.psbtSignForm.closeScanner', undefined, 'Close scanner')
+                                    : t('screen.psbtSignForm.scanTransaction', undefined, 'Scan transaction')}
                                 aria-pressed={scannerOpen}
                                 onClick={() => { setScannerOpen((open) => !open); if (error) setError(null); }}
                                 disabled={busy}
@@ -1548,7 +1565,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                         testId="psbt-sign-paste-error"
                         action={pasted && !psbtHex && !error ? (
                             <Button type="button" variant="link" size="sm" onClick={() => { setPasted(''); setError(null); }}>
-                                Clear
+                                {t('common.clear', undefined, 'Clear')}
                             </Button>
                         ) : null}
                     >
@@ -1562,35 +1579,39 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 <div style={{ marginTop: 'var(--xc-space-2)' }}>
                     <FileField
                         // G25: the file field's label names its size limit.
-                        label={`Transaction file (up to ${formatBytes(PSBT_FILE_MAX_BYTES, { limit: true })})`}
+                        label={t('screen.psbtSignForm.fileLabel', { size: formatBytes(PSBT_FILE_MAX_BYTES, { limit: true }) }, 'Transaction file (up to {size})')}
                         optional
                         help={t('routes.psbtSign.fileHelp')}
                         fileName={psbtFileName}
-                        placeholder="Choose a .psbt file"
+                        placeholder={t('screen.psbtSignForm.filePlaceholder', undefined, 'Choose a .psbt file')}
                         accept={psbtDialogAccept()}
                         drop={drop}
                         onClear={() => { setPsbtFileName(''); setPasted(''); setError(null); }}
-                        inputLabel="Upload transaction file"
-                        chooseLabel="Choose a transaction file"
-                        clearLabel="Remove transaction file"
+                        inputLabel={t('screen.psbtSignForm.uploadFile', undefined, 'Upload transaction file')}
+                        chooseLabel={t('screen.psbtSignForm.chooseFile', undefined, 'Choose a transaction file')}
+                        clearLabel={t('screen.psbtSignForm.removeFile', undefined, 'Remove transaction file')}
                         disabled={busy}
                     />
                 </div>
                 {scannerOpen ? (
                     <div style={{ marginTop: 'var(--xc-space-2)' }}>
-                        <QrScanner onFrame={handleScannerFrame} alt="Transaction QR scanner" />
+                        <QrScanner onFrame={handleScannerFrame} alt={t('screen.psbtSignForm.scannerAlt', undefined, 'Transaction QR scanner')} />
                         {scanProgress ? (
                             <FieldNote variant="info" role="status">
                                 {scanProgress.format === 'UR'
-                                    ? `UR decoding progress: ${scanProgress.percent}%`
-                                    : `${scanProgress.format} frames received: ${scanProgress.received} of ${scanProgress.total}`}
+                                    ? t('screen.psbtSignForm.urProgress', { percent: scanProgress.percent }, 'UR decoding progress: {percent}%')
+                                    : t('screen.psbtSignForm.frameProgress', {
+                                        format: scanProgress.format,
+                                        received: scanProgress.received,
+                                        total: scanProgress.total,
+                                    }, '{format} frames received: {received} of {total}')}
                             </FieldNote>
                         ) : null}
                     </div>
                 ) : null}
                 {parsing ? (
                     <div style={{ color: 'var(--xc-text-muted)', fontSize: 'var(--xc-text-sm)', marginTop: 4 }}>
-                        Parsing transaction…
+                        {t('screen.psbtSignForm.parsing', undefined, 'Parsing transaction…')}
                     </div>
                 ) : null}
             </div>
@@ -1604,7 +1625,9 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     <HwSignBlock
                         signerKind={selectedAddress.source}
                         signerName={selectedAddress.signerLabel
-                            || (selectedAddress.source === 'trezor' ? 'Trezor' : 'Ledger')}
+                            || (selectedAddress.source === 'trezor'
+                                ? t('hardwareConnect.vendor.trezor', undefined, 'Trezor')
+                                : t('hardwareConnect.vendor.ledger', undefined, 'Ledger'))}
                         path={selectedAddress.derivationPath || ''}
                         address={selectedAddress.address}
                         chainId={chainId}
@@ -1624,7 +1647,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     <Input
                         id="psbt-sign-password"
                         type="password"
-                        label="Wallet password"
+                        label={t('send.gated.passwordLabel', undefined, 'Wallet password')}
                         help={t('routes.psbtSign.passwordHelp')}
                         value={password}
                         onChange={(e) => { setPassword(e.target.value); if (error) setError(null); }}

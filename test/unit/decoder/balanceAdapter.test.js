@@ -125,12 +125,22 @@ describe('balancesFromSdk', () => {
 
         it('null quantity becomes 0', () => {
             const out = balancesFromSdk({ tokens: [{ tick: 'T', divisibility: 8, quantity: null }] });
-            expect(out[0].amount).toBe('0');
+            expect(out[0]).toEqual({ tick: 'T', amount: '', isCoin: false, unknown: true });
         });
 
         it('undefined quantity becomes 0', () => {
             const out = balancesFromSdk({ tokens: [{ tick: 'T', divisibility: 8, quantity: undefined }] });
-            expect(out[0].amount).toBe('0');
+            expect(out[0]).toEqual({ tick: 'T', amount: '', isCoin: false, unknown: true });
+        });
+
+        it('marks a missing native quantity unknown', () => {
+            const out = balancesFromSdk({ native: { tick: 'BTC', divisibility: 8 } });
+            expect(out[0]).toEqual({ tick: 'BTC', amount: '', isCoin: true, unknown: true });
+        });
+
+        it.each(['', '  '])('marks blank quantity %j unknown', (quantity) => {
+            const out = balancesFromSdk({ tokens: [{ tick: 'T', divisibility: 8, quantity }] });
+            expect(out[0]).toEqual({ tick: 'T', amount: '', isCoin: false, unknown: true });
         });
 
         it('divisibility given as a string is coerced', () => {

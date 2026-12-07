@@ -222,7 +222,7 @@ describe('BetFeedDetail: a settled market reports what happened', () => {
         expect(utils.getByRole('tab', { name: 'Actions', selected: true })).toBeTruthy();
         await domAct(async () => { fireEvent.click(utils.getByRole('tab', { name: 'Result' })); await drain(); });
         expect(utils.getByTestId('bet-settlement').textContent).toContain('Pending resolution');
-        expect(utils.getByTestId('bet-settlement').textContent).toContain('do not submit a claim');
+        expect(utils.getByTestId('bet-settlement').textContent).toContain('don\'t submit a claim');
         // Settle This Market opens this page's owner Actions tab, where
         // Post result now lives (My markets no longer carries it).
         await domAct(async () => { fireEvent.click(utils.getByRole('button', { name: 'Settle This Market' })); await drain(); });

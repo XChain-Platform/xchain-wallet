@@ -24,6 +24,7 @@ const read = (p) => readFileSync(join(root, p), 'utf8');
 
 const hookSrc = read('packages/core/src/shared/hooks/useDropZone.js');
 const psbtSrc = read('packages/core/src/shared/routes/PsbtSignForm.jsx');
+const g11Src = read('packages/core/src/i18n/locales/en/screens/g11.js');
 const contactsSrc = read('packages/core/src/shared/components/settings/ContactsSection.jsx');
 const importSrc = read('packages/core/src/shared/routes/ImportWallet.jsx');
 
@@ -64,7 +65,8 @@ assert.ok(/readAs:\s*'arrayBuffer'/.test(psbtSrc),
     'PsbtSignForm reads dropped PSBTs as ArrayBuffer');
 assert.ok(/arrayBufferToHex\(/.test(psbtSrc),
     'PsbtSignForm converts the ArrayBuffer to hex before re-using normalizePsbtInput');
-assert.ok(/<FileField[\s\S]*?accept=\{psbtDialogAccept\(\)\}[\s\S]*?drop=\{drop\}[\s\S]*?chooseLabel="Choose a transaction file"/.test(psbtSrc)
+assert.ok(/<FileField[\s\S]*?accept=\{psbtDialogAccept\(\)\}[\s\S]*?drop=\{drop\}[\s\S]*?chooseLabel=\{t\('screen\.psbtSignForm\.chooseFile'/.test(psbtSrc)
+        && /'screen\.psbtSignForm\.chooseFile': 'Choose a transaction file'/.test(g11Src)
         && !/useDropZone\(\{[^}]*\baccept:/.test(psbtSrc),
     'PsbtSignForm opens the file dialog from its choose-file field');
 

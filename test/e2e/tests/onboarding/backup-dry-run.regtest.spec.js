@@ -75,7 +75,7 @@ const FOREIGN_MNEMONIC =
 const A_PASSPHRASE = 'not-the-one-used-at-creation';
 
 const MATCH_TEXT = /Backup matches this wallet on every active network/i;
-const MISMATCH_TEXT = /Backup does NOT match this wallet/i;
+const MISMATCH_TEXT = /Backup doesn't match this wallet/i;
 
 /** Opens Settings -> Backup and reveals the dry-run form. */
 async function openDryRunForm(page) {

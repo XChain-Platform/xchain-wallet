@@ -109,6 +109,8 @@ export default defineConfig({
         // On demand through playwright.a11y-sweep.config.js: about a hundred
         // screens per theme and size is too long for the default run.
         '**/demo-axe-sweep.spec.js',
+        // Runs under playwright.custom-servers.config.js.
+        '**/custom-servers/**',
     ],
     outputDir: './test-results',
     fullyParallel: false,

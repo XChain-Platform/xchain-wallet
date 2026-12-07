@@ -51,4 +51,20 @@ final class OpenOnPhoneTests: XCTestCase {
         XCTAssertNil(OpenOnPhone.userActivity(for: intent))
         XCTAssertTrue(sent.isEmpty)
     }
+
+    func testConfirmationLastsThreeSecondsAndRetapRestartsIt() {
+        let t0 = Date(timeIntervalSince1970: 1_000)
+        var confirmation = OpenOnPhoneConfirmation()
+
+        let first = confirmation.show(at: t0)
+        XCTAssertEqual(OpenOnPhoneConfirmation.duration, 3)
+        XCTAssertTrue(confirmation.isVisible(at: t0.addingTimeInterval(2.9)))
+        XCTAssertFalse(confirmation.isVisible(at: t0.addingTimeInterval(3)))
+
+        let second = confirmation.show(at: t0.addingTimeInterval(2))
+        confirmation.expire(generation: first)
+        XCTAssertTrue(confirmation.isVisible(at: t0.addingTimeInterval(4)))
+        confirmation.expire(generation: second)
+        XCTAssertFalse(confirmation.isVisible(at: t0.addingTimeInterval(4)))
+    }
 }

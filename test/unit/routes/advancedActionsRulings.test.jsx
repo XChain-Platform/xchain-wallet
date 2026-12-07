@@ -129,7 +129,7 @@ describe('Advanced action operator rulings', () => {
             'packages/core/src/shared/routes/AdvancedActionsForm.jsx',
         ), 'utf8');
 
-        expect(source).toMatch(/variant="success" icon=\{<Icon\.CheckIcon \/>\} onClick=\{onBack\}>Done/);
+        expect(source).toMatch(/variant="success" icon=\{<Icon\.CheckIcon \/>\} onClick=\{onBack\}>\{t\('common\.done', undefined, 'Done'\)\}/);
         expect(source).toMatch(/<ConfirmActionModal/);
         expect(source).toMatch(/credentialsReady=\{typedConfirmOk\}/);
         // The form's own Sign Action button is the standard FormAction, which renders the success variant.

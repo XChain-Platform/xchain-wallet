@@ -6,12 +6,19 @@ package io.xchain.wallet.android.wear
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import io.xchain.wallet.android.wear.data.WatchDisplayRules.UnitsMode
+import androidx.compose.ui.test.performScrollToNode
 import io.xchain.wallet.android.wear.ui.BalanceLine
 import io.xchain.wallet.android.wear.ui.BalanceText
 import io.xchain.wallet.android.wear.ui.BalancesDisplay
@@ -41,72 +48,83 @@ class BalancesScreenTest {
     }
 
     @Test
-    fun rendersPresenterModelAndRoutesHeadControls() {
-        val taps = mutableListOf<String>()
-        activity.setContent {
-            screen(
-                unread = 2,
-                onAlerts = { taps += "alerts" },
-                onReceive = { taps += "receive" },
-                onStatus = { taps += "status" },
-                onRequest = { taps += "request" },
-            )
-        }
+    fun rendersOnlyTotalTokenRowsAndMenu() {
+        var menuTaps = 0
+        activity.setContent { screen { menuTaps += 1 } }
 
-        listOf("Alerts", "Receive", "Status").forEach { label ->
-            compose.onNodeWithText(label).assertIsDisplayed().performClick()
-        }
-        compose.onNodeWithText("•").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Menu").assertIsDisplayed().performClick()
         compose.onNodeWithText("\$64,000.00").assertIsDisplayed()
-        compose.onNodeWithText("1 request waiting").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Bitcoin").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("\$63,000.00").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(listOf("alerts", "receive", "status", "request"), taps) }
+        listOf("Alerts", "Receive", "Status", "1 request waiting").forEach { label ->
+            compose.onNodeWithText(label).assertDoesNotExist()
+        }
+        compose.runOnIdle { assertEquals(1, menuTaps) }
     }
 
     @Test
-    fun headerTogglesModesExceptOnTestNetworks() {
-        val modes = mutableListOf<UnitsMode>()
-        activity.setContent { screen(onModeChange = modes::add) }
-        compose.onNodeWithText("\$64,000.00").performClick()
-        compose.runOnIdle { assertEquals(listOf(UnitsMode.UNITS), modes) }
+    fun usesOneTransformingListWithRotaryScrolling() {
+        activity.setContent { screen() }
+        compose.onAllNodes(hasScrollToNodeAction()).assertCountEquals(1)
 
-        activity.setContent { screen(mode = UnitsMode.UNITS, onModeChange = modes::add) }
-        compose.onNodeWithText("\$64,000.00").performClick()
-        compose.runOnIdle { assertEquals(listOf(UnitsMode.UNITS, UnitsMode.FIAT), modes) }
-
-        activity.setContent { screen(isTestNetwork = true, onModeChange = modes::add) }
-        compose.onNodeWithText("\$64,000.00").performClick()
-        compose.runOnIdle { assertEquals(listOf(UnitsMode.UNITS, UnitsMode.FIAT), modes) }
-    }
-
-    @Test
-    fun usesTransformingListWithRotaryScrolling() {
         val source = repoFile(
             "packages/mobile/android/wear/src/main/kotlin/" +
                 "io/xchain/wallet/android/wear/ui/BalancesScreen.kt",
         ).readText()
-
-        assertTrue(Regex("""\bTransformingLazyColumn\s*\(""").containsMatchIn(source))
+        assertEquals(1, Regex("""\bTransformingLazyColumn\s*\(""").findAll(source).count())
         assertTrue(
             Regex(
                 """rotaryScrollableBehavior\s*=\s*""" +
-                    """RotaryScrollableDefaults\.behavior\(state\)""",
+                    """RotaryScrollableDefaults\.behavior\(listState\)""",
             ).containsMatchIn(source),
         )
     }
 
+    @Test
+    fun headerAndTokenRowsBelongToScrollableList() {
+        activity.setContent { screen() }
+        val insideScrollableList = hasAnyAncestor(hasScrollToNodeAction())
+
+        compose.onNodeWithContentDescription("Menu").assert(insideScrollableList)
+        compose.onNodeWithText("\$64,000.00").assert(insideScrollableList)
+        compose.onNodeWithText("Bitcoin").assert(insideScrollableList)
+    }
+
+    @Test
+    fun headerScrollsAwayAndLeavesRoomForMoreRows() {
+        activity.setContent { manyRowsScreen() }
+
+        compose.onNodeWithText("\$1,200.00").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Menu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show one coin at a time").assertIsDisplayed()
+        val atRest = visibleRowCount()
+
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Coin 7"))
+        compose.waitForIdle()
+
+        assertTrue("wallet total stayed visible after scrolling", !isVisible(hasText("\$1,200.00")))
+        assertTrue("menu stayed visible after scrolling", !isVisible(androidx.compose.ui.test.hasContentDescription("Menu")))
+        assertTrue(
+            "mode toggle stayed visible after scrolling",
+            !isVisible(androidx.compose.ui.test.hasContentDescription("Show one coin at a time")),
+        )
+        val afterScroll = visibleRowCount()
+        assertTrue("expected more visible rows after header left: $atRest then $afterScroll", afterScroll > atRest)
+    }
+
+    @Test
+    fun tappingAScrolledRowReportsItsOwnIndex() {
+        var clicked = -1
+        activity.setContent { manyRowsScreen { clicked = it } }
+
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Coin 8"))
+        compose.onNodeWithText("Coin 8").assertIsDisplayed().performClick()
+
+        compose.runOnIdle { assertEquals(7, clicked) }
+    }
+
     @Composable
-    private fun screen(
-        unread: Int = 0,
-        mode: UnitsMode = UnitsMode.FIAT,
-        isTestNetwork: Boolean = false,
-        onModeChange: (UnitsMode) -> Unit = {},
-        onAlerts: () -> Unit = {},
-        onReceive: () -> Unit = {},
-        onStatus: () -> Unit = {},
-        onRequest: (() -> Unit)? = null,
-    ) = BalancesScreen(
+    private fun screen(onMenu: () -> Unit = {}) = BalancesScreen(
         display = BalancesDisplay(
             header = BalanceText(text = "\$64,000.00"),
             lines = listOf(
@@ -116,29 +134,51 @@ class BalancesScreenTest {
                     secondary = BalanceText(text = "1 BTC"),
                 ),
             ),
-            banners = emptyList(),
-            ageLine = null,
+            banners = listOf("state.unreachable"),
+            ageLine = "state.age",
             requestKey = "w1.requestWaiting",
         ),
-        mode = mode,
-        isTestNetwork = isTestNetwork,
-        unread = unread,
-        onModeChange = onModeChange,
-        onAlerts = onAlerts,
-        onReceive = onReceive,
-        onStatus = onStatus,
-        onRequest = onRequest,
+        onMenu = onMenu,
         text = ::text,
     )
 
     @Composable
+    private fun manyRowsScreen(onLineClick: ((Int) -> Unit)? = null) = BalancesScreen(
+        display = BalancesDisplay(
+            header = BalanceText(text = "\$1,200.00"),
+            lines = (1..12).map { BalanceLine(name = "Coin $it", primary = BalanceText(text = "\$$it.00")) },
+            banners = emptyList(),
+            ageLine = null,
+            requestKey = null,
+        ),
+        onMenu = {},
+        onLineClick = onLineClick,
+        text = ::text,
+    )
+
+    private fun visibleRowCount(): Int = (1..12).count { isVisible(hasText("Coin $it")) }
+
+    private fun isVisible(matcher: androidx.compose.ui.test.SemanticsMatcher): Boolean {
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        return compose.onAllNodes(matcher).fetchSemanticsNodes().any { node ->
+            val bounds = node.boundsInRoot
+            bounds.right > root.left && bounds.left < root.right && bounds.bottom > root.top && bounds.top < root.bottom
+        }
+    }
+
+    @Composable
     private fun text(key: String): String = mapOf(
-        "state.age" to "Updated 12 min ago",
-        "state.ageAmber" to "Updated 12 min ago",
-        "state.status" to "Status",
-        "w1.receive" to "Receive",
-        "w1.requestWaiting" to "1 request waiting",
-        "w3.title" to "Alerts",
+        "w1.menu" to "Menu",
+        "state.amountHidden" to "Amount hidden",
+        "state.locked" to "Locked on phone",
+        "state.stale24h" to "Open XChain Wallet on your phone to refresh",
+        "state.unreachable" to "Phone not in range",
+        "w1.coinPosition" to "{n} of {total}",
+        "w1.coins" to "Coins",
+        "w1.list" to "List",
+        "w1.showCoins" to "Show one coin at a time",
+        "w1.showList" to "Show the list",
+        "w1.walletTotal" to "Wallet total",
     ).getValue(key)
 
     private fun repoFile(path: String): File {

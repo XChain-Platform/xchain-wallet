@@ -51,8 +51,9 @@ const TOKEN_ADMIN_FORM_SOURCE = readFileSync(
 
 // The field's clear action: its onClear handler, then its clearLabel.
 function removeHandlerBody(label) {
+    const key = label === 'Remove allow-list' ? 'removeAllowList' : 'removeBlockList';
     const match = TOKEN_ADMIN_FORM_SOURCE.match(new RegExp(
-        `\\(\\) => \\{([^}]*)\\}\\s*:\\s*undefined\\}\\s*clearLabel="${label}"`,
+        `\\(\\) => \\{([^}]*)\\}\\s*:\\s*undefined\\}\\s*clearLabel=(?:"${label}"|\\{t\\('issue\\.${key}', \\{\\}, '${label}'\\)\\})`,
     ));
     expect(match).not.toBeNull();
     return match[1];

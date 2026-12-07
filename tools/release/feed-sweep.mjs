@@ -42,7 +42,7 @@
 
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { realpathSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -67,6 +67,7 @@ export const PAYLOAD_DIRS = ['desktop', 'extension', 'web', 'android'];
 
 /** Where signed manifests live, one per release, append-only (§7.3). */
 export const MANIFEST_DIR = 'RELEASE_HASHES';
+export const GPG_VERIFY_TIMEOUT_MS = 30_000;
 
 export const RELEASE_FEED_BASE_URL = ['https://downloads', 'xchain', 'io/wallet/'].join('.');
 
@@ -88,6 +89,15 @@ const RELEASE_HOSTS = Object.freeze({
     'desktop-direct': [new URL(RELEASE_FEED_BASE_URL).hostname],
     snap: [releaseHost('snapcraft', 'io')],
 });
+export const RELEASE_LISTING_URLS = Object.freeze({
+    chrome: `https://${RELEASE_HOSTS.chrome[0]}/detail/hpgekccmlajjbeckcjbldjinajmhchfp`,
+    'android-play': `https://${RELEASE_HOSTS['android-play'][0]}/store/apps/details?id=io.xchain.wallet.android`,
+    'windows-store': `https://${RELEASE_HOSTS['windows-store'][0]}/detail/9nqn9qbq6gg3`,
+});
+const RELEASE_STORE_CHANNELS = Object.freeze([
+    'chrome', 'firefox', 'edge', 'ios', 'macos-appstore',
+    'android-play', 'windows-store', 'snap',
+]);
 const RELEASE_SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const RELEASE_FEED_MAX_CHARS = 4096;
 
@@ -107,6 +117,8 @@ export const FINDINGS = {
     'POINTER-UNCOVERED': "a pointer names a file its own version's signed manifest does not cover",
     'POINTER-NO-MANIFEST': "no manifest is published for a live pointer's version",
     'POINTER-UNGATED': "a live pointer's own manifest records a dev-mock gate other than enforced; desktop clients refuse it and direct APK installs have no client-side gate",
+    'POINTER-UNCHECKED': 'the sweep could not finish checking a pointer',
+    'FEED-TARGET-UNPINNED': 'a release feed target differs from the destination compiled into clients',
     'MANIFEST-UNSIGNED': 'a manifest with no detached signature beside it',
     'MANIFEST-BAD-SIG': 'a manifest whose signature did not verify',
     'MANIFEST-TAG-MISMATCH': 'a manifest file name does not name the release in its signed tag header',
@@ -131,6 +143,15 @@ export function normalizeSha512(value) {
     const decoded = Buffer.from(raw, 'base64');
     if (decoded.length !== 64) return '';
     return decoded.toString('hex');
+}
+
+/** Return true only for a readable filesystem entry that is a regular file. */
+export function isRegularFile(path) {
+    try {
+        return statSync(path).isFile();
+    } catch {
+        return false;
+    }
 }
 
 function hashFile(path, algorithm, encoding) {
@@ -448,8 +469,8 @@ function unquote(value) {
  * `gpg-verified against <fpr>`, which is the anchor's own failure mode
  * wearing the anchor's badge. gpg takes the signed data on stdin when the
  * data argument is `-`; the detached signature stays a path because it is
- * the one file gpg must read for itself, and swapping IT can only fail
- * closed against bytes we already hold.
+ * the one file gpg must read for itself. Non-regular signature paths are
+ * refused and the verification subprocess is time-bounded.
  *
  * @param {Buffer|string} manifestBytes  the exact bytes that will be parsed
  * @param {string} signaturePath         the detached `.asc` beside them
@@ -458,11 +479,13 @@ function unquote(value) {
 export function verifyManifestSignature(manifestBytes, signaturePath, keyFingerprint,
     run = spawnSync) {
     if (!keyFingerprint) return 'skipped';
-    if (!existsSync(signaturePath)) return 'bad';
+    if (!isRegularFile(signaturePath)) return 'bad';
 
     const result = run('gpg', ['--status-fd=1', '--verify', signaturePath, '-'], {
         input: manifestBytes,
         encoding: 'utf8',
+        timeout: GPG_VERIFY_TIMEOUT_MS,
+        killSignal: 'SIGKILL',
     });
     if (result.error || typeof result.stdout !== 'string') return 'bad';
 
@@ -572,6 +595,26 @@ function auditReleaseFeedUrls(rel, root, feed, baseline, add) {
     }
 }
 
+function expectedReleaseTarget(channel, version) {
+    if (channel === 'android-direct') {
+        return `https://${RELEASE_HOSTS[channel][0]}/wallet/android/xchain-wallet-v${version}.apk`;
+    }
+    return RELEASE_LISTING_URLS[channel] || null;
+}
+
+function auditReleaseFeedTargets(rel, feed, add) {
+    for (const [channel, entry] of Object.entries(feed.channels)) {
+        const expected = expectedReleaseTarget(channel, entry.version);
+        if (!expected && RELEASE_STORE_CHANNELS.includes(channel)) {
+            add('FEED-TARGET-UNPINNED', rel, `${channel} has no compiled destination`);
+            continue;
+        }
+        if (expected && new URL(entry.url).href !== new URL(expected).href) {
+            add('FEED-TARGET-UNPINNED', rel, `${channel} differs from its compiled destination`);
+        }
+    }
+}
+
 /**
  * Sweep a feed root and return every finding.
  *
@@ -598,7 +641,7 @@ export function sweep(root, options = {}) {
         for (const name of readdirSync(manifestDir).sort()) {
             if (!name.endsWith('.txt')) continue;
             const full = join(manifestDir, name);
-            if (!statSync(full).isFile()) continue;
+            if (!isRegularFile(full)) continue;
 
             // ONE READ, used for both decisions. Everything below judges
             // these bytes: the signature check and the baseline entries
@@ -670,7 +713,7 @@ export function sweep(root, options = {}) {
 
         for (const name of readdirSync(full).sort()) {
             const file = join(full, name);
-            if (!statSync(file).isFile()) continue;
+            if (!isRegularFile(file)) continue;
             const rel = `${dir}/${name}`;
 
             // The text a pointer is CLASSIFIED from is the text it is
@@ -704,7 +747,7 @@ export function sweep(root, options = {}) {
 
     for (const name of readdirSync(root).sort()) {
         const file = join(root, name);
-        if (!statSync(file).isFile()) continue;
+        if (!isRegularFile(file)) continue;
         if (name.endsWith('.json')) {
             const text = readFileSync(file, 'utf8');
             if (isReleaseFeedContent(text)) {
@@ -737,6 +780,7 @@ export function sweep(root, options = {}) {
     // baseline, which is the attacker-plants-a-manifest case the anchor
     // exists to catch.
     for (const { rel, dir, kind, text } of pointers) {
+        try {
         if (kind === 'release-feed') {
             const rejection = releaseFeedRejection(text);
             if (rejection) {
@@ -746,6 +790,7 @@ export function sweep(root, options = {}) {
             }
             const feed = parseReleaseFeedText(text);
             auditReleaseFeedVersions(rel, feed, byManifestFile, gateByFile, add);
+            auditReleaseFeedTargets(rel, feed, add);
             auditReleaseFeedUrls(rel, root, feed, { byManifestFile, hashesByManifestFile, union }, add);
             continue;
         }
@@ -816,9 +861,17 @@ export function sweep(root, options = {}) {
         // honest and cannot change today's readings, since every yml pointer
         // this feed carries lives in desktop/.
         for (const entry of info.files) {
-            const target = join(root, dir, entry.url);
-            if (!existsSync(target)) {
-                add('POINTER-DANGLING', rel, `names ${dir}/${entry.url}, which is absent`);
+            const dirPath = resolve(root, dir);
+            const target = resolve(join(root, dir, entry.url));
+            if (target !== dirPath && !target.startsWith(`${dirPath}${sep}`)) {
+                add('POINTER-UNCOVERED', rel,
+                    `names ${dir}/${entry.url}, which is outside ${dir}/`);
+                continue;
+            }
+            if (!isRegularFile(target)) {
+                const state = existsSync(target) ? 'not a regular file' : 'absent';
+                add('POINTER-DANGLING', rel,
+                    `names ${dir}/${entry.url}, which is ${state}`);
                 continue;
             }
             // Read the claim as the client does (verifyChannelPointer): hex or
@@ -853,6 +906,10 @@ export function sweep(root, options = {}) {
                         `names ${dir}/${entry.url} with sha256 ${actual}, which the v${info.version} manifest does not record for it`);
                 }
             }
+        }
+        } catch (error) {
+            add('POINTER-UNCHECKED', rel,
+                `the sweep could not finish checking this pointer: ${error?.code || error?.message || error}`);
         }
     }
 

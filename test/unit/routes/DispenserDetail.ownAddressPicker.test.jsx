@@ -134,7 +134,7 @@ describe('DispenserDetail own-address picker', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Choose payment address' }));
         expect(screen.getByTestId('network-lock')).toHaveTextContent('locked');
-        expect(screen.getByRole('button', { name: 'This address cannot sign a payment.' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'This address can\'t sign a payment.' })).toBeDisabled();
         fireEvent.click(screen.getByRole('button', { name: 'Pick second buyer' }));
 
         await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pay from' })).toHaveValue(BUYER_TWO));

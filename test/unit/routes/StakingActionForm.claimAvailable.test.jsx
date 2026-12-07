@@ -136,7 +136,7 @@ describe('StakingActionForm claim-rewards availableAmt (PC-47 propagation)', () 
         expect(screen.getByLabelText(/Signing public key/, { selector: 'input, select' })).toHaveValue(lockedKey);
         fireEvent.click(screen.getByRole('button', { name: 'Unstake' }));
 
-        expect(await screen.findByText('This stake cannot be unstaked until block 1,106.')).toBeInTheDocument();
+        expect(await screen.findByText("This stake can't be unstaked until block 1,106.")).toBeInTheDocument();
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });
 });

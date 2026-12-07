@@ -4,6 +4,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../packages/core/src/flows/buildGuards/ownSpend.js',
+    async () => (await import('./buildGuards/guardStubs.js')).ownSpendStub());
+vi.mock('../../../packages/core/src/flows/buildGuards/multipartPiece.js',
+    async () => (await import('./buildGuards/guardStubs.js')).multipartPieceStub());
 import {
     multipartOutputFloor,
     multipartQuoteLanes,

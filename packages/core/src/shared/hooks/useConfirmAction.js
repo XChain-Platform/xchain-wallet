@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -68,10 +70,10 @@ function endActiveConfirm(outcome) {
 }
 
 export class ConfirmActionBusyError extends Error {
-    constructor() { super('A confirmation is already in progress in this window.'); this.name = 'ConfirmActionBusyError'; this.reason = 'busy'; }
+    constructor() { super(t('screen.useConfirmAction.confirmationAlreadyInProgress', {}, 'A confirmation is already in progress in this window.')); this.name = 'ConfirmActionBusyError'; this.reason = 'busy'; }
 }
 export class UserRejectedError extends Error {
-    constructor() { super('User rejected the action.'); this.name = 'UserRejectedError'; this.reason = 'user-rejected'; }
+    constructor() { super(t('screen.useConfirmAction.userRejectedAction', {}, 'User rejected the action.')); this.name = 'UserRejectedError'; this.reason = 'user-rejected'; }
 }
 
 /**
@@ -135,7 +137,7 @@ function requestFromComposed(composed) {
         .replace(/^./, (letter) => letter.toUpperCase());
     return watchRequestFrom({
         kind: 'request',
-        sentence: `Confirm this ${action} request on your phone.`,
+        sentence: t('screen.useConfirmAction.confirmOnPhone', { action }, 'Confirm this {action} request on your phone.'),
         amountText,
     });
 }
@@ -359,14 +361,14 @@ export function useConfirmAction() {
                 // PRE-OPEN compose (may take seconds; the form disables submit
                 // on `composing`). Failures reject unwrapped, modal never opens.
                 setComposing(true);
-                setPhase('composing');
+                setPhase(/* i18n-ignore: workflow state token */ 'composing');
                 let built;
                 try {
                     built = await args.compose();
                 } catch (err) {
                     updateMounted(() => {
                         setComposing(false);
-                        setPhase('idle');
+                        setPhase(/* i18n-ignore: workflow state token */ 'idle');
                     });
                     settleReject(err);
                     return;
@@ -384,19 +386,19 @@ export function useConfirmAction() {
                 composedStampRef.current = Date.now();
                 setComposed(built);
                 setComposing(false);
-                setPhase('preflighting'); // MODAL OPENS HERE
+                setPhase(/* i18n-ignore: workflow state token */ 'preflighting'); // MODAL OPENS HERE
 
                 // Pre-flight streams in HOST-side; Approve stays disabled until
                 // it lands. Best-effort: any failure (or no preflight backend)
                 // goes ready with a null report so the user can still proceed.
-                if (typeof args.preflight !== 'function') { setPhase('ready'); return; }
+                if (typeof args.preflight !== 'function') { setPhase(/* i18n-ignore: workflow state token */ 'ready'); return; }
                 // A bare native-coin payment has no XChain action, so
                 // there is nothing to pre-flight. Asking anyway is not merely
                 // wasteful - the indexer would be handed a SEND for a tick it
                 // has no ledger for and would rightly call it invalid, which is
                 // how a perfectly good payment came to be reported as one that
                 // "Will likely fail".
-                if (built.bareNativePayment) { setPhase('ready'); return; }
+                if (built.bareNativePayment) { setPhase(/* i18n-ignore: workflow state token */ 'ready'); return; }
                 try {
                     const localDeltas = await gatherLocalDeltas(args);
                     const rpt = await args.preflight({
@@ -414,11 +416,11 @@ export function useConfirmAction() {
                     if (controller.signal.aborted) return; // superseded; never render
                     reportStampRef.current = Date.now();
                     setReport(rpt);
-                    setPhase('ready');
+                    setPhase(/* i18n-ignore: workflow state token */ 'ready');
                 } catch {
                     if (controller.signal.aborted) return;
                     setReport(null);
-                    setPhase('ready');
+                    setPhase(/* i18n-ignore: workflow state token */ 'ready');
                 }
             })().catch((err) => {
                 // Defensive: every real rejection already routes through
@@ -456,7 +458,7 @@ export function useConfirmAction() {
         };
 
         approvalBeganRef.current = true;
-        updateMounted(() => setPhase('signing'));
+        updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'signing'));
         const releaseAutoLock = holdAutoLock();
         try {
 
@@ -467,7 +469,7 @@ export function useConfirmAction() {
         // re-signing this PSBT, so the only way forward is a re-compose.
         const psbtAged = Date.now() - composedStampRef.current > STALENESS_MS;
         if (typeof args.checkInputs === 'function' && (psbtAged || args.alwaysCheckInputs)) {
-            updateMounted(() => setPhase('rechecking'));
+            updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'rechecking'));
             let liveness = null;
             try {
                 liveness = await args.checkInputs(built.psbt);
@@ -477,12 +479,12 @@ export function useConfirmAction() {
                 err.code = 'INPUTS_SPENT';
                 updateMounted(() => {
                     setError(err);
-                    setPhase('ready');
+                    setPhase(/* i18n-ignore: workflow state token */ 'ready');
                 });
                 settleUnmountedInterruption(err);
                 return { interrupted: true, reason: 'inputs-spent', liveness };
             }
-            updateMounted(() => setPhase('signing'));
+            updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'signing'));
         }
 
         // §4.6 staleness re-check: if the report is stale, re-check (bypassing
@@ -490,7 +492,7 @@ export function useConfirmAction() {
         try {
             const stale = report && (Date.now() - reportStampRef.current > STALENESS_MS);
             if (stale && typeof args.preflight === 'function') {
-                updateMounted(() => setPhase('rechecking'));
+                updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'rechecking'));
                 const fresh = await args.preflight({
                     actionString: built.actionString,
                     source: args.source,
@@ -507,11 +509,11 @@ export function useConfirmAction() {
                 // Verdict DEGRADED -> interrupt instead of signing.
                 if (verdictRank(fresh?.verdict) > verdictRank(report?.verdict)
                     || !canApproveWithReport(fresh, acknowledged)) {
-                    updateMounted(() => setPhase('ready'));
+                    updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'ready'));
                     settleUnmountedInterruption();
                     return { interrupted: true, reason: 'findings-changed' };
                 }
-                updateMounted(() => setPhase('signing'));
+                updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'signing'));
             }
         } catch { /* re-check best-effort: proceed under the old report */ }
 
@@ -537,7 +539,7 @@ export function useConfirmAction() {
         // while the review is open, and the composed transaction has no fee
         // output with which to satisfy the new requirement.
         if (typeof args.requoteNativeFee === 'function' && built.quote != null) {
-            updateMounted(() => setPhase('rechecking'));
+            updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'rechecking'));
             let fresh = null;
             try {
                 fresh = await args.requoteNativeFee({
@@ -555,12 +557,12 @@ export function useConfirmAction() {
                 const err = nativeFeeChangedError(requote);
                 updateMounted(() => {
                     setError(err);
-                    setPhase('ready');
+                    setPhase(/* i18n-ignore: workflow state token */ 'ready');
                 });
                 settleUnmountedInterruption(err);
                 return { interrupted: true, reason: 'fee-changed', requote };
             }
-            updateMounted(() => setPhase('signing'));
+            updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'signing'));
         }
 
         // The form's own last word before signing. An action whose validity
@@ -571,7 +573,7 @@ export function useConfirmAction() {
         // never signs. Ungated by staleness for the same reason as the
         // re-quote above: what it protects can change one block after compose.
         if (typeof args.recheckBeforeSign === 'function') {
-            updateMounted(() => setPhase('rechecking'));
+            updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'rechecking'));
             let refusal = null;
             try {
                 refusal = await args.recheckBeforeSign();
@@ -582,12 +584,12 @@ export function useConfirmAction() {
                 const err = refusal instanceof Error ? refusal : new Error(String(refusal));
                 updateMounted(() => {
                     setError(err);
-                    setPhase('ready');
+                    setPhase(/* i18n-ignore: workflow state token */ 'ready');
                 });
                 settleUnmountedInterruption(err);
                 return { interrupted: true, reason: 'recheck-refused' };
             }
-            updateMounted(() => setPhase('signing'));
+            updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'signing'));
         }
 
         // §4.7 reservation at Approve (post sync-disable, before async signing).
@@ -616,7 +618,7 @@ export function useConfirmAction() {
         try {
             updateMounted(() => setError(null));   // clear a previous attempt's retryable signing error
             const value = await args.onApprove(credentials, built);
-            updateMounted(() => setPhase('done'));
+            updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'done'));
             settleResolve(value);
             return value;
         } catch (err) {
@@ -625,7 +627,7 @@ export function useConfirmAction() {
             if (isHwSignBack(err)) {
                 updateMounted(() => {
                     setError(null);
-                    setPhase('ready');
+                    setPhase(/* i18n-ignore: workflow state token */ 'ready');
                 });
                 approvalBeganRef.current = false;
                 return { interrupted: true, reason: 'hardware-back' };
@@ -634,7 +636,7 @@ export function useConfirmAction() {
             if (hardwareRetryError) {
                 updateMounted(() => {
                     setError(hardwareRetryError);
-                    setPhase('ready');
+                    setPhase(/* i18n-ignore: workflow state token */ 'ready');
                 });
                 approvalBeganRef.current = false;
                 return { interrupted: true, reason: 'hardware-retry' };
@@ -648,7 +650,7 @@ export function useConfirmAction() {
             if (isCredentialFailure(err)) {
                 updateMounted(() => {
                     setError(err);
-                    setPhase('ready');
+                    setPhase(/* i18n-ignore: workflow state token */ 'ready');
                 });
                 settleUnmountedInterruption(err);
                 return { interrupted: true, reason: 'bad-credentials' };
@@ -664,7 +666,7 @@ export function useConfirmAction() {
                 // failure from the user's point of view. Terminal "Signed - not
                 // broadcast yet", and RESOLVE so callers don't render an error.
                 updateMounted(() => {
-                    setPhase('signed-not-broadcast');
+                    setPhase(/* i18n-ignore: workflow state token */ 'signed-not-broadcast');
                     setError(null);
                 });
                 const queuedResult = {
@@ -694,7 +696,7 @@ export function useConfirmAction() {
                     } catch { /* the reservation lapses on its own */ }
                 }
                 updateMounted(() => {
-                    setPhase('error');
+                    setPhase(/* i18n-ignore: workflow state token */ 'error');
                     setError(err);
                 });
                 settleReject(err);
@@ -712,7 +714,7 @@ export function useConfirmAction() {
 
             // Everything else is terminal.
             updateMounted(() => {
-                setPhase('error');
+                setPhase(/* i18n-ignore: workflow state token */ 'error');
                 setError(err);
             });
             settleReject(err);
@@ -743,15 +745,15 @@ export function useConfirmAction() {
         } catch (err) {
             const detail = err?.message ? ` ${err.message}` : '';
             updateMounted(() => {
-                setError(new Error(`Could not release reserved inputs. Try Reject again.${detail}`));
-                setPhase('ready');
+                setError(new Error(t('screen.useConfirmAction.releaseReservedInputsError', { detail }, "Couldn't release reserved inputs. Try Reject again.{detail}")));
+                setPhase(/* i18n-ignore: workflow state token */ 'ready');
             });
             return;
         } finally {
             rejectingRef.current = false;
         }
         settleReject(new UserRejectedError());
-        updateMounted(() => setPhase('idle'));
+        updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'idle'));
     }, [settleReject, updateMounted]);
 
     const acknowledge = useCallback((code) => {
@@ -794,6 +796,7 @@ async function releaseEncoderInputs(composed, released, sendRelease) {
     released.add(token);
     // Say so once when the caller wired no sender: the inputs then stay held until the encoder times out.
     if (typeof sendRelease !== 'function') {
+        // i18n-ignore: developer-only diagnostic
         console.error('useConfirmAction: confirm() got no releaseEncoderInputs sender, so the encoder keeps this compose\'s inputs reserved');
         return;
     }
@@ -844,17 +847,17 @@ function retryableHardwareSigningError(err) {
 
     let message = null;
     if (/firmware.*(?:too old|outdated|unsupported)|(?:too old|unsupported).*firmware|HW_FIRMWARE/i.test(fingerprint)) {
-        message = 'Your hardware wallet firmware is too old. Update it with the vendor app, reconnect and unlock the device, then select Approve again.';
+        message = t('screen.useConfirmAction.firmwareTooOld', {}, 'Your hardware wallet firmware is too old. Update it with the vendor app, reconnect and unlock the device, then select Approve again.');
     } else if (/wrong[- ]app|status ["']wrong-app["']|0x6a82|0x6e00|cla_not_supported/i.test(fingerprint)) {
-        message = 'The wrong app is open on your hardware wallet. Open the app for this network, then select Approve again.';
+        message = t('screen.useConfirmAction.wrongHardwareApp', {}, 'The wrong app is open on your hardware wallet. Open the app for this network, then select Approve again.');
     } else if (/UserRejectedError|user[- ]rejected|Failure_ActionCancelled|action cancel(?:led|ed)|denied by user|device declined|0x6985|HW_CANCELLED/i.test(fingerprint)) {
-        message = 'Signing was canceled on your hardware wallet. Nothing was signed. Review the details and select Approve again when you are ready.';
+        message = t('screen.useConfirmAction.signingCanceled', {}, 'Signing was canceled on your hardware wallet. Nothing was signed. Review the details and select Approve again when you are ready.');
     } else if (/SignerLockedError|status ["']locked["']|(?:device|ledger|trezor) (?:is )?locked|pin locked/i.test(fingerprint)) {
-        message = 'Your hardware wallet is locked. Unlock it, then select Approve again.';
+        message = t('screen.useConfirmAction.hardwareLocked', {}, 'Your hardware wallet is locked. Unlock it, then select Approve again.');
     } else if (/HW_DEVICE_NOT_FOUND|no device selected|no (?:compatible )?device|no (?:hardware wallet|ledger|trezor) was found|device.*not found|not found.*device/i.test(fingerprint)) {
-        message = 'No hardware wallet was found. Connect and unlock it, then select Approve again.';
+        message = t('screen.useConfirmAction.hardwareNotFound', {}, 'No hardware wallet was found. Connect and unlock it, then select Approve again.');
     } else if (/status ["']disconnected["']|signer bridge disconnected|device disconnected|disconnected.*(?:device|sign)|transport.*(?:disconnected|unavailable|missing)/i.test(fingerprint)) {
-        message = 'Your hardware wallet disconnected before signing finished. Reconnect and unlock it, then select Approve again.';
+        message = t('screen.useConfirmAction.hardwareDisconnected', {}, 'Your hardware wallet disconnected before signing finished. Reconnect and unlock it, then select Approve again.');
     }
     if (!message) return null;
 

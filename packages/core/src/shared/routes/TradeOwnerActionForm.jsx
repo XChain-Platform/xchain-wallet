@@ -64,6 +64,17 @@ import { tickerForDescriptor } from '../../registry/coinTicker.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { explorerPageUrl } from '../utils/explorerLinks.js';
 import { fmtDate } from '../utils/orderView.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g10b.js';
+import '../../i18n/locales/en/screens/g15.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/pinned23.js';
 import F from './IssueTokenForm.module.css';
 import facts from './FactRows.module.css';
 
@@ -72,7 +83,7 @@ const chainRegistry = registryLib.defaultRegistry();
 // The memo checks Create Order and Swap make: the wire's separators, the
 // indexer's length and the unsafe characters. The memo goes out trimmed.
 function memoError(memo) {
-    if (memo.includes('|') || memo.includes(';')) return 'Memo cannot contain "|" or ";".';
+    if (memo.includes('|') || memo.includes(';')) return t('screen.pinned23.memoSeparators', undefined, "Memo can't contain \"|\" or \";\".");
     return memoLengthError(memo) || memoCharacterError(memo);
 }
 
@@ -274,7 +285,9 @@ export function TradeOwnerActionForm({
             setResult(res || {});
         } catch (err) {
             if (!isUserRejection(err)) {
-                setError(err?.name === 'InvalidPasswordError' ? 'Incorrect password.' : submitFailureMessage(err, {
+                setError(err?.name === 'InvalidPasswordError'
+                    ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
+                    : submitFailureMessage(err, {
                     chainId,
                     mandatory: nativeFee.mandatory,
                     fallback: kind.failFallback(err, isCancel),
@@ -285,8 +298,17 @@ export function TradeOwnerActionForm({
         }
     }
 
+    const actionVerb = isCancel
+        ? t('common.cancel', undefined, 'Cancel')
+        : t('screen.ContactsList.edit', undefined, 'Edit');
+    const resultAction = isCancel
+        ? t('screen.OracleConsole.cancelNoun', undefined, 'cancel')
+        : t('screen.TradeOwnerActionForm.editLower', undefined, 'edit');
     const header = (
-        <PageHeader onBack={done ? onDone : onBack} title={`${isCancel ? 'Cancel' : 'Edit'} ${kind.noun}`} />
+        <PageHeader
+            onBack={done ? onDone : onBack}
+            title={t('screen.TradeOwnerActionForm.actionTitle', { action: actionVerb, noun: kind.noun }, '{action} {noun}')}
+        />
     );
     const wrap = (children) => (
         <Screen variant={variant} header={header}>
@@ -302,7 +324,9 @@ export function TradeOwnerActionForm({
                 chainId={chainId}
                 addresses={chainAddresses}
                 filterType="2"
-                title={listPickerFor === 'allow' ? 'Choose Allow-List' : 'Choose Block-List'}
+                title={listPickerFor === 'allow'
+                    ? t('screen.CreateBetFeedForm.chooseAllowList', undefined, 'Choose Allow-List')
+                    : t('screen.CreateBetFeedForm.chooseBlockList', undefined, 'Choose Block-List')}
                 onSelect={(r) => {
                     if (listPickerFor === 'allow') setAllowListIdx(r.actionIndex); else setBlockListIdx(r.actionIndex);
                     setError(null);
@@ -340,7 +364,11 @@ export function TradeOwnerActionForm({
         // Signed but not broadcast yet: nothing changed on chain, so no success copy.
         if (result.queued) {
             return wrap(
-                <FormPage label={`Queued ${kind.lowerNoun} ${isCancel ? 'cancel' : 'edit'}`}>
+                <FormPage label={t(
+                    'screen.TradeOwnerActionForm.queuedAction',
+                    { noun: kind.lowerNoun, action: resultAction },
+                    'Queued {noun} {action}',
+                )}>
                     <ResultScreen
                         state="signed-not-broadcast"
                         onDone={onDone}
@@ -352,25 +380,39 @@ export function TradeOwnerActionForm({
         }
         if (result.psbtHex && !txid) {
             return wrap(
-                <FormPage label={`Unsigned ${kind.lowerNoun} ${isCancel ? 'cancel' : 'edit'}`}>
+                <FormPage label={t(
+                    'screen.TradeOwnerActionForm.unsignedAction',
+                    { noun: kind.lowerNoun, action: resultAction },
+                    'Unsigned {noun} {action}',
+                )}>
                     <ResultScreen state="unsigned" result={result} onDone={onDone} />
                 </FormPage>,
             );
         }
         return wrap(
             <FormPage
-                label={`${kind.noun} ${isCancel ? 'cancel' : 'edit'} result`}
-                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>Done</Button>}
+                label={t(
+                    'screen.TradeOwnerActionForm.actionResult',
+                    { noun: kind.noun, action: resultAction },
+                    '{noun} {action} result',
+                )}
+                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>{t('common.done', undefined, 'Done')}</Button>}
             >
-                <h2 className={F.successTitle}>{isCancel ? 'Cancel broadcast' : 'Edit broadcast'}</h2>
+                <h2 className={F.successTitle}>
+                    {isCancel
+                        ? t('screen.TradeOwnerActionForm.cancelBroadcast', undefined, 'Cancel broadcast')
+                        : t('screen.TradeOwnerActionForm.editBroadcast', undefined, 'Edit broadcast')}
+                </h2>
                 <p className={F.hint}>{kind.resultCopy[type]}</p>
                 {txid ? (
                     <>
-                        <p className={F.successLabel}>Transaction ID</p>
+                        <p className={F.successLabel}>{t('send.txid', undefined, 'Transaction ID')}</p>
                         <code className={F.txid}>{txid}</code>
                         {explorerUrl ? (
                             <p className={F.hint}>
-                                <a href={explorerUrl} target="_blank" rel="noopener noreferrer">View on explorer ↗</a>
+                                <a href={explorerUrl} target="_blank" rel="noopener noreferrer">
+                                    {t('screen.TradeOwnerActionForm.viewOnExplorer', undefined, 'View on explorer ↗')}
+                                </a>
                             </p>
                         ) : null}
                     </>
@@ -385,7 +427,11 @@ export function TradeOwnerActionForm({
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label={`${isCancel ? 'Cancel' : 'Edit'} ${kind.lowerNoun}`}
+            label={t(
+                'screen.TradeOwnerActionForm.actionTitle',
+                { action: actionVerb, noun: kind.lowerNoun },
+                '{action} {noun}',
+            )}
             onSubmit={submit}
             data-form-standard={`${isCancel ? 'cancel' : 'edit'}-${kind.lowerNoun}`}
             status={[
@@ -397,8 +443,11 @@ export function TradeOwnerActionForm({
                     : null,
                 lane.isWatcherMode ? (
                     <StatusMessage key="watcher" variant="warning">
-                        Watcher mode: this prepares the transaction for your offline signer. Sign it
-                        there, then bring the signed transaction to a wallet that can broadcast it.
+                        {t(
+                            'screen.TradeOwnerActionForm.watcherModeBody',
+                            undefined,
+                            'Watcher mode: this prepares the transaction for your offline signer. Sign it there, then bring the signed transaction to a wallet that can broadcast it.',
+                        )}
                     </StatusMessage>
                 ) : null,
             ]}
@@ -410,7 +459,18 @@ export function TradeOwnerActionForm({
                     loading={submitting || lane.composing}
                     disabled={submitting || lane.composing}
                 >
-                    {lane.isWatcherMode ? 'Create Unsigned Transaction' : `${isCancel ? 'Cancel' : 'Update'} ${kind.noun}`}
+                    {lane.isWatcherMode
+                        ? t('publishFile.review.createUnsigned', undefined, 'Create Unsigned Transaction')
+                        : t(
+                            'screen.TradeOwnerActionForm.actionTitle',
+                            {
+                                action: isCancel
+                                    ? t('common.cancel', undefined, 'Cancel')
+                                    : t('send.multi.save', undefined, 'Update'),
+                                noun: kind.noun,
+                            },
+                            '{action} {noun}',
+                        )}
                 </FormAction>
             )}
             /* From: the item's network (fixed) and the owner address, the only
@@ -424,7 +484,11 @@ export function TradeOwnerActionForm({
                     networkHelp={kind.help.network}
                     address={owner?.address || null}
                     addressHelp={kind.help.from}
-                    pickerLockedReason={`Only the address that placed this ${kind.lowerNoun} can change it.`}
+                    pickerLockedReason={t(
+                        'screen.TradeOwnerActionForm.ownerOnly',
+                        { noun: kind.lowerNoun },
+                        'Only the address that placed this {noun} can change it.',
+                    )}
                 />
             )}
             fee={(
@@ -447,21 +511,34 @@ export function TradeOwnerActionForm({
         >
             <FormSection
                 id="main"
-                title={isCancel ? kind.noun : `${kind.noun} Changes`}
+                title={isCancel
+                    ? kind.noun
+                    : t('screen.TradeOwnerActionForm.changesTitle', { noun: kind.noun }, '{noun} Changes')}
                 icon={isCancel ? kind.icon : Icon.PencilIcon}
                 {...sections.bind('main')}
                 revealKey={revealKey('main')}
                 summary={isCancel
                     ? `#${actionIndex}`
-                    : (changeCount === 0 ? 'No changes' : `${changeCount} ${changeCount === 1 ? 'change' : 'changes'}`)}
+                    : (changeCount === 0
+                        ? t('screen.TradeOwnerActionForm.noChanges', undefined, 'No changes')
+                        : t(
+                            'screen.TradeOwnerActionForm.changeCount',
+                            {
+                                count: changeCount,
+                                unit: changeCount === 1
+                                    ? t('screen.TradeOwnerActionForm.change', undefined, 'change')
+                                    : t('screen.TradeOwnerActionForm.changes', undefined, 'changes'),
+                            },
+                            '{count} {unit}',
+                        ))}
             >
                 {/* What is being cancelled or edited, in the shared FactRows
                     look: label left, value right, one divider per row. The
                     section is the card, so the rows draw none of their own. */}
                 <dl className={facts.list} aria-label={kind.noun} data-trade-owner-facts="">
-                    <dt className={facts.label}>Give</dt>
+                    <dt className={facts.label}>{t('screen.TradeOwnerActionForm.give', undefined, 'Give')}</dt>
                     <dd className={facts.value}>{kind.sideText(row, 'give')}</dd>
-                    <dt className={facts.label}>Get</dt>
+                    <dt className={facts.label}>{t('screen.TradeOwnerActionForm.get', undefined, 'Get')}</dt>
                     <dd className={facts.value}>{kind.sideText(row, 'get')}</dd>
                     <dt className={facts.label}>{kind.indexLabel}</dt>
                     <dd className={facts.value}>#{actionIndex}</dd>
@@ -469,7 +546,7 @@ export function TradeOwnerActionForm({
                 {isCancel ? null : (
                     <>
                         <Input
-                            label="New expiration"
+                            label={t('screen.DispenserDetail.newExpiration', undefined, 'New expiration')}
                             optional
                             type="datetime-local"
                             help={kind.help.expiration}
@@ -479,24 +556,28 @@ export function TradeOwnerActionForm({
                         {/* Allow and block lists are picker fields like Token: the field
                             shows the bound or picked list and opens the list picker. */}
                         <ListField
-                            label="Allow list"
+                            label={t('issue.allowList', undefined, 'Allow list')}
                             optional
                             help={kind.help.allow}
-                            placeholder="None set"
-                            valueText={editListText(allowListIdx, currentAllowList, 'Allow list')}
+                            placeholder={t('issue.listNoneSet', undefined, 'None set')}
+                            valueText={editListText(allowListIdx, currentAllowList, t('issue.allowList', undefined, 'Allow list'))}
                             onOpenPicker={() => setListPickerFor('allow')}
                             onClear={editListClear(allowListIdx, currentAllowList, canRemoveList, setAllowListIdx)}
-                            clearLabel={allowListIdx && allowListIdx !== '0' ? 'Keep the current allow list' : 'Remove allow list'}
+                            clearLabel={allowListIdx && allowListIdx !== '0'
+                                ? t('screen.TradeOwnerActionForm.keepAllowList', undefined, 'Keep the current allow list')
+                                : t('screen.DispenserDetail.removeAllowList', undefined, 'Remove allow list')}
                         />
                         <ListField
-                            label="Block list"
+                            label={t('issue.blockList', undefined, 'Block list')}
                             optional
                             help={kind.help.block}
-                            placeholder="None set"
-                            valueText={editListText(blockListIdx, currentBlockList, 'Block list')}
+                            placeholder={t('issue.listNoneSet', undefined, 'None set')}
+                            valueText={editListText(blockListIdx, currentBlockList, t('issue.blockList', undefined, 'Block list'))}
                             onOpenPicker={() => setListPickerFor('block')}
                             onClear={editListClear(blockListIdx, currentBlockList, canRemoveList, setBlockListIdx)}
-                            clearLabel={blockListIdx && blockListIdx !== '0' ? 'Keep the current block list' : 'Remove block list'}
+                            clearLabel={blockListIdx && blockListIdx !== '0'
+                                ? t('screen.TradeOwnerActionForm.keepBlockList', undefined, 'Keep the current block list')
+                                : t('screen.DispenserDetail.removeBlockList', undefined, 'Remove block list')}
                         />
                     </>
                 )}

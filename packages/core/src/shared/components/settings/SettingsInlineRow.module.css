@@ -115,6 +115,22 @@
     padding: 0 var(--xc-space-3) var(--xc-space-2);
 }
 
+/* A list under a row (the background check run times), lined up with the
+   row title: past the row padding, the 24px icon (--xc-space-6) and the gap
+   after it. */
+.detailList {
+    margin: 0;
+    padding-block: 0 var(--xc-space-2);
+    padding-inline: calc(var(--xc-space-3) * 2 + var(--xc-space-6)) var(--xc-space-3);
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--xc-space-1);
+    color: var(--xc-text-muted);
+    font-size: var(--xc-text-sm);
+    line-height: 1.35;
+}
+
 /* A message slot whose notice has nothing to say takes no space. */
 .error:empty {
     display: none;

@@ -29,7 +29,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); resetWalletModes(); });
 
 describe('LinkForm action preview validation', () => {
-    it('does not advance when either referenced action cannot be verified', async () => {
+    it('doesn\'t advance when either referenced action can\'t be verified', async () => {
         const btc = address('btc-1', BTC);
         const ltc = address('ltc-1', LTC);
         const client = {
@@ -55,7 +55,7 @@ describe('LinkForm action preview validation', () => {
         fireEvent.change(inputs[1], { target: { value: '20' } });
 
         expect(await screen.findByRole('button', { name: 'Looking Up Actions…' })).toBeDisabled();
-        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Could not verify Action 1'));
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Couldn\'t verify Action 1'));
         // The second lookup can still be running when the first one's error
         // shows, so wait for the main action button to become available again.
         // The action label and review title are Title Case.
@@ -86,7 +86,7 @@ describe('LinkForm action preview validation', () => {
         fireEvent.change(inputs[0], { target: { value: '01' } });
         fireEvent.change(inputs[1], { target: { value: '1' } });
 
-        expect(await screen.findByRole('alert')).toHaveTextContent('Cannot link an action to itself');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Can\'t link an action to itself');
         expect(client.getActionByIndex).not.toHaveBeenCalled();
     });
 

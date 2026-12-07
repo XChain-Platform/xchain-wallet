@@ -25,6 +25,13 @@
 // All inputs are passed in explicitly so the function stays pure and
 // testable without mocking React state.
 
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/history.js';
+import '../../i18n/locales/en/walletMenu.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/verifySignature.js';
+import '../../i18n/locales/en/screens/g05.js';
 import { entryTimeMs, pendingDisplayState } from './pendingHistory.js';
 
 /**
@@ -40,21 +47,21 @@ import { entryTimeMs, pendingDisplayState } from './pendingHistory.js';
  * whether the entry's source is one of the wallet's own addresses.
  */
 export const ACTION_TYPE_OPTIONS = [
-    { id: 'send', label: 'Send' },
-    { id: 'receive', label: 'Receive' },
-    { id: 'issue', label: 'Issue' },
-    { id: 'mint', label: 'Mint' },
-    { id: 'destroy', label: 'Destroy' },
-    { id: 'sweep', label: 'Sweep' },
-    { id: 'dispenser', label: 'Dispenser' },
-    { id: 'dispense', label: 'Dispense' },
-    { id: 'order', label: 'Order' },
-    { id: 'swap', label: 'Swap' },
-    { id: 'dividend', label: 'Dividend' },
-    { id: 'broadcast', label: 'Announcement' },
-    { id: 'message', label: 'Message' },
-    { id: 'link', label: 'Link' },
-    { id: 'crosschain', label: 'Cross-chain link' },
+    { id: 'send', get label() { return t('walletMenu.row.send', undefined, 'Send'); } },
+    { id: 'receive', get label() { return t('walletMenu.row.receive', undefined, 'Receive'); } },
+    { id: 'issue', get label() { return t('components.confirmSummary.verbIssue', undefined, 'Issue'); } },
+    { id: 'mint', get label() { return t('routes.manageToken.mint', undefined, 'Mint'); } },
+    { id: 'destroy', get label() { return t('routes.manageToken.destroy', undefined, 'Destroy'); } },
+    { id: 'sweep', get label() { return t('components.confirmSummary.verbSweep', undefined, 'Sweep'); } },
+    { id: 'dispenser', get label() { return t('routes.manageToken.dispenser', undefined, 'Dispenser'); } },
+    { id: 'dispense', get label() { return t('history.filters.typeDispense', undefined, 'Dispense'); } },
+    { id: 'order', get label() { return t('screen.CreateOrderForm.order', undefined, 'Order'); } },
+    { id: 'swap', get label() { return t('components.placeOrderPanel.swap', undefined, 'Swap'); } },
+    { id: 'dividend', get label() { return t('routes.manageToken.dividend', undefined, 'Dividend'); } },
+    { id: 'broadcast', get label() { return t('history.filters.typeAnnouncement', undefined, 'Announcement'); } },
+    { id: 'message', get label() { return t('verifySignature.message', undefined, 'Message'); } },
+    { id: 'link', get label() { return t('components.confirmSummary.verbLink', undefined, 'Link'); } },
+    { id: 'crosschain', get label() { return t('history.filters.typeCrossChainLink', undefined, 'Cross-chain link'); } },
 ];
 
 /**
@@ -78,9 +85,9 @@ export function isCrossChainLink(entry) {
 // emits those bucket names from the raw row payload; the labels below are
 // the plain-language copy shown to the user.
 export const STATUS_OPTIONS = [
-    { id: 'pending', label: 'Pending' },
-    { id: 'confirmed', label: 'Confirmed' },
-    { id: 'failed', label: 'Failed' },
+    { id: 'pending', get label() { return t('history.status.pending', undefined, 'Pending'); } },
+    { id: 'confirmed', get label() { return t('history.status.confirmed', undefined, 'Confirmed'); } },
+    { id: 'failed', get label() { return t('history.status.failed', undefined, 'Failed'); } },
 ];
 
 /**

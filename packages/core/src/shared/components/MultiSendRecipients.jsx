@@ -21,7 +21,6 @@ import { TickerIcon } from './TickerIcon.jsx';
 import { TokenField } from './TokenField.jsx';
 import { useDropZone } from '../hooks/useDropZone.js';
 import {
-    MAX_MULTI_RECIPIENTS,
     RECIPIENT_LINE_FORMAT,
     recipientAmountText,
     recipientTotalsText,
@@ -29,6 +28,7 @@ import {
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/common.js';
 import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/history.js';
 import '../../i18n/locales/en/send.js';
 import styles from './MultiSendRecipients.module.css';
 
@@ -157,15 +157,16 @@ function RecipientEditor({
  * @param {(tick: string) => number | undefined} [props.divisibilityFor]
  * @param {(tick: string) => string | null} [props.maxFor]
  * @param {string | null} [props.error]   the list's own refusal (empty, too many, too large, a row, the balance)
+ * @param {boolean} [props.overTransactionLimit]
+ * @param {() => void} props.onOpenLargeList
  * @param {string} [props.id]
  */
 export function MultiRecipientList({
     chainId, recipients, editDraft, addDraft, onEditDraftChange, onAddDraftChange,
     onStartAdd, onToggleEdit, onCommitEdit, onCommitAdd, onCancelAdd, onRemove,
     onOpenTokenPicker, onOpenContactsPicker, divisibilityFor, maxFor,
-    error = null, id = 'send-multi-list',
+    error = null, overTransactionLimit = false, onOpenLargeList, id = 'send-multi-list',
 }) {
-    const full = recipients.length >= MAX_MULTI_RECIPIENTS;
     const totals = recipientTotalsText(recipients);
     const [toBefore, toAfter] = toAddressParts();
     return (
@@ -239,15 +240,20 @@ export function MultiRecipientList({
                     maxFor={maxFor}
                 />
             ) : null}
-            {!addDraft && !full ? (
+            {!addDraft ? (
                 <Button variant="secondary" icon={<Icon.PlusIcon />} onClick={onStartAdd}>
                     {t('send.multi.addRecipient')}
                 </Button>
             ) : null}
-            {full ? (
-                <FieldNote variant="info" testId="send-multi-limit">
-                    {t('send.multi.limit', { count: MAX_MULTI_RECIPIENTS })}
+            {recipients.length > 0 ? (
+                <FieldNote variant="info" testId="send-multi-count">
+                    {t('history.recipients.recipientCount', { count: recipients.length })}
                 </FieldNote>
+            ) : null}
+            {overTransactionLimit ? (
+                <Button type="button" variant="link" size="sm" onClick={onOpenLargeList}>
+                    {t('send.multi.largeList')}
+                </Button>
             ) : null}
             {totals.length > 0 ? (
                 <p className={styles.totals} data-testid="send-multi-totals">
@@ -276,11 +282,14 @@ export function MultiRecipientList({
  * @param {string | null} [props.error]         line errors, shown after a failed submit
  * @param {string | null} [props.countLine]     the live count or limit line
  * @param {boolean} [props.overLimit]
+ * @param {boolean} [props.showLargeList]
+ * @param {() => void} props.onOpenLargeList
  * @param {string} [props.id]
  */
 export function AdvancedRecipientText({
     text, onTextChange, fileName = '', onFileText, onClearFile, onFileError,
-    fileError = null, error = null, countLine = null, overLimit = false, id = 'send-advanced-text',
+    fileError = null, error = null, countLine = null, overLimit = false,
+    showLargeList = false, onOpenLargeList, id = 'send-advanced-text',
 }) {
     const drop = useDropZone({
         accept: ['.csv', '.txt', 'text/csv', 'text/plain'],
@@ -326,6 +335,11 @@ export function AdvancedRecipientText({
                 onClear={onClearFile}
                 error={fileError}
             />
+            {showLargeList ? (
+                <Button type="button" variant="link" size="sm" onClick={onOpenLargeList}>
+                    {t('send.multi.largeList')}
+                </Button>
+            ) : null}
         </div>
     );
 }

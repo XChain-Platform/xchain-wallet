@@ -79,7 +79,7 @@ describe('ParallelComposer row editor', () => {
         expect(screen.getByText('The wallet address that signs this row and pays its network fee.')).toBeTruthy();
         expect(screen.getByText(/^The raw action this row sends\./)).toBeTruthy();
         expect(screen.getByText("A JSON object containing this action's fields, using the same format as Advanced action.")).toBeTruthy();
-        expect(screen.getByText(/queue is not atomic/)).toBeTruthy();
+        expect(screen.getByText(/queue isn't atomic/)).toBeTruthy();
     });
 
     it('waits to ask for an action until the user touches the row or submits the queue', async () => {

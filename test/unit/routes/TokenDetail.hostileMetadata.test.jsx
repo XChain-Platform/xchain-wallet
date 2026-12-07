@@ -127,7 +127,7 @@ describe('TokenDetail issuer metadata', () => {
         expect(await screen.findByRole('link', { name: 'Open A' })).toBeTruthy();
     });
 
-    it('does not load a script-scheme icon', async () => {
+    it('doesn\'t load a script-scheme icon', async () => {
         renderInfo({ images: [{ type: 'icon', url: 'javascript:alert(1)' }], description: 'plain' });
         await openDetails();
         await screen.findByText('plain');
@@ -136,8 +136,8 @@ describe('TokenDetail issuer metadata', () => {
     });
 });
 
-describe('TokenDetail when token information cannot be read', () => {
-    it('ends the loading state with one notice that the details could not be loaded', async () => {
+describe('TokenDetail when token information can\'t be read', () => {
+    it('ends the loading state with one notice that the details couldn\'t be loaded', async () => {
         const messaging = {
             getSettings: vi.fn().mockResolvedValue({ walletMode: 'full' }),
             getTokenInfo: vi.fn().mockRejectedValue(new Error('offline')),
@@ -151,13 +151,13 @@ describe('TokenDetail when token information cannot be read', () => {
                 <TokenDetail walletId="w1" chainId={CHAIN} tick="OFFLINE" kind="token" quantity="1" onBack={() => {}} />
             </MessagingProvider>,
         );
-        expect(await screen.findAllByText('Token details could not be loaded from the explorer. Try again in a moment.')).toHaveLength(1);
+        expect(await screen.findAllByText('Token details couldn\'t be loaded from the explorer. Try again in a moment.')).toHaveLength(1);
         expect(screen.queryByText('No additional information')).toBeNull();
         expect(document.querySelector('[aria-busy="true"]')).toBeNull();
     });
 });
 
-describe('TokenDetail market panel when token information cannot be read', () => {
+describe('TokenDetail market panel when token information can\'t be read', () => {
     it('says market data is unavailable instead of loading forever', async () => {
         const messaging = {
             getSettings: vi.fn().mockResolvedValue({ walletMode: 'full' }),
@@ -174,7 +174,7 @@ describe('TokenDetail market panel when token information cannot be read', () =>
         );
         // Market figures are rows in the Details tab; once the read has failed the price row must
         // not sit in its loading state (the failure notice above says the details are unavailable).
-        await screen.findByText('Token details could not be loaded from the explorer. Try again in a moment.');
+        await screen.findByText('Token details couldn\'t be loaded from the explorer. Try again in a moment.');
         await openDetails();
         await screen.findByText('Price');
         expect(screen.queryByLabelText('Loading')).toBeNull();

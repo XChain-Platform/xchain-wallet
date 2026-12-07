@@ -175,6 +175,23 @@ describe('lazy locale loading', () => {
         warn.mockRestore();
     });
 
+    test('with no registered importer a later pick calls only the bundler loader', async () => {
+        // A built web page and the packaged extension register no importer,
+        // so no chunk is ever imported under a URL outside the pinned set.
+        const i18n = await import('../../packages/core/src/i18n/index.js');
+        const chunkUrl = new URL('../../packages/core/src/i18n/locales/xx-pinned/index.js', import.meta.url).href;
+        const loader = vi.fn()
+            .mockRejectedValueOnce(new TypeError(`Failed to fetch dynamically imported module: ${chunkUrl}`))
+            .mockResolvedValueOnce({ 'common.back': 'Pinned' });
+        i18n.__setLazyLocaleLoadersForTests({ './locales/xx-pinned/index.js': loader });
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+        expect(await i18n.setLocale('xx-pinned')).toBe('en');
+        expect(await i18n.setLocale('xx-pinned')).toBe('xx-pinned');
+        expect(loader).toHaveBeenCalledTimes(2);
+        warn.mockRestore();
+    });
+
     test('an unknown, non-discoverable locale still throws synchronously', () => {
         expect(() => setLocale('zz-not-real')).toThrow(/unknown locale/);
     });

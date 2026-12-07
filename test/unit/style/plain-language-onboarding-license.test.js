@@ -9,17 +9,17 @@ import { PLAIN_LANGUAGE_TERM_PATTERN } from './plain-language-jargon.js';
 const ROOT = process.cwd();
 const ONBOARDING = resolve(ROOT, 'packages/core/src/shared/routes/Onboarding.jsx');
 
-// The license summary on first launch is plain source text, not a locale
-// module, so the locale jargon scan does not see it.
+// Check the English fallbacks kept beside the first-launch license copy.
 
-// Pulls each `text:` entry of the LICENSE_SUMMARY array; comments elsewhere in
-// the file (which name BIP39 test vectors) stay out of the scan.
+// Pulls the English fallback from each t() in the LICENSE_SUMMARY array;
+// comments elsewhere in the file stay out of the scan.
 export function licenseSummaryTexts(source) {
     const start = source.indexOf('const LICENSE_SUMMARY = [');
     if (start < 0) return null;
     const end = source.indexOf('\n];', start);
     const block = source.slice(start, end);
-    return [...block.matchAll(/\btext:\s*(['`])((?:(?!\1)[^\\]|\\.)*)\1/g)].map((m) => m[2]);
+    return [...block.matchAll(/\btext:\s*t\([\s\S]*?,\s*[\s\S]*?,\s*(['"`])((?:(?!\1)[^\\]|\\.)*)\1\s*,?\s*\)/g)]
+        .map((m) => m[2]);
 }
 
 describe('plain-language onboarding license summary', () => {
@@ -27,8 +27,8 @@ describe('plain-language onboarding license summary', () => {
         const sample = [
             '// a BIP39 test vector',
             'const LICENSE_SUMMARY = [',
-            "    { text: 'Keep access to any BIP39 passphrase.' },",
-            '    { text: `Keep ${x} safe.`, critical: true },',
+            "    { text: t('one', undefined, 'Keep access to any BIP39 passphrase.') },",
+            "    { text: t('two', { x }, `Keep ${x} safe.`), critical: true },",
             '];',
         ].join('\n');
         expect(licenseSummaryTexts(sample)).toEqual(['Keep access to any BIP39 passphrase.', 'Keep ${x} safe.']);

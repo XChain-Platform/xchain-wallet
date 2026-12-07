@@ -28,12 +28,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, ChainBadge, Icon, Notice, StatusMessage, useReducedMotion } from '@xchain-wallet/core/ui';
 import { defaultRegistry } from '../../registry/index.js';
 import { useMessaging } from '../useMessaging.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { useReachability } from '../hooks/useReachability.js';
 import { withAutoLockHold } from '../hooks/autoLockGuard.js';
 import { useToast } from './ToastHost.jsx';
 import { broadcastFailureKindFromError, QUEUED_BROADCAST_IN_FLIGHT_NAME } from '../../flows/broadcastPermanence.js';
 import styles from './QueuedBroadcastBanner.module.css';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/pinned22.js';
 
 const chainRegistry = defaultRegistry();
 
@@ -124,9 +126,9 @@ export function QueuedBroadcastBanner({ walletId, intervalMs = 30_000 }) {
     useEffect(() => {
         void refresh();
         if (intervalMs > 0) {
-            const id = setInterval(() => { void refresh(); }, intervalMs);
+            const stopPoll = startVisibleInterval(() => { void refresh(); }, intervalMs);
             return () => {
-                clearInterval(id);
+                stopPoll();
                 refreshRequestRef.current += 1;
             };
         }
@@ -147,10 +149,10 @@ export function QueuedBroadcastBanner({ walletId, intervalMs = 30_000 }) {
         if (now - lastPromptedAtRef.current < 60_000) return;
         lastPromptedAtRef.current = now;
         showToast({
-            message: queue.length === 1
-                ? '1 transaction is ready to send.'
-                : `${queue.length} transactions are ready to send.`,
-            actionLabel: 'Review',
+            message: t('shell.queuedBroadcastBanner.transactionsReady', {
+                count: queue.length,
+            }, '{count, plural, one {1 transaction is ready to send.} other {{count} transactions are ready to send.}}'),
+            actionLabel: t('shell.queuedBroadcastBanner.review', {}, 'Review'),
             onAction: () => {
                 const sendButton = bannerRef.current?.querySelector('[data-queued-send]');
                 if (sendButton && typeof sendButton.focus === 'function') {
@@ -171,6 +173,7 @@ export function QueuedBroadcastBanner({ walletId, intervalMs = 30_000 }) {
         const action = { messaging, walletId };
         actionRef.current = action;
         setBusyId(id);
+        // i18n-ignore: internal state identifier
         setBusyKind('send');
         setError(null);
         try {
@@ -179,7 +182,10 @@ export function QueuedBroadcastBanner({ walletId, intervalMs = 30_000 }) {
             const list = await refresh();
             if (!isCurrentAction(action)) return;
             if (!list) setQueue((prev) => prev.filter((entry) => entry.id !== id));
-            showToast({ message: 'Transaction sent.', variant: 'success' });
+            showToast({
+                message: t('shell.queuedBroadcastBanner.transactionSent', {}, 'Transaction sent.'),
+                variant: 'success',
+            });
         } catch (err) {
             if (!isCurrentAction(action)) return;
             // Re-list first: the host removes the entry before it throws on a
@@ -207,6 +213,7 @@ export function QueuedBroadcastBanner({ walletId, intervalMs = 30_000 }) {
         const action = { messaging, walletId };
         actionRef.current = action;
         setBusyId(id);
+        // i18n-ignore: internal state identifier
         setBusyKind('remove');
         setError(null);
         try {
@@ -215,7 +222,9 @@ export function QueuedBroadcastBanner({ walletId, intervalMs = 30_000 }) {
             const list = await refresh();
             if (!isCurrentAction(action)) return;
             if (!list) setQueue((prev) => prev.filter((entry) => entry.id !== id));
-            showToast({ message: 'Transaction removed from the queue.' });
+            showToast({
+                message: t('shell.queuedBroadcastBanner.transactionRemoved', {}, 'Transaction removed from the queue.'),
+            });
         } catch (_err) {
             if (!isCurrentAction(action)) return;
             // Re-list so a row the host already removed does not linger.
@@ -223,11 +232,13 @@ export function QueuedBroadcastBanner({ walletId, intervalMs = 30_000 }) {
             if (!isCurrentAction(action)) return;
             const removed = Array.isArray(list) && !list.some((entry) => entry?.id === id);
             if (removed) {
-                showToast({ message: 'Transaction removed from the queue.' });
+                showToast({
+                    message: t('shell.queuedBroadcastBanner.transactionRemoved', {}, 'Transaction removed from the queue.'),
+                });
             } else {
                 setError(list
-                    ? 'Could not remove this transaction. It is still waiting to send.'
-                    : 'Could not confirm whether this transaction was removed. Check the queue again.');
+                    ? t('shell.queuedBroadcastBanner.removeFailed', {}, "Couldn't remove this transaction. It's still waiting to send.")
+                    : t('shell.queuedBroadcastBanner.removeUnconfirmed', {}, "Couldn't confirm whether this transaction was removed. Check the queue again."));
             }
         } finally {
             if (actionRef.current === action) actionRef.current = null;
@@ -340,21 +351,19 @@ export function queuedBroadcastFailure(err, list, id) {
     if (removed && kind === 'permanent') {
         return {
             removed,
-            message: 'The network refused this transaction for good, so it was removed from the queue. '
-                + 'Check your activity first: it may already have gone through.',
+            message: t('shell.queuedBroadcastBanner.permanentFailureRemoved', {}, 'The network refused this transaction for good, so it was removed from the queue. Check your activity first: it may already have gone through.'),
         };
     }
     if (removed) {
         return {
             removed,
-            message: 'This transaction is no longer in the queue and was not sent this time. '
-                + 'Check your activity to see what happened to it.',
+            message: t('shell.queuedBroadcastBanner.removedWithoutSending', {}, "This transaction is no longer in the queue and wasn't sent this time. Check your activity to see what happened to it."),
         };
     }
     if (listed !== false && /** @type {any} */ (err)?.name === QUEUED_BROADCAST_IN_FLIGHT_NAME) {
         return {
             removed: false,
-            message: 'This transaction is being sent from another window. Wait for that send to finish.',
+            message: t('shell.queuedBroadcastBanner.sendingElsewhere', {}, 'This transaction is being sent from another window. Wait for that send to finish.'),
         };
     }
     if (kind === 'transient') {
@@ -365,19 +374,19 @@ export function queuedBroadcastFailure(err, list, id) {
             const seconds = Math.max(1, Math.ceil(retryAfterMs / 1_000));
             return {
                 removed,
-                message: 'Sending failed, and the transaction is still queued. '
-                    + `Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`,
+                message: t('shell.queuedBroadcastBanner.retryAfter', {
+                    seconds,
+                }, 'Sending failed, and the transaction is still queued. Try again in {seconds} {seconds, plural, one {second} other {seconds}}.'),
             };
         }
         return {
             removed,
-            message: 'Sending failed, and the transaction is still queued. '
-                + 'You can try sending it again once the network is reachable.',
+            message: t('shell.queuedBroadcastBanner.retryWhenReachable', {}, 'Sending failed, and the transaction is still queued. You can try sending it again once the network is reachable.'),
         };
     }
     return {
         removed,
-        message: 'Could not send this transaction. It is still waiting to send. Try again.',
+        message: t('screen.pinned22.queuedBroadcastFailed', undefined, "Couldn't send this transaction. It's still waiting to send. Try again."),
     };
 }
 
@@ -387,9 +396,21 @@ function chainBadge(chainId) {
 }
 
 function ageString(signedAt) {
-    if (typeof signedAt !== 'number' || !Number.isFinite(signedAt)) return 'just now';
+    if (typeof signedAt !== 'number' || !Number.isFinite(signedAt)) {
+        return t('shell.queuedBroadcastBanner.justNow', {}, 'just now');
+    }
     const diffMs = Math.max(0, Date.now() - signedAt);
-    if (diffMs < 60_000) return `${Math.max(1, Math.round(diffMs / 1000))}s ago`;
-    if (diffMs < 3_600_000) return `${Math.round(diffMs / 60_000)}m ago`;
-    return `${Math.round(diffMs / 3_600_000)}h ago`;
+    if (diffMs < 60_000) {
+        return t('shell.queuedBroadcastBanner.secondsAgo', {
+            value: Math.max(1, Math.round(diffMs / 1000)),
+        }, '{value}s ago');
+    }
+    if (diffMs < 3_600_000) {
+        return t('shell.queuedBroadcastBanner.minutesAgo', {
+            value: Math.round(diffMs / 60_000),
+        }, '{value}m ago');
+    }
+    return t('shell.queuedBroadcastBanner.hoursAgo', {
+        value: Math.round(diffMs / 3_600_000),
+    }, '{value}h ago');
 }

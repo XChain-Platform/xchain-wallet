@@ -270,7 +270,7 @@ describe('DispenserDetail tabs and action list', () => {
         for (const name of [/^Refill(?! Dispenser$)/, /^Change expiration/, /^Allow and block lists/, /^Close(?! Dispenser$)/]) {
             const row = utils.getByRole('button', { name });
             expect(row.getAttribute('aria-disabled')).toBe('true');
-            expect(row.textContent).toContain('Dispenser is not open');
+            expect(row.textContent).toContain('Dispenser isn\'t open');
         }
         await press(utils, /^Refill(?! Dispenser$)/);
         expect(utils.queryByRole('button', { name: 'Refill Dispenser' })).toBeNull();

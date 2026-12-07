@@ -20,16 +20,16 @@ import { ISSUE_LOCKS } from '../../../packages/core/src/shared/routes/issueLocks
 import { LOCK_FLAGS } from '../../../packages/core/src/shared/utils/issueAdvancedFields.js';
 
 const APPROVED = [
-    ['LOCK_MAX_SUPPLY', 'Max supply', 'No one can raise the supply cap'],
-    ['LOCK_MAX_MINT', 'Max mint per transaction', 'That limit never changes'],
-    ['LOCK_MINT', 'Minting', 'Blocks the public MINT'],
-    ['LOCK_MINT_SUPPLY', 'Mint supply', "Blocks the owner's MINT_SUPPLY through ISSUE"],
-    ['LOCK_DESCRIPTION', 'Description', 'Description can never change'],
-    ['LOCK_SLEEP', 'Pause', 'The token can never be paused'],
+    ['LOCK_MAX_SUPPLY', 'Max supply', 'No one can raise the supply cap.'],
+    ['LOCK_MAX_MINT', 'Max mint per transaction', 'That limit never changes.'],
+    ['LOCK_MINT', 'Minting', 'Blocks the public MINT.'],
+    ['LOCK_MINT_SUPPLY', 'Mint supply', "Blocks the owner's MINT_SUPPLY through ISSUE."],
+    ['LOCK_DESCRIPTION', 'Description', 'Description can never change.'],
+    ['LOCK_SLEEP', 'Pause', 'The token can never be paused.'],
     [
         'LOCK_CALLBACK',
         'Callback',
-        'No one can ever run a callback on this token again, and its block, token and amount never change',
+        'No one can ever run a callback on this token again, and its block, token and amount never change.',
     ],
 ];
 

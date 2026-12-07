@@ -48,7 +48,7 @@ describe('active address helper edges', () => {
         };
 
         await expect(getActiveAddresses(vault, chainRegistry, { activeNetwork: 'mainnet' })).resolves.toEqual([
-            { address: 'same', chainId: 'bitcoin-mainnet', label: 'Bitcoin', network: 'mainnet' },
+            { address: 'same', chainId: 'bitcoin-mainnet', label: 'Bitcoin', network: 'mainnet', walletId: 'real-wallet' },
             { address: 'fallback', chainId: 'litecoin-mainnet', label: 'litecoin', network: 'mainnet' },
         ]);
     });

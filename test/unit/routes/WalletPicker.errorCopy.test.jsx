@@ -26,18 +26,18 @@ describe('WalletPicker error copy', () => {
     it('hides developer details from a wallet-list failure', async () => {
         mount({
             listWallets: () => {
-                throw new TypeError("Cannot read properties of undefined (reading 'map')");
+                throw new TypeError("Can't read properties of undefined (reading 'map')");
             },
         });
 
-        expect(await screen.findByText('Could not load your wallets. Try again.')).toBeTruthy();
-        expect(screen.queryByText(/Cannot read properties/)).toBeNull();
+        expect(await screen.findByText('Couldn\'t load your wallets. Try again.')).toBeTruthy();
+        expect(screen.queryByText(/Can't read properties/)).toBeNull();
     });
 
     it('describes a missing wallet-list capability without naming code', async () => {
         mount({});
 
-        expect(await screen.findByText('Wallet switching is not available here.')).toBeTruthy();
+        expect(await screen.findByText('Wallet switching isn\'t available here.')).toBeTruthy();
         expect(screen.queryByText(/messaging\./)).toBeNull();
     });
 });

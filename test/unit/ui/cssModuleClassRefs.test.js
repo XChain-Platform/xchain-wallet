@@ -25,6 +25,14 @@ function sources(dir, found = []) {
     return found;
 }
 
+function usedClassNames(text, binding) {
+    const code = text.replace(
+        /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"/g,
+        (quoted) => ' '.repeat(quoted.length),
+    );
+    return new Set([...code.matchAll(new RegExp(`\\b${binding}\\.([A-Za-z_]\\w*)`, 'g'))].map((match) => match[1]));
+}
+
 function undefinedReferences(base) {
     const found = [];
     for (const file of sources(join(root, 'packages', base))) {
@@ -33,7 +41,7 @@ function undefinedReferences(base) {
             let css;
             try { css = readFileSync(resolve(dirname(file), rel), 'utf8'); } catch { continue; }
             const defined = new Set([...css.matchAll(/\.([A-Za-z_][\w-]*)/g)].map((match) => match[1]));
-            const used = new Set([...text.matchAll(new RegExp(`\\b${binding}\\.([A-Za-z_]\\w*)`, 'g'))].map((match) => match[1]));
+            const used = usedClassNames(text, binding);
             for (const name of used) {
                 if (!defined.has(name)) found.push(`${file.slice(root.length + 1)} ${binding}.${name}`);
             }
@@ -43,6 +51,17 @@ function undefinedReferences(base) {
 }
 
 describe('CSS module class references', () => {
+    it('ignores class-shaped text in quoted strings but scans code and templates', () => {
+        const text = [
+            "t('contacts.picker.open');",
+            't("contacts.picker.closed");',
+            'picker.someClass;',
+            '`${picker.templateClass}`;',
+        ].join('\n');
+
+        expect([...usedClassNames(text, 'picker')]).toEqual(['someClass', 'templateClass']);
+    });
+
     it('reads no class the module does not define, beyond the shrinking known list', () => {
         const found = undefinedReferences('core').sort();
         expect(found).toEqual([...KNOWN_UNDEFINED].sort());

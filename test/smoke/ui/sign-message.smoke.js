@@ -47,6 +47,14 @@ const desktopAppSrc = readFileSync(
     join(wsRoot, 'packages', 'desktop', 'renderer', 'App.jsx'),
     'utf8',
 );
+const componentsCopy = readFileSync(
+    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'components.js'),
+    'utf8',
+);
+const commonCopy = readFileSync(
+    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'common.js'),
+    'utf8',
+);
 
 // --- form structure ---------------------------------------------------
 
@@ -55,15 +63,18 @@ assert.match(formSrc, /messaging\.signMessageRequest/, 'calls messaging.signMess
 assert.match(formSrc, /messaging\.getAddressesByChain/, 'loads chain/address map');
 // The Wallet Form Standard's FromSection renders the NetworkField
 // picker and the own-address AddressField (icon="addresses").
-assert.match(formSrc, /<FromSection[\s\S]*title="Signing with"[\s\S]*onNetworkChange=/, 'uses the standard Signing with section (NetworkField picker, U59)');
+assert.match(formSrc, /<FromSection[\s\S]*title=\{t\(["']components\.confirmActionModal\.signingWith["'][^)]*\)\}[\s\S]*onNetworkChange=/, 'uses the standard Signing with section (NetworkField picker, U59)');
+assert.match(componentsCopy, /["']components\.confirmActionModal\.signingWith["']:\s*["']Signing with["']/, 'the standard source section keeps its English title');
 assert.match(formSrc, /<FromSection[\s\S]*onOpenPicker=/, 'uses the own-address field of the standard source section');
 assert.match(formSrc, /<OwnAddressPickerScreen/, 'opens the own-address picker');
 assert.match(formSrc, /<Textarea/, 'uses the kit message textarea');
 assert.match(
     formSrc,
-    /!signerReady[\s\S]*type="password"[\s\S]*label="Password"/,
+    /!signerReady[\s\S]*type="password"[\s\S]*label=\{t\(["']common\.password["'][^)]*\)\}/,
     'the form asks for a password only when the signer is not ready',
 );
+assert.match(commonCopy, /["']common\.password["']:\s*["']Password["']/,
+    'the conditional password field keeps its English label');
 assert.match(formSrc, /CopyButton/, 'has copy-signature affordance');
 assert.match(
     formSrc,

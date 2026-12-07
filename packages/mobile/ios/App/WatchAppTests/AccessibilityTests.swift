@@ -49,12 +49,12 @@ final class AccessibilityTests: XCTestCase {
                     setMode: { _ in },
                     open: { _ in }
                 )
-                if display.lines.isEmpty {
+                if screen.rows.isEmpty {
                     XCTAssertNil(expectedMode.a11y, "\(fixture) \(modeName)")
                     continue
                 }
                 XCTAssertEqual(
-                    display.lines.indices.map(screen.rowLabel),
+                    screen.rows.map { screen.rowLabel($0.index) },
                     try XCTUnwrap(expectedMode.a11y),
                     "\(fixture) \(modeName)"
                 )
@@ -77,24 +77,26 @@ final class AccessibilityTests: XCTestCase {
             snapshot.totals.fiatText
         )
         XCTAssertNotNil(balances.header)
-        for (control, expected) in [
-            (BalancesToolbarRules.Control.bell, "Alerts"),
-            (.qr, "Receive"),
-            (.status, "Status"),
-        ] {
-            XCTAssertEqual(
-                balancesScreen.toolbarContent.controlLabel(control),
-                expected
-            )
-        }
-        let requestModel = try XCTUnwrap(balancesScreen.requestModel)
-        XCTAssertEqual(balancesScreen.requestLabel(requestModel), "1 request waiting")
-        for key in balancesScreen.display.banners {
-            XCTAssertEqual(balancesScreen.controlLabel(key), text(key))
-        }
-        if let age = balancesScreen.display.ageLine {
-            XCTAssertEqual(balancesScreen.controlLabel(age), text(age))
-        }
+        let menu = WatchMenuScreen(
+            mode: .fiat,
+            isTestNetwork: false,
+            unreadCount: 2,
+            waitingCount: 1,
+            setMode: { _ in },
+            open: { _ in }
+        )
+        XCTAssertEqual(menu.controlLabel("w1.receive"), "Receive")
+        XCTAssertEqual(menu.countLabel("w3.title", count: 2), "Alerts, 2")
+        XCTAssertEqual(menu.countLabel("w1.requests", count: 1), "Requests, 1")
+        XCTAssertEqual(menu.controlLabel("w1.showAmountsIn"), "Show amounts in")
+        XCTAssertEqual(menu.controlLabel(WatchMenuScreen.aboutKey), "About")
+        let amounts = AmountsChoiceScreen(
+            mode: .fiat,
+            isTestNetwork: false,
+            setMode: { _ in }
+        )
+        XCTAssertEqual(amounts.controlLabel(AmountsChoiceScreen.fiatKey), "Fiat")
+        XCTAssertEqual(amounts.controlLabel(AmountsChoiceScreen.unitsKey), "Units")
 
         let detail = TokenDetailPresenter.present(
             row: snapshot.rows[0], detail: nil, phoneReachable: false

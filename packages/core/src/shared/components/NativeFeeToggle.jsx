@@ -12,6 +12,7 @@ import { ToggleRow, ROW_LAYOUT, ROW_HINT } from './settings/_settingsPrimitives.
 import { protocolFeeRowCopy } from '../../flows/protocolFeeRow.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/flows.js';
+import '../../i18n/locales/en/screens/g01c.js';
 
 /**
  * How this action's protocol fee gets paid, in the one place a form shows it.
@@ -78,8 +79,10 @@ export function NativeFeeToggle({
         fee, coinTicker, mandatory, checked: !!checked, unverified,
     });
     const hint = copy.variant === 'toggle'
-        ? `On sends the protocol fee's ${coinTicker} equivalent as an on-chain output; `
-          + `off deducts the fee from your XCHAIN balance. ${copy.hint}`
+        ? t('screen.NativeFeeToggle.paymentChoice', {
+            ticker: coinTicker,
+            hint: copy.hint,
+        }, "On sends the protocol fee's {ticker} equivalent as an on-chain output; off deducts the fee from your XCHAIN balance. {hint}")
         : copy.hint;
 
     // A statement covers both the no-choice chains and any action whose fee is

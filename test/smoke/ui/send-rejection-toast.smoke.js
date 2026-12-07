@@ -26,6 +26,10 @@ const routes = join(core, 'src', 'shared', 'routes');
 const sendPath = join(routes, 'Send.jsx');
 assert.ok(existsSync(sendPath), 'Send.jsx exists');
 const send = readFileSync(sendPath, 'utf8');
+const g11 = readFileSync(
+    join(core, 'src', 'i18n', 'locales', 'en', 'screens', 'g11.js'),
+    'utf8',
+);
 
 // --- 1. useToast import wired in -----------------------------------------
 
@@ -47,8 +51,12 @@ assert.ok(
 // --- 3. Toast call uses spec wording -------------------------------------
 
 assert.ok(
-    /showToast\(\s*\{\s*message:\s*['"]Transaction cancelled\.['"]/.test(send),
+    /showToast\(\s*\{\s*message:\s*t\('screen\.send\.cancelled', undefined, 'Transaction cancelled\.'\)/.test(send),
     'Send.jsx shows "Transaction cancelled." toast on user-cancel (§30.5 wording)',
+);
+assert.ok(
+    /'screen\.send\.cancelled': 'Transaction cancelled\.'/.test(g11),
+    'cancelled toast translation preserves the spec wording',
 );
 
 // --- 4. Cancel branch routes back to the composing form ------------------
@@ -59,11 +67,9 @@ assert.ok(
 // Anchor on `const isBadPassword` (unique to the handleSubmit catch) so we
 // don't accidentally grab the earlier saveContact catch block, which grew
 // when Send.jsx was refactored and moved above the submit handler.
-// Window widened from 1500 to 2200: the handleSubmit catch block grew when
-// a later change added plain-language error humanizing (humanizeError) alongside
-// the existing user-cancel / bad-password branches. Widened again to 2800
-// when Back on the hardware sign page gained its return-to-review branch.
-const catchBlockMatch = send.match(/\}\s*catch\s*\(\s*err\s*\)\s*\{\s*\n\s+const isBadPassword[\s\S]{0,2800}?\n\s{4,8}\}/);
+// Match through this handler's finally boundary so translated fallback length
+// cannot widen the portion of Send.jsx covered by the behavior assertions.
+const catchBlockMatch = send.match(/\}\s*catch\s*\(\s*err\s*\)\s*\{\s*\n\s+const isBadPassword[\s\S]*?\n\s{8}\}\s*finally\s*\{/);
 assert.ok(catchBlockMatch, 'Send.jsx still has a catch (err) block in handleSubmit');
 const catchSrc = catchBlockMatch[0];
 assert.ok(

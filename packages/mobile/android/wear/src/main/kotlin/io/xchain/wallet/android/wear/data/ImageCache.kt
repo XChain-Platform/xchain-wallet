@@ -33,6 +33,7 @@ class ImageCache(private val directory: File) {
         file(hash).writeBytes(data)
         lru.touch(hash)
         evict()
+        WatchDataBus.artworkChanged()
         return true
     }
 

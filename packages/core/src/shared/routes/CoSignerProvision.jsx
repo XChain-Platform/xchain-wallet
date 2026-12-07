@@ -57,6 +57,15 @@ import {
 } from '../utils/coSignerPolicyLimit.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/common.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/extension.js';
+import '../../i18n/locales/en/firstPaint.js';
+import '../../i18n/locales/en/multisig.js';
+import '../../i18n/locales/en/renameAccount.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/screens/g05.js';
 import styles from './IssueTokenForm.module.css';
 // The token page's details card: label-left value-right fact rows.
 import tokenPageStyles from './ManageToken.module.css';
@@ -84,11 +93,11 @@ const PUBKEY_RE = /^(02|03)[0-9a-fA-F]{64}$/;
 function policyAddressError(built, descriptor) {
     for (const [index, address] of (built.policy.allowedDestinations || []).entries()) {
         const error = addressValidationError(address, descriptor);
-        if (error) return `Allowed recipient ${index + 1}: ${error}`;
+        if (error) return t('screen.CoSignerProvision.allowedRecipientError', { number: index + 1, error }, 'Allowed recipient {number}: {error}');
     }
     for (const [index, output] of built.allowedOutputs.entries()) {
         const error = addressValidationError(output.address, descriptor);
-        if (error) return `Allowed output ${index + 1}: ${error}`;
+        if (error) return t('screen.CoSignerProvision.allowedOutputError', { number: index + 1, error }, 'Allowed output {number}: {error}');
     }
     return null;
 }
@@ -127,7 +136,7 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
     const [daemonAddressId, setDaemonAddressId] = useState('');
     const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
     const [agentPubkey, setAgentPubkey] = useState('');
-    const [name, setName] = useState('Agent account');
+    const [name, setName] = useState(t('extension.sign.agentAccount', {}, 'Agent account'));
     const [policyDraft, setPolicyDraft] = useState(emptyPolicyDraft());
 
     const [stage, setStage] = useState(/** @type {'compose' | 'review' | 'submitting' | 'done'} */ ('compose'));
@@ -151,9 +160,9 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
         setChainId(null);
         setDaemonAddressId('');
         setAgentPubkey('');
-        setName('Agent account');
+        setName(t('extension.sign.agentAccount', {}, 'Agent account'));
         setPolicyDraft(emptyPolicyDraft());
-        setStage('compose');
+        setStage('compose'); // i18n-ignore: stage id
         setSubmitError(null);
         setReviewPayload(null);
         setResult(null);
@@ -167,7 +176,7 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
                 );
                 if (!btcWithAddresses) {
                     setLoadError(
-                        'Agent accounts are Bitcoin-only at launch. Use Receive on a BTC network to generate an address first.',
+                        t('screen.CoSignerProvision.bitcoinOnly', {}, 'Agent accounts are Bitcoin-only at launch. Use Receive on a BTC network to generate an address first.'),
                     );
                     return;
                 }
@@ -175,7 +184,7 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
             })
             .catch((err) => {
                 if (!cancelled && requestRef.current === request) {
-                    setLoadError(userFacingMessage(err, 'Failed to load your addresses.'));
+                    setLoadError(userFacingMessage(err, t('screen.CoSignerProvision.loadFailed', {}, 'Failed to load your addresses.')));
                 }
             });
         return () => {
@@ -217,21 +226,21 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
     // and outlines its field.
     const [attempted, setAttempted] = useState(false);
     const composeError = useMemo(() => {
-        if (!chainId) return 'Pick a Bitcoin network.';
-        if (!btcChainIds.includes(chainId) || !descriptor) return 'Pick a supported Bitcoin network.';
-        if (!daemonAddress) return 'Pick one of your addresses to be this wallet\'s key.';
+        if (!chainId) return t('screen.CoSignerProvision.pickBitcoinNetwork', {}, 'Pick a Bitcoin network.');
+        if (!btcChainIds.includes(chainId) || !descriptor) return t('screen.CoSignerProvision.pickSupportedBitcoinNetwork', {}, 'Pick a supported Bitcoin network.');
+        if (!daemonAddress) return t('screen.CoSignerProvision.pickWalletKey', {}, "Pick one of your addresses to be this wallet's key.");
         if (!PUBKEY_RE.test(String(daemonAddress.publicKey || ''))) {
-            return 'The selected address has no valid compressed public key on record.';
+            return t('screen.CoSignerProvision.invalidWalletPublicKey', {}, 'The selected address has no valid compressed public key on record.');
         }
-        if (!daemonAddress.derivationPath) return 'The selected address has no derivation path on record.';
+        if (!daemonAddress.derivationPath) return t('screen.CoSignerProvision.missingDerivationPath', {}, 'The selected address has no derivation path on record.');
         if (!PUBKEY_RE.test(agentPubkey.trim())) {
-            return 'Enter the agent public key: 66 characters starting with 02 or 03.';
+            return t('screen.CoSignerProvision.invalidAgentPublicKey', {}, 'Enter the agent public key: 66 characters starting with 02 or 03.');
         }
         if (walletKeyXOnly.has(agentPubkey.trim().toLowerCase().slice(2))) {
-            return 'The agent key must differ from every key in this wallet.';
+            return t('screen.CoSignerProvision.duplicateAgentKey', {}, 'The agent key must differ from every key in this wallet.');
         }
         const sourceAddressError = addressValidationError(daemonAddress.address, descriptor);
-        if (sourceAddressError) return `This wallet's address: ${sourceAddressError}`;
+        if (sourceAddressError) return t('screen.CoSignerProvision.walletAddressError', { error: sourceAddressError }, "This wallet's address: {error}");
         const built = buildPolicyDraft(policyDraft);
         if (built.error) return built.error;
         const addressError = policyAddressError(built, descriptor);
@@ -272,10 +281,10 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
             daemonDerivationPath: daemonAddress.derivationPath,
             policy: declared.policy,
             allowedOutputs: built.allowedOutputs,
-            name: name.trim() || 'Agent account',
+            name: name.trim() || t('extension.sign.agentAccount', {}, 'Agent account'),
         });
         setSubmitError(null);
-        setStage('review');
+        setStage('review'); // i18n-ignore: stage id
     }
 
     async function handleSubmit(event) {
@@ -285,21 +294,21 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
         const request = requestRef.current;
         const payload = reviewPayload;
         submittingRef.current = true;
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: stage id
         setSubmitError(null);
         try {
             const r = await messaging.provisionCoSignerAccount(payload);
             if (requestRef.current === request) {
                 if (!r || r.walletId !== walletId || r.chainId !== payload.chainId) {
-                    throw new Error('The created agent account could not be loaded for this wallet and network.');
+                    throw new Error(t('screen.CoSignerProvision.createdAccountLoadFailed', {}, "The created agent account couldn't be loaded for this wallet and network."));
                 }
                 setResult(r);
-                setStage('done');
+                setStage('done'); // i18n-ignore: stage id
             }
         } catch (err) {
             if (requestRef.current === request) {
-                setSubmitError(userFacingMessage(err, 'Failed to create the agent account.'));
-                setStage('review');
+                setSubmitError(userFacingMessage(err, t('screen.CoSignerProvision.createFailed', {}, 'Failed to create the agent account.')));
+                setStage('review'); // i18n-ignore: stage id
             }
         } finally {
             if (requestRef.current === request) submittingRef.current = false;
@@ -309,10 +318,12 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
     const header = (
         <PageHeader
             nested={stage === 'review' || stage === 'submitting'}
-            onBack={stage === 'review' ? () => setStage('compose') : onBack}
-            backLabel={stage === 'review' ? 'Back to form' : undefined}
+            onBack={stage === 'review' ? () => /* i18n-ignore: stage id */ setStage('compose') : onBack}
+            backLabel={stage === 'review' ? t('screen.CoSignerProvision.backToForm', {}, 'Back to form') : undefined}
             backDisabled={stage === 'submitting'}
-            title={stage === 'review' || stage === 'submitting' ? 'Review Agent Account' : 'New Agent Account'}
+            title={stage === 'review' || stage === 'submitting'
+                ? t('screen.CoSignerProvision.reviewTitle', {}, 'Review Agent Account')
+                : t('screen.CoSignerProvision.newTitle', {}, 'New Agent Account')}
         />
     );
     const wrap = (children) => (
@@ -327,15 +338,15 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
     if (loadError) {
         return wrap(
             <FormPage
-                label="Create agent account"
+                label={t('screen.CoSignerProvision.createAgentAccount', {}, 'Create agent account')}
                 status={<StatusMessage variant="error">{loadError}</StatusMessage>}
             />,
         );
     }
     if (!addressesByChain || !chainId) {
         return wrap(
-            <FormPage label="Create agent account">
-                <p className={styles.hint}>Loading wallet…</p>
+            <FormPage label={t('screen.CoSignerProvision.createAgentAccount', {}, 'Create agent account')}>
+                <p className={styles.hint}>{t('composeMessage.loadingWallet', {}, 'Loading wallet…')}</p>
             </FormPage>,
         );
     }
@@ -344,7 +355,7 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="This Wallet's Key"
+                title={t('screen.CoSignerProvision.walletKeyTitle', {}, "This Wallet's Key")}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={handleChainChange}
@@ -361,28 +372,30 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
         const account = result;
         return wrap(
             <FormPage
-                label="Agent account created"
+                label={t('screen.CoSignerProvision.createdTitle', {}, 'Agent account created')}
                 actions={(
                     <Button
                         variant="success"
                         icon={onDone ? <Icon.ForwardIcon /> : <Icon.CheckIcon />}
                         onClick={() => (onDone ? onDone(account?.id) : onBack())}
                     >
-                        {onDone ? 'View Account' : 'Done'}
+                        {onDone
+                            ? t('screen.CoSignerProvision.viewAccount', {}, 'View Account')
+                            : t('common.done', {}, 'Done')}
                     </Button>
                 )}
             >
-                <p className={styles.successTitle}>Agent account created</p>
+                <p className={styles.successTitle}>{t('screen.CoSignerProvision.createdTitle', {}, 'Agent account created')}</p>
                 {/* Facts as label-left value-right rows, the address in full when it fits (G99). */}
-                <section className={tokenPageStyles.approvedDetailsCard} aria-label="Agent account">
+                <section className={tokenPageStyles.approvedDetailsCard} aria-label={t('extension.sign.agentAccount', {}, 'Agent account')}>
                     <dl className={tokenPageStyles.approvedDetailsList}>
-                        <FactRow label="Name" value={account?.name} />
-                        <FactRow label="Fund this address" value={(
+                        <FactRow label={t('settings.notifications.soundName', {}, 'Name')} value={account?.name} />
+                        <FactRow label={t('coSigner.detail.fundAddress', {}, 'Fund this address')} value={(
                             // A row of the cell's full width (not shrink-to-content), so the
                             // fit measures the real room beside the copy icon.
                             <span style={{ display: 'flex', width: '100%', minWidth: 0, alignItems: 'center', justifyContent: 'flex-end', gap: 'var(--xc-space-1)' }}>
                                 <AddressText address={account?.aggregateAddress} fit />
-                                <CopyButton value={account?.aggregateAddress || ''} label="Copy Address" />
+                                <CopyButton value={account?.aggregateAddress || ''} label={t('addressList.detail.copy', {}, 'Copy Address')} />
                             </span>
                         )} />
                     </dl>
@@ -390,10 +403,7 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
                 {/* The one note, in the warning card, never a loose paragraph. */}
                 <WarningCard data-agent-created-note="">
                     <WarningLine>
-                        Fund this address to give the agent a balance to operate on. The
-                        agent and this wallet must both sign every spend, so each request
-                        waits for your approval in this wallet; the rules refuse anything
-                        outside them.
+                        {t('screen.CoSignerProvision.fundingBody', {}, 'Fund this address to give the agent a balance to operate on. The agent and this wallet must both sign every spend, so each request waits for your approval in this wallet; the rules refuse anything outside them.')}
                     </WarningLine>
                 </WarningCard>
             </FormPage>,
@@ -404,25 +414,25 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
         const reviewedPolicy = reviewPayload.policy;
         return wrap(
             <FormPage
-                label="Review agent account"
+                label={t('screen.CoSignerProvision.reviewAgentAccount', {}, 'Review agent account')}
                 onSubmit={handleSubmit}
                 status={submitError ? <StatusMessage variant="error">{submitError}</StatusMessage> : null}
                 actions={(
                     <Button type="submit" variant="primary" icon={<Icon.PlusIcon />} loading={stage === 'submitting'} disabled={stage === 'submitting'}>
-                        Create Agent Account
+                        {t('screen.CoSignerProvision.createAgentAccountButton', {}, 'Create Agent Account')}
                     </Button>
                 )}
             >
                 {/* Every value as a label-left value-right row; no stacked uppercase labels. */}
-                <section className={tokenPageStyles.approvedDetailsCard} aria-label="Agent account values">
+                <section className={tokenPageStyles.approvedDetailsCard} aria-label={t('screen.CoSignerProvision.accountValues', {}, 'Agent account values')}>
                     <dl className={tokenPageStyles.approvedDetailsList}>
-                        <FactRow label="Account name" value={reviewPayload.name} />
-                        <FactRow label="Wallet" value={reviewPayload.walletId} mono />
-                        <FactRow label="This wallet's address" value={<AddressText address={daemonAddress?.address || ''} fit />} />
-                        <FactRow label="This wallet's public key" value={reviewPayload.daemonPubkey} mono />
-                        <FactRow label="This wallet's account path" value={reviewPayload.daemonDerivationPath} mono />
-                        <FactRow label="Agent public key" value={reviewPayload.agentPubkey} mono />
-                        <FactRow label="Allowed actions" value={(
+                        <FactRow label={t('renameAccount.name', {}, 'Account name')} value={reviewPayload.name} />
+                        <FactRow label={t('settings.thisWallet.wallet', {}, 'Wallet')} value={reviewPayload.walletId} mono />
+                        <FactRow label={t('screen.CoSignerProvision.walletAddress', {}, "This wallet's address")} value={<AddressText address={daemonAddress?.address || ''} fit />} />
+                        <FactRow label={t('screen.CoSignerProvision.walletPublicKey', {}, "This wallet's public key")} value={reviewPayload.daemonPubkey} mono />
+                        <FactRow label={t('screen.CoSignerProvision.walletAccountPath', {}, "This wallet's account path")} value={reviewPayload.daemonDerivationPath} mono />
+                        <FactRow label={t('screen.CoSignerProvision.agentPublicKey', {}, 'Agent public key')} value={reviewPayload.agentPubkey} mono />
+                        <FactRow label={t('screen.CoSignerPolicyEditor.allowedActions', {}, 'Allowed actions')} value={(
                             <>
                                 {reviewedPolicy.allowedActions.map(actionDisplayLabel).join(', ')}
                                 {' '}<code>{exactValue(reviewedPolicy.allowedActions)}</code>
@@ -436,20 +446,20 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
                                 {reviewedPolicy.tickIds ? <>{' '}<code data-testid="review-token-numbers">{exactValue(reviewedPolicy.tickIds)}</code></> : null}
                             </>
                         )} />
-                        <FactRow label="Allowed recipients" value={limitValue(reviewedPolicy.allowedDestinations)} />
-                        <FactRow label="Per-action limits" value={policyLimitValue(
+                        <FactRow label={t('coSigner.detail.allowedRecipients', {}, 'Allowed recipients')} value={limitValue(reviewedPolicy.allowedDestinations)} />
+                        <FactRow label={t('screen.CoSignerProvision.perActionLimits', {}, 'Per-action limits')} value={policyLimitValue(
                             reviewedPolicy.maxPerAction,
                             perActionLimitSummary(reviewedPolicy.maxPerAction),
                         )} />
-                        <FactRow label="Rolling limit" value={policyLimitValue(
+                        <FactRow label={t('screen.CoSignerPolicyEditor.rollingLimit', {}, 'Rolling limit')} value={policyLimitValue(
                             reviewedPolicy.maxPerWindow,
                             rollingLimitSummary(reviewedPolicy.maxPerWindow),
                         )} />
-                        <FactRow label="Confirmation thresholds" value={policyLimitValue(
+                        <FactRow label={t('screen.CoSignerProvision.confirmationThresholds', {}, 'Confirmation thresholds')} value={policyLimitValue(
                             reviewedPolicy.confirmAbove,
                             confirmationThresholdSummary(reviewedPolicy.confirmAbove),
                         )} />
-                        <FactRow label="Allowed transaction outputs" value={<code>{exactValue(reviewPayload.allowedOutputs)}</code>} />
+                        <FactRow label={t('screen.CoSignerPolicyEditor.allowedOutputs', {}, 'Allowed transaction outputs')} value={<code>{exactValue(reviewPayload.allowedOutputs)}</code>} />
                     </dl>
                 </section>
             </FormPage>,
@@ -458,7 +468,7 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
 
     return wrap(
         <FormPage
-            label="Create agent account"
+            label={t('screen.CoSignerProvision.createAgentAccount', {}, 'Create agent account')}
             onSubmit={handleReview}
             status={(
                 <>
@@ -472,13 +482,13 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
                     variant="primary"
                     icon={<Icon.PlusIcon />}
                 >
-                    Create Agent Account
+                    {t('screen.CoSignerProvision.createAgentAccountButton', {}, 'Create Agent Account')}
                 </Button>
             )}
         >
             <NetworkField
-                label="Network"
-                help="The Bitcoin network for the shared 2-of-2 agent account. This wallet's key must come from an address on this network."
+                label={t('addressList.detail.network', {}, 'Network')}
+                help={t('screen.CoSignerProvision.networkHelp', {}, "The Bitcoin network for the shared 2-of-2 agent account. This wallet's key must come from an address on this network.")}
                 value={chainId}
                 onChange={handleChainChange}
                 chainIds={btcChainIds.filter((cid) => Array.isArray(addressesByChain[cid]) && addressesByChain[cid].length > 0)}
@@ -486,33 +496,33 @@ export function CoSignerProvision({ walletId, onBack, onDone }) {
             />
 
             <AddressField
-                label="This wallet's key"
+                label={t('coSigner.detail.walletKey', {}, "This wallet's key")}
                 icon="addresses"
                 value={daemonAddress?.address || ''}
                 readOnly
                 onChange={() => {}}
                 onIconClick={() => setSourcePickerOpen(true)}
-                iconLabel="Choose this wallet's key"
-                placeholder="Select address"
+                iconLabel={t('screen.CoSignerProvision.chooseWalletKey', {}, "Choose this wallet's key")}
+                placeholder={t('multisig.share.selectAddress', {}, 'Select address')}
                 error={attempted && composeError && /wallet's key|public key on record|derivation path/.test(composeError) ? composeError : undefined}
-                help="An automated agent shares a 2-of-2 Bitcoin address with this wallet. This wallet signs requests that fit the policy and refuses requests outside it. Pick one of your addresses on this network; its public key becomes this wallet's half of the pair."
+                help={t('screen.CoSignerProvision.walletKeyHelp', {}, "An automated agent shares a 2-of-2 Bitcoin address with this wallet. This wallet signs requests that fit the policy and refuses requests outside it. Pick one of your addresses on this network; its public key becomes this wallet's half of the pair.")}
             />
 
             <Input
-                label="Agent public key"
+                label={t('screen.CoSignerProvision.agentPublicKey', {}, 'Agent public key')}
                 value={agentPubkey}
                 onChange={(e) => setAgentPubkey(e.target.value.trim())}
-                placeholder="02abcdef…"
+                placeholder={t('screen.CoSignerProvision.agentPublicKeyPlaceholder', {}, '02abcdef…')}
                 error={attempted && composeError && /agent public key|agent key/i.test(composeError) ? composeError : undefined}
-                help="Enter the agent's compressed public key: 66 hexadecimal characters starting with 02 or 03. The agent shows this key when you set up its wallet connection."
+                help={t('screen.CoSignerProvision.agentPublicKeyHelp', {}, "Enter the agent's compressed public key: 66 hexadecimal characters starting with 02 or 03. The agent shows this key when you set up its wallet connection.")}
             />
 
             <Input
-                label="Account name"
+                label={t('renameAccount.name', {}, 'Account name')}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Agent account"
-                help="Give this agent account a local label that only you see in this wallet."
+                placeholder={t('extension.sign.agentAccount', {}, 'Agent account')}
+                help={t('screen.CoSignerProvision.accountNameHelp', {}, 'Give this agent account a local label that only you see in this wallet.')}
             />
 
             <CoSignerPolicyEditor value={policyDraft} onChange={setPolicyDraft} tokenErrors={tokenErrors} />

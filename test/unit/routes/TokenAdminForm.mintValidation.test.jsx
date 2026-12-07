@@ -158,7 +158,7 @@ describe('TokenAdminForm mint setting validation', () => {
         });
         await submitWhenEnabled();
 
-        await waitFor(() => expect(screen.getByRole('alert', { name: 'Form errors' })).toHaveTextContent(/not valid for Bitcoin/i));
+        await waitFor(() => expect(screen.getByRole('alert', { name: 'Form errors' })).toHaveTextContent(/isn't valid for Bitcoin/i));
         expect(composeForConfirm).not.toHaveBeenCalled();
     });
 });
@@ -253,7 +253,7 @@ describe('TokenAdminForm callback payout token', () => {
         expect(composeForConfirm).not.toHaveBeenCalled();
     });
 
-    it('refuses a payout token that does not exist', async () => {
+    it('refuses a payout token that doesn\'t exist', async () => {
         const composeForConfirm = mountCallbackSettings((tick) => ({ chainId: CHAIN, tick, divisibility: null, locks: {}, creator: null, totalSupply: null, canonicalTick: null }), 'NOPE');
         await fillCallback();
 

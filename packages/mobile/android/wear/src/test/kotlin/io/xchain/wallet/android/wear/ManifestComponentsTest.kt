@@ -36,6 +36,18 @@ class ManifestComponentsTest {
     }
 
     @Test
+    fun launcherShowsTheXChainIcon() {
+        // Without android:icon the watch launcher falls back to its generic system icon.
+        val application = parse(repoFile("packages/mobile/android/wear/src/main/AndroidManifest.xml"))
+            .getElementsByTagName("application").elements().single()
+        assertEquals("@mipmap/ic_launcher", application.androidAttribute("icon"))
+        assertEquals("@mipmap/ic_launcher", application.androidAttribute("roundIcon"))
+        listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi").forEach { density ->
+            assertTrue(repoFile("packages/mobile/android/wear/src/main/res/mipmap-$density/ic_launcher.png").isFile)
+        }
+    }
+
+    @Test
     fun capabilityResourcesMatchEachSide() {
         assertCapabilities(
             "packages/mobile/android/wear/src/main/res/values/wear.xml",

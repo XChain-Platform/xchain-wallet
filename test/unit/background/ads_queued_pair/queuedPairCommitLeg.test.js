@@ -262,6 +262,20 @@ describe('broadcast.queue books the commit of a queued two-phase pair', () => {
         expect(w.ads().reserved).toBeUndefined();
     });
 
+    it('settles from the durable landed record when core discard is journaled', async () => {
+        const w = walletVault();
+        const q = queueBlob();
+        const record = await queuePair(w, q, ENVELOPE);
+        const landed = { commitLanded: true, commitTxid: 'txid-commit' };
+        await w.vault.pendingTxs.put({ ...record, ...landed });
+        w.vault.pendingTxs.put = vi.fn(async () => { throw new Error('refused discard'); });
+        const host = makeHost(w.vault, q.storage, async () => ({ txid: 'unused' }));
+        const res = await host.call('broadcast.queue.discard', { walletId: W, id: q.blob[W][0].id });
+        expect(res.ok, JSON.stringify(res.error ?? {})).toBe(true);
+        expect(w.ads()).toMatchObject({ queued: '0', donated: '30', donationCount: 1 });
+        expect(w.ads().reserved).toBeUndefined();
+    });
+
     it('journals the accrue-only verdict when the advance record write is refused', async () => {
         const w = walletVault();
         const q = queueBlob();

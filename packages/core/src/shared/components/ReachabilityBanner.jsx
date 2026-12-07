@@ -15,7 +15,7 @@
 // and when they were last checked, without service names or network kinds.
 
 import { useCallback, useContext, useEffect, useMemo, useRef } from 'react';
-import { StatusMessage } from '@xchain-wallet/core/ui';
+import { StatusMessage } from '../../ui/StatusMessage.jsx';
 import { useReachability } from '../hooks/useReachability.js';
 import {
     NoticesRouteContext,

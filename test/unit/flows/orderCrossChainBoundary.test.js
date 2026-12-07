@@ -38,6 +38,7 @@ vi.mock('../../../packages/core/src/flows/sendToken.js', () => ({
 
 import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
 import { orderAction } from '../../../packages/core/src/flows/orderAction.js';
+import { t } from '../../../packages/core/src/i18n/index.js';
 import { buildCommands } from '../../../packages/core/src/shared/commandPalette/commandRegistry.js';
 import { ACTION_ENTRY_DEFS } from '../../../packages/core/src/shared/actionEntries.js';
 
@@ -176,8 +177,8 @@ describe('CrossChainOrderForm is the cross-chain ORDER surface', () => {
         expect(targets).toEqual(['cross-chain-order']);
         const entry = ACTION_ENTRY_DEFS.find((e) => e.id === 'cross-chain-order');
         expect(entry?.handler).toBe('onCrossChainOrder');
-        expect(entry?.label).toBe('Cross-chain order');
-        expect(entry?.description).not.toMatch(/federation|price-time/i);
+        expect(t(entry?.labelKey)).toBe('Cross-chain order');
+        expect(t(entry?.descriptionKey)).not.toMatch(/federation|price-time/i);
     });
 
     it('CrossChainSwapForm is unchanged in shape: SWAP still splits give/get chains', () => {

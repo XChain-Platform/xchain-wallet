@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16Boot.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -24,6 +26,7 @@ import {
 } from 'react';
 import { isDemoWallet } from '../../flows/demoMode.js';
 import { useMessaging } from '../useMessaging.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { classifyObligation, extractObligationRows, isPendingForPayer } from '../../market/obligationStatus.js';
 import { NOTIFICATIONS_CHANGED_EVENT } from '../alertInbox.js';
 
@@ -154,7 +157,7 @@ export async function scanCoinpayObligations({ messaging, walletId, accountId })
             }))
             .catch((error) => ({ ...p, rows: [], failed: true, error }))));
     if (results.length > 0 && results.every((result) => result.failed)) {
-        throw results[0].error || new Error('Failed to scan for payments due.');
+        throw results[0].error || new Error(t("screen.useCoinpayObligations.failedToScanForPaymentsDue", {}, "Failed to scan for payments due."));
     }
     // A failed emphasis read must not hide payments that are still owed.
     const attentionIds = await readCoinpayAttentionIds(messaging, walletId) ?? new Set();
@@ -286,19 +289,8 @@ export function useCoinpayObligations(walletId, accountId, opts = {}) {
             return request;
         };
         runRef.current = run;
-        const hidden = () => typeof document !== 'undefined'
-            && document.visibilityState === 'hidden';
-        const beat = () => {
-            if (!hidden()) run();
-        };
-        beat();
-        const timer = setInterval(beat, pollMs);
-        const onVisible = () => {
-            if (!hidden()) run();
-        };
-        if (typeof document !== 'undefined') {
-            document.addEventListener('visibilitychange', onVisible);
-        }
+        if (typeof document === 'undefined' || document.visibilityState !== 'hidden') run();
+        const stopPoll = startVisibleInterval(run, pollMs);
         const onNotificationsChanged = (event) => {
             if (event?.detail?.refreshCoinpayObligations === true) run();
         };
@@ -306,10 +298,7 @@ export function useCoinpayObligations(walletId, accountId, opts = {}) {
         return () => {
             cancelled = true;
             if (runRef.current === run) runRef.current = null;
-            clearInterval(timer);
-            if (typeof document !== 'undefined') {
-                document.removeEventListener('visibilitychange', onVisible);
-            }
+            stopPoll();
             globalThis.removeEventListener?.(NOTIFICATIONS_CHANGED_EVENT, onNotificationsChanged);
         };
     }, [walletId, accountId, identity, messaging, pollMs, offline]);

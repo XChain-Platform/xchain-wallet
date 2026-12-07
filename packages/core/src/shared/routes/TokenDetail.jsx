@@ -88,6 +88,28 @@ import { ENTRY_ICON } from './ActionsMenu.jsx';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useConfirmModal } from '../hooks/useConfirmModal.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g07.js';
+import '../../i18n/locales/en/screens/g14.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/pinned11b.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/gatedPublish.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/history.js';
+import '../../i18n/locales/en/importWallet.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/parallelComposer.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/tokenMarket.js';
+import '../../i18n/locales/en/ui.js';
+import '../../i18n/locales/en/walletDetails.js';
 import '../../i18n/locales/en/balances.js';
 import '../../i18n/locales/en/addressList.js';
 import '../../i18n/locales/en/components.js';
@@ -102,6 +124,11 @@ const HOLDER_WINDOW_SIZE = 100;
 
 function callAsync(callback) {
     return Promise.resolve().then(callback);
+}
+
+/** Read one asset across the wallet's addresses without fanning out to other chains. */
+export function readTokenDetailBalances({ messaging, walletId, accountId, chainId }) {
+    return messaging.getWalletBalances(walletId, accountId, chainId);
 }
 
 /**
@@ -230,9 +257,9 @@ function TokenDetailContent({
         const safeUrl = safeHttpUrl(url);
         if (!safeUrl) return;
         const confirmed = await externalLinkConfirm.confirm({
-            title: 'Open External Link?',
+            title: t("screen.TokenDetail.openExternalLink", {}, "Open External Link?"),
             message: safeUrl,
-            confirmLabel: 'Open Link',
+            confirmLabel: t("screen.TokenDetail.openLink", {}, "Open Link"),
         });
         if (confirmed) globalThis.open?.(safeUrl, '_blank', 'noopener,noreferrer');
     }, [externalLinkConfirm.confirm]);
@@ -275,7 +302,10 @@ function TokenDetailContent({
             return undefined;
         }
         let cancelled = false;
-        messaging.getWalletBalances(walletId, accountId)
+        // Keep the batched wallet read on this asset's chain. The explorer does
+        // not expose a ticker filter yet, but this avoids reading every other
+        // chain just to total one asset across the wallet's addresses.
+        readTokenDetailBalances({ messaging, walletId, accountId, chainId })
             .then((byChain) => {
                 if (!cancelled) settle(byChain);
             })
@@ -459,7 +489,7 @@ function TokenDetailContent({
             return undefined;
         }
         if (typeof messaging.getHoldersForToken !== 'function') {
-            setHoldersError('Holders lookup is not available in this build.');
+            setHoldersError(t("screen.TokenDetail.holdersLookupIsNotAvailableInThisBuild", {}, "Holders lookup isn't available in this build."));
             return undefined;
         }
         let cancelled = false;
@@ -489,7 +519,7 @@ function TokenDetailContent({
             })
             .catch((err) => {
                 if (cancelled) return;
-                setHoldersError(readFailureMessage(err, 'load the holders'));
+                setHoldersError(readFailureMessage(err, t('screen.DividendForm.loadHolders', {}, 'load the holders')));
             })
             .finally(() => { if (!cancelled) setHoldersLoading(false); });
         return () => { cancelled = true; };
@@ -518,7 +548,7 @@ function TokenDetailContent({
             setHoldersFetchedAt(Date.now());
         }).catch((err) => {
             if (requestId !== holdersRequestId.current) return;
-            setHoldersMoreError(readFailureMessage(err, 'load more holders'));
+            setHoldersMoreError(readFailureMessage(err, t('screen.TokenDetail.loadMoreHoldersLower', {}, 'load more holders')));
         }).finally(() => {
             if (requestId === holdersRequestId.current) setHoldersLoadingMore(false);
         });
@@ -549,7 +579,7 @@ function TokenDetailContent({
             })
             .catch((err) => {
                 if (cancelled) return;
-                setGatedError(readFailureMessage(err, 'load the gated content'));
+                setGatedError(readFailureMessage(err, t('screen.TokenDetail.loadGatedContent', {}, 'load the gated content')));
             })
             .finally(() => { if (!cancelled) setGatedLoading(false); });
         return () => { cancelled = true; };
@@ -624,9 +654,9 @@ function TokenDetailContent({
         <ListFilterMenu
             query={filterQuery}
             onQueryChange={setFilterQuery}
-            searchPlaceholder="Search this token"
-            searchLabel="Search token details, files, and history"
-            label="Filter token content"
+            searchPlaceholder={t('screen.TokenDetail.searchThisToken', {}, 'Search this token')}
+            searchLabel={t('screen.TokenDetail.searchTokenDetailsFilesHistory', {}, 'Search token details, files, and history')}
+            label={t("screen.TokenDetail.filterTokenContent", {}, "Filter token content")}
             resultsId={`${tabsId}-panel`}
         />
     ) : null;
@@ -719,11 +749,11 @@ function TokenDetailContent({
     // or the availability of the toggle.
     const fiatModeAvailable = fiatSupported && fiatAllowed;
     const showFiatPrimary = fiatModeAvailable && !assetUnit;
-    const primaryAmount = showFiatPrimary ? (fiatAmount ?? 'No price yet') : assetAmount;
+    const primaryAmount = showFiatPrimary ? (fiatAmount ?? t('screen.TokenDetail.noPriceYet', {}, 'No price yet')) : assetAmount;
     const primaryCode = showFiatPrimary && fiatAvailable ? fiatCurrency : (!showFiatPrimary ? tick : null);
     const priceSourceLabel = showFiatPrimary && fiatAvailable
-        ? holdingFiatRateSource === 'market' ? 'Price from the exchange'
-            : holdingFiatRateSource === 'dispenser' ? 'Price from dispensers'
+        ? holdingFiatRateSource === 'market' ? t('screen.TokenDetail.priceFromExchange', {}, 'Price from the exchange')
+            : holdingFiatRateSource === 'dispenser' ? t('screen.TokenDetail.priceFromDispensers', {}, 'Price from dispensers')
                 : null
         : null;
     const atomicQuantity = parseAtomicQuantity(quantity);
@@ -856,16 +886,16 @@ function TokenDetailContent({
         : null;
     const captionId = useId();
     const sendDisabledReason = typeof onSend !== 'function'
-        ? 'Send is unavailable.'
-        : !walletModeReady ? 'Loading wallet…'
+        ? t('screen.TokenDetail.sendUnavailable', {}, 'Send is unavailable.')
+        : !walletModeReady ? t('composeMessage.loadingWallet', {}, 'Loading wallet…')
         : atomicQuantity == null
-            ? (balanceFailed ? 'Balance is unavailable.' : 'Loading balance…')
-        : atomicQuantity <= 0n ? 'No balance to send.'
-        : !networkActionsAvailable ? 'Send needs a network connection.' : null;
-    const receiveDisabledReason = typeof onReceive !== 'function' ? 'Receive is unavailable.' : null;
+            ? (balanceFailed ? t('screen.TokenDetail.balanceUnavailable', {}, 'Balance is unavailable.') : t('coSigner.balanceLoading', {}, 'Loading balance…'))
+        : atomicQuantity <= 0n ? t('screen.TokenDetail.noBalanceToSend', {}, 'No balance to send.')
+        : !networkActionsAvailable ? t('screen.TokenDetail.sendNeedsNetwork', {}, 'Send needs a network connection.') : null;
+    const receiveDisabledReason = typeof onReceive !== 'function' ? t('screen.TokenDetail.receiveUnavailable', {}, 'Receive is unavailable.') : null;
     const tradeDisabledReason = typeof onBuy !== 'function'
-        ? 'Exchange is unavailable.'
-        : !networkActionsAvailable ? 'Exchange needs a network connection.' : null;
+        ? t('screen.TokenDetail.exchangeUnavailable', {}, 'Exchange is unavailable.')
+        : !networkActionsAvailable ? t('screen.TokenDetail.exchangeNeedsNetwork', {}, 'Exchange needs a network connection.') : null;
     const nativePriceLoading = nativePrice.loading
         || (!nativePrice.entry && !nativePrice.disabled && !nativePrice.error);
     const tokenPriceValue = !isNative ? positiveFiniteNumber(tokenAlertRate?.rate) : null;
@@ -887,56 +917,56 @@ function TokenDetailContent({
     const moreItems = [
         typeof onViewActivity === 'function' ? {
             id: 'history',
-            label: 'History',
+            label: t("history.title", {}, "History"),
             Icon: Icon.HistoryIcon,
             onSelect: onViewActivity,
         } : null,
         showPriceAlertItem ? {
             id: 'price-alert',
-            label: 'Set price alert',
+            label: t("screen.TokenDetail.setPriceAlert", {}, "Set price alert"),
             Icon: Icon.InfoIcon,
             disabled: isNative && (nativePriceLoading || nativePriceValue === null),
-            onSelect: () => setRevealedExtra('price-alert'),
+            onSelect: () => setRevealedExtra('price-alert' /* i18n-ignore: internal panel identifier */),
         } : null,
         !isNative && supplyHistory.available ? {
             id: 'supply-history',
-            label: 'Supply over time',
+            label: t("screen.TokenDetail.supplyOverTime", {}, "Supply over time"),
             Icon: Icon.LineChartIcon,
-            onSelect: () => setRevealedExtra('supply-history'),
+            onSelect: () => setRevealedExtra('supply-history' /* i18n-ignore: internal panel identifier */),
         } : null,
         !isNative && (metadataLoading || hasAbout) ? {
             id: 'about',
-            label: 'About',
+            label: t("routes.addressList.about", {}, "About"),
             Icon: Icon.InfoIcon,
-            onSelect: () => setRevealedExtra('about'),
+            onSelect: () => setRevealedExtra('about' /* i18n-ignore: internal panel identifier */),
         } : null,
         !isNative && (metadataLoading || hasMedia) ? {
             id: 'media',
-            label: 'Media',
+            label: t("screen.TokenDetail.media", {}, "Media"),
             Icon: Icon.CameraIcon,
-            onSelect: () => setRevealedExtra('media'),
+            onSelect: () => setRevealedExtra('media' /* i18n-ignore: internal panel identifier */),
         } : null,
         !isNative && (gatedGroups === null || gatedLoading || gatedError || gatedGroups.length > 0) ? {
             id: 'gated-content',
-            label: 'Gated content',
+            label: t("gatedPublish.gatedContent", {}, "Gated content"),
             Icon: Icon.UnlockIcon,
             onSelect: () => {
                 setGatedOpen(true);
-                setRevealedExtra('gated-content');
+                setRevealedExtra('gated-content' /* i18n-ignore: internal panel identifier */);
             },
         } : null,
         !isNative ? {
             id: 'holders',
-            label: 'Holders',
+            label: t("screen.TokenDetail.holders", {}, "Holders"),
             Icon: Icon.UsersIcon,
             onSelect: () => {
                 setHoldersOpen(true);
-                setRevealedExtra('holders');
+                setRevealedExtra('holders' /* i18n-ignore: internal panel identifier */);
             },
         } : null,
         !isNative && !manageActions && typeof onManageToken === 'function' ? {
             id: 'manage',
-            label: 'Manage',
+            label: t("screen.TokenDetail.manage", {}, "Manage"),
             Icon: Icon.GearIcon,
             onSelect: onManageToken,
         } : null,
@@ -989,7 +1019,7 @@ function TokenDetailContent({
                 label: t('tokenDetail.actions.priceAlert'),
                 description: t('tokenDetail.actionDescriptions.priceAlert', { tick }),
                 Icon: Icon.BellIcon || Icon.InfoIcon,
-                onSelect: () => setRevealedExtra('price-alert'),
+                onSelect: () => setRevealedExtra('price-alert' /* i18n-ignore: internal panel identifier */),
                 shortReason: isNative && (nativePriceLoading || nativePriceValue === null)
                     ? t('tokenDetail.actions.needsPrice')
                     : null,
@@ -1119,7 +1149,7 @@ function TokenDetailContent({
     if (tokenMissing) {
         return (
             <PageFrame variant={variant} header={header}>
-                <ListPage><EmptyState title="Token not found" body="It may not be indexed yet, or the name may be mistyped." /></ListPage>
+                <ListPage><EmptyState title={t("screen.TokenDetail.tokenNotFound", {}, "Token not found")} body={t("screen.TokenDetail.itMayNotBeIndexedYetOrThe", {}, "It may not be indexed yet, or the name may be mistyped.")} /></ListPage>
             </PageFrame>
         );
     }
@@ -1131,9 +1161,7 @@ function TokenDetailContent({
                 {/* The panel's own heading, where the page header would name it. */}
                 {embedded ? <h2 className="sr-only">{pageTitle}</h2> : null}
                 {loadFailed ? (
-                    <StatusMessage variant="error">
-                        Token details could not be loaded from the explorer. Try again in a moment.
-                    </StatusMessage>
+                    <StatusMessage variant="error">{t('screen.TokenDetail.detailsLoadError', undefined, "Token details couldn't be loaded from the explorer. Try again in a moment.")}</StatusMessage>
                 ) : null}
                 {listActionFailed ? (
                     <StatusMessage variant="error">{t('tokenDetail.actions.listSaveFailed')}</StatusMessage>
@@ -1161,7 +1189,7 @@ function TokenDetailContent({
                                             shape="card"
                                             width="100%"
                                             height="100%"
-                                            ariaLabel="Loading token artwork"
+                                            ariaLabel={t("screen.TokenDetail.loadingTokenArtwork", {}, "Loading token artwork")}
                                         />
                                     ) : (
                                         <span className={styles.cardCaptionIconFallback} aria-hidden="true">
@@ -1397,7 +1425,7 @@ function TokenDetailContent({
                                 resetKey={`${chainId}:${tick}:supply`}
                             >
                                 {supplyHistory.loading ? (
-                                    <Skeleton height={94} ariaLabel="Loading supply history" />
+                                    <Skeleton height={94} ariaLabel={t("screen.TokenDetail.loadingSupplyHistory", {}, "Loading supply history")} />
                                 ) : (
                                     <SupplyChart points={supplyHistory.points} divisibility={resolvedDivisibility} tick={tick} />
                                 )}
@@ -1405,8 +1433,8 @@ function TokenDetailContent({
                         </div>
                     ) : (
                         <EmptyState
-                            title="No supply history yet"
-                            body="Indexed issuance and destruction activity builds this history."
+                            title={t("screen.TokenDetail.noSupplyHistoryYet", {}, "No supply history yet")}
+                            body={t("screen.TokenDetail.indexedIssuanceAndDestructionActivityBuildsThisHistory", {}, "Indexed issuance and destruction activity builds this history.")}
                             titleAs="p"
                         />
                     )
@@ -1489,7 +1517,7 @@ const ACTION_DESCRIPTION_KEYS = {
     'bridge-move': 'tokenDetail.actionDescriptions.bridgeMove',
     mint: 'tokenDetail.actionDescriptions.mint',
     lock: 'tokenDetail.actionDescriptions.lock',
-    description: 'tokenDetail.actionDescriptions.description',
+    description: 'tokenDetail.actionDescriptions.description', // i18n-ignore: translation key
     transfer: 'tokenDetail.actionDescriptions.transfer',
     oracle: 'tokenDetail.actionDescriptions.oracle',
     dividend: 'tokenDetail.actionDescriptions.dividend',
@@ -1723,13 +1751,13 @@ function SupplyChart({ points, divisibility, tick }) {
         .join(' ');
     const latest = formatTokenQuantity(points[points.length - 1].text, divisibility);
     return (
-        <section aria-label="Supply over time">
-            <SectionHeader title="Supply over time" />
+        <section aria-label={t("screen.TokenDetail.supplyOverTime", {}, "Supply over time")}>
+            <SectionHeader title={t("screen.TokenDetail.supplyOverTime", {}, "Supply over time")} />
             <svg
                 className={styles.supplyChart}
                 viewBox={`0 0 ${W} ${H}`}
                 role="img"
-                aria-label={`Supply of ${tick} over time, latest ${latest}`}
+                aria-label={t('screen.TokenDetail.supplyOverTimeLatest', { tick, latest }, 'Supply of {tick} over time, latest {latest}')}
                 preserveAspectRatio="none"
             >
                 <path d={path} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
@@ -1741,7 +1769,7 @@ function SupplyChart({ points, divisibility, tick }) {
 // Chart placeholder for real wallets: a price line is drawn only from real
 // history (wallet rule: never fabricate a number), so an absent series gets
 // this message instead of a synthesized walk.
-const NO_PRICE_HISTORY = 'No price history yet';
+const NO_PRICE_HISTORY = t('screen.TokenDetail.noPriceHistoryYet', {}, 'No price history yet');
 
 /**
  * The market state behind a coin or token's balance card. One read feeds the
@@ -1772,7 +1800,7 @@ function useMarketData({ enabled, isNative, nativePrice, isDemo, assetInfo, tick
     // when the price oracle is disabled, still loading, or has nothing for
     // this asset (testnet, regtest).
     let priceCell = '-';
-    let priceLabel = 'Price';
+    let priceLabel = t('components.placeOrderPanel.price', {}, 'Price');
     let marketCapCell = '-';
     let pctLabel24h;
     let pctTone24h;
@@ -1790,7 +1818,7 @@ function useMarketData({ enabled, isNative, nativePrice, isDemo, assetInfo, tick
         sparkline = chartBusy || typeof tokenSeriesFor !== 'function' ? null : tokenSeriesFor(range);
         if (sparkline) seriesKind = 'balance';
         showRanges = Boolean(sparkline);
-        if (!chartBusy && !sparkline) note = 'No market data available for this network.';
+        if (!chartBusy && !sparkline) note = t('screen.TokenDetail.noMarketDataForNetwork', {}, 'No market data available for this network.');
     } else if (isNative) {
         const nativeLoading = nativePrice.loading
             || (!nativePrice.entry && !nativePrice.disabled && !nativePrice.error);
@@ -1800,7 +1828,7 @@ function useMarketData({ enabled, isNative, nativePrice, isDemo, assetInfo, tick
         // up even while the selected range has no history of its own.
         let anyRecordedRange = false;
         if (nativePrice.disabled) {
-            note = 'Price data is disabled. Enable “Native coin price data” in Settings → Privacy to populate this section.';
+            note = t('screen.TokenDetail.priceDataDisabled', {}, 'Price data is disabled. Enable “Native coin price data” in Settings → Privacy to populate this section.');
         } else if (nativePrice.entry) {
             const e = dailyNativePrice.entry
                 ? { ...nativePrice.entry, historyDaily: dailyNativePrice.entry.historyDaily ?? null }
@@ -1831,10 +1859,10 @@ function useMarketData({ enabled, isNative, nativePrice, isDemo, assetInfo, tick
                 sparkline = synth.sparkline;
             }
             if (!sparkline && !dailyHistoryLoading) {
-                note = anyRecordedRange ? NO_PRICE_HISTORY : 'No market data available for this network.';
+                note = anyRecordedRange ? NO_PRICE_HISTORY : t('screen.TokenDetail.noMarketDataForNetwork', {}, 'No market data available for this network.');
             }
         } else if (!nativeLoading) {
-            note = 'No market data available for this network.';
+            note = t('screen.TokenDetail.noMarketDataForNetwork', {}, 'No market data available for this network.');
         }
         chartBusy = nativeLoading || dailyHistoryLoading;
         showRanges = !nativeLoading && (Boolean(sparkline) || anyRecordedRange || dailyHistoryLoading);
@@ -1848,7 +1876,7 @@ function useMarketData({ enabled, isNative, nativePrice, isDemo, assetInfo, tick
         const marketPriceNum = assetInfo?.marketPrice != null ? Number(assetInfo.marketPrice) : null;
         let hint = null;
         if (marketPriceNum != null && Number.isFinite(marketPriceNum) && marketPriceNum > 0) {
-            priceLabel = 'Price (DEX)';
+            priceLabel = t('tokenMarket.priceDex', {}, 'Price (DEX)');
             // The record carries the price as a number, which prints a small one in
             // exponent form (1.5e-9) and leaves the decimal product below without
             // a market cap, so both read the expanded decimal.
@@ -1876,7 +1904,7 @@ function useMarketData({ enabled, isNative, nativePrice, isDemo, assetInfo, tick
                 sparkline = synth.sparkline;
             }
         } else if (typeof fiatRate === 'number' && isFinite(fiatRate) && fiatRate > 0) {
-            if (fiatRateSource === 'market') priceLabel = 'Price (DEX)';
+            if (fiatRateSource === 'market') priceLabel = t('tokenMarket.priceDex', {}, 'Price (DEX)');
             priceCell = formatFiat(fiatRate, fiatCurrency);
             if (isDemo) {
                 const synth = synthesizeTokenChart(`${chainId}|${tick}|fiat|${range.id}`, fiatRate, range.points);
@@ -1889,12 +1917,12 @@ function useMarketData({ enabled, isNative, nativePrice, isDemo, assetInfo, tick
                 sparkline = synth.sparkline;
             }
         } else if (!assetInfo) {
-            hint = 'Market data is unavailable.';
+            hint = t('screen.TokenDetail.marketDataUnavailable', {}, 'Market data is unavailable.');
         }
         chartBusy = loading;
         showRanges = Boolean(sparkline) && isDemo;
         if (!chartBusy && !sparkline) {
-            note = loadFailed ? (hint || 'Market data is unavailable.') : NO_PRICE_HISTORY;
+            note = loadFailed ? (hint || t('screen.TokenDetail.marketDataUnavailable', {}, 'Market data is unavailable.')) : NO_PRICE_HISTORY;
         }
     }
 
@@ -1952,7 +1980,7 @@ function useMarketData({ enabled, isNative, nativePrice, isDemo, assetInfo, tick
         chartBusy = false;
         sparkline = null;
         seriesKind = 'value';
-        note = `No market price for ${tick} yet`;
+        note = t('screen.TokenDetail.noMarketPriceYet', { tick }, 'No market price for {tick} yet');
         showRanges = false;
     }
 
@@ -2080,20 +2108,20 @@ function DetailsPanel({
         assetInfo?.creator, assetInfo?.totalSupply, assetInfo?.maxSupply, divisibility,
         ...extraRows.flatMap((row) => [row.label, row.value]),
     ]);
-    if (!factsMatch) return <EmptyState title="No matching details" body="Try another name, category, link, or fact." />;
+    if (!factsMatch) return <EmptyState title={t("screen.ContractDetail.noMatchingDetails", {}, "No matching details")} body={t("screen.TokenDetail.tryAnotherNameCategoryLinkOrFact", {}, "Try another name, category, link, or fact.")} />;
     return (
         <div
             className={styles.infoStack}
             role="region"
-            aria-label="Token details"
+            aria-label={t("screen.TokenDetail.tokenDetails", {}, "Token details")}
             aria-busy={loading || undefined}
         >
-            <ul className={styles.detailList} aria-label="Token detail fields">
+            <ul className={styles.detailList} aria-label={t("screen.TokenDetail.tokenDetailFields", {}, "Token detail fields")}>
                 {/* The market rows open the list (TokenMarketRows). They describe
                     the asset, not the holding, so privacy mode leaves them. */}
                 {marketRows}
-                {isNative ? <DetailRow label="Name">{displayName || tick}</DetailRow> : null}
-                <DetailRow label="Ticker">
+                {isNative ? <DetailRow label={t("settings.notifications.soundName", {}, "Name")}>{displayName || tick}</DetailRow> : null}
+                <DetailRow label={t("issue.ticker", {}, "Ticker")}>
                     <BridgeOriginTick tick={tick} localCoin={coinFromChainId(chainId)} />
                 </DetailRow>
                 {/* A bridged copy is a claim on an asset held in escrow on
@@ -2102,32 +2130,35 @@ function DetailsPanel({
                     ticker. Native rows have no origin to name and get no
                     row at all. */}
                 {parseBridgedTick(tick, coinFromChainId(chainId)) ? (
-                    <DetailRow label="Origin">
-                        {`Native to ${coinDisplay(parseBridgedTick(tick, coinFromChainId(chainId)).origin)}`
-                            + `, bridged here as ${tick}`}
+                    <DetailRow label={t("walletDetails.origin", {}, "Origin")}>
+                        {t('screen.TokenDetail.nativeOriginBridgedHere', {
+                            origin: coinDisplay(parseBridgedTick(tick, coinFromChainId(chainId)).origin), tick,
+                        }, 'Native to {origin}, bridged here as {tick}')}
                     </DetailRow>
                 ) : null}
-                <DetailRow label="Type">{kindLabel(kind)}</DetailRow>
+                <DetailRow label={t("home.filter.type", {}, "Type")}>{kindLabel(kind)}</DetailRow>
                 {descriptor ? (
-                    <DetailRow label="Network"><ChainBadge descriptor={descriptor} size="sm" /></DetailRow>
+                    <DetailRow label={t("settings.network.label", {}, "Network")}><ChainBadge descriptor={descriptor} size="sm" /></DetailRow>
                 ) : null}
                 {!isNative ? (
-                    <DetailRow label="Divisibility">{detailText(divisibility)}</DetailRow>
+                    <DetailRow label={t("screen.TokenDetail.divisibility", {}, "Divisibility")}>{detailText(divisibility)}</DetailRow>
                 ) : null}
-                <DetailRow label={<span>Total supply</span>}>
+                <DetailRow label={<span>{t("components.confirmSummary.totalSupply", {}, "Total supply")}</span>}>
                     <span>
                         {formatTotalSupply(isNative, chainId, assetInfo, divisibility)}
                         {!isNative && typeof assetInfo?.locked === 'boolean' ? (
                             <span className={styles.supplyState}>
-                                {assetInfo.locked ? 'Locked supply' : 'Unlocked supply'}
+                                {assetInfo.locked
+                                    ? t('screen.TokenDetail.lockedSupply', {}, 'Locked supply')
+                                    : t('screen.TokenDetail.unlockedSupply', {}, 'Unlocked supply')}
                             </span>
                         ) : null}
                     </span>
                 </DetailRow>
-                <DetailRow label="Current balance">
+                <DetailRow label={t("screen.TokenDetail.currentBalance", {}, "Current balance")}>
                     {balanceHidden ? '•••••' : amountWithUnit(quantity, divisibility, tick)}
                 </DetailRow>
-                <DetailRow label="Estimated value">
+                <DetailRow label={t("screen.TokenDetail.estimatedValue", {}, "Estimated value")}>
                     {balanceHidden
                         ? '•••••'
                         : fiat == null
@@ -2135,27 +2166,27 @@ function DetailsPanel({
                             : `${formatFiatNumber(fiat, fiatCurrency)} ${(fiatCurrency || 'USD').toUpperCase()}`}
                 </DetailRow>
                 {!isNative ? (
-                    <DetailRow label={<span>Creator</span>}>
+                    <DetailRow label={<span>{t("governance.detail.creator", {}, "Creator")}</span>}>
                         {loading ? (
                             <Skeleton shape="text" width="70%" height={20} />
                         ) : detailText(assetInfo?.creator) !== '-' ? (
                             <span className={styles.copyableValue}>
                                 <AddressText address={assetInfo.creator} className={styles.creatorCell} />
-                                <CopyButton value={assetInfo.creator} ariaLabel="Copy creator address" />
+                                <CopyButton value={assetInfo.creator} ariaLabel={t("screen.TokenDetail.copyCreatorAddress", {}, "Copy creator address")} />
                             </span>
                         ) : '-'}
                     </DetailRow>
                 ) : null}
                 {!isNative ? (
-                    <DetailRow label={<span>Status</span>}>
+                    <DetailRow label={<span>{t("governance.statusFilter.label", {}, "Status")}</span>}>
                         {loading ? (
                             <Skeleton shape="text" width="40%" height={20} />
                         ) : assetInfo?.locked == null ? (
                             '-'
                         ) : assetInfo.locked ? (
-                            <span className={styles.lockedFlag}>Locked</span>
+                            <span className={styles.lockedFlag}>{t("routes.manageToken.locked", {}, "Locked")}</span>
                         ) : (
-                            <span className={styles.unlockedFlag}>Mutable</span>
+                            <span className={styles.unlockedFlag}>{t("screen.TokenDetail.mutable", {}, "Mutable")}</span>
                         )}
                     </DetailRow>
                 ) : null}
@@ -2216,7 +2247,7 @@ function tokenNameFromRow(row) {
 
 function TokenProfile({ assetInfo, tick, chainId, loading, loadFailed, explorerUrl, settings, children, query, onOpenExternal }) {
     if (loading) {
-        return <div className={styles.profileCard} role="status" aria-label="Loading token profile"><Skeleton height={180} /></div>;
+        return <div className={styles.profileCard} role="status" aria-label={t("screen.TokenDetail.loadingTokenProfile", {}, "Loading token profile")}><Skeleton height={180} /></div>;
     }
     if (loadFailed && (!assetInfo || assetInfo.loadError)) return null;
     const projects = (Array.isArray(assetInfo?.projects) ? assetInfo.projects : []).map(projectEntry).filter(Boolean);
@@ -2233,10 +2264,10 @@ function TokenProfile({ assetInfo, tick, chainId, loading, loadFailed, explorerU
         || parentTick
         || childTicks.length);
     if (!hasInfo) {
-        return matchesFilter(query, ['No token information']) ? (
+        return matchesFilter(query, [t('screen.TokenDetail.noTokenInformation', {}, 'No token information')]) ? (
             <div className={styles.quietNote} role="note">
                 <Icon.InfoIcon aria-hidden="true" />
-                <span><strong>No token information</strong><small>The issuer has not published a token information document.</small></span>
+                <span><strong>{t("screen.TokenDetail.noTokenInformation", {}, "No token information")}</strong><small>{t("screen.TokenDetail.theIssuerHasNotPublishedATokenInformation", {}, "The issuer hasn't published a token information document.")}</small></span>
             </div>
         ) : null;
     }
@@ -2254,13 +2285,13 @@ function TokenProfile({ assetInfo, tick, chainId, loading, loadFailed, explorerU
     const publishedLinks = tokenPublishedLinks(assetInfo);
     const hasLinks = publishedLinks.websites.length > 0 || publishedLinks.socials.length > 0;
     return (
-        <section className={styles.profileCard} aria-label="Token information profile">
+        <section className={styles.profileCard} aria-label={t("screen.TokenDetail.tokenInformationProfile", {}, "Token information profile")}>
             {banner ? <img className={styles.profileBanner} src={banner.url} alt="" /> : null}
             <div className={styles.profileBody}>
                 {assetInfo?.tisReadError ? (
                     <div className={styles.quietNote} role="note">
                         <Icon.InfoIcon aria-hidden="true" />
-                        <span>The token information file couldn't be read</span>
+                        <span>{t("screen.TokenDetail.theTokenInformationFileCouldntBeRead", {}, "The token information file couldn't be read")}</span>
                     </div>
                 ) : null}
                 <div className={styles.profileIdentity}>
@@ -2274,14 +2305,14 @@ function TokenProfile({ assetInfo, tick, chainId, loading, loadFailed, explorerU
                     return (
                         <div className={styles.officialLine} key={`${project.project}:${project.linkActionIndex || ''}`}>
                             <Icon.CheckIcon aria-hidden="true" />
-                            <span>Official: part of the <strong>{project.project}</strong> project</span>
-                            {proofUrl ? <a href={proofUrl} target="_blank" rel="noreferrer noopener">Proof <Icon.ExternalLinkIcon aria-hidden="true" /></a> : null}
+                            <span>{t('screen.TokenDetail.officialPartOfThe', {}, 'Official: part of the')} <strong>{project.project}</strong> {t('screen.TokenDetail.project', {}, 'project')}</span>
+                            {proofUrl ? <a href={proofUrl} target="_blank" rel="noreferrer noopener">{t('screen.TokenDetail.proof', {}, 'Proof')} <Icon.ExternalLinkIcon aria-hidden="true" /></a> : null}
                         </div>
                     );
                 })}
                 {assetInfo?.description ? <p className={styles.profileDescription}>{assetInfo.description}</p> : null}
                 {Array.isArray(assetInfo?.categories) && assetInfo.categories.length > 0 ? (
-                    <div className={styles.categoryChips} aria-label="Token categories">
+                    <div className={styles.categoryChips} aria-label={t("screen.TokenDetail.tokenCategories", {}, "Token categories")}>
                         {assetInfo.categories.map((category, index) => <span key={`${category.type}:${index}`}>{capitalize(category.type)}: {category.value}</span>)}
                     </div>
                 ) : null}
@@ -2292,27 +2323,27 @@ function TokenProfile({ assetInfo, tick, chainId, loading, loadFailed, explorerU
                 {assetInfo?.packs && Object.keys(assetInfo.packs).length > 0 ? <PacksBlock packs={assetInfo.packs} /> : null}
                 {assetInfo?.registry ? (
                     <p className={styles.projectOwnership}>
-                        This token owns the <strong>{tick}</strong> project:{' '}
-                        {explorerUrl ? <a href={explorerUrl} target="_blank" rel="noreferrer noopener">view its {formatWithThousands(String(assetInfo.registry.total))} official tokens <Icon.ExternalLinkIcon aria-hidden="true" /></a> : `view its ${formatWithThousands(String(assetInfo.registry.total))} official tokens`}.
+                        {t('screen.TokenDetail.thisTokenOwnsThe', {}, 'This token owns the')} <strong>{tick}</strong> {t('screen.TokenDetail.projectLabel', {}, 'project:')}{' '}
+                        {explorerUrl ? <a href={explorerUrl} target="_blank" rel="noreferrer noopener">{t('screen.TokenDetail.viewOfficialTokens', { count: formatWithThousands(String(assetInfo.registry.total)) }, 'view its {count} official tokens')} <Icon.ExternalLinkIcon aria-hidden="true" /></a> : t('screen.TokenDetail.viewOfficialTokens', { count: formatWithThousands(String(assetInfo.registry.total)) }, 'view its {count} official tokens')}.
                     </p>
                 ) : null}
                 {parentTick ? (
-                    <p className={styles.collectionLine}>Parent token: <a href={explorerPageUrl({ chainId, kind: 'token', value: parentTick, settings }) || '#'} target="_blank" rel="noreferrer noopener">{parentTick} <Icon.ExternalLinkIcon aria-hidden="true" /></a></p>
+                    <p className={styles.collectionLine}>{t('screen.TokenDetail.parentTokenLabel', {}, 'Parent token:')} <a href={explorerPageUrl({ chainId, kind: 'token', value: parentTick, settings }) || '#'} target="_blank" rel="noreferrer noopener">{parentTick} <Icon.ExternalLinkIcon aria-hidden="true" /></a></p>
                 ) : null}
                 {childTicks.length > 0 ? (
-                    <div className={styles.collectionChildren}><strong>Child tokens</strong>{childTicks.map((child) => <a key={child} href={explorerPageUrl({ chainId, kind: 'token', value: child, settings }) || '#'} target="_blank" rel="noreferrer noopener">{child} <Icon.ExternalLinkIcon aria-hidden="true" /></a>)}</div>
+                    <div className={styles.collectionChildren}><strong>{t("screen.TokenDetail.childTokens", {}, "Child tokens")}</strong>{childTicks.map((child) => <a key={child} href={explorerPageUrl({ chainId, kind: 'token', value: child, settings }) || '#'} target="_blank" rel="noreferrer noopener">{child} <Icon.ExternalLinkIcon aria-hidden="true" /></a>)}</div>
                 ) : null}
                 {/* Issuer HTML never enters the wallet DOM, even in a sandboxed
                     iframe. The explorer owns the isolated presentation surface. */}
                 {assetInfo?.htmlAvailable && explorerUrl ? (
-                    <a className={styles.explorerInfoLink} href={explorerUrl} target="_blank" rel="noreferrer noopener">Interactive content: view on the explorer <Icon.ExternalLinkIcon aria-hidden="true" /></a>
+                    <a className={styles.explorerInfoLink} href={explorerUrl} target="_blank" rel="noreferrer noopener">{t('screen.TokenDetail.interactiveContentViewOnExplorer', {}, 'Interactive content: view on the explorer')} <Icon.ExternalLinkIcon aria-hidden="true" /></a>
                 ) : null}
             </div>
         </section>
     );
 }
 
-function fileDisplayName(file, fallback = 'Untitled file') {
+function fileDisplayName(file, fallback = t('screen.TokenDetail.untitledFile', {}, 'Untitled file')) {
     if (file?.title || file?.name) return file.title || file.name;
     // A data: URL's "path" is its payload, so it names the file by its label.
     if (isDataUrl(file?.url)) return embeddedDataLabel(file.url);
@@ -2324,6 +2355,13 @@ function fileDisplayName(file, fallback = 'Untitled file') {
     }
 }
 
+const FILE_KIND_FALLBACK = {
+    image: t('screen.TokenDetail.imageFileFallback', {}, 'image file'),
+    audio: t('screen.TokenDetail.audioFileFallback', {}, 'audio file'),
+    video: t('screen.TokenDetail.videoFileFallback', {}, 'video file'),
+    file: t('screen.TokenDetail.fileFileFallback', {}, 'file file'),
+};
+
 export function tokenFileEntries(assetInfo) {
     const out = [];
     const add = (kind, file, index) => {
@@ -2334,7 +2372,7 @@ export function tokenFileEntries(assetInfo) {
             kind,
             url,
             id: `${kind}:${file.dataRef || file.actionIndex || url || file.source || 'entry'}:${index}`,
-            displayName: fileDisplayName(file, `${kind} file`),
+            displayName: fileDisplayName(file, FILE_KIND_FALLBACK[kind]),
         });
     };
     for (const kind of ['images', 'audio', 'video', 'files']) {
@@ -2367,20 +2405,20 @@ export function PublicFileTile({ file, onOpenExternal }) {
     const body = (
         <>
             <span className={styles.fileTilePreview}>
-                {previewSrc && !imageFailed ? <img src={previewSrc} alt={file.displayName} loading="lazy" onError={() => setImageFailed(true)} /> : <Icon.FileTypeIcon type={file.type || file.kind} aria-label={imageFailed ? `${file.displayName} unavailable` : undefined} />}
+                {previewSrc && !imageFailed ? <img src={previewSrc} alt={file.displayName} loading="lazy" onError={() => setImageFailed(true)} /> : <Icon.FileTypeIcon type={file.type || file.kind} aria-label={imageFailed ? t('screen.TokenDetail.fileUnavailable', { file: file.displayName }, '{file} unavailable') : undefined} />}
                 {(file.kind === 'audio' || file.kind === 'video') ? <span className={styles.fileTilePlay}><Icon.PlayIcon /></span> : null}
             </span>
             <span className={styles.fileTileBody}>
                 <strong>{file.title || file.name || file.displayName}</strong>
-                {file.name ? <small>Name: {file.name}</small> : null}
-                {file.title ? <small>Title: {file.title}</small> : null}
-                <small>Type: {file.type || file.kind || 'Unknown'}</small>
-                {file.size ? <small>Size: {file.size}</small> : null}
-                {file.hash ? <small className={styles.fileHash}>Hash: {file.hash}</small> : null}
-                <small>Locked: {file.locked ? 'Yes' : 'No'}</small>
-                {file.packId ? <small>Pack ID: {file.packId}</small> : null}
-                {file.dataRef ? <small>Linked action: {file.dataRef}</small> : null}
-                {file.source ? <small>{isDataUrl(file.source) ? embeddedDataLabel(file.source) : `URL: ${file.source}`}</small> : null}
+                {file.name ? <small>{t('screen.TokenDetail.nameLabel', { name: file.name }, 'Name: {name}')}</small> : null}
+                {file.title ? <small>{t('screen.TokenDetail.titleLabel', { title: file.title }, 'Title: {title}')}</small> : null}
+                <small>{t('screen.TokenDetail.typeLabel', { type: file.type || file.kind || t('screen.StakingList.unknown', {}, 'Unknown') }, 'Type: {type}')}</small>
+                {file.size ? <small>{t('screen.TokenDetail.sizeLabel', { size: file.size }, 'Size: {size}')}</small> : null}
+                {file.hash ? <small className={styles.fileHash}>{t('screen.TokenDetail.hashLabel', { hash: file.hash }, 'Hash: {hash}')}</small> : null}
+                <small>{t('screen.TokenDetail.lockedLabel', { state: file.locked ? t('screen.AddressPreferencesForm.yes', {}, 'Yes') : t('screen.AddressPreferencesForm.no', {}, 'No') }, 'Locked: {state}')}</small>
+                {file.packId ? <small>{t('screen.TokenDetail.packIdLabel', { packId: file.packId }, 'Pack ID: {packId}')}</small> : null}
+                {file.dataRef ? <small>{t('screen.TokenDetail.linkedActionLabel', { action: file.dataRef }, 'Linked action: {action}')}</small> : null}
+                {file.source ? <small>{isDataUrl(file.source) ? embeddedDataLabel(file.source) : t('screen.TokenDetail.urlLabel', { url: file.source }, 'URL: {url}')}</small> : null}
             </span>
             {canOpen ? <Icon.ExternalLinkIcon aria-hidden="true" /> : null}
         </>
@@ -2392,7 +2430,7 @@ export function PublicFileTile({ file, onOpenExternal }) {
             href={file.url}
             target="_blank"
             rel="noreferrer noopener"
-            aria-label={`Open ${file.displayName}`}
+            aria-label={t('screen.TokenDetail.openFileLabel', { file: file.displayName }, 'Open {file}')}
             onClick={(event) => {
                 event.preventDefault();
                 onOpenExternal?.(file.url);
@@ -2415,15 +2453,15 @@ function FilesPanel({ walletId, chainId, tick, assetInfo, loading, error, groups
     const holderCount = Array.isArray(holderGroups) ? holderGroups.reduce((count, group) => count + group.files.length, 0) : 0;
     const totalCount = publicFiles.length + holderCount;
     const tabs = [
-        { id: 'all', label: <><Icon.GridIcon aria-hidden="true" /> All</> },
-        { id: 'public', label: <><Icon.ExternalLinkIcon aria-hidden="true" /> Public</> },
-        { id: 'holders', label: <><Icon.LockIcon aria-hidden="true" /> Holders</> },
+        { id: 'all', label: <><Icon.GridIcon aria-hidden="true" /> {t('components.listPickerScreen.tabAll', {}, 'All')}</> },
+        { id: 'public', label: <><Icon.ExternalLinkIcon aria-hidden="true" /> {t('publishFile.publishAs.public', {}, 'Public')}</> },
+        { id: 'holders', label: <><Icon.LockIcon aria-hidden="true" /> {t('screen.TokenDetail.holders', {}, 'Holders')}</> },
     ];
-    if (loading && !assetInfo) return <Skeleton height={180} ariaLabel="Loading token files" />;
+    if (loading && !assetInfo) return <Skeleton height={180} ariaLabel={t('screen.TokenDetail.loadingTokenFiles', {}, 'Loading token files')} />;
     const showHolderSection = view === 'all' || view === 'holders';
     return (
         <div className={styles.filesPanel}>
-            <Tabs id={viewTabsId} className={styles.filesToggle} items={tabs} value={view} onChange={setView} panelId={`${viewTabsId}-panel`} aria-label="File visibility" />
+            <Tabs id={viewTabsId} className={styles.filesToggle} items={tabs} value={view} onChange={setView} panelId={`${viewTabsId}-panel`} aria-label={t("screen.TokenDetail.fileVisibility", {}, "File visibility")} />
             <div id={`${viewTabsId}-panel`} role="tabpanel" aria-labelledby={`${viewTabsId}-tab-${view}`}>
                 {(view === 'all' || view === 'public') && publicFiles.length > 0 ? <div className={styles.fileGrid}>{publicFiles.map((file) => <PublicFileTile key={file.id} file={file} onOpenExternal={onOpenExternal} />)}</div> : null}
                 {showHolderSection && (holderCount > 0 || (loading && !groups) || error) ? (
@@ -2444,8 +2482,14 @@ function FilesPanel({ walletId, chainId, tick, assetInfo, loading, error, groups
                 ) : null}
                 {totalCount === 0 && !loading && !error ? (
                     assetInfo?.tisReadError ? (
-                        <div className={styles.quietNote} role="note"><Icon.InfoIcon aria-hidden="true" /><span>The token information file couldn't be read</span></div>
-                    ) : <EmptyState title="No files yet" body={query ? 'No files match this filter.' : 'Media and files published or attached on chain appear here.'} titleAs="p" />
+                        <div className={styles.quietNote} role="note"><Icon.InfoIcon aria-hidden="true" /><span>{t("screen.TokenDetail.theTokenInformationFileCouldntBeRead", {}, "The token information file couldn't be read")}</span></div>
+                    ) : <EmptyState
+                        title={t("screen.TokenDetail.noFilesYet", {}, "No files yet")}
+                        body={query
+                            ? t('screen.TokenDetail.noFilesMatchFilter', {}, 'No files match this filter.')
+                            : t('screen.TokenDetail.mediaFilesAppearHere', {}, 'Media and files published or attached on chain appear here.')}
+                        titleAs="p"
+                    />
                 ) : null}
             </div>
         </div>
@@ -2455,8 +2499,8 @@ function FilesPanel({ walletId, chainId, tick, assetInfo, loading, error, groups
 function DnsBlock({ dns }) {
     return (
         <div className={styles.metaBlock}>
-            <SectionHeader title="DNS" />
-            <table className={styles.metaTable} aria-label="DNS records">
+            <SectionHeader title={t("screen.TokenDetail.dns", {}, "DNS")} />
+            <table className={styles.metaTable} aria-label={t("screen.TokenDetail.dnsRecords", {}, "DNS records")}>
                 <tbody>
                     {dns.map((r, i) => (
                         <tr key={`${r.type}:${r.host}:${i}`} className={styles.metaRow}>
@@ -2479,8 +2523,8 @@ function DnsBlock({ dns }) {
 function PacksBlock({ packs }) {
     return (
         <div className={styles.metaBlock}>
-            <SectionHeader title="Packs" />
-            <table className={styles.metaTable} aria-label="Token content packs">
+            <SectionHeader title={t("screen.TokenDetail.packs", {}, "Packs")} />
+            <table className={styles.metaTable} aria-label={t("screen.TokenDetail.tokenContentPacks", {}, "Token content packs")}>
                 <tbody>
                     {Object.entries(packs).map(([packId, pack]) => (
                         <tr key={packId} className={styles.metaRow}>
@@ -2528,24 +2572,24 @@ function hasPublishedMedia(assetInfo) {
 function OwnerBlock({ owner }) {
     return (
         <div className={styles.metaBlock}>
-            <SectionHeader title="Owner" />
-            <table className={styles.metaTable} aria-label="Token owner">
+            <SectionHeader title={t("screen.SharedListDirectory.owner", {}, "Owner")} />
+            <table className={styles.metaTable} aria-label={t("screen.TokenDetail.tokenOwner", {}, "Token owner")}>
                 <tbody>
                     {owner.name ? (
                         <tr className={styles.metaRow}>
-                            <th scope="row">Name</th>
+                            <th scope="row">{t("settings.notifications.soundName", {}, "Name")}</th>
                             <td>{owner.name}</td>
                         </tr>
                     ) : null}
                     {owner.title ? (
                         <tr className={styles.metaRow}>
-                            <th scope="row">Title</th>
+                            <th scope="row">{t("gatedPublish.titleField", {}, "Title")}</th>
                             <td>{owner.title}</td>
                         </tr>
                     ) : null}
                     {owner.organization ? (
                         <tr className={styles.metaRow}>
-                            <th scope="row">Organization</th>
+                            <th scope="row">{t("screen.TokenDetail.organization", {}, "Organization")}</th>
                             <td>{owner.organization}</td>
                         </tr>
                     ) : null}
@@ -2556,18 +2600,18 @@ function OwnerBlock({ owner }) {
 }
 
 const CONTACT_LABELS = {
-    email: 'Email',
-    phone: 'Phone',
-    fax: 'Fax',
-    url: 'Web',
-    address: 'Address',
+    email: t('screen.TokenDetail.email', {}, 'Email'),
+    phone: t('screen.TokenDetail.phone', {}, 'Phone'),
+    fax: t('screen.TokenDetail.fax', {}, 'Fax'),
+    url: t('screen.TokenDetail.web', {}, 'Web'),
+    address: t('addressPreferences.address', {}, 'Address'),
 };
 
 function ContactsBlock({ contacts, onOpenExternal }) {
     return (
         <div className={styles.metaBlock}>
-            <SectionHeader title="Contact" />
-            <table className={styles.metaTable} aria-label="Token contacts">
+            <SectionHeader title={t("ui.addressCombobox.contact", {}, "Contact")} />
+            <table className={styles.metaTable} aria-label={t("screen.TokenDetail.tokenContacts", {}, "Token contacts")}>
                 <tbody>
                     {contacts.map((c, i) => {
                         const label = CONTACT_LABELS[c.type] || (c.type.charAt(0).toUpperCase() + c.type.slice(1));
@@ -2623,23 +2667,25 @@ function AssetArtwork({ src, className, fallbackClassName, fallbackText }) {
 
 
 const SOCIAL_LABELS = {
-    twitter: 'Twitter',
-    x: 'X',
-    github: 'GitHub',
-    reddit: 'Reddit',
-    facebook: 'Facebook',
-    linkedin: 'LinkedIn',
-    discord: 'Discord',
-    telegram: 'Telegram',
-    medium: 'Medium',
-    youtube: 'YouTube',
-    instagram: 'Instagram',
-    url: 'Link',
+    twitter: t('screen.TokenDetail.twitterName', {}, 'Twitter'),
+    x: t('screen.TokenDetail.xName', {}, 'X'),
+    github: t('screen.TokenDetail.githubName', {}, 'GitHub'),
+    reddit: t('screen.TokenDetail.redditName', {}, 'Reddit'),
+    facebook: t('screen.TokenDetail.facebookName', {}, 'Facebook'),
+    linkedin: t('screen.TokenDetail.linkedinName', {}, 'LinkedIn'),
+    discord: t('screen.TokenDetail.discordName', {}, 'Discord'),
+    telegram: t('screen.TokenDetail.telegramName', {}, 'Telegram'),
+    medium: t('screen.TokenDetail.mediumName', {}, 'Medium'),
+    youtube: t('screen.TokenDetail.youtubeName', {}, 'YouTube'),
+    instagram: t('screen.TokenDetail.instagramName', {}, 'Instagram'),
+    url: t('components.confirmSummary.verbLink', {}, 'Link'),
 };
 
 function socialLabel(platform) {
     const key = String(platform || '').toLowerCase();
-    return SOCIAL_LABELS[key] || (key ? key.charAt(0).toUpperCase() + key.slice(1) : 'Link');
+    return SOCIAL_LABELS[key] || (key
+        ? key.charAt(0).toUpperCase() + key.slice(1)
+        : t('components.confirmSummary.verbLink', {}, 'Link'));
 }
 
 // Inline brand glyphs for the social chips. 16×16 viewBox, filled with
@@ -2730,7 +2776,9 @@ function LinksAndFiles({ assetInfo, onOpenExternal }) {
             {websites.length > 0 ? (
                 <div className={styles.socialsRow}>
                     {websites.map((website, i) => {
-                        const content = <><span className={styles.socialChipIcon} aria-hidden="true"><Icon.ExternalLinkIcon /></span><span>{multipleWebsites ? `Website ${i + 1}` : 'Website'}: {website.value}</span></>;
+                        const content = <><span className={styles.socialChipIcon} aria-hidden="true"><Icon.ExternalLinkIcon /></span><span>{multipleWebsites
+                            ? t('screen.TokenDetail.websiteNumber', { number: i + 1 }, 'Website {number}')
+                            : t('screen.TokenDetail.website', {}, 'Website')}: {website.value}</span></>;
                         return website.url ? (
                             <a
                                 key={`${website.value}:${i}`}
@@ -2776,9 +2824,9 @@ function LinksAndFiles({ assetInfo, onOpenExternal }) {
 // Native-coin total supplies are well-known constants; no oracle call
 // needed. Tokens read from assetInfo (XCP indexer).
 const NATIVE_SUPPLY_BY_COIN = {
-    bitcoin: '21,000,000 BTC',
-    litecoin: '84,000,000 LTC',
-    dogecoin: 'No cap (inflationary)',
+    bitcoin: t('screen.TokenDetail.bitcoinSupply', {}, '21,000,000 BTC'),
+    litecoin: t('screen.TokenDetail.litecoinSupply', {}, '84,000,000 LTC'),
+    dogecoin: t('screen.TokenDetail.noSupplyCap', {}, 'No cap (inflationary)'),
 };
 
 function formatTotalSupply(isNative, chainId, assetInfo, divisibility) {
@@ -2833,7 +2881,7 @@ function GatedContentPanel({ walletId, chainId, tick, groups, loading, error, pa
     const ensureAddresses = useCallback(() => {
         if (addresses || addressesLoading) return;
         if (typeof messaging.getAddressesByChain !== 'function') {
-            setAddressesError('Address lookup is not available in this build.');
+            setAddressesError(t("screen.TokenDetail.addressLookupIsNotAvailableInThisBuild", {}, "Address lookup isn't available in this build."));
             return;
         }
         setAddressesLoading(true);
@@ -2843,20 +2891,20 @@ function GatedContentPanel({ walletId, chainId, tick, groups, loading, error, pa
                 const usable = list.filter((a) => a.source === 'hd' || a.source === 'imported-wif');
                 setAddresses(usable);
                 if (usable.length === 0) {
-                    setAddressesError('No unlockable addresses for this network. Holders need an HD or imported-WIF address that holds the token.');
+                    setAddressesError(t("screen.TokenDetail.noUnlockableAddressesForThisNetworkHoldersNeed", {}, "No unlockable addresses for this network. Holders need an HD or imported-WIF address that holds the token."));
                 }
             })
-            .catch((err) => setAddressesError(userFacingMessage(err, 'Failed to load addresses.')))
+            .catch((err) => setAddressesError(userFacingMessage(err, t('composeMessage.loadFailed', {}, 'Failed to load addresses.'))))
             .finally(() => setAddressesLoading(false));
     }, [addresses, addressesLoading, messaging, walletId, chainId]);
 
-    if (loading) return <p className={styles.muted}>Loading gated content…</p>;
-    if (error) return <Notice tone="danger" title="Files unavailable">{error}</Notice>;
+    if (loading) return <p className={styles.muted}>{t("screen.TokenDetail.loadingGatedContent", {}, "Loading gated content…")}</p>;
+    if (error) return <Notice tone="danger" title={t("screen.TokenDetail.filesUnavailable", {}, "Files unavailable")}>{error}</Notice>;
     if (!groups || groups.length === 0) {
         return (
             <EmptyState
-                title="No token-gated content"
-                body="Holders unlock creator drops, packs, and sealed bundles here when the issuer publishes locked content for this token."
+                title={t("screen.TokenDetail.noTokenGatedContent", {}, "No token-gated content")}
+                body={t("screen.TokenDetail.holdersUnlockCreatorDropsPacksAndSealedBundles", {}, "Holders unlock creator drops, packs, and sealed bundles here when the issuer publishes locked content for this token.")}
                 titleAs="p"
             />
         );
@@ -2872,19 +2920,24 @@ function GatedContentPanel({ walletId, chainId, tick, groups, loading, error, pa
             {showSummary ? (
                 <div className={styles.holdersSummary}>
                     <strong>
-                        Hold {formatWithThousands(firstThreshold)} for {firstCount} {firstCount === 1 ? 'file' : 'files'}, {formatWithThousands(lastThreshold)} for all {allCount}
+                        {t('screen.TokenDetail.holdForFiles', {
+                            firstThreshold: formatWithThousands(firstThreshold),
+                            firstCount,
+                            fileWord: firstCount === 1
+                                ? t('parallelComposer.fileFallbackName', {}, 'file')
+                                : t('screen.TokenDetail.filesWord', {}, 'files'),
+                            lastThreshold: formatWithThousands(lastThreshold),
+                            allCount,
+                        }, 'Hold {firstThreshold} for {firstCount} {fileWord}, {lastThreshold} for all {allCount}')}
                     </strong>
-                    <span>You hold {heldLabel.endsWith(` ${tick}`) ? heldLabel.slice(0, -tick.length - 1) : heldLabel}</span>
+                    <span>{t('screen.TokenDetail.youHoldAmount', { amount: heldLabel.endsWith(` ${tick}`) ? heldLabel.slice(0, -tick.length - 1) : heldLabel }, 'You hold {amount}')}</span>
                 </div>
             ) : null}
             {/* PC-26: the send-side constraints, stated where holders learn
                 the token is gated. Key handoff is Send-only and needs the
                 recipient's on-chain pubkey. */}
-            <Notice tone="info" title="Holder unlocks">
-                Sending {tick} hands the unlock key to the recipient automatically,
-                but only through a direct Send, and only to addresses that have made
-                at least one transaction. Tokens received via airdrops, dispensers,
-                trades, or dividends arrive without the key.
+            <Notice tone="info" title={t("screen.TokenDetail.holderUnlocks", {}, "Holder unlocks")}>
+                {t('screen.TokenDetail.sendingHandsUnlockKey', { tick }, 'Sending {tick} hands the unlock key to the recipient automatically, but only through a direct Send, and only to addresses that have made at least one transaction. Tokens received via airdrops, dispensers, trades, or dividends arrive without the key.')}
             </Notice>
             {groups.map((g) => {
                 const isPack = g.files.length > 1;
@@ -2894,7 +2947,9 @@ function GatedContentPanel({ walletId, chainId, tick, groups, loading, error, pa
                 // packsMeta takes precedence so production payloads
                 // override demo defaults if they ever collide.
                 const meta = tisMeta || g.packMeta || null;
-                const heading = meta?.name || (isPack ? `Pack (${g.files.length} files)` : g.files[0]?.name) || 'Gated file';
+                const heading = meta?.name || (isPack
+                    ? t('screen.TokenDetail.packFileCount', { count: g.files.length }, 'Pack ({count} files)')
+                    : g.files[0]?.name) || t('screen.TokenDetail.gatedFileTitle', {}, 'Gated file');
                 return (
                     <GatedGroupCard
                         key={`${g.publisher || ''}|${g.keyHash}`}
@@ -2976,7 +3031,7 @@ function GatedGroupCard({
         if (!plain) return;
         setViewer({
             ...plain,
-            name: file.name || `Action #${file.actionIndex}`,
+            name: file.name || t('screen.TokenDetail.actionNumber', { actionIndex: file.actionIndex }, 'Action #{actionIndex}'),
             declaredType: file.type || null,
         });
     }
@@ -2988,9 +3043,11 @@ function GatedGroupCard({
             // name it in the copy so the requirement is honest. The real
             // enforcement is the key handoff itself - like the gate, a
             // threshold is a first-access lock, not a balance check here.
-            const need = file.gateMinAmount ? `at least ${file.gateMinAmount}` : 'at least 1';
+            const need = file.gateMinAmount
+                ? t('screen.TokenDetail.atLeastAmount', { amount: file.gateMinAmount }, 'at least {amount}')
+                : t('screen.TokenDetail.atLeastOne', {}, 'at least 1');
             setAccessError(
-                `You need to hold ${need} ${tokenLabel} to view this content. Pick one up on a marketplace, or import a wallet that already holds one.`,
+                t('screen.TokenDetail.needToHoldToken', { need, tokenLabel }, 'You need to hold {need} {tokenLabel} to view this content. Pick one up on a marketplace, or import a wallet that already holds one.'),
             );
             return;
         }
@@ -3024,7 +3081,7 @@ function GatedGroupCard({
                 const target = results.get(String(file.actionIndex));
                 if (target) openFile(target, file);
             } catch (err) {
-                setAccessError(userFacingMessage(err, 'Failed to unlock demo content.'));
+                setAccessError(userFacingMessage(err, t('screen.TokenDetail.failedToUnlockDemoContent', {}, 'Failed to unlock demo content.')));
             } finally {
                 fileOpenBusyRef.current = false;
                 setSubmitting(false);
@@ -3098,7 +3155,7 @@ function GatedGroupCard({
         if (!Array.isArray(addresses) || addresses.length === 0) return;
         if (password.length === 0) {
             setUnlockError(null);
-            unlockErrors.validate({ 'gated-file-password': 'Enter your wallet password.' });
+            unlockErrors.validate({ 'gated-file-password': t('locked.enterYourPassword', undefined, 'Enter your wallet password.') });
             return;
         }
         unlockErrors.reset();
@@ -3144,7 +3201,7 @@ function GatedGroupCard({
                 }
                 if (!workingAddrId || !firstResp) {
                     throw probeErr || Object.assign(
-                        new Error('No key handoff found on any holding address.'),
+                        new Error(t("screen.TokenDetail.noKeyHandoffFoundOnAnyHoldingAddress", {}, "No key handoff found on any holding address.")),
                         { code: 'GATED_FILE_KEY_MISSING' },
                     );
                 }
@@ -3175,15 +3232,15 @@ function GatedGroupCard({
             const name = err?.name;
             const code = err?.code;
             if (name === 'WrongPasswordError' || name === 'InvalidPasswordError') {
-                setUnlockError('Incorrect password.');
+                setUnlockError(t("composeMessage.incorrectPassword", {}, "Incorrect password."));
             } else if (name === 'NoKeyForAddressError') {
-                setUnlockError('No decryption key found in the wallet for any holding address.');
+                setUnlockError(t("screen.TokenDetail.noDecryptionKeyFoundInTheWalletFor", {}, "No decryption key found in the wallet for any holding address."));
             } else if (code === 'GATED_FILE_KEY_MISSING') {
-                setUnlockError('No key handoff found on any of your addresses. Ask the seller to re-send.');
+                setUnlockError(t("screen.TokenDetail.noKeyHandoffFoundOnAnyOfYour", {}, "No key handoff found on any of your addresses. Ask the seller to re-send."));
             } else if (code === 'GATED_FILE_NOT_FOUND') {
-                setUnlockError('Ciphertext not available from the explorer yet. Try again in a moment.');
+                setUnlockError(t("screen.TokenDetail.ciphertextNotAvailableFromTheExplorerYetTry", {}, "Ciphertext not available from the explorer yet. Try again in a moment."));
             } else {
-                setUnlockError(userFacingMessage(err, 'Failed to unlock.'));
+                setUnlockError(userFacingMessage(err, t('screen.TokenDetail.failedToUnlock', {}, 'Failed to unlock.')));
             }
             passwordRef.current?.focus();
             passwordRef.current?.select();
@@ -3203,7 +3260,7 @@ function GatedGroupCard({
                         return (
                             <li key={f.actionIndex}>
                                 <UnlockedFileLink
-                                    fileLabel={f.name || `Action #${f.actionIndex}`}
+                                    fileLabel={f.name || t('screen.TokenDetail.actionNumber', { actionIndex: f.actionIndex }, 'Action #{actionIndex}')}
                                     type={f.type}
                                     onOpen={() => openFile(plain, f)}
                                 />
@@ -3225,16 +3282,22 @@ function GatedGroupCard({
                                     opacity: ownsToken ? 1 : 0.65,
                                 }}
                                 aria-label={ownsToken
-                                    ? `Unlock and open ${f.name || 'gated file'}`
-                                    : `Locked: purchase required to access ${f.name || 'gated file'}`}
+                                    ? t('screen.TokenDetail.unlockAndOpenFile', { file: f.name || t('screen.TokenDetail.gatedFile', {}, 'gated file') }, 'Unlock and open {file}')
+                                    : t('screen.TokenDetail.lockedPurchaseRequired', { file: f.name || t('screen.TokenDetail.gatedFile', {}, 'gated file') }, 'Locked: purchase required to access {file}')}
                                 icon={null}
                             >
                                 <span className={styles.gatedTileContent}>
                                     <span className={styles.gatedTilePreview} aria-hidden="true">
                                         <Icon.FileTypeIcon type={f.type} />
-                                        <span className={styles.gatedTileLock}><Icon.LockIcon /> Hold {formatWithThousands(f.gateMinAmount || '1')}</span>
+                                        <span className={styles.gatedTileLock}><Icon.LockIcon /> {t('screen.TokenDetail.holdAmount', { amount: formatWithThousands(f.gateMinAmount || '1') }, 'Hold {amount}')}</span>
                                     </span>
-                                    <span className={styles.gatedTileBody}><strong>{f.title || f.name || `Action #${f.actionIndex}`}</strong><small>{[f.type, f.byteLength ? `${formatWithThousands(String(f.byteLength))} bytes` : null].filter(Boolean).join(', ') || 'File, size unavailable'}</small></span>
+                                    <span className={styles.gatedTileBody}>
+                                        <strong>{f.title || f.name || t('screen.TokenDetail.actionNumber', { actionIndex: f.actionIndex }, 'Action #{actionIndex}')}</strong>
+                                        <small>{[
+                                            f.type,
+                                            f.byteLength ? t('screen.TokenDetail.byteCount', { count: formatWithThousands(String(f.byteLength)) }, '{count} bytes') : null,
+                                        ].filter(Boolean).join(', ') || t('screen.TokenDetail.fileSizeUnavailable', {}, 'File, size unavailable')}</small>
+                                    </span>
                                 </span>
                             </Button>
                         </li>
@@ -3246,7 +3309,7 @@ function GatedGroupCard({
                 <form onSubmit={handleUnlock} noValidate style={{ marginTop: 'var(--xc-space-3)' }}>
                     <FormErrorSummary form={unlockErrors} />
                     {addressesLoading ? (
-                        <p className={styles.muted}>Loading addresses…</p>
+                        <p className={styles.muted}>{t("execute.loadingAddresses", {}, "Loading addresses…")}</p>
                     ) : addressesError ? (
                         <Notice tone="danger">{addressesError}</Notice>
                     ) : null}
@@ -3254,8 +3317,8 @@ function GatedGroupCard({
                         ref={passwordRef}
                         id="gated-file-password"
                         type="password"
-                        label="Wallet password"
-                        help="The password that unlocks this wallet on this device. Your address key then decrypts the gated files this token opens."
+                        label={t("importWallet.backup.walletPassword", {}, "Wallet password")}
+                        help={t("screen.TokenDetail.thePasswordThatUnlocksThisWalletOnThis", {}, "The password that unlocks this wallet on this device. Your address key then decrypts the gated files this token opens.")}
                         value={password}
                         onChange={(e) => {
                             setPassword(e.target.value);
@@ -3271,17 +3334,13 @@ function GatedGroupCard({
                             variant="primary"
                             loading={submitting}
                             aria-disabled={!Array.isArray(addresses) || addresses.length === 0 ? 'true' : undefined}
-                        >
-                            Open File
-                        </Button>
+                        >{t("screen.TokenDetail.openFile", {}, "Open File")}</Button>
                         <Button
                             type="button"
                             variant="ghost"
                             onClick={closePasswordPrompt}
                             disabled={submitting}
-                        >
-                            Cancel
-                        </Button>
+                        >{t("common.cancel", {}, "Cancel")}</Button>
                     </div>
                 </form>
             ) : null}
@@ -3316,15 +3375,15 @@ function UnlockedFileLink({ fileLabel, type, onOpen }) {
                 width: '100%',
                 textAlign: 'left',
             }}
-            aria-label={`Open unlocked file ${fileLabel}`}
+            aria-label={t('screen.TokenDetail.openUnlockedFile', { fileLabel }, 'Open unlocked file {fileLabel}')}
             icon={null}
         >
             <span className={styles.gatedTileContent}>
                 <span className={styles.gatedTilePreview} aria-hidden="true">
                     <Icon.FileTypeIcon type={type} />
-                    <span className={styles.gatedTileOpen}><Icon.UnlockIcon /> Open</span>
+                    <span className={styles.gatedTileOpen}><Icon.UnlockIcon /> {t('settings.developer.open', {}, 'Open')}</span>
                 </span>
-                <span className={styles.gatedTileBody}><strong>{fileLabel}</strong><small>{type || 'File'}</small></span>
+                <span className={styles.gatedTileBody}><strong>{fileLabel}</strong><small>{type || t('gatedPublish.sectionFile', {}, 'File')}</small></span>
             </span>
         </Button>
     );
@@ -3351,13 +3410,13 @@ function HoldersPanel({
         ? holderWindow.count
         : HOLDER_WINDOW_SIZE;
 
-    if (holdersLoading) return <p className={styles.muted}>Loading holders…</p>;
+    if (holdersLoading) return <p className={styles.muted}>{t("history.recipients.loadingHolders", {}, "Loading holders…")}</p>;
     if (holdersError) return <Notice tone="danger">{holdersError}</Notice>;
     if (!holders || holders.length === 0) {
-        return <EmptyState title="No holders yet" body="Mint or distribute supply to populate this list." titleAs="p" />;
+        return <EmptyState title={t("history.recipients.noHoldersFound", {}, "No holders yet")} body={t("screen.TokenDetail.mintOrDistributeSupplyToPopulateThisList", {}, "Mint or distribute supply to populate this list.")} titleAs="p" />;
     }
     const count = holdersTotal != null && holdersTotal > holders.length
-        ? `${holders.length} of ${holdersTotal}`
+        ? t('screen.TokenDetail.holderCountOfTotal', { count: holders.length, total: holdersTotal }, '{count} of {total}')
         : String(holders.length);
     const renderedHolders = holders.slice(0, visibleHolderCount);
     const showMoreLoadedHolders = () => {
@@ -3371,14 +3430,14 @@ function HoldersPanel({
         }));
     };
     return (
-        <section className={styles.infoCard} aria-label="Holders">
-            <SectionHeader title={`Holders (${count})`} />
+        <section className={styles.infoCard} aria-label={t("screen.TokenDetail.holders", {}, "Holders")}>
+            <SectionHeader title={t('screen.TokenDetail.holdersCount', { count }, 'Holders ({count})')} />
             {holdersFetchedAt ? (
                 <div className={styles.holdersStaleness}>
                     <StalenessLabel lastSyncedAt={holdersFetchedAt} warnAfterMs={10 * 60_000} />
                 </div>
             ) : null}
-            <ul className={styles.holdersList} aria-label="Holder balances">
+            <ul className={styles.holdersList} aria-label={t("screen.TokenDetail.holderBalances", {}, "Holder balances")}>
                 {renderedHolders.map((h, i) => {
                     const address = holderAddress(h);
                     const balance = formatHolderBalance(h, divisibility);
@@ -3396,7 +3455,7 @@ function HoldersPanel({
                                         {address !== '-' ? (
                                             <CopyButton
                                                 value={address}
-                                                ariaLabel={`Copy holder address ${i + 1}`}
+                                                ariaLabel={t('screen.TokenDetail.copyHolderAddress', { number: i + 1 }, 'Copy holder address {number}')}
                                             />
                                         ) : null}
                                     </span>
@@ -3413,12 +3472,13 @@ function HoldersPanel({
             ) : null}
             {visibleHolderCount < holders.length ? (
                 <Button type="button" variant="secondary" icon={<Icon.ChevronDownIcon />} onClick={showMoreLoadedHolders}>
-                    Show More Holders ({Math.min(visibleHolderCount, holders.length).toLocaleString('en-US')} of {holders.length.toLocaleString('en-US')} Shown)
+                    {t('screen.TokenDetail.showMoreHolders', {
+                        shown: Math.min(visibleHolderCount, holders.length).toLocaleString('en-US'),
+                        total: holders.length.toLocaleString('en-US'),
+                    }, 'Show More Holders ({shown} of {total} Shown)')}
                 </Button>
             ) : holdersHasMore ? (
-                <Button type="button" variant="secondary" loading={holdersLoadingMore} icon={<Icon.ChevronDownIcon />} onClick={onLoadMore}>
-                    Load More Holders
-                </Button>
+                <Button type="button" variant="secondary" loading={holdersLoadingMore} icon={<Icon.ChevronDownIcon />} onClick={onLoadMore}>{t("screen.TokenDetail.loadMoreHolders", {}, "Load More Holders")}</Button>
             ) : null}
         </section>
     );
@@ -3482,9 +3542,9 @@ function positiveFiniteNumber(value) {
 }
 
 function kindLabel(kind) {
-    if (kind === 'native') return 'Native coin';
-    if (kind === 'subtoken') return 'Subtoken';
-    return 'Token';
+    if (kind === 'native') return t('settings.smallBalances.nativeCoin', {}, 'Native coin');
+    if (kind === 'subtoken') return t('screen.TokenDetail.subtoken', {}, 'Subtoken');
+    return t('execute.tokenLabel', {}, 'Token');
 }
 
 function nativeTickerOf(chainId) {

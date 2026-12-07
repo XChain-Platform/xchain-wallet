@@ -66,7 +66,7 @@ describe('the import screen shows house copy, not flow-layer internals', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent(VAULT_CONFLICT_MESSAGE);
         fireEvent.click(screen.getByRole('button', { name: 'Import' }));
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Could not import the wallet. Check the recovery phrase and try again.',
+            'Couldn\'t import the wallet. Check the recovery phrase and try again.',
         );
     });
 
@@ -75,7 +75,7 @@ describe('the import screen shows house copy, not flow-layer internals', () => {
         await submitWith(importMnemonic);
 
         await screen.findByText(
-            'Could not import the wallet. Check the recovery phrase and try again.',
+            'Couldn\'t import the wallet. Check the recovery phrase and try again.',
         );
         expect(screen.queryByText(/importMnemonic:/)).toBeNull();
     });
@@ -87,7 +87,7 @@ describe('the import screen shows house copy, not flow-layer internals', () => {
 
         await screen.findByText(written);
         expect(screen.queryByText(
-            'Could not import the wallet. Check the recovery phrase and try again.',
+            'Couldn\'t import the wallet. Check the recovery phrase and try again.',
         )).toBeNull();
     });
 
@@ -101,7 +101,7 @@ describe('the import screen shows house copy, not flow-layer internals', () => {
         await submitWith(importMnemonic, { name: 'Travel Wallet' });
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Could not import the wallet. Check the recovery phrase and try again.',
+            'Couldn\'t import the wallet. Check the recovery phrase and try again.',
         );
         expect(screen.queryByText('backend unavailable')).toBeNull();
         expect(screen.getByLabelText('Wallet name')).toHaveValue('Travel Wallet');
@@ -215,7 +215,7 @@ describe('onboarding persistence failures', () => {
         expect(importBackupFresh.mock.calls[1][0].fileContent).toBe(backupContent);
     });
 
-    it('refuses a corrupt file where it is chosen, before any password is sent', async () => {
+    it('refuses a corrupt file where it\'s chosen, before any password is sent', async () => {
         const importBackupFresh = vi.fn();
         render(
             <MessagingProvider shell="web" messaging={{ importBackupFresh }}>

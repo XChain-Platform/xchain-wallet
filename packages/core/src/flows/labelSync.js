@@ -57,11 +57,32 @@ import { hardwareWalletRecord, isHardwareWallet, refuseHardwareWallet } from './
 import { submitAction } from './submitAction.js';
 import { ENVELOPE_MAX_PAYLOAD } from './fileSizeLimits.js';
 import { readRawFile } from './rawFileRead.js';
+import { walkLabelSyncCandidates } from './labelSyncRestore/candidateWalk.js';
+import { listLabelSyncRows } from './labelSyncRestore/candidatePages.js';
 import { activeSourceId } from '../shared/addressSelection.js';
-import { importedAddressIdsFor, importedAddressIdsOfWallet } from './_importedAddressIds.js';
+import {
+    addressBelongsToWallet,
+    importedAddressIdsFor,
+    importedAddressIdsOfWallet,
+} from './_importedAddressIds.js';
 import { bip39PassphraseRefusal } from '../schemas/wallet.js';
 
 export const LABEL_SYNC_PAYLOAD_VERSION = 1;
+
+export function labelSyncContactProjection(contact) {
+    const entries = contact.entries ?? [];
+    if (entries.length === 0) return null;
+    return {
+        id: contact.id,
+        name: contact.name,
+        notes: contact.notes ?? '',
+        entries: entries.map((entry) => ({
+            chain: entry.chain,
+            address: entry.address,
+            label: entry.label ?? '',
+        })),
+    };
+}
 
 /**
  * @typedef {Object} BuildLabelSyncOpts
@@ -115,22 +136,13 @@ export async function buildLabelSyncPayload({ vault, walletId, seed }) {
     const labels = allAddresses
         .filter(
             (a) =>
-                (accountIds.has(a.accountId) || importedIds.has(a.id)) &&
+                addressBelongsToWallet(a, accountIds, importedIds) &&
                 typeof a.label === 'string' &&
                 a.label.length > 0,
         )
         .map((a) => ({ id: a.id, address: a.address, label: a.label }));
 
-    const contacts = allContacts.map((c) => ({
-        id: c.id,
-        name: c.name,
-        notes: c.notes ?? '',
-        entries: (c.entries ?? []).map((e) => ({
-            chain: e.chain,
-            address: e.address,
-            label: e.label ?? '',
-        })),
-    }));
+    const contacts = allContacts.map(labelSyncContactProjection).filter(Boolean);
 
     /** @type {import('../crypto/labelSync.js').LabelSyncBody} */
     const body = {
@@ -233,6 +245,7 @@ export async function applyLabelSyncPayload({
     let contactsAdded = 0;
     let contactsUpdated = 0;
     let contactsSkipped = 0;
+    const contactsToWrite = [];
     for (const incoming of payload.contacts ?? []) {
         if (!incoming || typeof incoming.id !== 'string') continue;
         const existing = allContacts.find((c) => c.id === incoming.id);
@@ -252,7 +265,7 @@ export async function applyLabelSyncPayload({
                 createdAt: now,
                 updatedAt: now,
             };
-            await vault.contacts.put(rec);
+            contactsToWrite.push(rec);
             contactsAdded += 1;
             continue;
         }
@@ -271,9 +284,10 @@ export async function applyLabelSyncPayload({
             })),
             updatedAt: now,
         };
-        await vault.contacts.put(merged);
+        contactsToWrite.push(merged);
         contactsUpdated += 1;
     }
+    if (contactsToWrite.length > 0) await vault.contacts.putMany(contactsToWrite);
 
     return {
         addressesUpdated,
@@ -700,6 +714,25 @@ const EMPTY_APPLY = {
     contactsSkipped: 0,
 };
 
+async function labelSyncSourcesForWallet(vault, wallet) {
+    try {
+        const [accounts, addresses] = await Promise.all([
+            vault.accounts.list(),
+            vault.addresses.list(),
+        ]);
+        const accountIds = new Set(
+            accounts.filter((account) => account.walletId === wallet.id).map((account) => account.id),
+        );
+        const importedIds = importedAddressIdsOfWallet(wallet);
+        return new Set(addresses
+            .filter((address) => addressBelongsToWallet(address, accountIds, importedIds))
+            .map((address) => address.address)
+            .filter((address) => typeof address === 'string' && address.length > 0));
+    } catch {
+        return new Set();
+    }
+}
+
 /**
  * §19.5.2 step 5, the restore half: after a from-seed import, look for the
  * labels + contacts this wallet published earlier and write them into the
@@ -801,6 +834,7 @@ export async function restoreLabelSyncAfterImport({
     if (uniqueChainIds.length === 0) {
         return { ...base, skipped: 'no-chains' };
     }
+    const preferredSources = await labelSyncSourcesForWallet(vault, wallet);
 
     // One commitment key for every chain: the seed is opened once and the
     // key is zeroed on the way out whatever happens in between.
@@ -844,7 +878,13 @@ export async function restoreLabelSyncAfterImport({
             base.searchedChainIds.push(chainId);
             searches.push(
                 withTimeout(
-                    fetchAndDecryptLabelSync({ sdk, commitmentKey, maxCandidates }),
+                    fetchAndDecryptLabelSync({
+                        sdk,
+                        commitmentKey,
+                        maxCandidates,
+                        preferredSources,
+                        walkBudgetMs: perChainTimeoutMs * LABEL_SYNC_WALK_SHARE,
+                    }),
                     perChainTimeoutMs,
                     `explorer did not answer within ${Math.round(perChainTimeoutMs / 1000)}s`,
                 ).then(
@@ -943,6 +983,7 @@ async function defaultPickFromAddress({ vault, walletId, descriptor, activeEntry
     let winner = null;
     let winnerIdx = -1;
     for (const a of eligible) {
+        if (a.role === 'dispenser') continue;
         if (a.source !== 'hd') continue;
         if (typeof a.derivationPath !== 'string') continue;
         const parts = a.derivationPath.split('/');
@@ -980,32 +1021,35 @@ function bytesToHex(bytes) {
 // publish their own FILE under that same name - either to grief the restore
 // or by accident. The name therefore proves nothing; only a successful
 // AES-256-GCM authentication does, and that key is seed-derived. So the fetch
-// walks the matches newest-first and returns the first one that AUTHENTICATES,
-// treating a decrypt failure as "not ours" rather than as an error. The user's
-// own re-publishes land under the same name too, which is the ordinary reason
-// for more than one row: the newest of those is the one to restore.
+// walks the matches under a bounded number of fetches, own-source rows first,
+// and treats a decrypt failure as "not ours" rather than as an error. The walk
+// order, the own-row floor and the freshness ranking of newer rows live in
+// labelSyncRestore/candidateWalk.js. The explorer returns 100 matches a page;
+// labelSyncRestore/candidatePages.js reads older pages, up to a cap, while each
+// page comes back full and the wallet has addresses to look for.
 
 /** How many same-name FILE rows a single restore will try to decrypt. */
-export const LABEL_SYNC_MAX_CANDIDATES = 5;
+export const LABEL_SYNC_MAX_CANDIDATES = 32;
 
-async function decryptLabelSyncCandidates(sdk, key, candidates) {
-    for (const row of candidates) {
-        let served;
+/** Share of the per-chain restore timeout the candidate walk may spend. */
+const LABEL_SYNC_WALK_SHARE = 0.8;
+
+async function openLabelSyncRow(sdk, key, row) {
+    let served;
+    try {
+        const result = await readRawFile(sdk, String(row.actionIndex));
+        if (result.state !== 'ready') return null;
+        served = toBytes(result.bytes);
+    } catch {
+        return null;
+    }
+    if (!served || served.length === 0) return null;
+    for (const ciphertext of ciphertextForms(served)) {
+        if (ciphertext.length > ENVELOPE_MAX_PAYLOAD) continue;
         try {
-            const result = await readRawFile(sdk, String(row.actionIndex));
-            if (result.state !== 'ready') continue;
-            served = toBytes(result.bytes);
+            return await decodeLabelSyncPayload(key, ciphertext);
         } catch {
             continue;
-        }
-        if (!served || served.length === 0) continue;
-        for (const ciphertext of ciphertextForms(served)) {
-            if (ciphertext.length > ENVELOPE_MAX_PAYLOAD) continue;
-            try {
-                return await decodeLabelSyncPayload(key, ciphertext);
-            } catch {
-                continue;
-            }
         }
     }
     return null;
@@ -1017,6 +1061,8 @@ async function decryptLabelSyncCandidates(sdk, key, candidates) {
  * @property {Uint8Array} [seed]              caller holds the decrypted seed (ephemeral); one of seed / commitmentKey
  * @property {Uint8Array} [commitmentKey]     32 bytes, when the caller already derived it
  * @property {number} [maxCandidates]         default LABEL_SYNC_MAX_CANDIDATES
+ * @property {Set<string>} [preferredSources] wallet address strings to try before foreign rows
+ * @property {number} [walkBudgetMs]          stop fetching rows after this long and keep the best body found
  */
 
 /**
@@ -1039,7 +1085,10 @@ export async function fetchAndDecryptLabelSync({
     seed,
     commitmentKey,
     maxCandidates = LABEL_SYNC_MAX_CANDIDATES,
+    preferredSources,
+    walkBudgetMs,
 } = {}) {
+    const startedAt = Date.now();
     if (!sdk || typeof sdk.getFiles !== 'function') {
         throw new Error('fetchAndDecryptLabelSync: sdk with a getFiles() method is required');
     }
@@ -1066,12 +1115,17 @@ export async function fetchAndDecryptLabelSync({
 
     try {
         const discoveryName = computeLabelSyncDiscoveryName(key);
-        const rows = await sdk.getFiles(discoveryName, 'name');
-        const candidates = selectLabelSyncCandidates(rows, discoveryName).slice(
-            0,
-            Math.floor(maxCandidates),
-        );
-        return await decryptLabelSyncCandidates(sdk, key, candidates);
+        const deadlineAt = Number.isFinite(walkBudgetMs) && walkBudgetMs > 0
+            ? startedAt + walkBudgetMs
+            : Infinity;
+        const rows = await listLabelSyncRows({ sdk, discoveryName, preferredSources, deadlineAt });
+        return await walkLabelSyncCandidates({
+            candidates: selectLabelSyncCandidates(rows, discoveryName, preferredSources),
+            preferredSources,
+            openRow: (row) => openLabelSyncRow(sdk, key, row),
+            maxAttempts: Math.floor(maxCandidates),
+            deadlineAt,
+        });
     } finally {
         if (derivedHere) key.fill(0);
     }
@@ -1084,9 +1138,11 @@ export async function fetchAndDecryptLabelSync({
  *
  * @param {unknown} rows                raw `getFiles` response (array, or { data: [...] })
  * @param {string} discoveryName
- * @returns {Array<{ actionIndex: string, blockIndex: number | null }>}
+ * @param {Set<string>} [preferredSources]
+ * @returns {Array<{ actionIndex: string, blockIndex: number | null, source: string | null }>}
  */
-export function selectLabelSyncCandidates(rows, discoveryName) {
+export function selectLabelSyncCandidates(rows, discoveryName, preferredSources = new Set()) {
+    const preferred = preferredSources instanceof Set ? preferredSources : new Set();
     const list = Array.isArray(rows)
         ? rows
         : (rows && Array.isArray(/** @type {any} */ (rows).data) ? /** @type {any} */ (rows).data : []);
@@ -1105,15 +1161,24 @@ export function selectLabelSyncCandidates(rows, discoveryName) {
         // and 'unverified' both stay in; only an outright 'invalid' is dropped.
         if (String(row.status ?? '').toLowerCase() === 'invalid') continue;
         const blockIndex = Number(row.block_index);
+        const source = typeof row.source === 'string' && row.source.trim()
+            ? row.source.trim()
+            : null;
         out.push({
             actionIndex: String(row.action_index),
             blockIndex: Number.isFinite(blockIndex) ? blockIndex : null,
+            source,
         });
     }
     // Newest first: action_index is monotonic, so it orders re-publishes even
     // when several land in one block. Sort defensively rather than trusting
     // the explorer's default ordering to stay DESC.
-    out.sort((a, b) => Number(b.actionIndex) - Number(a.actionIndex));
+    out.sort((a, b) => {
+        const aPreferred = a.source !== null && preferred.has(a.source);
+        const bPreferred = b.source !== null && preferred.has(b.source);
+        if (aPreferred !== bPreferred) return aPreferred ? -1 : 1;
+        return Number(b.actionIndex) - Number(a.actionIndex);
+    });
     return out;
 }
 

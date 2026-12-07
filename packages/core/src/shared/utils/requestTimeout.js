@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -23,7 +25,7 @@ export const SCREEN_REQUEST_TIMEOUT_MS = 15_000;
 export function withRequestTimeout(request, timeoutMs = SCREEN_REQUEST_TIMEOUT_MS) {
     let timer;
     const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Request timed out')), timeoutMs);
+        timer = setTimeout(() => reject(new Error(t("screen.requestTimeout.requestTimedOut", {}, "Request timed out"))), timeoutMs);
     });
     return Promise.race([Promise.resolve(request), timeout])
         .finally(() => clearTimeout(timer));

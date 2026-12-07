@@ -207,7 +207,7 @@ describe('CreateOrderForm coverage', () => {
         fireEvent.change(screen.getByLabelText('Receive at'), { target: { value: 'bad|address' } });
         fireEvent.click(screen.getByRole('button', { name: 'Place Order' }));
         // The form error and the Receive at field error both carry it.
-        expect((await screen.findAllByText('This is not a valid address.')).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText('This isn\'t a valid address.')).length).toBeGreaterThan(0);
 
         fireEvent.change(screen.getByLabelText('Receive at'), { target: { value: '' } });
         openOrderSection('Order Terms');
@@ -215,7 +215,7 @@ describe('CreateOrderForm coverage', () => {
         openOrderSection('Memo');
         fireEvent.change(screen.getByLabelText('Memo'), { target: { value: 'bad;memo' } });
         fireEvent.click(screen.getByRole('button', { name: 'Place Order' }));
-        expect(await screen.findByText('Memo cannot contain "|" or ";".')).toBeInTheDocument();
+        expect(await screen.findByText('Memo can\'t contain "|" or ";".')).toBeInTheDocument();
 
         fireEvent.change(screen.getByLabelText('Memo'), { target: { value: '' } });
         fireEvent.click(screen.getByRole('combobox', { name: /^Expiration/ }));
@@ -352,7 +352,7 @@ describe('CreateOrderForm coverage', () => {
         fireEvent.click(approve);
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Could not create the order. Check the details and try again.',
+            'Couldn\'t create the order. Check the details and try again.',
         );
         expect(document.body).not.toHaveTextContent('/internal/order');
         expect(screen.getByTestId('confirm-sentence')).toHaveTextContent('2.5 XCP');
@@ -361,8 +361,8 @@ describe('CreateOrderForm coverage', () => {
     it.each([
         ['over 250 characters', `${'😀'.repeat(125)}a`, /251 characters; the network accepts at most 250 characters/],
         // The shared action-text refusal answers first, before the memo's own check.
-        ['a bidirectional override', 'pay \u202etxt.exe', /Memo cannot contain text-direction control characters/],
-        ['a tab', 'a\tb', /Memo cannot contain control characters/],
+        ['a bidirectional override', 'pay \u202etxt.exe', /Memo can't contain text-direction control characters/],
+        ['a tab', 'a\tb', /Memo can't contain control characters/],
     ])('refuses a memo %s before composing', async (_label, memo, message) => {
         await renderForm();
         await fillBasicOrder();

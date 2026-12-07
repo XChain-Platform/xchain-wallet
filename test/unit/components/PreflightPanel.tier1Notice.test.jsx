@@ -127,13 +127,13 @@ describe('PreflightPanel Tier-1 notice (§4.2, )', () => {
         expect(chip().textContent).not.toContain('Looks good');
     });
 
-    it('says on the surface that the network was not reached', () => {
+    it('says on the surface that the network wasn\'t reached', () => {
         mount(reportWith('pass', [DRYRUN_UNAVAILABLE_FINDING]));
         const notice = screen.getByTestId('preflight-notice-DRYRUN_UNAVAILABLE');
         expect(notice.textContent).toMatch(/not reached/i);
         // And it says what the absence MEANS, since "unavailable" alone reads
-        // as a shrug rather than as "this is not an approval".
-        expect(notice.textContent).toMatch(/not a network approval/i);
+        // as a shrug rather than as "this isn't an approval".
+        expect(notice.textContent).toMatch(/isn't a network approval/i);
     });
 
     // The reason is the half that cost the session: "timeout after
@@ -148,7 +148,7 @@ describe('PreflightPanel Tier-1 notice (§4.2, )', () => {
     // code (a controller-bound action, a denylisted VM action, a fee-exempt
     // reply): the network was reached and refused to judge, which is not an
     // approval either. The headline therefore has to be true of BOTH states,
-    // which "the network was not reached" was not.
+    // which "the network wasn't reached" was not.
     const DRYRUN_DECLINED_FINDING = {
         code: 'DRYRUN_UNAVAILABLE',
         severity: 'info',
@@ -169,8 +169,8 @@ describe('PreflightPanel Tier-1 notice (§4.2, )', () => {
         const notice = screen.getByTestId('preflight-notice-DRYRUN_UNAVAILABLE');
         // The headline must not assert unreachability on an answer that
         // arrived; the SDK's own words carry which of the two states it was.
-        expect(notice.textContent).not.toMatch(/network was not reached/i);
-        expect(notice.textContent).toMatch(/not a network approval/i);
+        expect(notice.textContent).not.toMatch(/network wasn't reached/i);
+        expect(notice.textContent).toMatch(/isn't a network approval/i);
         expect(notice.textContent).toMatch(/declined to judge/i);
         expect(notice.textContent).toContain('guardInert');
     });
@@ -181,13 +181,13 @@ describe('PreflightPanel Tier-1 notice (§4.2, )', () => {
             code: 'DRYRUN_UNAVAILABLE',
             severity: 'info',
             source: 'dryrun',
-            message: 'The network was not consulted (local-only mode); relying on client checks.',
+            message: 'The network wasn\'t consulted (local-only mode); relying on client checks.',
             data: {},
         }]));
         expect(chip().textContent).toMatch(/local checks only/i);
         expect(panel().getAttribute('data-dryrun')).toBe('unreached');
         const notice = screen.getByTestId('preflight-notice-DRYRUN_UNAVAILABLE').textContent;
-        expect(notice).toMatch(/not consulted \(local-only mode\)/);
+        expect(notice).toMatch(/wasn't consulted \(local-only mode\)/);
         expect(notice).not.toMatch(/declined/i);
     });
 
@@ -245,7 +245,7 @@ describe('PreflightPanel Tier-1 notice (§4.2, )', () => {
     // "insufficient balance" under a chip that says the network accepted the
     // action would contradict the verdict on the same screen, and the SDK
     // demoted it precisely because the network outranks it.
-    it('does not render findings Tier-1 precedence demoted to info', () => {
+    it('doesn\'t render findings Tier-1 precedence demoted to info', () => {
         mount(reportWith('pass', [
             DRYRUN_VALID_FINDING,
             {
@@ -327,8 +327,8 @@ describe('PreflightPanel BATCH sub-command verdicts (§4.2)', () => {
         code: 'DRYRUN_SUBCOMMAND_UNJUDGED',
         severity: 'info',
         source: 'dryrun',
-        message: `The network did not judge batch command ${position + 1} (${action})`
-            + ' (the read-only pre-flight cannot evaluate this command);'
+        message: `The network didn't judge batch command ${position + 1} (${action})`
+            + ' (the read-only pre-flight can\'t evaluate this command);'
             + ' relying on client checks for it.',
         data: { commandIndex: position, action, refused: null },
     });
@@ -351,7 +351,7 @@ describe('PreflightPanel BATCH sub-command verdicts (§4.2)', () => {
         expect(notice.textContent).toMatch(/2 of 3/);
     });
 
-    it('does not wear the approval chip or signal for a partly-accepted batch', () => {
+    it('doesn\'t wear the approval chip or signal for a partly-accepted batch', () => {
         mount(reportWith('pass', [batchValid(3, 2)]));
         expect(chip().textContent).not.toContain('Looks good');
         expect(chip().textContent).toMatch(/partly checked/i);
@@ -365,12 +365,12 @@ describe('PreflightPanel BATCH sub-command verdicts (§4.2)', () => {
     // BATCH answers with no status at all, so the network judged NOTHING while
     // still accepting the transaction. Every finding is `info`, so the verdict
     // is 'pass' and nothing else on the screen contradicts the chip.
-    it('does not call an unjudged-only batch approved', () => {
+    it('doesn\'t call an unjudged-only batch approved', () => {
         mount(reportWith('pass', [unjudged(0, 'COINPAY'), batchValid(1, 0)]));
         expect(chip().textContent).not.toContain('Looks good');
         expect(panel().getAttribute('data-dryrun')).toBe('partial');
         expect(screen.getByTestId('preflight-notice-DRYRUN_SUBCOMMAND_UNJUDGED').textContent)
-            .toMatch(/did not judge/i);
+            .toMatch(/didn't judge/i);
     });
 
     // The SDK's own sentence carries WHICH command and why; the headline says
@@ -381,7 +381,7 @@ describe('PreflightPanel BATCH sub-command verdicts (§4.2)', () => {
         expect(valid).toMatch(/did NOT confirm every command/i);   // panel headline
         expect(valid).toMatch(/see the per-command findings/i);    // SDK detail
         const note = screen.getByTestId('preflight-notice-DRYRUN_SUBCOMMAND_UNJUDGED').textContent;
-        expect(note).toMatch(/not a network approval of it/i);     // panel headline
+        expect(note).toMatch(/isn't a network approval of it/i);  // panel headline
         expect(note).toMatch(/batch command 3 \(COINPAY\)/);       // SDK detail
     });
 
@@ -398,7 +398,7 @@ describe('PreflightPanel BATCH sub-command verdicts (§4.2)', () => {
             data: { oracleFeesOwed: { bc1qoracle: 5000 } },
         }]));
         const notice = screen.getByTestId('preflight-notice-DRYRUN_ORACLE_FEES_OWED').textContent;
-        expect(notice).toMatch(/cannot check are covered/i);
+        expect(notice).toMatch(/can't check are covered/i);
         expect(notice).toMatch(/5000 to bc1qoracle/);
     });
 
@@ -439,10 +439,10 @@ describe('PreflightPanel <-> xchain-sdk contract', () => {
         it('contract guard requires the xchain-sdk package', (ctx) => {
             if (process.env.XCHAIN_REQUIRE_SIBLINGS === '1') {
                 throw new Error(
-                    'xchain-sdk could not be resolved, either as the published package via the ' +
+                    'xchain-sdk couldn\'t be resolved, either as the published package via the ' +
                     '`xchain-sdk` alias or as a sibling checkout. This block pins PreflightPanel\'s ' +
                     'hand-copied Tier-1 codes and report schema version against the SDK and must ' +
-                    'run with the SDK present; XCHAIN_REQUIRE_SIBLINGS=1 was set but it is absent.'
+                    'run with the SDK present; XCHAIN_REQUIRE_SIBLINGS=1 was set but it\'s absent.'
                 );
             }
             ctx.skip();

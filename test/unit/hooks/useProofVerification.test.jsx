@@ -6,14 +6,9 @@
 // This file is part of XChain Platform. Licensed under the GNU Affero
 // General Public License v3.0 or later; see LICENSE.md.
 
-// D18/C13/C29 regression. `useProofVerification`'s effect used to key on the
-// `balances` object itself. Home hands the hook a NEW `balances` object on
-// every balance refresh even when the addresses and tokens
-// on it are unchanged, so the whole SPV proof fan-out (two explorer reads
-// per (chain, address, token), under 60/min limiters) re-fired every poll.
-// This pins the fix: the effect now keys on `proofJobsSignature`, a stable
-// string of the job set, so a poll that changed nothing does not re-verify,
-// while a token arriving still does.
+// D18/C13/C29 regression. Home hands the hook a new `balances` object on every
+// refresh. These tests pin the stable job-set signature, mount-local reuse,
+// deferred start and bounded worker pool.
 
 import { describe, it, expect, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -40,7 +35,7 @@ describe('useProofVerification re-fire signature', () => {
         const verifyBalance = vi.fn(async () => ({ status: 'verified', reason: null, trust: 'explorer' }));
         const messaging = { verifyBalance };
         const balancesA = {
-            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO' }] } }],
+            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO', quantity: '10' }] } }],
         };
 
         const { result, rerender } = mountHook(messaging, { balances: balancesA, enabled: true });
@@ -49,7 +44,7 @@ describe('useProofVerification re-fire signature', () => {
 
         // Structurally equal, but a NEW object, the way Home's poll hands it down.
         const balancesAEqual = {
-            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO' }] } }],
+            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO', quantity: '10' }] } }],
         };
         expect(balancesAEqual).not.toBe(balancesA);
         rerender({ balances: balancesAEqual, enabled: true });
@@ -63,7 +58,7 @@ describe('useProofVerification re-fire signature', () => {
         const verifyBalance = vi.fn(async () => ({ status: 'verified', reason: null, trust: 'explorer' }));
         const messaging = { verifyBalance };
         const balancesA = {
-            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO' }] } }],
+            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO', quantity: '10' }] } }],
         };
 
         const { result, rerender } = mountHook(messaging, { balances: balancesA, enabled: true });
@@ -71,23 +66,136 @@ describe('useProofVerification re-fire signature', () => {
         expect(verifyBalance).toHaveBeenCalledTimes(1);
 
         const balancesB = {
-            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO' }, { tick: 'BAR' }] } }],
+            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO', quantity: '10' }, { tick: 'BAR', quantity: '20' }] } }],
         };
         rerender({ balances: balancesB, enabled: true });
 
         await waitFor(() => expect(result.current['bitcoin-regtest:BAR']?.status).toBe('verified'));
-        // The set changed (BAR joined), so the effect re-fired and re-ran the
-        // whole current job set; the call count grows by at least the one new
-        // job (it is not required to remember FOO already verified).
-        expect(verifyBalance.mock.calls.length).toBeGreaterThan(1);
+        // The set changed (BAR joined), but FOO's session verdict is reused.
+        expect(verifyBalance).toHaveBeenCalledTimes(2);
         expect(verifyBalance).toHaveBeenCalledWith({ chainId: 'bitcoin-regtest', address: 'a1', tick: 'BAR' });
+    });
+
+    it('drops unchanged-poll proof requests from one per row to zero as row count grows', async () => {
+        const verifyBalance = vi.fn(async () => ({ status: 'verified', reason: null, trust: 'pinned' }));
+        const messaging = { verifyBalance };
+        const rows = Array.from({ length: 24 }, (_, index) => ({
+            address: `address-${index}`,
+            balances: { tokens: [{ tick: 'FOO', quantity: String(100 + index) }] },
+        }));
+        const balances = { 'bitcoin-regtest': rows };
+
+        const first = mountHook(messaging, { balances, enabled: true });
+        await waitFor(() => expect(first.result.current['bitcoin-regtest:FOO']?.status).toBe('verified'));
+        expect(verifyBalance).toHaveBeenCalledTimes(24);
+        first.rerender({ balances: structuredClone(balances), enabled: true });
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+        // The object-keyed implementation made 48 calls across these two polls.
+        // Stable job fields make 24 initially and zero more on the equal poll.
+        expect(verifyBalance).toHaveBeenCalledTimes(24);
+        first.unmount();
+    });
+
+    it('does not include displayed quantity in the proof signature', async () => {
+        const verifyBalance = vi.fn(async () => ({ status: 'verified', reason: null, trust: 'explorer' }));
+        const messaging = { verifyBalance };
+        const firstBalances = {
+            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO', quantity: '10' }] } }],
+        };
+        const first = mountHook(messaging, { balances: firstBalances, enabled: true });
+        await waitFor(() => expect(first.result.current['bitcoin-regtest:FOO']?.status).toBe('verified'));
+
+        const changedBalances = {
+            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO', quantity: '11' }] } }],
+        };
+        first.rerender({ balances: changedBalances, enabled: true });
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+        expect(verifyBalance).toHaveBeenCalledTimes(1);
+        first.unmount();
+    });
+
+    it('keeps no proof verdict across unmounts and writes nothing to localStorage', async () => {
+        const verifyBalance = vi.fn(async () => ({ status: 'verified', reason: null, trust: 'explorer' }));
+        const storageWrite = vi.spyOn(Storage.prototype, 'setItem');
+        const balances = {
+            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO', quantity: '10' }] } }],
+        };
+
+        const first = mountHook({ verifyBalance }, { balances, enabled: true });
+        await waitFor(() => expect(first.result.current['bitcoin-regtest:FOO']?.status).toBe('verified'));
+        first.unmount();
+
+        const second = mountHook({ verifyBalance }, { balances: structuredClone(balances), enabled: true });
+        await waitFor(() => expect(verifyBalance).toHaveBeenCalledTimes(2));
+        expect(storageWrite).not.toHaveBeenCalled();
+        second.unmount();
+        storageWrite.mockRestore();
+    });
+
+    it('clears mount-local verdicts when the messaging trust context changes', async () => {
+        const firstVerify = vi.fn(async () => ({ status: 'verified', reason: null, trust: 'pinned' }));
+        const secondVerify = vi.fn(async () => ({ status: 'verified', reason: null, trust: 'explorer' }));
+        const balances = {
+            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO', quantity: '10' }] } }],
+        };
+        const { result, rerender } = renderHook(
+            ({ messaging }) => useProofVerification({ messaging, balances, enabled: true }),
+            { initialProps: { messaging: { verifyBalance: firstVerify } } },
+        );
+        await waitFor(() => expect(result.current['bitcoin-regtest:FOO']?.trust).toBe('pinned'));
+
+        rerender({ messaging: { verifyBalance: secondVerify } });
+        await waitFor(() => expect(secondVerify).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(result.current['bitcoin-regtest:FOO']?.trust).toBe('explorer'));
+    });
+
+    it('starts after a task boundary and never exceeds six concurrent requests', async () => {
+        const pending = [];
+        let active = 0;
+        let maxActive = 0;
+        const verifyBalance = vi.fn(() => {
+            active += 1;
+            maxActive = Math.max(maxActive, active);
+            const request = deferred();
+            pending.push({
+                ...request,
+                finish(value) {
+                    active -= 1;
+                    request.resolve(value);
+                },
+            });
+            return request.promise;
+        });
+        const balances = {
+            'bitcoin-regtest': Array.from({ length: 9 }, (_, index) => ({
+                address: `address-${index}`,
+                balances: { tokens: [{ tick: 'FOO', quantity: String(index) }] },
+            })),
+        };
+
+        const mounted = mountHook({ verifyBalance }, { balances, enabled: true });
+        expect(verifyBalance).not.toHaveBeenCalled();
+        await waitFor(() => expect(verifyBalance).toHaveBeenCalledTimes(6));
+        expect(maxActive).toBe(6);
+
+        await act(async () => {
+            pending[0].finish({ status: 'verified', reason: null, trust: 'explorer' });
+            await pending[0].promise;
+        });
+        await waitFor(() => expect(verifyBalance).toHaveBeenCalledTimes(7));
+        expect(maxActive).toBe(6);
+
+        mounted.unmount();
+        for (const request of pending.slice(1)) {
+            request.finish({ status: 'verified', reason: null, trust: 'explorer' });
+        }
     });
 
     it('clears the map and never calls verifyBalance while disabled', async () => {
         const verifyBalance = vi.fn(async () => ({ status: 'verified', reason: null, trust: 'explorer' }));
         const messaging = { verifyBalance };
         const balancesA = {
-            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO' }] } }],
+            'bitcoin-regtest': [{ address: 'a1', balances: { tokens: [{ tick: 'FOO', quantity: '10' }] } }],
         };
 
         const { result } = mountHook(messaging, { balances: balancesA, enabled: false });

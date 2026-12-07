@@ -325,10 +325,13 @@ export async function verifyCoinpayObligation({
         throw expired;
     }
 
-    const payer = row.payer_address ?? row.payerAddress;
-    if (payer && String(payer) !== String(payerAddress)) {
+    const truePayer = String(row.payer_address ?? row.payerAddress ?? '');
+    if (!truePayer) {
+        throw new Error(`verifyCoinpayObligation: ORDER_MATCH #${want} has no payer address`);
+    }
+    if (truePayer !== String(payerAddress)) {
         throw new Error(
-            `verifyCoinpayObligation: ORDER_MATCH #${want} is owed by ${payer}, not by ${payerAddress}`,
+            `verifyCoinpayObligation: ORDER_MATCH #${want} is owed by ${truePayer}, not by ${payerAddress}`,
         );
     }
 

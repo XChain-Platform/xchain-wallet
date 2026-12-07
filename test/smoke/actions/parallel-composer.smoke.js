@@ -91,7 +91,7 @@ for (const [shell, appPath] of [
         `${shell} App.jsx imports ParallelComposer`);
     assert.ok(app.includes("'parallel-compose'"),
         `${shell} tracks 'parallel-compose' sub-route`);
-    assert.ok(/onNavigateToActionQueue=\{\(\) => setUnlockedView\('parallel-compose'\)\}/.test(app),
+    assert.ok(/onNavigateToActionQueue=\{\(\) => \{\s*setSettingsInitialSection\('g-advanced'\);\s*setUnlockedView\('parallel-compose'\);\s*\}\}/.test(app),
         `${shell} Settings wires Action queue to 'parallel-compose'`);
     assert.ok(/<ParallelComposer\b[\s\S]*?walletId=\{activeWalletId\}/.test(app),
         `${shell} App.jsx mounts <ParallelComposer> with the active walletId`);

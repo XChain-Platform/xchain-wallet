@@ -293,7 +293,7 @@ const ALL_FORMS = [
             await field.fill('deadbeef');
             await field.press('Tab');
         },
-        fieldNote: /is not a PSBT/,
+        fieldNote: /isn't a PSBT/,
     },
     // A raw SEND states the token-gated rule for the whole action.
     {
@@ -319,7 +319,7 @@ const ALL_FORMS = [
  * receive address as a hardware-signer address so its verify control shows.
  */
 async function installFaultSeam(page) {
-    await page.route('**/src/messaging.js*', async (route) => {
+    await page.route('**/src/messagingTransport.js*', async (route) => {
         const response = await route.fetch();
         const source = await response.text();
         const original = `    const { sendMessage: sendToHost } = await loadHostBridge();

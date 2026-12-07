@@ -111,6 +111,30 @@ describe('label sync address inventory', () => {
         expect(walletImportedIds).toHaveBeenCalledWith(expect.objectContaining({ id: wallet.id }));
     });
 
+    it('does not publish a label whose imported-key id has a foreign account link', async () => {
+        const vault = await openVault();
+        const { wallet } = await walletWithInventory(vault);
+        const smuggled = address('foreign-account', 'hd', 9, {
+            suffix: 'smuggled',
+            label: 'Not ours',
+        });
+        await vault.addresses.put(smuggled);
+        wallet.importedKeys.push({
+            addressId: smuggled.id,
+            encryptedWif: 'AA==',
+            importedAt: '2026-01-01T00:00:00.000Z',
+        });
+        await vault.wallets.put(wallet);
+
+        const result = await buildLabelSyncPayload({
+            vault,
+            walletId: wallet.id,
+            seed: new Uint8Array([1, 2, 3]),
+        });
+
+        expect(result.body.labels.map((row) => row.id)).not.toContain(smuggled.id);
+    });
+
     it('reads the wallet record once so a vanished record cannot drop imported labels', async () => {
         const vault = await openVault();
         const { wallet, imported } = await walletWithInventory(vault);

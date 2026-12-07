@@ -31,6 +31,8 @@ import { useAutoLock } from './useAutoLock.js';
 import { useSettings } from './useSettings.js';
 import { useToast } from '../components/ToastHost.jsx';
 import { isDemoWallet } from '../../flows/demoMode.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/remainder.js';
 import {
     AUTOLOCK_MINUTES_DEFAULT,
     AUTOLOCK_NEVER,
@@ -135,7 +137,11 @@ export function useAutoLockPolicy({ sessionState, activeWalletId, onLocked, lock
     const explainDeferredLock = useCallback(() => {
         showToast({
             id: 'auto-lock-signing-deferred',
-            message: 'Auto-lock is waiting for the current signing request to finish.',
+            message: t(
+                'screen.useAutoLockPolicy.signingDeferred',
+                {},
+                'Auto-lock is waiting for the current signing request to finish.',
+            ),
         });
     }, [showToast]);
 

@@ -45,16 +45,11 @@ class AccessibilityLabelsTest {
     @Test
     fun handBuiltLinesCoverEverySpokenForm() {
         val translations = mapOf(
-            "w1.empty" to "No balances yet",
             "state.amountHidden" to "Amount hidden",
             "state.balanceUnavailable" to "Balance unavailable",
         )
         val text: (String) -> String = { translations.getValue(it) }
 
-        assertEquals(
-            listOf("No balances yet"),
-            AccessibilityLabels.balanceLines(display(BalanceLine(key = "w1.empty")), text),
-        )
         assertEquals(
             listOf("Bitcoin, Amount hidden"),
             AccessibilityLabels.balanceLines(

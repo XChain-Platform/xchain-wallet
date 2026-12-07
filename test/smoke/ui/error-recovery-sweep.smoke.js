@@ -22,6 +22,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import { withEnglishCopy } from '../_localized-source.js';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..', '..');
@@ -158,8 +159,9 @@ assert.equal(
 
 // 2. DispenserForm keeps an explicit Edit recovery on its watcher and hardware
 //    error path until that remaining review adapter moves to Confirm Standard.
-assert.ok(/\(isWatcherMode \|\| hw\) && submitError \?[\s\S]{0,500}<StatusMessage[\s\S]{0,800}\{ label: 'Edit', onAction: \(\) => \{ setSubmitError\(null\); setStage\('form'\); \} \}/.test(dispSrc),
+assert.ok(/\(isWatcherMode \|\| hw\) && submitError \?[\s\S]{0,500}<StatusMessage[\s\S]{0,800}recovery=\{\{ label: t\('screen\.ContactsList\.edit'[\s\S]{0,180}onAction: \(\) => \{ setSubmitError\(null\); setStage\('form'\); \} \}/.test(dispSrc),
     'DispenserForm wraps post-submit error in StatusMessage with an Edit recovery');
+assert.equal(en['screen.ContactsList.edit'], 'Edit');
 assert.ok(/errors=\{formErrors\}\s+lead=\{draftBanner\}\s+status=\{closedTermsNotes\}/.test(dispSrc),
     'DispenserForm renders field errors at the top and keeps draft and terms notices in their fixed slots');
 assert.equal(

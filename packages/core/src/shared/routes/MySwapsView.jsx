@@ -52,6 +52,12 @@ import { TradeOwnerActionForm } from './TradeOwnerActionForm.jsx';
 import L from './ObligationsView.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g10a.js';
+import '../../i18n/locales/en/screens/g10c.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/pinned23.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
@@ -96,8 +102,8 @@ export function MySwapsView({ walletId, accountId, onBack, onCreateSwap, onOpenS
     const loadRequestId = useRef(0);
 
     useEffect(() => {
-        const t = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 30000);
-        return () => clearInterval(t);
+        const interval = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 30000);
+        return () => clearInterval(interval);
     }, []);
 
     const load = useCallback(async () => {
@@ -153,7 +159,7 @@ export function MySwapsView({ walletId, accountId, onBack, onCreateSwap, onOpenS
             setLoadError(null);
         } catch {
             if (requestId !== loadRequestId.current) return;
-            setLoadError('Could not load your swaps. Try again.');
+            setLoadError(t('screen.MySwapsView.loadFailed', {}, "Couldn't load your swaps. Try again."));
             setItems([]);
         }
     }, [messaging, walletId, accountId]);
@@ -171,32 +177,38 @@ export function MySwapsView({ walletId, accountId, onBack, onCreateSwap, onOpenS
             query={query}
             onQueryChange={setQuery}
             active={sortBy !== 'newest'}
-            label="Filter swaps"
-            searchPlaceholder="Search"
-            searchLabel="Search swaps"
+            label={t('screen.MySwapsView.filterSwaps', {}, 'Filter swaps')}
+            searchPlaceholder={t('routes.addressList.search', {}, 'Search')}
+            searchLabel={t('screen.MySwapsView.searchSwaps', {}, 'Search swaps')}
         >
             {/* Filter-panel dropdowns carry no visible label; each option names itself. */}
             <Select
-                aria-label="Sort"
+                aria-label={t('home.filter.sort', {}, 'Sort')}
                 size="md"
                 value={sortBy}
                 onChange={(event) => setSortBy(event.target.value)}
             >
-                <Select.Option value="newest" icon={<Icon.HistoryIcon />}>Newest first</Select.Option>
-                <Select.Option value="oldest" icon={<Icon.ClockIcon />}>Oldest first</Select.Option>
-                <Select.Option value="expiring" icon={<Icon.PauseIcon />}>Expiring soonest</Select.Option>
+                <Select.Option value="newest" icon={<Icon.HistoryIcon />}>{t('screen.StakingList.newestFirst', {}, 'Newest first')}</Select.Option>
+                <Select.Option value="oldest" icon={<Icon.ClockIcon />}>{t('screen.StakingList.oldestFirst', {}, 'Oldest first')}</Select.Option>
+                <Select.Option value="expiring" icon={<Icon.PauseIcon />}>{t('screen.MyOrdersView.expiringSoonest', {}, 'Expiring soonest')}</Select.Option>
             </Select>
         </ListFilterMenu>
     );
     const header = (
         <PageHeader
             onBack={onBack}
-            title="My Swaps"
+            title={t('screen.MySwapsView.title', {}, 'My Swaps')}
             trailing={(
                 <>
                     {filterMenu}
                     {onCreateSwap ? (
-                        <Button variant="secondary" icon={<Icon.PlusIcon />} aria-label="New swap" title="New swap" onClick={onCreateSwap}>
+                        <Button
+                            variant="secondary"
+                            icon={<Icon.PlusIcon />}
+                            aria-label={t('screen.MySwapsView.newSwap', {}, 'New swap')}
+                            title={t('screen.MySwapsView.newSwap', {}, 'New swap')}
+                            onClick={onCreateSwap}
+                        >
                             {null}
                         </Button>
                     ) : null}
@@ -214,7 +226,7 @@ export function MySwapsView({ walletId, accountId, onBack, onCreateSwap, onOpenS
 
     if (items === null) {
         return wrap(
-            <div role="status" aria-label="Loading swaps">
+            <div role="status" aria-label={t('screen.MySwapsView.loading', {}, 'Loading swaps')}>
                 <Skeleton.List rows={5} />
             </div>,
         );
@@ -226,8 +238,8 @@ export function MySwapsView({ walletId, accountId, onBack, onCreateSwap, onOpenS
         return wrap(
             // The empty state is text only; New swap is in the title bar.
             <EmptyState
-                title="No swaps yet"
-                body="Atomic token swaps you offer show up here across every pair."
+                title={t('screen.MySwapsView.emptyTitle', {}, 'No swaps yet')}
+                body={t('screen.MySwapsView.emptyBody', {}, 'Atomic token swaps you offer show up here across every pair.')}
             />,
         );
     }
@@ -262,12 +274,18 @@ export function MySwapsView({ walletId, accountId, onBack, onCreateSwap, onOpenS
 
     // A search with no matches reads as one plain empty state.
     if (shown.length === 0) {
-        return wrap(<EmptyState title="No matching swaps" body="Change or clear the filter to see more." titleAs="p" />);
+        return wrap(
+            <EmptyState
+                title={t('screen.MySwapsView.noMatchesTitle', {}, 'No matching swaps')}
+                body={t('screen.MyOrdersView.noMatchesBody', {}, 'Change or clear the filter to see more.')}
+                titleAs="p"
+            />,
+        );
     }
     // One list card, every swap in it; each row opens that swap's details.
     return wrap(
         /* Safari needs an explicit list role because this class removes list styling. */
-        <ul className={L.list} role="list" aria-label="Swaps">
+        <ul className={L.list} role="list" aria-label={t('screen.MySwapsView.swaps', {}, 'Swaps')}>
             {shown.map((it) => {
                 const { give, get } = swapSides(it.row);
                 return (
@@ -298,52 +316,57 @@ export function MySwapsView({ walletId, accountId, onBack, onCreateSwap, onOpenS
 const SWAP_KIND = {
     action: 'SWAP',
     indexParam: 'SWAP_ACTION_INDEX',
-    noun: 'Swap',
-    lowerNoun: 'swap',
+    noun: t('components.placeOrderPanel.swap', {}, 'Swap'),
+    lowerNoun: t('screen.MySwapsView.swapLower', {}, 'swap'),
     software: { cancel: 'swapAction', edit: 'swapAction' },
     hardware: { cancel: 'swapActionHw', edit: 'swapActionHw' },
     icon: Icon.SwapIcon,
-    indexLabel: 'Swap',
+    indexLabel: t('components.placeOrderPanel.swap', {}, 'Swap'),
     // Grouped for display ("250,000 PEPE"), full precision kept.
     sideText: (row, side) => sideAmountText(row[`${side}_tick`], row[`${side}_coin`], row[`${side}_amount`], row[`${side}_ownership`]),
     confirmVerb: (type) => (type === 'cancel'
         ? t('components.confirmSummary.verbCancelSwap')
         : t('components.confirmSummary.verbEditSwap')),
     help: {
-        network: 'The network this swap lives on. Its change is sent and its fee paid on this network.',
-        from: 'The address that placed this swap. Only it can edit or cancel the swap, and it pays the network fee.',
-        expiration: 'The date and time this swap offer stops matching. Leave it blank to keep the current expiration.',
-        allow: 'Only addresses on this list can match the swap. Pick a list you own; a field you leave alone keeps the current list.',
-        block: 'Addresses on this list cannot match the swap. Pick a list you own; a field you leave alone keeps the current list.',
+        network: t('screen.MySwapsView.networkHelp', {}, 'The network this swap lives on. Its change is sent and its fee paid on this network.'),
+        from: t('screen.MySwapsView.fromHelp', {}, 'The address that placed this swap. Only it can edit or cancel the swap, and it pays the network fee.'),
+        expiration: t('screen.MySwapsView.expirationHelp', {}, 'The date and time this swap offer stops matching. Leave it blank to keep the current expiration.'),
+        allow: t('screen.MySwapsView.allowHelp', {}, 'Only addresses on this list can match the swap. Pick a list you own; a field you leave alone keeps the current list.'),
+        block: t('screen.MySwapsView.blockHelp', {}, "Addresses on this list can't match the swap. Pick a list you own; a field you leave alone keeps the current list."),
     },
     resultCopy: {
-        cancel: 'The swap offer will close and any escrow returns to you once the cancel confirms.',
-        edit: 'The swap update will take effect once it confirms.',
+        cancel: t('screen.MySwapsView.cancelResult', {}, 'The swap offer will close and any escrow returns to you once the cancel confirms.'),
+        edit: t('screen.MySwapsView.editResult', {}, 'The swap update will take effect once it confirms.'),
     },
-    resultWhat: { cancel: 'swap cancel', edit: 'swap edit' },
+    resultWhat: {
+        cancel: t('screen.MySwapsView.cancelResultWhat', {}, 'swap cancel'),
+        edit: t('screen.MySwapsView.editResultWhat', {}, 'swap edit'),
+    },
     confirmChainLabel: 'chainLabel',
     // Shown as soon as the fields hold it, and refused on submit.
     liveError({ isCancel, row, expInput, allowListIdx, blockListIdx }) {
-        if (!isPositiveActionIndex(row.action_index)) return 'This swap has an invalid action ID and cannot be changed.';
+        if (!isPositiveActionIndex(row.action_index)) return t('screen.pinned23.invalidSwapActionId', undefined, "This swap has an invalid action ID and can't be changed.");
         if (isCancel) return null;
         if (expInput.trim()) {
             const ms = Date.parse(expInput.trim());
-            if (!Number.isFinite(ms)) return 'Expiration must be a valid date and time.';
-            if (Math.floor(ms / 1000) <= Math.floor(Date.now() / 1000)) return 'Expiration must be a future date and time.';
+            if (!Number.isFinite(ms)) return t('screen.MySwapsView.expirationDateError', {}, 'Expiration must be a valid date and time.');
+            if (Math.floor(ms / 1000) <= Math.floor(Date.now() / 1000)) {
+                return t('screen.CreateOrderForm.expirationInvalid', {}, 'Expiration must be a future date and time.');
+            }
         }
         if (allowListIdx && allowListIdx !== '0' && !isPositiveActionIndex(allowListIdx)) {
-            return 'Allow-list ID must be a positive whole number.';
+            return t('screen.CreateOrderForm.allowListInvalid', {}, 'Allow-list ID must be a positive whole number.');
         }
         if (blockListIdx && blockListIdx !== '0' && !isPositiveActionIndex(blockListIdx)) {
-            return 'Block-list ID must be a positive whole number.';
+            return t('screen.CreateOrderForm.blockListInvalid', {}, 'Block-list ID must be a positive whole number.');
         }
         return null;
     },
     validate({ isCancel, editHasChange, editParams }) {
         if (isCancel) return null;
-        if (!editHasChange) return 'Change at least one field (expiration, allow-list, or block-list).';
+        if (!editHasChange) return t('screen.OrderActionPanel.noChangesError', {}, 'Change at least one field (expiration, allow-list, or block-list).');
         if (editParams.EXPIRATION && Number(editParams.EXPIRATION) <= Math.floor(Date.now() / 1000)) {
-            return 'Expiration must be a future date and time.';
+            return t('screen.CreateOrderForm.expirationInvalid', {}, 'Expiration must be a future date and time.');
         }
         return null;
     },
@@ -357,7 +380,7 @@ const SWAP_KIND = {
                 const response = await messaging.getSwapCancelsForAddress({ chainId, address: owner.address, fresh: true });
                 freshCancelledKeys = collectCancelledKeys([{ p: { chainId, owner }, cancels: extractRows(response) }]);
             } catch {
-                return 'Could not refresh this swap. Try again.';
+                return t('screen.MySwapsView.refreshFailed', {}, "Couldn't refresh this swap. Try again.");
             }
         }
         if (typeof messaging.getSwapDetail === 'function') {
@@ -365,19 +388,23 @@ const SWAP_KIND = {
             try {
                 freshDetail = await messaging.getSwapDetail({ chainId, actionIndex, fresh: true });
             } catch {
-                return 'Could not refresh this swap. Try again.';
+                return t('screen.MySwapsView.refreshFailed', {}, "Couldn't refresh this swap. Try again.");
             }
             const freshState = swapStateOf(freshDetail);
             if (freshState) {
                 const status = deriveStatus({ ...item, live: freshState }, freshCancelledKeys, Math.floor(Date.now() / 1000));
-                if (status !== 'open') return 'This swap is no longer open. Refresh My swaps and try again.';
+                if (status !== 'open') return t('screen.MySwapsView.notOpenError', {}, 'This swap is no longer open. Refresh My swaps and try again.');
             }
         }
-        if (freshCancelledKeys.has(item.key)) return 'This swap is no longer open. Refresh My swaps and try again.';
+        if (freshCancelledKeys.has(item.key)) {
+            return t('screen.MySwapsView.notOpenError', {}, 'This swap is no longer open. Refresh My swaps and try again.');
+        }
         return null;
     },
     submitExtra: ({ params }) => ({ params }),
-    failFallback: (err, isCancel) => err?.message || `${isCancel ? 'Cancel' : 'Edit'} failed.`,
+    failFallback: (err, isCancel) => err?.message || (isCancel
+        ? t('screen.DispenserDetail.cancelFailed', {}, 'Cancel failed.')
+        : t('screen.DispenserDetail.editFailed', {}, 'Edit failed.')),
 };
 
 /**

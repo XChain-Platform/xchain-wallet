@@ -264,7 +264,7 @@ for (const [shell, appPath] of [
         `${shell} keeps Advanced action out of All actions`,
     );
     assert.ok(
-        /onNavigateToAdvanced=\{\(\) => setUnlockedView\('advanced'\)\}/.test(app),
+        /onNavigateToAdvanced=\{\(\) => \{\s*setSettingsInitialSection\('g-advanced'\);\s*setUnlockedView\('advanced'\);\s*\}\}/.test(app),
         `${shell} Settings wires Advanced action to the advanced sub-route`,
     );
 }

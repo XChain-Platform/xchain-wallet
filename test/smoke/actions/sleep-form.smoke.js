@@ -35,6 +35,7 @@ assert.match(form, /sleepLocked/, 'LOCK_SLEEP gate present (tick mode)');
 // warning through the composed action: a title plus one line each (G127
 // revised 2026-11-16).
 const warningsCopy = read('packages', 'core', 'src', 'i18n', 'locales', 'en', 'actionWarnings.js');
+const sleepCopy = read('packages', 'core', 'src', 'i18n', 'locales', 'en', 'screens', 'g13.js');
 assert.match(form, /actionWarnings: reviewWarningIds/, 'SLEEP passes its safety warning ids into confirmation');
 assert.match(form, /actionWarningIds\(\{ action: 'SLEEP'/, 'SLEEP classifies the action it confirms');
 assert.match(form, /<ConfirmActionModal[\s\S]*?composed=\{legacyComposed\}/, 'SLEEP uses the shared confirm page');
@@ -51,14 +52,19 @@ assert.match(form, /const effectiveResumeMode = !isTick \? 'until'\s*\n\s*: curr
 // 2026-11-16); the native-coin caveat lives in the form's help, not here.
 assert.match(warningsCopy, /'actionWarnings\.addressLock\.title': 'This address will be locked'/, 'address lock warning title present');
 assert.doesNotMatch(warningsCopy, /Its native coins aren't locked/, 'address lock warning keeps one line');
-assert.match(form, /facts: \[[\s\S]*?\{ label: 'Wake condition', value: wakeCondition \}/,
+assert.match(form, /facts: \[[\s\S]*?\{ label: t\(["']screen\.SleepForm\.wakeCondition["'][^)]*\), value: wakeCondition \}/,
     'Confirm Standard facts repeat the exact wake rule');
+assert.match(sleepCopy, /["']screen\.SleepForm\.wakeCondition["']:\s*["']Wake condition["']/,
+    'the wake-condition fact keeps its English copy');
 assert.match(
     form,
     /const typedConfirmOk = isTick \|\| isExactTypedConfirmation\(typedConfirm, 'LOCK'\)/,
     'address mode requires the shared exact-match typed confirm',
 );
-assert.match(form, /label="Type LOCK to confirm"/, 'typed confirm uses the screen\'s own verb');
+assert.match(form, /label=\{t\(["']screen\.SleepForm\.typeLOCKToConfirm["'][^)]*\)\}/,
+    'typed confirm uses the screen\'s own verb');
+assert.match(sleepCopy, /["']screen\.SleepForm\.typeLOCKToConfirm["']:\s*["']Type LOCK to confirm["']/,
+    'the typed-confirm label keeps its English copy');
 assert.ok(!/humanizeError\(err, 'sleep'\)|'Sleep failed\.'|Type SLEEP to confirm/.test(form), 'no raw SLEEP wording in user-facing copy');
 assert.match(form, /interpretSleep/, 'current pause state shown');
 assert.match(form, /Resume token/, 'tick mode offers resume for a paused token');

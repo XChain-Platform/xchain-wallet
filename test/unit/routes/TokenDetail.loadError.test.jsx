@@ -43,7 +43,7 @@ afterAll(() => { globalThis.ResizeObserver = savedResizeObserver; });
 
 const CHAIN = 'bitcoin-regtest';
 const MINE = 'bcrt1qmineminemineminemineminemineminemine0';
-const NOTICE = /Token details could not be loaded from the explorer/;
+const NOTICE = /Token details couldn't be loaded from the explorer/;
 
 /** Returns the Manage token row, which the Actions tab (open by default) shows to the owner. */
 async function findManage() {

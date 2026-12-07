@@ -50,16 +50,21 @@ for (const shell of [['web', 'src'], ['desktop', 'renderer'], ['extension', 'src
 
 // ---- form ----
 const form = core('shared', 'routes', 'AddressPreferencesForm.jsx');
+const screenCopy = core('i18n', 'locales', 'en', 'screens', 'g02b.js');
 assert.match(form, /getAddressPreferences\(\{ chainId, address: editedAddress \}\)/, 'form reads current values');
 assert.match(form, /handleReview/, 'form has a review gate');
-assert.match(form, /explorerReadFailure\(err, 'load the current preferences'\)/, 'review translates a failed fresh re-fetch');
-assert.match(form, /Review needs a live read, because every write resets all three preferences/, 'review is blocked without a fresh re-fetch (stale-read rail)');
+assert.match(form, /explorerReadFailure\(err, t\('screen\.AddressPreferencesForm\.loadCurrentAction'/, 'review translates a failed fresh re-fetch');
+assert.match(screenCopy, /"screen\.AddressPreferencesForm\.loadCurrentAction": "load the current preferences"/, 'the fresh re-fetch action keeps its English copy');
+assert.match(form, /t\('screen\.AddressPreferencesForm\.liveReadRequired'/, 'review is blocked without a fresh re-fetch (stale-read rail)');
+assert.match(screenCopy, /"screen\.AddressPreferencesForm\.liveReadRequired": "\{lead\} Review needs a live read, because every write resets all three preferences\."/, 'the stale-read warning keeps its English copy');
 assert.match(form, /reviewBaseline/, 'review compares against the re-fetched baseline');
 assert.match(
     form,
-    /<ConfirmActionModal[\s\S]*?facts: \[[\s\S]*?\.\.\.rows\.map\(\(row\) => \(\{[\s\S]*?row\.changed \? `\$\{row\.value\} - changed` : `\$\{row\.value\} \(unchanged\)`/,
+    /<ConfirmActionModal[\s\S]*?facts: \[[\s\S]*?\.\.\.rows\.map\(\(row\) => \(\{[\s\S]*?row\.changed[\s\S]*?t\('screen\.AddressPreferencesForm\.changedValue'[\s\S]*?t\('screen\.AddressPreferencesForm\.unchangedValue'/,
     'Confirm Standard facts mark changed and unchanged values from the fresh baseline',
 );
+assert.match(screenCopy, /"screen\.AddressPreferencesForm\.changedValue": "\{value\} - changed"/, 'the changed marker keeps its English copy');
+assert.match(screenCopy, /"screen\.AddressPreferencesForm\.unchangedValue": "\{value\} \(unchanged\)"/, 'the unchanged marker keeps its English copy');
 assert.doesNotMatch(form, /NativeFeeToggle/, 'ADDRESS shows no protocol-fee toggle');
 assert.match(form, /nativeFeeForFeelessAction/, 'ADDRESS keeps the chain-required flag');
 assert.match(form, /ResultScreen/, 'watcher encode-only lane');

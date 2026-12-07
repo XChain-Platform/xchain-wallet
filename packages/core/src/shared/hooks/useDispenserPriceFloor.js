@@ -18,24 +18,33 @@ import { useMemo } from 'react';
 import { useFiatRate } from './useFiatRate.js';
 import { fiatToCoin } from '../../flows/priceLookup.js';
 import { dispenserPriceFloor, dispenserFloorBundle } from '../../flows/dispenserDustFloor.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g16.js';
 
 // What the form pushes into its bottom error slot on Review, matched by
 // identity so the form can retract it once the price is fixed.
 export const PRICE_BELOW_FLOOR_ERROR =
-    'The trigger price is below the smallest payment buyers can send. See the note under Trigger price.';
+    t('screen.useDispenserPriceFloor.priceBelowFloor', {}, 'The trigger price is below the smallest payment buyers can send. See the note under Trigger price.');
 
 function belowFloorCopy(reading, price, ticker) {
-    return `At ${price} ${ticker} per fill, nobody can buy a single fill: ${ticker} payments under `
-        + `${reading.floor} ${ticker} are refused by every node, so the smallest purchase would be `
-        + `${reading.minFills} fills (${reading.minPayment} ${ticker}). Set the trigger price to at least `
-        + `${reading.floor} ${ticker}, or sell a bigger bundle per fill.`;
+    return t('screen.useDispenserPriceFloor.belowFloor', {
+        price,
+        ticker,
+        floor: reading.floor,
+        minFills: reading.minFills,
+        minPayment: reading.minPayment,
+    }, 'At {price} {ticker} per fill, nobody can buy a single fill: {ticker} payments under {floor} {ticker} are refused by every node, so the smallest purchase would be {minFills} fills ({minPayment} {ticker}). Set the trigger price to at least {floor} {ticker}, or sell a bigger bundle per fill.');
 }
 
 function fiatBelowFloorCopy(reading, coinAmount, fiatAmount, fiatCode, ticker) {
-    return `At today's rate ${fiatAmount} ${fiatCode} is about ${coinAmount} ${ticker}, under the `
-        + `${reading.floor} ${ticker} smallest payment the network carries, so buyers could only purchase `
-        + `${reading.minFills} fills at a time. The rate moves, but consider a higher fiat amount or a `
-        + 'bigger bundle per fill.';
+    return t('screen.useDispenserPriceFloor.fiatBelowFloor', {
+        fiatAmount,
+        fiatCode,
+        coinAmount,
+        ticker,
+        floor: reading.floor,
+        minFills: reading.minFills,
+    }, "At today's rate {fiatAmount} {fiatCode} is about {coinAmount} {ticker}, under the {floor} {ticker} smallest payment the network carries, so buyers could only purchase {minFills} fills at a time. The rate moves, but consider a higher fiat amount or a bigger bundle per fill.");
 }
 
 /**

@@ -36,7 +36,12 @@ import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { AmountField } from '../components/AmountField.jsx';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/crossChainSwap.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/walletMenu.js';
 import { useTickBalance } from '../hooks/useTickBalance.js';
 import { useNativeFee } from '../hooks/useNativeFee.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
@@ -71,6 +76,9 @@ import {
 import { customFeeReviewStop } from '../../flows/feeEstimate.js';
 import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 import styles from './IssueTokenForm.module.css';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned14b.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const NO_ACKNOWLEDGMENTS = new Set();
@@ -97,10 +105,10 @@ const isPositiveActionIndex = (value) => /^[0-9]+$/.test(String(value).trim())
 
 function expirationValidationError(mode, input, nowSec = Math.floor(Date.now() / 1000)) {
     if (mode === 'default') return null;
-    if (!input.trim()) return 'Pick an expiration date and time, or choose a common term.';
+    if (!input.trim()) return t('screen.CreateOrderForm.expirationRequired', {}, "Pick an expiration date and time, or choose a common term.");
     const ms = Date.parse(input.trim());
-    if (!Number.isFinite(ms)) return 'Pick a valid expiration date and time.';
-    if (Math.floor(ms / 1000) <= nowSec) return 'Expiration must be in the future.';
+    if (!Number.isFinite(ms)) return t('screen.CrossChainSwapForm.pickAValidExpirationDateAndTime', {}, "Pick a valid expiration date and time.");
+    if (Math.floor(ms / 1000) <= nowSec) return t('screen.CrossChainSwapForm.expirationMustBeInTheFuture', {}, "Expiration must be in the future.");
     return null;
 }
 
@@ -220,13 +228,13 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                 if (chains.length < 2) setLoadErrorIsRequirement(true);
                 if (chains.length === 0) {
                     setLoadError(
-                        'No addresses on any network yet. Use Receive to generate addresses on at least two networks before composing a cross-chain swap.',
+                        t('screen.CrossChainSwapForm.noAddressesOnAnyNetworkYetUseReceive', {}, "No addresses on any network yet. Use Receive to generate addresses on at least two networks before composing a cross-chain swap."),
                     );
                     return;
                 }
                 if (chains.length === 1) {
                     setLoadError(
-                        'A cross-chain swap needs addresses on two different networks. Use Receive on a second network (e.g. DOGE or LTC) and try again.',
+                        t('screen.CrossChainSwapForm.aCrossChainSwapNeedsAddressesOnTwo', {}, "A cross-chain swap needs addresses on two different networks. Use Receive on a second network (e.g. DOGE or LTC) and try again."),
                     );
                     return;
                 }
@@ -234,7 +242,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                 setGetChainId(chains[1]);
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load wallet.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('screen.CrossChainSwapForm.failedToLoadWallet', {}, "Failed to load wallet.")));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging]);
@@ -331,44 +339,44 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     const validationError = useMemo(() => {
         if (!giveCoinTicker || !getCoinTicker) return null;
         if (giveCoinTicker === getCoinTicker) {
-            return 'Give and get networks must differ. For same-chain swaps use Swap tokens.';
+            return t('screen.CrossChainSwapForm.giveAndGetNetworksMustDifferForSame', {}, "Give and get networks must differ. For same-chain swaps use Swap tokens.");
         }
         if (giveTick.trim() && giveTick.trim().toUpperCase() === giveCoinTicker) {
-            return `${actionDisplayLabel('SWAP')} cannot give ${giveCoinTicker}. Use ${actionDisplayLabel('DISPENSER')} for token to native coin.`;
+            return t('screen.CrossChainSwapForm.canTGiveUseForTokenToNative', { actionDisplayLabel: actionDisplayLabel('SWAP'), giveCoinTicker: giveCoinTicker, actionDisplayLabel2: actionDisplayLabel('DISPENSER') }, "{actionDisplayLabel} can't give {giveCoinTicker}. Use {actionDisplayLabel2} for token to native coin.");
         }
         if (getTick.trim() && getTick.trim().toUpperCase() === getCoinTicker) {
-            return `${actionDisplayLabel('SWAP')} cannot get ${getCoinTicker}. Use ${actionDisplayLabel('DISPENSER')} for token to native coin.`;
+            return t('screen.CrossChainSwapForm.canTGetUseForTokenToNative', { actionDisplayLabel: actionDisplayLabel('SWAP'), getCoinTicker: getCoinTicker, actionDisplayLabel2: actionDisplayLabel('DISPENSER') }, "{actionDisplayLabel} can't get {getCoinTicker}. Use {actionDisplayLabel2} for token to native coin.");
         }
         if (giveTick.trim()) {
-            const tickError = tickerReferenceError(giveTick, { noun: 'Give token', allowRef: true });
+            const tickError = tickerReferenceError(giveTick, { noun: t('screen.CrossChainOrderForm.giveToken', {}, "Give token"), allowRef: true });
             if (tickError) return tickError;
         }
         if (getTick.trim()) {
-            const tickError = tickerReferenceError(getTick, { noun: 'Get token', allowRef: true });
+            const tickError = tickerReferenceError(getTick, { noun: t('screen.CrossChainOrderForm.getToken', {}, "Get token"), allowRef: true });
             if (tickError) return tickError;
         }
         if (!giveOwnership && giveAmount && !isPlainPositive(giveAmount)) {
-            return 'Give amount must be a positive decimal number.';
+            return t('screen.CrossChainOrderForm.giveAmountMustBeAPositiveDecimalNumber', {}, "Give amount must be a positive decimal number.");
         }
         if (!getOwnership && getAmount && !isPlainPositive(getAmount)) {
-            return 'Get amount must be a positive decimal number.';
+            return t('screen.CrossChainOrderForm.getAmountMustBeAPositiveDecimalNumber', {}, "Get amount must be a positive decimal number.");
         }
         if (!giveOwnership && giveAmount) {
             const precisionError = tokenAmountPrecisionError(giveAmount, {
                 divisibility: giveTokenInfo?.divisibility,
                 tick: giveTick,
-                noun: 'Give amount',
+                noun: t('screen.CreateOrderForm.giveAmount', {}, "Give amount"),
             });
             if (precisionError) return precisionError;
             if (giveBalance !== null && compareDecimalStrings(giveAmount, giveBalance) === 1) {
-                return `Give amount is above your available ${giveTick.trim().toUpperCase()} balance.`;
+                return t('screen.CrossChainOrderForm.giveAmountIsAboveYourAvailableBalance', { toUpperCase: giveTick.trim().toUpperCase() }, "Give amount is above your available {toUpperCase} balance.");
             }
         }
         if (!getOwnership && getAmount) {
             const precisionError = tokenAmountPrecisionError(getAmount, {
                 divisibility: getTokenInfo?.divisibility,
                 tick: getTick,
-                noun: 'Get amount',
+                noun: t('screen.CreateOrderForm.getAmount', {}, "Get amount"),
             });
             if (precisionError) return precisionError;
         }
@@ -376,9 +384,9 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             const addressError = addressValidationError(getAddress, getDescriptor);
             if (addressError) return addressError;
         }
-        if (allowListIdx && !isPositiveActionIndex(allowListIdx)) return 'Allow-list ID must be a positive whole number.';
-        if (blockListIdx && !isPositiveActionIndex(blockListIdx)) return 'Block-list ID must be a positive whole number.';
-        if (memo.includes('|') || memo.includes(';')) return 'Memo cannot contain "|" or ";".';
+        if (allowListIdx && !isPositiveActionIndex(allowListIdx)) return t('screen.CreateOrderForm.allowListInvalid', {}, "Allow-list ID must be a positive whole number.");
+        if (blockListIdx && !isPositiveActionIndex(blockListIdx)) return t('screen.CreateOrderForm.blockListInvalid', {}, "Block-list ID must be a positive whole number.");
+        if (memo.includes('|') || memo.includes(';')) return t('screen.CrossChainOrderForm.memoCanTContainOr', {}, "Memo can't contain \"|\" or \";\".");
         const memoError = memoLengthError(memo.trim()) || memoCharacterError(memo.trim());
         if (memoError) return memoError;
         const expirationError = expirationValidationError(expMode, expInput);
@@ -395,8 +403,8 @@ export function CrossChainSwapForm({ walletId, onBack }) {
         ? '< 0.00000001'
         : rate;
     const rateText = displayedRate
-        ? `1 ${giveTick.trim().toUpperCase()} = ${displayedRate} ${getTick.trim().toUpperCase()}`
-        : 'Enter both amounts to see the rate';
+        ? t('screen.CrossChainSwapForm.copy1', { toUpperCase: giveTick.trim().toUpperCase(), displayedRate: displayedRate, toUpperCase2: getTick.trim().toUpperCase() }, "1 {toUpperCase} = {displayedRate} {toUpperCase2}")
+        : t('screen.CreateOrderForm.rateMissing', {}, "Enter both amounts to see the rate");
 
     // Network fee for the give chain (the chain that pays the on-chain fee):
     // Low / Normal / Fast / Custom, editable via FeeSelector on the form
@@ -527,7 +535,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                 onApprove: (prebuiltPsbt) => {
                     if (swapParams.EXPIRATION
                         && Number(swapParams.EXPIRATION) <= Math.floor(Date.now() / 1000)) {
-                        const error = new Error('Expiration must be a future date and time.');
+                        const error = new Error(t('screen.CreateOrderForm.expirationInvalid', {}, "Expiration must be a future date and time."));
                         error.code = 'EXPIRATION_STALE';
                         throw error;
                     }
@@ -544,7 +552,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             });
             setResult(r);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(err?.code === 'EXPIRATION_STALE'
@@ -553,7 +561,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                     chainId: giveChainId,
                     coinTicker: giveTicker || '',
                     mandatory: nativeFee.mandatory,
-                    fallback: err?.message || 'Sign failed.',
+                    fallback: err?.message || t('screen.CrossChainSwapForm.signFailed', {}, "Sign failed."),
                 }));
         } finally {
             submitInFlightRef.current = false;
@@ -571,27 +579,27 @@ export function CrossChainSwapForm({ walletId, onBack }) {
         if (!networkAvailable) return;
         markReviewAttempt();
         if (!fromAddress || !giveChainId || !getChainId) {
-            setFormError('Pick a source address first.');
+            setFormError(t('screen.CreateOrderForm.sourceAddressRequired', {}, "Pick a source address first."));
             return;
         }
         if (!giveTick.trim() || (!giveOwnership && !giveAmount)
             || !getTick.trim() || (!getOwnership && !getAmount)) {
-            setFormError('Enter the give and get tickers and amounts, or select ownership, before reviewing.');
+            setFormError(t('screen.CrossChainSwapForm.enterTheGiveAndGetTickersAndAmounts', {}, "Enter the give and get tickers and amounts, or select ownership, before reviewing."));
             return;
         }
         if (!getAddress.trim()) {
-            setFormError('Enter a receive address on the get network.');
+            setFormError(t('screen.CrossChainSwapForm.enterAReceiveAddressOnTheGetNetwork', {}, "Enter a receive address on the get network."));
             return;
         }
         if (validationError) return;
         // The memoized check keeps the clock of the last edit, so ask again now.
         if (expirationValidationError(expMode, expInput)) {
-            setFormError('Expiration must be a future date and time.');
+            setFormError(t('screen.CreateOrderForm.expirationInvalid', {}, "Expiration must be a future date and time."));
             return;
         }
         setFormError(null);
         if (singleEncode) { void openConfirmScreen(); return; }
-        setStage('review');
+        setStage('review'); // i18n-ignore: internal state identifier
     }
 
     async function handleSubmit(event) {
@@ -602,9 +610,9 @@ export function CrossChainSwapForm({ walletId, onBack }) {
         const freshExpirationError = expirationValidationError(expMode, expInput);
         if (validationError) return;
         if (freshExpirationError) {
-            setFormError('Expiration must be a future date and time.');
+            setFormError(t('screen.CreateOrderForm.expirationInvalid', {}, "Expiration must be a future date and time."));
             setSubmitError(null);
-            setStage('form');
+            setStage('form'); // i18n-ignore: internal state identifier
             return;
         }
         if (!isWatcherMode && !hw && (!signerReady && password.length === 0)) return;
@@ -612,7 +620,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
         if (submitInFlightRef.current) return;
 
         submitInFlightRef.current = true;
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: internal state identifier
         setSubmitError(null);
         try {
             const params = swapParams;
@@ -657,20 +665,20 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                 r = await messaging.swapAction({ ...base, password });
             }
             setResult(r);
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             const bad = err?.name === 'InvalidPasswordError';
             // A native-fee refusal arrives as wire wording ("native-coin
             // fee pre-flight failed (dust): ...") which is not a sentence anyone
             // can act on. Now that this form has a native-fee lane it
             // needs the same mapping every other swept form uses.
-            setSubmitError(bad ? 'Incorrect password.' : submitFailureMessage(err, {
+            setSubmitError(bad ? t('composeMessage.incorrectPassword', {}, "Incorrect password.") : submitFailureMessage(err, {
                 chainId: giveChainId,
                 coinTicker: giveTicker || '',
                 mandatory: nativeFee.mandatory,
-                fallback: err?.message || 'Sign failed.',
+                fallback: err?.message || t('screen.CrossChainSwapForm.signFailed', {}, "Sign failed."),
             }));
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal state identifier
             if (!isWatcherMode && !hw) {
                 passwordRef.current?.focus();
                 passwordRef.current?.select();
@@ -683,13 +691,13 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     function handleBuildAnother() {
         setResult(null);
         setSubmitError(null);
-        setStage('form');
+        setStage('form'); // i18n-ignore: internal state identifier
     }
 
     function handleBack() {
         if (stage === 'review') {
             setSubmitError(null);
-            setStage('form');
+            setStage('form'); // i18n-ignore: internal state identifier
             return;
         }
         onBack();
@@ -701,8 +709,8 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             onBack={handleBack}
             backDisabled={stage === 'submitting'}
             title={stage === 'review' || stage === 'submitting'
-                ? 'Review Swap'
-                : 'Cross-Chain Swap'}
+                ? t('screen.CrossChainSwapForm.reviewSwap', {}, "Review Swap")
+                : t('screen.CrossChainSwapForm.crossChainSwap', {}, "Cross-Chain Swap")}
         />
     );
     // Every state draws through a page template: the form and the review
@@ -710,7 +718,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     // through ListPage. The offline note leads each template's notices
     // instead of sitting bare in Screen.
     const offlineNote = !networkAvailable ? (
-        <StatusMessage variant="warning">Swapping needs a network connection.</StatusMessage>
+        <StatusMessage variant="warning">{t('screen.CrossChainSwapForm.swappingNeedsANetworkConnection', {}, "Swapping needs a network connection.")}</StatusMessage>
     ) : null;
     const wrap = (children) => (
         <Screen variant={variant} header={header} restoreScroll={!(stage === 'review' || stage === 'submitting')}>
@@ -744,28 +752,28 @@ export function CrossChainSwapForm({ walletId, onBack }) {
         // resolves a transient broadcast failure that way, and the success
         // copy below would report an escrow that is not open yet.
         if (result?.queued) {
-            return listPage(<ResultScreen state="signed-not-broadcast" onDone={onBack} what="cross-chain swap" unsaved={result.unsaved} />);
+            return listPage(<ResultScreen state="signed-not-broadcast" onDone={onBack} what={t('screen.CrossChainSwapForm.crossChainSwap2', {}, "cross-chain swap")} unsaved={result.unsaved} />);
         }
         return listPage(
             <>
-                <SectionHeader title="Cross-chain swap broadcast" />
+                <SectionHeader title={t('screen.CrossChainSwapForm.broadcastTitle', undefined, 'Cross-chain swap broadcast')} />
                 {txid ? (
                     <>
                         <p className={styles.successLabel}>{t('crossChainSwap.success.giveTxLabel')}</p>
                         <code className={styles.txid}>{txid}</code>
-                        <CopyButton value={txid} label="Copy Transaction ID" />
+                        <CopyButton value={txid} label={t('common.copyTransactionId', undefined, 'Copy Transaction ID')} />
                     </>
                 ) : null}
                 <p className={styles.hint}>{t('crossChainSwap.success.hint')}</p>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', undefined, 'Done')}</Button>
                 </div>
             </>,
         );
     }
 
     if (!addressesByChain) {
-        return listPage(<p className={styles.hint}>Loading wallet…</p>);
+        return listPage(<p className={styles.hint}>{t('composeMessage.loadingWallet', {}, "Loading wallet…")}</p>);
     }
 
     // Watch-only review uses the shared Confirm Standard body.
@@ -780,7 +788,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setStage('form'); setSubmitError(null); }}
+                onReject={() => { setStage('form'); setSubmitError(null); }} // i18n-ignore: internal state identifier
                 decoded={legacyDecoded}
                 chainLabel={giveDescriptor?.displayName || giveChainId}
                 screenVariant={variant}
@@ -795,12 +803,12 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                     chainId: giveChainId,
                     address: fromAddress?.address,
                     facts: [
-                        ...(!giveOwnership && !getOwnership ? [{ label: 'Rate', value: rateText }] : []),
+                        ...(!giveOwnership && !getOwnership ? [{ label: t('components.giveGet.rate', {}, "Rate"), value: rateText }] : []),
                         {
-                            label: 'Expiration',
+                            label: t('components.expiration.label', {}, "Expiration"),
                             value: swapParams.EXPIRATION
                                 ? formatUnixSecondsLocal(swapParams.EXPIRATION)
-                                : '3 months',
+                                : t('components.expiration.threeMonths', {}, "3 months"),
                         },
                     ],
                     ...(!nativeFee.flag && quotedProtocolFee.known ? {
@@ -837,7 +845,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                 chainLabel={giveDescriptor?.displayName || giveChainId}
                 feeEstimate={giveTicker ? feeEstimate : null}
                 feeText={feeEstimate?.coinAmount && giveTicker
-                    ? `Network fee: ${feeEstimate.coinAmount} ${giveTicker}`
+                    ? t('screen.CrossChainSwapForm.networkFee', { coinAmount: feeEstimate.coinAmount, giveTicker: giveTicker }, "Network fee: {coinAmount} {giveTicker}")
                     : undefined}
                 coinTicker={giveTicker || ''}
                 signerReady={signerReady}
@@ -857,7 +865,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, "From Address")}
                 walletId={walletId}
                 chainId={giveChainId}
                 // A picked give token holds From to its network, as on the
@@ -867,7 +875,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                 lockNetwork={Boolean(giveTick.trim())}
                 onChainChange={changeGiveChain}
                 unavailableReason={(_address, cid) => (cid && cid === getChainId
-                    ? 'This address is on the Get network. Give and Get use different networks.'
+                    ? t('screen.CrossChainOrderForm.thisAddressIsOnTheGetNetworkGive', {}, "This address is on the Get network. Give and Get use different networks.")
                     : null)}
                 onPick={(a) => {
                     setFromAddressId(a.id);
@@ -882,7 +890,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="Receive At"
+                title={t('screen.CreateOrderForm.receiveAtTitle', {}, "Receive At")}
                 walletId={walletId}
                 chainId={getChainId}
                 lockNetwork
@@ -907,7 +915,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                 chainId={giveChainId}
                 addresses={addressesByChain?.[giveChainId] || []}
                 filterType="2"
-                title={listPickerFor === 'allow' ? 'Choose Allow-List' : 'Choose Block-List'}
+                title={listPickerFor === 'allow' ? t('screen.CreateBetFeedForm.chooseAllowList', {}, "Choose Allow-List") : t('screen.CreateBetFeedForm.chooseBlockList', {}, "Choose Block-List")}
                 onSelect={(row) => {
                     const pick = { index: String(row.actionIndex), name: row.name };
                     if (listPickerFor === 'allow') { setAllowListIdx(row.actionIndex); setAllowListPick(pick); }
@@ -924,7 +932,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
-                title="Select Give Token"
+                title={t('screen.CrossChainOrderForm.selectGiveToken', {}, "Select Give Token")}
                 // Lists every network; the picked asset's chain becomes
                 // the give network (a new chain clears the give side first).
                 onSelect={(sel) => {
@@ -944,7 +952,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
-                title="Select Get Token"
+                title={t('screen.CrossChainOrderForm.selectGetToken', {}, "Select Get Token")}
                 // Lists every network; the picked asset's chain becomes
                 // the get network (a new chain clears the get side first).
                 onSelect={(sel) => {
@@ -1012,7 +1020,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     const giveTickUpper = giveTick.trim().toUpperCase();
     const getTickUpper = getTick.trim().toUpperCase();
     const giveBalanceText = giveBalance != null && giveTick.trim()
-        ? `${formatWithThousands(giveBalance)} ${giveTickUpper} available`
+        ? t('screen.CrossChainOrderForm.available', { formatWithThousands: formatWithThousands(giveBalance), giveTickUpper: giveTickUpper }, "{formatWithThousands} {giveTickUpper} available")
         : null;
     const onGiveMax = giveBalance && Number(giveBalance) > 0
         ? () => setGiveAmount(giveBalance)
@@ -1023,24 +1031,24 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     // where it is required, so it is no part of the terms.
     const expParam = expirationParam(expMode, expInput);
     const termsSummary = expMode === 'default'
-        ? '3 months'
-        : (expParam ? `Expires ${formatUnixSecondsLocal(Number(expParam))}` : 'Custom expiry');
+        ? t('components.expiration.threeMonths', {}, "3 months")
+        : (expParam ? t('screen.CrossChainSwapForm.expires', { formatUnixSecondsLocal: formatUnixSecondsLocal(Number(expParam)) }, "Expires {formatUnixSecondsLocal}") : t('screen.CreateOrderForm.customExpiry', {}, "Custom expiry"));
     const listsParts = [];
-    if (allowListIdx) listsParts.push(`Allow list #${allowListIdx}`);
-    if (blockListIdx) listsParts.push(`Block list #${blockListIdx}`);
+    if (allowListIdx) listsParts.push(t('screen.CrossChainSwapForm.allowList', { allowListIdx: allowListIdx }, "Allow list #{allowListIdx}"));
+    if (blockListIdx) listsParts.push(t('screen.CrossChainSwapForm.blockList', { blockListIdx: blockListIdx }, "Block list #{blockListIdx}"));
     // The standard's summaries join their parts with ", ".
-    const listsSummary = listsParts.length ? joinSummary(...listsParts) : 'None';
+    const listsSummary = listsParts.length ? joinSummary(...listsParts) : t('send.advanced.none', {}, "None");
 
     const sideSummary = (tick, amount, ownership) => {
         const upper = tick.trim().toUpperCase();
-        if (!upper) return 'No token yet';
-        if (ownership) return `Ownership of ${upper}`;
-        return amount ? `${formatWithThousands(amount)} ${upper}` : upper;
+        if (!upper) return t('screen.CreateBetFeedForm.noTokenYet', {}, "No token yet");
+        if (ownership) return t('screen.CrossChainOrderForm.ownershipOf', { upper: upper }, "Ownership of {upper}");
+        return amount ? t('screen.CrossChainOrderForm.copy', { formatWithThousands: formatWithThousands(amount), upper: upper }, "{formatWithThousands} {upper}") : upper;
     };
     // The main section's closed summary, "100 DANKEST for 5 COOL".
     const swapSummary = giveTickUpper || getTickUpper
-        ? `${sideSummary(giveTick, giveAmount, giveOwnership)} for ${sideSummary(getTick, getAmount, getOwnership)}`
-        : 'No tokens yet';
+        ? t('screen.CrossChainOrderForm.for', { sideSummary: sideSummary(giveTick, giveAmount, giveOwnership), sideSummary2: sideSummary(getTick, getAmount, getOwnership) }, "{sideSummary} for {sideSummary2}")
+        : t('home.tabs.noTokensYet', {}, "No tokens yet");
 
     const { view, setView, sections, setSectionOpen } = giveGetView;
     // Spread onto a standard section; the open state lives in
@@ -1060,27 +1068,27 @@ export function CrossChainSwapForm({ walletId, onBack }) {
         && !termsHasError && !listsHasError && !memoHasError && !feeHasError;
     const revealOn = (hasError) => (hasError ? reviewAttempt : 0);
 
-    const giveNetworkHelp = 'The chain you pay from. The token you give, your From address and the network fee are on this chain; changing it clears the give token.';
-    const getNetworkHelp = 'The chain you want to be paid on. The token you get and your Receive at address are on this chain; changing it clears the get token.';
-    const fromHelp = "The wallet address on the give network whose tokens are escrowed and that pays this swap's network fee.";
-    const receiveHelp = 'The address on the get network that receives what the matcher gives. Type or paste any valid address, or choose one from this wallet.';
-    const giveTokenHelp = 'The token you put up on the give network. It is held in escrow until the swap is matched, cancelled or expires.';
-    const getTokenHelp = 'The token you want in return on the get network. It is paid to your Receive at address when someone matches the swap.';
+    const giveNetworkHelp = t('screen.CrossChainSwapForm.theChainYouPayFromTheTokenYou', {}, "The chain you pay from. The token you give, your From address and the network fee are on this chain; changing it clears the give token.");
+    const getNetworkHelp = t('screen.CrossChainSwapForm.theChainYouWantToBePaidOn', {}, "The chain you want to be paid on. The token you get and your Receive at address are on this chain; changing it clears the get token.");
+    const fromHelp = t('screen.CrossChainSwapForm.theWalletAddressOnTheGiveNetworkWhose', {}, "The wallet address on the give network whose tokens are escrowed and that pays this swap's network fee.");
+    const receiveHelp = t('screen.CrossChainSwapForm.theAddressOnTheGetNetworkThatReceives', {}, "The address on the get network that receives what the matcher gives. Type or paste any valid address, or choose one from this wallet.");
+    const giveTokenHelp = t('screen.CrossChainSwapForm.theTokenYouPutUpOnTheGive', {}, "The token you put up on the give network. It's held in escrow until the swap is matched, cancelled or expires.");
+    const getTokenHelp = t('screen.CrossChainSwapForm.theTokenYouWantInReturnOnThe', {}, "The token you want in return on the get network. It's paid to your Receive at address when someone matches the swap.");
 
     // The ownership switches (Swap's wording), built once and shown
     // in whichever view is open; the help keeps this form's cross-chain copy.
     const giveOwnershipToggle = (
         <OwnershipToggle
-            label="Give this token's ownership instead of an amount"
-            help={`Escrow the give token name's ownership record for this cross-chain swap instead of giving a token balance. Transfers the entire ownership of ${giveTickUpper || 'this token'} (single-fill, no partial matches).`}
+            label={t('screen.CrossChainSwapForm.giveThisTokenSOwnershipInsteadOfAn', {}, "Give this token's ownership instead of an amount")}
+            help={t('screen.CrossChainSwapForm.escrowTheGiveTokenNameSOwnershipRecord', { token: giveTickUpper || t('components.giveGet.thisToken', {}, "this token") }, "Escrow the give token name's ownership record for this cross-chain swap instead of giving a token balance. Transfers the entire ownership of {token} (single-fill, no partial matches).")}
             checked={giveOwnership}
             onChange={setGiveOwnership}
         />
     );
     const getOwnershipToggle = (
         <OwnershipToggle
-            label="Require the matcher to give that token's ownership instead of an amount"
-            help={`Require the matcher to transfer the get token name's ownership record across chains instead of providing a token balance. The matcher must currently own ${getTickUpper || 'this token'}; on match its ownership transfers to you.`}
+            label={t('screen.CrossChainSwapForm.requireTheMatcherToGiveThatTokenS', {}, "Require the matcher to give that token's ownership instead of an amount")}
+            help={t('screen.CrossChainSwapForm.requireTheMatcherToTransferTheGetToken', { token: getTickUpper || t('components.giveGet.thisToken', {}, "this token") }, "Require the matcher to transfer the get token name's ownership record across chains instead of providing a token balance. The matcher must currently own {token}; on match its ownership transfers to you.")}
             checked={getOwnership}
             onChange={setGetOwnership}
         />
@@ -1092,44 +1100,44 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     const quickSwap = (
         <GiveGetQuick
             give={{
-                label: 'You give',
+                label: t('components.giveGet.youGive', {}, "You give"),
                 help: giveTokenHelp,
                 // No network control; the card shows the asset's network read-only.
                 asset: giveTick && giveChainId ? { chainId: giveChainId, tick: giveTick } : null,
-                assetLabel: 'Give token',
+                assetLabel: t('screen.CrossChainOrderForm.giveToken', {}, "Give token"),
                 onOpenAsset: () => setGivePickerOpen(true),
                 amount: giveAmount,
                 onAmountChange: amountInput(setGiveAmount),
-                amountLabel: 'Give amount',
+                amountLabel: t('screen.CreateOrderForm.giveAmount', {}, "Give amount"),
                 ownership: giveOwnership,
-                ownershipHint: 'Single fill, no partial matches.',
+                ownershipHint: t('screen.CreateOrderForm.singleFillHint', {}, "Single fill, no partial matches."),
                 balanceText: giveBalanceText,
                 onMax: onGiveMax || null,
                 maxDisabled: !giveBalance,
                 // No From row in the card; From is the standard's first section.
             }}
             get={{
-                label: 'You get',
+                label: t('components.giveGet.youGet', {}, "You get"),
                 help: getTokenHelp,
                 // No network control; the card shows the asset's network read-only.
                 asset: getTick && getChainId ? { chainId: getChainId, tick: getTick } : null,
-                assetLabel: 'Get token',
+                assetLabel: t('screen.CrossChainOrderForm.getToken', {}, "Get token"),
                 onOpenAsset: () => setGetPickerOpen(true),
                 amount: getAmount,
                 onAmountChange: amountInput(setGetAmount),
-                amountLabel: 'Get amount',
+                amountLabel: t('screen.CreateOrderForm.getAmount', {}, "Get amount"),
                 ownership: getOwnership,
-                ownershipHint: 'The matcher hands over this token name.',
+                ownershipHint: t('screen.CreateOrderForm.getOwnershipHint', {}, "The matcher hands over this token name."),
                 // Receive at is required here; Quick picks from the
                 // wallet, Full also takes a typed or pasted address.
                 address: (
                     <QuickAddressRow
-                        label="Receive at"
+                        label={t('screen.CrossChainOrderForm.receiveAt2', {}, "Receive at")}
                         help={receiveHelp}
                         address={getAddress.trim()}
-                        placeholder="Choose a receive address"
+                        placeholder={t('screen.CrossChainSwapForm.chooseAReceiveAddress', {}, "Choose a receive address")}
                         onPick={() => setReceivePickerOpen(true)}
-                        pickLabel="Choose receiving address"
+                        pickLabel={t('screen.CrossChainSwapForm.chooseReceivingAddress', {}, "Choose receiving address")}
                     />
                 ),
             }}
@@ -1143,15 +1151,15 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     const fullSwap = (
         <>
                         <TokenField
-                            label="Give token"
+                            label={t('screen.CrossChainOrderForm.giveToken', {}, "Give token")}
                             help={giveTokenHelp}
                             value={giveTick && giveChainId ? { chainId: giveChainId, tick: giveTick } : null}
                             onOpenPicker={() => setGivePickerOpen(true)}
                         />
                         {giveOwnership ? null : (
                             <AmountField
-                                label="Give amount"
-                                help="How many of the give token to escrow for this cross-chain swap. The give side stays escrowed until a match, cancellation, or expiration."
+                                label={t('screen.CreateOrderForm.giveAmount', {}, "Give amount")}
+                                help={t('screen.CrossChainSwapForm.howManyOfTheGiveTokenToEscrow', {}, "How many of the give token to escrow for this cross-chain swap. The give side stays escrowed until a match, cancellation, or expiration.")}
                                 amount={giveAmount}
                                 tick={giveTick}
                                 onAmountFieldChange={amountInput(setGiveAmount)}
@@ -1162,7 +1170,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                         )}
                         {/* No Get network field; the get token decides it. */}
                         <AddressField
-                            label="Receive at"
+                            label={t('screen.CrossChainOrderForm.receiveAt2', {}, 'Receive at')}
                             icon="addresses"
                             help={receiveHelp}
                             value={getAddress}
@@ -1171,20 +1179,20 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                                 setGetAddressTouched(true);
                             }}
                             onIconClick={() => setReceivePickerOpen(true)}
-                            iconLabel="Choose receiving address"
-                            placeholder="Automatically filled from your wallet on the get network"
+                            iconLabel={t('screen.CrossChainSwapForm.chooseReceivingAddress', {}, "Choose receiving address")}
+                            placeholder={t('screen.CrossChainSwapForm.automaticallyFilledFromYourWalletOnTheGet', {}, "Automatically filled from your wallet on the get network")}
                             autoComplete="off"
                         />
                         <TokenField
-                            label="Get token"
+                            label={t('screen.CrossChainOrderForm.getToken', {}, "Get token")}
                             help={getTokenHelp}
                             value={getTick && getChainId ? { chainId: getChainId, tick: getTick } : null}
                             onOpenPicker={() => setGetPickerOpen(true)}
                         />
                         {getOwnership ? null : (
                             <AmountField
-                                label="Get amount"
-                                help="How many of the get token the matcher must provide on the get network in exchange for your escrowed tokens."
+                                label={t('screen.CreateOrderForm.getAmount', {}, "Get amount")}
+                                help={t('screen.CrossChainSwapForm.howManyOfTheGetTokenTheMatcher', {}, "How many of the get token the matcher must provide on the get network in exchange for your escrowed tokens.")}
                                 amount={getAmount}
                                 tick={getTick}
                                 onAmountFieldChange={amountInput(setGetAmount)}
@@ -1206,8 +1214,8 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                             mode={expMode}
                             input={expInput}
                             onChange={(mode, input) => { setExpMode(mode); setExpInput(input); }}
-                            help="How long this cross-chain swap stays open for matching. Cancel from My swaps or let the offer expire to return the escrow to the source address. Paid transaction fees are not refunded."
-                            expiresHelp="The local date and time when this cross-chain swap stops accepting matches. Set by the Expiration choice, or pick a time to expire at a specific time."
+                            help={t('screen.CrossChainSwapForm.howLongThisCrossChainSwapStaysOpen', {}, "How long this cross-chain swap stays open for matching. Cancel from My swaps or let the offer expire to return the escrow to the source address. Paid transaction fees aren't refunded.")}
+                            expiresHelp={t('screen.CrossChainSwapForm.theLocalDateAndTimeWhenThisCross', {}, "The local date and time when this cross-chain swap stops accepting matches. Set by the Expiration choice, or pick a time to expire at a specific time.")}
                         />
         </>
     );
@@ -1218,22 +1226,22 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                         {/* Allow and block lists (give-network lists, as on Swap) are
                             picker fields like Token, never grey buttons. */}
                         <ListField
-                            label="Allow list"
-                            help="Only addresses on this list can match the swap. Pick an address list you published in My Lists on the give network."
-                            placeholder="None set"
+                            label={t('issue.allowList', {}, 'Allow list')}
+                            help={t('screen.CrossChainSwapForm.onlyAddressesOnThisListCanMatchThe', {}, "Only addresses on this list can match the swap. Pick an address list you published in My Lists on the give network.")}
+                            placeholder={t('issue.listNoneSet', {}, "None set")}
                             valueText={pickedListText(allowListIdx, allowListPick)}
-                            onOpenPicker={() => setListPickerFor('allow')}
+                            onOpenPicker={() => setListPickerFor('allow')} // i18n-ignore: internal state identifier
                             onClear={() => setAllowListIdx('')}
-                            clearLabel="Clear allow list"
+                            clearLabel={t('screen.CreateBetFeedForm.clearAllowList', {}, "Clear allow list")}
                         />
                         <ListField
-                            label="Block list"
-                            help="Addresses on this list cannot match the swap. Pick an address list you published in My Lists on the give network."
-                            placeholder="None set"
+                            label={t('issue.blockList', {}, 'Block list')}
+                            help={t('screen.CrossChainSwapForm.addressesOnThisListCanTMatchThe', {}, "Addresses on this list can't match the swap. Pick an address list you published in My Lists on the give network.")}
+                            placeholder={t('issue.listNoneSet', {}, "None set")}
                             valueText={pickedListText(blockListIdx, blockListPick)}
-                            onOpenPicker={() => setListPickerFor('block')}
+                            onOpenPicker={() => setListPickerFor('block')} // i18n-ignore: internal state identifier
                             onClear={() => setBlockListIdx('')}
-                            clearLabel="Clear block list"
+                            clearLabel={t('screen.CreateBetFeedForm.clearBlockList', {}, "Clear block list")}
                         />
         </>
     );
@@ -1241,7 +1249,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Cross-chain swap"
+            label={t('palette.tradeXchainSwap.title', {}, "Cross-chain swap")}
             onSubmit={handleReview}
             data-form-standard="cross-chain-swap"
             // The review composes the terms as they stand at Review, so the
@@ -1262,13 +1270,13 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                     networkHelp={giveNetworkHelp}
                     address={fromAddress?.address || null}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', {}, "Choose source address")}
                     addressHelp={fromHelp}
                     revealKey={revealOn(!fromAddress)}
                     // Only once loaded and the give network has no
                     // address, so a slow read never opens From for good.
                     missing={giveChainId && !(addressesByChain[giveChainId] || []).length ? (
-                        <FormNotice variant="error">No address on the give network.</FormNotice>
+                        <FormNotice variant="error">{t('screen.CrossChainSwapForm.noAddressOnTheGiveNetwork', {}, "No address on the give network.")}</FormNotice>
                     ) : null}
                 />
             )}
@@ -1309,18 +1317,18 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                     icon={<Icon.SwapIcon />}
                     loading={actionConfirm.composing}
                     disabled={actionConfirm.composing || !networkAvailable}
-                    title={!networkAvailable ? 'Swapping needs a network connection' : undefined}
+                    title={!networkAvailable ? t('screen.CrossChainSwapForm.swappingNeedsANetworkConnection2', {}, "Swapping needs a network connection") : undefined}
                 >
                     {actionConfirm.composing
-                        ? 'Preparing Cross-Chain Swap…'
-                        : 'Create Cross-Chain Swap'}
+                        ? t('screen.CrossChainSwapForm.preparingCrossChainSwap', {}, "Preparing Cross-Chain Swap…")
+                        : t('screen.CrossChainSwapForm.createCrossChainSwap', {}, "Create Cross-Chain Swap")}
                 </FormAction>
             )}
         >
             {/* The main section, open, holds both sides in either view. */}
             <FormSection
                 id="swap"
-                title="Swap"
+                title={t('components.placeOrderPanel.swap', {}, "Swap")}
                 icon={Icon.SwapIcon}
                 {...bind('swap')}
                 revealKey={revealOn(swapHasError)}
@@ -1328,24 +1336,26 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             >
                 {/* One form either way (operator 2026-11-13): Quick | Full only
                     restyles this section's give and get inputs. */}
-                <ViewSwitch value={view} onChange={setView} label="Swap input style" inSection />
+                <ViewSwitch value={view} onChange={setView} label={t('screen.CrossChainSwapForm.swapInputStyle', {}, "Swap input style")} inSection />
                 {view === 'quick' ? quickSwap : fullSwap}
             </FormSection>
             {/* Both ownership switches live in one optional section in both styles. */}
             <FormSection
                 id="ownership"
-                title="Ownership"
+                title={t('components.giveGet.ownership', {}, "Ownership")}
                 icon={Icon.KeyIcon}
                 optional
                 {...bind('ownership')}
-                summary={giveOwnership || getOwnership ? 'Single fill' : 'Amounts'}
+                summary={giveOwnership || getOwnership
+                    ? t('screen.CreateOrderForm.singleFill', {}, "Single fill")
+                    : t('screen.CrossChainOrderForm.amounts', {}, "Amounts")}
             >
                 {giveOwnershipToggle}
                 {getOwnershipToggle}
             </FormSection>
             <FormSection
                 id="options"
-                title="Swap Terms"
+                title={t('screen.CrossChainSwapForm.swapTerms', {}, "Swap Terms")}
                 icon={Icon.FilterIcon}
                 optional
                 {...bind('options')}
@@ -1356,7 +1366,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             </FormSection>
             <FormSection
                 id="lists"
-                title="Lists"
+                title={t('walletMenu.row.lists', {}, "Lists")}
                 icon={Icon.ListIcon}
                 optional
                 {...bind('lists')}

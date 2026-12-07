@@ -243,6 +243,7 @@ export function assertCompleteEnvelope(built, action) {
 /**
  * @typedef {Object} SubmitEncoderOpts
  * @property {string} pubkey                 hex; caller-supplied (we do NOT derive from the signer)
+ * @property {string} [sourceAddress]         address whose UTXOs fund the action
  * @property {string} [change]               change address
  * @property {unknown[]} [utxos]             hand-selected utxos (otherwise encoder selects)
  * @property {string} [rawData]            binary string (Latin-1): gated-FILE ciphertext, ECIES envelopes
@@ -345,7 +346,12 @@ export async function submitWithSigner({
     // Cleared automatically once the timer expires.
     assertSigningAllowed();
     // XChain actions on *-mainnet are refused before launch; bare native payments pass.
-    assertMainnetActionAllowed({ chainId, actionData, descriptor: chainRegistry?.get(chainId) });
+    assertMainnetActionAllowed({
+        chainId,
+        source: encoderOpts.sourceAddress,
+        actionData,
+        descriptor: chainRegistry?.get(chainId),
+    });
 
     const sdk = sdkRegistry.get(chainId);
     const encoder = sdk.encoder;

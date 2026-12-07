@@ -8,9 +8,8 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// PC-29 activation gate. The load-bearing property is the PRE-train
-// state: with the shipped map all-null, nothing may emit or honor
-// GATE_MIN_AMOUNT anywhere, at any height, with zero network calls.
+// PC-29 activation gate. Mainnet and testnet are active from genesis while
+// regtest remains unscheduled.
 
 import { describe, it, expect, vi } from 'vitest';
 
@@ -45,24 +44,28 @@ describe('LIST_EDIT_REMOVE activation', () => {
     });
 });
 
-describe('shipped GATE_MIN_AMOUNT map (testnet genesis-active, mainnet unscheduled)', () => {
-    const TESTNET = ['bitcoin-testnet', 'litecoin-testnet', 'dogecoin-testnet'];
+describe('shipped GATE_MIN_AMOUNT map (mainnet and testnet genesis-active)', () => {
+    const ACTIVE = [
+        'bitcoin-mainnet', 'bitcoin-testnet',
+        'litecoin-mainnet', 'litecoin-testnet',
+        'dogecoin-mainnet', 'dogecoin-testnet',
+    ];
 
     it('covers all nine chains', () => {
         expect(Object.keys(GATE_MIN_AMOUNT_ACTIVATION_HEIGHTS)).toHaveLength(9);
     });
 
-    it('activates the three testnets from block 0', () => {
-        for (const id of TESTNET) {
+    it('activates mainnet and testnet from block 0', () => {
+        for (const id of ACTIVE) {
             expect(GATE_MIN_AMOUNT_ACTIVATION_HEIGHTS[id]).toBe(0);
             expect(gateMinAmountScheduledHeight(id)).toBe(0);
             expect(isGateMinAmountActive({ chainId: id, blockHeight: 0 })).toBe(true);
         }
     });
 
-    it('leaves every mainnet and regtest chain unscheduled', () => {
-        const ids = Object.keys(GATE_MIN_AMOUNT_ACTIVATION_HEIGHTS).filter((id) => !TESTNET.includes(id));
-        expect(ids).toHaveLength(6);
+    it('leaves every regtest chain unscheduled', () => {
+        const ids = Object.keys(GATE_MIN_AMOUNT_ACTIVATION_HEIGHTS).filter((id) => !ACTIVE.includes(id));
+        expect(ids).toHaveLength(3);
         for (const id of ids) {
             expect(GATE_MIN_AMOUNT_ACTIVATION_HEIGHTS[id]).toBeNull();
             expect(gateMinAmountScheduledHeight(id)).toBeNull();
@@ -80,9 +83,9 @@ describe('shipped GATE_MIN_AMOUNT map (testnet genesis-active, mainnet unschedul
         expect(isGateMinAmountActive({ chainId: 'not-a-chain', blockHeight: 1 })).toBe(false);
     });
 
-    it('resolveGateMinAmountActive never fetches a height while unscheduled', async () => {
+    it('resolveGateMinAmountActive never fetches a height for unscheduled regtest', async () => {
         const getBlockHeight = vi.fn(async () => { throw new Error('must not be called'); });
-        await expect(resolveGateMinAmountActive({ chainId: 'bitcoin-mainnet', getBlockHeight }))
+        await expect(resolveGateMinAmountActive({ chainId: 'bitcoin-regtest', getBlockHeight }))
             .resolves.toBe(false);
         expect(getBlockHeight).not.toHaveBeenCalled();
     });
@@ -124,30 +127,29 @@ describe('scheduled behavior (test override map)', () => {
     });
 });
 
-// PC-42: the two VOTE flag-days. Unlike GATE_MIN_AMOUNT these carry REAL
-// scheduled values and are BLOCK TIMESTAMPS, not heights.
+// PC-42: the two VOTE flag-days use block timestamps, not heights.
 describe('VOTE binding-poll flag-days (PC-42)', () => {
-    const MAINNET_FLAG_DAY = 1786060800; // 2026-08-07, per xchain-indexer protocol_changes.js
-
-    it('matches the indexer schedule: mainnet 2026-08-07, testnet and regtest from genesis', () => {
-        expect(VOTE_CALLBACK_TIMELOCK_TIMES['bitcoin-mainnet']).toBe(MAINNET_FLAG_DAY);
-        expect(VOTE_CALLBACK_TIMELOCK_TIMES['litecoin-mainnet']).toBe(MAINNET_FLAG_DAY);
-        expect(VOTE_CALLBACK_TIMELOCK_TIMES['dogecoin-mainnet']).toBe(MAINNET_FLAG_DAY);
+    it('activates mainnet, testnet, and regtest from genesis', () => {
+        expect(VOTE_CALLBACK_TIMELOCK_TIMES['bitcoin-mainnet']).toBe(0);
+        expect(VOTE_CALLBACK_TIMELOCK_TIMES['litecoin-mainnet']).toBe(0);
+        expect(VOTE_CALLBACK_TIMELOCK_TIMES['dogecoin-mainnet']).toBe(0);
         expect(VOTE_CALLBACK_TIMELOCK_TIMES['bitcoin-regtest']).toBe(0);
         expect(VOTE_CALLBACK_TIMELOCK_TIMES['bitcoin-testnet']).toBe(0);
         // The two changes activate together today.
         expect(VOTE_BINDING_MINIMUMS_TIMES).toEqual(VOTE_CALLBACK_TIMELOCK_TIMES);
     });
 
-    it('is live on regtest and testnet at any block time', () => {
+    it('is live on every network at any nonnegative block time', () => {
+        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: 0 })).toBe(true);
         expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-regtest', blockTime: 1 })).toBe(true);
         expect(isVoteBindingMinimumsActive({ chainId: 'bitcoin-testnet', blockTime: 1 })).toBe(true);
     });
 
-    it('gates mainnet on the flag day, inclusive', () => {
-        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: MAINNET_FLAG_DAY - 1 })).toBe(false);
-        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: MAINNET_FLAG_DAY })).toBe(true);
-        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: MAINNET_FLAG_DAY + 1 })).toBe(true);
+    it('keeps mainnet active across the former flag-day boundary', () => {
+        const formerFlagDay = 1786060800;
+        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: formerFlagDay - 1 })).toBe(true);
+        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: formerFlagDay })).toBe(true);
+        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: formerFlagDay + 1 })).toBe(true);
     });
 
     it('fails closed on an unusable block time or an unknown chain', () => {

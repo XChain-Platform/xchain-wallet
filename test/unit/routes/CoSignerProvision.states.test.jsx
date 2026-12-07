@@ -148,7 +148,7 @@ describe('CoSignerProvision states', () => {
         fireEvent.change(screen.getByLabelText('Address 1'), { target: { value: 'not-an-address' } });
         fireEvent.click(screen.getByRole('button', { name: 'Create Agent Account' }));
 
-        expect((await screen.findAllByText('Allowed recipient 1: This is not a valid address.')).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText("Allowed recipient 1: This isn't a valid address.")).length).toBeGreaterThan(0);
         expect(screen.queryByRole('heading', { name: 'Review Agent Account' })).toBeNull();
     });
 

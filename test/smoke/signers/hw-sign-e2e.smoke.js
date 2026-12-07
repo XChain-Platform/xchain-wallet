@@ -781,6 +781,9 @@ assert.ok(
 const airdropFormSrc = readFileSync(
     join(core, 'src', 'shared', 'routes', 'AirdropForm.jsx'), 'utf8',
 );
+const airdropScreenCopy = readFileSync(
+    join(core, 'src', 'i18n', 'locales', 'en', 'screens', 'g02b.js'), 'utf8',
+);
 assert.ok(
     /SignCredentials/.test(airdropFormSrc) && /isHwSource/.test(airdropFormSrc),
     'AirdropForm imports SignCredentials + isHwSource',
@@ -794,9 +797,14 @@ assert.ok(
     'AirdropForm AIRDROP sign calls messaging.airdropActionHw in HW branch',
 );
 assert.ok(
-    /notice: `This is the first of two transactions\.[^`]+you will approve the airdrop\.`/.test(airdropFormSrc)
+    /notice: t\('screen\.AirdropForm\.firstTransactionNotice'/.test(airdropFormSrc)
         && /<ActionConfirmScreen[\s\S]*?hwSource=\{hw \? fromAddress : null\}/.test(airdropFormSrc),
     'AirdropForm explains its two confirmations and keeps hardware signer information on each confirm',
+);
+assert.match(
+    airdropScreenCopy,
+    /"screen\.AirdropForm\.firstTransactionNotice": "This is the first of two transactions\. After the \{list\} confirms, you will approve the airdrop\."/,
+    'the two-confirmation notice keeps its English copy',
 );
 
 // ---------------------------------------------------------------

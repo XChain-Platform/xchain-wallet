@@ -23,6 +23,7 @@
 //     variant through the capability hook.
 
 import { describe, it, expect } from 'vitest';
+import { t } from '../../../packages/core/src/i18n/index.js';
 import {
     ACTION_ENTRY_DEFS,
     buildActionEntries,
@@ -43,29 +44,29 @@ describe('ACTION_ENTRY_DEFS', () => {
         expect(new Set(handlers).size).toBe(handlers.length);
     });
 
-    it('gives every entry a label or label key and a description', () => {
+    it('gives every entry a label key and a description key', () => {
         for (const def of ACTION_ENTRY_DEFS) {
-            expect(def.label || def.labelKey, `${def.id} label`).toBeTruthy();
-            expect(def.description, `${def.id} description`).toBeTruthy();
+            expect(t(def.labelKey), `${def.id} label`).toBeTruthy();
+            expect(t(def.descriptionKey), `${def.id} description`).toBeTruthy();
         }
     });
 
     it('describes token issuance as a template choice', () => {
         const issue = ACTION_ENTRY_DEFS.find((entry) => entry.id === 'issue');
-        expect(issue.label).toBe('Issue token');
-        expect(issue.description).toMatch(/template/i);
+        expect(t(issue.labelKey)).toBe('Issue token');
+        expect(t(issue.descriptionKey)).toMatch(/template/i);
     });
 
     it('names the on-chain publish action without overloading network broadcast', () => {
         const broadcast = ACTION_ENTRY_DEFS.find((entry) => entry.id === 'broadcast');
-        expect(broadcast.label).toBe('Announce');
-        expect(broadcast.description).toMatch(/publish/i);
+        expect(t(broadcast.labelKey)).toBe('Announce');
+        expect(t(broadcast.descriptionKey)).toMatch(/publish/i);
     });
 
     it('names the prediction markets destination with buy wording', () => {
         const markets = ACTION_ENTRY_DEFS.find((entry) => entry.id === 'bet-markets');
-        expect(markets.label).toBe('Prediction markets');
-        expect(markets.description).toBe('Browse prediction markets, buy and track positions, or run a market of your own as its oracle.');
+        expect(t(markets.labelKey)).toBe('Prediction markets');
+        expect(t(markets.descriptionKey)).toBe('Browse prediction markets, buy and track positions, or run a market of your own as its oracle.');
     });
 
     it('leaves developer tools out of All actions and lists Multisig signing for multisig sends', () => {
@@ -149,9 +150,8 @@ describe('buildActionEntries', () => {
         for (const e of withTrezor) {
             if (e.id === 'pair-signer') continue;
             const def = ACTION_ENTRY_DEFS.find((d) => d.id === e.id);
-            expect(e.description).toBe(def.description);
-            if (def.labelKey) expect(e.label).toBeTruthy();
-            else expect(e.label).toBe(def.label);
+            expect(e.description).toBe(t(def.descriptionKey));
+            expect(e.label).toBe(t(def.labelKey));
         }
     });
 

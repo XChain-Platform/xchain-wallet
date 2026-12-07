@@ -37,7 +37,7 @@ function makeHarness() {
                 inputs: [{ value: 10000 }],
                 outputs: [
                     // One P2SH data carrier, funding the reveal, and change home.
-                    { address: null, scriptPubKeyHex: `a914${'11'.repeat(20)}87`, scriptType: 'p2sh', value: 8000 },
+                    { address: null, scriptPubKeyHex: 'a9149394bd65916e6dd0035bf9e12be4f8d276c27f6887', scriptType: 'p2sh', value: 8000 },
                     { address: 'chg', scriptPubKeyHex: '0014', scriptType: 'p2wpkh', value: 1000 },
                 ],
             })),
@@ -114,7 +114,7 @@ describe('the reveal total is summed exactly', () => {
         h.sdk.wallet.decomposePsbt = vi.fn(() => ({
             inputs: [{ value: '9007199254744993' }],
             outputs: [
-                { address: null, scriptPubKeyHex: `a914${'11'.repeat(20)}87`, scriptType: 'p2sh', value: '9007199254742993' },
+                { address: null, scriptPubKeyHex: 'a9149394bd65916e6dd0035bf9e12be4f8d276c27f6887', scriptType: 'p2sh', value: '9007199254742993' },
                 { address: 'chg', scriptPubKeyHex: '0014', scriptType: 'p2wpkh', value: 1000 },
             ],
         }));

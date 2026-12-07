@@ -38,6 +38,7 @@ import { neutralizeControlText } from './textHardening.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/confirmStandard.js';
 import '../../i18n/locales/en/actionWarnings.js';
+import '../../i18n/locales/en/addressList.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/send.js';
 
@@ -64,7 +65,7 @@ function unreachedPoint(f, key) {
 }
 
 // Decoded labels that name where the action goes.
-const ADDRESS_LABEL = /^(?:to|destination|recipient|receive address|dispenser address|delegate to|transfer ownership to|transfer initial supply to|transfer minted supply to|credit to|release to)$/i;
+export const ADDRESS_LABEL = /^(?:to|destination|recipient|receive address|dispenser address|delegate to|transfer ownership to|transfer initial supply to|transfer minted supply to|credit to|release to)$/i;
 // Decoded labels whose value the sentence already says.
 const SENTENCE_LABEL = /^(?:token|amount|quantity|give|get|name|token \(give\))$/i;
 
@@ -73,7 +74,7 @@ function escapeRegExp(value) {
 }
 
 /** A decoded value without the decoder's "(your address)" or "(contact: …)" mark. */
-function bareValue(value) {
+export function bareValue(value) {
     return String(value ?? '').replace(/\s+\((?:your address|contact: [^)]*)\)$/, '').trim();
 }
 
@@ -444,7 +445,9 @@ export function confirmHeadline({ variant = 'action', actionName = '', decoded =
     const decodedRecipient = bareValue((Array.isArray(decoded?.details) ? decoded.details : [])
         .find((detail) => ADDRESS_LABEL.test(String(detail?.label || '')))?.value);
     const source = form.address || sourceAddress || null;
-    const preferDecodedRecipient = kind === 'sweep' || kind === 'message';
+    // Treat the composed envelope as truth for actions whose destination is
+    // the confirmation headline, using the caller summary only as fallback.
+    const preferDecodedRecipient = kind === 'sweep' || kind === 'message' || kind === 'listTransfer';
     const recipient = preferDecodedRecipient
         ? (decodedRecipient || form.recipient)
         : (form.recipient || decodedRecipient);
@@ -676,7 +679,12 @@ export function withNetworkFact({ facts = [], chainName = '' } = {}) {
         .filter((fact) => String(fact?.label || '').trim().toLowerCase() !== 'network');
     const network = String(chainName || '').trim();
     if (!network) return rows;
-    const row = { key: 'network', label: 'Network', value: network, testId: 'confirm-network' };
+    const row = {
+        key: 'network',
+        label: t('addressList.detail.network', undefined, 'Network'),
+        value: network,
+        testId: 'confirm-network',
+    };
     const firstFee = rows.findIndex((fact) => String(fact?.key || '').startsWith('fee-'));
     return firstFee === -1
         ? [...rows, row]

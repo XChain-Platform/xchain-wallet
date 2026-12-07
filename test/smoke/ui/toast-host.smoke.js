@@ -13,8 +13,11 @@
 
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -93,6 +96,7 @@ assert.ok(!/@media[^{]*max-width[^{]*\{\s*\.toast\s*\{[^}]*flex-wrap:\s*wrap/.te
 // --- 3. ContactsList delete shows an Undo toast --------------------------
 
 const cl = readFileSync(join(routes, 'ContactsList.jsx'), 'utf8');
+const rawCl = await readFile(join(routes, 'ContactsList.jsx'), 'utf8');
 assert.ok(/from\s*['"]\.\.\/components\/ToastHost\.jsx['"]/.test(cl)
     || /from\s*['"]\.\.\/components\/ToastHost\.jsx['"]/.test(cl),
     'ContactsList imports useToast from ToastHost');
@@ -100,8 +104,10 @@ assert.ok(/useToast\(\)/.test(cl),
     'ContactsList instantiates the useToast hook');
 assert.ok(/showToast\(/.test(cl),
     'ContactsList shows a toast after delete');
-assert.ok(/actionLabel:\s*['"]Undo['"]/.test(cl),
+assert.ok(/actionLabel:\s*t\('settings\.connectedSites\.undo'/.test(rawCl),
     'ContactsList toast labels its action "Undo"');
+assert.equal(en['settings.connectedSites.undo'], 'Undo',
+    'ContactsList toast action keeps its English copy');
 assert.ok(/saveContact/.test(cl),
     'ContactsList undo path re-saves the contact');
 

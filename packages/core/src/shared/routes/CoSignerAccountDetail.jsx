@@ -55,6 +55,7 @@ import '../../i18n/locales/en/routes.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/settings.js';
 import '../../i18n/locales/en/walletDetails.js';
+import '../../i18n/locales/en/screens/g05.js';
 import {
     CoSignerPolicyEditor,
     draftFromAccount,
@@ -88,6 +89,7 @@ import { KeyQR } from '../components/KeyQR.jsx';
 import { InPageScreen } from '../../ui/navHistory.js';
 import qrStyles from '../../ui/QrDisplay.module.css';
 import '../../i18n/locales/en/receive.js';
+import '../../i18n/locales/en/screens/g04.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
@@ -105,11 +107,11 @@ function accountMatchesScope(account, accountId, walletId) {
 function policyAddressError(built, descriptor) {
     for (const [index, address] of (built.policy.allowedDestinations || []).entries()) {
         const error = addressValidationError(address, descriptor);
-        if (error) return `Allowed recipient ${index + 1}: ${error}`;
+        if (error) return t('screen.CoSignerAccountDetail.allowedRecipientError', { index: index + 1, error }, "Allowed recipient {index}: {error}");
     }
     for (const [index, output] of built.allowedOutputs.entries()) {
         const error = addressValidationError(output.address, descriptor);
-        if (error) return `Allowed output ${index + 1}: ${error}`;
+        if (error) return t('screen.CoSignerAccountDetail.allowedOutputError', { index: index + 1, error }, "Allowed output {index}: {error}");
     }
     return null;
 }
@@ -279,14 +281,14 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
             .then((a) => {
                 if (cancelled || viewRef.current !== view) return;
                 if (!accountMatchesScope(a, accountId, walletId)) {
-                    setError('Agent account not found for this wallet and network.');
+                    setError(t('screen.CoSignerAccountDetail.accountNotFound', {}, "Agent account not found for this wallet and network."));
                     return;
                 }
                 setAccount(a);
             })
             .catch((err) => {
                 if (!cancelled && viewRef.current === view) {
-                    setError(userFacingMessage(err, 'Failed to load the agent account.'));
+                    setError(userFacingMessage(err, t('screen.CoSignerAccountDetail.loadFailed', {}, "Failed to load the agent account.")));
                 }
             });
         return () => {
@@ -304,9 +306,9 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
         const target = account;
         const view = viewRef.current;
         if (target.enabled && !(await confirmDialog.confirm({
-            title: 'Turn off this agent account?',
-            message: 'This revokes the agent\'s signing access until you turn the account on again. Funds already sent to the shared address are not moved.',
-            confirmLabel: 'Turn Off',
+            title: t('screen.CoSignerAccountDetail.turnOffTitle', {}, "Turn off this agent account?"),
+            message: t('screen.CoSignerAccountDetail.turnOffMessage', {}, "This revokes the agent's signing access until you turn the account on again. Funds already sent to the shared address aren't moved."),
+            confirmLabel: t('screen.CoSignerAccountDetail.turnOffConfirm', {}, "Turn Off"),
             danger: true,
         }))) return;
         if (viewRef.current !== view || busyRef.current) return;
@@ -321,12 +323,12 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
                 patch: { enabled: !target.enabled },
             });
             if (!accountMatchesScope(updated, target.id, walletId)) {
-                throw new Error('The updated agent account could not be loaded for this wallet and network.');
+                throw new Error(t('screen.CoSignerAccountDetail.updatedAccountMissing', {}, "The updated agent account couldn't be loaded for this wallet and network."));
             }
             if (viewRef.current === view && operationRef.current === operation) setAccount(updated);
         } catch (err) {
             if (viewRef.current === view && operationRef.current === operation) {
-                setError(userFacingMessage(err, 'Failed to update the agent account.'));
+                setError(userFacingMessage(err, t('screen.CoSignerAccountDetail.updateFailed', {}, "Failed to update the agent account.")));
             }
         } finally {
             if (viewRef.current === view && operationRef.current === operation) {
@@ -364,14 +366,14 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
             const fresh = await messaging.getCoSignerAccount({ id: target.id });
             if (viewRef.current !== view || operationRef.current !== operation) return;
             if (!accountMatchesScope(fresh, target.id, walletId)) {
-                throw new Error('This agent account no longer exists in this wallet and network.');
+                throw new Error(t('screen.CoSignerAccountDetail.accountGone', {}, "This agent account no longer exists in this wallet and network."));
             }
             if (editableSnapshot(fresh) !== editBaselineRef.current) {
                 setAccount(fresh);
                 setName(fresh.name);
                 setPolicyDraft(draftFromAccount(fresh));
                 editBaselineRef.current = editableSnapshot(fresh);
-                setEditError('This agent account changed after you opened the editor. Review the latest policy, then save again.');
+                setEditError(t('screen.CoSignerAccountDetail.accountChanged', {}, "This agent account changed after you opened the editor. Review the latest policy, then save again."));
                 return;
             }
             // Record the token number of every ticker the rules name; a ticker
@@ -394,7 +396,7 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
                 },
             });
             if (!accountMatchesScope(updated, target.id, walletId)) {
-                throw new Error('The updated agent account could not be loaded for this wallet and network.');
+                throw new Error(t('screen.CoSignerAccountDetail.updatedAccountMissing', {}, "The updated agent account couldn't be loaded for this wallet and network."));
             }
             if (viewRef.current === view && operationRef.current === operation) {
                 setAccount(updated);
@@ -402,7 +404,7 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
             }
         } catch (err) {
             if (viewRef.current === view && operationRef.current === operation) {
-                setEditError(userFacingMessage(err, 'Failed to save changes.'));
+                setEditError(userFacingMessage(err, t('screen.CoSignerAccountDetail.saveFailed', {}, "Failed to save changes.")));
             }
         } finally {
             if (viewRef.current === view && operationRef.current === operation) {
@@ -460,24 +462,24 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
     };
 
     if (error && !account) return wrap(<ListPage><StatusMessage variant="error">{error}</StatusMessage></ListPage>);
-    if (!account) return wrap(<ListPage><p className={styles.hint}>Loading…</p></ListPage>);
+    if (!account) return wrap(<ListPage><p className={styles.hint}>{t('common.loading', {}, "Loading…")}</p></ListPage>);
 
     if (editing) {
         return wrap(
             <FormPage
-                label="Edit agent account"
+                label={t('screen.CoSignerAccountDetail.editAgentAccount', {}, "Edit agent account")}
                 onSubmit={saveEdit}
                 status={editError ? <StatusMessage variant="error">{editError}</StatusMessage> : null}
                 actions={(
                     <>
-                        <Button type="button" variant="secondary" icon={<Icon.XIcon />} onClick={() => setEditing(false)} disabled={busy}>Cancel</Button>
-                        <Button type="submit" variant="primary" icon={<Icon.SaveIcon />} loading={busy} disabled={busy}>Update Policy</Button>
+                        <Button type="button" variant="secondary" icon={<Icon.XIcon />} onClick={() => setEditing(false)} disabled={busy}>{t('common.cancel', {}, "Cancel")}</Button>
+                        <Button type="submit" variant="primary" icon={<Icon.SaveIcon />} loading={busy} disabled={busy}>{t('screen.CoSignerAccountDetail.updatePolicy', {}, "Update Policy")}</Button>
                     </>
                 )}
             >
                 <Input
-                    label="Account name"
-                    help="A label for this agent account that only this wallet shows. Updating changes the name and the policy rules below; the account address and keys stay the same."
+                    label={t('renameAccount.name', {}, "Account name")}
+                    help={t('screen.CoSignerAccountDetail.accountNameHelp', {}, "A label for this agent account that only this wallet shows. Updating changes the name and the policy rules below; the account address and keys stay the same.")}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                 />
@@ -564,7 +566,7 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
             <section className={tokenPageStyles.approvedHero} aria-label={t('extension.sign.agentAccount')}>
                 {/* The agent's tile: its initials, or the look Edit look saved. */}
                 <span className={tokenPageStyles.approvedHeroIcon} aria-hidden="true" data-agent-tile="" style={{ '--xc-avatar-shape': tileRadius(tile.shape) }}>
-                    <IdentityAvatar name={account.name || 'Agent'} text={walletTileText(account.name)} seed={account.id} context="list" variant="asset" tone={tile.colour} src={tile.image || null} />
+                    <IdentityAvatar name={account.name || t('screen.CoSignerAccountList.agent', {}, "Agent")} text={walletTileText(account.name)} seed={account.id} context="list" variant="asset" tone={tile.colour} src={tile.image || null} />
                 </span>
                 <div className={tokenPageStyles.approvedHeroText}>
                     <h2 className={tokenPageStyles.approvedHeroName}>{account.name}</h2>
@@ -714,7 +716,7 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
                                     // when it fits beside the copy icon (G99).
                                     <span style={{ display: 'flex', width: '100%', minWidth: 0, justifyContent: 'flex-end', gap: 'var(--xc-space-1)', alignItems: 'center' }}>
                                         <AddressText address={account.aggregateAddress} fit />
-                                        <CopyButton value={account.aggregateAddress || ''} label="Copy Funding Address" />
+                                        <CopyButton value={account.aggregateAddress || ''} label={t('screen.CoSignerAccountDetail.copyFundingAddress', {}, "Copy Funding Address")} />
                                     </span>
                                 )} />
                                 {descriptor ? (
@@ -803,7 +805,7 @@ function AgentLookPage({ account, walletId, onBack, onSaved }) {
         try {
             const updated = await messaging.updateCoSignerAccount({ id: account.id, patch: { name: trimmed } });
             if (!accountMatchesScope(updated, account.id, walletId)) {
-                throw new Error('The updated agent account could not be loaded for this wallet and network.');
+                throw new Error(t('screen.CoSignerAccountDetail.updatedAccountMissing', {}, "The updated agent account couldn't be loaded for this wallet and network."));
             }
             onSaved(updated);
         } catch (err) {
@@ -829,12 +831,12 @@ function AgentLookPage({ account, walletId, onBack, onSaved }) {
                     {/* The agent's current look tile, centred at the top. */}
                     <div style={{ display: 'flex', justifyContent: 'center' }} aria-hidden="true">
                         <span style={{ '--xc-avatar-shape': tileRadius(shape), display: 'inline-flex' }}>
-                            <IdentityAvatar name={name || 'Agent'} text={walletTileText(name)} seed={account.id} context="hero" variant="asset" tone={colour} src={image} />
+                            <IdentityAvatar name={name || t('screen.CoSignerAccountList.agent', {}, "Agent")} text={walletTileText(name)} seed={account.id} context="hero" variant="asset" tone={colour} src={image} />
                         </span>
                     </div>
                     <Input
                         id={nameFieldId}
-                        label={t('renameAccount.name')}
+                        label={t('renameAccount.name', {}, "Account name")}
                         help={t('coSigner.look.nameHelp')}
                         maxLength={NAME_MAX_LENGTH}
                         value={name}
@@ -871,7 +873,7 @@ function AgentFundPage({ account, walletId, onBack }) {
             <KeyQR value={address} alt={t('receive.qrCodeFor', { address })} />
             <span className={`${qrStyles.caption} ${local.fundAddress}`}>
                 <AddressText address={address} fit />
-                <CopyButton value={address} label="Copy Funding Address" />
+                <CopyButton value={address} label={t('screen.CoSignerAccountDetail.copyFundingAddress', {}, "Copy Funding Address")} />
             </span>
         </section>
     ) : null;

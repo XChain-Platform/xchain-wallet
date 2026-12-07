@@ -28,6 +28,7 @@ import '../../i18n/locales/en/history.js';
 import '../../i18n/locales/en/pending.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/tokenDetail.js';
+import '../../i18n/locales/en/screens/g02b.js';
 import { useMessaging } from '../useMessaging.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { useBalancesHidden } from '../hooks/useBalancesHidden.js';
@@ -475,7 +476,7 @@ function ActionDetailBody({
             title: t('actionDetail.actions.saveContact'),
             description: t('actionDetail.actions.saveContactDescription'),
             onClick: () => {
-                setContactSaveStage('editing');
+                setContactSaveStage('editing'); // i18n-ignore: internal state
                 setContactName('');
                 setContactSaveError(null);
             },
@@ -501,7 +502,7 @@ function ActionDetailBody({
             setContactSaveError(t('actionDetail.contact.nameRequired'));
             return;
         }
-        setContactSaveStage('saving');
+        setContactSaveStage('saving'); // i18n-ignore: internal state
         setContactSaveError(null);
         const contactEntry = { chain: contactPeerCoin, address: contactPeer, label: '' };
         try {
@@ -513,10 +514,10 @@ function ActionDetailBody({
             } else {
                 await messaging.saveContact({ input: { name: trimmed, notes: '', entries: [contactEntry] } });
             }
-            setContactSaveStage('saved');
+            setContactSaveStage('saved'); // i18n-ignore: internal state
         } catch (err) {
-            setContactSaveError(userFacingMessage(err, 'Could not save this contact. Try again.'));
-            setContactSaveStage('editing');
+            setContactSaveError(userFacingMessage(err, t('screen.ActionDetailView.contactSaveFailed', undefined, "Couldn't save this contact. Try again.")));
+            setContactSaveStage('editing'); // i18n-ignore: internal state
         }
     }
 
@@ -720,7 +721,7 @@ function ActionDetailBody({
                                     size="sm"
                                     icon={<Icon.XIcon />}
                                     onClick={() => {
-                                        setContactSaveStage('hidden');
+                                        setContactSaveStage('hidden'); // i18n-ignore: internal state
                                         setContactName('');
                                         setContactSaveError(null);
                                     }}

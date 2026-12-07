@@ -42,7 +42,11 @@ import styles from './SettingsInlineRow.module.css';
 // shared with the group page and the stateful rows outside this directory.
 export { SettingsLoadError, useFocusAfterSwap } from './_settingsPrimitives.jsx';
 
-const SAVE_ERROR = 'Could not save this setting. Try again.';
+const SAVE_ERROR = t(
+    'settings.saveFailed',
+    {},
+    "Couldn't save this setting. Try again.",
+);
 
 /**
  * One inline row's layout: icon, title with its ? tip, one short line, and
@@ -90,8 +94,10 @@ export function InlineRowFrame({ leading, title, help, line, lineId, kind = 'cus
  * @param {boolean} [props.disabled]
  * @param {(next: boolean) => void} props.onChange
  * @param {import('react').ReactNode} [props.after]
+ * @param {boolean} [props.ariaDisabled]   locked by another setting but still
+ *   tappable, so a tap can say why (Background activity check under Tor)
  */
-export function InlineSwitchFrame({ leading, title, help, line, checked, disabled = false, onChange, after }) {
+export function InlineSwitchFrame({ leading, title, help, line, checked, disabled = false, onChange, after, ariaDisabled = false }) {
     return (
         <>
             <div className={styles.row} data-settings-inline="switch">
@@ -104,6 +110,7 @@ export function InlineSwitchFrame({ leading, title, help, line, checked, disable
                     description={line ? <span className={styles.line}>{line}</span> : undefined}
                     checked={checked}
                     disabled={disabled}
+                    aria-disabled={ariaDisabled || undefined}
                     onChange={(event) => onChange(event.target.checked)}
                 />
             </div>

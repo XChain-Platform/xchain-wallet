@@ -1499,6 +1499,12 @@ export function assertRecord({ record, tag, prodManifestSha256, releaseArtifacts
     if (!['all-os', 'one-os', 'bootstrap'].includes(requirement)) {
         problems.push(`unknown swap-requirement "${requirement}"`);
     }
+    if (typeof record['previous-tag'] === 'string' && record['previous-tag'].trim().length === 0) {
+        problems.push('previous-tag is empty; an empty override must not waive the swap requirement');
+    }
+    if (requirement === 'bootstrap' && typeof record['previous-tag'] === 'string') {
+        problems.push('bootstrap is valid only when no previous release was resolved');
+    }
     if (!desktopInRelease) {
         // Nothing in this release resolves out of a channel pointer, so
         // the one-OS / all-OS calculus has no lane to range over. The
@@ -1722,6 +1728,17 @@ async function resolvePrevious(repo, tag, prodFeedBase) {
     }
 }
 
+async function previousTagFrom(argv, repo, tag, prodFeedBase) {
+    const index = argv.indexOf('--previous-tag');
+    if (index === -1) return resolvePrevious(repo, tag, prodFeedBase);
+    const value = argv[index + 1];
+    if (typeof value !== 'string' || value.trim().length === 0 || value.trim().startsWith('-')) {
+        fail(`--previous-tag got ${JSON.stringify(value)}; pass the last published release tag, or omit the flag `
+            + 'to resolve it automatically. Treating this as a first release would waive the swap requirement.');
+    }
+    return value;
+}
+
 function manifestSha(prodInput) {
     const path = join(prodInput, 'RELEASE_HASHES.txt');
     if (!existsSync(path)) {
@@ -1756,8 +1773,12 @@ async function main(argv) {
     if (command === 'requirement') {
         const repo = flag(argv, '--repo') || process.cwd();
         const tag = flag(argv, '--tag') || fail('requirement needs --tag');
-        const previousTag = flag(argv, '--previous-tag')
-            ?? await resolvePrevious(repo, tag, flag(argv, '--prod-feed') || resolveProdFeed(repo));
+        const previousTag = await previousTagFrom(
+            argv,
+            repo,
+            tag,
+            flag(argv, '--prod-feed') || resolveProdFeed(repo),
+        );
         const r = swapRequirement({ repo, tag, previousTag });
         process.stdout.write(`${r.requirement}\n${r.reason}\n`);
         if (r.paths) for (const p of r.paths) process.stdout.write(`  ${p}\n`);
@@ -1793,7 +1814,7 @@ async function main(argv) {
         // a second literal here, because the config is what the shipped app
         // bakes and a copy would be free to drift from it.
         const prodFeedBase = flag(argv, '--prod-feed') || resolveProdFeed(repo);
-        const previousTag = flag(argv, '--previous-tag') ?? await resolvePrevious(repo, tag, prodFeedBase);
+        const previousTag = await previousTagFrom(argv, repo, tag, prodFeedBase);
         const requirement = swapRequirement({ repo, tag, previousTag });
         const bootstrap = await bootstrapOsesAt({ previousTag, prodFeedBase, repo });
 

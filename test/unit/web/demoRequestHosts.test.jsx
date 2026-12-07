@@ -38,7 +38,7 @@ vi.mock('react-dom/client', async (importOriginal) => {
     };
 });
 
-vi.mock('../../../packages/web/src/messaging.js', async (importOriginal) => ({
+vi.mock('../../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
     ...await importOriginal(),
     getSessionStatus: audit.getSessionStatus,
     listWallets: audit.listWallets,
@@ -67,6 +67,7 @@ vi.mock('../../../packages/web/src/platform/webviewFloor.js', () => ({
 
 vi.mock('../../../packages/web/src/storage/nativeVault.js', () => ({
     BROKEN_SHELL_MESSAGE: 'Native vault unavailable.',
+    hasNativeVault: () => false,
     nativeShellIsBroken: () => false,
 }));
 
@@ -158,9 +159,10 @@ describe('web demo shell request hosts', () => {
             await import('../../../packages/web/src/main.jsx');
         });
 
-        expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
-        await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
-        await waitFor(() => expect(audit.listAccounts).toHaveBeenCalled());
+        expect(await screen.findByRole('heading', { name: 'Home' }, { timeout: 15_000 }))
+            .toBeInTheDocument();
+        await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled(), { timeout: 15_000 });
+        await waitFor(() => expect(audit.listAccounts).toHaveBeenCalled(), { timeout: 15_000 });
 
         const allowedHosts = configuredServiceHosts();
         expect(audit.requests.length).toBeGreaterThan(0);

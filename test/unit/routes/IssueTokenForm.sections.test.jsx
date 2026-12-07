@@ -170,13 +170,13 @@ describe('IssueTokenForm custom template sections', () => {
         const lockSwitches = within(lockPanel).getAllByRole('switch');
         expect(lockSwitches).toHaveLength(7);
         for (const text of [
-            'No one can raise the supply cap',
-            'That limit never changes',
-            'Blocks the public MINT',
-            "Blocks the owner's MINT_SUPPLY through ISSUE",
-            'Description can never change',
-            'The token can never be paused',
-            'No one can ever run a callback on this token again, and its block, token and amount never change',
+            'No one can raise the supply cap.',
+            'That limit never changes.',
+            'Blocks the public MINT.',
+            "Blocks the owner's MINT_SUPPLY through ISSUE.",
+            'Description can never change.',
+            'The token can never be paused.',
+            'No one can ever run a callback on this token again, and its block, token and amount never change.',
         ]) {
             expect(within(lockPanel).getByText(text)).toBeInTheDocument();
         }

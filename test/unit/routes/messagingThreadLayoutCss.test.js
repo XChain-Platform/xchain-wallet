@@ -45,7 +45,7 @@ describe('messaging thread composer layout', () => {
         expect(body).not.toMatch(/<Button/);
         expect(body).not.toMatch(/Send message/);
         expect(body).toMatch(/enterKeyHint="send"/);
-        expect(body).toMatch(/aria-label="Reply, press Enter to send"/);
+        expect(body).toMatch(/aria-label=\{t\('screen\.MessagingInbox\.replyInputLabel', undefined, 'Reply, press Enter to send'\)\}/);
         expect(body).toMatch(/<form className=\{local\.composer\} onSubmit=/);
     });
 });
@@ -67,7 +67,7 @@ describe('messaging thread filter', () => {
         const body = jsx.slice(start, end);
 
         expect(body).toMatch(/<ListFilterMenu\b/);
-        expect(body).toMatch(/searchLabel="Search messages"/);
+        expect(body).toMatch(/searchLabel=\{t\('screen\.MessagingInbox\.searchMessages', undefined, 'Search messages'\)\}/);
         expect(body).not.toMatch(/<ListFilterPopover\b/);
         expect(body).not.toMatch(/<ListSearchField\b/);
     });

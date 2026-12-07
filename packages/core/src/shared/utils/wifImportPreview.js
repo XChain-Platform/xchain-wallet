@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025-2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC - https://dankest.llc
 //
@@ -102,19 +104,19 @@ export function defaultWifImportAddressType(descriptor, wif) {
  */
 export function deriveImportedKeyAddress(descriptor, addressType, keyInfo) {
     const network = ADDRESS_NETWORKS[descriptor?.coin]?.[descriptor?.networkKind];
-    if (!network) throw new Error('Unsupported private-key network');
+    if (!network) throw new Error(t("screen.wifImportPreview.unsupportedPrivateKeyNetwork", {}, "Unsupported private-key network"));
     const publicKey = Uint8Array.from(
         keyInfo.publicKeyHex.match(/.{2}/g)?.map((pair) => Number.parseInt(pair, 16)) || [],
     );
     if (publicKey.length !== 33 && publicKey.length !== 65) {
-        throw new Error('Invalid imported public key');
+        throw new Error(t("screen.wifImportPreview.invalidImportedPublicKey", {}, "Invalid imported public key"));
     }
     if (keyInfo.compressed === false && addressType !== 'p2pkh') {
-        throw new Error('Uncompressed keys only support legacy addresses');
+        throw new Error(t("screen.wifImportPreview.uncompressedKeysOnlySupportLegacyAddresses", {}, "Uncompressed keys only support legacy addresses"));
     }
     const publicKeyHash = hash160(publicKey);
     if (addressType === 'p2pkh') return base58Address(network.pubKeyHash, publicKeyHash);
-    if (!network.bech32) throw new Error('SegWit is not supported on this network');
+    if (!network.bech32) throw new Error(t("screen.wifImportPreview.segwitIsNotSupportedOnThisNetwork", {}, "SegWit isn't supported on this network"));
     if (addressType === 'p2wpkh') {
         return bech32.encode(network.bech32, [0, ...bech32.toWords(publicKeyHash)]);
     }

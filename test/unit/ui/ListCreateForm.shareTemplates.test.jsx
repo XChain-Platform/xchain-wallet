@@ -168,7 +168,7 @@ describe('ListShareForm lays out every page state through a template', () => {
 
     it('puts the loading line inside ListPage', async () => {
         mount({ supportPending: true });
-        const loading = await screen.findByText('Loading...');
+        const loading = await screen.findByText('Loading…');
         expect(listPageOf(loading)).not.toBeNull();
     });
 

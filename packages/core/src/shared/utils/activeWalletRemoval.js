@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -30,13 +32,13 @@ export async function handOverAfterActiveWalletRemoved({ messaging, removedWalle
     try {
         // A fresh list is required before a replacement is picked.
         if (typeof messaging?.listWallets !== 'function') {
-            throw new Error('Could not refresh the wallet list.');
+            throw new Error(t("screen.activeWalletRemoval.couldNotRefreshTheWalletList", {}, "Couldn't refresh the wallet list."));
         }
         const listed = await messaging.listWallets();
         const wallets = Array.isArray(listed) ? listed : listed?.wallets;
         // An unknown response shape is refused, so an empty-looking result cannot wipe a real vault.
         if (!Array.isArray(wallets)) {
-            throw new Error('Could not refresh the wallet list.');
+            throw new Error(t("screen.activeWalletRemoval.couldNotRefreshTheWalletList", {}, "Couldn't refresh the wallet list."));
         }
         const nextWallet = wallets.find((wallet) => wallet?.id && wallet.id !== removedWalletId);
         if (nextWallet) {

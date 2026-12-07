@@ -36,6 +36,14 @@ import {
     useWideContent,
 } from '../components/PanelSplit.jsx';
 import { BridgeOriginTick } from './BridgeOriginBadge.jsx';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/history.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/screens/g10a.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/walletMenu.js';
+import '../../i18n/locales/en/screens/pinned23.js';
 import styles from './MyTokens.module.css';
 
 const chainRegistry = registryLib.defaultRegistry();
@@ -99,7 +107,7 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
         setLoadError(null);
         setTokensError(null);
         if (typeof messaging?.getAddressesByChain !== 'function') {
-            setLoadError('Address listing is not available in this shell.');
+            setLoadError(t('screen.MyTokens.addressListingUnavailable', {}, "Address listing isn't available in this shell."));
             return undefined;
         }
         messaging.getAddressesByChain(walletId, accountId)
@@ -108,7 +116,7 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
                 setAddressesByChain(byChain || {});
             })
             .catch(() => {
-                if (!cancelled) setLoadError('Could not load addresses. Try again.');
+                if (!cancelled) setLoadError(t('screen.MyTokens.addressesLoadFailed', {}, "Couldn't load addresses. Try again."));
             });
         return () => { cancelled = true; };
     }, [walletId, accountId, messaging, addressesReload]);
@@ -129,7 +137,7 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
             return undefined;
         }
         if (typeof messaging?.getOwnedTokens !== 'function') {
-            setTokensError('Token ownership lookup is not available in this shell.');
+            setTokensError(t('screen.MyTokens.ownershipLookupUnavailable', {}, "Token ownership lookup isn't available in this shell."));
             setTokens([]);
             return undefined;
         }
@@ -187,8 +195,8 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
             });
             if (failedCount > 0) {
                 setTokensError(failedCount === batches.length
-                    ? 'Could not load your owned tokens. Try again.'
-                    : 'Some owned token lists could not be loaded. Results may be incomplete.');
+                    ? t('screen.pinned23.ownedTokensLoadFailed', undefined, "Couldn't load your owned tokens. Try again.")
+                    : t('screen.MyTokens.partialLoadFailed', {}, "Some owned token lists couldn't be loaded. Results may be incomplete."));
             } else {
                 writeOwnedTokensCache(walletId, addressKey, merged, requestedAt);
             }
@@ -238,8 +246,8 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
     const header = (
         <PageHeader
             onBack={onBack}
-            backLabel="Back to home"
-            title="My Tokens"
+            backLabel={t('screen.StakingList.backToHome', {}, 'Back to home')}
+            title={t('components.leftNav.myTokens', {}, 'My Tokens')}
             trailing={(
                 <>
                 {/* The standard filter (search, then network, then type) on the
@@ -252,22 +260,22 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
                     networkFilter={networkFilter}
                     onNetworkFilterChange={setNetworkFilter}
                     active={mode !== 'all'}
-                    label="Filter tokens"
-                    searchPlaceholder="Search tokens..."
-                    searchLabel="Search your tokens by ticker or description"
+                    label={t('settings.display.filterTokens', {}, 'Filter tokens')}
+                    searchPlaceholder={t('home.filter.searchTokens', {}, 'Search tokens…')}
+                    searchLabel={t('screen.MyTokens.searchLabel', {}, 'Search your tokens by ticker or description')}
                 >
                     <IconSelect
                         size="md"
-                        aria-label="Filter tokens by type"
+                        aria-label={t('screen.MyTokens.filterByType', {}, 'Filter tokens by type')}
                         value={mode}
                         onChange={(value) => setMode(
                             /** @type {'all' | 'holding' | 'locked' | 'unlocked'} */ (value),
                         )}
                         options={[
-                            { value: 'all', label: 'All tokens', icon: <Icon.TokenListIcon /> },
-                            { value: 'holding', label: 'Holding', icon: <Icon.CoinsIcon /> },
-                            { value: 'locked', label: 'Locked', icon: <Icon.LockIcon /> },
-                            { value: 'unlocked', label: 'Unlocked', icon: <Icon.UnlockIcon /> },
+                            { value: 'all', label: t('screen.MyTokens.allTokens', {}, 'All tokens'), icon: <Icon.TokenListIcon /> },
+                            { value: 'holding', label: t('screen.MyTokens.holding', {}, 'Holding'), icon: <Icon.CoinsIcon /> },
+                            { value: 'locked', label: t('routes.manageToken.locked', {}, 'Locked'), icon: <Icon.LockIcon /> },
+                            { value: 'unlocked', label: t('screen.MyTokens.unlocked', {}, 'Unlocked'), icon: <Icon.UnlockIcon /> },
                         ]}
                     />
                 </ListFilterMenu>
@@ -276,8 +284,8 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
                     size="sm"
                     icon={<Icon.PlusIcon />}
                     onClick={onIssue}
-                    aria-label="Create Token"
-                    title="Create Token"
+                    aria-label={t('screen.MyTokens.createToken', {}, 'Create Token')}
+                    title={t('screen.MyTokens.createToken', {}, 'Create Token')}
                 />
                 </>
             )}
@@ -291,7 +299,7 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
                         <StatusMessage
                             variant="error"
                             recovery={{
-                                label: 'Try Again',
+                                label: t('common.tryAgain', {}, 'Try Again'),
                                 onAction: () => setAddressesReload((value) => value + 1),
                             }}
                         >
@@ -302,7 +310,7 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
                         <StatusMessage
                             variant="error"
                             recovery={{
-                                label: 'Try Again',
+                                label: t('common.tryAgain', {}, 'Try Again'),
                                 onAction: () => setTokensReload((value) => value + 1),
                             }}
                         >
@@ -313,16 +321,16 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
             ) : null}>
 
                 {isLoading ? (
-                    <div className={styles.loading} role="status" aria-label="Loading owned tokens">
+                    <div className={styles.loading} role="status" aria-label={t('screen.MyTokens.loading', {}, 'Loading owned tokens')}>
                         <Skeleton.List rows={3} />
                     </div>
                 ) : null}
 
                 {isEmpty ? (
                     <EmptyState
-                        title="No owned tokens yet"
-                        body="Tokens this wallet owns appear here."
-                        actionLabel="Create Token"
+                        title={t('screen.MyTokens.emptyTitle', {}, 'No owned tokens yet')}
+                        body={t('screen.MyTokens.emptyBody', {}, 'Tokens this wallet owns appear here.')}
+                        actionLabel={t('screen.MyTokens.createToken', {}, 'Create Token')}
                         actionIcon={<Icon.PlusIcon />}
                         onAction={onIssue}
                     />
@@ -330,14 +338,14 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
 
                 {isFilteredEmpty ? (
                     <EmptyState
-                        title="No results for these filters"
-                        body="Reset the filters to see all tokens."
-                        actionLabel="Reset Filters"
+                        title={t('history.empty.noMatchesTitle', {}, 'No results for these filters')}
+                        body={t('screen.MyTokens.noResultsBody', {}, 'Reset the filters to see all tokens.')}
+                        actionLabel={t('history.empty.clearFilters', {}, 'Reset Filters')}
                         actionIcon={<Icon.RefreshIcon />}
                         onAction={() => {
                             setQuery('');
-                            setMode('all');
-                            setNetworkFilter('all');
+                            setMode('all'); // i18n-ignore: internal filter identifier
+                            setNetworkFilter('all'); // i18n-ignore: internal filter identifier
                         }}
                     />
                 ) : null}
@@ -351,7 +359,7 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
                                     onClick={() => openToken(row)}
                                     data-xc-split-row={twoPanel ? '' : undefined}
                                     aria-current={twoPanel && row === shownToken ? 'true' : undefined}
-                                    aria-label={`Open ${row.tick} token details`}
+                                    aria-label={t('screen.MyTokens.openTokenDetails', { tick: row.tick }, 'Open {tick} token details')}
                                     leading={<span className={styles.rowChain} aria-hidden="true">
                                         <TickerIcon chainId={row.chainId} tick={row.tick} size={40} imageUrl={row.imageUrl || null} />
                                     </span>}
@@ -369,8 +377,12 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
                                             <span
                                                 className={styles.supplyStatus}
                                                 role="img"
-                                                aria-label={row.locked ? 'Supply locked' : 'Supply unlocked'}
-                                                title={row.locked ? 'Supply locked' : 'Supply unlocked'}
+                                                aria-label={row.locked
+                                                    ? t('screen.MyTokens.supplyLocked', {}, 'Supply locked')
+                                                    : t('screen.MyTokens.supplyUnlocked', {}, 'Supply unlocked')}
+                                                title={row.locked
+                                                    ? t('screen.MyTokens.supplyLocked', {}, 'Supply locked')
+                                                    : t('screen.MyTokens.supplyUnlocked', {}, 'Supply unlocked')}
                                             >
                                                 {row.locked ? <Icon.LockIcon /> : <Icon.UnlockIcon />}
                                             </span>
@@ -407,15 +419,17 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
                 <ListDetailSplit
                     measureRef={layoutRef}
                     storageKey={MY_TOKENS_PANEL_STORAGE_KEY}
-                    resizeLabel="Resize the token list"
-                    resizeHint="Drag, use Left and Right, or press Enter to reset"
+                    resizeLabel={t('screen.MyTokens.resizeLabel', {}, 'Resize the token list')}
+                    resizeHint={t('screen.MyTokens.resizeHint', {}, 'Drag, use Left and Right, or press Enter to reset.')}
                     layoutName="my-tokens-two-panel"
                     list={listPage}
-                    listLabel="My tokens"
+                    listLabel={t('walletMenu.row.myTokens', {}, 'My tokens')}
                     detail={shownToken ? (
                         <Fragment key={detailKey}>{renderToken(shownToken)}</Fragment>
                     ) : detailFallback}
-                    detailLabel={shownToken ? `${shownToken.tick} token management` : 'Token management'}
+                    detailLabel={shownToken
+                        ? t('screen.MyTokens.tokenManagementForTicker', { ticker: shownToken.tick }, '{ticker} token management')
+                        : t('screen.MyTokens.tokenManagement', {}, 'Token management')}
                     detailBusy={!shownToken}
                     detailFallback={detailFallback}
                 />

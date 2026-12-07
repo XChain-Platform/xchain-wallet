@@ -27,6 +27,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { flows } from '../../../packages/core/src/index.js';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 import { surfacesEntry } from '../_action-entries.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -85,8 +86,19 @@ assert.ok(/SignCredentials/.test(src) && /isHwSource/.test(src),
     'SwapForm reuses SignCredentials + isHwSource');
 assert.ok(/action:\s*['"]SWAP['"]|'SWAP'|"SWAP"/.test(src) || /VERSION:\s*['"]0['"]/.test(src),
     'SwapForm composes a v0 SWAP');
-assert.ok(/DISPENSER for token ↔ native coin|cannot give|cannot get/.test(src),
+assert.ok(/t\('screen\.SwapForm\.cannotGiveNativeCoin'/.test(src)
+    && /t\('screen\.SwapForm\.cannotGetNativeCoin'/.test(src),
     'SwapForm rejects native-coin tickers with a DISPENSER hint');
+assert.equal(
+    en['screen.SwapForm.cannotGiveNativeCoin'],
+    "{swap} can't give {coinTicker}. Use {dispenser} for token to native coin.",
+    'native give rejection remains in the English dictionary',
+);
+assert.equal(
+    en['screen.SwapForm.cannotGetNativeCoin'],
+    "{swap} can't get {coinTicker}. Use {dispenser} for token to native coin.",
+    'native get rejection remains in the English dictionary',
+);
 assert.ok(/Give and get tickers must differ/.test(src),
     'SwapForm rejects same-ticker swaps');
 assert.ok(/GIVE_OWNERSHIP/.test(src) && /GET_OWNERSHIP/.test(src),

@@ -83,6 +83,7 @@ class MainViewController: CAPBridgeViewController {
         // then REFUSES rather than leaking to Universal Clipboard - visible,
         // but only as a copy button that stops working.
         bridge?.registerPluginInstance(XChainClipboardPlugin())
+        bridge?.registerPluginInstance(XChainContactsPlugin())
         // Deep links (§3). Third instance of the same silent shape: with
         // this line missing, `linksPlugin()` in nativeDeepLinks.js finds nothing
         // and `subscribeToNativeDeepLinks` returns a no-op, so a tapped

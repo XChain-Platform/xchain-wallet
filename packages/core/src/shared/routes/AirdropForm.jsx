@@ -34,10 +34,19 @@ import {
 import '../../i18n/locales/en/airdrop.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/confirmStandard.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/pinned03.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { useGatedTickNotice, gatedTickWarningCopy } from '../hooks/useGatedTickNotice.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
 import { AmountField } from '../components/AmountField.jsx';
@@ -108,8 +117,11 @@ const POLL_INTERVAL_MS = 30_000;
 const RECONCILE_READ_CAP_MS = 15_000;
 const OWNED_LIST_REVALIDATE_MS = 16_000;
 const LIST_DETAIL_CONCURRENCY = 4;
-const UNION_LIST_UNSUPPORTED = 'This list combines other lists, so this wallet cannot count its recipients. '
-    + 'Pick a plain address or token list.';
+const UNION_LIST_UNSUPPORTED = t(
+    'screen.pinned03.unionListUnsupported',
+    undefined,
+    "This list combines other lists, so this wallet can't count its recipients. Pick a plain address or token list.",
+);
 
 // A first row naming the column, skipped like the addresses file's "address" header.
 const TICKS_FILE_HEADERS = new Set(['tick', 'ticker', 'token', 'tokens']);
@@ -333,7 +345,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 const first = Object.keys(byChain)[0];
                 if (!first) {
                     setLoadError(
-                        'No addresses on any network yet. Use Receive to generate one before airdropping.',
+                        t('screen.AirdropForm.noAddresses', undefined, 'No addresses on any network yet. Use Receive to generate one before airdropping.'),
                     );
                     return;
                 }
@@ -351,7 +363,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 }
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('composeMessage.loadFailed', undefined, 'Failed to load addresses.')));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging, resumeId]);
@@ -364,7 +376,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 if (cancelled) return;
                 const rec = (records || []).find((r) => r.id === resumeId);
                 if (!rec) {
-                    setLoadError('Pending airdrop not found. It may have been cleared.');
+                    setLoadError(t('screen.AirdropForm.pendingNotFound', undefined, 'Pending airdrop not found. It may have been cleared.'));
                     return;
                 }
                 setChainId(rec.chainId);
@@ -374,10 +386,10 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 // 'holders' (TYPE=1); 'existing' never persists a pending
                 // record (single tx, nothing mid-flight to resume from).
                 if (rec.listType === '1') {
-                    setSourceMode('holders');
+                    setSourceMode('holders'); // i18n-ignore: internal state
                     setTicksText(rec.recipients.join('\n'));
                 } else {
-                    setSourceMode('paste');
+                    setSourceMode('paste'); // i18n-ignore: internal state
                     setCommittedRecipients({
                         valid: [...rec.recipients], invalid: [], duplicates: 0, wrongNetwork: [],
                     });
@@ -390,9 +402,9 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 setListTxid(rec.listTxid);
                 setListActionIndex(rec.listActionIndex);
                 setAirdropTxid(rec.airdropTxid);
-                if (rec.stage === 'waiting-index') setStage('wait-index');
-                else if (rec.stage === 'ready-to-airdrop') setStage('review-airdrop');
-                else if (rec.stage === 'done') setStage('done');
+                if (rec.stage === 'waiting-index') setStage('wait-index'); // i18n-ignore: internal state
+                else if (rec.stage === 'ready-to-airdrop') setStage('review-airdrop'); // i18n-ignore: internal state
+                else if (rec.stage === 'done') setStage('done'); // i18n-ignore: internal state
                 // Pick matching fromAddressId once addresses load.
                 const addrs = addressesByChain[rec.chainId] || [];
                 const match = addrs.find((a) => a.address === rec.fromAddress);
@@ -400,7 +412,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 setHydrated(true);
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load pending airdrop.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('screen.AirdropForm.pendingLoadFailed', undefined, 'Failed to load pending airdrop.')));
             });
         return () => { cancelled = true; };
     }, [resumeId, hydrated, addressesByChain, walletId, messaging]);
@@ -526,7 +538,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 if (cancelled) return;
                 setExistingListDetail({
                     loading: false, kind: null, items: [], name: null,
-                    error: readFailureMessage(err, 'load this list'),
+                    error: readFailureMessage(err, t('screen.AirdropForm.loadListAction', undefined, 'load this list')),
                 });
             });
         return () => { cancelled = true; };
@@ -583,34 +595,34 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
             // A short automatic retry absorbs transient explorer failures.
             // The final cause stays visible and the manual retry below lets
             // the user recover without editing the token list.
-            const countHolders = async (t) => {
+            const countHolders = async (ticker) => {
                 let lastErr = null;
                 for (let attempt = 0; attempt < 2; attempt += 1) {
                     if (attempt > 0) {
                         await new Promise((resolve) => { setTimeout(resolve, 1200); });
-                        if (cancelled) return { tick: t, count: null, error: null };
+                        if (cancelled) return { tick: ticker, count: null, error: null };
                     }
                     try {
                         const resp = await messaging.getHoldersForToken({
                             chainId,
-                            tick: t,
+                            tick: ticker,
                             ...(previewTicks.length > 1 ? { all: true } : {}),
                         });
                         const count = extractHolderCount(resp);
                         // An unreadable reply is a failed read, so it retries and is named.
-                        if (count === null) throw new Error('The explorer reply carries no holder count.');
+                        if (count === null) throw new Error(t('screen.AirdropForm.noHolderCount', undefined, 'The explorer reply carries no holder count.'));
                         const addresses = previewTicks.length > 1
                             ? completeHolderAddresses(resp)
                             : null;
-                        return { tick: t, count, addresses, error: null };
+                        return { tick: ticker, count, addresses, error: null };
                     } catch (err) {
                         lastErr = err;
                     }
                 }
                 return {
-                    tick: t,
+                    tick: ticker,
                     count: null,
-                    error: readFailureMessage(lastErr, `count holders of ${t}`),
+                    error: readFailureMessage(lastErr, t('screen.AirdropForm.countHoldersAction', { ticker }, 'count holders of {ticker}')),
                 };
             };
             const readCounts = async () => {
@@ -629,7 +641,10 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                         setHolderPreview({
                             loading: false,
                             total: null,
-                            error: `Holder counts unavailable for ${failures.length} token${failures.length === 1 ? '' : 's'}`,
+                            error: t('screen.AirdropForm.holderCountsUnavailable', {
+                                count: failures.length,
+                                suffix: failures.length === 1 ? '' : 's',
+                            }, 'Holder counts unavailable for {count} token{suffix}'),
                             failures,
                         });
                         return;
@@ -646,7 +661,10 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                         // An understated count would make Max unaffordable.
                         total: failures.length > 0 ? null : total,
                         error: failures.length > 0
-                            ? `Holder counts unavailable for ${failures.length} of ${results.length} tokens`
+                            ? t('screen.AirdropForm.someHolderCountsUnavailable', {
+                                failed: failures.length,
+                                total: results.length,
+                            }, 'Holder counts unavailable for {failed} of {total} tokens')
                             : null,
                         failures,
                     });
@@ -683,7 +701,11 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
         ? listReconcile.unexpected : [];
     const reconcileBlocked = reconcileForeign.length > 0;
     const reconcileBlockedMessage = reconcileBlocked
-        ? `The published list holds ${reconcileForeign.length === 1 ? '1 address' : `${reconcileForeign.length} addresses`} you did not submit: ${reconcileForeign.join(', ')}. This airdrop would pay ${reconcileForeign.length === 1 ? 'it' : 'them'}, so signing is blocked. Start a new airdrop to publish a corrected list, or pick a list you checked under Existing list.`
+        ? t(
+            'screen.pinned03.reconcileBlocked',
+            { count: reconcileForeign.length, addresses: reconcileForeign.join(', ') },
+            'The published list holds {count, plural, one {1 address} other {# addresses}} you did not submit: {addresses}. This airdrop would pay {count, plural, one {it} other {them}}, so signing is blocked. Start a new airdrop to publish a corrected list, or pick a list you checked under Existing list.',
+        )
         : null;
     useEffect(() => {
         if (sourceMode !== 'paste' || !listActionIndex || !chainId) return undefined;
@@ -728,8 +750,6 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
         const tick = async () => {
             if (cancelled) return;
             setWaitElapsed(Math.floor((Date.now() - started) / 1000));
-            if (typeof document !== 'undefined'
-                && document.visibilityState === 'hidden') return;
             try {
                 const resp = await messaging.getActionByTxid({ chainId, txid: listTxid });
                 if (cancelled) return;
@@ -748,17 +768,17 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                         // Persistence failure is non-fatal here; the in-memory
                         // state still advances, and the user can re-sign.
                     }
-                    setStage('review-airdrop');
+                    setStage('review-airdrop'); // i18n-ignore: internal state
                 }
             } catch (err) {
                 if (!cancelled) {
-                    setIndexReadError(readFailureMessage(err, 'check whether the recipient list is indexed'));
+                    setIndexReadError(readFailureMessage(err, t('screen.AirdropForm.checkIndexedAction', undefined, 'check whether the recipient list is indexed')));
                 }
             }
         };
         tick(); // fire once immediately
-        const handle = setInterval(tick, POLL_INTERVAL_MS);
-        return () => { cancelled = true; clearInterval(handle); };
+        const stopPoll = startVisibleInterval(tick, POLL_INTERVAL_MS);
+        return () => { cancelled = true; stopPoll(); };
     }, [stage, listTxid, chainId, pendingId, messaging]);
 
     const fromAddress = useMemo(() => {
@@ -804,15 +824,19 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
         const readMembers = (actionIndex) => {
             if (!actionIndex) return Promise.resolve(null);
             if (typeof messaging.getListByActionIndex !== 'function') {
-                return Promise.reject(new Error('list reads are not available'));
+                return Promise.reject(new Error(t('screen.AirdropForm.listReadsUnavailable', undefined, "list reads aren't available")));
             }
             return messaging.getListByActionIndex({ chainId, actionIndex }).then((row) => {
                 // Count only a valid plain address list (a union row carries no members of its own).
-                if (Number(row?.type) === 3) throw new Error('It combines other lists, which this wallet cannot count.');
-                if (Number(row?.type) !== 2) throw new Error('It is not an address list.');
-                if (row.status != null && row.status !== 'valid') throw new Error('The list it names is not valid.');
+                if (Number(row?.type) === 3) throw new Error(t(
+                    'screen.pinned03.unionListCannotCount',
+                    undefined,
+                    "It combines other lists, which this wallet can't count.",
+                ));
+                if (Number(row?.type) !== 2) throw new Error(t('screen.AirdropForm.notAddressList', undefined, "It isn't an address list."));
+                if (row.status != null && row.status !== 'valid') throw new Error(t('screen.AirdropForm.invalidNamedList', undefined, "The list it names isn't valid."));
                 const members = currentListItems(row);
-                if (!Array.isArray(members)) throw new Error('the list has no member data');
+                if (!Array.isArray(members)) throw new Error(t('screen.AirdropForm.noMemberData', undefined, 'the list has no member data'));
                 return members;
             });
         };
@@ -825,7 +849,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 if (cancelled) return;
                 setAccessLists({
                     loading: false, allow: null, block: null,
-                    error: readFailureMessage(err, 'read this token\'s allow or block list'),
+                    error: readFailureMessage(err, t('screen.AirdropForm.readAccessListAction', undefined, "read this token's allow or block list")),
                 });
             });
         return () => { cancelled = true; };
@@ -876,7 +900,9 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
     const listItems = sourceMode === 'holders' ? memberTicks : recipients.valid;
     const listType = sourceMode === 'holders' ? '1' : '2';
     // Name the list the way the review title does, never by its opcode
-    const listNoun = sourceMode === 'holders' ? 'token list' : 'address list';
+    const listNoun = sourceMode === 'holders'
+        ? t('screen.SharedListDirectory.tokenList', undefined, 'token list')
+        : t('screen.SharedListDirectory.addressList', undefined, 'address list');
     const listParams = useMemo(() => {
         /** @type {Record<string, string | string[]>} */
         const p = {
@@ -1023,18 +1049,16 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
     const accessListNotice = !accessLists || accessLists.loading
         ? null
         : accessLists.error
-            ? `${accessLists.error} This token has an allow or block list, so the network may pay `
-                + 'fewer addresses than shown here.'
+            ? t('screen.AirdropForm.accessListReadFailed', { error: accessLists.error }, '{error} This token has an allow or block list, so the network may pay fewer addresses than shown here.')
             : recipientPreview.kind === 'tick'
-                ? 'This token has an allow or block list, and the network pays no holder it excludes, '
-                    + 'so fewer addresses may be paid than counted here.'
+                ? t('screen.AirdropForm.accessListHolderNotice', undefined, 'This token has an allow or block list, and the network pays no holder it excludes, so fewer addresses may be paid than counted here.')
                 : excludedRecipients.length > 0
-                    ? `This token's allow or block list excludes ${excludedRecipients.length} of these `
-                        + 'addresses, and the network pays '
-                        + `${excludedRecipients.length === 1 ? 'it' : 'them'} nothing. As the lists stand now, this airdrop pays `
-                        + `${recipientPreview.count}. The lists can change before the airdrop confirms, so Max and the `
-                        + `balance check still cover all ${recipientPreview.listedCount} listed addresses. The excluded `
-                        + `${excludedRecipients.length === 1 ? 'address' : 'addresses'}: ${excludedRecipients.join(', ')}.`
+                    ? t('screen.AirdropForm.excludedRecipientsNotice', {
+                        excludedCount: excludedRecipients.length,
+                        paidCount: recipientPreview.count,
+                        listedCount: recipientPreview.listedCount,
+                        addresses: excludedRecipients.join(', '),
+                    }, "This token's allow or block list excludes {excludedCount} of these addresses, and the network pays {excludedCount, plural, one {it} other {them}} nothing. As the lists stand now, this airdrop pays {paidCount}. The lists can change before the airdrop confirms, so Max and the balance check still cover all {listedCount} listed addresses. The excluded {excludedCount, plural, one {address} other {addresses}}: {addresses}.")
                     : null;
 
     // Count the picked list's members this chain can't receive. The confirm page
@@ -1071,7 +1095,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 ...(listDecoded.warnings || []),
                 ...(accessListNotice ? [accessListNotice] : []),
                 ...(recipientPreview.volatile
-                    ? ['Holder counts can change before the airdrop confirms, so the distribution and protocol fee remain estimates.']
+                    ? [t('screen.AirdropForm.holderCountEstimate', undefined, 'Holder counts can change before the airdrop confirms, so the distribution and protocol fee remain estimates.')]
                     : []),
             ],
         };
@@ -1084,14 +1108,20 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
         const reconcileWarning = listReconcile && listReconcile.missing.length > 0
             // Names each rejected address so the sender can see which recipient
             // the network dropped (most often one from another network).
-            ? `The published list holds ${listReconcile.expectedCount - listReconcile.missing.length} of the ${listReconcile.expectedCount} addresses you submitted. The network rejected ${listReconcile.missing.length}, so this airdrop pays ${recipientPreview.count ?? listReconcile.storedCount}. Rejected: ${listReconcile.missing.join(', ')}.`
+            ? t('screen.AirdropForm.rejectedRecipientsNotice', {
+                storedCount: listReconcile.expectedCount - listReconcile.missing.length,
+                expectedCount: listReconcile.expectedCount,
+                rejectedCount: listReconcile.missing.length,
+                paidCount: recipientPreview.count ?? listReconcile.storedCount,
+                addresses: listReconcile.missing.join(', '),
+            }, 'The published list holds {storedCount} of the {expectedCount} addresses you submitted. The network rejected {rejectedCount}, so this airdrop pays {paidCount}. Rejected: {addresses}.')
             : null;
         const volatileWarning = recipientPreview.volatile
-            ? 'This airdrop pays current token holders. The holder set is fixed only when the transaction confirms, so the count and final cost can change.'
+            ? t('screen.AirdropForm.volatileHolderNotice', undefined, 'This airdrop pays current token holders. The holder set is fixed only when the transaction confirms, so the count and final cost can change.')
             : null;
         // Signing waits until the published list has been checked against the submitted addresses.
         const reconcilePendingNotice = reconcilePending
-            ? 'Checking the published list against the addresses you submitted before you can sign.'
+            ? t('screen.AirdropForm.reconcilePendingNotice', undefined, 'Checking the published list against the addresses you submitted before you can sign.')
             : null;
         return {
             ...airdropDecoded,
@@ -1225,36 +1255,36 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
         // Each attempt bumps the counter; a refusal belongs to the
         // Airdrop section unless it names From, Memo or the fee.
         setReviewAttempt((n) => n + 1);
-        setErrorSection('airdrop');
+        setErrorSection('airdrop'); // i18n-ignore: internal state
         const primaryProblems = {
-            'airdrop-token': !token.trim() ? 'Pick the token to drop.' : null,
+            'airdrop-token': !token.trim() ? t('screen.AirdropForm.pickToken', undefined, 'Pick the token to drop.') : null,
             'airdrop-amount': !String(amountPer).trim()
-                ? 'Per-recipient amount is required.' : amountValidationError,
+                ? t('screen.AirdropForm.amountRequired', undefined, 'Per-recipient amount is required.') : amountValidationError,
         };
         if (!formErrors.validate(primaryProblems)) {
             setFormError(null);
             return;
         }
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
-        if (feeStop) { setErrorSection('fee'); setFormError(null); formErrors.fail(feeStop.formError, 'form:fee'); return; }
+        if (feeStop) { setErrorSection('fee'); /* i18n-ignore: internal state */ setFormError(null); formErrors.fail(feeStop.formError, 'form:fee'); return; }
         if (!chainId || !fromAddress) {
-            setErrorSection('from');
+            setErrorSection('from'); // i18n-ignore: internal state
             setFormError(null);
-            formErrors.fail('Pick a source address first.', 'form:from');
+            formErrors.fail(t('screen.CreateOrderForm.sourceAddressRequired', undefined, 'Pick a source address first.'), 'form:from');
             return;
         }
         if (!token.trim()) {
-            setFormError('Token is required.');
+            setFormError(t('screen.AirdropForm.tokenRequired', undefined, 'Token is required.'));
             return;
         }
-        const tokenError = tickerReferenceError(token, { noun: 'Token ticker', allowRef: true });
+        const tokenError = tickerReferenceError(token, { noun: t('screen.CallbackForm.tokenTicker', undefined, 'Token ticker'), allowRef: true });
         if (tokenError) {
             formErrors.validate({ 'airdrop-token': tokenError });
             return;
         }
         const amt = String(amountPer).trim();
         if (!amt) {
-            setFormError('Per-recipient amount is required.');
+            setFormError(t('screen.AirdropForm.amountRequired', undefined, 'Per-recipient amount is required.'));
             return;
         }
         if (amountValidationError) {
@@ -1264,15 +1294,15 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
         const amountComparison = compareDecimalStrings(amt, '0');
         if (amountComparison !== 1) {
             formErrors.validate({ 'airdrop-amount': amountComparison === null
-                ? 'Per-recipient amount must be a positive decimal number.'
-                : 'Per-recipient amount must be greater than zero.' });
+                ? t('screen.AirdropForm.amountPositiveDecimal', undefined, 'Per-recipient amount must be a positive decimal number.')
+                : t('screen.AirdropForm.amountGreaterThanZero', undefined, 'Per-recipient amount must be greater than zero.') });
             return;
         }
         // Keep each payout within the dropped token's on-chain decimal scale.
         const precisionError = tokenAmountPrecisionError(amt, {
             divisibility: dropInfo?.divisibility,
             tick: token,
-            noun: 'Per-recipient amount',
+            noun: t('screen.AirdropForm.amountNoun', undefined, 'Per-recipient amount'),
         });
         if (precisionError) {
             formErrors.validate({ 'airdrop-amount': precisionError });
@@ -1284,31 +1314,47 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
         // hiccup leaves the form ungated.
         if (fundedDistribution && exceedsBalance(fundedDistribution, tickAmtBalance)) {
             const TICK = token.trim();
-            const lead = fundedCount === recipientPreview.count ? 'This pays' : 'Paying every listed address takes';
-            formErrors.validate({ 'airdrop-amount':
-                `${lead} ~${formatWithThousands(fundedDistribution)} ${TICK} in total, more than the `
-                + `${formatWithThousands(tickAmtBalance)} ${TICK} this address holds.`
-                + (maxPayable ? ` Up to ${formatWithThousands(maxPerRecipient)} each is payable.` : '') });
+            const amountVars = {
+                distribution: formatWithThousands(fundedDistribution),
+                ticker: TICK,
+                balance: formatWithThousands(tickAmtBalance),
+                max: formatWithThousands(maxPerRecipient),
+            };
+            const balanceError = fundedCount === recipientPreview.count
+                ? t('screen.AirdropForm.balanceTooLow', {
+                    distribution: formatWithThousands(fundedDistribution),
+                    ticker: TICK,
+                    balance: formatWithThousands(tickAmtBalance),
+                    max: formatWithThousands(maxPerRecipient),
+                }, 'This pays ~{distribution} {ticker} in total, more than the {balance} {ticker} this address holds.')
+                : t('screen.AirdropForm.listedBalanceTooLow', {
+                    distribution: amountVars.distribution,
+                    ticker: amountVars.ticker,
+                    balance: amountVars.balance,
+                }, 'Paying every listed address takes ~{distribution} {ticker} in total, more than the {balance} {ticker} this address holds.');
+            formErrors.validate({ 'airdrop-amount': maxPayable
+                ? t('screen.AirdropForm.balanceTooLowWithMax', { error: balanceError, max: amountVars.max }, '{error} Up to {max} each is payable.')
+                : balanceError });
             return;
         }
         if (memo && /[|;]/.test(memo)) {
-            setErrorSection('memo');
-            setFormError('Memo cannot contain | or ; characters.');
+            setErrorSection('memo'); // i18n-ignore: internal state
+            setFormError(t('screen.AirdropForm.memoInvalid', undefined, "Memo can't contain | or ; characters."));
             return;
         }
         const memoError = memoLengthError(memo.trim());
-        if (memoError) { setErrorSection('memo'); setFormError(memoError); return; }
+        if (memoError) { setErrorSection('memo'); /* i18n-ignore: internal state */ setFormError(memoError); return; }
         if (sourceMode === 'existing') {
             if (!listActionIndex) {
-                setFormError('Choose an existing list first.');
+                setFormError(t('screen.AirdropForm.chooseListFirst', undefined, 'Choose an existing list first.'));
                 return;
             }
             if (!/^[1-9]\d*$/.test(listActionIndex)) {
-                setFormError('The selected list has an invalid action index. Choose the list again.');
+                setFormError(t('screen.AirdropForm.invalidListIndex', undefined, 'The selected list has an invalid action index. Choose the list again.'));
                 return;
             }
             if (!existingListDetail || existingListDetail.loading) {
-                setFormError('Still loading the selected list. Try again in a moment.');
+                setFormError(t('screen.AirdropForm.listStillLoading', undefined, 'Still loading the selected list. Try again in a moment.'));
                 return;
             }
             if (existingListDetail.unsupported) {
@@ -1316,30 +1362,30 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 return;
             }
             if (existingChainCheckPending) {
-                setFormError('Still checking the selected list addresses. Try again in a moment.');
+                setFormError(t('screen.AirdropForm.listStillChecking', undefined, 'Still checking the selected list addresses. Try again in a moment.'));
                 return;
             }
             setFormError(null);
-            setStage('review-airdrop');
+            setStage('review-airdrop'); // i18n-ignore: internal state
             return;
         }
         if (sourceMode === 'holders') {
             // Verify every token name is well formed before counting valid items.
             if (invalidTicks.length > 0) {
-                setFormError(`These don't look like token names: ${invalidTicks.join(', ')}`);
+                setFormError(t('screen.AirdropForm.invalidTokenNames', { tokens: invalidTicks.join(', ') }, "These don't look like token names: {tokens}"));
                 return;
             }
             if (memberTicks.length === 0) {
-                setFormError('Add at least one token.');
+                setFormError(t('screen.AirdropForm.addToken', undefined, 'Add at least one token.'));
                 return;
             }
         } else if (recipientsPending) {
             setFormError(null);
-            formErrors.validate({ 'airdrop-recipients': 'Still checking the recipient list. Try again in a moment.' });
+            formErrors.validate({ 'airdrop-recipients': t('screen.AirdropForm.recipientsStillChecking', undefined, 'Still checking the recipient list. Try again in a moment.') });
             return;
         } else if (recipients.valid.length === 0) {
             setFormError(null);
-            formErrors.validate({ 'airdrop-recipients': 'Add at least one valid recipient address.' });
+            formErrors.validate({ 'airdrop-recipients': t('screen.AirdropForm.addRecipient', undefined, 'Add at least one valid recipient address.') });
             return;
         }
         // A LIST this wallet could not verify is refused here, before compose,
@@ -1353,7 +1399,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
         }
         if (sourceMode === 'paste') setCommittedRecipients(recipients);
         setFormError(null);
-        setStage('review-list');
+        setStage('review-list'); // i18n-ignore: internal state
     }
 
     const hw = isHwSource(fromAddress);
@@ -1435,11 +1481,10 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
             // cannot be written. Say that, instead of the "did not return a
             // txid" internal that fell out below.
             if (res?.queued) {
-                setSubmitError(`${SIGNED_NOT_BROADCAST_MESSAGE} Come back and finish the airdrop `
-                    + 'once the recipient list has confirmed.');
+                setSubmitError(t('screen.AirdropForm.listQueued', { message: SIGNED_NOT_BROADCAST_MESSAGE }, '{message} Come back and finish the airdrop once the recipient list has confirmed.'));
                 return;
             }
-            if (!txid) throw new Error('Recipient list broadcast did not return a transaction ID.');
+            if (!txid) throw new Error(t('screen.AirdropForm.listMissingTxid', undefined, "Recipient list broadcast didn't return a transaction ID."));
             const record = schemasLib.createPendingAirdrop({
                 walletId,
                 chainId,
@@ -1463,12 +1508,12 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
             setPendingId(savedId);
             setListTxid(txid);
             setPassword('');
-            setStage('wait-index');
+            setStage('wait-index'); // i18n-ignore: internal state
         } catch (err) {
             if (isUserRejection(err)) return;
             setSubmitError(submitFailureMessage(err, {
                 chainId,
-                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || 'Recipient list broadcast failed.',
+                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || t('screen.AirdropForm.listBroadcastFailed', undefined, 'Recipient list broadcast failed.'),
             }));
         }
     }
@@ -1504,7 +1549,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 setSubmitError(SIGNED_NOT_BROADCAST_MESSAGE);
                 return;
             }
-            if (!txid) throw new Error('Airdrop broadcast did not return a transaction ID.');
+            if (!txid) throw new Error(t('screen.AirdropForm.airdropMissingTxid', undefined, "Airdrop broadcast didn't return a transaction ID."));
             setAirdropTxid(txid);
             if (pendingId) {
                 try {
@@ -1515,12 +1560,12 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 } catch (_err) { /* non-fatal */ }
             }
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state
         } catch (err) {
             if (isUserRejection(err)) return;
             setSubmitError(submitFailureMessage(err, {
                 chainId,
-                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || 'Airdrop broadcast failed.',
+                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || t('screen.AirdropForm.airdropBroadcastFailed', undefined, 'Airdrop broadcast failed.'),
             }));
         }
     }
@@ -1553,7 +1598,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 ? await messaging.createListHw({ ...base, signerId: fromAddress.signerId })
                 : await messaging.createList({ ...base, password });
             const txid = res?.txid || res?.broadcast?.txid;
-            if (!txid) throw new Error('Recipient list broadcast did not return a transaction ID.');
+            if (!txid) throw new Error(t('screen.AirdropForm.listMissingTxid', undefined, "Recipient list broadcast didn't return a transaction ID."));
             const record = schemasLib.createPendingAirdrop({
                 walletId,
                 chainId,
@@ -1577,17 +1622,17 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
             setPendingId(savedId);
             setListTxid(txid);
             setPassword('');
-            setStage('wait-index');
+            setStage('wait-index'); // i18n-ignore: internal state
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
                 isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
                     : submitFailureMessage(err, {
                         chainId,
                         coinTicker,
                         mandatory: nativeFee.mandatory,
-                        fallback: err?.message || 'Recipient list broadcast failed.',
+                        fallback: err?.message || t('screen.AirdropForm.listBroadcastFailed', undefined, 'Recipient list broadcast failed.'),
                     }),
             );
             if (!hw) {
@@ -1633,7 +1678,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 ? await messaging.airdropActionHw({ ...base, signerId: fromAddress.signerId })
                 : await messaging.airdropAction({ ...base, password });
             const txid = res?.txid || res?.broadcast?.txid;
-            if (!txid) throw new Error('Airdrop broadcast did not return a transaction ID.');
+            if (!txid) throw new Error(t('screen.AirdropForm.airdropMissingTxid', undefined, "Airdrop broadcast didn't return a transaction ID."));
             setAirdropTxid(txid);
             if (pendingId) {
                 try {
@@ -1644,17 +1689,17 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 } catch (err) { /* non-fatal */ }
             }
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
                 isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
                     : submitFailureMessage(err, {
                         chainId,
                         coinTicker,
                         mandatory: nativeFee.mandatory,
-                        fallback: err?.message || 'Airdrop broadcast failed.',
+                        fallback: err?.message || t('screen.AirdropForm.airdropBroadcastFailed', undefined, 'Airdrop broadcast failed.'),
                     }),
             );
             if (!hw) {
@@ -1680,9 +1725,17 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
     }
 
     const headerBack = stage === 'review-list'
-        ? () => { setSubmitError(null); setStage('compose'); }
+        ? () => {
+            setSubmitError(null);
+            // i18n-ignore: internal state
+            setStage('compose');
+        }
         : stage === 'review-airdrop' && sourceMode === 'existing'
-            ? () => { setSubmitError(null); setStage('compose'); }
+            ? () => {
+                setSubmitError(null);
+                // i18n-ignore: internal state
+                setStage('compose');
+            }
             : onBack;
     const header = (
         <PageHeader
@@ -1718,26 +1771,16 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
         return wrapState(null, <StatusMessage variant="error">{loadError}</StatusMessage>);
     }
     if (!addressesByChain || !chainId) {
-        return wrapState(<p className={styles.hint}>Loading…</p>);
+        return wrapState(<p className={styles.hint}>{t('common.loading', undefined, 'Loading…')}</p>);
     }
     if (isWatcherMode) {
         return wrapState(
             <>
-                <h2 className={styles.successTitle}>Not available when another phone signs</h2>
+                <h2 className={styles.successTitle}>{t('screen.AirdropForm.watcherUnavailable', undefined, 'Not available when another phone signs')}</h2>
                 {/* Notes sit in the one warning card, never loose paragraphs. */}
                 <WarningCard data-airdrop-watcher-note="">
-                    <WarningLine>
-                        Airdrop is a two-phase action: the wallet broadcasts a
-                        recipient-list transaction, waits for the network to
-                        confirm it, then broadcasts the airdrop transaction
-                        referencing the list. Another phone signs for this wallet,
-                        so it can't see the recipient list land on-chain, and this
-                        flow can't be split across two phones today.
-                    </WarningLine>
-                    <WarningLine>
-                        To author an airdrop, use a wallet that signs on this
-                        device and holds the same recovery phrase.
-                    </WarningLine>
+                    <WarningLine>{t('screen.AirdropForm.watcherUnavailableBody', undefined, "Airdrop is a two-phase action: the wallet broadcasts a recipient-list transaction, waits for the network to confirm it, then broadcasts the airdrop transaction referencing the list. Another phone signs for this wallet, so it can't see the recipient list land on-chain, and this flow can't be split across two phones today.")}</WarningLine>
+                    <WarningLine>{t('screen.AirdropForm.watcherAlternative', undefined, 'To author an airdrop, use a wallet that signs on this device and holds the same recovery phrase.')}</WarningLine>
                 </WarningCard>
             </>,
         );
@@ -1766,7 +1809,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 screenVariant={variant}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', { amount: feeEstimate.coinAmount, ticker: coinTicker }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -1786,17 +1829,17 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
     if (stage === 'done') {
         return wrapState(
             <>
-                <h2 className={styles.successTitle}>Airdrop sent</h2>
+                <h2 className={styles.successTitle}>{t('screen.AirdropForm.sent', undefined, 'Airdrop sent')}</h2>
                 {listTxid ? (
                     <>
-                        <p className={styles.successLabel}>Recipient list transaction</p>
+                        <p className={styles.successLabel}>{t('screen.AirdropForm.recipientListTransaction', undefined, 'Recipient list transaction')}</p>
                         <code className={styles.txid}>{listTxid}</code>
                     </>
                 ) : null}
-                <p className={styles.successLabel}>Airdrop transaction</p>
+                <p className={styles.successLabel}>{t('screen.AirdropForm.airdropTransaction', undefined, 'Airdrop transaction')}</p>
                 <code className={styles.txid}>{airdropTxid}</code>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={handleClearPending} loading={clearingPending}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={handleClearPending} loading={clearingPending}>{t('common.done', undefined, 'Done')}</Button>
                 </div>
             </>,
         );
@@ -1809,36 +1852,29 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
             <>
                 <p className={styles.summary}>{listDecoded?.summary}</p>
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>Recipient list transaction</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.AirdropForm.recipientListTransaction', undefined, 'Recipient list transaction')}</dt>
                     <dd className={styles.detailsValue}>
                         <code className={styles.txid}>{listTxid}</code>
                     </dd>
-                    <dt className={styles.detailsLabel}>Elapsed</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.AirdropForm.elapsed', undefined, 'Elapsed')}</dt>
                     <dd className={styles.detailsValue}>
-                        {minutes > 0 ? `${minutes} min ${waitElapsed % 60}s` : `${waitElapsed}s`}
+                        {minutes > 0
+                            ? t('screen.AirdropForm.elapsedMinutes', { minutes, seconds: waitElapsed % 60 }, '{minutes} min {seconds}s')
+                            : t('screen.AirdropForm.elapsedSeconds', { seconds: waitElapsed }, '{seconds}s')}
                     </dd>
                 </dl>
                 <WarningCard data-airdrop-wait-note="">
-                    <WarningLine>
-                        Waiting for the recipient-list transaction to be indexed. Once the
-                        explorer assigns an action index, we'll continue to the
-                        airdrop step. Safe to close the wallet; we'll resume from
-                        Home when you reopen it.
-                    </WarningLine>
+                    <WarningLine>{t('screen.AirdropForm.waitingForIndexBody', undefined, "Waiting for the recipient-list transaction to be indexed. Once the explorer assigns an action index, we'll continue to the airdrop step. Safe to close the wallet; we'll resume from Home when you reopen it.")}</WarningLine>
                     {slow ? (
-                        <WarningLine>
-                            This is taking longer than usual. Typical wait is 1–2
-                            block confirmations. You can leave it running or come
-                            back later.
-                        </WarningLine>
+                        <WarningLine>{t('screen.AirdropForm.slowIndexBody', undefined, 'This is taking longer than usual. Typical wait is 1–2 block confirmations. You can leave it running or come back later.')}</WarningLine>
                     ) : null}
                 </WarningCard>
                 {indexReadError ? (
                     <StatusMessage variant="error">{indexReadError}</StatusMessage>
                 ) : null}
                 <div className={styles.actions}>
-                    <Button variant="ghost" onClick={onBack}>Close (keep waiting)</Button>
-                    <Button variant="danger" onClick={handleClearPending} loading={clearingPending}>Cancel airdrop</Button>
+                    <Button variant="ghost" onClick={onBack}>{t('screen.AirdropForm.closeKeepWaiting', undefined, 'Close (keep waiting)')}</Button>
+                    <Button variant="danger" onClick={handleClearPending} loading={clearingPending}>{t('screen.AirdropForm.cancelAirdrop', undefined, 'Cancel airdrop')}</Button>
                 </div>
             </>,
         );
@@ -1855,7 +1891,11 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 onAcknowledge={() => {}}
                 canApprove={!submitting && !actionConfirm.composing}
                 onApprove={() => handleSignList({ preventDefault() {} })}
-                onReject={() => { setSubmitError(null); setStage('compose'); }}
+                onReject={() => {
+                    setSubmitError(null);
+                    // i18n-ignore: internal state
+                    setStage('compose');
+                }}
                 decoded={listReviewDecoded}
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
@@ -1870,25 +1910,32 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                     address: fromAddress?.address,
                     facts: [
                         {
-                            label: recipientPreview.kind === 'tick' ? 'Holders (current, not final)' : 'Recipients',
+                            label: recipientPreview.kind === 'tick'
+                                ? t('screen.AirdropForm.holdersCurrent', undefined, 'Holders (current, not final)')
+                                : t('send.multi.listLabel', undefined, 'Recipients'),
                             value: recipientPreview.loading
-                                ? 'Counting…'
+                                ? t('screen.AirdropForm.counting', undefined, 'Counting…')
                                 : recipientPreview.error
-                                    ? `Unknown (${recipientPreview.error})`
+                                    ? t('screen.AirdropForm.unknownWithError', { error: recipientPreview.error }, 'Unknown ({error})')
                                     : recipientPreview.count != null
                                         ? formatWithThousands(recipientPreview.count)
-                                        : 'Unknown',
+                                        : t('screen.StakingList.unknown', undefined, 'Unknown'),
                         },
                         ...(totalDistribution !== null ? [{
-                            label: recipientPreview.volatile ? 'Estimated distribution' : 'Total distribution',
+                            label: recipientPreview.volatile
+                                ? t('screen.AirdropForm.estimatedDistribution', undefined, 'Estimated distribution')
+                                : t('screen.AirdropForm.totalDistribution', undefined, 'Total distribution'),
                             value: `~${formatWithThousands(totalDistribution)} ${token.trim()}`,
                         }] : []),
                         ...(roundingRemainder !== null ? [{
-                            label: 'Rounding remainder',
-                            value: `${formatWithThousands(roundingRemainder)} ${token.trim()} stays at the source address`,
+                            label: t('screen.AirdropForm.roundingRemainder', undefined, 'Rounding remainder'),
+                            value: t('screen.AirdropForm.remainderAtSource', {
+                                amount: formatWithThousands(roundingRemainder),
+                                ticker: token.trim(),
+                            }, '{amount} {ticker} stays at the source address'),
                         }] : []),
                     ],
-                    notice: `This is the first of two transactions. After the ${listNoun} confirms, you will approve the airdrop.`,
+                    notice: t('screen.AirdropForm.firstTransactionNotice', { list: listNoun }, 'This is the first of two transactions. After the {list} confirms, you will approve the airdrop.'),
                 }}
                 networkFee={feeEstimate?.coinAmount ? {
                     amount: String(feeEstimate.coinAmount), ticker: coinTicker, estimate: true,
@@ -1929,18 +1976,23 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                     ...(otherChainNotice ? { notice: otherChainNotice } : {}),
                     facts: [
                         {
-                            label: recipientPreview.kind === 'tick' ? 'Holders (current, not final)' : 'Recipients',
+                            label: recipientPreview.kind === 'tick'
+                                ? t('screen.AirdropForm.holdersCurrent', undefined, 'Holders (current, not final)')
+                                : t('send.multi.listLabel', undefined, 'Recipients'),
                             value: recipientPreview.loading
-                                ? 'Counting…'
+                                ? t('screen.AirdropForm.counting', undefined, 'Counting…')
                                 : recipientPreview.error
-                                    ? `Unknown (${recipientPreview.error})`
+                                    ? t('screen.AirdropForm.unknownWithError', { error: recipientPreview.error }, 'Unknown ({error})')
                                     : recipientPreview.count != null
                                         ? formatWithThousands(recipientPreview.count)
-                                        : 'Unknown',
+                                        : t('screen.StakingList.unknown', undefined, 'Unknown'),
                         },
                         ...(roundingRemainder !== null ? [{
-                            label: 'Rounding remainder',
-                            value: `${formatWithThousands(roundingRemainder)} ${token.trim()} stays at the source address`,
+                            label: t('screen.AirdropForm.roundingRemainder', undefined, 'Rounding remainder'),
+                            value: t('screen.AirdropForm.remainderAtSource', {
+                                amount: formatWithThousands(roundingRemainder),
+                                ticker: token.trim(),
+                            }, '{amount} {ticker} stays at the source address'),
                         }] : []),
                     ],
                 }}
@@ -2008,8 +2060,8 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 kindLocked
                 title={t('airdrop.picker.addToken')}
                 onSelect={(sel) => {
-                    const t = String(sel.tick || '');
-                    if (t) setTicksText((prev) => (prev.trim() ? `${prev}\n${t}` : t));
+                    const tickValue = String(sel.tick || '');
+                    if (tickValue) setTicksText((prev) => (prev.trim() ? `${prev}\n${tickValue}` : tickValue));
                     setHolderTicksPickerOpen(false);
                 }}
                 onBack={() => setHolderTicksPickerOpen(false)}
@@ -2052,7 +2104,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Token airdrop"
+            label={t('screen.AirdropForm.formLabel', undefined, 'Token airdrop')}
             onSubmit={handleComposeSubmit}
             errors={formErrors}
             status={formError ? (
@@ -2133,8 +2185,8 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
             {(
                 <TokenField
                     id="airdrop-token"
-                    label="Token to drop"
-                    help="The token sent to every recipient. Only tokens available to send from this wallet are listed."
+                    label={t('screen.AirdropForm.tokenToDrop', undefined, 'Token to drop')}
+                    help={t('screen.AirdropForm.tokenToDropHelp', undefined, 'The token sent to every recipient. Only tokens available to send from this wallet are listed.')}
                     value={token && chainId ? { chainId, tick: token } : null}
                     onOpenPicker={() => setTokenPickerOpen(true)}
                 />
@@ -2146,8 +2198,8 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
             ) : null}
             <AmountField
                 id="airdrop-amount"
-                label="Per-recipient amount"
-                help="Amount sent to each address (or, for a token-holder list, each holder)."
+                label={t('screen.AirdropForm.amountNoun', undefined, 'Per-recipient amount')}
+                help={t('screen.AirdropForm.amountHelp', undefined, 'Amount sent to each address (or, for a token-holder list, each holder).')}
                 amount={amountPer}
                 tick={token}
                 divisibility={dropInfo?.divisibility}
@@ -2160,13 +2212,21 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 onMax={maxPayable ? () => setAmountPer(maxPerRecipient) : undefined}
                 maxDisabled={!maxPayable}
                 balanceText={tickAmtBalance != null && (token)
-                    ? `${formatWithThousands(tickAmtBalance)} ${String(token)} available${
-                        maxPayable ? ` · up to ${formatWithThousands(maxPerRecipient)} each` : ''}`
+                    ? (maxPayable
+                        ? t('screen.AirdropForm.balanceWithMax', {
+                            balance: formatWithThousands(tickAmtBalance),
+                            ticker: String(token),
+                            max: formatWithThousands(maxPerRecipient),
+                        }, '{balance} {ticker} available · up to {max} each')
+                        : t('screen.CreateOrderForm.balanceAvailable', {
+                            balance: formatWithThousands(tickAmtBalance),
+                            ticker: String(token),
+                        }, '{balance} {ticker} available'))
                     : null}
             />
 
             <Select
-                label="Airdrop to"
+                label={t('screen.AirdropForm.airdropTo', undefined, 'Airdrop to')}
                 value={sourceMode}
                 onChange={(e) => {
                     const next = /** @type {'paste' | 'existing' | 'holders'} */ (e.target.value);
@@ -2179,22 +2239,22 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                     setSelectedListRow(null);
                 }}
                 help={sourceMode === 'paste'
-                    ? 'Enter or upload addresses; publishes a new address list, then airdrops to it.'
+                    ? t('screen.AirdropForm.addressesModeHelp', undefined, 'Enter or upload addresses; publishes a new address list, then airdrops to it.')
                     : sourceMode === 'existing'
-                        ? "Pick a list you've already published (address or token) and airdrop straight to it; no new list gets created. A token list pays every current holder of each listed token; the holder set is only fixed when the airdrop confirms on-chain, so its count is an estimate."
-                        : 'Pick one or more tokens; publishes a new token list, then airdrops to every current holder of those tokens.'}
+                        ? t('screen.AirdropForm.existingModeHelp', undefined, "Pick a list you've already published (address or token) and airdrop straight to it; no new list gets created. A token list pays every current holder of each listed token; the holder set is only fixed when the airdrop confirms on-chain, so its count is an estimate.")
+                        : t('screen.AirdropForm.holdersModeHelp', undefined, 'Pick one or more tokens; publishes a new token list, then airdrops to every current holder of those tokens.')}
             >
-                <Select.Option value="paste" icon={<Icon.AddressIcon />}>Addresses</Select.Option>
-                <Select.Option value="existing" icon={<Icon.ListIcon />}>Existing list</Select.Option>
-                <Select.Option value="holders" icon={<Icon.UsersIcon />}>Token holders</Select.Option>
+                <Select.Option value="paste" icon={<Icon.AddressIcon />}>{t('home.addresses', undefined, 'Addresses')}</Select.Option>
+                <Select.Option value="existing" icon={<Icon.ListIcon />}>{t('screen.AirdropForm.existingList', undefined, 'Existing list')}</Select.Option>
+                <Select.Option value="holders" icon={<Icon.UsersIcon />}>{t('screen.AirdropForm.tokenHolders', undefined, 'Token holders')}</Select.Option>
             </Select>
             {roundingRemainder !== null ? (
-                <p className={styles.hint}>
-                    Rounding remainder: {formatWithThousands(roundingRemainder)}
-                    {' '}{token.trim()} stays at the source address because
-                    the per-recipient amount is limited to {dropInfo?.divisibility ?? 8}
-                    {' '}decimal place{(dropInfo?.divisibility ?? 8) === 1 ? '' : 's'}.
-                </p>
+                <p className={styles.hint}>{t('screen.AirdropForm.roundingRemainderBody', {
+                    amount: formatWithThousands(roundingRemainder),
+                    ticker: token.trim(),
+                    places: dropInfo?.divisibility ?? 8,
+                    suffix: (dropInfo?.divisibility ?? 8) === 1 ? '' : 's',
+                }, 'Rounding remainder: {amount} {ticker} stays at the source address because the per-recipient amount is limited to {places} decimal place{suffix}.')}</p>
             ) : null}
 
             {sourceMode === 'paste' ? (
@@ -2205,16 +2265,16 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                     >
                         <Textarea
                             id="airdrop-recipients"
-                            label="Recipients"
-                            help="Enter or upload the recipient addresses for this airdrop. A new address list is published first, then the airdrop is sent to that list."
+                            label={t('send.multi.listLabel', undefined, 'Recipients')}
+                            help={t('screen.AirdropForm.recipientsHelp', undefined, 'Enter or upload the recipient addresses for this airdrop. A new address list is published first, then the airdrop is sent to that list.')}
                             value={pasteText}
                             onChange={(e) => {
                                 setImportedRecipientEntries(null);
                                 setPasteText(e.target.value);
                             }}
                             placeholder={recipientsDrop.isDragOver
-                                ? 'Drop the CSV / TXT file here'
-                                : 'Enter addresses, one per line or comma-separated.'}
+                                ? t('screen.AirdropForm.dropFileHere', undefined, 'Drop the CSV / TXT file here')
+                                : t('screen.AirdropForm.addressesPlaceholder', undefined, 'Enter addresses, one per line or comma-separated.')}
                             rows={8}
                             spellCheck={false}
                             autoCapitalize="off"
@@ -2237,17 +2297,14 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
 
                     {pasteText.trim() ? (
                         <p className={styles.hint}>
-                            {recipients.valid.length} valid address
-                            {recipients.valid.length === 1 ? '' : 'es'}
-                            {recipients.duplicates > 0
-                                ? ` · ${recipients.duplicates} duplicate${recipients.duplicates === 1 ? '' : 's'} removed`
-                                : ''}
-                            {recipients.invalid.length > 0
-                                ? ` · ${recipients.invalid.length} invalid skipped`
-                                : ''}
-                            {totalDistribution !== null
-                                ? ` · total ~${formatWithThousands(totalDistribution)} ${token.trim() || 'TOKEN'}`
-                                : ''}
+                            {t('screen.AirdropForm.recipientSummary', {
+                                valid: recipients.valid.length,
+                                duplicates: recipients.duplicates,
+                                invalid: recipients.invalid.length,
+                                hasTotal: totalDistribution !== null ? 'yes' : 'no',
+                                total: totalDistribution !== null ? formatWithThousands(totalDistribution) : '',
+                                ticker: token.trim() || t('screen.AirdropForm.defaultToken', undefined, 'TOKEN'),
+                            }, '{valid, plural, one {# valid address} other {# valid addresses}}{duplicates, plural, =0 {} one { · # duplicate removed} other { · # duplicates removed}}{invalid, plural, =0 {} other { · # invalid skipped}}{hasTotal, select, yes { · total ~{total} {ticker}} other {}}')}
                         </p>
                     ) : null}
 
@@ -2259,7 +2316,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                             testId="airdrop-list-too-large"
                             action={(
                                 <Button type="button" variant="secondary" onClick={keepFirstListBatch}>
-                                    Keep the first {formatWithThousands(String(listFit.fits))} addresses
+                                    {t('screen.AirdropForm.keepFirstAddresses', { count: formatWithThousands(String(listFit.fits)) }, 'Keep the first {count} addresses')}
                                 </Button>
                             )}
                         >
@@ -2273,16 +2330,15 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                             action={(
                                 <CopyButton
                                     value={setAsideRecipients.join('\n')}
-                                    label={`Copy the other ${formatWithThousands(String(setAsideRecipients.length))}`}
+                                    label={t('screen.AirdropForm.copyOther', { count: formatWithThousands(String(setAsideRecipients.length)) }, 'Copy the other {count}')}
                                     appearance="outlined"
                                 />
                             )}
                         >
-                            <p>
-                                {formatWithThousands(String(setAsideRecipients.length))} more
-                                {setAsideRecipients.length === 1 ? ' address was' : ' addresses were'} set
-                                aside for another airdrop. Copy them before leaving this screen.
-                            </p>
+                            <p>{t('screen.AirdropForm.setAsideBody', {
+                                count: formatWithThousands(String(setAsideRecipients.length)),
+                                countRaw: setAsideRecipients.length,
+                            }, '{countRaw, plural, one {{count} more address was} other {{count} more addresses were}} set aside for another airdrop. Copy them before leaving this screen.')}</p>
                         </FieldNote>
                     ) : null}
 
@@ -2294,7 +2350,9 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                                 icon={showInvalid ? <Icon.EyeOffIcon /> : <Icon.EyeIcon />}
                                 onClick={() => setShowInvalid((s) => !s)}
                             >
-                                {showInvalid ? 'Hide' : 'Show'} {recipients.invalid.length} invalid
+                                {showInvalid
+                                    ? t('screen.AirdropForm.hideInvalid', { count: recipients.invalid.length }, 'Hide {count} invalid')
+                                    : t('screen.AirdropForm.showInvalid', { count: recipients.invalid.length }, 'Show {count} invalid')}
                             </Button>
                             {showInvalid ? (
                                 <ul>
@@ -2303,7 +2361,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                                         line: index + 1,
                                     }))).map(({ address, line }) => (
                                         <li key={`${line}:${address}`}>
-                                            Line {line}: <code>{address}</code>
+                                            {t('airdrop.ticksFile.badLine', { line }, 'Line {line}:')} <code>{address}</code>
                                         </li>
                                     ))}
                                 </ul>
@@ -2316,19 +2374,19 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                         it, and name the chain this airdrop pays on. */}
                     {recipients.wrongNetwork.length > 0 ? (
                         <FieldNote variant="warning" role="alert">
-                            <p>
-                                {recipients.wrongNetwork.length} address
-                                {recipients.wrongNetwork.length === 1 ? ' is' : 'es are'} for
-                                another network and {recipients.wrongNetwork.length === 1 ? 'was' : 'were'}
-                                {' '}skipped because this airdrop cannot deliver to
-                                {' '}{recipients.wrongNetwork.length === 1 ? 'it' : 'them'}.
-                            </p>
+                            <p>{t('screen.AirdropForm.wrongNetworkBody', {
+                                count: recipients.wrongNetwork.length,
+                            }, "{count, plural, one {# address is for another network and was skipped because this airdrop can't deliver to it} other {# addresses are for another network and were skipped because this airdrop can't deliver to them}}.")}</p>
                             <DiagnosticDetails
-                                summary={`Skipped addresses (${recipients.wrongNetwork.length})`}
+                                summary={t('screen.AirdropForm.skippedAddresses', { count: recipients.wrongNetwork.length }, 'Skipped addresses ({count})')}
                                 keepAddresses
                                 items={recipients.wrongNetwork.map((address) => ({
                                     subject: address,
-                                    message: 'Does not belong to the active network.',
+                                    message: t(
+                                        'screen.pinned03.notActiveNetwork',
+                                        undefined,
+                                        "Doesn't belong to the active network.",
+                                    ),
                                 }))}
                             />
                         </FieldNote>
@@ -2340,7 +2398,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                         <FieldNote variant="warning" role="alert">
                             <p>{addressReferenceNote(addressRefs.length)}</p>
                             <DiagnosticDetails
-                                summary={`Address references (${addressRefs.length})`}
+                                summary={t('screen.AirdropForm.addressReferences', { count: addressRefs.length }, 'Address references ({count})')}
                                 keepAddresses
                                 items={addressRefs.map((ref) => ({
                                     subject: ref,
@@ -2356,8 +2414,8 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 <>
                     <Textarea
                         id="airdrop-holder-ticks"
-                        label="Tokens (one per line)"
-                        help="Enter one token ticker per line. A new token list is published first, then the airdrop is sent to every current holder of those tokens. A wallet holding several listed tokens is paid once. The holder set is fixed only when the airdrop confirms, so the count is a preview."
+                        label={t('screen.AirdropForm.tokensLabel', undefined, 'Tokens (one per line)')}
+                        help={t('screen.AirdropForm.tokensHelp', undefined, 'Enter one token ticker per line. A new token list is published first, then the airdrop is sent to every current holder of those tokens. A wallet holding several listed tokens is paid once. The holder set is fixed only when the airdrop confirms, so the count is a preview.')}
                         value={ticksText}
                         onChange={(e) => {
                             setTicksText(e.target.value);
@@ -2366,7 +2424,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                         rows={6}
                         spellCheck={false}
                         autoCapitalize="off"
-                        placeholder="TICK1&#10;TICK2"
+                        placeholder={t('components.tickItemsEditor.tick1Tick2', undefined, 'TICK1\nTICK2')}
                     />
                     <FileField
                         label={t('airdrop.ticksFile.label')}
@@ -2397,24 +2455,26 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                             icon={<Icon.PlusIcon />}
                             onClick={() => setHolderTicksPickerOpen(true)}
                         >
-                            Add from token picker
+                            {t('screen.AirdropForm.addFromPicker', undefined, 'Add from token picker')}
                         </Button>
                     </div>
                     {memberTicks.length > 0 ? (
-                        <p className={styles.hint}>
-                            {memberTicks.length} token{memberTicks.length === 1 ? '' : 's'}
-                            {' · '}
-                            {holderPreview.loading
-                                ? 'counting holders…'
+                        <p className={styles.hint}>{t('screen.AirdropForm.tokenHolderSummary', {
+                            count: memberTicks.length,
+                            status: holderPreview.loading
+                                ? t('screen.AirdropForm.countingHolders', undefined, 'counting holders…')
                                 : holderPreview.error
                                     ? holderPreview.error
                                     : holderPreview.total != null
-                                        ? `~${formatWithThousands(holderPreview.total)} holder${holderPreview.total === '1' ? '' : 's'} right now`
-                                        : ''}
-                        </p>
+                                        ? t('screen.AirdropForm.holdersRightNow', {
+                                            count: Number(holderPreview.total),
+                                            formattedCount: formatWithThousands(holderPreview.total),
+                                        }, '{count, plural, one {~{formattedCount} holder right now} other {~{formattedCount} holders right now}}')
+                                        : '',
+                        }, '{count, plural, one {# token} other {# tokens}} · {status}')}</p>
                     ) : null}
                     {invalidTicks.length > 0 ? (
-                        <p className={styles.hint}>These don't look like token names: {invalidTicks.join(', ')}</p>
+                        <p className={styles.hint}>{t('screen.AirdropForm.invalidTokenNames', { tokens: invalidTicks.join(', ') }, "These don't look like token names: {tokens}")}</p>
                     ) : null}
                 </>
             ) : null}
@@ -2422,9 +2482,9 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
             {sourceMode === 'existing' ? (
                 <>
                     <ListField
-                        label="List"
-                        help="The published list to airdrop to. Pick one in the list picker."
-                        placeholder="None set"
+                        label={t('confirmStandard.fact.list', undefined, 'List')}
+                        help={t('screen.AirdropForm.listHelp', undefined, 'The published list to airdrop to. Pick one in the list picker.')}
+                        placeholder={t('issue.listNoneSet', undefined, 'None set')}
                         valueText={pickedListText(listActionIndex, {
                             index: String(listActionIndex ?? ''),
                             name: existingListDetail?.label || existingListDetail?.name
@@ -2435,30 +2495,33 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                     {existingListDetail?.unsupported ? (
                         <p className={styles.hint}>{existingListDetail.error}</p>
                     ) : existingListDetail?.error ? (
-                        <p className={styles.hint}>Couldn't load this list: {existingListDetail.error}</p>
+                        <p className={styles.hint}>{t('screen.AirdropForm.listLoadError', { error: existingListDetail.error }, "Couldn't load this list: {error}")}</p>
                     ) : existingListDetail?.kind === 'tick' ? (
                         // Live values only (U57); what a token list pays and why
                         // the count is an estimate is the Airdrop to tip.
-                        <p className={styles.hint}>
-                            Token list: {existingListDetail.items.join(', ')}
-                            {' · '}{holderPreview.loading
-                                ? 'counting holders…'
+                        <p className={styles.hint}>{t('screen.AirdropForm.existingTokenListSummary', {
+                            tokens: existingListDetail.items.join(', '),
+                            status: holderPreview.loading
+                                ? t('screen.AirdropForm.countingHolders', undefined, 'counting holders…')
                                 : holderPreview.error
                                     ? holderPreview.error
                                     : holderPreview.total != null
-                                        ? `~${formatWithThousands(holderPreview.total)} holder${holderPreview.total === '1' ? '' : 's'} right now`
-                                        : ''}
-                        </p>
+                                        ? t('screen.AirdropForm.holdersRightNow', {
+                                            count: Number(holderPreview.total),
+                                            formattedCount: formatWithThousands(holderPreview.total),
+                                        }, '{count, plural, one {~{formattedCount} holder right now} other {~{formattedCount} holders right now}}')
+                                        : '',
+                        }, 'Token list: {tokens} · {status}')}</p>
                     ) : existingListDetail?.kind === 'address' ? (
-                        <p className={styles.hint}>
-                            {existingListDetail.items.length} address{existingListDetail.items.length === 1 ? '' : 'es'} on this list.
-                        </p>
+                        <p className={styles.hint}>{t('screen.AirdropForm.addressesOnList', {
+                            count: existingListDetail.items.length,
+                        }, '{count, plural, one {# address} other {# addresses}} on this list.')}</p>
                     ) : null}
                 </>
             ) : null}
 
             <DiagnosticDetails
-                summary={`Holder count details (${holderPreview.failures.length})`}
+                summary={t('screen.AirdropForm.holderCountDetails', { count: holderPreview.failures.length }, 'Holder count details ({count})')}
                 items={holderPreview.failures}
                 className={styles.hint}
             />
@@ -2469,7 +2532,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                     onClick={() => setHolderPreviewRetry((attempt) => attempt + 1)}
                     disabled={holderPreview.loading}
                 >
-                    Retry holder counts
+                    {t('screen.AirdropForm.retryHolderCounts', undefined, 'Retry holder counts')}
                 </Button>
             ) : null}
             </FormSection>
@@ -2496,13 +2559,42 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
  * @returns {string}
  */
 function listTooLargeMessage({ fits, total, batches }, mode) {
-    const noun = mode === 'holders' ? ['token', 'tokens'] : ['address', 'addresses'];
-    const count = (n) => `${formatWithThousands(String(n))} ${n === 1 ? noun[0] : noun[1]}`;
-    const split = batches && batches > 1
-        ? ` Split it into ${formatWithThousands(String(batches))} airdrops of up to ${count(fits)} each.`
-        : ' Split it into several smaller airdrops.';
-    return `This airdrop lists ${count(total)}, more than this wallet can verify in one airdrop: `
-        + `up to ${formatWithThousands(String(fits))} of these fit.${split}`;
+    const vars = {
+        total,
+        totalFormatted: formatWithThousands(String(total)),
+        fits,
+        fitsFormatted: formatWithThousands(String(fits)),
+        batches: batches || 0,
+        batchesFormatted: batches ? formatWithThousands(String(batches)) : '',
+    };
+    if (mode === 'holders') {
+        return batches && batches > 1
+            ? t('screen.AirdropForm.tokenListTooLargeBatches', {
+                total: vars.total,
+                totalFormatted: vars.totalFormatted,
+                fits: vars.fits,
+                fitsFormatted: vars.fitsFormatted,
+                batchesFormatted: vars.batchesFormatted,
+            }, 'This airdrop lists {total, plural, one {{totalFormatted} token} other {{totalFormatted} tokens}}, more than this wallet can verify in one airdrop: up to {fitsFormatted} of these fit. Split it into {batchesFormatted} airdrops of up to {fits, plural, one {{fitsFormatted} token} other {{fitsFormatted} tokens}} each.')
+            : t('screen.AirdropForm.tokenListTooLarge', {
+                total: vars.total,
+                totalFormatted: vars.totalFormatted,
+                fitsFormatted: vars.fitsFormatted,
+            }, 'This airdrop lists {total, plural, one {{totalFormatted} token} other {{totalFormatted} tokens}}, more than this wallet can verify in one airdrop: up to {fitsFormatted} of these fit. Split it into several smaller airdrops.');
+    }
+    return batches && batches > 1
+        ? t('screen.AirdropForm.addressListTooLargeBatches', {
+            total: vars.total,
+            totalFormatted: vars.totalFormatted,
+            fits: vars.fits,
+            fitsFormatted: vars.fitsFormatted,
+            batchesFormatted: vars.batchesFormatted,
+        }, 'This airdrop lists {total, plural, one {{totalFormatted} address} other {{totalFormatted} addresses}}, more than this wallet can verify in one airdrop: up to {fitsFormatted} of these fit. Split it into {batchesFormatted} airdrops of up to {fits, plural, one {{fitsFormatted} address} other {{fitsFormatted} addresses}} each.')
+        : t('screen.AirdropForm.addressListTooLarge', {
+            total: vars.total,
+            totalFormatted: vars.totalFormatted,
+            fitsFormatted: vars.fitsFormatted,
+        }, 'This airdrop lists {total, plural, one {{totalFormatted} address} other {{totalFormatted} addresses}}, more than this wallet can verify in one airdrop: up to {fitsFormatted} of these fit. Split it into several smaller airdrops.');
 }
 
 // Resolve the ACTION_INDEX from whatever shape the explorer returns.
@@ -2570,7 +2662,7 @@ function ExistingListPickerScreen({ variant, messaging, chainId, addresses, onSe
                 uniq.sort((a, b) => Number(b.block_index || 0) - Number(a.block_index || 0));
                 const failed = results.find((result) => result.error);
                 if (failed && uniq.length === 0) {
-                    setLoadError(readFailureMessage(failed.error, 'load your lists'));
+                    setLoadError(readFailureMessage(failed.error, t('screen.AirdropForm.loadListsAction', undefined, 'load your lists')));
                     return;
                 }
                 if (typeof messaging.getListByActionIndex !== 'function') {
@@ -2630,18 +2722,18 @@ function ExistingListPickerScreen({ variant, messaging, chainId, addresses, onSe
         return wrap(
             <StatusMessage
                 variant="error"
-                recovery={{ label: 'Try again', onAction: () => setLoadAttempt((value) => value + 1) }}
+                recovery={{ label: t('vaultUnavailable.actions.retry.title', undefined, 'Try again'), onAction: () => setLoadAttempt((value) => value + 1) }}
             >
                 {loadError}
             </StatusMessage>,
         );
     }
-    if (!rows) return wrap(<p className={styles.hint}>Loading lists…</p>);
+    if (!rows) return wrap(<p className={styles.hint}>{t('components.listPickerScreen.loadingLists', undefined, 'Loading lists…')}</p>);
     if (rows.length === 0) {
         return wrap(
             <EmptyState
-                title="No published lists yet"
-                body="Address and token lists published from this network appear here."
+                title={t('components.listPickerScreen.noPublishedListsYet', undefined, 'No published lists yet')}
+                body={t('screen.AirdropForm.noPublishedListsBody', undefined, 'Address and token lists published from this network appear here.')}
             />,
         );
     }

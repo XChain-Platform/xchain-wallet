@@ -68,6 +68,7 @@ export const DEFAULT_PER_QUERY_TIMEOUT_MS = 5000;
 export const DEFAULT_CHAIN_TIMEOUT_MS = 60000;
 const MAX_DERIVATION_INDEX = 0x7fffffff;
 const MAX_TIMEOUT_MS = 0x7fffffff;
+const DISCOVERY_SCAN_CONCURRENCY = 2;
 
 /**
  * @typedef {Object} DiscoveredAddress
@@ -100,6 +101,10 @@ const MAX_TIMEOUT_MS = 0x7fffffff;
  */
 
 /**
+ * @typedef {(sdk: import('../sdk/SDKRegistry.js').XChainSDKLike, addresses: string[]) => Promise<boolean[]>} IsUsedBatchProbe
+ */
+
+/**
  * @typedef {Object} DiscoverUsedAddressesOpts
  * @property {string} mnemonic
  * @property {'bip39' | 'counterwallet-legacy'} format         must match the wallet format
@@ -115,6 +120,7 @@ const MAX_TIMEOUT_MS = 0x7fffffff;
  * @property {number} [perQueryTimeoutMs]     default {@link DEFAULT_PER_QUERY_TIMEOUT_MS}
  * @property {number} [chainTimeoutMs]        default {@link DEFAULT_CHAIN_TIMEOUT_MS}
  * @property {IsUsedProbe} [isUsedProbe]      default uses `sdk.explorer.getHistory(address, 'address')`
+ * @property {IsUsedBatchProbe} [isUsedBatchProbe] optional semantics-preserving batch probe
  * @property {DiscoverProgressCallback} [onProgress]
  * @property {AbortSignal} [signal]            cancels the scan with an AbortError
  */
@@ -148,10 +154,10 @@ export async function discoverUsedAddresses(opts) {
         perQueryTimeoutMs = DEFAULT_PER_QUERY_TIMEOUT_MS,
         chainTimeoutMs = DEFAULT_CHAIN_TIMEOUT_MS,
         isUsedProbe = defaultIsUsedProbe,
+        isUsedBatchProbe,
         onProgress = () => {},
         signal,
     } = opts;
-
     if (typeof mnemonic !== 'string' || !mnemonic.trim().length) {
         throw new Error('discoverUsedAddresses: mnemonic is required');
     }
@@ -229,10 +235,7 @@ export async function discoverUsedAddresses(opts) {
         const hdRoot = hdKeyFromSeed(seed);
         const chains = chainIds ?? chainRegistry.supportedChains().map((d) => d.id);
 
-        /** @type {DiscoveredChain[]} */
-        const perChain = [];
-        let totalUsedFound = 0;
-
+        const jobs = [];
         for (const chainId of chains) {
             throwIfAborted(signal);
             const descriptor = chainRegistry.get(chainId);
@@ -241,19 +244,21 @@ export async function discoverUsedAddresses(opts) {
             }
             const types = resolveAddressTypes(descriptor, addressTypes, format);
             if (types.length > 1 && indexSpaceSharedAcrossTypes(format)) {
-                const shared = await scanSharedTypesSafely({
-                    chainId, descriptor, addressTypes: types, format, chainRegistry,
-                    sdkRegistry, hdRoot, accountIndex, change, startIndex, gapLimit,
-                    perQueryTimeoutMs, chainTimeoutMs, isUsedProbe, onProgress, signal,
+                jobs.push({
+                    shared: true,
+                    opts: {
+                        chainId, descriptor, addressTypes: types, format, chainRegistry,
+                        sdkRegistry, hdRoot, accountIndex, change, startIndex, gapLimit,
+                        perQueryTimeoutMs, chainTimeoutMs, isUsedProbe, isUsedBatchProbe,
+                        onProgress, signal,
+                    },
                 });
-                perChain.push(...shared);
-                totalUsedFound += countUsed(shared);
                 continue;
             }
             for (const addressType of types) {
-                let chainResult;
-                try {
-                    chainResult = await scanChainType({
+                jobs.push({
+                    shared: false,
+                    opts: {
                         chainId,
                         descriptor,
                         addressType,
@@ -268,36 +273,53 @@ export async function discoverUsedAddresses(opts) {
                         perQueryTimeoutMs,
                         chainTimeoutMs,
                         isUsedProbe,
+                        isUsedBatchProbe,
                         onProgress,
                         signal,
-                    });
-                } catch (e) {
-                    if (signal?.aborted) throw e;
-                    // Type-level failure (e.g. SDK doesn't support this
-                    // address type, derivation returned no path, etc.).
-                    // Record an incomplete result for this type and move
-                    // on so other (chain × type) combos still scan.
-                    const error = e && e.message ? String(e.message) : String(e);
-                    chainResult = {
-                        chainId,
-                        addressType,
-                        addresses: [],
-                        highestUsedIndex: -1,
-                        scannedCount: 0,
-                        incomplete: true,
-                        error,
-                    };
-                    safeCallback(onProgress, { phase: 'chain-failed', chainId, addressType, error });
-                }
-                perChain.push(chainResult);
-                totalUsedFound += chainResult.addresses.filter((a) => a.used).length;
+                    },
+                });
             }
         }
-
-        return { perChain, totalUsedFound };
+        const groups = await mapWithConcurrency(jobs, DISCOVERY_SCAN_CONCURRENCY, runScanJob);
+        const perChain = groups.flat();
+        return { perChain, totalUsedFound: countUsed(perChain) };
     } finally {
         seed.fill(0);
     }
+}
+async function runScanJob(job) {
+    if (job.shared) return scanSharedTypesSafely(job.opts);
+    const { chainId, addressType, onProgress, signal } = job.opts;
+    try {
+        return [await scanChainType(job.opts)];
+    } catch (e) {
+        if (signal?.aborted) throw e;
+        const error = e && e.message ? String(e.message) : String(e);
+        safeCallback(onProgress, { phase: 'chain-failed', chainId, addressType, error });
+        return [{
+            chainId,
+            addressType,
+            addresses: [],
+            highestUsedIndex: -1,
+            scannedCount: 0,
+            incomplete: true,
+            error,
+        }];
+    }
+}
+
+async function mapWithConcurrency(items, limit, fn) {
+    const results = new Array(items.length);
+    let cursor = 0;
+    const worker = async () => {
+        for (;;) {
+            const index = cursor++;
+            if (index >= items.length) return;
+            results[index] = await fn(items[index]);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    return results;
 }
 
 async function scanSharedTypesSafely(opts) {
@@ -366,14 +388,14 @@ function abortError(signal) {
 }
 
 /** @type {IsUsedProbe} */
-async function defaultIsUsedProbe(sdk, address) {
+async function defaultIsUsedProbe(sdk, address, opts) {
     // Explorer's getHistory returns per-address activity. Empty → unused.
     // Missing endpoint or 4xx → we let runWithTimeout's reject path
     // handle it; don't swallow here.
     if (!sdk.explorer || typeof sdk.explorer.getHistory !== 'function') {
         throw new Error('isUsedProbe: sdk.explorer.getHistory not available');
     }
-    const history = await sdk.explorer.getHistory(address, 'address', { limit: 1 });
+    const history = await sdk.explorer.getHistory(address, 'address', { limit: 1, ...(opts || {}) });
     if (Array.isArray(history)) return { used: history.length > 0 };
     // Explorer may return a wrapper object; defensively inspect common
     // shapes: { data: [] }, { count: N }, or a bare number.

@@ -5,7 +5,7 @@
 // is oversized or carries credentials.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react';
 
 const updateSpy = vi.fn();
 
@@ -19,6 +19,10 @@ vi.mock('../../../packages/core/src/shared/hooks/useSettings.js', () => ({
 }));
 vi.mock('../../../packages/core/src/shared/useMessaging.js', () => ({
     useMessaging: () => ({ messaging: null }),
+}));
+
+vi.mock('../../../packages/core/src/flows/endpointReachability.js', () => ({
+    checkEndpoints: vi.fn(async () => ({ ok: true, failures: [] })),
 }));
 
 const { EndpointsHarness } = await import('./networkRowHarness.jsx');
@@ -50,8 +54,8 @@ describe('endpoint URL bounds', () => {
             .toContain('Remove the user name and password');
     });
 
-    it('still saves an https URL with an IDN host and a loopback http URL', () => {
+    it('still saves an https URL with an IDN host and a loopback http URL', async () => {
         saveExplorer('https://例え.jp');
-        expect(updateSpy).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
     });
 });

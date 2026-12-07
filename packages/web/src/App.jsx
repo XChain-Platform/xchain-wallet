@@ -71,6 +71,8 @@ import { NOTIFICATION_EVENT } from './notifications/webNotifyAdapter.js';
 import { createNotificationToastGate } from './notifications/notificationToastGate.js';
 import { ReachabilityBanner } from '@xchain-wallet/core/shared/components/ReachabilityBanner.jsx';
 import { useWaitingLinkDropped } from '@xchain-wallet/core/shared/components/WaitingLinkDroppedNotice.jsx';
+import { listenWatchOpenOnPhone } from './watchOpenOnPhone.js';
+import { watchOpenTarget } from './watchOpenTarget.js';
 // §6 / D4. Renders nothing unless a shell installed a direct-update
 // provider, which only a sideloaded Android APK does; see flows/directUpdate.js.
 import { UpdateNoticeBanner } from '@xchain-wallet/core/shared/components/UpdateNoticeBanner.jsx';
@@ -86,6 +88,8 @@ import { withResolvedIssuer } from '@xchain-wallet/core/shared/utils/tokenDetail
 import { t } from '../../core/src/i18n/index.js';
 
 const APP_CHAIN_REGISTRY = defaultRegistry();
+const loadDeepLinkRoute = () => import('../../desktop/renderer/deepLinkRoute.js');
+const INVALID_DEEP_LINK_MESSAGE = 'This link is invalid or unsupported.';
 import { BottomTabBar } from '@xchain-wallet/core/shared/components/BottomTabBar.jsx';
 // The DEX surface, as one module rather than nine route blocks. A
 // build whose profile hides `dex` gets the inert twin instead (vite.config.js),
@@ -110,18 +114,22 @@ import {
 } from '@xchain-wallet/core/shared/hooks/useHardwareSessionReset.js';
 import { openHardwareSigner } from '@xchain-wallet/core/signers/hardwareReconnect.js';
 import { userFacingMessage } from '@xchain-wallet/core/shared/utils/userFacingMessage.js';
-import * as messaging from './messaging.js';
-import { getSessionStatus, listWallets, lockWallet, listAccounts } from './messaging.js';
-import { claimedDeepLinkRoute } from '../../desktop/renderer/deepLinkRoute.js';
+import * as startupMessaging from './startupMessaging.js';
 import { subscribeToNativeDeepLinks } from './deeplinks/nativeDeepLinks.js';
 import { canApplyNativeIntent, useNativeAppLifecycle } from './platform/nativeAppLifecycle.js';
 import { ExtensionBanner } from './components/ExtensionBanner.jsx';
 import { IosInstallHint, usePwaInstall } from './components/PwaInstall.jsx';
 import { useActiveVariant, shellForVariant } from './devVariant.js';
 import { deferNonCriticalWork } from './deferNonCriticalWork.js';
+import { lazyExport, lazyRoute } from './chunkRecovery.js';
 import devShellStyles from './DevVariantShell.module.css';
 
-const lazyRoute = (load, name) => lazy(() => load().then((module) => ({ default: module[name] })));
+const messaging = startupMessaging.createMessagingFacade(startupMessaging);
+const { getSessionStatus, listWallets, lockWallet, listAccounts } = startupMessaging;
+
+// Everything loaded with lazyRoute renders under a RouteErrorBoundary. The
+// link handoff and the developer badge render outside every boundary, so they
+// use lazyExport and leave a refused chunk to the full-page error.
 
 // The queue is read after unlock and the banner shows only when it holds an
 // entry, so the banner and its styles load on idle instead of at startup.
@@ -144,7 +152,7 @@ const EraseScheduledNotice = onDemandComponent(
 const loadCommandPaletteHost = () => import('./CommandPaletteHost.jsx');
 const CommandPaletteHost = lazyRoute(loadCommandPaletteHost, 'CommandPaletteHost');
 const ShortcutHelp = lazyRoute(() => import('@xchain-wallet/core/shared/keyboard/ShortcutHelp.jsx'), 'ShortcutHelp');
-const DevVariantBadge = lazyRoute(() => import('./DevVariantBadge.jsx'), 'DevVariantBadge');
+const DevVariantBadge = lazyExport(() => import('./DevVariantBadge.jsx'), 'DevVariantBadge');
 
 // An unknown view renders inside the route outlet's Suspense like every other
 // route, so its EmptyState and ListPage styles stay out of the startup CSS.
@@ -153,7 +161,7 @@ const NewerWalletNeeded = lazyRoute(() => import('@xchain-wallet/core/shared/rou
 const SiteRequestApproval = lazyRoute(() => import('@xchain-wallet/core/shared/routes/NewerWalletNeeded.jsx'), 'SiteRequestApproval');
 const SignApproval = lazyRoute(() => import('@xchain-wallet/core/shared/approval/SignApproval.jsx'), 'SignApproval');
 const loadLinkHandoff = import.meta.glob('./routes/LinkHandoff.jsx')['./routes/LinkHandoff.jsx'];
-const LinkHandoff = loadLinkHandoff ? lazyRoute(loadLinkHandoff, 'LinkHandoff') : null;
+const LinkHandoff = loadLinkHandoff ? lazyExport(loadLinkHandoff, 'LinkHandoff') : null;
 const AddAccountForm = lazyRoute(() => import('@xchain-wallet/core/shared/routes/AddAccountForm.jsx'), 'AddAccountForm');
 const WalletPicker = lazyRoute(() => import('@xchain-wallet/core/shared/routes/WalletPicker.jsx'), 'WalletPicker');
 const AccountPicker = lazyRoute(() => import('@xchain-wallet/core/shared/routes/AccountPicker.jsx'), 'AccountPicker');
@@ -176,6 +184,8 @@ const Home = lazyRoute(() => import('@xchain-wallet/core/shared/routes/Home.jsx'
 const Settings = lazyRoute(() => import('@xchain-wallet/core/shared/routes/Settings.jsx'), 'Settings');
 const TokenDetail = lazyRoute(() => import('@xchain-wallet/core/shared/routes/TokenDetail.jsx'), 'TokenDetail');
 const Send = lazyRoute(() => import('@xchain-wallet/core/shared/routes/Send.jsx'), 'Send');
+const LargeMultiSend = lazyRoute(() => import('@xchain-wallet/core/shared/routes/LargeMultiSend.jsx'), 'LargeMultiSend');
+const LargeMultiSendResumeBanner = lazyRoute(() => import('@xchain-wallet/core/shared/routes/LargeMultiSend.jsx'), 'LargeMultiSendResumeBanner');
 const SendPicker = lazyRoute(() => import('@xchain-wallet/core/shared/routes/SendPicker.jsx'), 'SendPicker');
 const Receive = lazyRoute(() => import('@xchain-wallet/core/shared/routes/Receive.jsx'), 'Receive');
 const ScanRoute = lazyRoute(() => import('@xchain-wallet/core/shared/routes/ScanRoute.jsx'), 'ScanRoute');
@@ -451,9 +461,13 @@ function AppInner({ pwaInstall }) {
     // the history starts over on it and it shows no Back.
     // Every root open clears the form's source token, so no shell entry point
     // (menu, bottom bar, palette, go-to shortcut) can leak one into another form.
+    // It drops the Settings section stamp too, so a Settings root opens on its
+    // list rather than the page a Back return left stamped (Advanced, #133);
+    // Back still reopens that page from its history entry.
     const openRootView = createRootViewOpener(nav.navigateRoot, () => {
         setFormSource(null);
         setTokenAdminInitialPicker(null);
+        setSettingsInitialSection(null);
     });
     const goBack = nav.back;
     const resetNav = nav.reset;
@@ -748,6 +762,7 @@ function AppInner({ pwaInstall }) {
     useKeyboardShortcuts({
         enabled: status.state === 'unlocked' && !palette.open && !shortcutHelpOpen,
         overrides: settings?.keyboard?.bindings,
+        hasDexSurface: DEX_SURFACE_ENABLED,
         handlers: {
             // A go-to shortcut is a nav pick like the palette's: a root page.
             navigate: openRootView,
@@ -984,7 +999,7 @@ function AppInner({ pwaInstall }) {
     //
     // Nothing here unlocks anything or submits anything. Every branch ends at
     // a prefilled form the user still has to act on.
-    const applyUriIntent = useCallback((raw) => {
+    const applyUriIntent = useCallback(async (raw) => {
         if (sendLinksHeldRef.current && typeof raw === 'string' && raw.trim()) {
             heldLinkRef.current = raw;
             setSendLinkWaiting(true);
@@ -994,6 +1009,14 @@ function AppInner({ pwaInstall }) {
             // The mapping is shared with the desktop shell; it parses with
             // the registry, hardens the free text and routes only links that
             // carry what their form needs.
+            const { claimedDeepLinkRoute } = await loadDeepLinkRoute();
+            if (sendLinksHeldRef.current && typeof raw === 'string' && raw.trim()) {
+                // A newer link may already have arrived after the hold began.
+                // Keep that one instead of letting this older import overwrite it.
+                if (heldLinkRef.current === null) heldLinkRef.current = raw;
+                setSendLinkWaiting(true);
+                return;
+            }
             const route = claimedDeepLinkRoute(raw, APP_CHAIN_REGISTRY);
             if (!route) return;
             if (route.view === 'deep-link-error') {
@@ -1027,9 +1050,27 @@ function AppInner({ pwaInstall }) {
                 launchRouteState.current.remember(route.view, 'suspended');
             }
         } catch {
-            // The shared router returns an error route for malformed input;
-            // this remains defensive against an unexpected parser failure.
+            // A refused route chunk is indistinguishable from an unsupported
+            // link to the user, but it must never disappear without a notice.
+            setDeepLinkNotice(INVALID_DEEP_LINK_MESSAGE);
+            launchRouteState.current.clear();
         }
+    }, []);
+
+    useEffect(() => {
+        const onOpen = (parsed) => {
+            const target = watchOpenTarget(parsed, APP_CHAIN_REGISTRY);
+            if (!target) return;
+            if (target.tokenRef) setTokenDetailRef(target.tokenRef);
+            launchRouteState.current.remember(target.view, statusStateRef.current);
+            if (canApplyNativeIntent(statusStateRef.current, nativeSuspendedRef.current)) {
+                setGlobalScannerOpen(false);
+                setUnlockedView(target.view);
+            } else if (statusStateRef.current === 'unlocked') {
+                launchRouteState.current.remember(target.view, 'suspended');
+            }
+        };
+        return listenWatchOpenOnPhone(globalThis, onOpen);
     }, []);
 
     // §47 / Cluster L FOLLOWUP 1: consume `?uri=` from location.search
@@ -1556,6 +1597,13 @@ function AppInner({ pwaInstall }) {
                             goBack();
                         }}
                         onReceive={() => { setReceivePrefill(null); setUnlockedView('receive'); }}
+                        onOpenSendList={() => setUnlockedView('send-list')}
+                        formLead={(
+                            <LargeMultiSendResumeBanner
+                                walletId={activeWalletId}
+                                onOpen={() => setUnlockedView('send-list')}
+                            />
+                        )}
                         onDone={() => {
                             setSendPrefill(null);
                             setUnlockedView('home');
@@ -1567,6 +1615,17 @@ function AppInner({ pwaInstall }) {
                             setSendPrefill((prev) => beginSendAssetSwitch(prev, carry));
                             setUnlockedView('send-picker');
                         }}
+                    />
+                );
+            }
+            if (unlockedView === 'send-list' && activeWalletId) {
+                return (
+                    <LargeMultiSend
+                        key={`${activeWalletId}:${activeAccountId || 'all'}`}
+                        walletId={activeWalletId}
+                        accountId={activeAccountId || undefined}
+                        onBack={goBack}
+                        onDone={() => setUnlockedView('home')}
                     />
                 );
             }
@@ -3192,6 +3251,7 @@ function AppInner({ pwaInstall }) {
                         onBack={() => { setSettingsInitialSection(null); goBack(); }}
                         activeWallet={activeWallet}
                         activeAccount={headerAccounts.find((account) => account.id === activeAccountId) || null}
+                        hasDexSurface={DEX_SURFACE_ENABLED}
                         onOpenWalletPicker={() => openWalletPicker('settings')}
                         onOpenAccountPicker={
                             activeWalletId ? () => {
@@ -3215,9 +3275,18 @@ function AppInner({ pwaInstall }) {
                             setUnlockedView('token-detail');
                         }}
                         onNavigateToMint={handleFaucetMint}
-                        onNavigateToAdvanced={() => setUnlockedView('advanced')}
-                        onNavigateToActionQueue={() => setUnlockedView('parallel-compose')}
-                        onPairAnotherPhone={() => setUnlockedView('pair-partner')}
+                        onNavigateToAdvanced={() => {
+                            setSettingsInitialSection('g-advanced');
+                            setUnlockedView('advanced');
+                        }}
+                        onNavigateToActionQueue={() => {
+                            setSettingsInitialSection('g-advanced');
+                            setUnlockedView('parallel-compose');
+                        }}
+                        onPairAnotherPhone={() => {
+                            setSettingsInitialSection('g-advanced');
+                            setUnlockedView('pair-partner');
+                        }}
                         pwaInstall={pwaInstall}
                     />
                 );
@@ -3563,8 +3632,9 @@ function AppInner({ pwaInstall }) {
             // settingsInitialSection; help topics reuse both.
             const openSettingsSection = (sectionId) => {
                 if (sectionId === 'connected-sites') { palette.navigate('connected-sites'); return; }
-                setSettingsInitialSection(sectionId);
+                // A root open clears the section, so the section is set after it.
                 palette.navigate('settings');
+                setSettingsInitialSection(sectionId);
             };
             const paletteEntityCtx = {
                 openToken: (tok) => { setTokenDetailRef(tok); palette.navigate('token-detail'); },
@@ -3824,7 +3894,7 @@ function AppInner({ pwaInstall }) {
                     ) : null}
                     {shortcutHelpMounted.current ? (
                         <Suspense fallback={null}>
-                            <ShortcutHelp open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} overrides={settings?.keyboard?.bindings} />
+                            <ShortcutHelp open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} overrides={settings?.keyboard?.bindings} hasDexSurface={DEX_SURFACE_ENABLED} />
                         </Suspense>
                     ) : null}
                     {/* One sign page per shell: it shows itself while a hardware wallet signs. */}

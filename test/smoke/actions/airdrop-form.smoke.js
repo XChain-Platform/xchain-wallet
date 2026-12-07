@@ -77,6 +77,7 @@ const formPath = join(sharedRoutes, 'AirdropForm.jsx');
 assert.ok(existsSync(formPath), 'AirdropForm.jsx exists');
 
 const src = readFileSync(formPath, 'utf8');
+const screenCopy = readFileSync(join(core, 'src', 'i18n', 'locales', 'en', 'screens', 'g02b.js'), 'utf8');
 
 // --- 1. Single-component export ---------------------------------------
 
@@ -133,17 +134,25 @@ assert.ok(/parseCsvEntries\(text\)/.test(src),
     'recipientsDrop retains CSV source lines while filling the recipients textarea');
 assert.ok(/\{\.\.\.recipientsDrop\.rootProps\}/.test(src),
     'recipientsDrop.rootProps spreads onto the recipients label so the drop target is visible');
-assert.ok(/recipientsDrop\.isDragOver\s*\?\s*'Drop the CSV \/ TXT file here'/.test(src),
+assert.ok(/recipientsDrop\.isDragOver\s*\?\s*t\('screen\.AirdropForm\.dropFileHere'/.test(src),
     'placeholder copy flips while a drag is in flight');
+assert.match(screenCopy, /"screen\.AirdropForm\.dropFileHere": "Drop the CSV \/ TXT file here"/,
+    'the drag-in-flight placeholder keeps its English copy');
 
 // --- 5. Polling loop visibility gate + interval -----------------------
 
+// The hidden-tab pause lives in the shared startVisibleInterval helper
+// (shared/utils/visibleInterval.js, which stops the timer while the document
+// or native app is hidden and catches up on return), so the form must poll
+// through it rather than a bare setInterval.
 assert.ok(
-    /visibilityState\s*===\s*['"]hidden['"]/.test(src),
+    /import \{ startVisibleInterval \} from '\.\.\/utils\/visibleInterval\.js';/.test(src)
+        && /startVisibleInterval\(tick,\s*POLL_INTERVAL_MS\)/.test(src)
+        && !/\bsetInterval\(/.test(src),
     'AirdropForm pauses polling when the tab is hidden',
 );
 assert.ok(
-    /setInterval\([^,]+,\s*POLL_INTERVAL_MS\)/.test(src),
+    /startVisibleInterval\([^,]+,\s*POLL_INTERVAL_MS\)/.test(src),
     'AirdropForm uses a named POLL_INTERVAL_MS constant',
 );
 assert.ok(/POLL_INTERVAL_MS\s*=\s*30_?000/.test(src), 'poll interval is 30 seconds');

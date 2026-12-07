@@ -34,6 +34,15 @@ import {
 } from '@xchain-wallet/core';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/hardwareConnect.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g07.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { useGatedTickNotice, gatedTickWarningCopy } from '../hooks/useGatedTickNotice.js';
@@ -200,7 +209,11 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                 const first = Object.keys(byChain)[0];
                 if (!first) {
                     setLoadError(
-                        'No addresses on any network yet. Use Receive to generate one before paying dividends.',
+                        t(
+                            'screen.DividendForm.noAddresses',
+                            undefined,
+                            'No addresses on any network yet. Use Receive to generate one before paying dividends.',
+                        ),
                     );
                     return;
                 }
@@ -217,7 +230,7 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                 }
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('composeMessage.loadFailed', undefined, "Failed to load addresses.")));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging]);
@@ -270,7 +283,10 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                     setHolders({
                         loading: false,
                         rows: null,
-                        error: readFailureMessage(err, 'load the holders'),
+                        error: readFailureMessage(
+                            err,
+                            t('screen.DividendForm.loadHolders', undefined, 'load the holders'),
+                        ),
                     });
                 });
         }, 400);
@@ -337,7 +353,10 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                     if (cancelled) return;
                     setTickCheck({
                         verdict: null,
-                        error: readFailureMessage(err, 'verify this token')
+                        error: readFailureMessage(
+                            err,
+                            t('screen.DividendForm.verifyToken', undefined, 'verify this token'),
+                        )
                             .replace(/^Couldn't verify this token\.\s*/, ''),
                     });
                 });
@@ -361,7 +380,10 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                     if (cancelled) return;
                     setDividendTickCheck({
                         verdict: null,
-                        error: readFailureMessage(err, 'verify this token')
+                        error: readFailureMessage(
+                            err,
+                            t('screen.DividendForm.verifyToken', undefined, 'verify this token'),
+                        )
                             .replace(/^Couldn't verify this token\.\s*/, ''),
                     });
                 });
@@ -370,16 +392,29 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
     }, [trimmedDividendTick, chainId, messaging]);
 
     const tickFieldError = tickIsNativeCoin
-        ? nativeCoinTickMessage(coinTicker, 'the active network')
+        ? nativeCoinTickMessage(
+            coinTicker,
+            t('screen.DividendForm.activeNetwork', undefined, 'the active network'),
+        )
         : tickCheck.verdict === 'missing'
-            ? unknownTickMessage(trimmedTick, 'the active network')
+            ? unknownTickMessage(
+                trimmedTick,
+                t('screen.DividendForm.activeNetwork', undefined, 'the active network'),
+            )
             : tickCheck.error
-                ? `Couldn't verify this token: ${tickCheck.error}`
+                ? t('screen.DividendForm.verifyTokenFailed', {
+                    error: tickCheck.error,
+                }, "Couldn't verify this token: {error}")
                 : undefined;
     const dividendTickFieldError = dividendTickCheck.verdict === 'missing'
-        ? unknownTickMessage(trimmedDividendTick, 'the active network')
+        ? unknownTickMessage(
+            trimmedDividendTick,
+            t('screen.DividendForm.activeNetwork', undefined, 'the active network'),
+        )
         : dividendTickCheck.error
-            ? `Couldn't verify this token: ${dividendTickCheck.error}`
+            ? t('screen.DividendForm.verifyTokenFailed', {
+                error: dividendTickCheck.error,
+            }, "Couldn't verify this token: {error}")
             : undefined;
 
     // Source balance of the dividend ticker, backing the per-unit
@@ -601,19 +636,38 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
             maxPerUnit,
         })
         : feeShort
-            ? `The protocol fee is ${formatWithThousands(protocolFee)} XCHAIN, but this address holds ${formatWithThousands(xchainBalance)} XCHAIN.`
+            ? t('screen.DividendForm.protocolFeeBalance', {
+                fee: formatWithThousands(protocolFee),
+                balance: formatWithThousands(xchainBalance),
+            }, 'The protocol fee is {fee} XCHAIN, but this address holds {balance} XCHAIN.')
             : null;
     const nativeProtocolFee = protocolFeeQuote?.requiredFeeNative != null
         ? String(protocolFeeQuote.requiredFeeNative) : null;
     const protocolFeeText = nativeFee.payFeeInNativeCoin
-        ? (nativeProtocolFee ? `${formatWithThousands(nativeProtocolFee)} ${coinTicker}` : null)
-        : (protocolFee ? `${formatWithThousands(protocolFee)} XCHAIN` : null);
+        ? (nativeProtocolFee ? t('hardwareConnect.accounts.amount', {
+            amount: formatWithThousands(nativeProtocolFee),
+            ticker: coinTicker,
+        }, '{amount} {ticker}') : null)
+        : (protocolFee ? t('hardwareConnect.accounts.amount', {
+            amount: formatWithThousands(protocolFee),
+            ticker: 'XCHAIN',
+        }, '{amount} {ticker}') : null);
     const totalCostText = preview?.total != null && trimmedDividendTick
         ? feeSharesPayoutBalance && protocolFee
-            ? `~${formatWithThousands(totalTokenCost)} ${trimmedDividendTick}`
+            ? t('screen.DividendForm.approximateAmount', {
+                amount: formatWithThousands(totalTokenCost),
+                tick: trimmedDividendTick,
+            }, '~{amount} {tick}')
             : protocolFeeText
-                ? `~${formatWithThousands(preview.total)} ${trimmedDividendTick} + ${protocolFeeText} protocol fee`
-                : `~${formatWithThousands(preview.total)} ${trimmedDividendTick}`
+                ? t('screen.DividendForm.payoutPlusProtocolFee', {
+                    payout: formatWithThousands(preview.total),
+                    tick: trimmedDividendTick,
+                    fee: protocolFeeText,
+                }, '~{payout} {tick} + {fee} protocol fee')
+                : t('screen.DividendForm.approximateAmount', {
+                    amount: formatWithThousands(preview.total),
+                    tick: trimmedDividendTick,
+                }, '~{amount} {tick}')
         : null;
 
     async function handleReview(event) {
@@ -623,9 +677,13 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
         // G22: an empty required field is marked on the field itself and
         // takes the cursor; nothing else is checked until it is filled.
         const missing = {
-            'dividend-holder-token': !tick.trim() ? 'Pick the holder token.' : null,
-            'dividend-token': !dividendTick.trim() ? 'Pick the dividend token.' : null,
-            'dividend-amount': !String(amount).trim() ? 'Enter the per-unit amount.' : amountPrecisionError,
+            'dividend-holder-token': !tick.trim()
+                ? t('screen.DividendForm.pickHolderToken', undefined, 'Pick the holder token.') : null,
+            'dividend-token': !dividendTick.trim()
+                ? t('screen.DividendForm.pickDividendToken', undefined, 'Pick the dividend token.') : null,
+            'dividend-amount': !String(amount).trim()
+                ? t('screen.DividendForm.enterPerUnitAmount', undefined, 'Enter the per-unit amount.')
+                : amountPrecisionError,
         };
         const firstMissing = Object.keys(missing).find((id) => missing[id]) || null;
         if (!formErrors.validate(missing)) {
@@ -637,56 +695,101 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
         if (feeStop) { setFormError(null); formErrors.fail(feeStop.formError, 'form:fee'); return; }
         if (!chainId || !fromAddress) {
             setFormError(null);
-            formErrors.fail('Pick a source address first.', 'form:from');
+            formErrors.fail(t(
+                'screen.CreateOrderForm.sourceAddressRequired',
+                undefined,
+                'Pick a source address first.',
+            ), 'form:from');
             return;
         }
         if (!tick.trim()) {
-            setFormError('Holder-of token is required.');
+            setFormError(t(
+                'screen.DividendForm.holderTokenRequired',
+                undefined,
+                'Holder-of token is required.',
+            ));
             return;
         }
-        const tickError = tickerReferenceError(tick, { noun: 'Holder-of ticker', allowRef: true });
+        const tickError = tickerReferenceError(tick, {
+            noun: t('screen.DividendForm.holderTicker', undefined, 'Holder-of ticker'),
+            allowRef: true,
+        });
         if (tickError) {
             setFormError(tickError);
             return;
         }
         if (tickIsNativeCoin) {
-            formErrors.validate({ 'dividend-holder-token': nativeCoinTickMessage(coinTicker, 'the active network') });
+            formErrors.validate({
+                'dividend-holder-token': nativeCoinTickMessage(
+                    coinTicker,
+                    t('screen.DividendForm.activeNetwork', undefined, 'the active network'),
+                ),
+            });
             return;
         }
         if (tickCheck.verdict === 'missing') {
-            formErrors.validate({ 'dividend-holder-token': unknownTickMessage(trimmedTick, 'the active network') });
+            formErrors.validate({
+                'dividend-holder-token': unknownTickMessage(
+                    trimmedTick,
+                    t('screen.DividendForm.activeNetwork', undefined, 'the active network'),
+                ),
+            });
             return;
         }
         if (!dividendTick.trim()) {
-            setFormError('Dividend ticker is required.');
+            setFormError(t(
+                'screen.DividendForm.dividendTickerRequired',
+                undefined,
+                'Dividend ticker is required.',
+            ));
             return;
         }
-        const dividendTickError = tickerReferenceError(dividendTick, { noun: 'Dividend ticker', allowRef: true });
+        const dividendTickError = tickerReferenceError(dividendTick, {
+            noun: t('screen.DividendForm.dividendTicker', undefined, 'Dividend ticker'),
+            allowRef: true,
+        });
         if (dividendTickError) {
             setFormError(dividendTickError);
             return;
         }
         if (dividendTickCheck.verdict === 'missing') {
-            formErrors.validate({ 'dividend-token': unknownTickMessage(trimmedDividendTick, 'the active network') });
+            formErrors.validate({
+                'dividend-token': unknownTickMessage(
+                    trimmedDividendTick,
+                    t('screen.DividendForm.activeNetwork', undefined, 'the active network'),
+                ),
+            });
             return;
         }
         const amt = String(amount).trim();
         if (!amt) {
-            setFormError('Per-unit amount is required.');
+            setFormError(t(
+                'screen.DividendForm.perUnitAmountRequired',
+                undefined,
+                'Per-unit amount is required.',
+            ));
             return;
         }
         const amountComparison = compareDecimalStrings(amt, '0');
         if (amountComparison !== 1) {
             formErrors.validate({ 'dividend-amount': amountComparison === null
-                ? 'Per-unit amount must be a positive decimal number.'
-                : 'Per-unit amount must be greater than zero.' });
+                ? t(
+                    'screen.DividendForm.perUnitPositiveDecimal',
+                    undefined,
+                    'Per-unit amount must be a positive decimal number.',
+                )
+                : t(
+                    'screen.DividendForm.perUnitGreaterThanZero',
+                    undefined,
+                    'Per-unit amount must be greater than zero.',
+                ) });
             return;
         }
         // Keep each payout within the dividend token's on-chain decimal scale.
         const precisionError = tokenAmountPrecisionError(amt, {
             divisibility: dividendInfo?.divisibility,
             tick: dividendTick,
-            noun: 'Per-unit amount',
+            noun: t('screen.DividendForm.perUnitAmount', undefined, 'Per-unit amount'),
         });
         if (precisionError) {
             formErrors.validate({ 'dividend-amount': precisionError });
@@ -700,13 +803,21 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
             return;
         }
         if (memo && /[|;]/.test(memo)) {
-            setFormError('Memo cannot contain | or ; characters.');
+            setFormError(t(
+                'screen.AirdropForm.memoInvalid',
+                undefined,
+                "Memo can't contain | or ; characters.",
+            ));
             return;
         }
         const memoError = memoLengthError(memo.trim());
         if (memoError) { setFormError(memoError); return; }
         if (!holders.rows || !preview) {
-            formErrors.fail(holders.error || 'Wait for the wallet to finish loading the holder list.');
+            formErrors.fail(holders.error || t(
+                'screen.DividendForm.waitForHolders',
+                undefined,
+                'Wait for the wallet to finish loading the holder list.',
+            ));
             return;
         }
         if (holderReviewPendingRef.current) return;
@@ -731,7 +842,10 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
             setStage('review');
         } catch (err) {
             if (holderSelectionRef.current !== selectionKey) return;
-            const error = readFailureMessage(err, 'load the holders');
+            const error = readFailureMessage(
+                err,
+                t('screen.DividendForm.loadHolders', undefined, 'load the holders'),
+            );
             setHolders({ loading: false, rows: null, error });
             setFormError(error);
         } finally {
@@ -809,7 +923,11 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
             setStage('done');
         } catch (err) {
             if (isUserRejection(err)) return;
-            setFormError(nativeFeeAwareMessage(err) || 'Dividend failed.');
+            setFormError(nativeFeeAwareMessage(err) || t(
+                'screen.DividendForm.dividendFailed',
+                undefined,
+                'Dividend failed.',
+            ));
         }
     }
 
@@ -872,12 +990,16 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
                 isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', undefined, "Incorrect password.")
                     : submitFailureMessage(err, {
                         chainId,
                         coinTicker: coinTicker,
                         mandatory: nativeFee.mandatory,
-                        fallback: err?.message || 'Dividend failed.',
+                        fallback: err?.message || t(
+                            'screen.DividendForm.dividendFailed',
+                            undefined,
+                            'Dividend failed.',
+                        ),
                     }),
             );
             setStage('review');
@@ -902,8 +1024,8 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                 : onBack}
             backDisabled={stage === 'submitting'}
             title={stage === 'review' || stage === 'submitting'
-                    ? 'Review Dividend'
-                    : `Pay Dividend`}
+                    ? t('screen.DividendForm.reviewDividend', undefined, 'Review Dividend')
+                    : t('components.confirmSummary.verbPayDividend', undefined, "Pay Dividend")}
         />
     );
     const wrap = (children) => (
@@ -917,20 +1039,31 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
     // None of them submits anything, so each is the div form of the template.
     if (loadError) {
         return wrap(
-            <FormPage as="div" label="Pay dividend">
+            <FormPage as="div" label={t('screen.DividendForm.payDividend', undefined, 'Pay dividend')}>
                 <StatusMessage variant="error">{loadError}</StatusMessage>
             </FormPage>,
         );
     }
     if (!addressesByChain || !chainId) {
-        return wrap(<FormPage as="div" label="Pay dividend"><p className={styles.hint}>Loading…</p></FormPage>);
+        return wrap(
+            <FormPage as="div" label={t('screen.DividendForm.payDividend', undefined, 'Pay dividend')}>
+                <p className={styles.hint}>{t('common.loading', undefined, "Loading…")}</p>
+            </FormPage>,
+        );
     }
 
     if (stage === 'done') {
         const txid = result?.txid || result?.broadcast?.txid;
         if (result?.psbtHex && !txid) {
             return wrap(
-                <FormPage as="div" label="Unsigned dividend transaction">
+                <FormPage
+                    as="div"
+                    label={t(
+                        'screen.DividendForm.unsignedDividendTransaction',
+                        undefined,
+                        'Unsigned dividend transaction',
+                    )}
+                >
                     <ResultScreen
                         state="unsigned"
                         result={result}
@@ -945,25 +1078,43 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
         // node was briefly unreachable that their holders had been paid.
         if (result?.queued) {
             return wrap(
-                <FormPage as="div" label="Queued dividend transaction">
-                    <ResultScreen state="signed-not-broadcast" onDone={onBack} what="dividend" unsaved={result.unsaved} />
+                <FormPage
+                    as="div"
+                    label={t(
+                        'screen.DividendForm.queuedDividendTransaction',
+                        undefined,
+                        'Queued dividend transaction',
+                    )}
+                >
+                    <ResultScreen
+                        state="signed-not-broadcast"
+                        onDone={onBack}
+                        what={t('screen.DividendForm.dividendLower', undefined, 'dividend')}
+                        unsaved={result.unsaved}
+                    />
                 </FormPage>,
             );
         }
         return wrap(
             <FormPage
                 as="div"
-                label="Dividend result"
-                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>}
+                label={t('screen.DividendForm.dividendResult', undefined, 'Dividend result')}
+                actions={(
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>
+                        {t('common.done', undefined, "Done")}
+                    </Button>
+                )}
             >
-                <h2 className={styles.successTitle}>Dividend sent</h2>
+                <h2 className={styles.successTitle}>
+                    {t('screen.DividendForm.dividendSent', undefined, 'Dividend sent')}
+                </h2>
                 {txid ? (
                     <>
-                        <p className={styles.successLabel}>Transaction ID</p>
+                        <p className={styles.successLabel}>{t('send.txid', undefined, "Transaction ID")}</p>
                         <code className={styles.txid}>{txid}</code>
                     </>
                 ) : (
-                    <p className={styles.hint}>Broadcast complete.</p>
+                    <p className={styles.hint}>{t('issue.broadcastComplete', undefined, "Broadcast complete.")}</p>
                 )}
             </FormPage>,
         );
@@ -992,7 +1143,7 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                 credentials={<p className={styles.hint}>{t('common.watcherBuildsUnsigned')}</p>}
                 credentialsReady
                 summary={{
-                    verb: t('components.confirmSummary.verbPayDividend'),
+                    verb: t('components.confirmSummary.verbPayDividend', undefined, 'Pay Dividend'),
                     ...(payTick ? { ticker: payTick } : {}),
                     ...(payTick && preview?.total != null ? { amount: String(preview.total) } : {}),
                     ...(holderTick ? { target: t('components.confirmSummary.holdersTarget', { tick: holderTick }) } : {}),
@@ -1000,8 +1151,13 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                     chainId,
                     address: fromAddress?.address,
                     facts: preview ? [{
-                        label: 'Eligible holders',
-                        value: `${formatWithThousands(preview.eligibleCount)}${preview.sourceExcluded ? ' (source excluded)' : ''}`,
+                        label: t('screen.DividendForm.eligibleHolders', undefined, 'Eligible holders'),
+                        value: t('screen.DividendForm.eligibleHolderCount', {
+                            count: formatWithThousands(preview.eligibleCount),
+                            sourceExcluded: preview.sourceExcluded
+                                ? t('screen.DividendForm.sourceExcluded', undefined, ' (source excluded)')
+                                : '',
+                        }, '{count}{sourceExcluded}'),
                     }] : [],
                     ...(!nativeFee.payFeeInNativeCoin && protocolFee
                         ? { protocolFee: { amount: String(protocolFee), ticker: protocolFeeTick } }
@@ -1022,7 +1178,7 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
         const payTick = String(actionParams.DIVIDEND_TICK || '').toUpperCase();
         const holderTick = String(actionParams.TICK || '').toUpperCase();
         const dividendSummary = {
-            verb: t('components.confirmSummary.verbPayDividend'),
+            verb: t('components.confirmSummary.verbPayDividend', undefined, 'Pay Dividend'),
             ...(payTick ? { ticker: payTick } : {}),
             ...(payTick && preview?.total != null ? { amount: String(preview.total) } : {}),
             ...(holderTick ? { target: t('components.confirmSummary.holdersTarget', { tick: holderTick }) } : {}),
@@ -1044,7 +1200,10 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                 chainLabel={descriptor ? <ChainBadge descriptor={descriptor} size="sm" /> : null}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', {
+                        amount: feeEstimate.coinAmount,
+                        ticker: coinTicker,
+                    }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 totalText={totalCostText ? t('send.totalTokenCostValue', { amount: totalCostText }) : undefined}
                 signerReady={signerReady}
@@ -1067,7 +1226,7 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', undefined, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={setChainId}
@@ -1088,7 +1247,7 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                 // Holders are counted from the token ledger, which never holds the network coin.
                 kindFilter="tokens"
                 kindLocked
-                title="Select Token"
+                title={t('airdrop.picker.selectToken', undefined, "Select Token")}
                 networkFilter={coinFromChainId(chainId)}
                 onSelect={(sel) => {
                     setTick(String(sel.tick || ''));
@@ -1107,7 +1266,11 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                 // DIVIDEND_TICK must be a known token, so a dividend is never paid in the network coin.
                 kindFilter="tokens"
                 kindLocked
-                title="Select Dividend Token"
+                title={t(
+                    'screen.DividendForm.selectDividendToken',
+                    undefined,
+                    'Select Dividend Token',
+                )}
                 networkFilter={coinFromChainId(chainId)}
                 onSelect={(sel) => {
                     setDividendTick(String(sel.tick || ''));
@@ -1130,18 +1293,35 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
         return 'dividend';
     })();
     // G22 marks: shown once Pay Dividend was pressed, cleared as soon as filled.
-    const holderTokenMark = attempted && !tick.trim() ? 'Holder-of token is required.' : undefined;
-    const dividendTokenMark = attempted && !dividendTick.trim() ? 'Dividend token is required.' : undefined;
-    const amountMark = attempted && !String(amount).trim() ? 'Per-unit amount is required.' : undefined;
+    const holderTokenMark = attempted && !tick.trim() ? t(
+        'screen.DividendForm.holderTokenRequired',
+        undefined,
+        'Holder-of token is required.',
+    ) : undefined;
+    const dividendTokenMark = attempted && !dividendTick.trim() ? t(
+        'screen.DividendForm.dividendTokenRequired',
+        undefined,
+        'Dividend token is required.',
+    ) : undefined;
+    const amountMark = attempted && !String(amount).trim() ? t(
+        'screen.DividendForm.perUnitAmountRequired',
+        undefined,
+        'Per-unit amount is required.',
+    ) : undefined;
     const sectionErrorKey = (id) => (
         errorSection === id || (id === 'dividend' && (holderTokenMark || dividendTokenMark || amountMark))
             ? reviewAttempt + 1 : 0
     );
     const dividendSummary = joinSummary(
         amount && dividendTick.trim()
-            ? `${formatWithThousands(amount)} ${dividendTick.trim().toUpperCase()} per unit`
+            ? t('screen.DividendForm.amountPerUnit', {
+                amount: formatWithThousands(amount),
+                tick: dividendTick.trim().toUpperCase(),
+            }, '{amount} {tick} per unit')
             : (dividendTick.trim() ? dividendTick.trim().toUpperCase() : null),
-        tick.trim() ? `to ${tick.trim().toUpperCase()} holders` : null,
+        tick.trim() ? t('screen.DividendForm.toHolders', {
+            tick: tick.trim().toUpperCase(),
+        }, 'to {tick} holders') : null,
     ) || null;
     // No source to default to: no funding address on the network (the default
     // skips dispenser-delegated ones) and none picked by hand.
@@ -1150,7 +1330,7 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Pay dividend"
+            label={t('screen.DividendForm.payDividend', undefined, 'Pay dividend')}
             onSubmit={handleReview}
             errors={formErrors}
             // G120: the balance refusal shows when Review is pressed (the
@@ -1166,7 +1346,7 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                     loading={actionConfirm.composing || holderReviewPending}
                     // Invalid values answer the tap through the form summary.
                 >
-                    Pay Dividend
+                    {t('components.confirmSummary.verbPayDividend', undefined, "Pay Dividend")}
                 </FormAction>
             )}
             from={(
@@ -1180,11 +1360,23 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                     chainIds={chainsWithAddresses.length ? chainsWithAddresses : (chainId ? [chainId] : [])}
                     chainRegistry={chainRegistry}
                     onNetworkChange={setChainId}
-                    networkHelp="The chain the dividend is recorded on. The holder token, dividend token, From address, and fees are on this network."
+                    networkHelp={t(
+                        'screen.DividendForm.networkHelp',
+                        undefined,
+                        'The chain the dividend is recorded on. The holder token, dividend token, From address, and fees are on this network.',
+                    )}
                     address={fromAddress?.address || null}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
-                    addressHelp="The address that pays the dividend. It must hold the dividend token and pays the network fee."
+                    pickerLabel={t(
+                        'send.source.choose',
+                        undefined,
+                        'Choose source address',
+                    )}
+                    addressHelp={t(
+                        'screen.DividendForm.sourceAddressHelp',
+                        undefined,
+                        'The address that pays the dividend. It must hold the dividend token and pays the network fee.',
+                    )}
                     missing={sourceMissing ? (
                         <FormNotice variant="error">
                             {t('send.source.noAddress')}
@@ -1212,7 +1404,7 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
         >
             <FormSection
                 id="dividend"
-                title="Dividend"
+                title={t('routes.manageToken.dividend', undefined, "Dividend")}
                 icon={Icon.CoinsIcon}
                 {...formSections.bind('dividend')}
                 revealKey={sectionErrorKey('dividend')}
@@ -1224,8 +1416,12 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
             {(
                 <TokenField
                     id="dividend-holder-token"
-                    label="Holder-of token"
-                    help="The token whose holders receive this dividend. Each holder is paid according to their balance."
+                    label={t('screen.DividendForm.holderToken', undefined, 'Holder-of token')}
+                    help={t(
+                        'screen.DividendForm.holderTokenHelp',
+                        undefined,
+                        'The token whose holders receive this dividend. Each holder is paid according to their balance.',
+                    )}
                     value={tick && chainId ? { chainId, tick } : null}
                     onOpenPicker={() => setTokenPickerOpen(true)}
                     error={tickFieldError || holderTokenMark}
@@ -1233,8 +1429,12 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
             )}
             <TokenField
                 id="dividend-token"
-                label="Dividend token"
-                help="The token distributed to holders. Your From address must have enough to fund the dividend."
+                label={t('screen.DividendForm.dividendToken', undefined, 'Dividend token')}
+                help={t(
+                    'screen.DividendForm.dividendTokenHelp',
+                    undefined,
+                    'The token distributed to holders. Your From address must have enough to fund the dividend.',
+                )}
                 value={dividendTick && chainId ? { chainId, tick: dividendTick } : null}
                 onOpenPicker={() => setDividendPickerOpen(true)}
                 error={dividendTickFieldError || dividendTokenMark}
@@ -1242,8 +1442,12 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
             <AmountField
                 id="dividend-amount"
                 error={amountMark}
-                label="Per-unit amount"
-                help="Amount of dividend ticker per 1 unit of holder-of token."
+                label={t('screen.DividendForm.perUnitAmount', undefined, 'Per-unit amount')}
+                help={t(
+                    'screen.DividendForm.perUnitAmountHelp',
+                    undefined,
+                    'Amount of dividend ticker per 1 unit of holder-of token.',
+                )}
                 amount={amount}
                 tick={dividendTick}
                 divisibility={dividendTick.trim() ? dividendInfo?.divisibility : undefined}
@@ -1256,26 +1460,45 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
                 onMax={maxPayable ? () => setAmount(maxPerUnit) : undefined}
                 maxDisabled={!maxPayable}
                 balanceText={dividendBalance != null && dividendTick.trim()
-                    ? `${formatWithThousands(dividendBalance)} ${dividendTick.trim()} available${
-                        maxPayable ? ` · up to ${formatWithThousands(maxPerUnit)} per unit` : ''}`
+                    ? t('screen.DividendForm.balanceAvailable', {
+                        balance: formatWithThousands(dividendBalance),
+                        tick: dividendTick.trim(),
+                        max: maxPayable ? t('screen.DividendForm.upToPerUnit', {
+                            amount: formatWithThousands(maxPerUnit),
+                        }, ' · up to {amount} per unit') : '',
+                    }, '{balance} {tick} available{max}')
                     : null}
             />
             {/* Memo lives in its own optional section below. */}
             {gatedDividendNotice.gated ? (
                 <FormNotice variant="warning" role="alert">
-                    {gatedTickWarningCopy(dividendTick, 'dividend recipients')}
+                    {gatedTickWarningCopy(
+                        dividendTick,
+                        t('screen.DividendForm.dividendRecipients', undefined, 'dividend recipients'),
+                    )}
                 </FormNotice>
             ) : null}
 
             {tick.trim() ? (
                 <>
                     <p className={styles.hint}>
-                        {holders.loading ? 'Counting holders…'
+                        {holders.loading ? t('screen.DividendForm.countingHolders', undefined, 'Counting holders…')
                             : holders.error ? holders.error
-                                : holders.rows ? `${preview?.eligibleCount ?? 0} eligible holder${(preview?.eligibleCount ?? 0) === 1 ? '' : 's'}`
+                                : holders.rows ? (preview?.eligibleCount ?? 0) === 1
+                                    ? t('screen.DividendForm.eligibleHolderSingular', undefined, '1 eligible holder')
+                                    : t('screen.DividendForm.eligibleHolderSummary', {
+                                        count: preview?.eligibleCount ?? 0,
+                                    }, '{count} eligible holders')
                                     : ''}
                         {preview?.total
-                            ? ` · total distribution ~${formatWithThousands(preview.total)} ${dividendTick.trim() || 'tokens'}`
+                            ? t('screen.DividendForm.totalDistribution', {
+                                total: formatWithThousands(preview.total),
+                                tick: dividendTick.trim() || t(
+                                    'screen.DispenserDetail.tokens',
+                                    undefined,
+                                    'tokens',
+                                ),
+                            }, ' · total distribution ~{total} {tick}')
                             : ''}
                     </p>
                     {holders.error ? (
@@ -1292,9 +1515,13 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
 
             {totalCostText ? (
                 <p className={styles.hint} data-testid="dividend-cost-preview">
-                    Total token cost {totalCostText}
+                    {t('screen.DividendForm.totalTokenCost', {
+                        cost: totalCostText,
+                    }, 'Total token cost {cost}')}
                     {feeSharesPayoutBalance && protocolFeeText
-                        ? ` · includes ${protocolFeeText} protocol fee` : ''}
+                        ? t('screen.DividendForm.includesProtocolFee', {
+                            fee: protocolFeeText,
+                        }, ' · includes {fee} protocol fee') : ''}
                 </p>
             ) : null}
             </FormSection>
@@ -1363,13 +1590,24 @@ function dividendActionString(params) {
 
 function insufficientDividendBalanceMessage({ balance, payout, fee, tick, maxPerUnit }) {
     const ceiling = maxPerUnit && Number(maxPerUnit) > 0
-        ? ` Up to ${formatWithThousands(maxPerUnit)} per unit is payable.` : '';
+        ? t('screen.DividendForm.payablePerUnit', {
+            amount: formatWithThousands(maxPerUnit),
+        }, ' Up to {amount} per unit is payable.') : '';
     if (fee) {
         const total = addDecimal(payout, fee);
-        return `Total token cost is ~${formatWithThousands(total)} ${tick}: `
-            + `${formatWithThousands(payout)} payout + ${formatWithThousands(fee)} protocol fee, `
-            + `but this address holds ${formatWithThousands(balance)} ${tick}.${ceiling}`;
+        return t('screen.DividendForm.insufficientBalanceWithFee', {
+            total: formatWithThousands(total),
+            tick,
+            payout: formatWithThousands(payout),
+            fee: formatWithThousands(fee),
+            balance: formatWithThousands(balance),
+            ceiling,
+        }, 'Total token cost is ~{total} {tick}: {payout} payout + {fee} protocol fee, but this address holds {balance} {tick}.{ceiling}');
     }
-    return `This pays ~${formatWithThousands(payout)} ${tick} in total, more than the `
-        + `${formatWithThousands(balance)} ${tick} this address holds.${ceiling}`;
+    return t('screen.DividendForm.insufficientBalance', {
+        payout: formatWithThousands(payout),
+        tick,
+        balance: formatWithThousands(balance),
+        ceiling,
+    }, 'This pays ~{payout} {tick} in total, more than the {balance} {tick} this address holds.{ceiling}');
 }

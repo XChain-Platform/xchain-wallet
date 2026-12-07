@@ -1,0 +1,43 @@
+// Copyright © 2025–2026 Dankest, LLC
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+const messages = {
+    'createWallet.backToPreviousStep': 'Вернуться к предыдущему шагу',
+    'createWallet.walletCreationStatus': 'Состояние создания кошелька',
+    'createWallet.step3Of3': 'Шаг 3 из 3',
+    'createWallet.createWallet': 'Создать кошелёк',
+    'createWallet.walletAlreadyCreated': 'Кошелёк уже создан',
+    'createWallet.staleWindowNotice': 'Фраза восстановления из этого окна не была сохранена, потому что кошелёк создан в другом окне. Ничего не записывайте из этого окна.',
+    'createWallet.verifyRecoveryPhrase': 'Проверка фразы восстановления',
+    'createWallet.word': 'Слово {p}',
+    'createWallet.wordHelp': 'Слово номер {p} из только что записанной фразы восстановления. Введите его в точности как записано.',
+    'createWallet.step2Of3': 'Шаг 2 из 3',
+    'createWallet.copyingIsDisabledToKeep': 'Копирование отключено, чтобы фраза восстановления не попала в общий буфер обмена.',
+    'createWallet.iHaveSavedMyRecovery': 'Я надёжно сохранил фразу восстановления.',
+    'createWallet.revealPhraseFirst': 'Сначала покажите фразу.',
+    'createWallet.tickSavedFirst': 'Установите этот флажок после сохранения фразы.',
+    'createWallet.savedPhraseHelp': 'Подтверждает, что фраза восстановления записана и хранится в безопасном месте. Затем нужно будет ввести несколько слов из неё для проверки.',
+    'createWallet.step1Of3': 'Шаг 1 из 3',
+    'createWallet.walletNameHelp': 'Имя этого кошелька на данном устройстве. Его можно изменить позже.',
+    'createWallet.passwordAdvice': 'Пароль шифрует этот кошелёк на данном устройстве. Если вы его забудете, кошелёк можно восстановить с помощью фразы восстановления, которая будет показана далее. Не менее {MIN_PASSWORD_LENGTH} символов. Используйте уникальный пароль: чем он длиннее, тем надёжнее.',
+    'createWallet.confirmPasswordHelp': 'Введите тот же пароль ещё раз, чтобы опечатка не лишила вас доступа.',
+    'createWallet.recoveryPhraseLengthHelp': 'Количество слов во фразе восстановления. Оба варианта безопасны, но 12 слов быстрее записать и проверить.',
+    'createWallet.confirmPassphraseHelp': 'Введите дополнительную парольную фразу ещё раз. Регистр букв и пробелы должны точно совпадать.',
+    'createWallet.useABip39PassphraseAdvanced': 'Использовать дополнительную парольную фразу',
+    'createWallet.extraPassphraseTitle': 'Дополнительная парольная фраза',
+    'createWallet.extraPassphraseOn': 'Включена',
+    'createWallet.extraPassphraseOff': 'Выключена',
+    'createWallet.thisExtraSecretCombinesWith': 'Этот дополнительный секрет вместе с фразой восстановления создаёт другой кошелёк. При восстановлении его нужно ввести в точности. Аппаратные кошельки обрабатывают его на устройстве.',
+    'createWallet.saveThisPassphraseSeparatelyFrom': 'Храните эту парольную фразу отдельно от фразы восстановления. Для восстановления кошелька нужны обе фразы. Её нельзя сбросить или восстановить, а при отсутствии или опечатке без предупреждения откроется другой кошелёк. Регистр букв и пробелы имеют значение.',
+    'createWallet.requiredWhenEnabled': 'Обязательно, если включено.',
+    'createWallet.recoveryPhraseLength': 'Длина фразы восстановления',
+    'createWallet.xchainPlatformIsEncryptingYour': 'XChain Platform шифрует кошелёк с помощью вашего пароля. На некоторых устройствах это может занять минуту. Не закрывайте приложение.',
+    'createWallet.showRecoveryPhraseTitle': 'Показать фразу восстановления',
+    'createWallet.showRecoveryPhrasePasswordHelp': 'Пароль, который разблокирует этот кошелёк на данном устройстве. Введите его и нажмите «Показать». Фраза восстановления появится только после проверки пароля.',
+    'createWallet.recoveryPhraseScreenShare': 'Если вы ведёте запись экрана или показываете его другим, остановитесь.',
+    'createWallet.recoveryPhraseNotice': 'Запишите эти слова, храните их без подключения к сети и никому не сообщайте.',
+    'createWallet.enterTheExtraPassphraseOrUncheck': 'Введите дополнительную парольную фразу или снимите флажок, чтобы создать кошелёк без неё.',
+    'createWallet.extraPassphrasesDoNotMatch': 'Дополнительные парольные фразы не совпадают.',
+};
+
+export default messages;

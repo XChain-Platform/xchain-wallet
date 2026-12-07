@@ -253,7 +253,7 @@ describe('BridgeMoveForm: the destination is resolved from the user\'s own accou
         );
     });
 
-    it('does not overwrite a typed address when the asynchronous own-address prefill arrives', async () => {
+    it('doesn\'t overwrite a typed address when the asynchronous own-address prefill arrives', async () => {
         let resolveNewest;
         mount({
             getNewestAddress: vi.fn(() => new Promise((resolve) => { resolveNewest = resolve; })),
@@ -272,7 +272,7 @@ describe('BridgeMoveForm: the destination is resolved from the user\'s own accou
         fireEvent.change(amountInput(), { target: { value: '10' } });
 
         fireEvent.change(field, { target: { value: 'not an address' } });
-        expect(await screen.findAllByText('This is not a valid address.', {}, WAIT)).not.toHaveLength(0);
+        expect(await screen.findAllByText('This isn\'t a valid address.', {}, WAIT)).not.toHaveLength(0);
         expect(field).toHaveAttribute('aria-invalid', 'true');
         expect(moveButton()).toBeEnabled();
 
@@ -386,12 +386,12 @@ describe('BridgeMoveForm: unhappy path - no destination account', () => {
         mount({ byChain: { [BTC]: [BTC_ADDRESS] } });
         const msg = await screen.findByText(/You have no address on another network yet/i, {}, WAIT);
         expect(msg.textContent).toContain('Use Receive to create one first');
-        expect(msg.textContent).toContain('cannot be redirected once it applies');
+        expect(msg.textContent).toContain('can\'t be redirected once it applies');
         expect(screen.queryByLabelText('Receive at')).toBeNull();
         expect(moveButton()).toBeEnabled();
     });
 
-    it('does not treat an empty address group as a usable destination', async () => {
+    it('doesn\'t treat an empty address group as a usable destination', async () => {
         mount({ byChain: { [BTC]: [BTC_ADDRESS], [DOGE]: [] } });
         expect(await screen.findByText(/You have no address on another network yet/i, {}, WAIT))
             .toBeInTheDocument();
@@ -400,7 +400,7 @@ describe('BridgeMoveForm: unhappy path - no destination account', () => {
     });
 });
 
-describe('BridgeMoveForm: unhappy path - a chain the token cannot bridge to', () => {
+describe('BridgeMoveForm: unhappy path - a chain the token can\'t bridge to', () => {
     it('refuses a destination the issuer never opted in to without repeating network names', async () => {
         mount({
             byChain: { [DOGE]: [DOGE_ADDRESS], [BTC]: [BTC_ADDRESS] },
@@ -408,12 +408,12 @@ describe('BridgeMoveForm: unhappy path - a chain the token cannot bridge to', ()
             balances: { FUFU: '100' },
             tokenInfo: { chainId: DOGE, tick: 'FUFU', bridgeChains: 'LTC' },
         });
-        const msg = await screen.findByText(/cannot move to the selected destination network/i, {}, WAIT);
+        const msg = await screen.findByText(/can't move to the selected destination network/i, {}, WAIT);
         expect(msg.textContent).not.toMatch(/Bitcoin|Litecoin|mainnet|regtest|testnet|not mainnet/i);
         expect(moveButton()).toBeEnabled();
     });
 
-    it('offers only the origin network for a bridged copy, so a burn cannot be aimed anywhere else', async () => {
+    it('offers only the origin network for a bridged copy, so a burn can\'t be aimed anywhere else', async () => {
         mount({
             byChain: { [DOGE]: [DOGE_ADDRESS], [BTC]: [BTC_ADDRESS], [LTC]: [LTC_ADDRESS] },
             initialTick: 'BTC.PEPECASH',
@@ -451,7 +451,7 @@ describe('BridgeMoveForm: unhappy path - a chain the token cannot bridge to', ()
 });
 
 describe('BridgeMoveForm: unhappy path - amount below the protocol fee', () => {
-    it('warns with the REAL quoted fee, and quotes the bytes it is about to send', async () => {
+    it('warns with the REAL quoted fee, and quotes the bytes it\'s about to send', async () => {
         const messaging = mount({ feeQuote: { supported: true, xchainFee: '0.05000000' } });
         await waitFor(
             () => expect(screen.getByLabelText('Receive at')).toHaveValue(DOGE_ADDRESS.address),
@@ -487,7 +487,7 @@ describe('BridgeMoveForm: unhappy path - amount below the protocol fee', () => {
         expect(moveButton()).not.toBeDisabled();
     });
 
-    it('says nothing when the venue will not quote a fee, rather than guessing one', async () => {
+    it('says nothing when the venue won\'t quote a fee, rather than guessing one', async () => {
         const messaging = mount({ feeQuote: { supported: false } });
         await waitFor(
             () => expect(screen.getByLabelText('Receive at')).toHaveValue(DOGE_ADDRESS.address),
@@ -499,7 +499,7 @@ describe('BridgeMoveForm: unhappy path - amount below the protocol fee', () => {
         expect(screen.queryByText(/in protocol fees/i)).toBeNull();
     });
 
-    it('discloses the quoted protocol fee even when it is less than the amount', async () => {
+    it('discloses the quoted protocol fee even when it\'s less than the amount', async () => {
         mount({ feeQuote: { supported: true, xchainFee: '0.05000000' } });
         await waitFor(
             () => expect(screen.getByLabelText('Receive at')).toHaveValue(DOGE_ADDRESS.address),
@@ -548,7 +548,7 @@ describe('BridgeMoveForm: unhappy path - amount above balance', () => {
         );
         fireEvent.change(amountInput(), { target: { value: '11' } });
         const msg = await screen.findByText(/You hold 10 XCHAIN at the source address/i, {}, WAIT);
-        expect(msg.textContent).toContain('cannot be partly funded');
+        expect(msg.textContent).toContain('can\'t be partly funded');
         expect(moveButton()).toBeEnabled();
     });
 
@@ -616,7 +616,7 @@ describe('BridgeMoveForm: invalid action fields', () => {
         expect(moveButton()).toBeEnabled();
     });
 
-    it('blocks memo delimiters that cannot be serialized', async () => {
+    it('blocks memo delimiters that can\'t be serialized', async () => {
         mount();
         await waitFor(
             () => expect(screen.getByLabelText('Receive at')).toHaveValue(DOGE_ADDRESS.address),
@@ -624,7 +624,7 @@ describe('BridgeMoveForm: invalid action fields', () => {
         );
         fireEvent.change(amountInput(), { target: { value: '1' } });
         fireEvent.change(screen.getByLabelText('Memo'), { target: { value: 'left|right' } });
-        expect(await screen.findByText('Memo cannot contain "|" or ";".')).toBeInTheDocument();
+        expect(await screen.findByText('Memo can\'t contain "|" or ";".')).toBeInTheDocument();
         expect(moveButton()).toBeEnabled();
     });
 
@@ -644,7 +644,7 @@ describe('BridgeMoveForm: invalid action fields', () => {
     it('blocks malformed source and destination addresses before compose', async () => {
         const badSource = { ...BTC_ADDRESS, address: 'not-a-bitcoin-address' };
         const messaging = mount({ byChain: { [BTC]: [badSource], [DOGE]: [DOGE_ADDRESS] } });
-        expect(await screen.findByText('This is not a valid address.', {}, WAIT))
+        expect(await screen.findByText('This isn\'t a valid address.', {}, WAIT))
             .toBeInTheDocument();
         expect(moveButton()).toBeEnabled();
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
@@ -652,7 +652,7 @@ describe('BridgeMoveForm: invalid action fields', () => {
         cleanup();
         const badDestination = { ...DOGE_ADDRESS, address: 'not-a-dogecoin-address' };
         const second = mount({ byChain: { [BTC]: [BTC_ADDRESS], [DOGE]: [badDestination] } });
-        expect(await screen.findAllByText('This is not a valid address.', {}, WAIT))
+        expect(await screen.findAllByText('This isn\'t a valid address.', {}, WAIT))
             .not.toHaveLength(0);
         expect(moveButton()).toBeEnabled();
         expect(second.composeForConfirm).not.toHaveBeenCalled();
@@ -788,7 +788,7 @@ describe('BridgeMoveForm: one message for the current state', () => {
         fireEvent.click(moveButton());
 
         expect(await screen.findByText(/bridge settings changed/i, {}, WAIT)).toBeInTheDocument();
-        expect(screen.queryByText('This token cannot move to the selected destination network.')).toBeNull();
+        expect(screen.queryByText('This token can\'t move to the selected destination network.')).toBeNull();
     });
 });
 

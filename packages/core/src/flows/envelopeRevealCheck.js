@@ -95,7 +95,10 @@ export function checkEnvelopeReveal({
     // rule below must still prove the leaf carries exactly the approved BATCH.
     const selfComposedBatch = decoded?.ok === false && decoded.reason === 'BATCH_UNSUPPORTED'
         && typeof actionString === 'string' && actionString.startsWith('BATCH|');
-    if (!undecodableSize && !selfComposedBatch && (!decoded?.ok || decoded.actionString !== actionString)) {
+    const selfComposedMultiLegSend = decoded?.ok === false && decoded.reason === 'MULTI_LEG_UNSUPPORTED'
+        && typeof actionString === 'string' && actionString.startsWith('SEND|');
+    if (!undecodableSize && !selfComposedBatch && !selfComposedMultiLegSend
+        && (!decoded?.ok || decoded.actionString !== actionString)) {
         return { ok: false, reason: 'REVEAL_ACTION_MISMATCH' };
     }
 

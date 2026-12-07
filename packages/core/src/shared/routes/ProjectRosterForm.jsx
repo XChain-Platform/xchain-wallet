@@ -44,6 +44,7 @@ import { preferredSourceId } from '../addressSelection.js';
 import { extractActionIndex } from '../utils/actionIndexFromTx.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ResultScreen } from '../components/ResultScreen.jsx';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
@@ -71,6 +72,12 @@ import '../../i18n/locales/en/projectRoster.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/routes.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/pinned10.js';
 import rosterStyles from './ProjectRosterForm.module.css';
 import { listActionSize, listActionSizeError } from '../utils/listActionSize.js';
 
@@ -278,7 +285,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
             const text = (typeof content === 'string' ? content : '').replace(/^﻿/, '').trim();
             const next = ticksText.trim() ? `${ticksText}\n${text}` : text;
             setTicksText(next);
-            setTicksFile({ name: file?.name || 'Tickers file', before: ticksText, after: next });
+            setTicksFile({ name: file?.name || t('screen.projectRosterForm.tickersFile', undefined, 'Tickers file'), before: ticksText, after: next });
             setFormError(null);
             setTokensError(null);
         },
@@ -310,11 +317,11 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
                 setAddressesByChain(byChain || {});
                 setActiveByChain(active || {});
                 if (!byChain || !Object.values(byChain).some((rows) => Array.isArray(rows) && rows.length > 0)) {
-                    setLoadError('No address on this network yet. Use Receive to generate one first.');
+                    setLoadError(t('screen.projectRosterForm.noAddressYet', undefined, 'No address on this network yet. Use Receive to generate one first.'));
                 }
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('composeMessage.loadFailed', undefined, 'Failed to load addresses.')));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging]);
@@ -356,7 +363,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
         setListDescription('');
         setPrefilled(false);
         if (typeof messaging?.getProjectForToken !== 'function') {
-            setRosterLoadError('Current official-token list lookup is unavailable.');
+            setRosterLoadError(t('screen.projectRosterForm.lookupUnavailable', undefined, 'Current official-token list lookup is unavailable.'));
             setRosterChecked(true);
             return undefined;
         }
@@ -369,7 +376,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
             })
             .catch(() => {
                 if (cancelled) return;
-                setRosterLoadError('Failed to load the current official-token list. Try again in a moment.');
+                setRosterLoadError(t('screen.projectRosterForm.listLoadFailed', undefined, 'Failed to load the current official-token list. Try again in a moment.'));
                 setRosterChecked(true);
             });
         return () => { cancelled = true; };
@@ -476,23 +483,21 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
         const tick_ = async () => {
             if (cancelled) return;
             setWaitElapsed(Math.floor((Date.now() - started) / 1000));
-            if (typeof document !== 'undefined'
-                && document.visibilityState === 'hidden') return;
             try {
                 const resp = await messaging.getActionByTxid({ chainId, txid: listTxid });
                 if (cancelled) return;
                 const idx = extractActionIndex(resp);
                 if (idx) {
                     setListActionIndex(idx);
-                    setStage('review-link');
+                    setStage('review-link'); // i18n-ignore: internal stage identifier
                 }
             } catch (err) {
                 // Keep polling through transient network errors.
             }
         };
         tick_();
-        const handle = setInterval(tick_, POLL_INTERVAL_MS);
-        return () => { cancelled = true; clearInterval(handle); };
+        const stopPoll = startVisibleInterval(tick_, POLL_INTERVAL_MS);
+        return () => { cancelled = true; stopPoll(); };
     }, [stage, listTxid, chainId, messaging]);
 
     const descriptor = chainId ? chainRegistry.get(chainId) : null;
@@ -713,14 +718,14 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
         setFeeRefused(Boolean(feeStop));
         if (feeStop) { setFormError(feeStop.formError); return; }
         if (!fromAddress) {
-            setFormError('No signing address available on this network.');
+            setFormError(t('publishFile.noSigner', undefined, 'No signing address available on this network.'));
             return;
         }
         if (issuerEligibility.pending) {
             // A tick read before it was issued can sit cached as unknown, so
             // the refused tap asks again.
             if (!issuerAddress) invalidateTokenInfo(chainId, tick);
-            setFormError(`Wait for the wallet to verify the current owner of ${tick}.`);
+            setFormError(t('unbindForm.ownerPending', { tick }, 'Wait for the wallet to verify the current owner of {tick}.'));
             return;
         }
         if (issuerEligibility.error) {
@@ -730,7 +735,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
             return;
         }
         if (!rosterChecked || !listDetailChecked || metaSupported === null) {
-            setFormError('Still loading the current official-token list. One moment.');
+            setFormError(t('screen.projectRosterForm.listLoading', undefined, 'Still loading the current official-token list. One moment.'));
             return;
         }
         if (nameError || descriptionError) {
@@ -738,7 +743,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
             return;
         }
         if (rosterItems.invalid.length > 0) {
-            refuseTokens(`These don't look like token names: ${rosterItems.invalid.join(', ')}`);
+            refuseTokens(t('screen.AirdropForm.invalidTokenNames', { tokens: rosterItems.invalid.join(', ') }, "These don't look like token names: {tokens}"));
             return;
         }
         if (memberTicks.length === 0) {
@@ -759,7 +764,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
             return;
         }
         if (memo && /[|;]/.test(memo)) {
-            setFormError('Memo cannot contain | or ; characters.');
+            setFormError(t('screen.AirdropForm.memoInvalid', undefined, "Memo can't contain | or ; characters."));
             return;
         }
         const memoTooLong = memoLengthError(memo.trim());
@@ -775,15 +780,15 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
         if (!issueActionIndex) {
             setFormError(
                 genesisError
-                    ? `Couldn't load the creation record for ${tick}. Try again in a moment.`
+                    ? t('screen.projectRosterForm.creationLoadFailed', { tick }, "Couldn't load the creation record for {tick}. Try again in a moment.")
                     : genesisChecked
-                    ? `The creation record for ${tick} isn't indexed yet. Try again in a minute.`
-                    : 'Still looking up the project\'s creation record. One moment.',
+                    ? t('screen.projectRosterForm.creationNotIndexed', { tick }, "The creation record for {tick} isn't indexed yet. Try again in a minute.")
+                    : t('screen.projectRosterForm.creationPending', undefined, "Still looking up the project's creation record. One moment."),
             );
             return;
         }
         setFormError(null);
-        setStage('review-list');
+        setStage('review-list'); // i18n-ignore: internal stage identifier
     }
 
     // The encoder options every leg carries: the chain-required native
@@ -830,16 +835,16 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
             });
             if (res?.queued) { setQueuedLeg(res); return; }
             const txid = res?.txid || res?.broadcast?.txid;
-            if (!txid) throw new Error('List broadcast did not return a transaction ID.');
+            if (!txid) throw new Error(t('screen.projectRosterForm.listNoTxid', undefined, "List broadcast didn't return a transaction ID."));
             setMetaTxid(txid);
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal stage identifier
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(
                 err?.name === 'InvalidPasswordError'
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
                     : submitFailureMessage(err, {
-                        chainId, coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || 'List broadcast failed.',
+                        chainId, coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || t('screen.projectRosterForm.listBroadcastFailed', undefined, 'List broadcast failed.'),
                     }),
             );
         } finally {
@@ -852,7 +857,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
         if (submitting) return;
         if (!hw && !signerReady && password.length === 0) {
             setSubmitError(null);
-            reviewErrors.validate({ 'project-roster-password': 'Enter your wallet password.' });
+            reviewErrors.validate({ 'project-roster-password': t('locked.enterYourPassword', undefined, 'Enter your wallet password.') });
             return;
         }
         if (hw && hwStatus !== 'available') return;
@@ -878,17 +883,17 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
             // A transient broadcast failure resolves as queued: signed, not on the network.
             if (res?.queued) { setQueuedLeg(res); return; }
             const txid = res?.txid || res?.broadcast?.txid;
-            if (!txid) throw new Error('List broadcast did not return a transaction ID.');
+            if (!txid) throw new Error(t('screen.projectRosterForm.listNoTxid', undefined, "List broadcast didn't return a transaction ID."));
             setListTxid(txid);
-            setStage('wait-index');
+            setStage('wait-index'); // i18n-ignore: internal stage identifier
         } catch (err) {
             if (isUserRejection(err)) return;
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
                 isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
                     : submitFailureMessage(err, {
-                        chainId, coinTicker, fallback: err?.message || 'List broadcast failed.',
+                        chainId, coinTicker, fallback: err?.message || t('screen.projectRosterForm.listBroadcastFailed', undefined, 'List broadcast failed.'),
                     }),
             );
             if (!hw) {
@@ -905,7 +910,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
         if (submitting || !listActionIndex || !issueActionIndex) return;
         if (!hw && !signerReady && password.length === 0) {
             setSubmitError(null);
-            reviewErrors.validate({ 'project-roster-password': 'Enter your wallet password.' });
+            reviewErrors.validate({ 'project-roster-password': t('locked.enterYourPassword', undefined, 'Enter your wallet password.') });
             return;
         }
         if (hw && hwStatus !== 'available') return;
@@ -941,17 +946,17 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
             });
             if (res?.queued) { setQueuedLeg(res); return; }
             const txid = res?.txid || res?.broadcast?.txid;
-            if (!txid) throw new Error('Link broadcast did not return a transaction ID.');
+            if (!txid) throw new Error(t('screen.projectRosterForm.linkNoTxid', undefined, "Link broadcast didn't return a transaction ID."));
             setLinkTxid(txid);
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal stage identifier
         } catch (err) {
             if (isUserRejection(err)) return;
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
                 isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
                     : submitFailureMessage(err, {
-                        chainId, coinTicker, fallback: err?.message || 'Link broadcast failed.',
+                        chainId, coinTicker, fallback: err?.message || t('screen.projectRosterForm.linkBroadcastFailed', undefined, 'Link broadcast failed.'),
                     }),
             );
             if (!hw) {
@@ -966,9 +971,9 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
     const header = (
         <PageHeader
             onBack={onBack}
-            backLabel="Back"
+            backLabel={t('common.back', undefined, 'Back')}
             // Plain name for what this page edits.
-            title="Project Tokens"
+            title={t('screen.projectRosterForm.title', undefined, 'Project Tokens')}
             subtitle={tick}
         />
     );
@@ -985,14 +990,9 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
     if (isWatcherMode) {
         return wrap(
             <ListPage>
-                <h2 className={styles.successTitle}>Not available when another phone signs</h2>
+                <h2 className={styles.successTitle}>{t('screen.AirdropForm.watcherUnavailable', undefined, 'Not available when another phone signs')}</h2>
                 <p className={styles.hint}>
-                    Publishing an official-token list is a two-phase action:
-                    the wallet broadcasts the list, waits for it to be
-                    indexed, then broadcasts the link that makes it official.
-                    A wallet that another phone signs for can't watch the
-                    list land on-chain, so this flow can't be split across
-                    two phones today.
+                    {t('screen.projectRosterForm.watcherBody', undefined, "Publishing an official-token list is a two-phase action: the wallet broadcasts the list, waits for it to be indexed, then broadcasts the link that makes it official. A wallet that another phone signs for can't watch the list land on-chain, so this flow can't be split across two phones today.")}
                 </p>
             </ListPage>,
         );
@@ -1006,7 +1006,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
         );
     }
     if (!addressesByChain) {
-        return wrap(<ListPage><p className={styles.hint}>Loading wallet…</p></ListPage>);
+        return wrap(<ListPage><p className={styles.hint}>{t('composeMessage.loadingWallet', undefined, 'Loading wallet…')}</p></ListPage>);
     }
     if (rosterLoadError) {
         return wrap(
@@ -1049,7 +1049,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
                 chainLabel={descriptor?.displayName || chainId}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', { amount: feeEstimate.coinAmount, ticker: coinTicker }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 coinTicker={coinTicker}
                 signerReady={signerReady}
@@ -1070,7 +1070,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
     if (queuedLeg) {
         return wrap(
             <ListPage>
-                <ResultScreen state="signed-not-broadcast" onDone={onBack} what="official token list" unsaved={queuedLeg?.unsaved} />
+                <ResultScreen state="signed-not-broadcast" onDone={onBack} what={t('screen.projectRosterForm.officialTokenList', undefined, 'official token list')} unsaved={queuedLeg?.unsaved} />
             </ListPage>,
         );
     }
@@ -1087,7 +1087,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
                     {editIsDetailsOnly ? t('projectRoster.savedHint', { tick }) : t('projectRoster.updatedHint', { tick })}
                 </p>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', undefined, 'Done')}</Button>
                 </div>
             </ListPage>,
         );
@@ -1096,18 +1096,16 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
     if (stage === 'done') {
         return wrap(
             <ListPage>
-                <h2 className={styles.successTitle}>Official list published</h2>
-                <p className={styles.successLabel}>List transaction</p>
+                <h2 className={styles.successTitle}>{t('screen.projectRosterForm.published', undefined, 'Official list published')}</h2>
+                <p className={styles.successLabel}>{t('screen.projectRosterForm.listTransaction', undefined, 'List transaction')}</p>
                 <code className={styles.txid}>{listTxid}</code>
-                <p className={styles.successLabel}>Link transaction</p>
+                <p className={styles.successLabel}>{t('screen.projectRosterForm.linkTransaction', undefined, 'Link transaction')}</p>
                 <code className={styles.txid}>{linkTxid}</code>
                 <p className={styles.hint}>
-                    Once the link confirms, every token on the list is marked
-                    as an official token of the {tick} project in the explorer
-                    and wallets. Publishing a new list later replaces this one.
+                    {t('screen.projectRosterForm.publishedHint', { tick }, 'Once the link confirms, every token on the list is marked as an official token of the {tick} project in the explorer and wallets. Publishing a new list later replaces this one.')}
                 </p>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', undefined, 'Done')}</Button>
                 </div>
             </ListPage>,
         );
@@ -1118,31 +1116,29 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
         const slow = minutes >= 5;
         return wrap(
             <ListPage>
-                <h2 className={styles.successTitle}>List is on its way</h2>
+                <h2 className={styles.successTitle}>{t('screen.projectRosterForm.listPending', undefined, 'List is on its way')}</h2>
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>List transaction</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.projectRosterForm.listTransaction', undefined, 'List transaction')}</dt>
                     <dd className={styles.detailsValue}>
                         <code className={styles.txid}>{listTxid}</code>
                     </dd>
-                    <dt className={styles.detailsLabel}>Elapsed</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.AirdropForm.elapsed', undefined, 'Elapsed')}</dt>
                     <dd className={styles.detailsValue}>
-                        {minutes > 0 ? `${minutes} min ${waitElapsed % 60}s` : `${waitElapsed}s`}
+                        {minutes > 0
+                            ? t('screen.AirdropForm.elapsedMinutes', { minutes, seconds: waitElapsed % 60 }, '{minutes} min {seconds}s')
+                            : t('screen.AirdropForm.elapsedSeconds', { seconds: waitElapsed }, '{seconds}s')}
                     </dd>
                 </dl>
                 <p className={styles.hint}>
-                    Waiting for the list to be confirmed and indexed.
-                    usually one or two blocks. Then one more signature links
-                    it to {tick} and makes it official.
+                    {t('screen.projectRosterForm.waitingHint', { tick }, 'Waiting for the list to be confirmed and indexed. usually one or two blocks. Then one more signature links it to {tick} and makes it official.')}
                 </p>
                 {slow ? (
                     <p className={styles.hint}>
-                        This is taking longer than usual. If you close this
-                        screen the list stays on-chain. You can finish the
-                        pairing later from Actions → Link.
+                        {t('screen.projectRosterForm.slowHint', undefined, 'This is taking longer than usual. If you close this screen the list stays on-chain. You can finish the pairing later from Actions → Link.')}
                     </p>
                 ) : null}
                 <div className={styles.actions}>
-                    <Button variant="ghost" icon={<Icon.XIcon />} onClick={onBack}>Close (Keep Waiting)</Button>
+                    <Button variant="ghost" icon={<Icon.XIcon />} onClick={onBack}>{t('screen.projectRosterForm.closeKeepWaiting', undefined, 'Close (Keep Waiting)')}</Button>
                 </div>
             </ListPage>,
         );
@@ -1152,7 +1148,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
         return wrap(
             <FormPage
                 demoGuard={demoGuard}
-                label="Review official token list"
+                label={t('screen.projectRosterForm.reviewList', undefined, 'Review official token list')}
                 onSubmit={handleSignList}
                 errors={reviewErrors}
                 status={hw && submitError ? (
@@ -1161,8 +1157,8 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
                 actions={(
                     <>
                         {/* Prevent the reconciled button from submitting the compose form. */}
-                        <Button variant="ghost" type="button" icon={<Icon.PencilIcon />} onClick={(event) => { event.preventDefault(); setStage('compose'); }} disabled={submitting}>
-                            Back to Edit
+                        <Button variant="ghost" type="button" icon={<Icon.PencilIcon />} onClick={(event) => { event.preventDefault(); setStage('compose'); /* i18n-ignore: internal stage identifier */ }} disabled={submitting}>
+                            {t('screen.projectRosterForm.backToEdit', undefined, 'Back to Edit')}
                         </Button>
                         <Button
                             type="submit"
@@ -1171,23 +1167,25 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
                             loading={submitting}
                             aria-disabled={hw && hwStatus !== 'available' ? 'true' : undefined}
                         >
-                            Publish List
+                            {t('screen.projectRosterForm.publishList', undefined, 'Publish List')}
                         </Button>
                     </>
                 )}
             >
                 <p className={styles.summary}>
-                    Publish the official-token list for {tick}
-                    {' '}({memberTicks.length} token{memberTicks.length === 1 ? '' : 's'}).
+                    {t('screen.projectRosterForm.publishSummary', {
+                        tick,
+                        count: memberTicks.length,
+                    }, 'Publish the official-token list for {tick} ({count, plural, one {# token} other {# tokens}}).')}
                 </p>
                 <dl className={styles.detailsList}>
                     {descriptor ? (
                         <>
-                            <dt className={styles.detailsLabel}>Network</dt>
+                            <dt className={styles.detailsLabel}>{t('send.fields.chain', undefined, 'Network')}</dt>
                             <dd className={styles.detailsValue}><ChainBadge descriptor={descriptor} size="sm" showName={false} /></dd>
                         </>
                     ) : null}
-                    <dt className={styles.detailsLabel}>From</dt>
+                    <dt className={styles.detailsLabel}>{t('send.fields.from', undefined, 'From')}</dt>
                     <dd className={styles.detailsValue}>
                         <AddressText address={fromAddress.address} />
                     </dd>
@@ -1204,7 +1202,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
                         </>
                     ) : null}
                 </dl>
-                <div className={rosterStyles.rosterList} role="list" aria-label="Tokens">
+                <div className={rosterStyles.rosterList} role="list" aria-label={t('components.tickItemsEditor.tokens', undefined, 'Tokens')}>
                     {memberTicks.map((memberTick) => (
                         <ListRow
                             role="listitem"
@@ -1215,11 +1213,10 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
                     ))}
                 </div>
                 <p className={styles.hint}>
-                    This is step 1 of 2. The list goes on-chain first; once
-                    it's indexed you'll sign one more transaction linking it
-                    to {tick}. {hw
-                        ? 'You will confirm on your hardware device twice.'
-                        : !signerReady ? 'You will enter your password twice.' : null}
+                    {t('screen.projectRosterForm.stepOneHint', { tick }, "This is step 1 of 2. The list goes on-chain first; once it's indexed you'll sign one more transaction linking it to {tick}.")}{' '}
+                    {hw
+                        ? t('screen.projectRosterForm.confirmTwice', undefined, 'You will confirm on your hardware device twice.')
+                        : !signerReady ? t('screen.projectRosterForm.passwordTwice', undefined, 'You will enter your password twice.') : null}
                 </p>
                 <SignCredentials
                     unlocked={signerReady}
@@ -1245,7 +1242,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
         return wrap(
             <FormPage
                 demoGuard={demoGuard}
-                label="Review official token link"
+                label={t('screen.projectRosterForm.reviewLink', undefined, 'Review official token link')}
                 onSubmit={handleSignLink}
                 errors={reviewErrors}
                 status={hw && submitError ? (
@@ -1259,33 +1256,32 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
                         loading={submitting}
                         aria-disabled={hw && hwStatus !== 'available' ? 'true' : undefined}
                     >
-                        Make It Official
+                        {t('screen.projectRosterForm.makeOfficial', undefined, 'Make It Official')}
                     </Button>
                 )}
             >
                 <p className={styles.summary}>
-                    Link the published list to {tick}. This makes it the
-                    project's official-token list.
+                    {t('screen.projectRosterForm.linkSummary', { tick }, "Link the published list to {tick}. This makes it the project's official-token list.")}
                 </p>
                 <dl className={styles.detailsList}>
                     {descriptor ? (
                         <>
-                            <dt className={styles.detailsLabel}>Network</dt>
+                            <dt className={styles.detailsLabel}>{t('send.fields.chain', undefined, 'Network')}</dt>
                             <dd className={styles.detailsValue}><ChainBadge descriptor={descriptor} size="sm" showName={false} /></dd>
                         </>
                     ) : null}
-                    <dt className={styles.detailsLabel}>From</dt>
+                    <dt className={styles.detailsLabel}>{t('send.fields.from', undefined, 'From')}</dt>
                     <dd className={styles.detailsValue}>
                         <AddressText address={fromAddress.address} />
                     </dd>
-                    <dt className={styles.detailsLabel}>Token-list record</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.projectRosterForm.listRecord', undefined, 'Token-list record')}</dt>
                     <dd className={styles.detailsValue}>
-                        On-chain
+                        {t('screen.projectRosterForm.onChain', undefined, 'On-chain')}
                         <span className={styles.detailsRef}>#{listActionIndex}</span>
                     </dd>
-                    <dt className={styles.detailsLabel}>Project creation record</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.projectRosterForm.creationRecord', undefined, 'Project creation record')}</dt>
                     <dd className={styles.detailsValue}>
-                        On-chain
+                        {t('screen.projectRosterForm.onChain', undefined, 'On-chain')}
                         <span className={styles.detailsRef}>#{issueActionIndex}</span>
                     </dd>
                 </dl>
@@ -1318,7 +1314,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', undefined, 'From Address')}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={(nextChainId) => {
@@ -1413,7 +1409,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Project tokens"
+            label={t('screen.projectRosterForm.formLabel', undefined, 'Project tokens')}
             onSubmit={handleReviewList}
             status={[
                 stepsLine,
@@ -1444,12 +1440,12 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
                     }}
                     networkHelp={t('projectRoster.networkHelp')}
                     address={fromAddress?.address || null}
-                    addressHelp={`Only the current owner of ${tick} can publish its official-token list.`}
+                    addressHelp={t('screen.projectRosterForm.addressHelp', { tick }, 'Only the current owner of {tick} can publish its official-token list.')}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', undefined, 'Choose source address')}
                     revealKey={revealFor('from')}
                     missing={noSourceOnChain ? (
-                        <FormNotice variant="error">No address on this network. Use Receive to generate one first.</FormNotice>
+                        <FormNotice variant="error">{t('send.source.noAddress', undefined, 'No address on this network. Use Receive to generate one first.')}</FormNotice>
                     ) : null}
                 />
             )}
@@ -1478,7 +1474,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
                 <p className={styles.hint}>{t('projectRoster.loadingList')}</p>
             ) : null}
             {metaSupported === false ? (
-                <FormNotice variant="status" title="Tokens only">
+                <FormNotice variant="status" title={t('screen.projectRosterForm.tokensOnly', undefined, 'Tokens only')}>
                     {t('projectRoster.metaUnsupported')}
                 </FormNotice>
             ) : null}
@@ -1513,14 +1509,14 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
                 )}
             />
             {rosterTruncated ? (
-                <FormNotice variant="warning" title="Full list unavailable">
+                <FormNotice variant="warning" title={t('screen.projectRosterForm.fullListUnavailable', undefined, 'Full list unavailable')}>
                     {t('projectRoster.truncated', { total: Number(currentRoster.total), loaded: currentRoster.members.length })}
                 </FormNotice>
             ) : null}
             {/* Only the list's owner can edit it; anyone else who owns the
                 project publishes it anew and links that, which this says. */}
             {saveKind === 'publish' ? (
-                <FormNotice variant="status" title="New official list">
+                <FormNotice variant="status" title={t('screen.projectRosterForm.newOfficialList', undefined, 'New official list')}>
                     {t('projectRoster.notOwnerRepublish', { tick })}
                 </FormNotice>
             ) : null}

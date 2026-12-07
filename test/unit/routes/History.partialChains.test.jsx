@@ -78,13 +78,13 @@ describe('History with one network unreadable', () => {
         return client;
     }
 
-    it('shows the rows that loaded and names the chain that could not be read', async () => {
+    it('shows the rows that loaded and names the chain that couldn\'t be read', async () => {
         setNavigatorOnline(true);
         mountHistory(twoChainClient(true));
 
         expect(await screen.findByRole('button', { name: /Send.*Confirmed/i })).toBeInTheDocument();
         expect(screen.getByText(/History for .*Dogecoin.* couldn't be read/i)).toBeInTheDocument();
-        expect(screen.queryByText(/Could not load history/)).toBeNull();
+        expect(screen.queryByText(/Couldn't load history/)).toBeNull();
         expect(readHistoryCache('wallet-a', 'account-a')).toBeNull();
     });
 
@@ -102,6 +102,6 @@ describe('History with one network unreadable', () => {
         client.getAddressHistory.mockRejectedValue(new Error('all down'));
         mountHistory(client);
 
-        expect(await screen.findByText(/Could not load history/)).toBeInTheDocument();
+        expect(await screen.findByText(/Couldn't load history/)).toBeInTheDocument();
     });
 });

@@ -1,0 +1,51 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC - https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+const messages = {
+    "projectRoster.listSection": "Официальные токены",
+    "projectRoster.detailsSection": "Подробности списка",
+    "projectRoster.tokenCount": "{count, plural, one {# токен} other {# токенов}}",
+    "projectRoster.noTokensSummary": "Пока нет",
+    "projectRoster.listName": "Имя списка",
+    "projectRoster.listNameHelp": "Отображается вместе с токенами проекта {tick} в кошельках и обозревателях, например «Игровые предметы {tick}». Хранится в блокчейне вместе со списком.",
+    "projectRoster.descriptionHelp": "Краткая заметка о назначении токенов и их связи с проектом. Хранится в блокчейне вместе со списком.",
+    "projectRoster.byteCount": "{used} / {max}",
+    "projectRoster.metaUnsupported": "Эта сеть пока не принимает имя или описание списка, поэтому список сохраняется только с его токенами.",
+    "projectRoster.tokensHelp": "Токены в списке {tick} получают значок «Официальный» в обозревателях и кошельках. Укажите по одному токену в строке или добавьте токен через окно выбора.",
+    "projectRoster.addToken": "Добавить токен",
+    "projectRoster.pickerTitle": "Добавить токен",
+    "projectRoster.loadingList": "Загрузка текущего списка токенов проекта…",
+    "projectRoster.notOwnerRepublish": "Этот адрес не владеет текущим списком, поэтому при сохранении список снова публикуется и связывается с {tick}.",
+    "projectRoster.truncated": "В этом списке содержится {total} токенов, а кошелек загрузил {loaded}, поэтому токены здесь изменить нельзя. Имя и описание по-прежнему можно изменить.",
+    "projectRoster.duplicate": "{tick} уже есть в списке.",
+    "projectRoster.otherNetwork": "Выберите токен в сети {network}. Список проекта учитывает только токены из своей сети.",
+    "projectRoster.noChange": "Нечего сохранять. Добавьте или удалите токен либо измените имя или описание.",
+    "projectRoster.noTokensRefusal": "Добавьте хотя бы один токен в список.",
+    "projectRoster.truncatedRefusal": "Токены здесь изменить нельзя, так как кошелек не смог загрузить весь список.",
+    "projectRoster.fixDetails": "Сначала исправьте имя и описание списка.",
+    "projectRoster.detailsLoadError": "Не удалось загрузить название и описание текущего списка. Повторите попытку через некоторое время.",
+    "projectRoster.metaError.pipe": "Не может содержать символ |.",
+    "projectRoster.metaError.semicolon": "Не может содержать символ ;.",
+    "projectRoster.metaError.unsafe": "Не может содержать управляющие символы, символы направления текста или символы нулевой ширины.",
+    "projectRoster.metaError.length": "Слишком длинное значение.",
+    "projectRoster.metaError.format": "Одиночный - не допускается.",
+    "projectRoster.create": "Создать и связать",
+    "projectRoster.save": "Обновить список",
+    "projectRoster.steps.label": "Что происходит при сохранении",
+    "projectRoster.steps.saveList": "Сохранить список",
+    "projectRoster.steps.link": "Связать с {tick}",
+    "projectRoster.steps.saved": "Список сохранен.",
+    "projectRoster.steps.linked": "Связано с {tick}",
+    "projectRoster.steps.updateList": "Обновление списка за одну транзакцию",
+    "projectRoster.steps.updateDetails": "Обновить имя и описание за одну транзакцию",
+    "projectRoster.savedTitle": "Токены проекта сохранены.",
+    "projectRoster.metaTransaction": "Транзакция сведений о списке",
+    "projectRoster.updateTransaction": "Транзакция обновления списка",
+    "projectRoster.savedHint": "После подтверждения обозреватели и кошельки покажут новое имя и описание токенов проекта {tick}.",
+    "projectRoster.updatedHint": "После подтверждения обозреватели и кошельки покажут обновленный список как токены проекта {tick}.",
+    "projectRoster.networkHelp": "Сеть токена, официальный список которого вы публикуете и в которой уплачивается комиссия.",
+};
+
+export default messages;

@@ -6,12 +6,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.xchain.wallet.android.wear.R
 import io.xchain.wallet.android.wear.data.DetailChart
 
 @Composable
 fun PriceLine(chart: DetailChart, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
+    val priceLineDescription = stringResource(R.string.w2_price_line)
+    Canvas(modifier.semantics { contentDescription = priceLineDescription }) {
         val points = chart.points.toDoubleArray()
         val xDomain = PriceLineScale.xDomain(points.size) ?: return@Canvas
         val yDomain = PriceLineScale.yDomain(points) ?: return@Canvas

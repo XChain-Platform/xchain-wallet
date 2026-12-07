@@ -58,7 +58,7 @@ describe('AddressPreferencesForm memo delimiters', () => {
             fireEvent.change(memo, { target: { value } });
             fireEvent.click(screen.getByRole('button', { name: /^Update preferences$/i }));
 
-            expect(await screen.findByText('Memo cannot contain "|" or ";".')).toBeTruthy();
+            expect(await screen.findByText('Memo can\'t contain "|" or ";".')).toBeTruthy();
             expect(screen.queryByTestId('confirm-modal')).toBeNull();
             // Only the mount prefill read runs; Review stops before its baseline read.
             expect(target.getAddressPreferences).toHaveBeenCalledTimes(1);

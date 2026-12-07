@@ -1,0 +1,13 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Rian Copper
+N:;Rian Copper;;;
+TEL;TYPE=work:+1 202 555 0152
+EMAIL;TYPE=home:rian.copper@example.com
+item1.ADR;TYPE=x-shipping:;;91 Paper Birch Road;Copper Hollow;VT;05401;United States
+item1.X-ABLabel:Shipping
+item1.X-XCHAIN-RECIPIENT:Mara Copper
+BDAY:19881123
+NOTE:Wallet export sample.
+X-XCHAIN-ADDRESS;TYPE=bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT;Cold storage
+END:VCARD

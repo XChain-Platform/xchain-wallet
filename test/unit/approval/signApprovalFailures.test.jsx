@@ -116,7 +116,7 @@ describe('SignApproval wallet and permission failures', () => {
         });
 
         expect(await screen.findByText(
-            'The requested signing account is not available in this wallet.',
+            'The requested signing account isn\'t available in this wallet.',
         )).toBeTruthy();
         fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
         expectApproveHeld();
@@ -214,7 +214,7 @@ describe('SignApproval PSBT failure branches', () => {
         mount('signPsbt', { payload: { psbtHex: '70736274ff' } });
 
         expect(await screen.findByTestId('confirm-status')).toHaveTextContent(
-            'No chain specified. Cannot decode this transaction.',
+            'No chain specified. Can\'t decode this transaction.',
         );
         fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
         expectApproveHeld();

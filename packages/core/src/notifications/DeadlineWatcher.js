@@ -51,13 +51,18 @@
 // order-fill notifications.
 
 import { targetBlockSecondsForCoin } from '../shared/utils/blockDateEstimate.js';
-import { explorerReadOnce } from '../sdk/explorerRateLimit.js';
+import {
+    EXPLORER_BACKGROUND_REQUEST,
+    explorerReadOnce,
+} from '../sdk/explorerRateLimit.js';
 import { taggedLogger } from './taggedLogger.js';
 import { withAlertInbox } from './notificationInbox.js';
 import { ActiveAddressPoll, isVaultLockedError } from './activeAddressPoll.js';
 
 // 15 min: BTC blocks are 10 min apart and the warning window is 24 h, so a slower beat loses nothing.
 const DEFAULT_INTERVAL_MS = 15 * 60 * 1000;
+const INITIAL_POLL_DELAY_MS = 8 * 1000;
+const READ_CONCURRENCY = 4;
 /** How far ahead a deadline counts as "approaching". */
 const DEFAULT_WINDOW_SECONDS = 24 * 60 * 60;
 const SEEN_CAP_PER_CHAIN = 500;
@@ -130,6 +135,8 @@ export class DeadlineWatcher {
         });
 
         this._timer = null;
+        this._initialTimer = null;
+        this._started = false;
         this._ticking = false;
         // Bumped by stop() so a tick still awaiting the network delivers nothing after a lock.
         this._generation = 0;
@@ -139,24 +146,36 @@ export class DeadlineWatcher {
         this._seenDirty = false;
     }
 
-    /** Begin polling. Fires an immediate tick, then every intervalMs. Idempotent. */
+    /** Begin polling after the cold-open window, then every intervalMs. Idempotent. */
     start() {
-        if (this._timer) return this;
-        this.pollOnce().catch((e) => this._log.error('DeadlineWatcher: initial poll failed', e));
+        if (this._started) return this;
+        this._started = true;
         this._timer = setInterval(() => {
             this.pollOnce().catch((e) => this._log.error('DeadlineWatcher: poll failed', e));
         }, this._intervalMs);
-        if (this._timer && typeof this._timer.unref === 'function') this._timer.unref();
+        if (typeof this._timer?.unref === 'function') this._timer.unref();
+        if (this._intervalMs > INITIAL_POLL_DELAY_MS) {
+            this._initialTimer = setTimeout(() => {
+                this._initialTimer = null;
+                this.pollOnce().catch((e) => this._log.error('DeadlineWatcher: initial poll failed', e));
+            }, INITIAL_POLL_DELAY_MS);
+            if (typeof this._initialTimer?.unref === 'function') this._initialTimer.unref();
+        }
         return this;
+    }
+
+    _clearPollingTimers() {
+        if (this._initialTimer) clearTimeout(this._initialTimer);
+        if (this._timer) clearInterval(this._timer);
+        this._initialTimer = null;
+        this._timer = null;
     }
 
     /** Stop polling and clear session state. */
     stop() {
         this._generation += 1;
-        if (this._timer) {
-            clearInterval(this._timer);
-            this._timer = null;
-        }
+        this._started = false;
+        this._clearPollingTimers();
         this._seen.clear();
         this._seenLoaded = false;
         this._seenDirty = false;
@@ -325,7 +344,12 @@ export class DeadlineWatcher {
         if (typeof sdk.getStatus !== 'function') return { blockTime: null, height: null };
         let status;
         try {
-            status = await explorerReadOnce(sdk, '/status', () => sdk.getStatus({ noRetry: true }));
+            status = await explorerReadOnce(
+                sdk,
+                '/status',
+                () => sdk.getStatus({ noRetry: true, ...EXPLORER_BACKGROUND_REQUEST }),
+                EXPLORER_BACKGROUND_REQUEST,
+            );
         } catch (e) {
             this._log.warn('DeadlineWatcher: getStatus failed', e);
             return { blockTime: null, height: null };
@@ -345,7 +369,6 @@ export class DeadlineWatcher {
      */
     async _collectMarketDeadlines(sdk, addrs, blockTime) {
         if (!Number.isFinite(blockTime)) return [];
-        const out = [];
         const lanes = [
             { kind: 'order', method: 'getOrders', type: 'address' },
             { kind: 'swap', method: 'getSwaps', type: 'address' },
@@ -353,43 +376,49 @@ export class DeadlineWatcher {
             // source (who runs it), not the address it pays out to.
             { kind: 'dispenser', method: 'getDispensers', type: 'source' },
         ];
-        for (const address of addrs) {
-            for (const lane of lanes) {
-                if (typeof sdk[lane.method] !== 'function') continue;
-                let raw;
-                try {
-                    raw = await sdk[lane.method](address, lane.type, { noRetry: true });
-                } catch (e) {
-                    this._log.warn(`DeadlineWatcher: ${lane.method} failed`, e);
-                    continue;
-                }
-                for (const listedRow of normalizeRows(raw)) {
-                    const row = lane.kind === 'dispenser'
-                        ? await hydrateDispenserDeadline(sdk, listedRow)
-                        : listedRow;
-                    if (!isOpenRow(row)) continue;
-                    const expiration = toNumber(row.state?.expiration ?? row.expiration);
-                    // 0 / absent means "never expires" in every one of these
-                    // three actions, so it is not a deadline at all.
-                    if (!Number.isFinite(expiration) || expiration <= 0) continue;
-                    const remaining = expiration - blockTime;
-                    if (remaining <= 0 || remaining > this._windowSeconds) continue;
-                    const actionIndex = String(row.action_index ?? '');
-                    if (!actionIndex) continue;
-                    const remainingText = `in ${describeWindow(remaining)}`;
-                    out.push({
-                        kind: lane.kind,
-                        actionIndex,
-                        key: `${lane.kind}:${actionIndex}`,
-                        remaining,
-                        remainingText,
-                        expiration,
-                        endBlock: null,
-                        body: (chainLabel) =>
-                            `Your ${LABEL_BY_KIND[lane.kind]} #${actionIndex} on ${chainLabel} expires ${remainingText}.`,
-                    });
-                }
+        const tasks = addrs.flatMap((address) => lanes
+            .filter((lane) => typeof sdk[lane.method] === 'function')
+            .map((lane) => ({ address, lane })));
+        const listings = await mapWithConcurrency(tasks, READ_CONCURRENCY, async ({ address, lane }) => {
+            try {
+                const raw = await sdk[lane.method](address, lane.type, {
+                    noRetry: true,
+                    ...EXPLORER_BACKGROUND_REQUEST,
+                });
+                return normalizeRows(raw).map((row) => ({ lane, row }));
+            } catch (e) {
+                this._log.warn(`DeadlineWatcher: ${lane.method} failed`, e);
+                return [];
             }
+        });
+        const listedRows = listings.flat();
+        const hydratedRows = await mapWithConcurrency(listedRows, READ_CONCURRENCY, async ({ lane, row }) => ({
+            lane,
+            row: lane.kind === 'dispenser' ? await hydrateDispenserDeadline(sdk, row) : row,
+        }));
+        const out = [];
+        for (const { lane, row } of hydratedRows) {
+            if (!isOpenRow(row)) continue;
+            const expiration = toNumber(row.state?.expiration ?? row.expiration);
+            // 0 / absent means "never expires" in every one of these
+            // three actions, so it is not a deadline at all.
+            if (!Number.isFinite(expiration) || expiration <= 0) continue;
+            const remaining = expiration - blockTime;
+            if (remaining <= 0 || remaining > this._windowSeconds) continue;
+            const actionIndex = String(row.action_index ?? '');
+            if (!actionIndex) continue;
+            const remainingText = `in ${describeWindow(remaining)}`;
+            out.push({
+                kind: lane.kind,
+                actionIndex,
+                key: `${lane.kind}:${actionIndex}`,
+                remaining,
+                remainingText,
+                expiration,
+                endBlock: null,
+                body: (chainLabel) =>
+                    `Your ${LABEL_BY_KIND[lane.kind]} #${actionIndex} on ${chainLabel} expires ${remainingText}.`,
+            });
         }
         return dedupeByKey(out);
     }
@@ -410,7 +439,10 @@ export class DeadlineWatcher {
 
         let openRaw;
         try {
-            openRaw = await sdk.getPolls('open', 'status', { noRetry: true });
+            openRaw = await sdk.getPolls('open', 'status', {
+                noRetry: true,
+                ...EXPLORER_BACKGROUND_REQUEST,
+            });
         } catch (e) {
             this._log.warn('DeadlineWatcher: getPolls failed', e);
             return [];
@@ -422,15 +454,19 @@ export class DeadlineWatcher {
         // Ballots cast: the poll index the vote points at.
         const votedIn = new Set();
         if (typeof sdk.getVotes === 'function') {
-            for (const address of addrs) {
-                let raw;
+            const votes = await mapWithConcurrency(addrs, READ_CONCURRENCY, async (address) => {
                 try {
-                    raw = await sdk.getVotes(address, 'address', { noRetry: true });
+                    return normalizeRows(await sdk.getVotes(address, 'address', {
+                        noRetry: true,
+                        ...EXPLORER_BACKGROUND_REQUEST,
+                    }));
                 } catch (e) {
                     this._log.warn('DeadlineWatcher: getVotes failed', e);
-                    continue;
+                    return [];
                 }
-                for (const v of normalizeRows(raw)) {
+            });
+            for (const rows of votes) {
+                for (const v of rows) {
                     const ref = v?.poll_action_index ?? v?.poll_index ?? v?.poll_ref;
                     if (ref != null) votedIn.add(String(ref));
                 }
@@ -506,7 +542,12 @@ async function hydrateDispenserDeadline(sdk, row) {
     const actionIndex = row?.action_index;
     if (actionIndex == null || typeof sdk?.getAction !== 'function') return row;
     try {
-        const response = await sdk.getAction(String(actionIndex));
+        const response = await explorerReadOnce(
+            sdk,
+            `/action/${encodeURIComponent(String(actionIndex))}`,
+            () => sdk.getAction(String(actionIndex)),
+            EXPLORER_BACKGROUND_REQUEST,
+        );
         const detail = response?.data && typeof response.data === 'object'
             ? response.data
             : response;
@@ -521,6 +562,20 @@ function dedupeByKey(rows) {
     const byKey = new Map();
     for (const r of rows) if (!byKey.has(r.key)) byKey.set(r.key, r);
     return Array.from(byKey.values());
+}
+
+async function mapWithConcurrency(items, concurrency, task) {
+    const results = new Array(items.length);
+    let next = 0;
+    const worker = async () => {
+        while (next < items.length) {
+            const index = next;
+            next += 1;
+            results[index] = await task(items[index], index);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+    return results;
 }
 
 /** Plain-language duration: "3 days", "5 hours", "20 minutes". */

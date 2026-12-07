@@ -20,6 +20,7 @@ const HEX_WORD = /(?<![A-Za-z0-9_])(?:hex|hexadecimal)(?![A-Za-z0-9_])/i;
 const EXTRACTORS = [
     /\b(?:label|hint|placeholder|aria-label|copyLabel)="([^"]*)"/g,
     /\bcopyLabel\(\s*'[^']*'\s*,\s*'([^']*)'\s*\)/g,
+    /(?:\b(?:label|hint|placeholder|aria-label|copyLabel)=\{|\bcopyLabel\(\s*'[^']*'\s*,\s*)t\(\s*'[^']*'\s*,\s*(?:undefined|\{[^{}]*\})\s*,\s*'([^']*)'\s*\)/g,
     /\b(?:setError|new Error)\(\s*'([^']*)'/g,
     /\b(?:setError|new Error)\(\s*`([^`]*)`/g,
     /\breturn\s+'([^']*)'/g,
@@ -52,10 +53,11 @@ describe('plain-language transaction labels in signing and broadcast screens', (
             "const psbtHex = HEX_RE.test(x) ? 'a' : 'b';",
             "throw new Error('Only hexadecimal bytes.');",
             'return `This hex at ${PSBT_MAGIC_HEX} fails.`;',
+            "<Input label={t('screen.example.copyCode', {}, 'Copy hex code')} />",
         ].join('\n');
         const strings = userFacingStrings(sample);
         expect(strings.filter((text) => HEX_WORD.test(text)))
-            .toEqual(['Copy hex', 'Only hexadecimal bytes.', 'This hex at  fails.']);
+            .toEqual(['Copy hex', 'Copy hex code', 'Only hexadecimal bytes.', 'This hex at  fails.']);
     });
 
     it.each(Object.entries(FILES))('%s shows no hex wording to the user', (_name, file) => {
@@ -64,13 +66,13 @@ describe('plain-language transaction labels in signing and broadcast screens', (
     });
 
     it('names the transaction data as code', () => {
-        expectSource(read(FILES.rawPsbtViewer), "copyLabel('psbt', 'Unsigned Transaction Code')");
+        expect(read(FILES.rawPsbtViewer)).toMatch(/copyLabel\('psbt', (?:'Unsigned Transaction Code'|t\('screen\.RawPsbtViewer\.unsignedTransactionCode', \{\}, 'Unsigned Transaction Code'\))\)/);
         expect(read(FILES.broadcastForm)).not.toContain('Signed transaction code');
         const sign = read(FILES.psbtSignForm);
-        expectSource(sign, 'label="Unsigned transaction code"');
-        expectSource(sign, 'aria-label="Unsigned transaction code"');
-        expectSource(sign, 'label="Signed PSBT (code)"');
-        expectSource(sign, 'label="Signed transaction (code)"');
+        expectSource(sign, "label={t('components.watcherResultPanel.unsignedTransactionHex2')}");
+        expectSource(sign, "aria-label={t('components.watcherResultPanel.unsignedTransactionHex2')}");
+        expect(sign).toMatch(/label=(?:"Signed PSBT \(code\)"|\{t\('screen\.psbtSignForm\.signedPsbtCode', undefined, 'Signed PSBT \(code\)'\)\})/);
+        expect(sign).toMatch(/label=(?:"Signed transaction \(code\)"|\{t\('screen\.psbtSignForm\.signedTransactionCode', undefined, 'Signed transaction \(code\)'\)\})/);
     });
 
     it('leaves code identifiers and test ids untouched', () => {

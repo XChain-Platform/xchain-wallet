@@ -190,7 +190,12 @@ function recordingMessaging({ walletMode = 'full', ...overrides } = {}) {
         // confirm page decodes its intent from.
         composeVoteForConfirm: (args) => {
             calls.push({ method: 'composeVoteForConfirm', args });
-            return Promise.resolve({ ...COMPOSED, voteParams: { VERSION: '0', TICK: 'JDOG' } });
+            return Promise.resolve({
+                ...COMPOSED,
+                voteParams: {
+                    tick: 'JDOG', question: 'Host composed question', maxSelections: '1', deposit: '999',
+                },
+            });
         },
         preflight: (args) => {
             calls.push({ method: 'preflight', args });
@@ -427,6 +432,10 @@ describe('Action forms confirm via the single-encode pipeline', () => {
                 // Option fields are numbered from 1; the wire list stays in order.
                 setValue(utils, 'Option 1', 'Yes');
                 setValue(utils, 'Option 2', 'No');
+            },
+            afterClick: (utils) => {
+                expect(utils.container.textContent).toContain('999 XCHAIN');
+                expect(utils.container.textContent).not.toContain('Which option wins?');
             },
         });
         // VOTE's wire encoding belongs to sdk.voting.createPollParams,

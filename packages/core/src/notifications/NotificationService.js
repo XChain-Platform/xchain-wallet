@@ -55,6 +55,7 @@ import { withAlertInbox } from './notificationInbox.js';
 import { composeRequestAlert } from './requestAlert.js';
 import { wantsPayDueAlert } from './payDueAlert.js';
 import { watchRequestFrom } from '../watch/buildWatchRequest.js';
+import { invalidateAddressHistory } from '../shared/utils/addressHistoryStore.js';
 
 const DEDUP_TTL_MS = 30_000;
 const DEDUP_CAP = 200;
@@ -557,6 +558,11 @@ export class NotificationService {
      */
     async _handle(addr, msg) {
         if (!msg || !msg.type) return;
+        invalidateAddressHistory({
+            walletId: addr.walletId,
+            chainId: addr.chainId,
+            address: addr.address,
+        });
         const epoch = this._stopEpoch;
 
         let settings = null;

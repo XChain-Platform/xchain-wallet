@@ -49,6 +49,23 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/develop' }}
 
 jobs:
+  themes:
+    name: Validate themes
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate theme packages
+        run: |
+          if [ ! -f tools/themes/validate.mjs ]; then
+            echo "Theme validator is not present yet; skipping theme validation."
+            exit 0
+          fi
+          node tools/themes/validate.mjs themes/
+
   # Unit + security + smoke. `pnpm run ci` is the same gate bin/ci-all.sh and the
   # pre-push hook run, so local and CI cannot disagree about what "green" means.
   #
@@ -460,6 +477,33 @@ jobs:
           path: test/e2e/playwright-report/
           retention-days: 7
 
+  e2e-custom-servers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable pnpm (corepack)
+        run: corepack enable
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run custom-server E2E suite
+        run: pnpm exec playwright test --config test/e2e/playwright.custom-servers.config.js
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-custom-servers
+          path: |
+            test/e2e/playwright-report/
+            test/e2e/test-results-custom-servers/
+          retention-days: 7
+
   # The required check named `e2e`. It runs whatever the shards did, because a
   # job skipped behind a failed need reports as passing to branch protection,
   # and fails unless every shard succeeded (a failed or cancelled shard fails
@@ -467,15 +511,18 @@ jobs:
   # names the failing shard instead.
   e2e:
     runs-on: ubuntu-24.04
-    needs: [e2e-shard]
+    needs: [e2e-shard, e2e-custom-servers]
     if: ${{ always() }}
     steps:
-      - name: Every e2e shard passed
+      - name: Every e2e shard and leg passed
         env:
           SHARDS: ${{ needs.e2e-shard.result }}
+          CUSTOM_SERVERS: ${{ needs.e2e-custom-servers.result }}
         run: |
           echo "e2e shards concluded: $SHARDS"
+          echo "custom-server e2e concluded: $CUSTOM_SERVERS"
           [ "$SHARDS" = success ] || { echo "::error::an e2e shard concluded $SHARDS; the shard jobs name the failing step"; exit 1; }
+          [ "$CUSTOM_SERVERS" = success ] || { echo "::error::the custom-server e2e job concluded $CUSTOM_SERVERS; its job names the failing step"; exit 1; }
 
   # The regtest specs sign and broadcast against a live chain, so the default
   # e2e job above excludes every *.regtest.spec.js. This job runs them against
@@ -652,7 +699,7 @@ jobs:
   # named by the step that hung.
   verdict:
     runs-on: ubuntu-24.04
-    needs: [test-shard, test, drift-guards, build, coverage-shard, coverage-merge, coverage, e2e-shard, e2e, e2e-regtest, audit]
+    needs: [themes, test-shard, test, drift-guards, build, coverage-shard, coverage-merge, coverage, e2e-shard, e2e-custom-servers, e2e, e2e-regtest, audit]
     # Runs whatever the others did. Gating it on success would silence it in
     # exactly the case it exists for.
     if: ${{ always() }}

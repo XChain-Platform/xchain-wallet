@@ -48,6 +48,7 @@ import { VAULT_SESSION_LOCK_NAME } from '../../core/src/flows/eraseSchedule.js';
 import { createFileRefResolver } from '../../core/src/flows/fileRefSource.js';
 import { amountRulesFromSdk } from '../../core/src/flows/amountRepresentability.js';
 import { PassphraseMismatchError } from '../../core/src/flows/unlockWallet.js';
+import { checkEndpoints } from '../../core/src/flows/endpointReachability.js';
 import { NotificationService } from '../../core/src/notifications/NotificationService.js';
 import { PriceAlertWatcher } from '../../core/src/notifications/PriceAlertWatcher.js';
 import * as notificationsIndex from '../../core/src/notifications/index.js';
@@ -195,9 +196,86 @@ import { deferNonCriticalWork } from './deferNonCriticalWork.js';
 import { createInAppApprovals } from '../../core/src/site_request/inAppApprovals.js';
 import { createSiteRequestRunner } from './approvalAdapter.js';
 import { nativeLinksPlugin, nativeSiteHooks } from './deeplinks/nativeSiteDelivery.js';
+import {
+    clearEndpointSaveCheck,
+    finishEndpointSaveCheck,
+    saveBootCspSettings,
+    stageEndpointSaveCheck,
+    takeEndpointSaveNotice,
+} from './bootCsp.js';
+import {
+    dispatchWatchOpenOnPhone,
+    listenWatchOpenOnPhone,
+} from './watchOpenOnPhone.js';
 
 const chainRegistry = defaultRegistry();
 const inAppApprovals = createInAppApprovals();
+
+function storageIfAvailable(name) {
+    try {
+        return globalThis[name];
+    } catch {
+        return null;
+    }
+}
+
+globalThis.xchainEndpointSaveBridge = {
+    stage(input) {
+        try {
+            if (usingNativeVault()) return false;
+            return stageEndpointSaveCheck(input, { storage: storageIfAvailable('localStorage') });
+        } catch {
+            return false;
+        }
+    },
+    takeNotice(chainId) {
+        try {
+            if (usingNativeVault()) return null;
+            return takeEndpointSaveNotice(chainId, storageIfAvailable('sessionStorage'));
+        } catch {
+            return null;
+        }
+    },
+    cancel(chainId) {
+        return clearEndpointSaveCheck(chainId, storageIfAvailable('localStorage'));
+    },
+};
+
+export async function reconcilePendingEndpointSave({
+    settings,
+    storage = storageIfAvailable('localStorage'),
+    noticeStorage = storageIfAvailable('sessionStorage'),
+    check = (endpoints) => checkEndpoints(endpoints, { fetch: globalThis.fetch }),
+    update = (patch) => sendMessage('settings.update', { patch }),
+} = {}) {
+    if (usingNativeVault()) return { status: 'none' };
+    const current = settings ?? await vault?.settings.get();
+    return finishEndpointSaveCheck({
+        settings: current,
+        chain: (chainId) => chainRegistry.get(chainId),
+        update,
+        check,
+        storage,
+        noticeStorage,
+    });
+}
+
+function applyEndpointSettingsUpdate({
+    type,
+    request,
+    settings,
+    storage = storageIfAvailable('localStorage'),
+    reload = globalThis.location?.reload?.bind(globalThis.location),
+} = {}) {
+    const patch = request && typeof request === 'object' ? request.patch : null;
+    if (type !== 'settings.update'
+        || !patch || !Object.prototype.hasOwnProperty.call(patch, 'sdkEndpoints')
+        || usingNativeVault()
+        || !saveBootCspSettings(settings, storage)
+        || typeof reload !== 'function') return false;
+    reload();
+    return true;
+}
 
 /**
  * Token-ticker price source for the price-alert watcher, or null when the
@@ -508,6 +586,20 @@ const createDevMockSdk = import.meta.env?.PROD ? null : (constructorOpts) => {
                     if (tick) return fakeHoldersFor(tick, chainId);
                     return [];
                 };
+            }
+            // The wallet history batch reads check the answer's shape, so the
+            // generic empty array below reads as an unsupported chain service and
+            // History shows its load error. Answer one empty page in each shape.
+            if (prop === 'getHistoryBatch') {
+                return async (addresses) => ({
+                    amount_unit: 'base',
+                    addresses: Array.isArray(addresses) ? addresses : [],
+                    next_cursor: null,
+                    actions: [],
+                });
+            }
+            if (prop === 'getNativeHistoryBatch') {
+                return async () => ({ transactions: [], cursor: null, history_from_height: 0 });
             }
             if (prop.startsWith('get')) {
                 return async () => [];
@@ -916,22 +1008,35 @@ const createShellNotifyAdapter = () => chooseNotifyAdapter({
 let nativeHomeState = {};
 if (isNativeShell(globalThis)) {
     const bridge = createWatchBridge();
+    listenWatchOpenOnPhone(globalThis, ({ kind, id }) => {
+        if (kind === 'request') {
+            notificationService?._handleDeliveryAction({ id, action: 'openOnPhone' });
+        }
+    });
     globalThis.addEventListener?.(HOME_BALANCES_PUBLISHED_EVENT, (event) => {
         nativeHomeState = event?.detail || {};
     });
     void Promise.all([
         import('../../core/src/watch/watchHost.js'),
         import('../../core/src/watch/watchIntents.js'),
-    ]).then(([{ startWatchHost }, { createWatchIntents }]) => {
+    ]).then(([{ clearPendingRequest, resendWatchArtwork, startWatchHost }, { createWatchIntents }]) => {
         void startWatchHost({ bridge });
         const intents = createWatchIntents({
             getRows: () => nativeHomeState.rows || [],
             getDetailOptions: () => nativeHomeState,
             getTokenInfo: ({ chainId, tick }) => sdkRegistry.get(chainId)?.getTokenInfo(tick),
             sendDetail: (detail) => bridge.sendDetail(detail),
-            refresh: () => globalThis.dispatchEvent?.(new CustomEvent(HOME_BALANCES_PUBLISHED_EVENT, { detail: nativeHomeState })),
-            markRead: (id) => sendMessage('alertInbox.markRead', { id }),
-            openOnPhone: (route) => globalThis.dispatchEvent?.(new CustomEvent('xc:watch-open-on-phone', { detail: { route } })),
+            refresh: () => {
+                globalThis.dispatchEvent?.(new CustomEvent(HOME_BALANCES_PUBLISHED_EVENT, { detail: nativeHomeState }));
+                resendWatchArtwork();
+            },
+            // The watch app reports in each time it opens; it may hold no icons yet.
+            onWatchState: () => resendWatchArtwork(),
+            markRead: (id) => {
+                clearPendingRequest(id);
+                return sendMessage('alertInbox.markRead', { id });
+            },
+            openOnPhone: (route) => dispatchWatchOpenOnPhone(globalThis, route),
         });
         bridge.onIntent(intents.handle);
     });
@@ -2403,6 +2508,7 @@ export async function unlockWalletLocal(req) {
         ownHost = host;
         startNotifications();
         sessionStarted = true;
+        void reconcilePendingEndpointSave().catch(() => {});
         // Backfill or refresh the recovery-phrase reset record off the reply path.
         startWebPhraseRecoveryReconcile(v, createMetaBackend(), masterKey, password);
         return pooled
@@ -2604,6 +2710,7 @@ export async function sendMessage(type, request) {
     if (response.ok) {
         // A broadcast or an address write changed this wallet's reads; saved ones are stale.
         if (isWalletDataWriteType(type)) markWalletDataStale();
+        applyEndpointSettingsUpdate({ type, request, settings: response.result });
         return response.result;
     }
     // Keeps `code` and the THROTTLED hints the envelope now carries; rebuilding

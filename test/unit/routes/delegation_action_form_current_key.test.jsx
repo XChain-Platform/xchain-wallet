@@ -86,7 +86,7 @@ describe('DelegationActionForm current delegation prefill', () => {
         mountForm({ getIndexerWatermark: vi.fn().mockRejectedValue(new Error('height unavailable')) });
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Could not verify which delegation is currently active. Enter the signing public key manually.',
+            "Couldn't verify which delegation is currently active. Enter the signing public key manually.",
         );
         expect(screen.getByLabelText('Signing pubkey to revoke')).toHaveValue('');
     });

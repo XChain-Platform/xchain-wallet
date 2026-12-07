@@ -86,15 +86,11 @@ const UNRESOLVED = new Map([
         'a recovery word suggestion; data, not copy'],
     ['packages/core/src/shared/routes/ListCreateForm.jsx :: button :: {target.label}',
         'a list row naming a list consumer; list rows keep sentence case'],
-    ["packages/core/src/shared/routes/ListCreateForm.jsx :: title :: {stage === 'review-1' ? 'Review List Edit' : stage === 'wait-index' ? 'Waiting f",
-        "the Edit and Fork stage titles, each a Title Case literal, then LIST_ACTIONS title ('Edit List')"],
     ['packages/core/src/shared/routes/ListCreateForm.jsx :: title :: {cfg.title}',
         "LIST_ACTIONS title beside it: 'Share List' or 'Transfer List', both Title Case"],
-    ["packages/core/src/shared/routes/ListCreateForm.jsx :: button :: {lane.isWatcherMode ? 'Create Unsigned Transaction' : cfg.actionLabel}",
-        "LIST_ACTIONS actionLabel beside it: 'Share List' or 'Transfer List', both Title Case"],
     ['packages/core/src/shared/routes/MultisigSigningSession.jsx :: title :: {title}',
         'screenFor(title) takes multisig.start.pickActionTitle or pickMultisigTitle, both Title Case'],
-    ["packages/core/src/shared/routes/PairPartnerWallet.jsx :: button :: {lane.cta || 'Pair'}",
+    ["packages/core/src/shared/routes/PairPartnerWallet.jsx :: button :: {lane.cta || t('screen.PairPartnerWallet.pair', {}, 'Pair')}",
         'lane.cta is flows.pairPartner.pairSigner or pairWatcher, both Title Case'],
     ['packages/core/src/shared/routes/StakingForm.jsx :: title :: {pageTitle}',
         "ACTIONS labels (Stake, Unstake, Claim, Delegate, Revoke) or STAKING_ACTIONS reviewTitle run through titleCase, all Title Case"],
@@ -284,7 +280,9 @@ function texts(node, ctx, depth = 0) {
             const callee = node.callee;
             if (callee.type === 'Identifier' && callee.name === 't' && node.arguments[0]?.type === 'StringLiteral') {
                 const key = node.arguments[0].value;
-                if (typeof en[key] !== 'string') return [{ text: PLACEHOLDER }];
+                const fallback = node.arguments[2]?.type === 'StringLiteral' ? node.arguments[2].value : undefined;
+                const message = fallback ?? en[key];
+                if (typeof message !== 'string') return [{ text: PLACEHOLDER }];
                 const args = {};
                 for (const prop of node.arguments[1]?.properties || []) {
                     if (prop.type !== 'ObjectProperty' || prop.key.type !== 'Identifier') continue;
@@ -293,7 +291,7 @@ function texts(node, ctx, depth = 0) {
                         args[prop.key.name] = values.map((value) => value.text);
                     }
                 }
-                return icuVariants(en[key], args).map((text) => ({ text, key }));
+                return icuVariants(message, args).map((text) => ({ text, key }));
             }
             if (callee.type === 'Identifier' && callee.name === 'titleCase') return [{ text: PLACEHOLDER }];
             // Formatting helpers (a number, an address, a ticker) render data.
@@ -671,6 +669,18 @@ describe('page titles and button labels are Title Case', () => {
         expect(found[0]).toEqual(expect.arrayContaining(['unsigned', 'transaction', 'create', 'poll']));
         expect(found[1]).toEqual(['submit', 'vote']);
         expect(found[2]).toEqual([]);
+    });
+
+    it('reads the English fallback from a translated button label', () => {
+        const code = "const button = (<Button>{t('test.saveDraft', {}, 'Save as Draft')}</Button>);";
+        const ast = parse(code, { sourceType: 'module', plugins: PARSER_PLUGINS });
+        let label = [];
+        traverse(ast, {
+            JSXElement(path) {
+                label = childrenTexts(path.node.children, { path, code, forwards: [], data: false }).label;
+            },
+        });
+        expect(label.map((entry) => entry.text)).toEqual(['Save as Draft']);
     });
 
     it('every PageHeader title and Button label is Title Case', () => {

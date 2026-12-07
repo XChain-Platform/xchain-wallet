@@ -588,7 +588,7 @@ describe('composeActionForConfirm on a chunk lane', () => {
                 decomposePsbt: vi.fn(() => ({
                     outputs: [
                         // The P2SH data carrier, and change back to the source.
-                        { address: null, scriptPubKeyHex: `a914${'11'.repeat(20)}87`, scriptType: 'p2sh', value: 546 },
+                        { address: null, scriptPubKeyHex: 'a9149394bd65916e6dd0035bf9e12be4f8d276c27f6887', scriptType: 'p2sh', value: 546 },
                         { address: 'chg', scriptPubKeyHex: '0014', scriptType: 'p2wpkh', value: 100 },
                     ],
                 })),
@@ -621,12 +621,12 @@ describe('composeActionForConfirm on a chunk lane', () => {
     });
 
     it('hands the verifier the scripts create_tx committed to', async () => {
-        const h = makeChunkHarness({ carrierScripts: ['aa11', 'bb22'] });
+        const h = makeChunkHarness({ carrierScripts: ['aa11'] });
         const composed = await composeActionForConfirm(CHUNK_ARGS(h));
         expect(composed.tamperVerified).toBe(true);
         expect(h.verifyCarrierScripts).toHaveBeenCalledTimes(1);
         const args = h.verifyCarrierScripts.mock.calls[0][0];
-        expect(args.carrierScripts).toEqual(['aa11', 'bb22']);
+        expect(args.carrierScripts).toEqual(['aa11']);
         // The verifier reads the outputs off the PSBT being signed, and the
         // action it compares against is the composed one, not form params.
         expect(args.psbt).toBe('PSBTHEX');

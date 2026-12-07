@@ -198,6 +198,7 @@ describe('receiveAddress fills the lowest unfunded external index', () => {
             address: `${accountId}_${change}_${i}`,
             publicKey: `pub_${accountId}_${change}_${i}`,
             role: change === 1 ? 'change' : 'receive',
+            label: change === 1 ? `BTC Change #${i + 1}` : `BTC Address #${i + 1}`,
         }));
     }
 
@@ -205,7 +206,9 @@ describe('receiveAddress fills the lowest unfunded external index', () => {
         const vault = makeVault({ accounts: [ACCOUNT_A], addresses: hdAt([1, 2, 3, 4]) });
         const rec = await receiveAddress(base(vault, makeSigner('software')));
         expect(rec.derivationPath).toBe("m/84'/0'/0'/0/0");
-        expect(rec.label).toBe('BTC Address #1');
+        // The label follows the wallet's highest "BTC Address #N" (#5), not
+        // the recovered index, so it never repeats a held label.
+        expect(rec.label).toBe('BTC Address #6');
     });
 
     it('derives index 5 when 0..4 are held', async () => {
@@ -515,5 +518,104 @@ describe('receiveAddress concurrent calls', () => {
         await expect(receiveAddress(base(vault, makeSigner('software'), { accountId: 'missing' }))).rejects.toThrow();
         const rec = await receiveAddress(base(vault, makeSigner('software')));
         expect(rec.derivationPath).toBe("m/84'/0'/0'/0/0");
+    });
+});
+
+// Default labels are numbered across the whole wallet on one chain, whatever
+// the address type, so a wallet holding bc1, 3... and 1... addresses never
+// shows two "BTC Address #1" rows.
+describe('receiveAddress default label is unique across address types', () => {
+    const ACCOUNT_OTHER_WALLET = { schemaVersion: 1, id: 'acct-x', walletId: 'w2', name: 'X', index: 0, createdAt: '2026-01-01T00:00:00.000Z' };
+
+    function held(overrides) {
+        return createAddress({
+            accountId: 'acct-a',
+            chain: 'bitcoin',
+            network: 'regtest',
+            source: 'hd',
+            addressType: 'p2wpkh',
+            publicKey: 'pub',
+            role: 'receive',
+            ...overrides,
+        });
+    }
+
+    function walletWithTwoSegwit(extra = [], { accounts = [ACCOUNT_A], importedKeys = [] } = {}) {
+        const vault = makeVault({
+            accounts,
+            addresses: [
+                held({ derivationPath: "m/84'/0'/0'/0/0", address: 'bc1_0', label: 'BTC Address #1' }),
+                held({ derivationPath: "m/84'/0'/0'/0/1", address: 'bc1_1', label: 'BTC Address #2' }),
+                ...extra,
+            ],
+        });
+        vault.wallets = memCollection([
+            { id: 'w1', format: 'bip39', importedKeys },
+            { id: 'w2', format: 'bip39' },
+        ]);
+        return vault;
+    }
+
+    it('numbers a new address type on from the highest label in the wallet: #3, #4, then #5, #6', async () => {
+        const vault = walletWithTwoSegwit();
+        const signer = makeSigner('software');
+        const labels = [];
+        for (const addressType of ['p2tr', 'p2tr', 'p2pkh', 'p2pkh']) {
+            // eslint-disable-next-line no-await-in-loop -- each add reads the one before
+            labels.push((await receiveAddress(base(vault, signer, { addressType }))).label);
+        }
+        expect(labels).toEqual(['BTC Address #3', 'BTC Address #4', 'BTC Address #5', 'BTC Address #6']);
+        // Each type still derives from its own index 0.
+        expect(signer.calls.map((c) => c.startIndex)).toEqual([0, 1, 0, 1]);
+    });
+
+    it('ignores custom labels and leaves gaps: #1, #5 and "Savings" give #6', async () => {
+        const vault = walletWithTwoSegwit([
+            held({ derivationPath: "m/84'/0'/0'/0/2", address: 'bc1_2', label: 'Savings' }),
+            held({ addressType: 'p2pkh', derivationPath: "m/44'/0'/0'/0/0", address: '1_0', label: 'BTC Address #5' }),
+        ]);
+        const rec = await receiveAddress(base(vault, makeSigner('software'), { addressType: 'p2tr' }));
+        expect(rec.label).toBe('BTC Address #6');
+    });
+
+    it('counts another account of the same wallet', async () => {
+        const vault = walletWithTwoSegwit([
+            held({ accountId: 'acct-b', derivationPath: "m/84'/0'/1'/0/0", address: 'b_0', label: 'BTC Address #4' }),
+        ], { accounts: [ACCOUNT_A, ACCOUNT_B] });
+        const rec = await receiveAddress(base(vault, makeSigner('software'), { addressType: 'p2pkh' }));
+        expect(rec.label).toBe('BTC Address #5');
+    });
+
+    it('ignores another wallet and another network', async () => {
+        const vault = walletWithTwoSegwit([
+            held({ accountId: 'acct-x', derivationPath: "m/84'/0'/0'/0/0", address: 'x_0', label: 'BTC Address #9' }),
+            held({ network: 'testnet', derivationPath: "m/84'/1'/0'/0/0", address: 't_0', label: 'BTC Address #8' }),
+        ], { accounts: [ACCOUNT_A, ACCOUNT_OTHER_WALLET] });
+        const rec = await receiveAddress(base(vault, makeSigner('software'), { addressType: 'p2pkh' }));
+        expect(rec.label).toBe('BTC Address #3');
+    });
+
+    it('counts an imported key only when its label has the default shape', async () => {
+        const numbered = held({
+            accountId: null, source: 'imported-wif', derivationPath: null, address: 'imp_7', label: 'BTC Address #7',
+        });
+        const plain = held({
+            accountId: null, source: 'imported-wif', derivationPath: null, address: 'imp_x', label: 'Imported Address',
+        });
+        const counted = walletWithTwoSegwit([numbered, plain], {
+            importedKeys: [{ addressId: numbered.id }, { addressId: plain.id }],
+        });
+        expect((await receiveAddress(base(counted, makeSigner('software'), { addressType: 'p2pkh' }))).label)
+            .toBe('BTC Address #8');
+
+        const onlyPlain = walletWithTwoSegwit([plain], { importedKeys: [{ addressId: plain.id }] });
+        expect((await receiveAddress(base(onlyPlain, makeSigner('software'), { addressType: 'p2pkh' }))).label)
+            .toBe('BTC Address #3');
+    });
+
+    it('keeps an explicit label as given', async () => {
+        const vault = walletWithTwoSegwit();
+        const rec = await receiveAddress(base(vault, makeSigner('software'), { addressType: 'p2pkh', label: 'Cold' }));
+        expect(rec.label).toBe('Cold');
     });
 });

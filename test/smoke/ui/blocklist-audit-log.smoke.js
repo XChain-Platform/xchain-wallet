@@ -192,7 +192,10 @@ function makeFakeVault({ initialBlocked = [], sites = [], auditLog = [] }) {
 
 assert.match(hostSrc, /sites\.auditLog\.list/, 'host route sites.auditLog.list registered');
 assert.match(hostSrc, /sites\.auditLog\.clear/, 'host route sites.auditLog.clear registered');
-assert.match(hostSrc, /listBlocklistAuditLog,?\s*\n\s*clearBlocklistAuditLog/,
+// The host imports the clear flow eagerly from flows/blocklist.js and takes the
+// list flow from the lazy flows proxy, so both are checked where they now live.
+assert.ok(/const \{[^}]*\blistBlocklistAuditLog,[^}]*\}\s*=\s*flows;/.test(hostSrc)
+    && /import \{[^}]*\bclearBlocklistAuditLog,[^}]*\} from '@xchain-wallet\/core\/flows\/blocklist\.js'/.test(hostSrc),
     'host destructures both flow exports');
 
 for (const [name, src] of [['popup', popupShim], ['web', webShim]]) {

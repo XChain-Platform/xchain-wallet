@@ -35,6 +35,40 @@ final class WatchPrefsTests: XCTestCase {
         XCTAssertEqual(WatchPrefs(defaults: defaults).unitsMode(unitDefault: "fiat", isTest: false), .fiat)
     }
 
+    func testMenuChoicesPersistTheRequestedMode() {
+        let prefs = WatchPrefs(defaults: defaults)
+
+        XCTAssertEqual(
+            prefs.setUnitsMode(.units, unitDefault: "fiat", isTest: false),
+            .units
+        )
+        XCTAssertEqual(
+            WatchPrefs(defaults: defaults).unitsMode(unitDefault: "fiat", isTest: false),
+            .units
+        )
+        XCTAssertEqual(
+            prefs.setUnitsMode(.fiat, unitDefault: "units", isTest: false),
+            .fiat
+        )
+        XCTAssertEqual(
+            WatchPrefs(defaults: defaults).unitsMode(unitDefault: "units", isTest: false),
+            .fiat
+        )
+    }
+
+    func testMenuUsdChoiceCannotOverrideTestNetworkUnits() {
+        let prefs = WatchPrefs(defaults: defaults)
+
+        XCTAssertEqual(
+            prefs.setUnitsMode(.fiat, unitDefault: "fiat", isTest: true),
+            .units
+        )
+        XCTAssertEqual(
+            WatchPrefs(defaults: defaults).unitsMode(unitDefault: "fiat", isTest: false),
+            .fiat
+        )
+    }
+
     func testHideAmountsDefaultsOffAndPersists() {
         let prefs = WatchPrefs(defaults: defaults)
         XCTAssertFalse(prefs.hideAmounts)

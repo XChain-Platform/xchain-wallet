@@ -220,8 +220,61 @@ describe('fetchAndDecryptLabelSync: the name is not an authenticator', () => {
 
         const body = await fetchAndDecryptLabelSync({ sdk, seed: SEED });
         expect(body.labels[0].label).toBe('newest');
-        // Newest authenticated on the first try: no wasted fetches.
-        expect(sdk.getGatedFileRaw).toHaveBeenCalledTimes(1);
+        expect(sdk.getGatedFileRaw).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not let a newer replay of an old ciphertext roll back the payload', async () => {
+        const name = discoveryNameFor(SEED);
+        const oldCiphertext = await cipherFor(SEED, bodyWith('old', '2026-01-01T00:00:00.000Z'));
+        const sdk = fakeSdk({
+            rows: [fileRow('12', name), fileRow('11', name), fileRow('10', name)],
+            raws: {
+                12: oldCiphertext,
+                11: await cipherFor(SEED, bodyWith('current', '2026-08-01T00:00:00.000Z')),
+                10: oldCiphertext,
+            },
+        });
+
+        const body = await fetchAndDecryptLabelSync({ sdk, seed: SEED });
+        expect(body.labels[0].label).toBe('current');
+        expect(sdk.getGatedFileRaw).toHaveBeenCalledTimes(3);
+    });
+
+    it('finds the authentic payload behind five foreign rows', async () => {
+        const name = discoveryNameFor(SEED);
+        const rows = [];
+        const raws = { 10: await cipherFor(SEED, bodyWith('Ours')) };
+        for (let i = 15; i >= 11; i -= 1) {
+            rows.push(fileRow(String(i), name, { source: `foreign-${i}` }));
+            raws[i] = new Uint8Array(64).fill(i);
+        }
+        rows.push(fileRow('10', name, { source: 'ours' }));
+        const sdk = fakeSdk({ rows, raws });
+
+        const body = await fetchAndDecryptLabelSync({ sdk, seed: SEED });
+        expect(body.labels[0].label).toBe('Ours');
+        expect(sdk.getGatedFileRaw).toHaveBeenCalledTimes(6);
+    });
+
+    it('spends the bounded attempt window on known wallet sources first', async () => {
+        const name = discoveryNameFor(SEED);
+        const rows = [];
+        const raws = { 10: await cipherFor(SEED, bodyWith('Ours')) };
+        for (let i = 50; i >= 11; i -= 1) {
+            rows.push(fileRow(String(i), name, { source: `foreign-${i}` }));
+            raws[i] = new Uint8Array(64).fill(i);
+        }
+        rows.push(fileRow('10', name, { source: 'ours' }));
+        const sdk = fakeSdk({ rows, raws });
+
+        const body = await fetchAndDecryptLabelSync({
+            sdk,
+            seed: SEED,
+            maxCandidates: 3,
+            preferredSources: new Set(['ours']),
+        });
+        expect(body.labels[0].label).toBe('Ours');
+        expect(sdk.getGatedFileRaw).toHaveBeenCalledTimes(3);
     });
 
     it('keeps going when one candidate is unreadable at the raw endpoint', async () => {
@@ -242,7 +295,7 @@ describe('fetchAndDecryptLabelSync: the name is not an authenticator', () => {
         const name = discoveryNameFor(SEED);
         const rows = [];
         const raws = {};
-        for (let i = 1; i <= 12; i += 1) {
+        for (let i = 1; i <= LABEL_SYNC_MAX_CANDIDATES + 7; i += 1) {
             rows.push(fileRow(String(i), name));
             raws[i] = new Uint8Array(64).fill(i);
         }
@@ -257,7 +310,7 @@ describe('fetchAndDecryptLabelSync: the name is not an authenticator', () => {
         const name = discoveryNameFor(SEED);
         const rows = [];
         const raws = {};
-        for (let i = 1; i <= 12; i += 1) {
+        for (let i = 1; i <= LABEL_SYNC_MAX_CANDIDATES + 7; i += 1) {
             rows.push(fileRow(String(i), name));
             raws[i] = new Uint8Array(64).fill(i);
         }

@@ -22,7 +22,7 @@ const CHAIN = 'bitcoin-mainnet';
 const SOURCE = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
 const TOKEN = 'DROP';
 const LIST_INDEX = '2700';
-const UNION_COPY = 'This list combines other lists, so this wallet cannot count its recipients.';
+const UNION_COPY = 'This list combines other lists, so this wallet can\'t count its recipients.';
 const ADDRESS = {
     id: 'addr-btc',
     address: SOURCE,
@@ -145,7 +145,7 @@ describe('AirdropForm existing-list name', () => {
         expect(await listField('List #2700')).toBeTruthy();
     });
 
-    it('does not offer a list the network refused', async () => {
+    it('doesn\'t offer a list the network refused', async () => {
         mountAirdrop({ ...listRow(), status: 'invalid: LIST_ACTION_INDEX (not owner)' });
         selectOption(await screen.findByLabelText(/^Airdrop to/), 'existing');
         fireEvent.click(await screen.findByRole('button', { name: /^List:/ }));

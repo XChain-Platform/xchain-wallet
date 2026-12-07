@@ -38,11 +38,11 @@
 // The client refuses a missing or different one, so a yml and an installer
 // from two builds of one version (a re-cut lane) would update nobody.
 
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { parseManifestText, parseUpdateInfo, sha512File } from './feed-sweep.mjs';
+import { isRegularFile, parseManifestText, parseUpdateInfo, sha512File } from './feed-sweep.mjs';
 import { classify, pointerNameFor } from './update-info.mjs';
 
 /**
@@ -91,7 +91,7 @@ export function stagedSha512s(dir, pointers) {
         for (const file of parseUpdateInfo(String(text ?? '')).files) {
             const key = basename(normalizeName(file.url));
             const path = join(dir, key);
-            if (hashes.has(key) || !existsSync(path)) continue;
+            if (hashes.has(key) || !isRegularFile(path)) continue;
             hashes.set(key, Buffer.from(sha512File(path), 'base64').toString('hex'));
         }
     }

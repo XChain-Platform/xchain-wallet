@@ -43,20 +43,21 @@ describe('expected watch balance accessibility labels', () => {
         expect(Object.keys(balances).sort()).toEqual(snapshotNames);
     });
 
-    it.each(snapshotNames)('%s matches every rendered line', (name) => {
+    it.each(snapshotNames)('%s matches every rendered token row', (name) => {
         const modes = balances[name];
 
         expect(Object.keys(modes).sort()).toEqual(['fiat', 'units']);
         for (const [mode, model] of Object.entries(modes)) {
-            if (model.lines.length === 0) {
+            const rows = model.lines.filter((line) => Object.hasOwn(line, 'name'));
+            if (rows.length === 0) {
                 expect(Object.hasOwn(model, 'a11y'), `${name} ${mode}`).toBe(false);
                 continue;
             }
 
             expect(model.a11y, `${name} ${mode}`).toEqual(
-                model.lines.map(spokenLabel),
+                rows.map(spokenLabel),
             );
-            expect(model.a11y, `${name} ${mode}`).toHaveLength(model.lines.length);
+            expect(model.a11y, `${name} ${mode}`).toHaveLength(rows.length);
 
             for (const label of model.a11y) {
                 expect(typeof label, `${name} ${mode}`).toBe('string');

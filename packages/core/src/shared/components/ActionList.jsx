@@ -22,7 +22,6 @@
 import { useId } from 'react';
 import { ListRow } from '../../ui/ListRow.jsx';
 import { t } from '../../i18n/index.js';
-import '../../i18n/locales/en/tokenDetail.js';
 import styles from './ActionList.module.css';
 
 /**

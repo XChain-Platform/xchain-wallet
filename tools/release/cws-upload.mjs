@@ -290,7 +290,7 @@ export function headerField(manifestText, field) {
 export function attributeSignature({ manifestPath, manifestText, fingerprint, runImpl = spawnSync }) {
     if (typeof manifestText !== 'string') return 'bad';
     const result = runImpl('gpg', ['--status-fd=1', '--verify', `${manifestPath}.asc`, '-'],
-        { encoding: 'utf8', input: manifestText });
+        { encoding: 'utf8', input: manifestText, timeout: 30_000, killSignal: 'SIGKILL' });
     if (result.error && result.error.code === 'ENOENT') return 'no-gpg';
     if (result.error || typeof result.stdout !== 'string') return 'bad';
 
@@ -357,10 +357,15 @@ export async function checkProvenance({
     }
 
     let sigPresent = true;
+    let sigRegular = false;
     try {
-        await stat(`${manifest}.asc`);
+        sigRegular = (await stat(`${manifest}.asc`)).isFile();
     } catch {
         sigPresent = false;
+    }
+
+    if (sigPresent && !sigRegular) {
+        throw new Refusal(`${basename(manifest)}.asc is not a regular file.`, 1);
     }
 
     // What went wrong, in the caller's words, kept beside the boolean so the

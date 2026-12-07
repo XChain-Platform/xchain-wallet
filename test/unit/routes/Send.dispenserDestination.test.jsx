@@ -183,7 +183,7 @@ describe('Send review: destination matches an open dispenser', () => {
         });
     });
 
-    it('says nothing extra for an ordinary address that is not a dispenser', async () => {
+    it('says nothing extra for an ordinary address that isn\'t a dispenser', async () => {
         const messaging = mount();
         await fillAndReview({ to: DISPENSER_ADDR, amount: '0.02' });
         expect(messaging.composeForConfirm).toHaveBeenCalled();
@@ -209,12 +209,12 @@ describe('Send review: destination matches an open dispenser', () => {
         expect(screen.getByText(/This pays dispenser #9002/))
             .toBeInTheDocument();
         expect(screen.getByText(/you would receive 10 DOGI, all it has left/)).toBeInTheDocument();
-        expect(screen.getByText(/rest of this payment is not refunded/)).toBeInTheDocument();
-        expect(screen.getByText(/address you are sending from is not allowed to buy/)).toBeInTheDocument();
+        expect(screen.getByText(/rest of this payment isn't refunded/)).toBeInTheDocument();
+        expect(screen.getByText(/address you are sending from isn't allowed to buy/)).toBeInTheDocument();
         expect(screen.queryByText(/#9001/)).toBeNull();
     });
 
-    it('shows no purchase hint when the sent token does not match the dispenser price token', async () => {
+    it('shows no purchase hint when the sent token doesn\'t match the dispenser price token', async () => {
         const messaging = mount({
             getDispensersForAddress: vi.fn().mockResolvedValue({ data: [TOKEN_DISPENSER_ROW] }),
         }, { prefill: { chainId: CHAIN_ID, tick: 'OTHER' } });
@@ -242,7 +242,7 @@ describe('Send review: destination matches an open dispenser', () => {
         await fillAndReview({ to: DISPENSER_ADDR, amount: '0.02' });
         expect(screen.getByText(/This pays dispenser #9001/)).toBeInTheDocument();
 
-        expect(screen.getByText(/address you are sending from is not allowed to buy/))
+        expect(screen.getByText(/address you are sending from isn't allowed to buy/))
             .toBeInTheDocument();
     });
 
@@ -259,7 +259,7 @@ describe('Send review: destination matches an open dispenser', () => {
         });
         await fillAndReview({ to: DISPENSER_ADDR, amount: '0.02' });
 
-        expect(screen.getByText(/This pays dispenser #9001: it is priced in USD/))
+        expect(screen.getByText(/This pays dispenser #9001: it's priced in USD/))
             .toBeInTheDocument();
         expect(screen.getByText(/oracle has no current price/))
             .toBeInTheDocument();
@@ -327,7 +327,7 @@ describe('Send review: destination matches an open dispenser', () => {
         });
         expect(screen.getAllByText(/Recipient 2: This pays dispenser #9002: you would receive 10 DOGI; the other 1 XCHAIN buys no whole fill/).length)
             .toBeGreaterThan(0);
-        expect(screen.getAllByText(/Recipient 2: The address you are sending from is not allowed to buy/).length)
+        expect(screen.getAllByText(/Recipient 2: The address you are sending from isn't allowed to buy/).length)
             .toBeGreaterThan(0);
         expect(screen.queryByText(/Recipient 1: This pays dispenser/)).toBeNull();
     });

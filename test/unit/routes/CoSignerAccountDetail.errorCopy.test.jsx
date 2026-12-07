@@ -158,7 +158,7 @@ describe('CoSignerAccountDetail async state', () => {
         fireEvent.click(screen.getByRole('button', { name: /^Edit rules/ }));
         fireEvent.click(screen.getByRole('button', { name: 'Update Policy' }));
 
-        expect(await screen.findByText('Allowed recipient 1: This is not a valid address.')).toBeTruthy();
+        expect(await screen.findByText("Allowed recipient 1: This isn't a valid address.")).toBeTruthy();
         expect(updateCoSignerAccount).not.toHaveBeenCalled();
     });
 

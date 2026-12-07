@@ -323,11 +323,13 @@ describe('confirmChecks', () => {
     // and that a chunk lane with no verifier wired does not read as a pass.
     describe('carrier-script check (chunk lanes)', () => {
 
-        const chunkExpected = () => buildExpectedOutputs({ customOutputs: [], encoding: 'P2WSH' });
+        const chunkExpected = () => buildExpectedOutputs({
+            customOutputs: [], encoding: 'P2WSH', payloadByteLen: 1,
+        });
         // A P2WSH-shaped carrier: the OP_RETURN fixture would be rejected by
         // the OUTPUT-SET check first, and the carrier assertions below would
         // then pass for the wrong reason.
-        const CARRIER_P2WSH = { address: null, scriptType: 'p2wsh', scriptPubKeyHex: '0020' + 'ab'.repeat(32), value: 1000 };
+        const CARRIER_P2WSH = { address: null, scriptType: 'p2wsh', scriptPubKeyHex: '00205f78c33274e43fa9de5659265c1d917e25c03722dcb0b8d27db8d5feaa813953', value: 1000 };
 
         it('skips non-chunk encodings instead of demanding scripts', () => {
             const r = checkCarrierScripts({
@@ -369,7 +371,7 @@ describe('confirmChecks', () => {
                 actionString: 'SEND|0|JDOG|1|addr',
                 decodeActionFromPsbt: () => ({ ok: true, actionString: 'SEND|0|JDOG|1|addr' }),
                 psbt, carrierScripts: ['deadbeef'],
-                verifyCarrierScripts: () => ({ ok: true, reason: null, checked: 2 }),
+                verifyCarrierScripts: () => ({ ok: true, reason: null, checked: 1 }),
             });
             expect(out.carrier.ok).toBe(true);
         });

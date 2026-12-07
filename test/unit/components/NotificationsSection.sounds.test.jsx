@@ -311,7 +311,7 @@ describe('the Choose Sound page', () => {
         await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(2));
     });
 
-    it('never raises a notification event: a preview is not a delivery', () => {
+    it('never raises a notification event: a preview isn\'t a delivery', () => {
         const seen = [];
         const onNotify = (e) => seen.push(e.detail);
         window.addEventListener('xchain:notification', onNotify);
@@ -435,7 +435,7 @@ describe('notification permission feedback', () => {
             expect(button.style.color).toBe('');
             expect(button.querySelector('svg path[d^="M18 8a6 6"]')).not.toBeNull();
             fireEvent.click(button);
-            expect(await screen.findByText(/Could not request notification permission/)).toBeTruthy();
+            expect(await screen.findByText(/Couldn't request notification permission/)).toBeTruthy();
         } finally {
             globalThis.Notification = prior;
         }

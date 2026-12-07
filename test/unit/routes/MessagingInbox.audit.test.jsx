@@ -187,7 +187,7 @@ describe('MessagingInbox audit states', () => {
         expect(await screen.findByText(/pay\u2426txtnow/)).toBeTruthy();
     });
 
-    it('does not mislabel an unreadable ECIES envelope as a missing shared key', async () => {
+    it('doesn\'t mislabel an unreadable ECIES envelope as a missing shared key', async () => {
         mount(messagingFor({ messages: [{
             format: 2,
             method: 1,
@@ -201,11 +201,11 @@ describe('MessagingInbox audit states', () => {
         }] }));
 
         fireEvent.click(await screen.findByText('🔒 Encrypted message'));
-        expect(await screen.findByText(/could not be decrypted/i)).toBeTruthy();
-        expect(screen.queryByText(/shared key this wallet does not have/i)).toBeNull();
+        expect(await screen.findByText(/couldn't be decrypted/i)).toBeTruthy();
+        expect(screen.queryByText(/shared key this wallet doesn't have/i)).toBeNull();
     });
 
-    it('does not label a look-alike sender or a wallet claim as outgoing', async () => {
+    it('doesn\'t label a look-alike sender or a wallet claim as outgoing', async () => {
         const lookAlike = OWNER.address.replace('e', '\u0435');
         mount(messagingFor({ messages: [incoming({
             from: lookAlike,
@@ -315,7 +315,7 @@ describe('MessagingInbox audit states', () => {
         expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
     });
 
-    it('does not offer an already-accepted session request again', async () => {
+    it('doesn\'t offer an already-accepted session request again', async () => {
         mount(messagingFor({
             messages: [
                 REQUEST,
@@ -358,7 +358,7 @@ describe('MessagingInbox audit states', () => {
             }],
         }));
 
-        const warning = await screen.findByText(/could not be loaded from 1 address/i);
+        const warning = await screen.findByText(/couldn't be loaded from 1 address/i);
         expect(warning.textContent).toMatch(/network service did not answer/i);
         expect(warning.textContent).not.toMatch(/\/api\/messages|secret|HTTP 502/i);
     });

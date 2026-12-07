@@ -11,6 +11,12 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../packages/core/src/shared/routes/Home.jsx';
+import '../../packages/core/src/shared/routes/Settings.jsx';
+import '../../packages/core/src/shared/routes/WalletPicker.jsx';
+import '../../packages/core/src/shared/routes/Onboarding.jsx';
+import '../../packages/core/src/shared/routes/CreateWallet.jsx';
+import '../../packages/core/src/shared/routes/ImportWallet.jsx';
 
 const PHRASE = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 const PASSWORD = 'correct horse battery staple';
@@ -68,6 +74,15 @@ vi.mock('../../packages/web/src/messaging.js', async (importOriginal) => ({
     checkReachabilityRequest: vi.fn(async () => ({ reachable: true })),
     getNativePricesRequest: vi.fn(async () => ({})),
     reportAutoLock: undefined,
+}));
+
+// App reads the session and wallet list through the startup client before the
+// complete client loads, so those eager reads need the same host answers.
+vi.mock('../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
+    ...await importOriginal(),
+    getSessionStatus: host.getSessionStatus,
+    listWallets: host.listWallets,
+    listAccounts: host.listAccounts,
 }));
 
 import { App } from '../../packages/web/src/App.jsx';

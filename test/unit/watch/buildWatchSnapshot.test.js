@@ -43,7 +43,9 @@ const state = (overrides = {}) => ({
     accountId: 'account-1',
     activeAccountId: 'account-1',
     hashByImageUrl: { 'btc-image': 'btc-icon-cache' },
-    nativePriceMap: { 'bitcoin-mainnet': { sparkline: [1, 2] } },
+    nativePriceMap: {
+        'bitcoin-mainnet': { change24hPct: 4.75, sparkline: [1, 2] },
+    },
     activeByChain: {},
     inbox: [],
     request,
@@ -63,7 +65,13 @@ describe('buildWatchSnapshot', () => {
             builtAt: NOW,
             balancesAt: NOW,
             pricesAt: NOW,
-            rows: [{ id: 'bitcoin-mainnet:BTC', amountText: '0.50 BTC' }],
+            totals: { changeText: '+4.75%', up: true },
+            rows: [{
+                id: 'bitcoin-mainnet:BTC',
+                amountText: '0.50 BTC',
+                changeText: '+4.75%',
+                up: true,
+            }],
             capped: false,
             request,
             settings: { enabled: true, showTotal: true },
@@ -122,5 +130,25 @@ describe('buildWatchSnapshot', () => {
             rows.slice(0, result.rows.length).map(({ tick }) => tick),
         );
         expect(result.capped).toBe(true);
+    });
+
+    it('keeps 50 normal change-bearing rows under the 60 KiB budget', () => {
+        const rows = Array.from({ length: 50 }, (_, index) => ({
+            chainId: 'bitcoin-mainnet',
+            tick: `TOKEN${index}`,
+            kind: 'token',
+            displayName: `Token ${index}`,
+            quantity: String(index + 1),
+            pendingQuantity: '0',
+            divisibility: 0,
+            fiatRate: 2,
+            change24hPct: index % 2 === 0 ? 4.8 : -3.2,
+        }));
+        const result = buildWatchSnapshot(state({ rows }), { now: NOW });
+
+        expect(result.rows).toHaveLength(50);
+        expect(new TextEncoder().encode(JSON.stringify(result)).length)
+            .toBeLessThanOrEqual(SNAPSHOT_BUDGET_BYTES);
+        expect(validateMessage('snapshot', result)).toBe(true);
     });
 });

@@ -25,20 +25,7 @@
 // because the desktop MAIN process loads this package out of app.asar with
 // no bundler, and Node refuses to strip types from anything under
 // node_modules. See the header of runtime.js.
-export {
-    PROTOCOL_VERSION,
-    BRIDGE_SPEC_VERSION,
-    BRIDGE_SUPPORTED_VERSIONS,
-    isBridgeVersionSupported,
-    BRIDGE_ERROR_CODES,
-    isBridgeErrorCode,
-    SIGN_IN_CHALLENGE_VERSION,
-    SIGN_IN_DEFAULT_EXPIRY_MS,
-    SIGN_IN_CHALLENGE_PREFIX,
-    SIGN_IN_CHALLENGE_SEPARATOR,
-    formatSignInChallenge,
-    parseSignInChallenge,
-} from './runtime.js';
+export * from './runtime.js';
 
 // ---------------------------------------------------------------------------
 // Core shared types
@@ -159,6 +146,15 @@ export type BridgeErrorCode =
     | 'BRIDGE_VERSION_MISMATCH'
     | 'BALANCES_UNAVAILABLE'
     | 'INTERNAL_ERROR';
+
+// Include every error code the reference client can return. Keep request
+// transport errors outside BridgeErrorCode because they are not bridge errors.
+export type ErrorCode =
+    | BridgeErrorCode
+    | 'REQUEST_EXPIRED'
+    | 'REQUEST_TOO_LARGE'
+    | 'RESULT_TOO_LARGE'
+    | 'NO_PENDING_REQUEST';
 
 export interface BridgeErrorResult {
     ok: false;
@@ -286,8 +282,9 @@ export interface SignActionSuccess {
     actionIndex?: number;
 }
 
-// Specific UNSUPPORTED_ACTION shape - includes the current supported-action
-// list so dApps can surface a useful message to the user.
+// Return this shape when an action kind is outside the enabled list or a BATCH
+// contains a refused leg. Use BridgeErrorResult for eligibility refusals and
+// omit supportedActions because the refused kind is otherwise enabled.
 export interface UnsupportedActionResult {
     ok: false;
     error: 'UNSUPPORTED_ACTION';
@@ -392,8 +389,8 @@ export interface SignInParams {
     nonce?: string;
     // Expiry window from now; defaults to SIGN_IN_DEFAULT_EXPIRY_MS.
     expiresInMs?: number;
-    // If set, wallet restricts the address picker to these chains.
-    chains?: CoinId[];
+    // Accept a coin family (every network) or one full chain id per entry.
+    chains?: (CoinId | ChainId)[];
     // Restricts the address picker to one full chain id when set.
     chainId?: ChainId;
     // Integer from 1 through 5. The wallet may return fewer proofs.
@@ -537,3 +534,4 @@ export {
     validateSignInChallenge,
 } from './client.ts';
 export type { GetProviderOpts } from './client.ts';
+export * from './published.ts';

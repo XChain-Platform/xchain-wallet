@@ -87,9 +87,9 @@ assert.ok(!reviewFnBody.includes('linkAction'),
 // retired bespoke review rows.
 assert.ok(/<ConfirmActionModal/.test(src),
     'watcher review uses the shared Confirm Standard modal');
-assert.ok(/label: 'Action 1'[\s\S]*?decodePreview\(preview1\.action\)/.test(src),
+assert.ok(/label: t\('screen\.linkForm\.action1', undefined, 'Action 1'\)[\s\S]*?decodePreview\(preview1\.action\)/.test(src),
     'Confirm facts show the first decoded action');
-assert.ok(/label: 'Action 2'[\s\S]*?decodePreview\(preview2\.action\)/.test(src),
+assert.ok(/label: t\('screen\.linkForm\.action2', undefined, 'Action 2'\)[\s\S]*?decodePreview\(preview2\.action\)/.test(src),
     'Confirm facts show the second decoded action');
 assert.ok(!/Side [AB] decoded/.test(src),
     'Review stage carries no decoder jargon in its labels');

@@ -11,6 +11,14 @@
 import { isDeviceAddressSource } from '../../schemas/constants.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/common.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/screens/g03.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/pinned13.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/verifySignature.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // Network, From and the fee selector come from the standard
 // FromSection and FeeSection.
@@ -28,8 +36,6 @@ import {
     registry as registryLib,
     decoder as decoderLib,
 } from '@xchain-wallet/core';
-import '../../i18n/locales/en/send.js';
-import '../../i18n/locales/en/routes.js';
 import { neutralizeControlText } from '../utils/textHardening.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { groupDecodedAmounts } from '../utils/amountFormat.js';
@@ -144,7 +150,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
                 const first = Object.keys(byChain)[0];
                 if (!first) {
                     setLoadError(
-                        'No addresses on any network yet. Use Receive to generate one before posting an announcement.',
+                        t('screen.BroadcastForm.noAddresses', {}, 'No addresses on any network yet. Use Receive to generate one before posting an announcement.'),
                     );
                     return;
                 }
@@ -158,7 +164,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
                 }));
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('composeMessage.loadFailed', {}, 'Failed to load addresses.')));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging]);
@@ -219,8 +225,8 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
         : null;
 
     const actionParams = useMemo(() => ({ VERSION: '0', MESSAGE: message }), [message]);
-    const messageLengthError = actionTextSafetyError(message, 'Message') || (message.length > MAX_BROADCAST_MESSAGE_LENGTH
-        ? `Message is ${message.length} characters; the network accepts at most ${MAX_BROADCAST_MESSAGE_LENGTH} characters.`
+    const messageLengthError = actionTextSafetyError(message, t('verifySignature.message', {}, 'Message')) || (message.length > MAX_BROADCAST_MESSAGE_LENGTH
+        ? t('screen.BroadcastForm.messageTooLong', { length: message.length, limit: MAX_BROADCAST_MESSAGE_LENGTH }, 'Message is {length} characters; the network accepts at most {limit} characters.')
         : null);
 
     // (§5.6 slice 2): software broadcasts go through the
@@ -258,34 +264,34 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
         // Each attempt bumps the counter; a refusal names its section.
         setReviewAttempt((n) => n + 1);
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
-        if (feeStop) { setErrorSection('fee'); setFormError(feeStop.formError); return; }
+        if (feeStop) { setErrorSection('fee'); setFormError(feeStop.formError); return; } // i18n-ignore: internal section identifier
         if (!chainId || !fromAddress) {
-            setErrorSection('from');
-            setFormError('Pick a source address first.');
+            setErrorSection('from'); // i18n-ignore: internal section identifier
+            setFormError(t('screen.CreateOrderForm.sourceAddressRequired', {}, 'Pick a source address first.'));
             return;
         }
         if (!message.trim()) {
-            setErrorSection('message');
+            setErrorSection('message'); // i18n-ignore: internal section identifier
             setFormError(null);
-            setMessageError('Message is required.');
+            setMessageError(t('screen.BroadcastForm.messageRequired', {}, 'Message is required.'));
             return;
         }
         // Refuse text the indexer would reject before the form asks the host to compose it.
         if (messageLengthError) {
-            setErrorSection('message');
+            setErrorSection('message'); // i18n-ignore: internal section identifier
             setFormError(messageLengthError);
             return;
         }
         // Refuse protocol separators with a field-level explanation.
         if (RESERVED_DELIMITERS.test(message)) {
-            setErrorSection('message');
-            setFormError('Remove any | or ; characters: the network reserves them as separators and will reject the announcement.');
+            setErrorSection('message'); // i18n-ignore: internal section identifier
+            setFormError(t('screen.BroadcastForm.removeSeparators', {}, 'Remove any | or ; characters: the network reserves them as separators and will reject the announcement.'));
             return;
         }
         setErrorSection(null);
         setFormError(null);
         if (singleEncode) { openConfirmScreen(); return; }
-        setStage('review');
+        setStage('review'); // i18n-ignore: internal state identifier
     }
 
     const isHwSource = isDeviceAddressSource(fromAddress?.source);
@@ -359,12 +365,12 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
             });
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(submitFailureMessage(err, {
                 chainId,
-                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || 'Broadcast failed.',
+                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || t('screen.BroadcastForm.broadcastFailed', {}, 'Broadcast failed.'),
             }));
         }
     }
@@ -374,7 +380,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
         if (stage === 'submitting') return;
         if (!isWatcherMode && !isHwSource && (!signerReady && password.length === 0)) return;
         if (!isWatcherMode && isHwSource && hwStatus !== 'available') return;
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: internal state identifier
         setSubmitError(null);
         try {
             const base = {
@@ -410,20 +416,20 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
             }
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
                 isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', {}, 'Incorrect password.')
                     : submitFailureMessage(err, {
                         chainId,
                         coinTicker: coinTicker,
                         mandatory: nativeFee.mandatory,
-                        fallback: err?.message || 'Broadcast failed.',
+                        fallback: err?.message || t('screen.BroadcastForm.broadcastFailed', {}, 'Broadcast failed.'),
                     }),
             );
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal state identifier
             if (!isWatcherMode && !isHwSource) {
                 passwordRef.current?.focus();
                 passwordRef.current?.select();
@@ -435,15 +441,15 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
         setResult(null);
         setSubmitError(null);
         setMessage('');
-        setStage('form');
+        setStage('form'); // i18n-ignore: internal state identifier
     }
     const header = (
         <PageHeader
             onBack={onBack}
             backDisabled={stage === 'submitting'}
             title={stage === 'review' || stage === 'submitting'
-                ? 'Review Announcement'
-                : 'Announce'}
+                ? t('screen.BroadcastForm.reviewAnnouncement', {}, 'Review Announcement')
+                : t('routes.manageToken.broadcast', {}, 'Announce')}
         />
     );
     const wrap = (children) => (
@@ -456,13 +462,13 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
     // FormPage like the form itself, so no state draws straight into Screen.
     if (loadError) {
         return wrap(
-            <FormPage as="div" label="Announce" status={<StatusMessage variant="error">{loadError}</StatusMessage>} />,
+            <FormPage as="div" label={t('routes.manageToken.broadcast', {}, 'Announce')} status={<StatusMessage variant="error">{loadError}</StatusMessage>} />,
         );
     }
     if (!addressesByChain || !chainId) {
         return wrap(
-            <FormPage as="div" label="Announce">
-                <p className={styles.hint}>Loading…</p>
+            <FormPage as="div" label={t('routes.manageToken.broadcast', {}, 'Announce')}>
+                <p className={styles.hint}>{t('common.loading', {}, 'Loading…')}</p>
             </FormPage>,
         );
     }
@@ -471,7 +477,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
         const txid = result?.txid || result?.broadcast?.txid;
         if (result?.psbtHex && !txid) {
             return wrap(
-                <FormPage as="div" label="Announcement result">
+                <FormPage as="div" label={t('screen.BroadcastForm.announcementResult', {}, 'Announcement result')}>
                     <ResultScreen
                         state="unsigned"
                         result={result}
@@ -486,8 +492,8 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
         // branch it renders as a completed broadcast.
         if (result?.queued) {
             return wrap(
-                <FormPage as="div" label="Announcement result">
-                    <ResultScreen state="signed-not-broadcast" onDone={onDone || onBack} what="announcement" unsaved={result?.unsaved} />
+                <FormPage as="div" label={t('screen.BroadcastForm.announcementResult', {}, 'Announcement result')}>
+                    <ResultScreen state="signed-not-broadcast" onDone={onDone || onBack} what={t('screen.BroadcastForm.announcement', {}, 'announcement')} unsaved={result?.unsaved} />
                 </FormPage>,
             );
         }
@@ -498,31 +504,30 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
             settings,
         }) : null;
         return wrap(
-            <FormPage as="div" label="Announcement result">
+            <FormPage as="div" label={t('screen.BroadcastForm.announcementResult', {}, 'Announcement result')}>
                 <div role="status" aria-live="polite" aria-atomic="true">
-                    <h2 className={styles.successTitle}>Broadcast pending</h2>
+                    <h2 className={styles.successTitle}>{t('send.success.broadcastPending', {}, 'Broadcast pending')}</h2>
                     <p className={styles.hint}>
-                        Your action was broadcast but is not confirmed yet.
-                        Confirmation time depends on the selected network and fee.
+                        {t('screen.BroadcastForm.broadcastPendingBody', {}, "Your action was broadcast but isn't confirmed yet. Confirmation time depends on the selected network and fee.")}
                     </p>
                 </div>
                 {txid ? (
                     <>
-                        <p className={styles.successLabel}>Transaction ID</p>
+                        <p className={styles.successLabel}>{t('send.txid', {}, 'Transaction ID')}</p>
                         <code className={styles.txid}>{txid}</code>
-                        <CopyButton value={txid} label="Copy Transaction ID" />
+                        <CopyButton value={txid} label={t('common.copyTransactionId', {}, 'Copy Transaction ID')} />
                         {explorerUrl ? (
                             <a href={explorerUrl} target="_blank" rel="noopener noreferrer">
-                                View on explorer <span aria-hidden="true">↗</span>
+                                {t('screen.BroadcastForm.viewOnExplorer', {}, 'View on explorer')} <span aria-hidden="true">↗</span>
                             </a>
                         ) : null}
                     </>
                 ) : (
-                    <p className={styles.hint}>The broadcast completed without a transaction ID.</p>
+                    <p className={styles.hint}>{t('screen.BroadcastForm.noTransactionId', {}, 'The broadcast completed without a transaction ID.')}</p>
                 )}
                 <div className={styles.actions}>
-                    <Button type="button" onClick={handleBuildAnother}>Announce Another</Button>
-                    <Button type="button" variant="success" icon={<Icon.CheckIcon />} onClick={onDone || onBack}>Done</Button>
+                    <Button type="button" onClick={handleBuildAnother}>{t('screen.BroadcastForm.announceAnother', {}, 'Announce Another')}</Button>
+                    <Button type="button" variant="success" icon={<Icon.CheckIcon />} onClick={onDone || onBack}>{t('common.done')}</Button>
                 </div>
             </FormPage>,
         );
@@ -540,7 +545,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setStage('form'); setSubmitError(null); }}
+                onReject={() => { /* i18n-ignore: internal state identifier */ setStage('form'); setSubmitError(null); }}
                 decoded={decoded}
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
@@ -582,7 +587,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
                 screenVariant={variant}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', { amount: feeEstimate.coinAmount, ticker: coinTicker }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -604,7 +609,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, 'From Address')}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={setChainId}
@@ -621,12 +626,12 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
     // every attempt, so it reopens even after being closed.
     const sectionErrorKey = (id) => (errorSection === id && (formError || messageError) ? reviewAttempt : 0);
     const messageSummary = message.trim()
-        ? (message.trim().length > 40 ? `${message.trim().slice(0, 40)}...` : message.trim())
+        ? (message.trim().length > 40 ? `${message.trim().slice(0, 40)}…` : message.trim())
         : null;
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Announce"
+            label={t('routes.manageToken.broadcast', {}, 'Announce')}
             onSubmit={handleReview}
             status={formError ? (
                 <StatusMessage variant="error">{formError}</StatusMessage>
@@ -639,7 +644,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
                     // address or an over-long message is refused with its reason.
                     disabled={actionConfirm.composing}
                 >
-                    Announce
+                    {t('routes.manageToken.broadcast', {}, 'Announce')}
                 </FormAction>
             )}
             /* The standard order. From (closed) holds Network and the
@@ -652,11 +657,11 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
                     chainIds={chainsWithAddresses.length ? chainsWithAddresses : (chainId ? [chainId] : [])}
                     chainRegistry={chainRegistry}
                     onNetworkChange={setChainId}
-                    networkHelp="The chain where the message is recorded. Your From address and the network fee are on this network."
+                    networkHelp={t('screen.BroadcastForm.networkHelp', {}, 'The chain where the message is recorded. Your From address and the network fee are on this network.')}
                     address={fromAddress?.address || null}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
-                    addressHelp="The address that signs and pays for this message. The message is recorded on-chain as coming from this address."
+                    pickerLabel={t('send.source.choose', {}, 'Choose source address')}
+                    addressHelp={t('screen.BroadcastForm.addressHelp', {}, 'The address that signs and pays for this message. The message is recorded on-chain as coming from this address.')}
                     revealKey={sectionErrorKey('from')}
                     // The default source resolves in an effect after the
                     // address list lands, so the notice (which opens From) is
@@ -683,15 +688,19 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
         >
             <FormSection
                 id="message"
-                title="Message"
+                title={t('verifySignature.message', {}, 'Message')}
                 icon={Icon.BroadcastIcon}
                 {...formSections.bind('message')}
                 revealKey={sectionErrorKey('message')}
                 summary={messageSummary}
             >
             <Textarea
-                label="Message"
-                help="Plain text recorded on-chain with this transaction. Anyone can read it, and it cannot be edited or removed later."
+                label={t('verifySignature.message', {}, 'Message')}
+                help={t(
+                    'screen.BroadcastForm.messageHelp',
+                    undefined,
+                    "Plain text recorded on-chain with this transaction. Anyone can read it, and it can't be edited or removed later.",
+                )}
                 required
                 rows={4}
                 maxLength={MAX_BROADCAST_MESSAGE_LENGTH}

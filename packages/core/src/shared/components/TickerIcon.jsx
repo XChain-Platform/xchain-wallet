@@ -13,6 +13,8 @@ import { branding as brandingLib, registry as registryLib } from '@xchain-wallet
 import { tickerColor } from './BalanceList.jsx';
 import { IdentityAvatar } from './WalletIdentity.jsx';
 import { tickerForDescriptor } from '../../registry/coinTicker.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g02a.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 // Rendered pixel width per avatar context, mirroring --xc-avatar-size-* in
@@ -46,9 +48,15 @@ export function TickerIcon({ chainId, tick, size, context, pip = true, imageUrl 
     const tickUpper = String(tick || '').toUpperCase();
     const nativeTicker = tickerForDescriptor(descriptor);
     const isNative = !!nativeTicker && tickUpper === nativeTicker;
+    const unknownToken = t('screen.TickerIcon.unknownToken', {}, 'Unknown token');
     const accessibleName = descriptor?.displayName
-        ? `${tickUpper || 'Unknown token'} on ${descriptor.displayName}`
-        : `${tickUpper || 'Unknown'} token`;
+        ? t('screen.TickerIcon.tokenOnChain', {
+            ticker: tickUpper || unknownToken,
+            chain: descriptor.displayName,
+        }, '{ticker} on {chain}')
+        : tickUpper
+            ? t('screen.TickerIcon.token', { ticker: tickUpper }, '{ticker} token')
+            : unknownToken;
     const avatarContext = context || contextForLegacySize(size);
     const avatarSize = `var(--xc-avatar-size-${avatarContext})`;
     const pipSize = `var(--xc-avatar-pip-${avatarContext})`;

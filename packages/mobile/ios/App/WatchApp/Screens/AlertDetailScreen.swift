@@ -4,30 +4,39 @@
 import SwiftUI
 
 struct AlertDetailScreen: View {
+    @Environment(\.dismiss) private var dismiss
+
     let item: SnapshotInboxItem?
     let request: Request?
     let now: Int64
+    let onDismissRequest: () -> Void
     let onOpenOnPhone: () -> Void
 
     init(
         item: SnapshotInboxItem,
         now: Int64 = Int64(Date().timeIntervalSince1970 * 1_000),
+        onDismissRequest: @escaping () -> Void = {},
         onOpenOnPhone: @escaping () -> Void
     ) {
         self.item = item
         request = nil
         self.now = now
+        self.onDismissRequest = onDismissRequest
         self.onOpenOnPhone = onOpenOnPhone
     }
 
     init(
         request: Request,
         now: Int64 = Int64(Date().timeIntervalSince1970 * 1_000),
+        onDismissRequest: (() -> Void)? = nil,
         onOpenOnPhone: @escaping () -> Void
     ) {
         item = nil
         self.request = request
         self.now = now
+        self.onDismissRequest = onDismissRequest ?? {
+            DismissRequest.live(request)
+        }
         self.onOpenOnPhone = onOpenOnPhone
     }
 
@@ -36,6 +45,10 @@ struct AlertDetailScreen: View {
             item: item,
             request: request,
             now: now,
+            onDismissRequest: {
+                onDismissRequest()
+                dismiss()
+            },
             onOpenOnPhone: onOpenOnPhone
         )
     }
@@ -59,30 +72,37 @@ struct AlertDetailScreen: View {
 }
 
 struct AlertDetailContent: View {
+    @State private var confirmation = OpenOnPhoneConfirmation()
+
     let item: SnapshotInboxItem?
     let request: Request?
     let now: Int64
+    let onDismissRequest: () -> Void
     let onOpenOnPhone: () -> Void
 
     init(
         item: SnapshotInboxItem,
         now: Int64 = Int64(Date().timeIntervalSince1970 * 1_000),
+        onDismissRequest: @escaping () -> Void = {},
         onOpenOnPhone: @escaping () -> Void
     ) {
         self.item = item
         request = nil
         self.now = now
+        self.onDismissRequest = onDismissRequest
         self.onOpenOnPhone = onOpenOnPhone
     }
 
     init(
         request: Request,
         now: Int64 = Int64(Date().timeIntervalSince1970 * 1_000),
+        onDismissRequest: @escaping () -> Void = {},
         onOpenOnPhone: @escaping () -> Void
     ) {
         item = nil
         self.request = request
         self.now = now
+        self.onDismissRequest = onDismissRequest
         self.onOpenOnPhone = onOpenOnPhone
     }
 
@@ -90,11 +110,13 @@ struct AlertDetailContent: View {
         item: SnapshotInboxItem?,
         request: Request?,
         now: Int64,
+        onDismissRequest: @escaping () -> Void,
         onOpenOnPhone: @escaping () -> Void
     ) {
         self.item = item
         self.request = request
         self.now = now
+        self.onDismissRequest = onDismissRequest
         self.onOpenOnPhone = onOpenOnPhone
     }
 
@@ -147,10 +169,29 @@ struct AlertDetailContent: View {
                     }
                 }
             }
-            Button(action: onOpenOnPhone) {
+            Button(action: { openOnPhone() }) {
                 Label(LocalizedStringKey("w4.openOnPhone"), systemImage: "iphone")
             }
             .accessibilityLabel(Text(verbatim: controlLabel("w4.openOnPhone")))
+            if confirmation.isVisible(at: Date()) {
+                Text(LocalizedStringKey("w4.checkYourIPhone"))
+                    .accessibilityLabel(Text(verbatim: controlLabel("w4.checkYourIPhone")))
+            }
+            if request != nil {
+                Button(action: onDismissRequest) {
+                    Label(LocalizedStringKey("w4.dismiss"), systemImage: "xmark")
+                }
+                .accessibilityLabel(Text(verbatim: controlLabel("w4.dismiss")))
+            }
+        }
+    }
+
+    func openOnPhone(at now: Date = Date()) {
+        onOpenOnPhone()
+        let generation = confirmation.show(at: now)
+        let remaining = confirmation.remaining(at: now)
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining) {
+            confirmation.expire(generation: generation)
         }
     }
 

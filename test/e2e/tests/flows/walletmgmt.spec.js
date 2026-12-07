@@ -243,7 +243,7 @@ for (const viewport of VIEWPORTS) {
                 const dialog = page.getByRole('dialog', { name: /exit demo and delete its data/i });
                 await expect(dialog, 'the demo wipe confirmation did not open').toBeVisible();
                 await expect(dialog).toContainText(/permanently deletes the demo wallet/i);
-                await expect(dialog).toContainText(/cannot be undone/i);
+                await expect(dialog).toContainText(/can(?:no|'|’)t be undone/i);
                 const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
                 const wipe = dialog.getByRole('button', { name: /^Exit Demo & Wipe$/i });
                 await expectSameLineHeight([cancel, wipe], `${size} demo wipe actions`);

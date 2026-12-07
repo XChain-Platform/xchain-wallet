@@ -70,7 +70,7 @@ describe('regression/issue-summary-label', () => {
         fireEvent.change(screen.getByLabelText('New owner address'), { target: { value: 'not-an-address' } });
         fireEvent.click(screen.getByRole('button', { name: 'Issue Token' }));
         const alert = await screen.findByRole('alert', { name: 'Form errors' });
-        await waitFor(() => expect(alert.textContent).toMatch(/Transfer ownership address is not valid/));
+        await waitFor(() => expect(alert.textContent).toMatch(/Transfer ownership address isn't valid for the active network\./));
         expect(alert.textContent).not.toMatch(/Transfer ownership to:/);
         expect(alert.textContent.match(/Transfer ownership/g)).toHaveLength(1);
     });

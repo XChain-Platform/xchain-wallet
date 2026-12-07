@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g05.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -237,7 +239,7 @@ export function useActionForm({
         { params, password, extraBase, encoderOpts } = {},
     ) => {
         const from = buildFrom();
-        if (!chainId || !from) throw new Error('Pick a source address first.');
+        if (!chainId || !from) throw new Error(t("screen.CreateOrderForm.sourceAddressRequired", {}, "Pick a source address first."));
         const base = { walletId, chainId, from, params, ...(extraBase || {}) };
         let result;
         if (isWatcherMode) {

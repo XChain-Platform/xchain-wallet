@@ -101,7 +101,7 @@ function sdkProjectPayout({ pools, outcome, stake, feePct = 0, decimals = 8 }) {
     }
     const num = (v) => {
         const n = Number(v);
-        if (!Number.isFinite(n)) throw new Error(`projectPayout: pool is not a number: ${String(v)}`);
+        if (!Number.isFinite(n)) throw new Error(`projectPayout: pool isn't a number: ${String(v)}`);
         return n;
     };
     const scale = 10 ** decimals;
@@ -338,8 +338,8 @@ describe('CreateBetFeedForm: the live market-cost quote', () => {
 
 describe('CreateBetFeedForm: compose and submit', () => {
     it.each([
-        ['Question', 'safe\u202eunsafe', /Title cannot contain text-direction/],
-        ['Outcome 1', 'safe\u200bunsafe', /Outcome cannot contain zero-width/],
+        ['Question', 'safe\u202eunsafe', /Title can't contain text-direction/],
+        ['Outcome 1', 'safe\u200bunsafe', /Outcome can't contain zero-width/],
     ])('refuses hostile %s text before compose', async (label, value, message) => {
         const { messaging, calls } = harness();
         let utils;
@@ -625,7 +625,7 @@ describe('CreateBetFeedForm: compose and submit', () => {
         expect(utils.container.textContent).toMatch(message);
     });
 
-    it('accepts an ordinary multi-word outcome label (the separator check is not a space check)', async () => {
+    it('accepts an ordinary multi-word outcome label (the separator check isn\'t a space check)', async () => {
         const { messaging, calls } = harness();
         let utils;
         await domAct(async () => {
@@ -717,7 +717,7 @@ describe('BetFeedDetail states what a win would pay', () => {
         expect(utils.getByTestId('bet-projection').textContent).not.toContain('1.5 PEPECREATURE');
     });
 
-    it('does not project while wager token precision is unknown', async () => {
+    it('doesn\'t project while wager token precision is unknown', async () => {
         const { messaging, calls } = harness({ getTokenInfo: () => Promise.resolve({}) });
         const utils = await openMarket(messaging);
         await stakeOn(utils, 'Away', '5');
@@ -817,7 +817,7 @@ describe('BetFeedDetail states what a win would pay', () => {
         });
     });
 
-    it('does not project or compose a stake below the market minimum', async () => {
+    it('doesn\'t project or compose a stake below the market minimum', async () => {
         const { messaging, calls } = harness({
             betFeed: () => Promise.resolve({ data: [{ ...FEED, min_amount: '10' }] }),
         });
@@ -834,7 +834,7 @@ describe('BetFeedDetail states what a win would pay', () => {
         expect(utils.container.textContent).toMatch(/minimum purchase of 10/i);
     });
 
-    it('does not trust a malformed minimum amount from the explorer', async () => {
+    it('doesn\'t trust a malformed minimum amount from the explorer', async () => {
         const { messaging, calls } = harness({
             betFeed: () => Promise.resolve({ data: [{ ...FEED, min_amount: '1'.repeat(1_000) }] }),
         });

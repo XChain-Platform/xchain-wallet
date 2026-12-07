@@ -1,0 +1,11 @@
+BEGIN:VCARD
+VERSION:4.0
+FN:Ivo Lark
+N:Lark;Ivo;;;
+TEL;TYPE=cell:+1 202 555 0166
+EMAIL;TYPE=work:ivo.lark@example.org
+ADR;TYPE=home:;;63 Pumice Lane;Silver Reed;NM;87501;United States
+URL:https://example.org/profile
+BDAY:--0412
+PHOTO:data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB
+END:VCARD

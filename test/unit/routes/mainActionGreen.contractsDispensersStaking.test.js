@@ -19,6 +19,28 @@ import { describe, expect, it } from 'vitest';
 
 const read = (name) => readFileSync(resolve(process.cwd(), `packages/core/src/shared/routes/${name}.jsx`), 'utf8');
 
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function tFallbackPattern(english) {
+    return `\\{t\\(\\s*['"][^'"]+['"]\\s*,[\\s\\S]*?,\\s*['"]${english}['"]\\s*\\)\\}`;
+}
+
+function tFallback(english) {
+    return tFallbackPattern(escapeRegExp(english));
+}
+
+function visibleText(english) {
+    return `(?:${escapeRegExp(english)}|${tFallback(english)})`;
+}
+
+function textAttribute(name, english) {
+    return new RegExp(`${name}=(?:['"]${escapeRegExp(english)}['"]|${tFallback(english)})`);
+}
+
+function markerIndex(source, marker) {
+    return marker instanceof RegExp ? source.search(marker) : source.indexOf(marker);
+}
+
 /** The JSX attributes of the first <Tag> whose children end with `label`. */
 function elementFor(source, tag, label) {
     const re = new RegExp(`<${tag}\\b((?:(?!<${tag}\\b)[\\s\\S])*?)>\\s*${label}\\s*</${tag}>`);
@@ -28,7 +50,8 @@ function elementFor(source, tag, label) {
 
 /** The JSX attributes of the first <Button> whose attributes carry `marker`. */
 function buttonWith(source, marker) {
-    const re = new RegExp(`<Button\\b((?:(?!<Button\\b)[\\s\\S])*?${marker}[\\s\\S]*?)>`);
+    const pattern = marker instanceof RegExp ? marker.source : marker;
+    const re = new RegExp(`<Button\\b((?:(?!<Button\\b)[\\s\\S])*?${pattern}[\\s\\S]*?)>`);
     const m = source.match(re);
     return m ? m[1] : null;
 }
@@ -36,8 +59,8 @@ function buttonWith(source, marker) {
 // Each form's one action is a FormAction (the shared green primary button
 // with an icon and a Title Case verb), passed as FormFrame's `action`.
 const FORM_ACTIONS = [
-    ['DispenserForm', 'Create Dispenser'],
-    ['DeployContractForm', 'Publish Contract'],
+    ['DispenserForm', visibleText('Create Dispenser')],
+    ['DeployContractForm', visibleText('Publish Contract')],
     ['ExecuteContractForm', "\\{t\\('execute\\.callContract'\\)\\}"],
     ['ContractFundsForm', '\\{verb\\}'],
     // The one Staking form names its action from the action table
@@ -48,8 +71,8 @@ const FORM_ACTIONS = [
 // Pages with no form: the contract page's actions are action-list rows;
 // the lists keep their forward action as a plus icon in the title bar.
 const TITLE_BAR_ACTIONS = [
-    ['ContractsList', 'aria-label="Publish contract"'],
-    ['StakingList', 'aria-label="New Stake"'],
+    ['ContractsList', textAttribute('aria-label', 'Publish contract')],
+    ['StakingList', textAttribute('aria-label', 'New Stake')],
 ];
 
 describe('main actions on the dispenser, contract and staking screens (U63)', () => {
@@ -57,6 +80,11 @@ describe('main actions on the dispenser, contract and staking screens (U63)', ()
         const attrs = elementFor(read(name), 'FormAction', label);
         expect(attrs, `${name}: main action not found`).not.toBeNull();
         expect(attrs).toMatch(/icon=\{/);
+    });
+
+    it('matches a translated action by its English fallback', () => {
+        const source = "<FormAction icon={<Icon.PlusIcon />}>{t('actions.create', {}, 'Create Dispenser')}</FormAction>";
+        expect(elementFor(source, 'FormAction', visibleText('Create Dispenser'))).toContain('icon=');
     });
 
     it('FormAction renders the green success button', () => {
@@ -71,9 +99,9 @@ describe('main actions on the dispenser, contract and staking screens (U63)', ()
         const source = read('ContractDetail');
         const row = source.match(/<ActionListItem\b([\s\S]*?)\n\s*\/>/);
         expect(row, 'ContractDetail: first action row not found').not.toBeNull();
-        expect(row[1]).toMatch(/title="Deposit"/);
+        expect(row[1]).toMatch(textAttribute('title', 'Deposit'));
         expect(row[1]).toMatch(/icon=\{/);
-        expect(source).toMatch(/title="Call by name"/);
+        expect(source).toMatch(textAttribute('title', 'Call by name'));
         expect(source).not.toMatch(/variant="success"/);
     });
 
@@ -104,7 +132,7 @@ describe('main actions on the dispenser, contract and staking screens (U63)', ()
         expect(source.match(/<FormAction\b/g)).toHaveLength(1);
         expect(source.match(/variant="success"/g)).toHaveLength(1);
         expect(source).toMatch(
-            /<Button variant="success" icon=\{<Icon\.CheckIcon \/>\} onClick=\{[^}]+\}>(?:Done|\{t\('common\.done'\)\})<\/Button>/,
+            new RegExp(`<Button variant="success" icon=\\{<Icon\\.CheckIcon />\\} onClick=\\{[^}]+\\}>(?:${visibleText('Done')}|\\{t\\('common\\.done'\\)\\})</Button>`),
         );
     });
 
@@ -115,12 +143,12 @@ describe('main actions on the dispenser, contract and staking screens (U63)', ()
     it.each(['DispenserForm', 'DeployContractForm', 'ExecuteContractForm', 'ContractFundsForm', 'StakingForm'])(
         '%s never labels its submit Preview',
         (name) => {
-            expect(read(name)).not.toMatch(/'Preview'|common\.preview/);
+            expect(read(name)).not.toMatch(new RegExp(`['"]Preview['"]|${tFallback('Preview')}|common\\.preview`));
         },
     );
 
     it('ContractsList drops the literal plus from Publish contract', () => {
-        expect(read('ContractsList')).not.toMatch(/\+ Publish contract/);
+        expect(read('ContractsList')).not.toMatch(new RegExp(`\\+\\s*${visibleText('Publish contract')}`));
     });
 });
 
@@ -139,15 +167,15 @@ describe('action forms open on Network, then From (U60)', () => {
         // The target (the contract, or the network on Stake On) is the main
         // section's first field.
         ['ExecuteContractForm', '<FromSection', "title={t('execute.method')}", '<TargetField', "label={t('execute.method')}"],
-        ['ContractFundsForm', '<FromSection', '<FormSection', '<TargetField', 'label="Token"'],
+        ['ContractFundsForm', '<FromSection', '<FormSection', '<TargetField', textAttribute('label', 'Token')],
         // The one Staking form: the action control first (ruling 2026-11-13),
         // then Stake On, then each action's own fields (Mode, Token, Amount,
         // the signing key).
-        ['StakingForm', '<FromSection', '<FormSection', '{toggle}', '<TargetField', 'label="Mode"', 'label="Token"', '<AmountField', 'label={cfg.key.label}'],
+        ['StakingForm', '<FromSection', '<FormSection', '{toggle}', '<TargetField', textAttribute('label', 'Mode'), textAttribute('label', 'Token'), '<AmountField', 'label={cfg.key.label}'],
     ])('%s orders its first fields', (name, ...markers) => {
         const body = read(name);
         const form = body.slice(body.lastIndexOf('<FormFrame')).replace(/\s+/g, ' ');
-        const at = markers.map((m) => form.indexOf(m));
+        const at = markers.map((m) => markerIndex(form, m));
         at.forEach((i, k) => expect(i, `${name}: ${markers[k]} not in the form`).toBeGreaterThan(-1));
         expect([...at].sort((a, b) => a - b)).toEqual(at);
     });
@@ -155,6 +183,6 @@ describe('action forms open on Network, then From (U60)', () => {
 
 describe('optional fields use the Optional pill (U56)', () => {
     it.each(['DispenserForm', 'DeployContractForm'])('%s writes no "(optional)" into a label', (name) => {
-        expect(read(name)).not.toMatch(/label="[^"]*\(optional\)"/);
+        expect(read(name)).not.toMatch(new RegExp(`label=(?:['"][^'"]*\\(optional\\)['"]|${tFallbackPattern('[^\'"]*\\(optional\\)')})`));
     });
 });

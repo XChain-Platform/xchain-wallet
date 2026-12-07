@@ -13,6 +13,16 @@ import { AddressField, Button, ChainBadge, FieldNote, FormPage, Icon, IconSelect
 import { FormSection, SummaryAddress, joinSummaryParts, useFormSections } from '../components/formStandard/index.js';
 import { registry as registryLib } from '@xchain-wallet/core';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g09.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/multisig.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/walletDetails.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { isCompressedPublicKey, validateCosignerXpub } from '../utils/multisigXpub.js';
 import { MAX_MULTISIG_COSIGNERS } from '../../schemas/multisigConfig.js';
@@ -35,19 +45,19 @@ const FORM_KEY = 'form';
 const SCHEMES = [
     {
         value: 'p2sh-multisig',
-        label: 'Classic',
+        label: t('screen.MultisigCreate.labelClassic', {}, 'Classic'),
     },
     {
         value: 'p2wsh-multisig',
-        label: 'SegWit',
+        label: t('screen.MultisigCreate.labelSegwit', {}, 'SegWit'),
     },
     {
         value: 'taproot-musig2',
-        label: 'Taproot',
+        label: t('screen.MultisigCreate.labelTaproot', {}, 'Taproot'),
     },
 ];
 
-const TYPE_HELP = 'Classic works with every Bitcoin wallet. SegWit has lower fees and is the common choice. Taproot is the most private and every cosigner must sign.';
+const TYPE_HELP = t('screen.MultisigCreate.typeHelp', {}, 'Classic works with every Bitcoin wallet. SegWit has lower fees and is the common choice. Taproot is the most private and every cosigner must sign.');
 
 let _idCounter = 0;
 const newRowId = () => `cosigner-${++_idCounter}`;
@@ -65,25 +75,25 @@ export function parseCosignerSharePayload(value, networkKind) {
     try {
         payload = JSON.parse(value);
     } catch {
-        throw new Error('Shared cosigner setup is not valid JSON.');
+        throw new Error(t('screen.MultisigCreate.invalidJsonError', {}, "Shared cosigner setup isn't valid JSON."));
     }
     if (!payload || payload.type !== 'xchain-multisig-cosigner' || payload.version !== 1) {
-        throw new Error('Shared cosigner setup has an unsupported type or version.');
+        throw new Error(t('screen.MultisigCreate.unsupportedSetupError', {}, 'Shared cosigner setup has an unsupported type or version.'));
     }
     if (payload.network !== networkKind) {
-        throw new Error('Shared cosigner setup is for a different network than this wallet.');
+        throw new Error(t('screen.MultisigCreate.wrongNetworkError', {}, 'Shared cosigner setup is for a different network than this wallet.'));
     }
     if (!isCompressedPublicKey(payload.pubkey)) {
-        throw new Error('Shared cosigner setup contains an invalid public key.');
+        throw new Error(t('screen.MultisigCreate.invalidPublicKeyError', {}, 'Shared cosigner setup contains an invalid public key.'));
     }
     if (!/^[0-9a-fA-F]{8}$/.test(payload.fingerprint || '')) {
-        throw new Error('Shared cosigner setup contains an invalid master fingerprint.');
+        throw new Error(t('screen.MultisigCreate.invalidFingerprintError', {}, 'Shared cosigner setup contains an invalid master fingerprint.'));
     }
     if (!/^m(?:\/\d+'?)*$/.test(payload.derivationPath || '')) {
-        throw new Error('Shared cosigner setup contains an invalid account path.');
+        throw new Error(t('screen.MultisigCreate.invalidAccountPathError', {}, 'Shared cosigner setup contains an invalid account path.'));
     }
     if (typeof payload.xpub !== 'string' || payload.xpub.length === 0) {
-        throw new Error('Shared cosigner setup does not contain an extended public key.');
+        throw new Error(t('screen.MultisigCreate.missingExtendedKeyError', {}, "Shared cosigner setup doesn't contain an extended public key."));
     }
     const xpubError = validateCosignerXpub(
         payload.xpub,
@@ -91,7 +101,7 @@ export function parseCosignerSharePayload(value, networkKind) {
         payload.derivationPath,
         payload.pubkey,
     );
-    if (xpubError) throw new Error(`Shared cosigner setup: ${xpubError}`);
+    if (xpubError) throw new Error(t('screen.MultisigCreate.sharedSetupError', { error: xpubError }, 'Shared cosigner setup: {error}'));
     return {
         xpub: payload.xpub,
         pubkey: payload.pubkey.toLowerCase(),
@@ -157,8 +167,8 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
     const [touched, setTouched] = useState(/** @type {Set<string>} */ (() => new Set()));
     const touch = (key) => setTouched((current) => (current.has(key) ? current : new Set(current).add(key)));
     const [rows, setRows] = useState(/** @type {CosignerRow[]} */ ([
-        { id: newRowId(), origin: 'local', name: 'My signer', pubkey: '', fingerprint: '', derivationPath: '', xpub: '', localSignerId: null, addressId: null },
-        { id: newRowId(), origin: 'external-xpub', name: 'Cosigner B', pubkey: '', fingerprint: '', derivationPath: '', xpub: '', localSignerId: null, addressId: null },
+        { id: newRowId(), origin: 'local', name: t('screen.MultisigCreate.mySigner', {}, 'My signer'), pubkey: '', fingerprint: '', derivationPath: '', xpub: '', localSignerId: null, addressId: null },
+        { id: newRowId(), origin: 'external-xpub', name: t('screen.MultisigCreate.cosignerB', {}, 'Cosigner B'), pubkey: '', fingerprint: '', derivationPath: '', xpub: '', localSignerId: null, addressId: null },
     ]));
     const formErrors = useFormErrors();
     // One collapsible section per cosigner, held here so the open state
@@ -200,7 +210,7 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
                 if (!btcWithAddresses) {
                     // Spec §10.3: multisig is Bitcoin-only at launch.
                     setLoadError(
-                        'Multisig is available on Bitcoin only for now. Use Receive on a Bitcoin network to generate an address first.',
+                        t('screen.MultisigCreate.bitcoinOnlyError', {}, 'Multisig is available on Bitcoin only for now. Use Receive on a Bitcoin network to generate an address first.'),
                     );
                     return;
                 }
@@ -208,7 +218,7 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
             })
             .catch((err) => {
                 console.error('MultisigCreate: load addresses failed:', err); // eslint-disable-line no-console
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('composeMessage.loadFailed', {}, 'Failed to load addresses.')));
             });
         return () => { cancelled = true; };
     }, [walletId, btcChainIds, messaging]);
@@ -232,7 +242,7 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
         setRows((rs) => [...rs, {
             id,
             origin: 'external-xpub',
-            name: `Cosigner ${String.fromCharCode(65 + rs.length)}`,
+            name: t('screen.MultisigCreate.cosignerLetter', { letter: String.fromCharCode(65 + rs.length) }, 'Cosigner {letter}'),
             pubkey: '',
             fingerprint: '',
             derivationPath: '',
@@ -277,7 +287,9 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
             .catch((err) => {
                 // The field stays editable, so a failed read falls back to typing it in.
                 setRows((rs) => rs.map((r) => (r.id === rowId && r.addressId === address.id
-                    ? { ...r, fingerprintNote: `${userFacingMessage(err, 'Could not read the master fingerprint.')} Enter it by hand.` }
+                    ? { ...r, fingerprintNote: t('screen.MultisigCreate.fingerprintReadError', {
+                        error: userFacingMessage(err, t('screen.MultisigCreate.couldNotReadTheMasterFingerprint', {}, "Couldn't read the master fingerprint.")),
+                    }, '{error} Enter it by hand.') }
                     : r)));
             });
     };
@@ -289,30 +301,30 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
         const problems = [];
         const add = (key, message) => { problems.push({ key, message }); };
         const form = (message) => { add(FORM_KEY, message); return problems; };
-        if (rows.length < 2) return form('Need at least 2 cosigners.');
+        if (rows.length < 2) return form(t('screen.MultisigCreate.needTwoCosignersError', {}, 'Need at least 2 cosigners.'));
         // The host's table, so the form never offers a row count it refuses.
         const maxCosigners = MAX_MULTISIG_COSIGNERS[scheme];
         if (rows.length > maxCosigners) {
-            return form(`${schemeLabel(scheme)} supports at most ${maxCosigners} cosigners.`);
+            return form(t('screen.MultisigCreate.maximumCosignersError', { scheme: schemeLabel(scheme), count: maxCosigners }, '{scheme} supports at most {count} cosigners.'));
         }
         const rawThreshold = threshold.trim();
         const thresholdProblem = (message) => { add('threshold', message); return problems; };
-        if (!rawThreshold) return thresholdProblem('Threshold is required.');
-        if (!/^-?\d+(?:\.\d+)?$/.test(rawThreshold)) return thresholdProblem('Threshold must be a whole number.');
+        if (!rawThreshold) return thresholdProblem(t('screen.MultisigCreate.thresholdRequiredError', {}, 'Threshold is required.'));
+        if (!/^-?\d+(?:\.\d+)?$/.test(rawThreshold)) return thresholdProblem(t('screen.MultisigCreate.thresholdWholeNumberError', {}, 'Threshold must be a whole number.'));
         const required = Number(rawThreshold);
-        if (!Number.isInteger(required)) return thresholdProblem('Threshold must be a whole number.');
-        if (required <= 0) return thresholdProblem('Threshold must be at least 1.');
-        if (required > rows.length) return thresholdProblem('Threshold must be ≤ cosigner count.');
+        if (!Number.isInteger(required)) return thresholdProblem(t('screen.MultisigCreate.thresholdWholeNumberError', {}, 'Threshold must be a whole number.'));
+        if (required <= 0) return thresholdProblem(t('screen.MultisigCreate.thresholdMinimumError', {}, 'Threshold must be at least 1.'));
+        if (required > rows.length) return thresholdProblem(t('screen.MultisigCreate.thresholdCountError', {}, 'Threshold must be ≤ cosigner count.'));
         // MuSig2 is n-of-n: a T<N Taproot-MuSig2 address can never be signed by
         // fewer than N cosigners, so the funds would be permanently locked.
         // Steer the user to P2WSH for a genuine T-of-N policy.
         if (scheme === 'taproot-musig2' && required !== rows.length) {
-            return form(`Taproot requires all ${rows.length} cosigners to sign (set the threshold to ${rows.length}). To let ${required} of ${rows.length} sign, pick SegWit instead.`);
+            return form(t('screen.MultisigCreate.taprootThresholdError', { count: rows.length, required }, 'Taproot requires all {count} cosigners to sign (set the threshold to {count}). To let {required} of {count} sign, pick SegWit instead.'));
         }
         // Only one cosigner can be this wallet's own key: local signing
         // signs for exactly one, so a second could never add its signature.
         if (rows.filter((r) => r.origin === 'local').length > 1) {
-            return form('Only one cosigner can be this wallet\'s own key. Add the others as external cosigners.');
+            return form(t('screen.MultisigCreate.oneLocalCosignerError', {}, "Only one cosigner can be this wallet's own key. Add the others as external cosigners."));
         }
         const selectedAddresses = chainId ? (addressesByChain?.[chainId] || []) : [];
         const ownPubkeys = new Set(
@@ -324,43 +336,43 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
         const seenPubkeys = new Set();
         for (let i = 0; i < rows.length; i += 1) {
             const r = rows[i];
-            const tag = `Cosigner ${i + 1}`;
+            const tag = t('screen.MultisigCreate.cosignerNumber', { number: i + 1 }, 'Cosigner {number}');
             const at = (field) => `${r.id}:${field}`;
-            if (!r.name.trim()) add(at('name'), `${tag}: name is required.`);
+            if (!r.name.trim()) add(at('name'), t('screen.MultisigCreate.cosignerNameError', { cosigner: tag }, '{cosigner}: name is required.'));
             if (!isCompressedPublicKey(r.pubkey)) {
-                add(at('pubkey'), `${tag}: public key must be 66 characters starting with 02 or 03.`);
+                add(at('pubkey'), t('screen.MultisigCreate.publicKeyLengthError', { cosigner: tag }, '{cosigner}: public key must be 66 characters starting with 02 or 03.'));
                 continue;
             }
             const normalizedPubkey = r.pubkey.toLowerCase();
             if (seenPubkeys.has(normalizedPubkey)) {
-                add(at('pubkey'), 'Two cosigners share the same public key.');
+                add(at('pubkey'), t('screen.MultisigCreate.duplicatePublicKeyError', {}, 'Two cosigners share the same public key.'));
                 continue;
             }
             seenPubkeys.add(normalizedPubkey);
             if (r.origin !== 'local' && ownPubkeys.has(normalizedPubkey)) {
-                add(at('pubkey'), `${tag}: this is one of the current wallet's own keys. Select it as the local cosigner instead.`);
+                add(at('pubkey'), t('screen.MultisigCreate.ownKeyError', { cosigner: tag }, "{cosigner}: this is one of the current wallet's own keys. Select it as the local cosigner instead."));
                 continue;
             }
             if (r.origin === 'local') {
                 const selected = selectedAddresses.find((address) => address.id === r.addressId);
                 if (!selected) {
-                    add(at('addressId'), `${tag}: select a local address on the chosen network.`);
+                    add(at('addressId'), t('screen.MultisigCreate.selectLocalAddressError', { cosigner: tag }, '{cosigner}: select a local address on the chosen network.'));
                     continue;
                 }
                 if (String(selected.publicKey || '').toLowerCase() !== normalizedPubkey
                     || selected.derivationPath !== r.derivationPath) {
-                    add(at('addressId'), `${tag}: local key details do not match the selected address.`);
+                    add(at('addressId'), t('screen.MultisigCreate.localKeyMismatchError', { cosigner: tag }, "{cosigner}: local key details don't match the selected address."));
                     continue;
                 }
             }
-            if (!r.fingerprint || !/^[0-9a-fA-F]{8}$/.test(r.fingerprint)) add(at('fingerprint'), `${tag}: fingerprint must be 8 characters, using 0 to 9 and a to f.`);
+            if (!r.fingerprint || !/^[0-9a-fA-F]{8}$/.test(r.fingerprint)) add(at('fingerprint'), t('screen.MultisigCreate.fingerprintFormatError', { cosigner: tag }, '{cosigner}: fingerprint must be 8 characters, using 0 to 9 and a to f.'));
             if (!/^m(?:\/\d+'?)*$/.test(r.derivationPath)) {
-                add(at('derivationPath'), `${tag}: enter a valid account path starting with m.`);
+                add(at('derivationPath'), t('screen.MultisigCreate.accountPathError', { cosigner: tag }, '{cosigner}: enter a valid account path starting with m.'));
                 continue;
             }
             if (r.origin === 'external-xpub') {
                 if (!r.xpub) {
-                    add(at('xpub'), `${tag}: enter the account public key from the other wallet.`);
+                    add(at('xpub'), t('screen.MultisigCreate.accountPublicKeyError', { cosigner: tag }, '{cosigner}: enter the account public key from the other wallet.'));
                     continue;
                 }
                 const descriptor = chainId ? chainRegistry.get(chainId) : null;
@@ -370,7 +382,7 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
                     r.derivationPath,
                     r.pubkey,
                 );
-                if (xpubError) add(at('xpub'), `${tag}: ${xpubError}`);
+                if (xpubError) add(at('xpub'), t('screen.MultisigCreate.cosignerError', { cosigner: tag, error: xpubError }, '{cosigner}: {error}'));
             }
         }
         return problems;
@@ -392,7 +404,7 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
 
     const thresholdOptions = Array.from({ length: rows.length }, (_, i) => ({
         value: String(i + 1),
-        label: `${i + 1} of ${rows.length}`,
+        label: t('screen.MultisigCreate.labelOf', { value1: i + 1, length: rows.length }, '{value1} of {length}'),
         icon: <Icon.CheckIcon />,
         disabled: scheme === 'taproot-musig2' && i + 1 !== rows.length,
     }));
@@ -409,7 +421,7 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
                 key === FORM_KEY ? 'form' : key,
                 message,
             ]));
-            if (!chainId) problems['multisig-network'] = 'Pick a Bitcoin network.';
+            if (!chainId) problems['multisig-network'] = t('screen.CoSignerProvision.pickBitcoinNetwork', {}, 'Pick a Bitcoin network.');
             formErrors.validate(problems);
             return;
         }
@@ -445,7 +457,7 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
             setStage('done');
         } catch (err) {
             console.error('MultisigCreate: create multisig failed:', err); // eslint-disable-line no-console
-            setSubmitError(userFacingMessage(err, 'Failed to create multisig configuration.'));
+            setSubmitError(userFacingMessage(err, t('screen.MultisigCreate.failedToCreateMultisigConfiguration', {}, 'Failed to create multisig configuration.')));
             setStage('review');
         }
     }
@@ -455,7 +467,9 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
             nested={stage === 'review' || stage === 'submitting'}
             onBack={stage === 'review' || stage === 'submitting' ? () => setStage('compose') : onBack}
             backDisabled={stage === 'submitting'}
-            title={stage === 'review' || stage === 'submitting' ? 'Review Multisig' : 'Create Multisig'}
+            title={stage === 'review' || stage === 'submitting'
+                ? t('screen.MultisigCreate.reviewMultisig', {}, 'Review Multisig')
+                : t('screen.MultisigCreate.createMultisig', {}, 'Create Multisig')}
             trailing={stage === 'compose' && onShare ? (
                 <Button
                     type="button"
@@ -463,8 +477,8 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
                     size="sm"
                     icon={<Icon.ShareIcon />}
                     onClick={onShare}
-                    aria-label="Share Wallet as Cosigner"
-                    title="Share Wallet as Cosigner"
+                    aria-label={t('multisig.share.title', {}, 'Share Wallet as Cosigner')}
+                    title={t('multisig.share.title', {}, 'Share Wallet as Cosigner')}
                 />
             ) : null}
         />
@@ -490,34 +504,30 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
     }
 
     if (!addressesByChain || !chainId) {
-        return wrap(<ListPage><p className={sharedStyles.hint}>Loading wallet…</p></ListPage>);
+        return wrap(<ListPage><p className={sharedStyles.hint}>{t('composeMessage.loadingWallet', {}, 'Loading wallet…')}</p></ListPage>);
     }
 
     if (stage === 'done') {
         const config = result?.config;
         return wrap(
             <ListPage>
-                <p className={sharedStyles.successTitle}>Multisig configured</p>
+                <p className={sharedStyles.successTitle}>{t('screen.MultisigCreate.multisigConfigured', {}, 'Multisig configured')}</p>
                 {/* Facts as label-left value-right rows; the notes in the one warning card. */}
                 <dl className={facts.list}>
-                    <dt className={facts.label}>Wallet</dt>
+                    <dt className={facts.label}>{t('settings.thisWallet.wallet', {}, 'Wallet')}</dt>
                     <dd className={facts.value}>{result?.wallet?.name || walletId}</dd>
-                    <dt className={facts.label}>Type</dt>
-                    <dd className={facts.value}>{schemeLabel(config?.scheme) || 'N/A'}</dd>
-                    <dt className={facts.label}>Signatures required</dt>
+                    <dt className={facts.label}>{t('addressList.detail.type', {}, 'Type')}</dt>
+                    <dd className={facts.value}>{schemeLabel(config?.scheme) || t('screen.DeployContractForm.nA', {}, 'N/A')}</dd>
+                    <dt className={facts.label}>{t('screen.MultisigCreate.signaturesRequired', {}, 'Signatures required')}</dt>
                     <dd className={facts.value}>
-                        {config?.threshold} of {config?.cosigners?.length}
+                        {t('screen.MultisigCreate.signaturesOfCount', { threshold: config?.threshold, count: config?.cosigners?.length }, '{threshold} of {count}')}
                     </dd>
                 </dl>
                 <WarningCard data-multisig-done-note="">
-                    <WarningLine>
-                        The shared address now appears on the Receive screen. Spending
-                        from it opens a signing session where each cosigner approves in
-                        turn, in the app or by scanning the transaction QR code.
-                    </WarningLine>
+                    <WarningLine>{t('screen.MultisigCreate.theSharedAddressNowAppearsOnTheReceive', {}, 'The shared address now appears on the Receive screen. Spending from it opens a signing session where each cosigner approves in turn, in the app or by scanning the transaction QR code.')}</WarningLine>
                 </WarningCard>
                 <div className={sharedStyles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', {}, 'Done')}</Button>
                 </div>
             </ListPage>,
         );
@@ -530,7 +540,7 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="Use One of This Wallet's Addresses"
+                title={t('screen.MultisigCreate.titleUseOneOfThisWalletsAddresses', {}, 'Use One of This Wallet\'s Addresses')}
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork
@@ -546,7 +556,7 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
     if (stage === 'review' || stage === 'submitting') {
         return wrap(
             <FormPage
-                label="Review multisig"
+                label={t('screen.MultisigCreate.labelReviewMultisig', {}, 'Review multisig')}
                 onSubmit={handleSubmit}
                 status={submitError ? (
                     <StatusMessage variant="error">{submitError}</StatusMessage>
@@ -560,33 +570,29 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
                             disabled={stage === 'submitting'}
                             icon={<Icon.PencilIcon />}
                             onClick={(event) => { event.preventDefault(); setStage('compose'); }}
-                        >
-                            Edit
-                        </Button>
+                        >{t('screen.ContactsList.edit', {}, 'Edit')}</Button>
                         <Button
                             type="submit"
                             variant="success"
                             icon={<Icon.CheckIcon />}
                             loading={stage === 'submitting'}
-                        >
-                            Confirm Multisig
-                        </Button>
+                        >{t('screen.MultisigCreate.confirmMultisig', {}, 'Confirm Multisig')}</Button>
                     </div>
                 )}
             >
-                <Notice tone="danger" role="note" data-multisig-review-note="">
-                    Verify the network, approval threshold, and every cosigner key.
-                    These values determine the shared address and cannot be corrected
-                    after funds are sent to it.
-                </Notice>
+                <Notice tone="danger" role="note" data-multisig-review-note="">{t('screen.MultisigCreate.verifyTheNetworkApprovalThresholdAndEveryCosigner', {}, "Verify the network, approval threshold, and every cosigner key. These values determine the shared address and can't be corrected after funds are sent to it.")}</Notice>
                 <dl className={facts.list}>
-                    <dt className={facts.label}>Network</dt>
+                    <dt className={facts.label}>{t('addressList.detail.network', {}, 'Network')}</dt>
                     <dd className={facts.value}>
-                        {descriptor ? <ChainBadge descriptor={descriptor} size="sm" showName={false} /> : 'Selected network'}
+                        {descriptor ? <ChainBadge descriptor={descriptor} size="sm" showName={false} /> : t('screen.ListDetail.selectedNetwork', {}, 'Selected network')}
                     </dd>
-                    <dt className={facts.label}>Configuration</dt>
+                    <dt className={facts.label}>{t('screen.MultisigCreate.configuration', {}, 'Configuration')}</dt>
                     <dd className={facts.value}>
-                        {Number(threshold)}-of-{rows.length} {schemeLabel(scheme)}
+                        {t('screen.MultisigCreate.configurationSummary', {
+                            threshold: Number(threshold),
+                            count: rows.length,
+                            scheme: schemeLabel(scheme),
+                        }, '{threshold}-of-{count} {scheme}')}
                     </dd>
                 </dl>
                 {rows.map((row, index) => (
@@ -598,7 +604,7 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
 
     return wrap(
         <FormPage
-            label="Create multisig"
+            label={t('screen.MultisigCreate.labelCreateMultisig', {}, 'Create multisig')}
             onSubmit={handleReview}
             errors={formErrors}
             status={(!formErrors.hasErrors && shownError) || submitError ? (
@@ -614,8 +620,8 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
         >
             <NetworkField
                 id="multisig-network"
-                label="Network"
-                help="The Bitcoin network for this multisig wallet. Every cosigner key must belong to this network."
+                label={t('addressList.detail.network', {}, 'Network')}
+                help={t('screen.MultisigCreate.helpTheBitcoinNetworkForThisMultisigWallet', {}, 'The Bitcoin network for this multisig wallet. Every cosigner key must belong to this network.')}
                 value={chainId}
                 onChange={(value) => {
                     setEdited(true);
@@ -627,8 +633,8 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
 
             <div className={styles.typeField}>
                 <div className={styles.fieldLabelRow}>
-                    <label htmlFor="multisig-type">Type</label>
-                    <InfoTip aria="About multisig types" label={TYPE_HELP} />
+                    <label htmlFor="multisig-type">{t('addressList.detail.type', {}, 'Type')}</label>
+                    <InfoTip aria={t('screen.MultisigCreate.aboutMultisigTypes', {}, 'About multisig types')} label={TYPE_HELP} />
                 </div>
                 <Select
                     id="multisig-type"
@@ -648,15 +654,15 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
                 all-signers only, so the other options show but cannot be picked. */}
             <IconSelect
                 id="threshold"
-                label="Signatures required"
-                help="Choose how many cosigners must approve each payment. Taproot requires every cosigner to approve."
+                label={t('screen.MultisigCreate.signaturesRequired', {}, 'Signatures required')}
+                help={t('screen.MultisigCreate.helpChooseHowManyCosignersMustApproveEach', {}, 'Choose how many cosigners must approve each payment. Taproot requires every cosigner to approve.')}
                 value={threshold}
                 onChange={pickThreshold}
                 options={thresholdOptions}
             />
 
             <section className={styles.cosignersSection} aria-labelledby="multisig-cosigners-heading">
-                <SectionHeader as="h2" id="multisig-cosigners-heading" title="Cosigners" />
+                <SectionHeader as="h2" id="multisig-cosigners-heading" title={t('screen.MultisigCreate.titleCosigners', {}, 'Cosigners')} />
                 {/* Each cosigner is its own collapsible section, never a card inside a card. */}
                 <div className={styles.cosignerList} data-testid="cosigners-list">
                     {rows.map((row, i) => (
@@ -685,18 +691,14 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
                         icon={<Icon.PlusIcon />}
                         onClick={addRow}
                         disabled={rows.length >= MAX_MULTISIG_COSIGNERS[scheme]}
-                    >
-                        Add Cosigner
-                    </Button>
+                    >{t('screen.MultisigCreate.addCosigner', {}, 'Add Cosigner')}</Button>
                     <Button
                         type="submit"
                         variant="success"
                         block
                         icon={<Icon.MultisigIcon />}
                         loading={stage === 'submitting'}
-                    >
-                        Create Multisig
-                    </Button>
+                    >{t('screen.MultisigCreate.createMultisig', {}, 'Create Multisig')}</Button>
                 </div>
             </section>
         </FormPage>,
@@ -706,21 +708,26 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
 function ReviewCosigner({ index, row }) {
     return (
         <fieldset className={sharedStyles.flatFieldset}>
-            <legend className={styles.reviewLegend}>Cosigner {index + 1}: {row.name}</legend>
+            <legend className={styles.reviewLegend}>
+                {t('screen.MultisigCreate.reviewCosignerTitle', {
+                    number: index + 1,
+                    name: row.name,
+                }, 'Cosigner {number}: {name}')}
+            </legend>
             <dl className={facts.list}>
-                <dt className={facts.label}>Origin</dt>
+                <dt className={facts.label}>{t('walletDetails.origin', {}, 'Origin')}</dt>
                 <dd className={facts.value}>{originLabel(row.origin)}</dd>
-                <dt className={facts.label}>Public key</dt>
+                <dt className={facts.label}>{t('multisig.share.publicKey', {}, 'Public key')}</dt>
                 <dd className={facts.value}><code className={styles.reviewKey}>{row.pubkey.toLowerCase()}</code></dd>
                 {row.origin === 'external-xpub' ? (
                     <>
-                        <dt className={facts.label}>Account public key</dt>
+                        <dt className={facts.label}>{t('multisig.share.xpub', {}, 'Account public key')}</dt>
                         <dd className={facts.value}><code className={styles.reviewKey}>{row.xpub}</code></dd>
                     </>
                 ) : null}
-                <dt className={facts.label}>Master fingerprint</dt>
+                <dt className={facts.label}>{t('multisig.share.masterFingerprint', {}, 'Master fingerprint')}</dt>
                 <dd className={facts.value}><code className={styles.reviewKey}>{row.fingerprint.toLowerCase()}</code></dd>
-                <dt className={facts.label}>Account path</dt>
+                <dt className={facts.label}>{t('addressList.detail.derivationPath', {}, 'Account path')}</dt>
                 <dd className={facts.value}><code className={styles.reviewKey}>{row.derivationPath}</code></dd>
             </dl>
         </fieldset>
@@ -734,12 +741,12 @@ function CosignerRow({ index, row, addresses, networkKind, onChange, onRemove, c
     // address, fitted by the standard's summary address.
     const summary = joinSummaryParts([
         cosignerKind(row.origin),
-        summaryValue ? <SummaryAddress address={summaryValue} /> : 'Address or key needed',
+        summaryValue ? <SummaryAddress address={summaryValue} /> : t('screen.MultisigCreate.addressOrKeyNeeded', {}, 'Address or key needed'),
     ]);
     return (
         <FormSection
             id={`cosigner-${row.id}`}
-            title={row.name || `Cosigner ${index + 1}`}
+            title={row.name || t('screen.MultisigCreate.cosignerNumber', { number: index + 1 }, 'Cosigner {number}')}
             icon={KindIcon}
             summary={summary}
             open={open}
@@ -750,16 +757,16 @@ function CosignerRow({ index, row, addresses, networkKind, onChange, onRemove, c
 
             <Input
                 id={`${row.id}:name`}
-                label="Name"
-                help="This label is visible only to you and helps you tell cosigners apart."
+                label={t('settings.notifications.soundName', {}, 'Name')}
+                help={t('screen.MultisigCreate.helpThisLabelIsVisibleOnlyToYou', {}, 'This label is visible only to you and helps you tell cosigners apart.')}
                 onBlur={() => onTouch('name')}
                 value={row.name}
                 onChange={(e) => onChange({ name: e.target.value })}
-                placeholder="My signer / Bob's Trezor / cold-storage key"
+                placeholder={t('screen.MultisigCreate.placeholderMySignerBobsTrezorColdStorageKey', {}, 'My signer / Bob\'s Trezor / cold-storage key')}
             />
 
             <Select
-                label="Origin"
+                label={t('walletDetails.origin', {}, 'Origin')}
                 help={ORIGIN_HINTS[row.origin]}
                 value={row.origin}
                 onChange={(e) => onChange({
@@ -774,31 +781,31 @@ function CosignerRow({ index, row, addresses, networkKind, onChange, onRemove, c
                     ...(row.origin === 'local' ? { pubkey: '', fingerprint: '', derivationPath: '' } : {}),
                 }, [])}
             >
-                <Select.Option value="local" icon={<Icon.KeyIcon />}>Local signer</Select.Option>
-                <Select.Option value="external-xpub" icon={<Icon.WalletIcon />}>Another wallet</Select.Option>
-                <Select.Option value="external-hardware" icon={<Icon.UsbIcon />}>External hardware</Select.Option>
+                <Select.Option value="local" icon={<Icon.KeyIcon />}>{t('screen.MultisigCreate.localSigner', {}, 'Local signer')}</Select.Option>
+                <Select.Option value="external-xpub" icon={<Icon.WalletIcon />}>{t('screen.MultisigCreate.anotherWallet', {}, 'Another wallet')}</Select.Option>
+                <Select.Option value="external-hardware" icon={<Icon.UsbIcon />}>{t('screen.MultisigCreate.externalHardware', {}, 'External hardware')}</Select.Option>
             </Select>
 
             {row.origin === 'local' ? (
                 <AddressField
                     id={`${row.id}:addressId`}
-                    label="Use one of this wallet's addresses"
-                    help="Choose the address whose key this wallet adds as a cosigner."
+                    label={t('screen.MultisigCreate.labelUseOneOfThisWalletsAddresses', {}, 'Use one of this wallet\'s addresses')}
+                    help={t('screen.MultisigCreate.helpChooseTheAddressWhoseKeyThisWallet', {}, 'Choose the address whose key this wallet adds as a cosigner.')}
                     icon="addresses"
                     value={addresses.find((address) => address.id === row.addressId)?.address || ''}
                     readOnly
                     onChange={() => {}}
                     onIconClick={onOpenLocalAddressPicker}
-                    iconLabel="Choose one of this wallet's addresses"
-                    placeholder="Select address"
+                    iconLabel={t('screen.MultisigCreate.chooseWalletAddress', {}, "Choose one of this wallet's addresses")}
+                    placeholder={t('multisig.share.selectAddress', {}, 'Select address')}
                 />
             ) : null}
 
             {row.origin === 'external-xpub' ? (
                 <>
                     <Textarea
-                        label="Shared cosigner setup"
-                        help="Paste the setup another wallet shared to fill the fields below."
+                        label={t('screen.MultisigCreate.labelSharedCosignerSetup', {}, 'Shared cosigner setup')}
+                        help={t('screen.MultisigCreate.helpPasteTheSetupAnotherWalletSharedTo', {}, 'Paste the setup another wallet shared to fill the fields below.')}
                         optional
                         value={row.sharePayload || ''}
                         onChange={(e) => onChange({ sharePayload: e.target.value, shareError: null })}
@@ -817,40 +824,38 @@ function CosignerRow({ index, row, addresses, networkKind, onChange, onRemove, c
                                 onChange({ shareError: err.message });
                             }
                         }}
-                    >
-                        Import Shared Setup
-                    </Button>
+                    >{t('screen.MultisigCreate.importSharedSetup', {}, 'Import Shared Setup')}</Button>
                     {row.shareError ? <FieldNote variant="error">{row.shareError}</FieldNote> : null}
                     <Input
                         id={`${row.id}:xpub`}
-                        label="Account public key"
-                        help="Enter the xpub from the other wallet."
+                        label={t('multisig.share.xpub', {}, 'Account public key')}
+                        help={t('screen.MultisigCreate.helpEnterTheXpubFromTheOtherWallet', {}, 'Enter the account public key from the other wallet.')}
                         onBlur={() => onTouch('xpub')}
                         value={row.xpub}
                         onChange={(e) => onChange({ xpub: e.target.value.trim() })}
-                        placeholder="xpub6CUGRUonZSQ4..."
+                        placeholder={t('screen.MultisigCreate.placeholderXpub6cugruonzsq4', {}, 'xpub6CUGRUonZSQ4…')}
                     />
                 </>
             ) : null}
 
             <Input
                 id={`${row.id}:pubkey`}
-                label="Public key"
-                help="Enter the cosigner's compressed public key."
+                label={t('multisig.share.publicKey', {}, 'Public key')}
+                help={t('screen.MultisigCreate.helpEnterTheCosignersCompressedPublicKey', {}, 'Enter the cosigner\'s compressed public key.')}
                 onBlur={() => onTouch('pubkey')}
                 value={row.pubkey}
                 onChange={(e) => onChange({ pubkey: e.target.value.trim() })}
-                placeholder="02abcdef…"
+                placeholder={t('screen.CoSignerProvision.agentPublicKeyPlaceholder', {}, '02abcdef…')}
             />
 
             <Input
                 id={`${row.id}:fingerprint`}
-                label="Master fingerprint"
-                help="Enter the 8-character fingerprint of the cosigner's wallet, used by signers to find their key."
+                label={t('multisig.share.masterFingerprint', {}, 'Master fingerprint')}
+                help={t('screen.MultisigCreate.helpEnterThe8CharacterFingerprintOfThe', {}, 'Enter the 8-character fingerprint of the cosigner\'s wallet, used by signers to find their key.')}
                 onBlur={() => onTouch('fingerprint')}
                 value={row.fingerprint}
                 onChange={(e) => onChange({ fingerprint: e.target.value.trim() })}
-                placeholder="73c5da0a"
+                placeholder={t('screen.MultisigCreate.placeholder73c5da0a', {}, '73c5da0a')}
             />
             {row.fingerprintNote ? (
                 <p className={`${sharedStyles.hint} ${styles.fingerprintNote}`}>{row.fingerprintNote}</p>
@@ -858,18 +863,16 @@ function CosignerRow({ index, row, addresses, networkKind, onChange, onRemove, c
 
             <Input
                 id={`${row.id}:derivationPath`}
-                label="Account path"
-                help={"Enter the account path for the cosigner's key."}
+                label={t('addressList.detail.derivationPath', {}, 'Account path')}
+                help={t('screen.MultisigCreate.helpEnterTheAccountPathForTheCosigners', {}, 'Enter the account path for the cosigner\'s key.')}
                 onBlur={() => onTouch('derivationPath')}
                 value={row.derivationPath}
                 onChange={(e) => onChange({ derivationPath: e.target.value.trim() })}
-                placeholder="m/48'/0'/0'/2'/0/0"
+                placeholder={t('screen.MultisigCreate.placeholderM4800200', {}, 'm/48\'/0\'/0\'/2\'/0/0')}
             />
 
             {/* Remove is red with the trash icon and spans the form column. */}
-            <Button type="button" variant="danger" block icon={<Icon.TrashIcon />} onClick={onRemove} disabled={!canRemove}>
-                Remove
-            </Button>
+            <Button type="button" variant="danger" block icon={<Icon.TrashIcon />} onClick={onRemove} disabled={!canRemove}>{t('send.recipient.remove', {}, 'Remove')}</Button>
             </div>
         </FormSection>
     );
@@ -903,21 +906,21 @@ function cosignerSummaryValue(row, addresses) {
 }
 
 function cosignerKind(origin) {
-    if (origin === 'local') return 'You';
-    if (origin === 'external-hardware') return 'Hardware';
-    return 'Someone else';
+    if (origin === 'local') return t('screen.CreateBetFeedForm.you', {}, 'You');
+    if (origin === 'external-hardware') return t('screen.MultisigCreate.hardware', {}, 'Hardware');
+    return t('screen.MultisigCreate.someoneElse', {}, 'Someone else');
 }
 
 // The option labels stay short enough to show whole in a narrow select; the help
 // tip explains each origin without crowding the field.
 const ORIGIN_HINTS = {
-    local: 'A software account in this wallet, or a hardware wallet paired to it.',
-    'external-xpub': 'Paste the account public key from another wallet.',
-    'external-hardware': 'Sign through file transfer.',
+    local: t('screen.MultisigCreate.localOriginHint', {}, 'A software account in this wallet, or a hardware wallet paired to it.'),
+    'external-xpub': t('screen.MultisigCreate.walletOriginHint', {}, 'Paste the account public key from another wallet.'),
+    'external-hardware': t('screen.MultisigCreate.hardwareOriginHint', {}, 'Sign through file transfer.'),
 };
 
 function originLabel(origin) {
-    if (origin === 'local') return 'Local signer';
-    if (origin === 'external-xpub') return 'Another wallet';
-    return 'External hardware';
+    if (origin === 'local') return t('screen.MultisigCreate.localSigner', {}, 'Local signer');
+    if (origin === 'external-xpub') return t('screen.MultisigCreate.anotherWallet', {}, 'Another wallet');
+    return t('screen.MultisigCreate.externalHardware', {}, 'External hardware');
 }

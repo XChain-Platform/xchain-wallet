@@ -43,6 +43,9 @@ import { getActiveNetwork } from '../../flows/effectiveNetwork.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/verifySignature.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/g15.js';
+import '../../i18n/locales/en/screens/pinned19.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
@@ -111,7 +114,10 @@ export function VerifySignatureForm({ onBack }) {
         if (requestPendingRef.current) return;
         setError(null);
         setResult(null);
-        if (!chainId) { setError('Pick a network.'); return; }
+        if (!chainId) {
+            setError(t('screen.SignMessageForm.pickANetwork', undefined, 'Pick a network.'));
+            return;
+        }
         if (address.trim().length === 0 || message.length === 0 || signature.trim().length === 0) {
             setShowMissing(true);
             const firstEmpty = address.trim().length === 0 ? 'verify-address'
@@ -122,7 +128,7 @@ export function VerifySignatureForm({ onBack }) {
         const normalizedSignature = normalizeSignatureInput(signature);
         if (!normalizedSignature) { setResult('malformed'); return; }
         if (typeof messaging.verifyMessageRequest !== 'function') {
-            setError('Signature verification is not available in this app.');
+            setError(t('screen.VerifySignatureForm.verificationUnavailable', undefined, "Signature verification isn't available in this app."));
             return;
         }
         const requestGeneration = requestGenerationRef.current + 1;
@@ -141,7 +147,11 @@ export function VerifySignatureForm({ onBack }) {
             }
         } catch {
             if (requestGenerationRef.current === requestGeneration) {
-                setError('Could not verify this signature. Check the network, address, message, and signature.');
+                setError(t(
+                    'screen.VerifySignatureForm.verifyFailed',
+                    undefined,
+                    "Couldn't verify this signature. Check the network, address, message, and signature.",
+                ));
             }
         } finally {
             requestPendingRef.current = false;
@@ -156,9 +166,15 @@ export function VerifySignatureForm({ onBack }) {
     // No disabled button and no standing hint; a Verify press marks the empty
     // fields instead.
     const disabledReason = null;
-    const addressMissing = showMissing && address.trim().length === 0 ? 'Enter the signer address.' : undefined;
-    const messageMissing = showMissing && message.length === 0 ? 'Enter the original message.' : undefined;
-    const signatureMissing = showMissing && signature.trim().length === 0 ? 'Enter the signature.' : undefined;
+    const addressMissing = showMissing && address.trim().length === 0
+        ? t('screen.VerifySignatureForm.signerAddressRequired', undefined, 'Enter the signer address.')
+        : undefined;
+    const messageMissing = showMissing && message.length === 0
+        ? t('screen.VerifySignatureForm.messageRequired', undefined, 'Enter the original message.')
+        : undefined;
+    const signatureMissing = showMissing && signature.trim().length === 0
+        ? t('screen.VerifySignatureForm.signatureRequired', undefined, 'Enter the signature.')
+        : undefined;
 
     // Shown just above the Verify button by FormPage's status slot.
     const status = (error || result) ? (

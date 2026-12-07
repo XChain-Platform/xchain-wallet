@@ -2,9 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { registry as registryLib } from '../../../packages/core/src/index.js';
 import { MessagingContext } from '../../../packages/core/src/shared/MessagingContext.js';
+import {
+    configureFiatRateSource,
+    _resetPriceLookupForTests,
+} from '../../../packages/core/src/flows/priceLookup.js';
+import { clearWalletHistoryStore } from '../../../packages/core/src/shared/hooks/useWalletHistory.js';
 
 let settings;
 const publishHomeState = vi.fn();
@@ -12,6 +17,20 @@ const publishHomeState = vi.fn();
 vi.mock('../../../packages/core/src/shared/hooks/useSettings.js', () => ({
     useSettings: () => ({ settings, loading: false, error: null, update: vi.fn() }),
 }));
+vi.mock('../../../packages/core/src/shared/hooks/useWalletHistory.js', async (importOriginal) => {
+    const walletHistory = {
+        reads: null,
+        addressesByChain: null,
+        loading: false,
+        backfilling: false,
+        tokenPrices: null,
+        requestRange: null,
+    };
+    return {
+        ...await importOriginal(),
+        useWalletHistory: () => walletHistory,
+    };
+});
 vi.mock('../../../packages/core/src/watch/watchHost.js', () => ({
     publishHomeState: (...args) => publishHomeState(...args),
 }));
@@ -43,6 +62,27 @@ const balances = {
     }],
 };
 
+function deferredPrices() {
+    let release;
+    const pending = new Promise((resolve) => { release = resolve; });
+    configureFiatRateSource({
+        fetch: async (url) => {
+            await pending;
+            const body = String(url).includes('/api/price_history?')
+                ? { series: [], missing: [], quote: 'BTC' }
+                : {
+                    data: [{
+                        coin_pair: 'BTC/USD',
+                        price: '50000',
+                        block_timestamp: Math.floor(Date.now() / 1000),
+                    }],
+                };
+            return { ok: true, json: async () => body };
+        },
+    });
+    return release;
+}
+
 function tabs(props = {}) {
     return (
         <MessagingContext.Provider value={{ shell: 'web', messaging }}>
@@ -71,10 +111,16 @@ const keys = (rows) => rows.map((r) => `${r.chainId}:${r.tick}`).sort();
 
 describe('HomeTabs publishes the watch state', () => {
     beforeEach(() => {
+        _resetPriceLookupForTests();
+        clearWalletHistoryStore();
         settings = { fiatCurrency: 'USD', hideUnknownTokens: false, privacy: {} };
         publishHomeState.mockClear();
     });
-    afterEach(cleanup);
+    afterEach(() => {
+        cleanup();
+        _resetPriceLookupForTests();
+        clearWalletHistoryStore();
+    });
 
     it('publishes the Home fields and the sparkline map', async () => {
         const pinned = new Set([`${CHAIN}:MYSTERY`]);
@@ -91,8 +137,12 @@ describe('HomeTabs publishes the watch state', () => {
     });
 
     it('publishes once per change and not again on a rerender with the same inputs', async () => {
+        const releasePrices = deferredPrices();
         const view = render(tabs());
         await vi.waitFor(() => expect(lastState().nativePriceMap).toEqual(prices));
+        expect(lastState().rows.find((row) => row.tick === 'BTC').fiatRate).toBeNull();
+        await act(async () => releasePrices());
+        await vi.waitFor(() => expect(lastState().rows.find((row) => row.tick === 'BTC').fiatRate).toBe(50000));
         const settled = publishHomeState.mock.calls.length;
         view.rerender(tabs());
         expect(publishHomeState).toHaveBeenCalledTimes(settled);

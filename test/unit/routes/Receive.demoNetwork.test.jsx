@@ -186,4 +186,20 @@ describe('demo wallet network (xchain-wallet#78)', () => {
         expect(getAddressHistory).not.toHaveBeenCalled();
         expect(getHistory).not.toHaveBeenCalled();
     });
+
+    it('Receive ignores a newer dispenser address', async () => {
+        const { messaging, walletId, vault } = fixture;
+        const personal = (await vault.addresses.list()).find((address) => (
+            address.chain === 'bitcoin' && address.network === 'mainnet'
+        ));
+        await vault.addresses.put({
+            ...personal,
+            id: `${personal.id}-dispenser`,
+            address: 'bc1qdispenseraddress',
+            derivationPath: "m/84'/0'/0'/0/99",
+            role: 'dispenser',
+        });
+
+        expect(await shownAddress(messaging, walletId, 'bitcoin-mainnet')).toBe(personal.address);
+    });
 });

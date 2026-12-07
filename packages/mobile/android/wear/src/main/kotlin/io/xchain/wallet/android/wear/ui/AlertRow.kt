@@ -12,7 +12,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,26 +49,49 @@ internal fun AlertRow(
     val key = RelativeTimeKeys.alertKey(age.bucket.id(), age.n.toInt())
     val time = RelativeTimeKeys.fill(text(key.key), key.n)
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).semantics(mergeDescendants = true) {
-            contentDescription = AccessibilityLabels.alertRow(alert, time)
-        },
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(D5.Pill)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 8.dp, vertical = 7.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = AccessibilityLabels.alertRow(alert, time)
+            },
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            familyGlyph(alert.family),
-            Modifier.semantics { contentDescription = AlertFamilyIcon.phoneIcon(alert.family) },
-        )
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(alert.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            alert.body?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Text(time, style = MaterialTheme.typography.labelSmall)
+        Box(
+            Modifier.size(28.dp).background(D5.Teal.copy(alpha = 0.22f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                familyGlyph(alert.family),
+                style = d5Style(14.sp, FontWeight.Bold, D5.Teal),
+                modifier = Modifier.semantics { contentDescription = AlertFamilyIcon.phoneIcon(alert.family) },
+            )
         }
-        if (alert.unread) {
-            Box(
-                Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape)
-                    .testTag("alertUnreadDot"),
-            ) {}
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    alert.title,
+                    style = d5Style(13.sp, FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (alert.unread) {
+                    Spacer(Modifier.width(5.dp))
+                    Box(
+                        Modifier.size(6.dp).background(D5.Red, CircleShape)
+                            .testTag("alertUnreadDot"),
+                    ) {}
+                }
+            }
+            alert.body?.let {
+                Text(it, style = d5Style(11.sp, color = D5.Secondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(time, style = d5Style(10.sp, color = D5.Tertiary))
         }
     }
 }

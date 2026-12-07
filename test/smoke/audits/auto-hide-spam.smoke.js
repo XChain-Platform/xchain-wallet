@@ -61,7 +61,7 @@ assert.ok(/candidates\.filter\(\(k\) => !hiddenSet\.has\(k\)\)/.test(homeSrc),
     'Effect filters candidates against the existing hiddenTokens set');
 assert.ok(/if \(fresh\.length === 0\) return/.test(homeSrc),
     'Effect bails when no fresh candidates remain after the filter');
-assert.ok(/showToast\(\{[\s\S]*?actionLabel: `Hide \$\{fresh\.length\}`/.test(homeSrc),
+assert.ok(/showToast\(\{[\s\S]*?actionLabel: t\('home\.homeHideCount', \{ count: fresh\.length \}, 'Hide \{count\}'\)/.test(homeSrc),
     'Effect calls showToast with a "Hide N" actionLabel');
 assert.ok(/messaging\.updateSettings\(\{ hiddenTokens: merged \}\)/.test(homeSrc),
     'onAction merges candidates into hiddenTokens via messaging.updateSettings');

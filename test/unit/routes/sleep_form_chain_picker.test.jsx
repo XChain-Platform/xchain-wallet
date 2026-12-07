@@ -86,7 +86,7 @@ afterEach(() => {
 });
 
 describe('SleepForm address lock chain selection', () => {
-    it('does not render the selected network kind', async () => {
+    it('doesn\'t render the selected network kind', async () => {
         const chainId = 'bitcoin-regtest';
         mountSleepForm({
             getAddressesByChain: vi.fn().mockResolvedValue({
@@ -125,7 +125,7 @@ describe('SleepForm address lock chain selection', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Lock Address' }));
 
         expect(await screen.findByText(/until block 10012/)).toBeInTheDocument();
-        expect(screen.getByText('Automatically at block 10012. The address cannot wake itself early.')).toBeInTheDocument();
+        expect(screen.getByText('Automatically at block 10012. The address can\'t wake itself early.')).toBeInTheDocument();
         expect(screen.getByText('12 blocks')).toBeInTheDocument();
         expect(screen.getByText('wake after audit')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Reject' })).toBeInTheDocument();
@@ -164,7 +164,7 @@ describe('SleepForm address lock chain selection', () => {
 
         await setDurationBlocks('12');
         fireEvent.click(screen.getByRole('button', { name: 'Lock Address' }));
-        expect(await screen.findByText(/current block could not be refreshed/i)).toBeInTheDocument();
+        expect(await screen.findByText(/current block couldn't be refreshed/i)).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Lock Address' })).toBeInTheDocument();
     });
 
@@ -195,7 +195,7 @@ describe('SleepForm address lock chain selection', () => {
 
         await screen.findByLabelText('Address to lock');
         fireEvent.click(screen.getByRole('button', { name: 'Lock Address' }));
-        expect(await screen.findByText(/selected source address is not valid/i)).toBeInTheDocument();
+        expect(await screen.findByText(/selected source address isn't valid/i)).toBeInTheDocument();
 
         cleanup();
         mountSleepForm();
@@ -205,7 +205,7 @@ describe('SleepForm address lock chain selection', () => {
         expect(await screen.findByText('Memo is 251 characters; the network accepts at most 250 characters.')).toBeInTheDocument();
     });
 
-    it('does not review an empty custom network fee rate', async () => {
+    it('doesn\'t review an empty custom network fee rate', async () => {
         mountSleepForm();
 
         await screen.findByLabelText('Address to lock');
@@ -270,7 +270,7 @@ describe('SleepForm address lock chain selection', () => {
         await act(async () => { heldSubmit.resolve({ txid: 'sleep-txid' }); });
     });
 
-    it('does not compose a token pause after unmount during a height refresh', async () => {
+    it('doesn\'t compose a token pause after unmount during a height refresh', async () => {
         const heldHeight = deferred();
         const composeForConfirm = vi.fn();
         const { unmount } = renderSleepForm({

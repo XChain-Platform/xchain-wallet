@@ -19,6 +19,12 @@
 
 import { useEffect, useState } from 'react';
 import { EmptyState, FormPage, PageHeader, Screen, StatusMessage } from '@xchain-wallet/core/ui';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g10c.js';
+import '../../i18n/locales/en/screens/g14.js';
+import '../../i18n/locales/en/screens/pinned21.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/mySwaps.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { markSwapCancelBroadcast } from '../utils/swapCancelMarks.js';
 import { loadSwapDetail } from './SwapDetail.jsx';
@@ -48,25 +54,34 @@ export function SwapActionRoute({ type, walletId, accountId, chainId, actionInde
         return () => { cancelled = true; };
     }, [messaging, walletId, accountId, chainId, actionIndex]);
 
-    const title = type === 'edit' ? 'Edit Swap' : 'Cancel Swap';
-    const label = type === 'edit' ? 'Edit swap' : 'Cancel swap';
+    const title = type === 'edit'
+        ? t('components.confirmSummary.verbEditSwap', {}, 'Edit Swap')
+        : t('components.confirmSummary.verbCancelSwap', {}, 'Cancel Swap');
+    const label = type === 'edit'
+        ? t('mySwaps.actions.edit', {}, 'Edit swap')
+        : t('mySwaps.actions.cancel', {}, 'Cancel swap');
     const page = (status, body = null) => (
         <Screen variant={variant} header={<PageHeader onBack={onBack} title={title} />}>
             <FormPage as="div" label={label} status={status}>{body}</FormPage>
         </Screen>
     );
 
-    if (loaded === undefined) return page(<StatusMessage variant="status">Loading swap…</StatusMessage>);
+    if (loaded === undefined) return page(<StatusMessage variant="status">{t("screen.SwapActionForms.loadingSwap", {}, "Loading swap…")}</StatusMessage>);
     const item = loaded?.item;
     // A failed read shows the plain not-found state, as Swap Details does:
     // the reachability banner reports network trouble once (G91).
-    if (!item) return page(null, <EmptyState title="Swap not found" body="It may not be indexed yet." />);
+    if (!item) return page(null, <EmptyState title={t("mySwaps.detail.notFoundTitle", {}, "Swap not found")} body={t("screen.OrderActionForms.orderNotFoundBody", {}, "It may not be indexed yet.")} />);
     // Only the address that placed the swap can sign its edit or cancel.
     if (!item.demo && !item.ownerRecord) {
         return page(
-            <StatusMessage variant="error">
-                This swap was placed by an address that is not in this wallet, so this wallet cannot change it.
-            </StatusMessage>,
+            <StatusMessage
+                variant="error"
+                children={t(
+                    'screen.pinned21.swap.notOwned',
+                    undefined,
+                    "This swap was placed by an address that isn't in this wallet, so this wallet can't change it.",
+                )}
+            />,
         );
     }
     return (

@@ -55,6 +55,12 @@ describe('compiledPayloadByteLen', () => {
             .toBe(withPrefix(6) + withPrefix(100));
     });
 
+    it('ignores a fractional stored length instead of producing a fractional payload size', () => {
+        const raw = 'z'.repeat(400);
+        expect(compiledPayloadByteLen('FILE|a', raw, { compressed: true, storedLength: 99.5 }))
+            .toBe(withPrefix(6) + withPrefix(400));
+    });
+
     it.each([
         ['an uncompressed report', { compressed: false, storedLength: 10 }],
         ['a report with no stored length', { compressed: true }],

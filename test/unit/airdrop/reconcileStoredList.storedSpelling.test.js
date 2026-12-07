@@ -1,7 +1,7 @@
 // Copyright © 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The indexer keeps one address row per case-insensitive spelling and keeps
+// The indexer keeps one address row per utf8_general_ci spelling and keeps
 // the first spelling it saw, which can come from an earlier LIST item it
 // rejected. A later valid member of that row reads back in the earlier
 // spelling, so the read-back must not call it rejected or foreign.
@@ -84,5 +84,42 @@ describe('reconcileStoredList stored spelling from an earlier rejected item', ()
         expect(out.missing).toEqual([]);
         expect(out.unexpected).toEqual([]);
         expect(out.ok).toBe(true);
+    });
+
+    it('matches a sharp s stored spelling that utf8_general_ci weighs as s', () => {
+        const sharp = BTC_LEGACY.replace('szs', '\u00DFzs');
+        const out = reconcileStoredList([BTC_LEGACY], [sharp]);
+
+        expect(sharp).not.toBe(BTC_LEGACY);
+        expect(out.missing).toEqual([]);
+        expect(out.unexpected).toEqual([]);
+        expect(out.ok).toBe(true);
+    });
+
+    it('matches dotless i and long s stored spellings the collation folds to ASCII', () => {
+        const folded = BTC_LEGACY.replace('Jiys', 'J\u0131y\u017F');
+        const out = reconcileStoredList([BTC_LEGACY], [folded]);
+
+        expect(out.missing).toEqual([]);
+        expect(out.unexpected).toEqual([]);
+        expect(out.ok).toBe(true);
+    });
+
+    it('keeps a Kelvin sign spelling apart because the collation keeps it on its own row', () => {
+        const kelvin = BTC_LEGACY.replace('Donk', 'Don\u212A');
+        const out = reconcileStoredList([BTC_LEGACY], [kelvin]);
+
+        expect(out.missing).toEqual([BTC_LEGACY]);
+        expect(out.unexpected).toEqual([kelvin]);
+        expect(out.ok).toBe(false);
+    });
+
+    it('keeps a spelling with a standalone combining mark apart from the submitted address', () => {
+        const decomposed = BTC_LEGACY.replace('Donk', 'Do\u0308nk');
+        const out = reconcileStoredList([BTC_LEGACY], [decomposed]);
+
+        expect(out.missing).toEqual([BTC_LEGACY]);
+        expect(out.unexpected).toEqual([decomposed]);
+        expect(out.ok).toBe(false);
     });
 });

@@ -156,7 +156,7 @@ describe('Show Recovery Phrase before a successful reveal', () => {
         const noticesBefore = document.querySelectorAll('[data-tone="danger"]').length;
         fireEvent.change(passwordField(), { target: { value: 'nope' } });
         fireEvent.click(revealButton());
-        expect(await screen.findByText('The wallet password is not right.')).toBeInTheDocument();
+        expect(await screen.findByText('The wallet password isn\'t right.')).toBeInTheDocument();
         expect(passwordField()).toHaveAttribute('aria-invalid', 'true');
         expect(document.querySelectorAll('[data-tone="danger"]')).toHaveLength(noticesBefore);
         expectNoRealWords('wrong password');

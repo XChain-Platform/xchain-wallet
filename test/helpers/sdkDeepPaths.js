@@ -44,6 +44,8 @@ const shellRequires = SDK_ANCHOR_SHELLS.map((shell) =>
  * @type {Record<string, string[]>}
  */
 export const SDK_DEEP_PATHS = {
+    bindActionCarrier: ['src/carrier/bind_action_carrier.js'],
+    bindRevealInputs: ['src/carrier/bind_reveal_inputs.js'],
     coins: ['src/coins/index.js'],
     decoder: ['src/decoder/index.js'],
     derivation: ['src/protocol/derivation.js', 'src/derivation.js'],

@@ -62,6 +62,8 @@ import '../../i18n/locales/en/gatedPublish.js';
 import '../../i18n/locales/en/publishFile.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/uploadMethod.js';
+import '../../i18n/locales/en/parallelComposer.js';
+import '../../i18n/locales/en/screens/g11.js';
 import {
     UPLOAD_METHOD_TAPROOT,
     standardUnavailableReason,
@@ -96,10 +98,10 @@ async function readPickedFile(file) {
     }
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onerror = () => reject(reader.error || new Error('Could not read that file.'));
+        reader.onerror = () => reject(reader.error || new Error(t('publishFile.fileUnreadable', undefined, "Couldn't read that file.")));
         reader.onload = () => reader.result instanceof ArrayBuffer
             ? resolve(new Uint8Array(reader.result))
-            : reject(new Error('Could not read that file.'));
+            : reject(new Error(t('publishFile.fileUnreadable', undefined, "Couldn't read that file.")));
         reader.readAsArrayBuffer(file);
     });
 }
@@ -434,9 +436,9 @@ export function PublishFileForm({ walletId, onBack }) {
         try {
             const originalBytes = fileMeta?.size || reply.multipart?.total_bytes;
             setResult(multipartPublishResult(reply, { originalBytes }));
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal workflow state token
         } catch (error) {
-            setFormError(submitFailureMessage(error, { fallback: 'Publish failed.' }));
+            setFormError(submitFailureMessage(error, { fallback: t('publishFile.failed', undefined, 'Publish failed.') }));
         }
     }, [multipartUpload.result, fileMeta]);
 
@@ -451,7 +453,10 @@ export function PublishFileForm({ walletId, onBack }) {
         const readId = ++fileReadIdRef.current;
         setFileMeta(null);
         // File refusals belong to the File section (refuse reopens it).
-        const fileNameError = actionTextSafetyError(file.name || 'file', 'File name');
+        const fileNameError = actionTextSafetyError(
+            file.name || t('parallelComposer.fileFallbackName', undefined, 'file'),
+            t('screen.publishFileForm.fileName', undefined, 'File name'),
+        );
         if (fileNameError) { refuse('file', fileNameError); return; }
         const { type, error: typeError } = publishFileType(file);
         if (typeError) { refuse('file', typeError); return; }
@@ -465,7 +470,7 @@ export function PublishFileForm({ walletId, onBack }) {
             return;
         }
         const picked = {
-            name: file.name || 'file', type, size: file.size, file, bytes: null,
+            name: file.name || t('parallelComposer.fileFallbackName', undefined, 'file'), type, size: file.size, file, bytes: null,
         };
         if (file.size > selectedSingleCap) {
             setFileMeta(picked);
@@ -551,7 +556,7 @@ export function PublishFileForm({ walletId, onBack }) {
             });
             setResult(r);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal workflow state token
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(submitFailureMessage(err, {
@@ -579,8 +584,8 @@ export function PublishFileForm({ walletId, onBack }) {
             formSections.setOpen(section, true);
             return;
         }
-        const unsafeMetadata = actionTextSafetyError(fileMeta.name, 'File name')
-            || actionTextSafetyError(title, 'Title');
+        const unsafeMetadata = actionTextSafetyError(fileMeta.name, t('screen.publishFileForm.fileName', undefined, 'File name'))
+            || actionTextSafetyError(title, t('gatedPublish.titleField', undefined, 'Title'));
         if (unsafeMetadata) { refuse('file', unsafeMetadata); return; }
         const memoError = memoLengthError(memo);
         if (memoError) { refuse('memo', memoError); return; }
@@ -611,18 +616,18 @@ export function PublishFileForm({ walletId, onBack }) {
             }
             if (singleEncode) { openConfirmScreen(picked); return; }
             setPendingMultipart(false);
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal workflow state token
             return;
         }
         setPendingMultipart(true);
-        setStage('review');
+        setStage('review'); // i18n-ignore: internal workflow state token
     }
 
     // Starts the approved multi-part upload back on the form, whose panel shows
     // each part as it goes; a refusal stays there with its reason.
     async function startMultipartPublish() {
         setPendingMultipart(false);
-        setStage('compose');
+        setStage('compose'); // i18n-ignore: internal workflow state token
         try {
             const started = await multipartUpload.startFile({
                 file: fileMeta.file,
@@ -632,11 +637,11 @@ export function PublishFileForm({ walletId, onBack }) {
                 setResult(multipartPublishResult(started.reply, {
                     originalBytes: fileMeta.size,
                 }));
-                setStage('done');
+                setStage('done'); // i18n-ignore: internal workflow state token
                 return;
             }
             if (started.path === 'refused') {
-                refuse('file', 'This account cannot publish a multi-part file with this upload method.');
+                refuse('file', t('screen.publishFileForm.multipartUnavailable', undefined, "This account can't publish a multi-part file with this upload method."));
             }
         } catch (error) {
             refuse('file', submitFailureMessage(error, { fallback: t('publishFile.failed') }));
@@ -648,7 +653,11 @@ export function PublishFileForm({ walletId, onBack }) {
         if (!fileMeta || !fromAddress || stage === 'submitting') return;
         if (!isWatcherMode && !hw && !signerReady && password.length === 0) {
             setSubmitError(null);
-            reviewErrors.validate({ 'publish-file-password': 'Enter your wallet password.' });
+            reviewErrors.validate({ 'publish-file-password': t(
+                'locked.enterYourPassword',
+                undefined,
+                'Enter your wallet password.'
+            ) });
             return;
         }
         if (!isWatcherMode && hw && hwStatus !== 'available') return;
@@ -663,7 +672,7 @@ export function PublishFileForm({ walletId, onBack }) {
             setSubmitError(t('publishFile.signOnConfirm'));
             return;
         }
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: internal workflow state token
         setSubmitError(null);
         try {
             const rawData = latin1Of(fileMeta.bytes);
@@ -700,14 +709,14 @@ export function PublishFileForm({ walletId, onBack }) {
             }
             setResult(r);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal workflow state token
         } catch (err) {
             const bad = err?.name === 'InvalidPasswordError';
             setSubmitError(bad ? t('composeMessage.incorrectPassword') : submitFailureMessage(err, {
                 chainId,
                 coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || t('publishFile.failed'),
             }));
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal workflow state token
             if (!isWatcherMode && !hw) {
                 passwordRef.current?.focus();
                 passwordRef.current?.select();
@@ -817,7 +826,7 @@ export function PublishFileForm({ walletId, onBack }) {
                 // The upload method and the permanence fact as one plain
                 // confirm-screen line; the cost card above it carries the fee.
                 summary={{
-                    verb: 'Publish',
+                    verb: t('screen.publishFileForm.publish', undefined, 'Publish'),
                     chainId,
                     direction: 'none',
                     address: fromAddress?.address,
@@ -861,7 +870,7 @@ export function PublishFileForm({ walletId, onBack }) {
                     <ResultScreen
                         state="unsigned"
                         result={result}
-                        onBuildAnother={() => { setResult(null); setStage('compose'); }}
+                        onBuildAnother={() => { setResult(null); setStage('compose'); }} // i18n-ignore: internal workflow state token
                         onDone={onBack}
                     />
                 </ListPage>,
@@ -927,7 +936,7 @@ export function PublishFileForm({ walletId, onBack }) {
                 actions={(
                     <>
                         {/* Prevent the reconciled button from submitting the compose form. */}
-                        <Button variant="secondary" type="button" onClick={(event) => { event.preventDefault(); setStage('compose'); }} disabled={stage === 'submitting'}>
+                        <Button variant="secondary" type="button" onClick={(event) => { event.preventDefault(); setStage('compose'); /* i18n-ignore: internal workflow state token */ }} disabled={stage === 'submitting'}>
                             {t('common.back')}
                         </Button>
                         <Button

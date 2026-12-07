@@ -29,6 +29,7 @@ const read = (...p) => readFileSync(join(wsRoot, ...p), 'utf8');
 // Cancel, Edit and auto-pay), the form behind those actions, and the status
 // helpers they share, read as one surface.
 const list = read('packages', 'core', 'src', 'shared', 'routes', 'MyOrdersView.jsx');
+const english = read('packages', 'core', 'src', 'i18n', 'locales', 'en', 'screens', 'g10a.js');
 const detail = read('packages', 'core', 'src', 'shared', 'routes', 'OrderDetail.jsx');
 // Edit Order and Cancel Order: the order's own checks (OrderActionPanel) in
 // the shared Form Standard frame (TradeOwnerActionForm), each on its own route.
@@ -39,7 +40,8 @@ const view = list
     + form
     + read('packages', 'core', 'src', 'shared', 'utils', 'orderView.js');
 // One plain list, newest first, with no Open / Closed split; each row opens its detail.
-assert.match(list, /aria-label="Orders"/, 'one order list');
+assert.match(list, /aria-label=\{t\('screen\.MyOrdersView\.orders'/, 'one order list uses the translated label');
+assert.match(english, /"screen\.MyOrdersView\.orders": "Orders"/, 'one order list keeps the Orders label');
 assert.doesNotMatch(list, /Open orders|Closed orders|SectionHeader/, 'no Open / Closed sections');
 assert.match(list, /onOpenOrder/, 'a row opens the order detail');
 // Cross-pair, multi-chain enumeration.

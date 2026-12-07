@@ -252,6 +252,6 @@ describe('BroadcastForm field help tips', () => {
             .toBe('The address that signs and pays for this message. The message is recorded on-chain as coming from this address.');
         const messageTip = screen.getByRole('button', { name: 'About Message' });
         expect(document.getElementById(messageTip.getAttribute('aria-describedby')).textContent)
-            .toBe('Plain text recorded on-chain with this transaction. Anyone can read it, and it cannot be edited or removed later.');
+            .toBe('Plain text recorded on-chain with this transaction. Anyone can read it, and it can\'t be edited or removed later.');
     });
 });

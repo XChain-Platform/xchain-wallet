@@ -223,7 +223,7 @@ describe('swap review editing', () => {
         setAmount('Get amount (BETA)', '3');
         await openSection('Swap Terms');
         fireEvent.change(screen.getByLabelText('Receive at'), { target: { value: 'not an address' } });
-        expect(await screen.findByText('This is not a valid address.')).toBeInTheDocument();
+        expect(await screen.findByText('This isn\'t a valid address.')).toBeInTheDocument();
 
         fireEvent.change(screen.getByLabelText('Receive at'), { target: { value: BTC_ADDRESS.address } });
         fireEvent.click(screen.getByRole('combobox', { name: /^Expiration/, hidden: true }));
@@ -325,7 +325,7 @@ describe('swap review editing', () => {
         expect(buildActionPsbtRequest).not.toHaveBeenCalled();
     });
 
-    it('does not show a positive same-chain rate as zero', async () => {
+    it('doesn\'t show a positive same-chain rate as zero', async () => {
         render(
             <MessagingProvider shell="desktop" messaging={messaging()}>
                 <SwapForm walletId="w" onBack={() => {}} initialChainId={BTC} initialGiveTick="ALPHA" />
@@ -605,7 +605,7 @@ describe('swap review editing', () => {
         expect(msg.swapAction).not.toHaveBeenCalled();
     });
 
-    it('does not show a positive cross-chain rate as zero', async () => {
+    it('doesn\'t show a positive cross-chain rate as zero', async () => {
         render(
             <MessagingProvider shell="desktop" messaging={messaging()}>
                 <CrossChainSwapForm walletId="w" onBack={() => {}} />
@@ -770,7 +770,7 @@ describe('swap review editing', () => {
         await waitFor(() => expect(screen.queryByText('Give amount is above your available ALPHA balance.')).toBeNull());
         showFull();
         fireEvent.change(screen.getByLabelText('Receive at'), { target: { value: 'not an address' } });
-        expect(await screen.findByText('This is not a valid address.')).toBeInTheDocument();
+        expect(await screen.findByText('This isn\'t a valid address.')).toBeInTheDocument();
 
         fireEvent.change(screen.getByLabelText('Receive at'), { target: { value: BTC_ADDRESS.address } });
         fireEvent.click(screen.getByRole('combobox', { name: /^Expiration/, hidden: true }));

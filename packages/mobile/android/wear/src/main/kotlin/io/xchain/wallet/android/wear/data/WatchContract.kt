@@ -49,6 +49,8 @@ data class SnapshotNetwork(
 data class SnapshotTotals(
     val fiatText: String,
     val unitsText: String,
+    val changeText: String? = null,
+    val up: Boolean? = null,
 )
 
 @Serializable
@@ -59,6 +61,8 @@ data class SnapshotRow(
     val displayName: String,
     val amountText: String,
     val fiatText: String,
+    val changeText: String? = null,
+    val up: Boolean? = null,
     val noPrice: Boolean,
     val pendingText: String,
     val unavailable: Boolean,

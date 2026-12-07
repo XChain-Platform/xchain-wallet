@@ -170,7 +170,7 @@ describe('TokenAdminForm review interaction safety', () => {
         expect(buildActionPsbtRequest).not.toHaveBeenCalled();
     });
 
-    it('states that an ownership transfer cannot be undone on review', async () => {
+    it('states that an ownership transfer can\'t be undone on review', async () => {
         mountAdmin('transfer', {
             getTokenInfo: vi.fn().mockResolvedValue({
                 chainId: CHAIN,
@@ -192,7 +192,7 @@ describe('TokenAdminForm review interaction safety', () => {
         expect(card).toHaveTextContent('After it confirms, only the new owner can administer this token.');
     });
 
-    it('refuses an admin action when this wallet is not the token owner', async () => {
+    it('refuses an admin action when this wallet isn\'t the token owner', async () => {
         const buildActionPsbtRequest = vi.fn();
         mountAdmin('transfer', {
             getTokenInfo: vi.fn().mockResolvedValue({
@@ -211,7 +211,7 @@ describe('TokenAdminForm review interaction safety', () => {
         // No early error once the token is picked and its owner is known.
         const action = adminAction();
         await waitFor(() => expect(action).toBeEnabled());
-        expect(screen.queryByText(/does not own TOKEN/)).toBeNull();
+        expect(screen.queryByText(/doesn't own TOKEN/)).toBeNull();
 
         // The refusal comes at submit.
         fireEvent.click(action);
@@ -258,7 +258,7 @@ describe('TokenAdminForm review interaction safety', () => {
         const description = await screen.findByLabelText('Description');
         await waitFor(() => expect(description).toBeDisabled());
         expect(screen.getByRole('alert')).toHaveTextContent(
-            'Description is permanently locked for TOKEN and cannot be updated.',
+            'Description is permanently locked for TOKEN and can\'t be updated.',
         );
         // G22: the action stays enabled; a press repeats the refusal and
         // never marks the locked field as missing.
@@ -279,12 +279,12 @@ describe('TokenAdminForm review interaction safety', () => {
         fireEvent.click(adminAction());
 
         expect(await screen.findByRole('alert', { name: 'Form errors' }))
-            .toHaveTextContent('Description cannot contain text-direction control characters.');
+            .toHaveTextContent('Description can\'t contain text-direction control characters.');
         expect(screen.queryByTestId('confirm-modal')).toBeNull();
         expect(buildActionPsbtRequest).not.toHaveBeenCalled();
     });
 
-    it('does not offer already-locked supply and description flags again', async () => {
+    it('doesn\'t offer already-locked supply and description flags again', async () => {
         mountAdmin('lock', {
             getTokenInfo: vi.fn().mockResolvedValue({
                 chainId: CHAIN,
@@ -389,7 +389,7 @@ describe('TokenAdminForm review interaction safety', () => {
         expect(await screen.findByLabelText('Unsigned transaction code')).toBeTruthy();
     });
 
-    it('does not use the previous callback token availability while typing', async () => {
+    it('doesn\'t use the previous callback token availability while typing', async () => {
         let resolveNext;
         const nextInfo = new Promise((resolve) => { resolveNext = resolve; });
         const getTokenInfo = vi.fn(({ tick }) => {
@@ -486,7 +486,7 @@ describe('Callback settings reads the holders again at Review', () => {
         };
     }
 
-    it('refuses while the holders cannot be read', async () => {
+    it('refuses while the holders can\'t be read', async () => {
         const buildActionPsbtRequest = vi.fn().mockResolvedValue({ psbtHex: '70736274ff00', chainId: CHAIN });
         mountAdmin('callback-settings', base(vi.fn().mockRejectedValue(new Error('explorer 500')), buildActionPsbtRequest));
         await fillCallback();

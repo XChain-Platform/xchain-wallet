@@ -7,12 +7,14 @@ import io.xchain.wallet.android.wear.data.DetailFact
 
 object AccessibilityLabels {
     fun balanceLines(display: BalancesDisplay, text: (String) -> String): List<String> =
-        display.lines.map { line ->
-            line.key?.let(text) ?: SpokenLabels.lines(
-                line.name,
-                line.primary?.spoken(text, primary = true),
-                line.secondary?.spoken(text),
-            )
+        display.lines.mapNotNull { line ->
+            line.name?.let { name ->
+                SpokenLabels.lines(
+                    name,
+                    line.primary?.spoken(text, primary = true),
+                    line.secondary?.spoken(text),
+                )
+            }
         }
 
     fun requestPinned(display: RequestDisplay, text: (String) -> String): String =

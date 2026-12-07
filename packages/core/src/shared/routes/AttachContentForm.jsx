@@ -55,6 +55,7 @@ import { extractActionIndex } from '../utils/actionIndexFromTx.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { formatBytes } from '../utils/formatBytes.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { startVisibleInterval, startVisiblePoll } from '../utils/visibleInterval.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ResultScreen } from '../components/ResultScreen.jsx';
 import { MAX_MEMO_LENGTH, memoLengthError } from '../utils/memoLimit.js';
@@ -78,8 +79,20 @@ import { multipartResumeRequestBuilder } from '../../flows/multipartResumeReques
 import { multipartSupportForMethod } from '../../flows/multipartMethodSupport.js';
 import { FALLBACK_FILE_NAME, MULTIPART_FILE_MAX_BYTES } from '../../flows/fileSizeLimits.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/batch.js';
+import '../../i18n/locales/en/common.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/gatedPublish.js';
+import '../../i18n/locales/en/parallelComposer.js';
 import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/g03.js';
+import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/pinned10.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/unbindForm.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 // 30 s: BTC blocks are 10 min apart, so an index check changes at most once per block.
@@ -141,20 +154,20 @@ function normalizedActionIndex(value) {
 
 async function fetchGenesisActionIndex(messaging, chainId, tick) {
     if (typeof messaging?.getGenesisForToken !== 'function') {
-        return { index: null, error: 'The token creation record lookup is unavailable. Try again later.' };
+        return { index: null, error: t('screen.AttachContentForm.creationLookupUnavailable', {}, 'The token creation record lookup is unavailable. Try again later.') };
     }
     try {
         const info = normalizeGenesisRow(await messaging.getGenesisForToken({ chainId, tick }));
         if (info?.actionIndex == null || String(info.actionIndex).trim() === '') {
-            return { index: null, error: `The creation record for ${tick} isn't indexed yet. Try again in a minute.` };
+            return { index: null, error: t('screen.projectRosterForm.creationNotIndexed', { tick }, "The creation record for {tick} isn't indexed yet. Try again in a minute.") };
         }
         const index = normalizedActionIndex(info.actionIndex);
         if (!index) {
-            return { index: null, error: `The creation record for ${tick} returned an invalid action number. Try again later.` };
+            return { index: null, error: t('screen.AttachContentForm.creationInvalidAction', { tick }, 'The creation record for {tick} returned an invalid action number. Try again later.') };
         }
         return { index, error: null };
     } catch {
-        return { index: null, error: `Couldn't refresh the creation record for ${tick}. Check your connection and try again.` };
+        return { index: null, error: t('screen.AttachContentForm.creationRefreshFailed', { tick }, "Couldn't refresh the creation record for {tick}. Check your connection and try again.") };
     }
 }
 
@@ -166,7 +179,7 @@ function artworkFileType(file) {
         || /\.(svg|json|txt)$/i.test(file.name || '');
     return accepted
         ? meta
-        : { ...meta, error: 'That file type is not accepted for artwork. Choose an image, audio file, SVG, JSON, or text file.' };
+        : { ...meta, error: t('screen.AttachContentForm.artworkTypeInvalid', undefined, "That file type isn't accepted for artwork. Choose an image, audio file, SVG, JSON, or text file.") };
 }
 
 // Protocol coin tickers for the LINK serialization (same map as
@@ -300,11 +313,11 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                 setAddressesByChain(byChain || {});
                 setActiveByChain(active || {});
                 if (!byChain || !(byChain[chainId] || []).length) {
-                    setLoadError('No address on this network yet. Use Receive to generate one first.');
+                    setLoadError(t('screen.projectRosterForm.noAddressYet', {}, 'No address on this network yet. Use Receive to generate one first.'));
                 }
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('composeMessage.loadFailed', {}, 'Failed to load addresses.')));
             });
         return () => { cancelled = true; };
     }, [walletId, chainId, messaging]);
@@ -356,29 +369,27 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         const tick_ = async () => {
             if (cancelled) return;
             setWaitElapsed(Math.floor((Date.now() - started) / 1000));
-            if (typeof document !== 'undefined'
-                && document.visibilityState === 'hidden') return;
             try {
                 const resp = await messaging.getActionByTxid({ chainId, txid: fileTxid });
                 if (cancelled) return;
                 const rawIndex = extractActionIndex(resp);
                 const index = normalizedActionIndex(rawIndex);
                 if (rawIndex && !index) {
-                    setIndexLookupError('The network returned an invalid action number for the file. The wallet will keep checking.');
+                        setIndexLookupError(t('screen.AttachContentForm.invalidFileActionNumber', {}, 'The network returned an invalid action number for the file. The wallet will keep checking.'));
                 } else if (index) {
                     setIndexLookupError(null);
                     setFileActionIndex(index);
-                    setStage('review-link');
+                    setStage('review-link'); // i18n-ignore: internal state identifier
                 }
             } catch {
                 if (!cancelled) {
-                    setIndexLookupError('The wallet could not check the file record. It will keep trying.');
+                    setIndexLookupError(t('screen.AttachContentForm.fileRecordCheckFailed', {}, "The wallet couldn't check the file record. It will keep trying."));
                 }
             }
         };
         tick_();
-        const handle = setInterval(tick_, POLL_INTERVAL_MS);
-        return () => { cancelled = true; clearInterval(handle); };
+        const stopPoll = startVisibleInterval(tick_, POLL_INTERVAL_MS);
+        return () => { cancelled = true; stopPoll(); };
     }, [stage, fileTxid, chainId, messaging]);
 
     const descriptor = chainId ? chainRegistry.get(chainId) : null;
@@ -535,15 +546,17 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                 setIssueActionIndex(outcome.fields.coin2ActionIndex);
                 setIndexLookupError(null);
                 setPassword('');
-                setStage('review-link');
+                setStage('review-link'); // i18n-ignore: internal state identifier
             });
         return () => { active = false; };
     }, [multipartPanel.result, multipartLink.check, multipartRetry]);
 
     useEffect(() => {
         if (!multipartPanel.result?.txid || multipartLink.notice?.retryable !== true) return undefined;
-        const timer = setTimeout(() => setMultipartRetry((value) => value + 1), POLL_INTERVAL_MS);
-        return () => clearTimeout(timer);
+        return startVisiblePoll(() => {
+            setMultipartRetry((value) => value + 1);
+            return false;
+        }, POLL_INTERVAL_MS, { runImmediately: false });
     }, [multipartLink.notice, multipartPanel.result]);
 
     // Both legs sign through the shared confirm lane. This form refuses
@@ -661,7 +674,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
     // carry larger artwork; at the envelope ceiling that advice would mislead.
     const largerArtworkAdvice = selectedSupport.supported
         ? ''
-        : ' For larger artwork, put an image URL in the token\'s description instead.';
+        : t('screen.AttachContentForm.largerArtworkAdvice', {}, " For larger artwork, put an image URL in the token's description instead.");
 
     const acceptFile = useCallback((file, content = null) => {
         const bytes = content instanceof ArrayBuffer ? new Uint8Array(content) : null;
@@ -674,13 +687,13 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             return;
         }
         if (byteLength === 0) {
-            refuse('artwork', 'That file is empty.');
+            refuse('artwork', t('publishFile.fileEmpty', {}, 'That file is empty.'));
             return;
         }
         const cap = attachmentLimitFor(file.name || 'file', type);
         if (byteLength > cap) {
             refuse('artwork',
-                `That file is ${formatBytes(byteLength)}; with this title and memo the on-chain ceiling is ${formatBytes(cap, { limit: true })}.${largerArtworkAdvice}`,
+                t('screen.AttachContentForm.fileExceedsCeiling', { size: formatBytes(byteLength), limit: formatBytes(cap, { limit: true }), advice: largerArtworkAdvice }, 'That file is {size}; with this title and memo the on-chain ceiling is {limit}.{advice}'),
             );
             return;
         }
@@ -701,7 +714,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         const readId = ++fileReadIdRef.current;
         setFileMeta(null);
         setFormError(null);
-        const fileNameError = actionTextSafetyError(file.name || 'file', 'File name');
+        const fileNameError = actionTextSafetyError(file.name || t('parallelComposer.fileFallbackName', {}, 'file'), t('screen.publishFileForm.fileName', {}, 'File name'));
         if (fileNameError) {
             refuse('artwork', fileNameError);
             return;
@@ -715,7 +728,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         const cap = attachmentLimitFor(file.name || 'file', type);
         if (file.size > cap) {
             refuse('artwork',
-                `That file is ${formatBytes(file.size)}; with this title and memo the on-chain ceiling is ${formatBytes(cap, { limit: true })}.${largerArtworkAdvice}`,
+                t('screen.AttachContentForm.fileExceedsCeiling', { size: formatBytes(file.size), limit: formatBytes(cap, { limit: true }), advice: largerArtworkAdvice }, 'That file is {size}; with this title and memo the on-chain ceiling is {limit}.{advice}'),
             );
             return;
         }
@@ -727,10 +740,10 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         reader.onload = () => {
             if (readId !== fileReadIdRef.current) return;
             if (reader.result instanceof ArrayBuffer) acceptFile(file, reader.result);
-            else refuse('artwork', 'Could not read that file.');
+            else refuse('artwork', t('screen.pinned10.fileReadFailed', undefined, "Couldn't read that file."));
         };
         reader.onerror = () => {
-            if (readId === fileReadIdRef.current) refuse('artwork', 'Could not read that file.');
+            if (readId === fileReadIdRef.current) refuse('artwork', t('screen.pinned10.fileReadFailed', undefined, "Couldn't read that file."));
         };
         reader.readAsArrayBuffer(file);
     }, [acceptFile, attachmentLimitFor, largerArtworkAdvice, selectedSingleCap]);
@@ -749,14 +762,14 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         // section reopens on every attempt.
         if (feeStop) { refuse('fee', feeStop.formError); return; }
         if (!fromAddress) {
-            refuse('from', 'No signing address available on this network.');
+            refuse('from', t('publishFile.noSigner', {}, 'No signing address available on this network.'));
             return;
         }
         if (issuerEligibility.pending) {
             // A tick read before it was issued can sit cached as unknown, so
             // the refused tap asks again.
             if (!issuerAddress) invalidateTokenInfo(chainId, tick);
-            refuse('from', `Wait for the wallet to verify the current owner of ${tick}.`);
+            refuse('from', t('unbindForm.ownerPending', { tick }, 'Wait for the wallet to verify the current owner of {tick}.'));
             return;
         }
         if (issuerEligibility.error) {
@@ -766,7 +779,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             return;
         }
         if (!fileMeta) {
-            refuse('artwork', 'Pick a file first.');
+            refuse('artwork', t('publishFile.pickFile', {}, 'Pick a file first.'));
             return;
         }
         // Keep reserved metadata errors on their fields instead of adding a
@@ -788,21 +801,21 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             return;
         }
         if (!fileParams?.NAME) {
-            refuse('artwork', 'The file name cannot be empty. Rename the file and choose it again.');
+            refuse('artwork', t('screen.AttachContentForm.fileNameEmpty', {}, "The file name can't be empty. Rename the file and choose it again."));
             return;
         }
         if (!fileParams.TYPE) {
-            refuse('artwork', 'The file content type cannot be empty. Choose the file again.');
+            refuse('artwork', t('screen.AttachContentForm.fileTypeEmpty', {}, "The file content type can't be empty. Choose the file again."));
             return;
         }
-        const unsafeMetadata = actionTextSafetyError(fileMeta.name, 'File name')
-            || actionTextSafetyError(title, 'Title');
+        const unsafeMetadata = actionTextSafetyError(fileMeta.name, t('screen.publishFileForm.fileName', {}, 'File name'))
+            || actionTextSafetyError(title, t('gatedPublish.titleField', {}, 'Title'));
         if (unsafeMetadata) {
             refuse('artwork', unsafeMetadata);
             return;
         }
         if (fileParams.TITLE.length > MAX_TITLE_LENGTH) {
-            refuse('artwork', `Title cannot be longer than ${MAX_TITLE_LENGTH} characters.`);
+            refuse('artwork', t('screen.AttachContentForm.titleTooLong', { max: MAX_TITLE_LENGTH }, "Title can't be longer than {max} characters."));
             return;
         }
         const memoTooLong = memoLengthError(fileParams.MEMO);
@@ -813,12 +826,12 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         const cap = attachmentLimitFor(fileMeta.name, fileMeta.type);
         if (fileMeta.size > cap) {
             refuse('artwork',
-                `With this title and memo the on-chain ceiling is ${formatBytes(cap, { limit: true })} and the file is ${formatBytes(fileMeta.size)}. Shorten the title or memo.`,
+                t('screen.AttachContentForm.metadataExceedsCeiling', { limit: formatBytes(cap, { limit: true }), size: formatBytes(fileMeta.size) }, 'With this title and memo the on-chain ceiling is {limit} and the file is {size}. Shorten the title or memo.'),
             );
             return;
         }
         if (!fromAddress.id || typeof fromAddress.id !== 'string') {
-            refuse('from', 'The selected signing address is missing its wallet ID. Choose another address.');
+            refuse('from', t('screen.AttachContentForm.signingAddressMissingWalletId', {}, 'The selected signing address is missing its wallet ID. Choose another address.'));
             return;
         }
         if (!descriptor?.coin || !descriptor?.networkKind || !isValidAddressForChain(
@@ -826,7 +839,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             descriptor.coin,
             descriptor.networkKind,
         )) {
-            refuse('from', 'The selected signing address is not valid for this network.');
+            refuse('from', t('screen.AttachContentForm.invalidSigningAddress', undefined, "The selected signing address isn't valid for this network."));
             return;
         }
         setGenesisRefreshing(true);
@@ -841,7 +854,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         }
         setErrorSection(null);
         setFormError(null);
-        setStage('review-file');
+        setStage('review-file'); // i18n-ignore: internal state identifier
     }
 
     async function pickedFileUpload() {
@@ -886,7 +899,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
 
     async function runMultipartUpload(planned) {
         setIndexLookupError(null);
-        setStage('wait-index');
+        setStage('wait-index'); // i18n-ignore: internal state identifier
         try {
             await multipartPanel.start(planned.request, planned.match);
         } catch {
@@ -900,7 +913,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         if (submitting || multipartPanel.running || !fileMeta || !fileParams) return;
         if (!hw && !signerReady && password.length === 0) {
             setSubmitError(null);
-            reviewErrors.validate({ 'attach-content-password': 'Enter your wallet password.' });
+            reviewErrors.validate({ 'attach-content-password': t('locked.enterYourPassword', undefined, 'Enter your wallet password.') });
             return;
         }
         if (hw && hwStatus !== 'available') return;
@@ -911,7 +924,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             return;
         }
         if (planned.path !== 'single') {
-            setSubmitError('This file does not fit the selected upload method. Choose another method or a smaller file.');
+            setSubmitError(t('screen.AttachContentForm.fileDoesNotFit', {}, "This file doesn't fit the selected upload method. Choose another method or a smaller file."));
             return;
         }
         let bytes = fileMeta.bytes;
@@ -920,7 +933,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                 bytes = new Uint8Array(await fileMeta.file.arrayBuffer());
                 setFileMeta({ ...fileMeta, bytes });
             } catch {
-                setSubmitError('Could not read that file.');
+                setSubmitError(t('screen.pinned10.fileReadFailed', undefined, "Couldn't read that file."));
                 return;
             }
         }
@@ -955,13 +968,13 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             }),
             onBroadcast: (res) => {
                 const txid = res?.txid || res?.broadcast?.txid;
-                if (!txid) throw new Error('Broadcast did not return a transaction id.');
+                if (!txid) throw new Error(t('screen.AttachContentForm.broadcastMissingTransactionId', {}, "Broadcast didn't return a transaction id."));
                 setIndexLookupError(null);
                 setFileTxid(txid);
                 setPassword('');
-                setStage('wait-index');
+                setStage('wait-index'); // i18n-ignore: internal state identifier
             },
-            fallback: 'File upload failed.',
+            fallback: t('screen.AttachContentForm.fileUploadFailed', {}, 'File upload failed.'),
         });
     }
 
@@ -970,7 +983,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         if (submitting || !fileActionIndex || !issueActionIndex) return;
         if (!hw && !signerReady && password.length === 0) {
             setSubmitError(null);
-            reviewErrors.validate({ 'attach-content-password': 'Enter your wallet password.' });
+            reviewErrors.validate({ 'attach-content-password': t('locked.enterYourPassword', undefined, 'Enter your wallet password.') });
             return;
         }
         if (hw && hwStatus !== 'available') return;
@@ -1002,22 +1015,22 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             }),
             onBroadcast: (res) => {
                 const txid = res?.txid || res?.broadcast?.txid;
-                if (!txid) throw new Error('Link broadcast did not return a transaction ID.');
+                if (!txid) throw new Error(t('screen.projectRosterForm.linkNoTxid', {}, "Link broadcast didn't return a transaction ID."));
                 setLinkTxid(txid);
                 setPassword('');
                 invalidateTokenInfo(chainId, tick);
 
-                setStage('done');
+                setStage('done'); // i18n-ignore: internal state identifier
             },
-            fallback: 'Link broadcast failed.',
+            fallback: t('screen.projectRosterForm.linkBroadcastFailed', {}, 'Link broadcast failed.'),
         });
     }
 
     const header = (
         <PageHeader
             onBack={onBack}
-            backLabel="Back"
-            title="Attach Artwork"
+            backLabel={t('common.back', {}, 'Back')}
+            title={t('screen.AttachContentForm.attachArtworkTitle', {}, 'Attach Artwork')}
         />
     );
     const wrap = (children) => (
@@ -1030,14 +1043,9 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
     if (isWatcherMode) {
         return wrap(
             <>
-                <h2 className={styles.successTitle}>Not available when another phone signs</h2>
+                <h2 className={styles.successTitle}>{t('screen.AirdropForm.watcherUnavailable', {}, 'Not available when another phone signs')}</h2>
                 <p className={styles.hint}>
-                    Attaching artwork is a two-phase action. The wallet
-                    broadcasts the file, waits for it to be indexed, then
-                    broadcasts the link that makes it official. A wallet
-                    that another phone signs for can't watch the file land
-                    on-chain, so this flow can't be split across two
-                    phones today.
+                    {t('screen.AttachContentForm.phoneSignerBody', {}, "Attaching artwork is a two-phase action. The wallet broadcasts the file, waits for it to be indexed, then broadcasts the link that makes it official. A wallet that another phone signs for can't watch the file land on-chain, so this flow can't be split across two phones today.")}
                 </p>
             </>,
         );
@@ -1047,7 +1055,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         return wrap(<StatusMessage variant="error">{loadError}</StatusMessage>);
     }
     if (!addressesByChain) {
-        return wrap(<p className={styles.hint}>Loading wallet…</p>);
+        return wrap(<p className={styles.hint}>{t('composeMessage.loadingWallet', {}, 'Loading wallet…')}</p>);
     }
 
     // A leg signed but not broadcast stops the chain: the shared panel
@@ -1058,7 +1066,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             <ResultScreen
                 state="signed-not-broadcast"
                 onDone={onBack}
-                what="attachment"
+                what={t('screen.AttachContentForm.attachment', {}, 'attachment')}
                 unsaved={queuedLeg?.unsaved}
             />,
         );
@@ -1090,7 +1098,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                 screenVariant={variant}
                 feeEstimate={legFeeAmount ? { coinAmount: legFeeAmount } : null}
                 feeText={legFeeAmount
-                    ? `Network fee: ${legFeeAmount} ${coinTicker}`.trim()
+                    ? t('batch.networkFeeFor', { amount: legFeeAmount, ticker: coinTicker }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 coinTicker={coinTicker}
                 signerReady={signerReady}
@@ -1109,13 +1117,13 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
     if (stage === 'done') {
         return wrap(
             <>
-                <h2 className={styles.successTitle}>Artwork attached</h2>
-                <p className={styles.successLabel}>File transaction</p>
+                <h2 className={styles.successTitle}>{t('screen.AttachContentForm.artworkAttached', {}, 'Artwork attached')}</h2>
+                <p className={styles.successLabel}>{t('screen.AttachContentForm.fileTransaction', {}, 'File transaction')}</p>
                 <code className={styles.txid}>{fileTxid}</code>
-                <p className={styles.successLabel}>Link transaction</p>
+                <p className={styles.successLabel}>{t('screen.projectRosterForm.linkTransaction', {}, 'Link transaction')}</p>
                 <code className={styles.txid}>{linkTxid}</code>
                 <p className={styles.hint}>
-                    {`Once the link confirms, the artwork shows up wherever ${tick} is displayed. The explorer and wallets read it straight from the network.`}
+                    {t('screen.AttachContentForm.artworkAvailability', { tick }, 'Once the link confirms, the artwork shows up wherever {tick} is displayed. The explorer and wallets read it straight from the network.')}
                 </p>
                 <div className={styles.actions}>
                     <Button
@@ -1126,7 +1134,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                             onBack();
                         }}
                     >
-                        Done
+                        {t('common.done', {}, 'Done')}
                     </Button>
                 </div>
             </>,
@@ -1137,11 +1145,11 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         const minutes = Math.floor(waitElapsed / 60);
         const slow = minutes >= 5;
         const multipartNotice = multipartLink.notice?.message
-            || (multipartLink.error ? 'The file\'s completed manifest could not be verified. Try again in a moment.' : null);
+            || (multipartLink.error ? t('screen.AttachContentForm.manifestVerificationFailed', {}, "The file's completed manifest couldn't be verified. Try again in a moment.") : null);
         if (!fileTxid) {
             return wrap(
                 <>
-                    <h2 className={styles.successTitle}>File is on its way</h2>
+                    <h2 className={styles.successTitle}>{t('screen.AttachContentForm.fileOnItsWay', {}, 'File is on its way')}</h2>
                     <MultipartUploadSection
                         panelProps={multipartPanel.panelProps}
                         fileInput={multipartPanel.fileInput}
@@ -1151,45 +1159,43 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                         fallbackMessage={t('publishFile.multipartStopped')}
                     />
                     {multipartLink.checking ? (
-                        <p className={styles.hint}>Verifying that every file part is complete before the link review.</p>
+                        <p className={styles.hint}>{t('screen.AttachContentForm.verifyingFileParts', {}, 'Verifying that every file part is complete before the link review.')}</p>
                     ) : null}
                     {multipartNotice ? <StatusMessage variant="error">{multipartNotice}</StatusMessage> : null}
                     <div className={styles.actions}>
-                        <Button variant="ghost" icon={<Icon.XIcon />} onClick={onBack}>Close (Keep Waiting)</Button>
+                        <Button variant="ghost" icon={<Icon.XIcon />} onClick={onBack}>{t('screen.projectRosterForm.closeKeepWaiting', {}, 'Close (Keep Waiting)')}</Button>
                     </div>
                 </>,
             );
         }
         return wrap(
             <>
-                <h2 className={styles.successTitle}>File is on its way</h2>
+                <h2 className={styles.successTitle}>{t('screen.AttachContentForm.fileOnItsWay', {}, 'File is on its way')}</h2>
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>File transaction</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.AttachContentForm.fileTransaction', {}, 'File transaction')}</dt>
                     <dd className={styles.detailsValue}>
                         <code className={styles.txid}>{fileTxid}</code>
                     </dd>
-                    <dt className={styles.detailsLabel}>Elapsed</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.AirdropForm.elapsed', {}, 'Elapsed')}</dt>
                     <dd className={styles.detailsValue}>
-                        {minutes > 0 ? `${minutes} min ${waitElapsed % 60}s` : `${waitElapsed}s`}
+                        {minutes > 0
+                            ? t('screen.AirdropForm.elapsedMinutes', { minutes, seconds: waitElapsed % 60 }, '{minutes} min {seconds}s')
+                            : t('screen.AirdropForm.elapsedSeconds', { seconds: waitElapsed }, '{seconds}s')}
                     </dd>
                 </dl>
                 <p className={styles.hint}>
-                    Waiting for the file to be confirmed and indexed.
-                    usually one or two blocks. Then one more signature links
-                    it to {tick} and makes it official.
+                    {t('screen.AttachContentForm.waitingForFile', { tick }, 'Waiting for the file to be confirmed and indexed. usually one or two blocks. Then one more signature links it to {tick} and makes it official.')}
                 </p>
                 {indexLookupError ? (
                     <StatusMessage variant="error">{indexLookupError}</StatusMessage>
                 ) : null}
                 {slow ? (
                     <p className={styles.hint}>
-                        This is taking longer than usual. If you close this
-                        screen the file stays on-chain; you can finish the
-                        pairing later from Actions → Link.
+                        {t('screen.AttachContentForm.waitTakingLonger', {}, 'This is taking longer than usual. If you close this screen the file stays on-chain; you can finish the pairing later from Actions → Link.')}
                     </p>
                 ) : null}
                 <div className={styles.actions}>
-                    <Button variant="ghost" icon={<Icon.XIcon />} onClick={onBack}>Close (Keep Waiting)</Button>
+                    <Button variant="ghost" icon={<Icon.XIcon />} onClick={onBack}>{t('screen.projectRosterForm.closeKeepWaiting', {}, 'Close (Keep Waiting)')}</Button>
                 </div>
             </>,
         );
@@ -1199,7 +1205,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         return wrapForm(
             <FormPage
                 demoGuard={demoGuard}
-                label="Review artwork upload"
+                label={t('screen.AttachContentForm.reviewArtworkUpload', {}, 'Review artwork upload')}
                 onSubmit={handleSignFile}
                 errors={reviewErrors}
                 status={hw && submitError ? (
@@ -1213,11 +1219,11 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                             icon={<Icon.BackIcon />}
                             onClick={(event) => {
                                 event.preventDefault();
-                                setStage('compose');
+                                setStage('compose'); // i18n-ignore: internal state identifier
                             }}
                             disabled={submitting || multipartPanel.running}
                         >
-                            Back
+                            {t('common.back', {}, 'Back')}
                         </Button>
                         <Button
                             type="submit"
@@ -1226,18 +1232,18 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                             loading={submitting || multipartPanel.running}
                             aria-disabled={multipartPanel.running || (hw && hwStatus !== 'available') ? 'true' : undefined}
                         >
-                            Upload File
+                            {t('screen.AttachContentForm.uploadFile', {}, 'Upload File')}
                         </Button>
                     </>
                 )}
             >
                 <p className={styles.summary}>
-                    Upload {fileParams.NAME} to the chain, then link it to {tick}.
+                    {t('screen.AttachContentForm.uploadThenLink', { file: fileParams.NAME, tick }, 'Upload {file} to the chain, then link it to {tick}.')}
                 </p>
                 {previewUrl ? (
                     <img
                         src={previewUrl}
-                        alt={`Preview of ${fileMeta.name}`}
+                        alt={t('gatedPublish.previewAlt', { file: fileMeta.name }, 'Preview of {file}')}
                         width={160}
                         height={160}
                         loading="lazy"
@@ -1246,25 +1252,25 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                     />
                 ) : null}
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>From</dt>
+                    <dt className={styles.detailsLabel}>{t('send.fields.from', {}, 'From')}</dt>
                     <dd className={styles.detailsValue}>
                         <AddressText address={fromAddress.address} />
                     </dd>
-                    <dt className={styles.detailsLabel}>File</dt>
+                    <dt className={styles.detailsLabel}>{t('gatedPublish.sectionFile', {}, 'File')}</dt>
                     <dd className={styles.detailsValue}>{fileParams.NAME}</dd>
-                    <dt className={styles.detailsLabel}>Type</dt>
+                    <dt className={styles.detailsLabel}>{t('publishFile.details.type', {}, 'Type')}</dt>
                     <dd className={styles.detailsValue}>{fileParams.TYPE}</dd>
-                    <dt className={styles.detailsLabel}>Size</dt>
+                    <dt className={styles.detailsLabel}>{t('publishFile.details.size', {}, 'Size')}</dt>
                     <dd className={styles.detailsValue}>{formatBytes(fileMeta.size)}</dd>
                     {fileParams.TITLE ? (
                         <>
-                            <dt className={styles.detailsLabel}>Title</dt>
+                            <dt className={styles.detailsLabel}>{t('gatedPublish.titleField', {}, 'Title')}</dt>
                             <dd className={styles.detailsValue}>{fileParams.TITLE}</dd>
                         </>
                     ) : null}
                     {fileParams.MEMO ? (
                         <>
-                            <dt className={styles.detailsLabel}>Memo</dt>
+                            <dt className={styles.detailsLabel}>{t('send.memo', {}, 'Memo')}</dt>
                             <dd className={styles.detailsValue}><code>{fileParams.MEMO}</code></dd>
                         </>
                     ) : null}
@@ -1276,11 +1282,10 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                     />
                 </dl>
                 <p className={styles.hint}>
-                    This is step 1 of 2. The file goes on-chain first; once
-                    it's indexed you'll sign{` one more transaction linking it to ${tick}.`}
+                    {t('screen.AttachContentForm.uploadStep', { tick }, "This is step 1 of 2. The file goes on-chain first; once it's indexed you'll sign one more transaction linking it to {tick}.")}
                     {' '}{hw
-                        ? 'Each step confirms on your hardware device.'
-                        : 'Each step asks for your password.'}
+                        ? t('screen.AttachContentForm.hardwareStep', {}, 'Each step confirms on your hardware device.')
+                        : t('screen.AttachContentForm.passwordStep', {}, 'Each step asks for your password.')}
                 </p>
                 <SignCredentials
                     unlocked={signerReady}
@@ -1306,7 +1311,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         return wrapForm(
             <FormPage
                 demoGuard={demoGuard}
-                label="Review artwork link"
+                label={t('screen.AttachContentForm.reviewArtworkLink', {}, 'Review artwork link')}
                 onSubmit={handleSignLink}
                 errors={reviewErrors}
                 status={hw && submitError ? (
@@ -1320,25 +1325,24 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                         loading={submitting}
                         aria-disabled={hw && hwStatus !== 'available' ? 'true' : undefined}
                     >
-                        Link Artwork to {tick}
+                        {t('screen.AttachContentForm.linkArtworkTo', { tick }, 'Link Artwork to {tick}')}
                     </Button>
                 )}
             >
                 <p className={styles.summary}>
-                    Link the uploaded file to {tick}. This makes it the
-                    token's official artwork.
+                    {t('screen.AttachContentForm.linkSummary', { tick }, "Link the uploaded file to {tick}. This makes it the token's official artwork.")}
                 </p>
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>From</dt>
+                    <dt className={styles.detailsLabel}>{t('send.fields.from', {}, 'From')}</dt>
                     <dd className={styles.detailsValue}>
                         <AddressText address={fromAddress.address} />
                     </dd>
-                    <dt className={styles.detailsLabel}>Artwork file record</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.AttachContentForm.artworkFileRecord', {}, 'Artwork file record')}</dt>
                     <dd className={styles.detailsValue}>
                         {coinTicker}
                         <span className={styles.detailsRef}>#{fileActionIndex}</span>
                     </dd>
-                    <dt className={styles.detailsLabel}>Token creation record</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.AttachContentForm.tokenCreationRecord', {}, 'Token creation record')}</dt>
                     <dd className={styles.detailsValue}>
                         {coinTicker}
                         <span className={styles.detailsRef}>#{issueActionIndex}</span>
@@ -1375,7 +1379,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, 'From Address')}
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork
@@ -1392,8 +1396,8 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
     // The live cap under the chooser: the title and memo share the file's
     // on-chain record, so every character typed there lowers it.
     const fileLimitBytes = multipartPicked
-        ? attachmentLimitFor(fileMeta?.name || 'file', fileMeta?.type || 'application/octet-stream')
-        : attachmentCapFor(fileMeta?.name || 'file', fileMeta?.type || 'application/octet-stream');
+        ? attachmentLimitFor(fileMeta?.name || t('parallelComposer.fileFallbackName', {}, 'file'), fileMeta?.type || 'application/octet-stream')
+        : attachmentCapFor(fileMeta?.name || t('parallelComposer.fileFallbackName', {}, 'file'), fileMeta?.type || 'application/octet-stream');
 
     // stage === 'compose' (also the fallback if review stages lose
     // their prerequisites, e.g. addresses reloaded)
@@ -1405,7 +1409,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
     return wrapForm(
         <FormFrame
             demoGuard={demoGuard}
-            label="Attach artwork"
+            label={t('screen.AttachContentForm.attachArtwork', {}, 'Attach artwork')}
             onSubmit={handleReviewFile}
             status={formError || issuerEligibility.error ? (
                 <StatusMessage variant="error">{formError || issuerEligibility.error}</StatusMessage>
@@ -1418,7 +1422,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                     // refused at the top of the review handler, as is a
                     // multi-part quote that is not ready.
                 >
-                    Attach Artwork
+                    {t('screen.AttachContentForm.attachArtworkTitle', {}, 'Attach Artwork')}
                 </FormAction>
             )}
             /* The standard order. From (closed) holds the Network the
@@ -1432,11 +1436,11 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                     chainIds={chainId ? [chainId] : []}
                     chainRegistry={chainRegistry}
                     lockNetwork
-                    networkHelp={`The chain ${tick} lives on. The artwork is stored and linked on this network, and your From address pays both fees here.`}
+                    networkHelp={t('screen.AttachContentForm.networkHelp', { tick }, 'The chain {tick} lives on. The artwork is stored and linked on this network, and your From address pays both fees here.')}
                     address={fromAddress?.address || null}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
-                    addressHelp={`The address that signs both the upload and the link. Only ${tick}'s current owner can make the artwork official, so pick the owner address.`}
+                    pickerLabel={t('send.source.choose', {}, 'Choose source address')}
+                    addressHelp={t('screen.AttachContentForm.addressHelp', { tick }, "The address that signs both the upload and the link. Only {tick}'s current owner can make the artwork official, so pick the owner address.")}
                     revealKey={sectionErrorKey('from') || (issuerEligibility.error ? `owner:${fromAddress?.address || ''}` : 0)}
                 />
             )}
@@ -1455,7 +1459,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         >
             <FormSection
                 id="artwork"
-                title="Artwork"
+                title={t('routes.manageToken.artwork', {}, 'Artwork')}
                 icon={Icon.ImageIcon}
                 {...formSections.bind('artwork')}
                 revealKey={sectionErrorKey('artwork')}
@@ -1463,8 +1467,8 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             >
             {/* Opened from one token's Manage page, so the token is fixed. */}
             <TokenField
-                label="Token"
-                help="The token this artwork belongs to. It is fixed because you opened Artwork from this token's page."
+                label={t('send.fields.token', {}, 'Token')}
+                help={t('screen.AttachContentForm.tokenHelp', {}, "The token this artwork belongs to. It's fixed because you opened Artwork from this token's page.")}
                 value={chainId && tick ? { chainId, tick } : null}
                 onOpenPicker={() => {}}
                 disabled
@@ -1484,9 +1488,9 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             />
             {/* Title comes before the artwork file. */}
             <Input
-                label="Title"
+                label={t('gatedPublish.titleField', {}, 'Title')}
                 optional
-                help={`A short name for the artwork, stored on the chain with the file. Every character here takes room from the file. It cannot contain | or ;.`}
+                help={t('screen.AttachContentForm.titleHelp', {}, "A short name for the artwork, stored on the chain with the file. Every character here takes room from the file. It can't contain | or ;.")}
                 error={titleReservedError}
                 errorKey={title}
                 value={title}
@@ -1498,9 +1502,9 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                 in the label, the file name in the field, Upload or X at its
                 edge. A file dropped on the field takes the same checks. */}
             <FileField
-                label={`Artwork file (up to ${formatBytes(fileLimitBytes, { limit: true })})`}
-                help={`${`Stores the artwork on the chain itself and links it to ${tick}. Two signatures: one to upload the file, one to make it official. A compact image (SVG, small PNG/JPEG/WebP) works best.${largerArtworkAdvice}`} Up to about ${formatBytes(fileLimitBytes, { limit: true })} with the current title and memo.`}
-                inputLabel="Choose file to attach"
+                label={t('screen.AttachContentForm.artworkFileUpTo', { limit: formatBytes(fileLimitBytes, { limit: true }) }, 'Artwork file (up to {limit})')}
+                help={t('screen.AttachContentForm.fileHelp', { tick, advice: largerArtworkAdvice, limit: formatBytes(fileLimitBytes, { limit: true }) }, 'Stores the artwork on the chain itself and links it to {tick}. Two signatures: one to upload the file, one to make it official. A compact image (SVG, small PNG/JPEG/WebP) works best.{advice} Up to about {limit} with the current title and memo.')}
+                inputLabel={t('screen.AttachContentForm.chooseFile', {}, 'Choose file to attach')}
                 accept={ARTWORK_ACCEPT}
                 fileName={fileMeta?.name || ''}
                 error={fileNameReservedError}
@@ -1510,18 +1514,18 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             />
             {fileMeta ? (
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>File</dt>
+                    <dt className={styles.detailsLabel}>{t('gatedPublish.sectionFile', {}, 'File')}</dt>
                     <dd className={styles.detailsValue}>{fileMeta.name}</dd>
-                    <dt className={styles.detailsLabel}>Type</dt>
+                    <dt className={styles.detailsLabel}>{t('publishFile.details.type', {}, 'Type')}</dt>
                     <dd className={styles.detailsValue}>{fileMeta.type}</dd>
-                    <dt className={styles.detailsLabel}>Size</dt>
+                    <dt className={styles.detailsLabel}>{t('publishFile.details.size', {}, 'Size')}</dt>
                     <dd className={styles.detailsValue}>{formatBytes(fileMeta.size)}</dd>
                 </dl>
             ) : null}
             {previewUrl ? (
                 <img
                     src={previewUrl}
-                    alt={`Preview of ${fileMeta?.name || 'file'}`}
+                    alt={t('gatedPublish.previewAlt', { file: fileMeta?.name || t('parallelComposer.fileFallbackName', {}, 'file') }, 'Preview of {file}')}
                     width={160}
                     height={160}
                     loading="lazy"

@@ -145,7 +145,7 @@ assert.ok(
     'MintForm renders the SHARED confirm screen (the adapter that carries the §5.2.5 exact fee and §5.2.3 deltas), not its own modal copy',
 );
 assert.ok(
-    /<FormAction\s+icon=\{<Icon\.MintIcon \/>\}[\s\S]*?>\s*Mint\s*<\/FormAction>/.test(src),
+    /<FormAction\s+icon=\{<Icon\.MintIcon \/>\}[\s\S]*?>\s*(?:Mint|\{t\('routes\.manageToken\.mint', \{\}, 'Mint'\)\})\s*<\/FormAction>/.test(src),
     'the primary button reads the action verb on every wallet mode',
 );
 assert.ok(
@@ -159,7 +159,7 @@ assert.ok(
 // the press stops before any compose.
 assert.ok(
     /const firstMissing = !ticker\.trim\(\) \? 'mint-token'/.test(src)
-        && /attempted && !ticker\.trim\(\) \? 'Pick the token to mint\.'/.test(src),
+        && /const tokenMark = attempted && !ticker\.trim\(\)[\s\S]{0,120}\? t\('screen\.MintForm\.pickTokenError', \{\}, 'Pick the token to mint\.'\)/.test(src),
     'MintForm rejects empty ticker',
 );
 // The ticker goes through the shared reference grammar (the chain's full

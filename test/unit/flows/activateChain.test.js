@@ -127,6 +127,34 @@ describe('activateChain (§48.3)', () => {
         expect(res.skippedAccountDetails).toEqual([{ accountId: 'acct-a', name: 'A' }]);
     });
 
+    it('numbers the new addresses across accounts on from the wallet labels', async () => {
+        // Account A already holds LTC #1 and #2 (two types); B and C are new
+        // on the chain and must get #3 and #4 in one pass, never #1 again.
+        const ltc = (overrides) => createAddress({
+            accountId: 'acct-a', chain: 'litecoin', network: 'mainnet', source: 'hd',
+            publicKey: 'pub', role: 'receive', ...overrides,
+        });
+        const ACCOUNT_C = { ...ACCOUNT_B, id: 'acct-c', name: 'C', index: 2 };
+        const vault = makeVault({
+            accounts: [ACCOUNT_A, ACCOUNT_B, ACCOUNT_C],
+            addresses: [
+                ltc({ addressType: 'p2wpkh', derivationPath: "m/84'/2'/0'/0/0", address: 'a_0', label: 'LTC Address #1' }),
+                ltc({ addressType: 'p2pkh', derivationPath: "m/44'/2'/0'/0/0", address: 'a_1', label: 'LTC Address #2' }),
+            ],
+        });
+        const res = await activateChain(base(vault, signer));
+        expect(res.addresses.map(({ accountId, address }) => [accountId, address.label])).toEqual([
+            ['acct-b', 'LTC Address #3'],
+            ['acct-c', 'LTC Address #4'],
+        ]);
+    });
+
+    it('labels the first address on a chain no account holds #1', async () => {
+        const vault = makeVault({ accounts: [ACCOUNT_A] });
+        const res = await activateChain(base(vault, signer));
+        expect(res.addresses[0].address.label).toBe('LTC Address #1');
+    });
+
     it('hardware: a connected trezor signer derives source=trezor addresses tied to its id', async () => {
         const hwSigner = makeSigner('trezor');
         const vault = makeVault({ accounts: [ACCOUNT_A] });

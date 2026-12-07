@@ -23,10 +23,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
 const core = join(wsRoot, 'packages', 'core');
 const routes = join(core, 'src', 'shared', 'routes');
+const g15Path = join(core, 'src', 'i18n', 'locales', 'en', 'screens', 'g15.js');
 
 const vpkPath = join(routes, 'ViewPrivateKey.jsx');
 assert.ok(existsSync(vpkPath), 'ViewPrivateKey.jsx exists');
 const vpk = readFileSync(vpkPath, 'utf8');
+const g15 = readFileSync(g15Path, 'utf8');
 
 // Source classifier maps HW kinds to a non-revealable kind.
 assert.ok(/case 'trezor':\s*return\s*\{\s*kind:\s*'hardware'/.test(vpk),
@@ -39,10 +41,12 @@ assert.ok(/case 'watch-only':\s*return\s*\{\s*kind:\s*'watch-only'/.test(vpk),
 // Hardware branch must short-circuit before the one-form reveal path.
 // The warning, password, and revealed fields now share one mounted FormPage.
 const hwBranch = /sourceInfo\.kind === 'hardware'/.exec(vpk);
-const exportableForm = /<FormPage\s+label="Before you continue"/.exec(vpk);
+const exportableForm = /<FormPage\s+label=\{t\('screen\.ViewPrivateKey\.beforeContinue'/.exec(vpk);
 const revealStage = /stage === 'revealed' && keyQr/.exec(vpk);
 assert.ok(hwBranch, 'ViewPrivateKey gates HW addresses with sourceInfo.kind === "hardware"');
 assert.ok(exportableForm, 'ViewPrivateKey has the combined password and reveal form');
+assert.match(g15, /'screen\.ViewPrivateKey\.beforeContinue': 'Before you continue'/,
+    'the combined form label keeps the same English copy');
 assert.ok(revealStage, 'ViewPrivateKey has a revealed field branch');
 assert.ok(hwBranch.index < exportableForm.index,
     'HW gating short-circuits before the exportable form');

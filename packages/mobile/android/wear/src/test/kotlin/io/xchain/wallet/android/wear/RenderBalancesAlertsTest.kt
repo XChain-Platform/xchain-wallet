@@ -52,14 +52,7 @@ class RenderBalancesAlertsTest {
                 renderCase("w1", "${fixture.nameWithoutExtension}-${mode.name.lowercase()}.json", amounts) {
                     BalancesScreen(
                         display = display,
-                        mode = mode,
-                        isTestNetwork = snapshot.network.isTest,
-                        unread = snapshot.inbox.count { !it.read },
-                        onModeChange = {},
-                        onAlerts = {},
-                        onReceive = {},
-                        onStatus = {},
-                        onRequest = null,
+                        onMenu = {},
                         text = ::text,
                     )
                 }
@@ -69,14 +62,7 @@ class RenderBalancesAlertsTest {
         renderCase("w1", "snapshot-null.json") {
             BalancesScreen(
                 display = BalancesPresenter.present(null),
-                mode = UnitsMode.FIAT,
-                isTestNetwork = false,
-                unread = 0,
-                onModeChange = {},
-                onAlerts = {},
-                onReceive = {},
-                onStatus = {},
-                onRequest = null,
+                onMenu = {},
                 text = ::text,
             )
         }
@@ -146,7 +132,7 @@ class RenderBalancesAlertsTest {
     )
 
     @Composable
-    private fun text(key: String): String = balancesStrings[key]
+    private fun text(key: String): String = if (key == "w1.menu") "Menu" else balancesStrings[key]
         ?: alertsStrings[key]
         ?: error("Missing English watch string: $key")
 

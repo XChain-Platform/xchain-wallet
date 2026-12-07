@@ -88,7 +88,7 @@ describe('route field help tips', () => {
 
         await expectHelp({
             buttonName: 'About Delegate to address',
-            copy: 'The holder who will cast your weight on polls you do not vote on directly.',
+            copy: 'The holder who will cast your weight on polls you don\'t vote on directly.',
             field: () => screen.getByLabelText('Delegate to address', { selector: 'input' }),
         });
     });

@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -19,8 +21,8 @@ const DEFAULT_RETRY_AFTER_MAX_MS = 60_000;
 const inFlightGets = new WeakMap();
 
 function abortError() {
-    if (typeof DOMException === 'function') return new DOMException('The request was cancelled.', 'AbortError');
-    return Object.assign(new Error('The request was cancelled.'), { name: 'AbortError' });
+    if (typeof DOMException === 'function') return new DOMException(t("screen.fetchWithRetry.theRequestWasCancelled", {}, "The request was cancelled."), 'AbortError');
+    return Object.assign(new Error(t("screen.fetchWithRetry.theRequestWasCancelled", {}, "The request was cancelled.")), { name: 'AbortError' });
 }
 
 function wait(ms, signal, sleep) {
@@ -57,7 +59,7 @@ async function fetchAttempt(fetchImpl, url, init, timeoutMs, signal) {
         return await fetchImpl(url, { ...init, signal: controller.signal });
     } catch (err) {
         if (signal?.aborted) throw abortError();
-        if (timedOut) throw Object.assign(new Error('The network request timed out. Please try again.'), {
+        if (timedOut) throw Object.assign(new Error(t("screen.fetchWithRetry.theNetworkRequestTimedOutPleaseTryAgain", {}, "The network request timed out. Please try again.")), {
             name: 'NetworkTimeoutError',
         });
         throw err;
@@ -135,7 +137,7 @@ async function runFetchWithRetry(fetchImpl, url, init, policy) {
             // several other fetch failures. Repeating one cannot repair policy.
             if (err?.name !== 'NetworkTimeoutError' || attempt === maxRetries) {
                 if (err?.name === 'NetworkTimeoutError') throw err;
-                throw Object.assign(new Error('The network request failed. Please try again.'), {
+                throw Object.assign(new Error(t("screen.fetchWithRetry.theNetworkRequestFailedPleaseTryAgain", {}, "The network request failed. Please try again.")), {
                     name: 'NetworkRequestError',
                     cause: err,
                 });
@@ -144,7 +146,7 @@ async function runFetchWithRetry(fetchImpl, url, init, policy) {
 
         if (response && !RETRYABLE_STATUSES.has(response.status)) return response;
         if (attempt === maxRetries) {
-            throw Object.assign(new Error('The network service is temporarily unavailable. Please try again.'), {
+            throw Object.assign(new Error(t("screen.fetchWithRetry.theNetworkServiceIsTemporarilyUnavailablePleaseTryAgain", {}, "The network service is temporarily unavailable. Please try again.")), {
                 name: 'NetworkResponseError',
                 status: response?.status,
             });
@@ -155,7 +157,7 @@ async function runFetchWithRetry(fetchImpl, url, init, policy) {
         const requested = Math.min(retryAfterMaxMs, retryAfterMs(response, now()));
         await wait(Math.max(jittered, requested), signal, policy.sleep);
     }
-    throw new Error('Network request failed.');
+    throw new Error(t("screen.fetchWithRetry.networkRequestFailed", {}, "Network request failed."));
 }
 
 /**
@@ -174,7 +176,7 @@ async function runFetchWithRetry(fetchImpl, url, init, policy) {
  * @returns {Promise<Response>}
  */
 export function fetchWithRetry(fetchImpl, url, init = {}, policy = {}) {
-    if (typeof fetchImpl !== 'function') throw new Error('Network request is unavailable.');
+    if (typeof fetchImpl !== 'function') throw new Error(t("screen.fetchWithRetry.networkRequestIsUnavailable", {}, "Network request is unavailable."));
     const isRequest = typeof Request === 'function' && url instanceof Request;
     const requestMethod = isRequest ? url.method : null;
     const method = String(init.method || requestMethod || 'GET').toUpperCase();

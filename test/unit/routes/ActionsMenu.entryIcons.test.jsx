@@ -13,6 +13,7 @@
 // order show the market icon and My swaps the swap icon.
 
 import { describe, expect, it } from 'vitest';
+import { t } from '../../../packages/core/src/i18n/index.js';
 import { ENTRY_ICON } from '../../../packages/core/src/shared/routes/ActionsMenu.jsx';
 import { ACTION_ENTRY_DEFS } from '../../../packages/core/src/shared/actionEntries.js';
 import * as Icon from '../../../packages/core/src/ui/icons/index.jsx';
@@ -31,7 +32,7 @@ describe('All actions entry icons', () => {
     it('resolves the My orders row by id before the label rule', () => {
         // The label rule maps "My ..." to the eye; the id map must win over it.
         const myOrders = ACTION_ENTRY_DEFS.find((entry) => entry.id === 'my-orders');
-        const myOrdersIcon = ENTRY_ICON[myOrders.id] || Icon.iconForLabel(myOrders.label);
+        const myOrdersIcon = ENTRY_ICON[myOrders.id] || Icon.iconForLabel(t(myOrders.labelKey));
         expect(myOrdersIcon).toBe(Icon.MarketIcon);
     });
 });

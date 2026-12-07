@@ -26,6 +26,8 @@ assert.ok(existsSync(sendJsx), 'Send.jsx exists');
 const send = readFileSync(sendJsx, 'utf8');
 const broadcast = readFileSync(broadcastJsx, 'utf8');
 const css = readFileSync(sendCss, 'utf8');
+const commonMessages = readFileSync(join(core, 'src', 'i18n', 'locales', 'en', 'common.js'), 'utf8');
+const g03Messages = readFileSync(join(core, 'src', 'i18n', 'locales', 'en', 'screens', 'g03.js'), 'utf8');
 
 // --- 1. Done stage renders the new success card ---------------------------
 
@@ -59,9 +61,11 @@ assert.ok(/target="_blank"/.test(send) && /rel="noopener noreferrer"/.test(send)
 
 // --- 4. BROADCAST actions expose the same transaction essentials -------
 
-assert.ok(/Your action was broadcast but is not confirmed yet/.test(broadcast),
+assert.ok(/t\('screen\.BroadcastForm\.broadcastPendingBody'/.test(broadcast)
+    && /['"]screen\.BroadcastForm\.broadcastPendingBody['"]:\s*['"]Your action was broadcast but isn\\'t confirmed yet\./.test(g03Messages),
     'BROADCAST success explains that confirmation is still pending');
-assert.ok(/<CopyButton value=\{txid\} label="Copy Transaction ID" \/>/.test(broadcast),
+assert.ok(/<CopyButton value=\{txid\} label=\{t\('common\.copyTransactionId', \{\}, 'Copy Transaction ID'\)\} \/>/.test(broadcast)
+    && /['"]common\.copyTransactionId['"]:\s*['"]Copy Transaction ID['"]/.test(commonMessages),
     'BROADCAST success makes the transaction ID copyable');
 assert.ok(/explorerPageUrl\(\{[\s\S]*?kind: 'transaction',[\s\S]*?value: txid/.test(broadcast),
     'BROADCAST success builds a chain-scoped transaction explorer URL');

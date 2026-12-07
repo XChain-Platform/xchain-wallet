@@ -15,7 +15,18 @@ import { AddressField, AddressText, Button, ChainBadge, FieldNote, FormPage, Inp
 import { FeeSection, FormAction, FormFrame, FormSection, SummaryAddress, joinSummaryParts, useFormSections } from '../components/formStandard/index.js';
 import { t } from '../../i18n/index.js';
 import { registry as registryLib } from '@xchain-wallet/core';
+import '../../i18n/locales/en/actionDetail.js';
+import '../../i18n/locales/en/batch.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/history.js';
 import '../../i18n/locales/en/parallelComposer.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g10d.js';
+import '../../i18n/locales/en/screens/g12.js';
+import '../../i18n/locales/en/screens/pinned01.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
@@ -199,9 +210,11 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
                     .filter(([, addrs]) => Array.isArray(addrs) && addrs.length > 0)
                     .map(([cid]) => cid);
                 if (chains.length === 0) {
-                    setLoadError(
+                    setLoadError(t(
+                        'screen.ParallelComposer.noAddresses',
+                        {},
                         'No addresses on any network yet. Use Receive to generate one before composing parallel actions.',
-                    );
+                    ));
                     return;
                 }
                 // Seed rows: prefer the caller-supplied prefill (template
@@ -256,7 +269,10 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
                 }
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load wallet.'));
+                if (!cancelled) setLoadError(userFacingMessage(
+                    err,
+                    t('screen.CrossChainSwapForm.failedToLoadWallet', {}, 'Failed to load wallet.'),
+                ));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging, hasDexSurface, draft]);
@@ -352,38 +368,67 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
     const rowIssues = useMemo(() => rows.map((r, i) => {
         const missing = (message) => ({ message, missing: true });
         const problem = (message) => ({ message, missing: false });
-        if (!r.chainId) return missing(`Row ${i + 1}: pick a network.`);
-        if (!r.fromAddressId) return missing(`Row ${i + 1}: pick a from-address.`);
+        if (!r.chainId) return missing(t('screen.ParallelComposer.rowPickNetwork', {
+            row: i + 1,
+        }, 'Row {row}: pick a network.'));
+        if (!r.fromAddressId) return missing(t('screen.ParallelComposer.rowPickFromAddress', {
+            row: i + 1,
+        }, 'Row {row}: pick a from-address.'));
         if (!(addressesByChain?.[r.chainId] || []).some((address) => address.id === r.fromAddressId)) {
-            return problem(`Row ${i + 1}: the from-address is no longer available. Pick another address.`);
+            return problem(t('screen.ParallelComposer.rowFromAddressUnavailable', {
+                row: i + 1,
+            }, 'Row {row}: the from-address is no longer available. Pick another address.'));
         }
-        if (!r.action) return missing(`Row ${i + 1}: pick an action.`);
+        if (!r.action) return missing(t('screen.ParallelComposer.rowPickAction', {
+            row: i + 1,
+        }, 'Row {row}: pick an action.'));
         if (!isActionOfferedOnChain(chainRegistry, r.chainId, r.action)) {
             const chainName = chainRegistry.get(r.chainId)?.displayName || r.chainId;
-            return problem(`Row ${i + 1}: ${actionDisplayLabel(r.action)} is not available on ${chainName}.`);
+            return problem(t('screen.ParallelComposer.actionUnavailableOnChain', {
+                row: i + 1,
+                action: actionDisplayLabel(r.action),
+                chain: chainName,
+            }, "Row {row}: {action} isn't available on {chain}."));
         }
         // A prefilled row skips the picker, so the build check repeats here.
         if (!isActionOfferedInBuild(r.action, { hasDexSurface })) {
-            return problem(`Row ${i + 1}: ${actionDisplayLabel(r.action)} is not available in this build.`);
+            return problem(t('screen.ParallelComposer.actionUnavailableInBuild', {
+                row: i + 1,
+                action: actionDisplayLabel(r.action),
+            }, "Row {row}: {action} isn't available in this build."));
         }
         if (r.action === 'FILE') {
-            if (r.fileError) return problem(`Row ${i + 1}: ${r.fileError}`);
-            if (r.fileReading) return problem(`Row ${i + 1}: ${t('parallelComposer.fileReading')}`);
+            if (r.fileError) return problem(t('screen.ParallelComposer.rowProblem', {
+                row: i + 1,
+                problem: r.fileError,
+            }, 'Row {row}: {problem}'));
+            if (r.fileReading) return problem(t('screen.ParallelComposer.rowProblem', {
+                row: i + 1,
+                problem: t('parallelComposer.fileReading'),
+            }, 'Row {row}: {problem}'));
             if (!(r.fileBytes instanceof Uint8Array) || r.fileBytes.length === 0) {
-                return missing(`Row ${i + 1}: ${t('parallelComposer.fileRequired')}`);
+                return missing(t('screen.ParallelComposer.rowProblem', {
+                    row: i + 1,
+                    problem: t('parallelComposer.fileRequired'),
+                }, 'Row {row}: {problem}'));
             }
         }
         const parseErr = parseParamsJson(r.paramsJson);
-        if (parseErr) return problem(`Row ${i + 1}: ${parseErr}`);
+        if (parseErr) return problem(t('screen.ParallelComposer.rowProblem', {
+            row: i + 1,
+            problem: parseErr,
+        }, 'Row {row}: {problem}'));
         // A BATCH row carries its legs in params, which no picker filtered.
         if (!isActionDataOfferedInBuild({ action: r.action, params: JSON.parse(r.paramsJson) }, { hasDexSurface })) {
-            return problem(`Row ${i + 1}: a BATCH step is not available in this build.`);
+            return problem(t('screen.ParallelComposer.batchStepUnavailableInBuild', {
+                row: i + 1,
+            }, "Row {row}: a BATCH step isn't available in this build."));
         }
         return null;
     }), [rows, hasDexSurface, addressesByChain]);
 
     const composeError = rows.length === 0
-        ? 'Add at least one action.'
+        ? t('screen.ParallelComposer.addAtLeastOneAction', {}, 'Add at least one action.')
         : (rowIssues.find(Boolean)?.message || null);
     const shownComposeError = rows.length === 0
         ? composeError
@@ -393,7 +438,9 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
         setTouchedRows(Object.fromEntries(rows.map((row) => [row.id, true])));
         if (validating) return;
         const problems = {};
-        if (rows.length === 0) problems['form:rows'] = 'Add at least one action.';
+        if (rows.length === 0) {
+            problems['form:rows'] = t('screen.ParallelComposer.addAtLeastOneAction', {}, 'Add at least one action.');
+        }
         rowIssues.forEach((issue, index) => {
             if (!issue) return;
             const row = rows[index];
@@ -429,17 +476,30 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
             for (let i = 0; i < validations.length; i += 1) {
                 const { result, error } = validations[i];
                 const message = error
-                    ? userFacingMessage(error, 'Validation could not be completed. Try again.')
+                    ? userFacingMessage(error, t(
+                        'screen.ParallelComposer.validationIncomplete',
+                        {},
+                        "Validation couldn't be completed. Try again.",
+                    ))
                     : actionValidationMessage(result);
                 if (!message) continue;
-                setValidationError(`Row ${i + 1}: ${message}`);
-                composeFormErrors.validate({ [`parallel-params-${draftRows[i].id}`]: `Row ${i + 1}: ${message}` });
+                const rowMessage = t('screen.ParallelComposer.rowProblem', {
+                    row: i + 1,
+                    problem: message,
+                }, 'Row {row}: {problem}');
+                setValidationError(rowMessage);
+                composeFormErrors.validate({ [`parallel-params-${draftRows[i].id}`]: rowMessage });
                 return;
             }
-            setStage('review');
+            setStage('review'); // i18n-ignore: stage id
         } catch (err) {
             if (validationRunRef.current === runId) {
-                const message = `Could not validate the actions. ${userFacingMessage(err, 'Try again.')}`;
+                const message = t('screen.ParallelComposer.validateActionsFailed', {
+                    reason: userFacingMessage(
+                        err,
+                        t('screen.ParallelComposer.tryAgain', {}, 'Try again.'),
+                    ),
+                }, "Couldn't validate the actions. {reason}");
                 setValidationError(message);
                 composeFormErrors.fail(message, 'form:validation');
             }
@@ -450,7 +510,7 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
 
     const startSigning = () => {
         setResumeNotice(null);
-        setStage('signing');
+        setStage('signing'); // i18n-ignore: stage id
         setActiveRowIndex(rows.findIndex((r) => r.status !== 'success'));
     };
 
@@ -500,19 +560,26 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
 
     async function signActiveRow() {
         if (!activeRow) {
-            signFormErrors.fail('No action is available to sign.', 'form:row');
+            signFormErrors.fail(t('screen.ParallelComposer.noActionToSign', {}, 'No action is available to sign.'), 'form:row');
             return;
         }
         if (activeLane.composing || activeRow.status === 'submitting') return;
         if (!signFormErrors.validate({
             'parallel-sign-from': !activeFromAddress
-                ? 'Choose an available From address before signing this action.' : null,
+                ? t(
+                    'screen.ParallelComposer.chooseFromAddress',
+                    {},
+                    'Choose an available From address before signing this action.',
+                ) : null,
         })) return;
         if (activeRow.action === 'FILE'
             && (!(activeRow.fileBytes instanceof Uint8Array) || activeRow.fileBytes.length === 0)) {
-            const message = `Row ${activeRowIndex + 1}: ${t('parallelComposer.fileRequired')}`;
+            const message = t('screen.ParallelComposer.rowProblem', {
+                row: activeRowIndex + 1,
+                problem: t('parallelComposer.fileRequired'),
+            }, 'Row {row}: {problem}');
             composeFormErrors.fail(message, `parallel-file-${activeRow.id}`);
-            setStage('compose');
+            setStage('compose'); // i18n-ignore: stage id
             return;
         }
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
@@ -533,23 +600,35 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
             const message = actionValidationMessage(validation);
             if (message) {
                 updateRow(activeRowIndex, { status: 'failed', error: message });
-                setValidationError(`Row ${activeRowIndex + 1}: ${message}`);
+                const rowMessage = t('screen.ParallelComposer.rowProblem', {
+                    row: activeRowIndex + 1,
+                    problem: message,
+                }, 'Row {row}: {problem}');
+                setValidationError(rowMessage);
                 composeFormErrors.fail(
-                    `Row ${activeRowIndex + 1}: ${message}`,
+                    rowMessage,
                     `parallel-params-${activeRow.id}`,
                 );
-                setStage('compose');
+                setStage('compose'); // i18n-ignore: stage id
                 return;
             }
         } catch (err) {
-            const message = userFacingMessage(err, 'Validation could not be refreshed. Try again.');
+            const message = userFacingMessage(err, t(
+                'screen.ParallelComposer.validationRefreshFailed',
+                {},
+                "Validation couldn't be refreshed. Try again.",
+            ));
             updateRow(activeRowIndex, { status: 'failed', error: message });
-            setValidationError(`Row ${activeRowIndex + 1}: ${message}`);
+            const rowMessage = t('screen.ParallelComposer.rowProblem', {
+                row: activeRowIndex + 1,
+                problem: message,
+            }, 'Row {row}: {problem}');
+            setValidationError(rowMessage);
             composeFormErrors.fail(
-                `Row ${activeRowIndex + 1}: ${message}`,
+                rowMessage,
                 `parallel-params-${activeRow.id}`,
             );
-            setStage('compose');
+            setStage('compose'); // i18n-ignore: stage id
             return;
         }
         // Off Bitcoin the native-coin output IS the protocol fee, so a row on
@@ -583,7 +662,7 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
             // Advance to the next pending row, or wrap up.
             const nextIdx = rows.findIndex((r, i) => i > activeRowIndex && r.status !== 'success');
             if (nextIdx === -1) {
-                setStage('done');
+                setStage('done'); // i18n-ignore: stage id
             } else {
                 setActiveRowIndex(nextIdx);
             }
@@ -597,11 +676,11 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
                 status: 'failed',
                 // Each row carries its own chain, so the sentence is built
                 // against the ROW's chain rather than a form-wide one.
-                error: bad ? 'Incorrect password.' : submitFailureMessage(err, {
+                error: bad ? t('composeMessage.incorrectPassword', {}, 'Incorrect password.') : submitFailureMessage(err, {
                     chainId: activeRow.chainId,
                     coinTicker: activeCoinTicker,
                     mandatory: rowNativeFeeMandatory,
-                    fallback: 'Sign failed.',
+                    fallback: t('screen.CrossChainSwapForm.signFailed', {}, 'Sign failed.'),
                 }),
             });
         }
@@ -613,7 +692,7 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
     const header = (
         <PageHeader
             nested={stage === 'review'}
-            onBack={stage === 'review' ? () => setStage('compose') : leaveGuard.guardedOnBack}
+            onBack={stage === 'review' ? () => /* i18n-ignore: stage id */ setStage('compose') : leaveGuard.guardedOnBack}
             title={t('parallelComposer.title')}
         />
     );
@@ -631,7 +710,7 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
     }
 
     if (!addressesByChain) {
-        return wrap(<ListPage><p className={styles.hint}>Loading wallet…</p></ListPage>);
+        return wrap(<ListPage><p className={styles.hint}>{t('composeMessage.loadingWallet', {}, 'Loading wallet…')}</p></ListPage>);
     }
 
     const sourcePickerRowIndex = rows.findIndex((row) => row.id === sourcePickerRowId);
@@ -640,7 +719,8 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"                walletId={walletId}
+                title={t('send.fromAddress', {}, 'From Address')}
+                walletId={walletId}
                 chainId={sourcePickerRow.chainId}
                 onChainChange={(nextChainId) => updateRowNetwork(sourcePickerRowIndex, nextChainId)}
                 onPick={(address) => {
@@ -672,7 +752,10 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
                 chainLabel={activeDescriptor?.displayName || activeChainId || ''}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${activeCoinTicker}`.trim()
+                    ? t('batch.networkFeeFor', {
+                        amount: feeEstimate.coinAmount,
+                        ticker: activeCoinTicker,
+                    }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 coinTicker={activeCoinTicker}
                 signerReady={signerReady}
@@ -697,15 +780,21 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
     if (stage === 'done') {
         return wrap(
             <ListPage>
-                <p className={styles.successTitle}>Parallel run complete</p>
+                <p className={styles.successTitle}>{t('screen.ParallelComposer.runComplete', {}, 'Parallel run complete')}</p>
                 <SummaryList rows={rows} />
                 <p className={styles.hint}>
                     {allRowsBroadcast
-                        ? 'All rows broadcast. Link them in a follow-up action to thread them together in your History.'
-                        : (queuedRows ? queuedRowsHint(queuedRows) : 'Run finished. Skipped rows were not signed or broadcast.')}
+                        ? t('screen.ParallelComposer.allRowsBroadcast', {}, 'All rows broadcast. Link them in a follow-up action to thread them together in your History.')
+                        : (queuedRows ? queuedRowsHint(queuedRows) : t(
+                            'screen.ParallelComposer.runFinishedWithSkipped',
+                            {},
+                            'Run finished. Skipped rows were not signed or broadcast.',
+                        ))}
                 </p>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<CheckIcon />} onClick={onBack}>Done</Button>
+                    <Button variant="success" icon={<CheckIcon />} onClick={onBack}>
+                        {t('common.done', {}, 'Done')}
+                    </Button>
                 </div>
             </ListPage>,
         );
@@ -719,7 +808,9 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
                 <ListPage>
                     <SummaryList rows={rows} />
                     <div className={styles.actions}>
-                        <Button variant="success" icon={<ForwardIcon />} onClick={() => setStage('done')}>Continue</Button>
+                        <Button variant="success" icon={<ForwardIcon />} onClick={() => /* i18n-ignore: stage id */ setStage('done')}>
+                            {t('adsNotice.continue', {}, 'Continue')}
+                        </Button>
                     </div>
                 </ListPage>,
             );
@@ -727,17 +818,20 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
         const totalSucceeded = rows.filter((r) => r.status === 'success' && !r.queued).length;
         const totalSkipped = rows.filter((r) => r.status === 'skipped').length;
         const remaining = rows.length - totalSucceeded - totalSkipped;
-        const progressText = [
-            `Action ${activeRowIndex + 1} of ${rows.length}.`,
-            `${totalSucceeded} broadcast, ${totalSkipped} skipped, ${remaining} remaining.`,
-            `Current row: ${statusLabel(activeRow.status)}.`,
-        ].join(' ');
+        const progressText = t('screen.ParallelComposer.signingProgress', {
+            current: activeRowIndex + 1,
+            total: rows.length,
+            broadcast: totalSucceeded,
+            skipped: totalSkipped,
+            remaining,
+            status: statusLabel(activeRow.status),
+        }, 'Action {current} of {total}. {broadcast} broadcast, {skipped} skipped, {remaining} remaining. Current row: {status}.');
         // The signing step on the Form Standard: the row being signed, the
         // Network fee section for its chain, the status slot, then Skip and Sign.
         return wrap(
             <FormFrame
                 demoGuard={demoGuard}
-                label="Sign parallel actions"
+                label={t('screen.ParallelComposer.signParallelActions', {}, 'Sign parallel actions')}
                 errors={signFormErrors}
                 status={activeRow.status === 'failed' && activeRow.error ? (
                     <StatusMessage variant="error">{activeRow.error}</StatusMessage>
@@ -772,12 +866,12 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
                                 const nextIdx = rows.findIndex(
                                     (r, i) => i > activeRowIndex && r.status !== 'success',
                                 );
-                                if (nextIdx === -1) setStage('done');
+                                if (nextIdx === -1) setStage('done'); // i18n-ignore: stage id
                                 else setActiveRowIndex(nextIdx);
                             }}
                             disabled={activeRow.status === 'submitting'}
                         >
-                            Skip
+                            {t('onboarding.carousel.skip', {}, 'Skip')}
                         </Button>
                         <Button
                             type="button"
@@ -786,7 +880,9 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
                             loading={activeLane.composing || activeRow.status === 'submitting'}
                             onClick={signActiveRow}
                         >
-                            {activeRow.status === 'failed' ? 'Retry row' : 'Sign'}
+                            {activeRow.status === 'failed'
+                                ? t('screen.ParallelComposer.retryRow', {}, 'Retry row')
+                                : t('send.review.sign', {}, 'Sign')}
                         </Button>
                     </>
                 )}
@@ -823,7 +919,7 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
         return wrap(
             <FormPage
                 demoGuard={demoGuard}
-                label="Review parallel actions"
+                label={t('screen.ParallelComposer.reviewParallelActions', {}, 'Review parallel actions')}
                 actions={(
                     <>
                         {/* Prevent the reconciled button from submitting the compose form. */}
@@ -831,9 +927,9 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
                             type="button"
                             variant="ghost"
                             icon={<BackIcon />}
-                            onClick={(event) => { event.preventDefault(); setStage('compose'); }}
+                            onClick={(event) => { event.preventDefault(); setStage('compose'); /* i18n-ignore: stage id */ }}
                         >
-                            Back to composer
+                            {t('screen.ParallelComposer.backToComposer', undefined, 'Back to composer')}
                         </Button>
                         <Button
                             type="button"
@@ -841,7 +937,7 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
                             icon={<SignIcon />}
                             onClick={startSigning}
                         >
-                            Sign all
+                            {t('screen.ParallelComposer.signAll', {}, 'Sign all')}
                         </Button>
                     </>
                 )}
@@ -851,8 +947,8 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
                 </p>
                 <SummaryList rows={rows} addressesByChain={addressesByChain} showDetails />
                 <FieldNote id="parallel-no-rollback-warning" variant="warning" role={null}>
-                        <strong>No rollback:</strong> each action signs and broadcasts independently.
-                        If a later row fails, successful earlier rows remain broadcast.
+                        <strong>{t('screen.ParallelComposer.noRollbackLabel', undefined, 'No rollback:')}</strong>{' '}
+                        {t('screen.ParallelComposer.noRollbackBody', {}, 'each action signs and broadcasts independently. If a later row fails, successful earlier rows remain broadcast.')}{' '}
                         {t('parallelComposer.noRollback')}
                 </FieldNote>
             </FormPage>,
@@ -869,7 +965,7 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Compose parallel actions"
+            label={t('screen.ParallelComposer.composeParallelActions', {}, 'Compose parallel actions')}
             errors={composeFormErrors}
             onSubmit={async (event) => {
                 event.preventDefault();
@@ -890,7 +986,7 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
                     icon={<SignIcon />}
                     loading={validating}
                 >
-                    Sign and Send Queue
+                    {t('screen.ParallelComposer.signAndSendQueue', {}, 'Sign and Send Queue')}
                 </FormAction>
             )}
         >
@@ -917,7 +1013,7 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
             {/* Extra rows stack under the last one, as Send's Add recipient does. */}
             <div className={parallelStyles.addRow}>
                 <Button type="button" variant="secondary" size="sm" icon={<PlusIcon />} onClick={addRow}>
-                    Add Action
+                    {t('screen.ParallelComposer.addAction', {}, 'Add Action')}
                 </Button>
             </div>
         </FormFrame>,
@@ -930,14 +1026,21 @@ function RowEditor({ index, row, open, onOpenChange, revealKey, chainIds, addres
     const network = row.chainId ? (chainRegistry.get(row.chainId)?.displayName || row.chainId) : null;
     // Closed, a row reads "Send on Bitcoin, bc1q...7c1c".
     const summary = joinSummaryParts([
-        row.action ? `${actionDisplayLabel(row.action)}${network ? ` on ${network}` : ''}` : network,
+        row.action
+            ? (network
+                ? t('screen.ParallelComposer.actionOnNetwork', {
+                    action: actionDisplayLabel(row.action),
+                    network,
+                }, '{action} on {network}')
+                : actionDisplayLabel(row.action))
+            : network,
         pickedAddress?.address ? <SummaryAddress address={pickedAddress.address} /> : null,
     ]) || t('parallelComposer.rowEmpty');
 
     return (
         <FormSection
             id={row.id}
-            title={`Row ${index + 1}`}
+            title={t('screen.ParallelComposer.rowTitle', { row: index + 1 }, 'Row {row}')}
             icon={SignIcon}
             main={index === 0}
             open={open}
@@ -947,14 +1050,14 @@ function RowEditor({ index, row, open, onOpenChange, revealKey, chainIds, addres
         >
 
             <div className={parallelStyles.rowStatus}>
-                <span>Row state</span>
+                <span>{t('screen.ParallelComposer.rowState', {}, 'Row state')}</span>
                 <StatusPill status={row.status} labelPrefix={t('parallelComposer.rowStatusPrefix', { row: index + 1 })} />
             </div>
 
             <NetworkField
                 id={`parallel-network-${row.id}`}
-                label="Network"
-                help="The network this row's action is submitted on."
+                label={t('settings.network.label', {}, 'Network')}
+                help={t('screen.ParallelComposer.networkHelp', {}, "The network this row's action is submitted on.")}
                 value={row.chainId || ''}
                 onChange={onNetworkChange}
                 chainIds={chainIds}
@@ -963,20 +1066,20 @@ function RowEditor({ index, row, open, onOpenChange, revealKey, chainIds, addres
 
             <AddressField
                 id={`parallel-from-${row.id}`}
-                label="From"
-                help="The wallet address that signs this row and pays its network fee."
+                label={t('send.fields.from', {}, 'From')}
+                help={t('screen.ParallelComposer.fromHelp', {}, 'The wallet address that signs this row and pays its network fee.')}
                 icon="addresses"
                 value={pickedAddress?.address || ''}
                 readOnly
                 onChange={() => {}}
                 onIconClick={onOpenSourcePicker}
-                iconLabel="Choose from address"
+                iconLabel={t('screen.ParallelComposer.chooseFromAddressLabel', {}, 'Choose from address')}
             />
 
             <Select
                 id={`parallel-action-${row.id}`}
-                label="Action"
-                help="The raw action this row sends. Each row is its own transaction, signed and broadcast one after another; the queue is not atomic, so a later failure does not undo an earlier transaction."
+                label={t('actionDetail.title', {}, 'Action')}
+                help={t('screen.ParallelComposer.rawActionHelp', undefined, "The raw action this row sends. Each row is its own transaction, signed and broadcast one after another; the queue isn't atomic, so a later failure doesn't undo an earlier transaction.")}
                 value={row.action || ''}
                 onChange={(e) => onChange({
                     action: e.target.value,
@@ -987,7 +1090,10 @@ function RowEditor({ index, row, open, onOpenChange, revealKey, chainIds, addres
                 })}
             >
                 {/* One SDK list serves every row; drop what this row's chain refuses at every version. */}
-                {actionSelectOptions(actionsList.filter((a) => isActionOfferedOnChain(chainRegistry, row.chainId, a)), 'Select action')}
+                {actionSelectOptions(
+                    actionsList.filter((a) => isActionOfferedOnChain(chainRegistry, row.chainId, a)),
+                    t('screen.ParallelComposer.selectAction', {}, 'Select action'),
+                )}
             </Select>
 
             {row.action === 'FILE' ? (
@@ -1012,12 +1118,12 @@ function RowEditor({ index, row, open, onOpenChange, revealKey, chainIds, addres
 
             <Textarea
                 id={`parallel-params-${row.id}`}
-                label="Params (JSON object)"
-                help="A JSON object containing this action's fields, using the same format as Advanced action."
+                label={t('screen.ParallelComposer.paramsJsonObject', {}, 'Params (JSON object)')}
+                help={t('screen.ParallelComposer.paramsHelp', {}, "A JSON object containing this action's fields, using the same format as Advanced action.")}
                 rows={4}
                 value={row.paramsJson}
                 onChange={(e) => onChange({ paramsJson: e.target.value })}
-                placeholder='{"VERSION":"0", ...}'
+                placeholder={t('screen.ParallelComposer.paramsPlaceholder', {}, "'{'\"VERSION\":\"0\", …'}'")}
                 spellCheck={false}
             />
 
@@ -1031,7 +1137,7 @@ function RowEditor({ index, row, open, onOpenChange, revealKey, chainIds, addres
                     onClick={onRemove}
                     disabled={!canRemove}
                 >
-                    Remove
+                    {t('send.recipient.remove', {}, 'Remove')}
                 </Button>
             </div>
 
@@ -1047,21 +1153,28 @@ function RowDetail({ row, addressesByChain }) {
         <dl className={facts.list}>
             {descriptor ? (
                 <>
-                    <dt className={facts.label}>Network</dt>
+                    <dt className={facts.label}>{t('settings.network.label', {}, 'Network')}</dt>
                     <dd className={facts.value}><ChainBadge descriptor={descriptor} size="sm" showName={false} /></dd>
                 </>
             ) : null}
-            <dt className={facts.label}>From</dt>
+            <dt className={facts.label}>{t('send.fields.from', {}, 'From')}</dt>
             <dd className={facts.value}>
-                {fromAddress ? <AddressText address={fromAddress.address} fit /> : 'unknown'}
+                {fromAddress
+                    ? <AddressText address={fromAddress.address} fit />
+                    : t('components.balanceChanges.unknown', {}, 'unknown')}
             </dd>
-            <dt className={facts.label}>Action</dt>
+            <dt className={facts.label}>{t('actionDetail.title', {}, 'Action')}</dt>
             <dd className={facts.value}>
-                {row.action ? `${actionDisplayLabel(row.action)} (${row.action})` : 'none'}
+                {row.action
+                    ? t('screen.ParallelComposer.actionWithCode', {
+                        action: actionDisplayLabel(row.action),
+                        code: row.action,
+                    }, '{action} ({code})')
+                    : t('components.confirmSummary.none', {}, 'none')}
             </dd>
-            <dt className={facts.label}>Status</dt>
+            <dt className={facts.label}>{t('parallelComposer.statusPrefix', {}, 'Status')}</dt>
             <dd className={facts.value}><StatusPill status={row.status} /></dd>
-            <dt className={facts.label}>Params</dt>
+            <dt className={facts.label}>{t('screen.ParallelComposer.params', {}, 'Params')}</dt>
             <dd className={facts.value} style={{ fontFamily: 'var(--xc-font-mono, monospace)', fontSize: 'var(--xc-text-xs)' }}>
                 {row.paramsJson}
             </dd>
@@ -1084,9 +1197,12 @@ function SummaryList({ rows, addressesByChain = null, showDetails = false }) {
                     <li key={r.id} className={parallelStyles.summaryItem}>
                         <div className={parallelStyles.summaryMain}>
                             <span>
-                                <strong>{r.action ? actionDisplayLabel(r.action) : 'none'}</strong>
-                                {' on '}
-                                {d ? d.displayName : r.chainId}
+                                <strong>{r.action
+                                    ? actionDisplayLabel(r.action)
+                                    : t('components.confirmSummary.none', {}, 'none')}</strong>
+                                {t('screen.ParallelComposer.onNetwork', {
+                                    network: d ? d.displayName : r.chainId,
+                                }, ' on {network}')}
                             </span>
                             <StatusPill status={r.status === 'success' && r.queued ? 'queued' : r.status} />
                         </div>
@@ -1103,19 +1219,17 @@ function SummaryList({ rows, addressesByChain = null, showDetails = false }) {
 }
 
 function queuedRowsHint(count) {
-    return count === 1
-        ? '1 signed row is waiting in the queued-transactions banner and only goes out when you broadcast it from there. Do not sign it again.'
-        : `${count} signed rows are waiting in the queued-transactions banner and only go out when you broadcast them from there. Do not sign them again.`;
+    return t('screen.ParallelComposer.queuedRowsHint', { count }, '{count, plural, one {1 signed row is waiting in the queued-transactions banner and only goes out when you broadcast it from there. Don\'t sign it again} other {# signed rows are waiting in the queued-transactions banner and only go out when you broadcast them from there. Don\'t sign them again}}.');
 }
 
 function statusLabel(status) {
     return {
-        pending: 'Pending',
-        submitting: 'Signing',
-        success: 'Broadcast',
-        queued: 'Signed, not broadcast',
-        failed: 'Failed',
-        skipped: 'Skipped',
+        pending: t('history.status.pending', {}, 'Pending'),
+        submitting: t('screen.Settings.signing', {}, 'Signing'),
+        success: t('actionDetail.step.broadcast', {}, 'Broadcast'),
+        queued: t('screen.ParallelComposer.signedNotBroadcast', {}, 'Signed, not broadcast'),
+        failed: t('history.status.failed', {}, 'Failed'),
+        skipped: t('screen.ParallelComposer.skipped', {}, 'Skipped'),
     }[status] || status;
 }
 
@@ -1178,10 +1292,14 @@ async function readPickedFile(file) {
     }
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onerror = () => reject(reader.error || new Error('Could not read that file.'));
+        reader.onerror = () => reject(reader.error || new Error(t(
+            'publishFile.fileUnreadable',
+            {},
+            "Couldn't read that file.",
+        )));
         reader.onload = () => reader.result instanceof ArrayBuffer
             ? resolve(new Uint8Array(reader.result))
-            : reject(new Error('Could not read that file.'));
+            : reject(new Error(t('publishFile.fileUnreadable', {}, "Couldn't read that file.")));
         reader.readAsArrayBuffer(file);
     });
 }
@@ -1198,18 +1316,18 @@ function pickDefaultAddressId(addrs, activeEntry) {
 
 function parseParamsJson(json) {
     if (typeof json !== 'string' || json.trim().length === 0) {
-        return 'params JSON cannot be empty';
+        return t('screen.ParallelComposer.paramsEmpty', {}, "params JSON can't be empty");
     }
     try {
         const parsed = JSON.parse(json);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            return 'params must be a JSON object';
+            return t('screen.ParallelComposer.paramsMustBeObject', {}, 'params must be a JSON object');
         }
         return null;
     } catch (err) {
         return userFacingMessage(
             err,
-            'Params JSON is not valid. Check the syntax and try again.',
+            t('screen.ParallelComposer.paramsInvalid', {}, "Params JSON isn't valid. Check the syntax and try again."),
         );
     }
 }
@@ -1222,12 +1340,15 @@ function actionValidationMessage(result) {
         if (error && typeof error === 'object') {
             if (typeof error.message === 'string' && error.message.trim()) return error.message.trim();
             if (typeof error.field === 'string' && error.field.trim()) {
-                return `${error.field.trim()}: enter a valid value.`;
+                return t('screen.ParallelComposer.fieldInvalid', {
+                    field: error.field.trim(),
+                }, '{field}: enter a valid value.');
             }
         }
-        return 'Enter a valid value.';
+        return t('screen.ParallelComposer.enterValidValue', {}, 'Enter a valid value.');
     });
-    return [...new Set(messages)].join(' ') || 'The action parameters are invalid.';
+    return [...new Set(messages)].join(' ')
+        || t('screen.ParallelComposer.actionParamsInvalid', {}, 'The action parameters are invalid.');
 }
 
 function confirmActionWithPlainRefusal(confirmAction) {
@@ -1237,7 +1358,11 @@ function confirmActionWithPlainRefusal(confirmAction) {
         ...confirmAction,
         error: typeof error.message === 'string' && error.message
             ? error.message
-            : 'The transaction became stale. Nothing was signed or sent. Start the action again.',
+            : t(
+                'screen.ParallelComposer.transactionStale',
+                {},
+                'The transaction became stale. Nothing was signed or sent. Start the action again.',
+            ),
     };
 }
 
@@ -1250,9 +1375,10 @@ function getAnyChainId() {
 }
 
 function resumeNoticeText({ sent, unsent }) {
-    const unsentText = `${unsent} ${unsent === 1 ? 'row has' : 'rows have'} not been sent yet.`;
-    if (sent === 0) return `Your earlier run stopped before it finished. ${unsentText}`;
-    return `Your earlier run stopped part-way. ${sent} ${sent === 1 ? 'row was' : 'rows were'} already broadcast and will not be sent again. ${unsentText}`;
+    if (sent === 0) {
+        return t('screen.ParallelComposer.resumeBeforeFinished', { unsent }, 'Your earlier run stopped before it finished. {unsent, plural, one {# row has} other {# rows have}} not been sent yet.');
+    }
+    return t('screen.ParallelComposer.resumePartWay', { sent, unsent }, "Your earlier run stopped part-way. {sent} {sent, plural, one {row was} other {rows were}} already broadcast and won't be sent again. {unsent} {unsent, plural, one {row has} other {rows have}} not been sent yet.");
 }
 
 function shortenTxid(t) {

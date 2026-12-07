@@ -46,7 +46,16 @@ import { tickerReferenceError } from '../utils/tickerGrammar.js';
 import { MAX_MEMO_LENGTH, memoLengthError } from '../utils/memoLimit.js';
 import { readFailureMessage } from '../utils/readFailureMessage.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned17.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const NO_ACKNOWLEDGMENTS = new Set();
@@ -94,10 +103,10 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
     // Clearing only happens from a My delegations row, which names the
     // address, token and current delegate; without that row it is a delegate.
     const isClear = mode === 'clear' && Boolean(clear?.tick && clear?.address);
-    const verb = isClear ? 'Clear vote delegation' : 'Delegate votes';
+    const verb = isClear ? t('screen.DelegateVoteForm.clearVoteDelegation', {}, "Clear vote delegation") : t('governance.delegateVotes', {}, "Delegate votes");
     // Title Case button label for the same action as `verb`.
     // The main action names what it does, with its own icon.
-    const submitLabel = isClear ? 'Clear Delegation' : 'Delegate Votes';
+    const submitLabel = isClear ? t('components.confirmSummary.verbClearDelegation', {}, "Clear Delegation") : t('components.confirmSummary.verbDelegateVotes', {}, "Delegate Votes");
     const submitIcon = isClear ? <Icon.TrashIcon /> : <Icon.UsersIcon />;
 
     const [addressesByChain, setAddressesByChain] = useState(/** @type {Record<string, any[]> | null} */ (null));
@@ -142,7 +151,7 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
                 if (isClear) {
                     const own = (byChain?.[chainId] || []).find((a) => a.address === clear.address);
                     if (!own) {
-                        setLoadError('This address is not in this wallet on this network.');
+                        setLoadError(t('screen.DelegateVoteForm.addressNotInWalletError', undefined, "This address isn't in this wallet on this network."));
                         return;
                     }
                     setFromAddressId(own.id);
@@ -151,14 +160,14 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
                 }
                 const sourceId = preferredSourceId(byChain?.[chainId] || [], active?.[chainId]);
                 if (!sourceId) {
-                    setLoadError('No address on this network. Use Receive to generate one first.');
+                    setLoadError(t('send.source.noAddress', {}, "No address on this network. Use Receive to generate one first."));
                     return;
                 }
                 setFromAddressId(sourceId);
                 setLoadError(null);
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(readFailureMessage(err, 'load your addresses'));
+                if (!cancelled) setLoadError(readFailureMessage(err, t('screen.DelegateVoteForm.loadYourAddresses', {}, "load your addresses")));
             });
         return () => { cancelled = true; };
     }, [walletId, chainId, messaging]);
@@ -263,11 +272,11 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
             });
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(submitFailureMessage(err, {
-                chainId, coinTicker, fallback: err?.message || (verb + ' failed.'),
+                chainId, coinTicker, fallback: err?.message || (t('screen.DelegateVoteForm.failed', { verb: verb }, "{verb} failed.")),
             }));
         } finally {
             submitInFlightRef.current = false;
@@ -311,35 +320,37 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
     function handleReview(event) {
         event.preventDefault();
         setValidationAttempt((n) => n + 1); // Reopens the section holding the error.
-        if (!fromAddress) { setFormError('No source address available.'); return; }
+        if (!fromAddress) { setFormError(t('unbindForm.noSourceSelected', {}, "No source address available.")); return; }
         if (!descriptor?.coin || !descriptor?.networkKind || !isValidAddressForChain(
             fromAddress.address, descriptor.coin, descriptor.networkKind,
         )) {
-            setFormError('The selected source address is not valid for this network.');
+            setFormError(t('screen.DelegateVoteForm.invalidSourceAddressError', undefined, "The selected source address isn't valid for this network."));
             return;
         }
-        if (!tick.trim()) { setFormError('Governance token is required.'); return; }
-        const tickError = tickerReferenceError(tick, { noun: 'Governance token' });
+        if (!tick.trim()) { setFormError(t('screen.CreatePollForm.governanceTokenRequired', {}, "Governance token is required.")); return; }
+        const tickError = tickerReferenceError(tick, { noun: t('screen.CreatePollForm.governanceToken', {}, "Governance token") });
         if (tickError) { setFormError(tickError); return; }
-        if (!isClear && !delegateTo.trim()) { setFormError('Delegate-to address is required.'); return; }
+        if (!isClear && !delegateTo.trim()) { setFormError(t('screen.DelegateVoteForm.delegateToAddressIsRequired', {}, "Delegate-to address is required.")); return; }
         if (!isClear && (!descriptor?.coin || !descriptor?.networkKind || !isValidAddressForChain(
             delegateTo.trim(), descriptor.coin, descriptor.networkKind,
         ))) {
-            setFormError(`Delegate-to address is not valid for ${descriptor?.displayName || chainId}.`);
+            setFormError(t('screen.DelegateVoteForm.invalidDelegateAddressError', {
+                network: descriptor?.displayName || chainId,
+            }, "Delegate-to address isn't valid for {network}."));
             return;
         }
         if (!isClear && delegateTo.trim().toLowerCase() === fromAddress.address.toLowerCase()) {
-            setFormError('Delegate-to address must be different from the source address.');
+            setFormError(t('screen.DelegateVoteForm.delegateToAddressMustBeDifferentFromThe', {}, "Delegate-to address must be different from the source address."));
             return;
         }
-        if (/[|;]/.test(memo)) { setFormError('Memo cannot contain | or ; characters.'); return; }
+        if (/[|;]/.test(memo)) { setFormError(t('screen.DelegateVoteForm.invalidMemoCharactersError', undefined, "Memo can't contain | or ; characters.")); return; }
         const memoError = memoLengthError(memo.trim());
         if (memoError) { setFormError(memoError); return; }
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
         if (feeStop) { setFormError(feeStop.formError); return; }
         setFormError(null);
         if (singleEncode) { void openConfirmScreen(); return; }
-        setStage('review');
+        setStage('review'); // i18n-ignore: internal state identifier
     }
 
     async function handleSubmit(event) {
@@ -348,7 +359,7 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
         if (!isWatcherMode && !isHwSource && (!signerReady && password.length === 0)) return;
         if (!isWatcherMode && isHwSource && hwStatus !== 'available') return;
         submitInFlightRef.current = true;
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: internal state identifier
         setSubmitError(null);
         try {
             const base = {
@@ -383,29 +394,29 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
             }
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
-            setSubmitError(isBadPassword ? 'Incorrect password.' : submitFailureMessage(err, {
-                chainId, coinTicker, fallback: err?.message || (verb + ' failed.'),
+            setSubmitError(isBadPassword ? t('composeMessage.incorrectPassword', {}, "Incorrect password.") : submitFailureMessage(err, {
+                chainId, coinTicker, fallback: err?.message || (t('screen.DelegateVoteForm.failed', { verb: verb }, "{verb} failed.")),
             }));
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal state identifier
             if (!isWatcherMode && !isHwSource) { passwordRef.current?.focus(); passwordRef.current?.select(); }
         } finally {
             submitInFlightRef.current = false;
         }
     }
 
-    function handleBuildAnother() { setResult(null); setSubmitError(null); setStage('form'); }
+    function handleBuildAnother() { setResult(null); setSubmitError(null); setStage('form'); } // i18n-ignore: internal state identifier
 
     const header = (
         <PageHeader
             nested={stage === 'review' || stage === 'submitting'}
             onBack={stage === 'review'
-                ? () => { setSubmitError(null); setStage('form'); }
+                ? () => { setSubmitError(null); setStage('form'); } // i18n-ignore: internal state identifier
                 : onBack}
             backDisabled={stage === 'submitting'}
-            title={titleCase(stage === 'review' || stage === 'submitting' ? `Review ${verb.toLowerCase()}` : verb)}
+            title={titleCase(stage === 'review' || stage === 'submitting' ? t('screen.DelegateVoteForm.review', { toLowerCase: verb.toLowerCase() }, "Review {toLowerCase}") : verb)}
         />
     );
     const wrap = (children) => <Screen variant={variant} header={header} restoreScroll={!(stage === 'review' || stage === 'submitting')}>{children}</Screen>;
@@ -417,7 +428,7 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
             </ListPage>,
         );
     }
-    if (!addressesByChain) return wrap(<ListPage><p>Loading addresses…</p></ListPage>);
+    if (!addressesByChain) return wrap(<ListPage><p>{t('execute.loadingAddresses', {}, "Loading addresses…")}</p></ListPage>);
 
     if (stage === 'done' && result) {
         const txid = result?.txid || result?.tx_hash;
@@ -432,14 +443,14 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
             <ListPage>
                 <p className={styles.summary}>
                     {isClear
-                        ? `Delegation cleared. Your ${voteParams.tick} voting weight stops flowing once the network records the action.`
-                        : `Delegation set. Your ${voteParams.tick} voting weight flows to the delegate for polls you do not vote on directly.`}
+                        ? t('screen.DelegateVoteForm.delegationClearedYourVotingWeightStopsFlowingOnce', { tick: voteParams.tick }, "Delegation cleared. Your {tick} voting weight stops flowing once the network records the action.")
+                        : t('screen.DelegateVoteForm.delegationSetYourVotingWeightFlowsToThe', { tick: voteParams.tick }, "Delegation set. Your {tick} voting weight flows to the delegate for polls you don't vote on directly.")}
                 </p>
                 <dl className={facts.list}>
-                    <dt className={facts.label}>Transaction ID</dt>
-                    <dd className={facts.value}>{String(txid || 'n/a')}</dd>
+                    <dt className={facts.label}>{t('send.txid', {}, "Transaction ID")}</dt>
+                    <dd className={facts.value}>{String(txid || t('governance.detail.notAvailable', {}, "n/a"))}</dd>
                 </dl>
-                <div className={styles.actions}><Button variant="success" icon={<Icon.CheckIcon />} onClick={onDone || onBack}>Done</Button></div>
+                <div className={styles.actions}><Button variant="success" icon={<Icon.CheckIcon />} onClick={onDone || onBack}>{t('common.done', {}, "Done")}</Button></div>
             </ListPage>,
         );
     }
@@ -455,7 +466,7 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setSubmitError(null); setStage('form'); }}
+                onReject={() => { setSubmitError(null); setStage('form'); }} // i18n-ignore: internal state identifier
                 decoded={legacyDecoded}
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
@@ -503,7 +514,7 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
                 chainLabel={descriptor ? <ChainBadge descriptor={descriptor} size="sm" /> : null}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('screen.DelegateVoteForm.networkFee', { coinAmount: feeEstimate.coinAmount, coinTicker: coinTicker }, "Network fee: {coinAmount} {coinTicker}").trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -524,7 +535,7 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={(cid) => { setChainId(cid); setFromAddressId(null); }}
@@ -539,7 +550,7 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
-                title="Select Token"
+                title={t('airdrop.picker.selectToken', {}, "Select Token")}
                 networkFilter={coinFromChainId(chainId)}
                 onSelect={(sel) => { setTick(String(sel.tick || '').toUpperCase()); setTokenPickerOpen(false); }}
                 onBack={() => setTokenPickerOpen(false)}
@@ -569,9 +580,9 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
     const sectionErrorKey = (hasError) => (hasError ? validationAttempt + 1 : 0);
     const delegationSummary = joinSummaryParts([
         tick.trim() ? tick.trim().toUpperCase() : null,
-        !isClear && delegateTo.trim() ? <>to <SummaryAddress address={delegateTo} /></> : null,
-        isClear && clear.delegate ? <>from <SummaryAddress address={clear.delegate} /></> : null,
-    ], ' ') || 'No token yet';
+        !isClear && delegateTo.trim() ? <>{t('screen.DelegateVoteForm.to', {}, "to")}{' '}<SummaryAddress address={delegateTo} /></> : null,
+        isClear && clear.delegate ? <>{t('components.openOrdersPanel.from', {}, "from")}{' '}<SummaryAddress address={clear.delegate} /></> : null,
+    ], ' ') || t('screen.CreateBetFeedForm.noTokenYet', {}, "No token yet");
 
     return wrap(
         <FormFrame
@@ -601,14 +612,14 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
                     chainRegistry={chainRegistry}
                     onNetworkChange={(cid) => { setChainId(cid); setFromAddressId(null); }}
                     lockNetwork={Boolean(presetTick) || isClear}
-                    networkHelp="The chain the delegation is recorded on. Your From address and the fee are on this network, and the governance token must live on it."
+                    networkHelp={t('screen.DelegateVoteForm.theChainTheDelegationIsRecordedOnYour', {}, "The chain the delegation is recorded on. Your From address and the fee are on this network, and the governance token must live on it.")}
                     address={fromAddress?.address || null}
                     // A clear is fixed to the delegation's own address: the
                     // picker icon shows, locked, with the reason.
                     onOpenPicker={isClear ? undefined : () => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
-                    pickerLockedReason="The delegation's own address signs this clear"
-                    addressHelp="The address whose voting weight you delegate or take back. It sends this action and pays the network fee."
+                    pickerLabel={t('send.source.choose', {}, "Choose source address")}
+                    pickerLockedReason={t('screen.DelegateVoteForm.theDelegationSOwnAddressSignsThisClear', {}, "The delegation's own address signs this clear")}
+                    addressHelp={t('screen.DelegateVoteForm.theAddressWhoseVotingWeightYouDelegateOr', {}, "The address whose voting weight you delegate or take back. It sends this action and pays the network fee.")}
                     revealKey={sectionErrorKey(fromHasError)}
                 />
             )}
@@ -627,15 +638,15 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
         >
             <FormSection
                 id="delegation"
-                title="Delegation"
+                title={t('screen.DelegateVoteForm.delegation', {}, "Delegation")}
                 icon={Icon.UsersIcon}
                 {...formSections.bind('delegation')}
                 revealKey={sectionErrorKey(delegationHasError)}
                 summary={delegationSummary}
             >
             <TokenField
-                label="Governance token"
-                help="The token whose voting weight you are delegating or clearing the delegation for."
+                label={t('screen.CreatePollForm.governanceToken', {}, "Governance token")}
+                help={t('screen.DelegateVoteForm.theTokenWhoseVotingWeightYouAreDelegating', {}, "The token whose voting weight you are delegating or clearing the delegation for.")}
                 value={tick && chainId ? { chainId, tick } : null}
                 onOpenPicker={() => setTokenPickerOpen(true)}
                 disabled={isClear}
@@ -644,8 +655,8 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
             {/* Clearing shows the delegate being removed, read-only. */}
             {isClear ? (
                 <AddressField
-                    label="Current delegate"
-                    help="The holder your weight in this token flows to today. Polls that close after the clear is recorded no longer count your weight through them."
+                    label={t('screen.DelegateVoteForm.currentDelegate', {}, "Current delegate")}
+                    help={t('screen.DelegateVoteForm.theHolderYourWeightInThisTokenFlows', {}, "The holder your weight in this token flows to today. Polls that close after the clear is recorded no longer count your weight through them.")}
                     value={clear.delegate || ''}
                     readOnly
                     onChange={() => {}}
@@ -654,9 +665,9 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
 
             {!isClear ? (
                 <AddressField
-                    label="Delegate to address"
+                    label={t('screen.DelegateVoteForm.delegateToAddress', {}, "Delegate to address")}
                     icon="contacts"
-                    help="The holder who will cast your weight on polls you do not vote on directly."
+                    help={t('screen.DelegateVoteForm.delegateToHelp', undefined, "The holder who will cast your weight on polls you don't vote on directly.")}
                     value={delegateTo}
                     onChange={(e) => setDelegateTo(e.target.value)}
                     onIconClick={() => setContactsPickerOpen(true)}

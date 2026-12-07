@@ -24,6 +24,7 @@ import { useActionProofVerification } from '../hooks/useProofVerification.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { useNetworkOffline } from '../hooks/useNetworkOffline.js';
 import { useHideReachabilityNotice } from '../components/hideReachabilityNotice.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 
 /**
  * @param {object} props
@@ -93,11 +94,8 @@ export function ActionDetail({ entry: entryProp, walletId, chainTip, indexerWate
                 .catch(() => { /* transient; the next tick tries again */ });
         };
         look();
-        const id = setInterval(() => {
-            if (typeof document !== 'undefined' && document.hidden) return;
-            look();
-        }, flowsLib.PENDING_POLL_INTERVAL_MS);
-        return () => { cancelled = true; clearInterval(id); };
+        const stopPoll = startVisibleInterval(look, flowsLib.PENDING_POLL_INTERVAL_MS);
+        return () => { cancelled = true; stopPoll(); };
     }, [pendingTxHash, confirmed, entryProp, messaging, browserOnline, source.live]);
 
     // M2.3: an entry with no block has not been indexed, so every part of

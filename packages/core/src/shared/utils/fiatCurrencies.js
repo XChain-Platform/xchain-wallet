@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -10,21 +12,29 @@ import { SUPPORTED_DISPLAY_CURRENCIES } from './displayCurrency.js';
 
 /** @typedef {{ code: string, name: string, description: string }} FiatCurrency */
 
+function catalogEntry(code, getName, getDescription) {
+    return Object.freeze({
+        code,
+        get name() { return getName(); },
+        get description() { return getDescription(); },
+    });
+}
+
 /** @type {Readonly<Record<string, FiatCurrency>>} */
 const CATALOG = Object.freeze({
-    USD: { code: 'USD', name: 'US Dollar', description: 'Official currency of the United States' },
-    EUR: { code: 'EUR', name: 'Euro', description: 'Shared currency of the euro area' },
-    GBP: { code: 'GBP', name: 'British Pound', description: 'Official currency of the United Kingdom' },
-    JPY: { code: 'JPY', name: 'Japanese Yen', description: 'Official currency of Japan' },
-    CNY: { code: 'CNY', name: 'Chinese Yuan', description: 'Official currency of mainland China' },
-    AUD: { code: 'AUD', name: 'Australian Dollar', description: 'Official currency of Australia' },
-    CAD: { code: 'CAD', name: 'Canadian Dollar', description: 'Official currency of Canada' },
-    CHF: { code: 'CHF', name: 'Swiss Franc', description: 'Official currency of Switzerland' },
-    INR: { code: 'INR', name: 'Indian Rupee', description: 'Official currency of India' },
-    BRL: { code: 'BRL', name: 'Brazilian Real', description: 'Official currency of Brazil' },
-    MXN: { code: 'MXN', name: 'Mexican Peso', description: 'Official currency of Mexico' },
-    ZAR: { code: 'ZAR', name: 'South African Rand', description: 'Official currency of South Africa' },
-    KRW: { code: 'KRW', name: 'South Korean Won', description: 'Official currency of South Korea' },
+    USD: catalogEntry('USD', () => t('screen.fiatCurrencies.usdName', {}, 'US Dollar'), () => t('screen.fiatCurrencies.officialCurrencyOfTheUnitedStates', {}, 'Official currency of the United States')),
+    EUR: catalogEntry('EUR', () => t('screen.fiatCurrencies.eurName', {}, 'Euro'), () => t('screen.fiatCurrencies.sharedCurrencyOfTheEuroArea', {}, 'Shared currency of the euro area')),
+    GBP: catalogEntry('GBP', () => t('screen.fiatCurrencies.gbpName', {}, 'British Pound'), () => t('screen.fiatCurrencies.officialCurrencyOfTheUnitedKingdom', {}, 'Official currency of the United Kingdom')),
+    JPY: catalogEntry('JPY', () => t('screen.fiatCurrencies.jpyName', {}, 'Japanese Yen'), () => t('screen.fiatCurrencies.officialCurrencyOfJapan', {}, 'Official currency of Japan')),
+    CNY: catalogEntry('CNY', () => t('screen.fiatCurrencies.cnyName', {}, 'Chinese Yuan'), () => t('screen.fiatCurrencies.officialCurrencyOfMainlandChina', {}, 'Official currency of mainland China')),
+    AUD: catalogEntry('AUD', () => t('screen.fiatCurrencies.audName', {}, 'Australian Dollar'), () => t('screen.fiatCurrencies.officialCurrencyOfAustralia', {}, 'Official currency of Australia')),
+    CAD: catalogEntry('CAD', () => t('screen.fiatCurrencies.cadName', {}, 'Canadian Dollar'), () => t('screen.fiatCurrencies.officialCurrencyOfCanada', {}, 'Official currency of Canada')),
+    CHF: catalogEntry('CHF', () => t('screen.fiatCurrencies.chfName', {}, 'Swiss Franc'), () => t('screen.fiatCurrencies.officialCurrencyOfSwitzerland', {}, 'Official currency of Switzerland')),
+    INR: catalogEntry('INR', () => t('screen.fiatCurrencies.inrName', {}, 'Indian Rupee'), () => t('screen.fiatCurrencies.officialCurrencyOfIndia', {}, 'Official currency of India')),
+    BRL: catalogEntry('BRL', () => t('screen.fiatCurrencies.brlName', {}, 'Brazilian Real'), () => t('screen.fiatCurrencies.officialCurrencyOfBrazil', {}, 'Official currency of Brazil')),
+    MXN: catalogEntry('MXN', () => t('screen.fiatCurrencies.mxnName', {}, 'Mexican Peso'), () => t('screen.fiatCurrencies.officialCurrencyOfMexico', {}, 'Official currency of Mexico')),
+    ZAR: catalogEntry('ZAR', () => t('screen.fiatCurrencies.zarName', {}, 'South African Rand'), () => t('screen.fiatCurrencies.officialCurrencyOfSouthAfrica', {}, 'Official currency of South Africa')),
+    KRW: catalogEntry('KRW', () => t('screen.fiatCurrencies.krwName', {}, 'South Korean Won'), () => t('screen.fiatCurrencies.officialCurrencyOfSouthKorea', {}, 'Official currency of South Korea')),
 });
 
 // The 12 fiats the protocol prices in (xchain-indexer config FIATS, mirrored

@@ -144,7 +144,8 @@ function armFreeze(armedBy) {
     flowMocks.sendToken.mockImplementation(refusal);
     flowMocks.findCoSignerAccountByAddress.mockResolvedValue({
         id: 'cosigner-1', aggregateAddress: 'bcrt1pagg', name: 'Policy signer',
-        chainId: CHAIN, daemonDerivationPath: "m/84'/1'/0'/0/0",
+        walletId: 'wallet-1', chainId: CHAIN,
+        daemonDerivationPath: "m/84'/1'/0'/0/0", daemonPubkey: '02aa',
     });
     flowMocks.passiveCoSignForAccount.mockImplementation(async () => {
         try {

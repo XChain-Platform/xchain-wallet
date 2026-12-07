@@ -163,7 +163,7 @@ describe('CreateOrderForm Receive at field', () => {
         await fillQuickOrder();
         fireEvent.change(await screen.findByLabelText('Receive at'), { target: { value: 'bad|address' } });
         fireEvent.click(screen.getByRole('button', { name: 'Place Order' }));
-        await waitFor(() => expect(screen.getAllByText('This is not a valid address.').length).toBeGreaterThan(1));
+        await waitFor(() => expect(screen.getAllByText('This isn\'t a valid address.').length).toBeGreaterThan(1));
         expect(screen.getByLabelText('Receive at')).toHaveAttribute('aria-invalid', 'true');
         expect(state.confirm).not.toHaveBeenCalled();
     });

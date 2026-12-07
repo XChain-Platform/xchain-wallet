@@ -19,13 +19,11 @@
 // hands the legs to flows/sendLegs.js, whose params the SDK selector turns
 // into the shortest version that carries them; nothing here picks a version.
 
-import { MAX_SEND_LEGS, totalsByTick } from './sendLegs.js';
+import { totalsByTick } from './sendLegs.js';
+import { legsThatFit, sendBatchCapacity } from './sendBatchCapacity.js';
 import { MAX_COMPILED_ACTION_BYTES, pushPrefixSize } from './fileSizeLimits.js';
 import { formatWithThousands } from '../shared/utils/amountFormat.js';
 import { tickerReferenceError } from '../shared/utils/tickerGrammar.js';
-
-/** The most recipients one transaction carries (the sendLegs guardrail). */
-export const MAX_MULTI_RECIPIENTS = MAX_SEND_LEGS;
 
 /** The three columns of one Advanced line, in order. */
 export const RECIPIENT_LINE_FORMAT = 'address,asset,amount';
@@ -128,17 +126,14 @@ export function normalizeRecipient(row) {
 }
 
 /**
- * Append a row. The list never grows past the cap: a full list comes back
- * unchanged, and the form says why before the user gets that far.
+ * Append a row.
  *
  * @param {MultiRecipient[]} list
  * @param {{ to?: string, tick?: string, amount?: string }} row
- * @param {number} [max]
  * @returns {MultiRecipient[]}
  */
-export function addRecipient(list, row, max = MAX_MULTI_RECIPIENTS) {
+export function addRecipient(list, row) {
     const current = Array.isArray(list) ? list : [];
-    if (current.length >= max) return current;
     return [...current, normalizeRecipient(row)];
 }
 
@@ -265,18 +260,22 @@ export function parseRecipientText(text, rules = {}) {
 }
 
 /**
- * The refusal for a list longer than one transaction carries, naming both
- * numbers, or null when it fits. The list is never cut down to fit.
+ * The refusal for a list whose SEND bytes exceed one transaction, or null
+ * when it fits. The list is never cut down to fit.
  *
- * @param {number} count
- * @param {number} [max]
+ * @param {MultiRecipient[]} list
+ * @param {string} [memo]
+ * @param {{ chain?: object, signerSupportsEnvelope?: boolean, capacity?: { maxBytes: number } }} [options]
  * @returns {string | null}
  */
-export function recipientLimitError(count, max = MAX_MULTI_RECIPIENTS) {
-    if (!(count > max)) return null;
-    const over = count - max;
-    return `One transaction carries at most ${max} recipients, and this list has ${count}. `
-        + `Remove ${over} ${over === 1 ? 'recipient' : 'recipients'}, or send the rest in another payment.`;
+export function recipientLimitError(list, memo = '', options = {}) {
+    const rows = Array.isArray(list) ? list : [];
+    if (rows.length === 0) return null;
+    const legs = memo ? rows.map((row) => ({ ...row, memo })) : rows;
+    const capacity = options.capacity || sendBatchCapacity(options);
+    if (legsThatFit(legs, capacity) === legs.length) return null;
+    return `This list of ${rows.length} recipients is too large for one transaction. `
+        + 'Open large-list mode to send it in batches.';
 }
 
 /** @param {string} s */
@@ -327,11 +326,8 @@ export function sendActionBytes(legs, memo = '') {
  * @param {string} [memo]
  * @returns {string | null}
  */
-export function recipientSizeError(legs, memo = '') {
-    const bytes = sendActionBytes(legs, memo);
-    if (bytes <= MAX_COMPILED_ACTION_BYTES) return null;
-    return `These recipients need ${formatWithThousands(String(bytes))} bytes, and one transaction carries at most `
-        + `${formatWithThousands(String(MAX_COMPILED_ACTION_BYTES))}. Remove recipients or shorten the memo.`;
+export function recipientSizeError(legs, memo = '', options = {}) {
+    return recipientLimitError(legs, memo, options);
 }
 
 /**
@@ -340,9 +336,9 @@ export function recipientSizeError(legs, memo = '') {
  * @param {string} [memo]
  * @returns {string | null}
  */
-export function recipientListFitError(list, memo = '') {
+export function recipientListFitError(list, memo = '', options = {}) {
     const rows = Array.isArray(list) ? list : [];
-    return recipientLimitError(rows.length) || recipientSizeError(rows, memo);
+    return recipientLimitError(rows, memo, options);
 }
 
 /**

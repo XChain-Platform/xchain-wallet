@@ -37,6 +37,11 @@ import { normalizeMarket } from '../../market/marketRow.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/dispenserExplorer.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/walletMenu.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g07.js';
+import '../../i18n/locales/en/screens/pinned23.js';
 import local from './DispenserExplorer.module.css';
 
 const chainRegistry = registryLib.defaultRegistry();
@@ -50,9 +55,28 @@ const ADDRESS_SHAPE = /^[A-Za-z0-9]{25,90}$/;
 const PANEL_ID = 'dispenser-explorer-browse';
 
 const BROWSE_TABS = [
-    { id: 'popular', label: 'Popular', Glyph: Icon.ZapIcon, note: 'Most fills first.' },
-    { id: 'newest', label: 'Newest', Glyph: Icon.ClockIcon, note: 'Newest dispensers first.' },
-    { id: 'deals', label: 'Best deals', Glyph: Icon.DollarIcon, note: 'Lowest price per token against the same token\'s other dispensers.' },
+    {
+        id: 'popular',
+        label: t('screen.DispenserExplorer.popular', undefined, 'Popular'),
+        Glyph: Icon.ZapIcon,
+        note: t('screen.DispenserExplorer.mostFillsFirst', undefined, 'Most fills first.'),
+    },
+    {
+        id: 'newest',
+        label: t('screen.ContactsList.newest', undefined, 'Newest'),
+        Glyph: Icon.ClockIcon,
+        note: t('screen.DispenserExplorer.newestFirst', undefined, 'Newest dispensers first.'),
+    },
+    {
+        id: 'deals',
+        label: t('screen.DispenserExplorer.bestDeals', undefined, 'Best deals'),
+        Glyph: Icon.DollarIcon,
+        note: t(
+            'screen.DispenserExplorer.lowestPrice',
+            undefined,
+            "Lowest price per token against the same token's other dispensers.",
+        ),
+    },
 ];
 
 /**
@@ -136,11 +160,19 @@ export function DispenserExplorer({ onOpenDispenser, onBack }) {
         setLastQueried(null);
     }, [chains]);
     const searchDisabledReason = !settings
-        ? 'Loading available networks…'
+        ? t('screen.DispenserExplorer.loadingNetworks', undefined, 'Loading available networks…')
         : chains.length === 0
-            ? 'No networks are available for the active network.'
+            ? t(
+                'screen.DispenserExplorer.noNetworksBody',
+                undefined,
+                'No networks are available for the active network.',
+            )
             : !query.trim()
-                ? 'Enter a token or seller address to search.'
+                ? t(
+                    'screen.DispenserExplorer.enterSearch',
+                    undefined,
+                    'Enter a token or seller address to search.',
+                )
                 : null;
     const scopeChains = useMemo(
         () => (chainFilter === 'all' || !chains.includes(chainFilter) ? chains : [chainFilter]),
@@ -194,7 +226,11 @@ export function DispenserExplorer({ onOpenDispenser, onBack }) {
                 setBrowse({
                     status: 'ready',
                     entries,
-                    error: allFailed ? 'Could not load dispensers. Try again.' : null,
+                    error: allFailed ? t(
+                        'screen.DispenserExplorer.loadFailed',
+                        undefined,
+                        "Couldn't load dispensers. Try again.",
+                    ) : null,
                 });
             });
         return () => { cancelled = true; };
@@ -237,8 +273,14 @@ export function DispenserExplorer({ onOpenDispenser, onBack }) {
             setSearching(false);
             setRowsByChain({ _error: {
                 rows: [],
-                error: tickerReferenceError(q, { noun: 'Token search', allowRef: true })
-                    || 'Enter a token name or a seller address.',
+                error: tickerReferenceError(q, {
+                    noun: t('screen.DispenserExplorer.tokenSearch', undefined, 'Token search'),
+                    allowRef: true,
+                }) || t(
+                    'screen.DispenserExplorer.enterTokenOrSeller',
+                    undefined,
+                    'Enter a token name or a seller address.',
+                ),
             } });
             setLastQueried(q);
             return;
@@ -252,7 +294,11 @@ export function DispenserExplorer({ onOpenDispenser, onBack }) {
         if (targetChains.length === 0) {
             searchInFlightRef.current = null;
             setSearching(false);
-            setRowsByChain({ _error: { rows: [], error: 'No network is available to search yet.' } });
+            setRowsByChain({ _error: { rows: [], error: t(
+                'screen.DispenserExplorer.noSearchNetwork',
+                undefined,
+                'No network is available to search yet.',
+            ) } });
             setLastQueried(q);
             return;
         }
@@ -290,7 +336,7 @@ export function DispenserExplorer({ onOpenDispenser, onBack }) {
                     return {
                         lane,
                         cid,
-                        error: userFacingMessage(err, 'Could not search for dispensers. Try again.'),
+                        error: userFacingMessage(err, t('screen.pinned23.dispenserSearchFailed', undefined, "Couldn't search for dispensers. Try again.")),
                     };
                 })
         )).then((results) => {
@@ -397,7 +443,11 @@ export function DispenserExplorer({ onOpenDispenser, onBack }) {
                 [key]: {
                     ...current[key],
                     loadingMore: false,
-                    moreError: userFacingMessage(err, 'Could not load more dispensers. Try again.'),
+                    moreError: userFacingMessage(err, t(
+                        'screen.DispenserExplorer.loadMoreFailed',
+                        undefined,
+                        "Couldn't load more dispensers. Try again.",
+                    )),
                 },
             }));
         });
@@ -410,9 +460,17 @@ export function DispenserExplorer({ onOpenDispenser, onBack }) {
         <ListFilterMenu
             query={query}
             onQueryChange={handleQueryChange}
-            searchPlaceholder="Search a token or seller address"
-            searchLabel="Search a token or seller address"
-            label="Filter dispensers"
+            searchPlaceholder={t(
+                'screen.DispenserExplorer.searchTokenOrSeller',
+                undefined,
+                'Search a token or seller address',
+            )}
+            searchLabel={t(
+                'screen.DispenserExplorer.searchTokenOrSeller',
+                undefined,
+                'Search a token or seller address',
+            )}
+            label={t('screen.DispenserExplorer.filterDispensers', undefined, 'Filter dispensers')}
             active={chainFilter !== 'all' || Boolean(lastQueried)}
             onSearchKeyDown={(event) => {
                 if (event.key === 'Enter') handleSearch(event);
@@ -426,8 +484,12 @@ export function DispenserExplorer({ onOpenDispenser, onBack }) {
             {/* The standard Network field: it opens the full-screen network
                 list (operator ruling 2026-11-13), with All networks first. */}
             <NetworkField
-                label="Network"
-                help="Shows only the dispensers on the network you pick, or on every network."
+                label={t('send.fields.chain', undefined, "Network")}
+                help={t(
+                    'screen.DispenserExplorer.networkHelp',
+                    undefined,
+                    'Shows only the dispensers on the network you pick, or on every network.',
+                )}
                 size="md"
                 value={chainFilter}
                 onChange={handleChainFilterChange}
@@ -441,7 +503,7 @@ export function DispenserExplorer({ onOpenDispenser, onBack }) {
     const header = (
         <PageHeader
             onBack={onBack}
-            title="Dispenser Explorer"            trailing={filterPopover}
+            title={t('screen.DispenserExplorer.title', undefined, 'Dispenser Explorer')}            trailing={filterPopover}
         />
     );
     return (
@@ -484,24 +546,43 @@ function BrowsePane({ tab, onTabChange, browse, ready, noNetworks, onOpenDispens
     const current = BROWSE_TABS.find((item) => item.id === tab) || BROWSE_TABS[0];
     let body;
     if (noNetworks) {
-        body = <EmptyState title="No networks to browse" body="No networks are available for the active network." titleAs="p" />;
+        body = <EmptyState
+            title={t('screen.DispenserExplorer.noNetworksTitle', undefined, 'No networks to browse')}
+            body={t(
+                'screen.DispenserExplorer.noNetworksBody',
+                undefined,
+                'No networks are available for the active network.',
+            )}
+            titleAs="p"
+        />;
     } else if (!ready || browse.status !== 'ready') {
         body = (
-            <div role="status" aria-label="Loading dispensers">
+            <div
+                role="status"
+                aria-label={t('screen.DispenserExplorer.loadingDispensers', undefined, 'Loading dispensers')}
+            >
                 <Skeleton.List rows={4} />
             </div>
         );
     } else if (browse.error) {
         body = (
-            <StatusMessage variant="error" recovery={{ label: 'Try Again', onAction: onRetry }}>
+            <StatusMessage variant="error" recovery={{ label: t('common.tryAgain', undefined, "Try Again"), onAction: onRetry }}>
                 {browse.error}
             </StatusMessage>
         );
     } else if (sorted.length === 0) {
         body = (
             <EmptyState
-                title="No dispensers to browse yet"
-                body="Search a token or seller address to find dispensers beyond the busiest market tokens."
+                title={t(
+                    'screen.DispenserExplorer.noBrowseDispensers',
+                    undefined,
+                    'No dispensers to browse yet',
+                )}
+                body={t(
+                    'screen.DispenserExplorer.noBrowseDispensersBody',
+                    undefined,
+                    'Search a token or seller address to find dispensers beyond the busiest market tokens.',
+                )}
                 titleAs="p"
             />
         );
@@ -525,9 +606,12 @@ function BrowsePane({ tab, onTabChange, browse, ready, noNetworks, onOpenDispens
         );
     }
     return (
-        <section className={local.browse} aria-label="Browse dispensers">
+        <section
+            className={local.browse}
+            aria-label={t('walletMenu.row.browseDispensers', undefined, 'Browse dispensers')}
+        >
             <Tabs
-                aria-label="Dispenser order"
+                aria-label={t('screen.DispenserExplorer.dispenserOrder', undefined, 'Dispenser order')}
                 items={BROWSE_TABS.map(({ id, label, Glyph, note }) => ({
                     id,
                     label: <span className={local.tabLabel} title={note}><Glyph />{label}</span>,
@@ -554,14 +638,24 @@ function ResultsPane({ rowsByChain, searching, query, onOpenDispenser, oracleFee
     const groups = useMemo(() => groupResults(rowsByChain), [rowsByChain]);
     if (searching) {
         return (
-            <div role="status" aria-label="Searching dispensers">
+            <div
+                role="status"
+                aria-label={t('screen.DispenserExplorer.searchingDispensers', undefined, 'Searching dispensers')}
+            >
                 <Skeleton.List rows={4} />
             </div>
         );
     }
     const entries = Object.entries(rowsByChain);
     if (entries.length === 0) {
-        return <EmptyState title="No results yet" body="Search results appear here after a query finishes." />;
+        return <EmptyState
+            title={t('screen.DispenserExplorer.noResultsYet', undefined, 'No results yet')}
+            body={t(
+                'screen.DispenserExplorer.noResultsBody',
+                undefined,
+                'Search results appear here after a query finishes.',
+            )}
+        />;
     }
     // Surface an overall-error row when the precondition failed (e.g.,
     // invalid token regex). That uses the sentinel "_error" key.
@@ -584,9 +678,17 @@ function ResultsPane({ rowsByChain, searching, query, onOpenDispenser, oracleFee
     if (!anyRow && !anyError) {
         return (
             <EmptyState
-                title="No matching dispensers"
-                body="Try a different token or seller address."
-                actionLabel="Clear Search"
+                title={t(
+                    'screen.DispenserExplorer.noMatchingDispensers',
+                    undefined,
+                    'No matching dispensers',
+                )}
+                body={t(
+                    'screen.DispenserExplorer.noMatchingDispensersBody',
+                    undefined,
+                    'Try a different token or seller address.',
+                )}
+                actionLabel={t('components.fiatCurrencyPicker.clearSearch', undefined, "Clear Search")}
                 onAction={onReset}
             />
         );
@@ -610,15 +712,18 @@ function ResultsPane({ rowsByChain, searching, query, onOpenDispenser, oracleFee
         .filter(([key, state]) => key !== '_error' && state.lane === lane)
         .map(([key, state]) => {
             const d = chainRegistry.get(state.cid);
-            const name = d?.displayName || t('send.rbf.thisChain');
+            const name = d?.displayName || t('send.rbf.thisChain', undefined, 'this network');
             if (state.error) {
                 return (
                     <StatusMessage
                         key={key}
                         variant="error"
-                        recovery={{ label: 'Try Again', onAction: onRetry }}
+                        recovery={{ label: t('common.tryAgain', undefined, "Try Again"), onAction: onRetry }}
                     >
-                        Couldn't search {name}: {state.error}
+                        {t('screen.DispenserExplorer.chainSearchFailed', {
+                            name,
+                            error: state.error,
+                        }, "Couldn't search {name}: {error}")}
                     </StatusMessage>
                 );
             }
@@ -628,9 +733,11 @@ function ResultsPane({ rowsByChain, searching, query, onOpenDispenser, oracleFee
                     {state.moreError ? (
                         <StatusMessage
                             variant="error"
-                            recovery={{ label: 'Try Again', onAction: () => onLoadMore(key) }}
+                            recovery={{ label: t('common.tryAgain', undefined, "Try Again"), onAction: () => onLoadMore(key) }}
                         >
-                            Couldn't load more: {state.moreError}
+                            {t('screen.DispenserExplorer.loadMoreError', {
+                                error: state.moreError,
+                            }, "Couldn't load more: {error}")}
                         </StatusMessage>
                     ) : null}
                     {state.hasMore ? (
@@ -642,7 +749,7 @@ function ResultsPane({ rowsByChain, searching, query, onOpenDispenser, oracleFee
                             onClick={() => onLoadMore(key)}
                             aria-label={t('dispenserExplorer.loadMoreFor', { name })}
                         >
-                            Load More Results
+                            {t('screen.DispenserExplorer.loadMoreResults', undefined, 'Load More Results')}
                         </Button>
                     ) : null}
                 </div>
@@ -663,7 +770,7 @@ function ResultsPane({ rowsByChain, searching, query, onOpenDispenser, oracleFee
     };
     return (
         <>
-            {section('token', 'Tokens', <Icon.TokenIcon />, groups.tokens, (group) => {
+            {section('token', t('home.tabs.tokens', undefined, "Tokens"), <Icon.TokenIcon />, groups.tokens, (group) => {
                 const panel = `dispenser-token-${slug(group.key)}`;
                 const open = isOpen(group.key);
                 return (
@@ -680,7 +787,7 @@ function ResultsPane({ rowsByChain, searching, query, onOpenDispenser, oracleFee
                     </div>
                 );
             })}
-            {section('address', 'Sellers', <Icon.UserIcon />, groups.sellers, (group) => {
+            {section('address', t('screen.DispenserExplorer.sellers', undefined, 'Sellers'), <Icon.UserIcon />, groups.sellers, (group) => {
                 const panel = `dispenser-seller-${slug(group.key)}`;
                 const open = isOpen(group.key);
                 return (
@@ -929,7 +1036,10 @@ function groupSubtitle(group) {
     const parts = [];
     const first = group.items[0]?.row;
     const unit = first ? unitPrice(first) : null;
-    if (unit != null) parts.push(`from ${formatUnit(unit)} ${payAsset(first)} each`);
+    if (unit != null) parts.push(t('screen.DispenserExplorer.fromEach', {
+        price: formatUnit(unit),
+        asset: payAsset(first),
+    }, 'from {price} {asset} each'));
     const chainNames = [...group.chains].map((cid) => chainRegistry.get(cid)?.displayName || cid.split('-')[0]);
     parts.push(chainNames.join(', '));
     const rest = ` · ${parts.join(' · ')}`;
@@ -937,12 +1047,22 @@ function groupSubtitle(group) {
     if (group.paging) {
         return (
             <>
-                <span>{`${group.paging.loaded} of ${group.paging.total}`}</span>
-                {` dispensers${rest}`}
+                <span>{t('screen.DispenserExplorer.loadedCount', {
+                    loaded: group.paging.loaded,
+                    total: group.paging.total,
+                }, '{loaded} of {total}')}</span>
+                {' '}
+                {t('screen.DispenserExplorer.dispensersAndDetails', { rest }, 'dispensers{rest}')}
             </>
         );
     }
-    return `${n} ${n === 1 ? 'dispenser' : 'dispensers'}${rest}`;
+    return t('screen.DispenserExplorer.dispenserCount', {
+        count: n,
+        noun: n === 1
+            ? t('screen.DispenserExplorer.dispenserSingular', undefined, 'dispenser')
+            : t('screen.DispenserExplorer.dispensersPlural', undefined, 'dispensers'),
+        rest,
+    }, '{count} {noun}{rest}');
 }
 
 function slug(value) {

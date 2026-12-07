@@ -345,7 +345,7 @@ describe('Contacts field validation', () => {
         fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Alice' } });
         fireEvent.change(screen.getByLabelText('Address'), { target: { value: '   ' } });
         fireEvent.click(screen.getByRole('button', { name: 'Create contact' }));
-        const emptyAddress = await screen.findByText('At least one address entry is required.');
+        const emptyAddress = await screen.findByText('Add an address or a contact detail.');
         expectPlainCopy(emptyAddress);
         expect(messaging.saveContact).not.toHaveBeenCalled();
     });

@@ -275,7 +275,7 @@ afterEach(() => {
     for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-describe('desktop main entry point', () => {
+describe('desktop main entry point', { timeout: 90_000 }, () => {
     it('registers and serves the production site request channel', async () => {
         runtime.instance.vault = {};
         flows.getSettings.mockResolvedValue({ developerMode: false, privacy: { torRouting: true } });

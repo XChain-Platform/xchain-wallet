@@ -37,7 +37,10 @@ const settingsFor = (recipient) => {
     return { ...s, ads: { ...s.ads, queued: '25', sendAt: '25', ...(recipient ? { recipient } : {}) } };
 };
 const registryOf = (descriptor) => ({ get: (id) => (id === descriptor.id ? descriptor : undefined) });
-const rateLoader = vi.fn(async () => ({ rate: 1, stale: false }));
+const rateLoader = vi.fn(async ({ descriptor }) => ({
+    rate: { bitcoin: 100000, litecoin: 100, dogecoin: 0.1 }[descriptor.coin],
+    stale: false,
+}));
 
 describe('each recipient maps to one registry role', () => {
     it('covers the three roles exactly', () => {

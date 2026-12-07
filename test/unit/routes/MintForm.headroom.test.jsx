@@ -152,7 +152,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
         expect(document.body.textContent).not.toMatch(/regtest|testnet|Not mainnet/i);
     });
 
-    it('offers no Max at the cap, so it cannot fill a rejectable amount', async () => {
+    it('offers no Max at the cap, so it can\'t fill a rejectable amount', async () => {
         mountMint();
         await screen.findByText(/0 S18PROBE available to mint/);
         // Max stays in the field but inert: a live Max here would drop the
@@ -175,7 +175,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
         await waitFor(async () => expect((await amountField()).value).toBe('3,800'));
     });
 
-    it('lets the per-transaction MAX_MINT bind when it is the smaller cap', async () => {
+    it('lets the per-transaction MAX_MINT bind when it\'s the smaller cap', async () => {
         mountMint({ totalSupply: '1200', mintMax: '100' });
         expect(await screen.findByText(/100 S18PROBE available to mint/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /max available/i }));
@@ -255,7 +255,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
         await waitFor(async () => expect((await amountField()).value).toBe('37'));
     });
 
-    it('falls back to the stated address cap when mint history cannot load', async () => {
+    it('falls back to the stated address cap when mint history can\'t load', async () => {
         mountMint({
             totalSupply: '1000',
             mintMax: '500',
@@ -329,7 +329,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
         fireEvent.click(submitButton());
 
         expect(await screen.findByRole('alert'))
-            .toHaveTextContent('Destination is not valid for Bitcoin.');
+            .toHaveTextContent('Destination isn\'t valid for Bitcoin.');
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });
 
@@ -354,7 +354,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
         expect(params.TICK).toBe('caseSensitive');
     });
 
-    it('stays ungated when the token record cannot be read', async () => {
+    it('stays ungated when the token record can\'t be read', async () => {
         // A lookup hiccup must not block every mint; the confirm page's
         // preflight is still there behind it.
         const messaging = mountMint();

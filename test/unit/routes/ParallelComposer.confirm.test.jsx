@@ -344,7 +344,7 @@ describe('ParallelComposer confirmation', () => {
                 code: 'BALANCE_INSUFFICIENT',
                 severity: 'error',
                 overridable: false,
-                message: 'Balance of TOKEN (1) does not cover the send total (2).',
+                message: 'Balance of TOKEN (1) doesn\'t cover the send total (2).',
             }],
             unverified: [],
         }));
@@ -361,7 +361,7 @@ describe('ParallelComposer confirmation', () => {
         expect(bullets.map((bullet) => bullet.textContent)).toEqual([
             'The checks found a problem with this action.',
         ]);
-        expect(status).not.toHaveTextContent('Balance of TOKEN (1) does not cover the send total (2).');
+        expect(status).not.toHaveTextContent('Balance of TOKEN (1) doesn\'t cover the send total (2).');
         expect(status).not.toHaveTextContent("Approve won't send this while it fails.");
         expect(screen.getByTestId('confirm-approve')).toBeEnabled();
         fireEvent.click(screen.getByTestId('confirm-approve'));
@@ -437,7 +437,7 @@ describe('ParallelComposer confirmation', () => {
         expect(advancedAction).toHaveBeenCalledTimes(2);
     });
 
-    it('announces skipped rows accurately and does not call them broadcast', async () => {
+    it('announces skipped rows accurately and doesn\'t call them broadcast', async () => {
         mount({
             initialRows: [
                 { chainId: CHAIN_ID, action: 'SEND', params: { VERSION: '0' } },
@@ -478,8 +478,8 @@ describe('ParallelComposer confirmation', () => {
             </MessagingProvider>,
         );
 
-        expect(await screen.findByText('Row 1: Collect rewards is not available on Litecoin.')).toBeTruthy();
-        expect(screen.queryByText(/COLLECT is not available/)).toBeNull();
+        expect(await screen.findByText('Row 1: Collect rewards isn\'t available on Litecoin.')).toBeTruthy();
+        expect(screen.queryByText(/COLLECT isn't available/)).toBeNull();
     });
 
     it('shows an unsigned transaction without completing the row in watcher mode', async () => {

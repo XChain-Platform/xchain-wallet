@@ -67,7 +67,71 @@ const FORMATS = {
     },
 };
 
+function sendLegValue(params, leg, field) {
+    const value = leg?.[field];
+    if (value === undefined || value === null) return text(params?.[field]);
+    if (value === '' && params?.[field] !== undefined && params[field] !== null && params[field] !== '') {
+        return text(params[field]);
+    }
+    return text(value);
+}
+
+function sendActionSegments(params) {
+    const suppliedLegs = params?.LEGS;
+    if (suppliedLegs !== undefined && suppliedLegs !== null && !Array.isArray(suppliedLegs)) {
+        throw new Error('Unsupported size-check format: SEND LEGS must be an array');
+    }
+    const legs = Array.isArray(suppliedLegs) ? suppliedLegs : null;
+    if (!legs || legs.length <= 1) {
+        const leg = legs?.[0] || params;
+        return ['SEND', '0',
+            sendLegValue(params, leg, 'TICK'),
+            sendLegValue(params, leg, 'AMOUNT'),
+            sendLegValue(params, leg, 'DESTINATION'),
+            sendLegValue(params, leg, 'MEMO')];
+    }
+
+    const ticks = legs.map((leg) => sendLegValue(params, leg, 'TICK'));
+    const memos = legs.map((leg) => sendLegValue(params, leg, 'MEMO'));
+    const sharedTick = ticks.every((value) => value === ticks[0]);
+    const sharedMemo = memos.every((value) => value === memos[0]);
+
+    if (sharedTick && sharedMemo) {
+        return ['SEND', '1', ticks[0],
+            ...legs.flatMap((leg) => [
+                sendLegValue(params, leg, 'AMOUNT'),
+                sendLegValue(params, leg, 'DESTINATION'),
+            ]),
+            memos[0]];
+    }
+    if (sharedMemo) {
+        return ['SEND', '2',
+            ...legs.flatMap((leg, index) => [
+                ticks[index],
+                sendLegValue(params, leg, 'AMOUNT'),
+                sendLegValue(params, leg, 'DESTINATION'),
+            ]),
+            memos[0]];
+    }
+    return ['SEND', '3', ...legs.flatMap((leg, index) => [
+        ticks[index],
+        sendLegValue(params, leg, 'AMOUNT'),
+        sendLegValue(params, leg, 'DESTINATION'),
+        memos[index],
+    ])];
+}
+
+const SEND_FORMAT = {
+    tail: 'LEGS',
+    segments: sendActionSegments,
+};
+
 function formatFor(action, params) {
+    if (action === 'SEND'
+        && (Array.isArray(params?.LEGS)
+            || ['TICK', 'AMOUNT', 'DESTINATION'].every((field) => params?.[field] !== undefined))) {
+        return SEND_FORMAT;
+    }
     const spec = FORMATS[`${action} ${text(params?.VERSION)}`];
     if (!spec) throw new Error(`Unsupported size-check format: ${action} v${text(params?.VERSION) || 'missing'}`);
     return spec;
@@ -81,6 +145,7 @@ function tailOf(spec, params) {
 
 /** Whether this action and version end in a repeating field the sizer covers. */
 export function hasVariadicTail(action, params) {
+    if (action === 'SEND') return Array.isArray(params?.LEGS) && params.LEGS.length > 1;
     return Object.prototype.hasOwnProperty.call(FORMATS, `${action} ${text(params?.VERSION)}`);
 }
 
@@ -88,13 +153,15 @@ export function hasVariadicTail(action, params) {
  * The action string the SDK serializes for these params, trailing empty
  * segments trimmed the way its serializer trims them.
  *
- * @param {string} action   'LIST' or 'DEPLOY'
- * @param {Record<string, string | string[]>} params
+ * @param {string} action   'LIST', 'DEPLOY' or 'SEND'
+ * @param {Record<string, any>} params
  * @returns {string}
  */
 export function variadicActionString(action, params) {
     const spec = formatFor(action, params);
-    const segments = [...spec.head(params), ...tailOf(spec, params)];
+    const segments = spec.segments
+        ? spec.segments(params)
+        : [...spec.head(params), ...tailOf(spec, params)];
     while (segments.length > 0 && segments[segments.length - 1] === '') segments.pop();
     return segments.join('|');
 }
@@ -103,7 +170,7 @@ export function variadicActionString(action, params) {
  * Compiled size of the action, as the confirm lane sizes it.
  *
  * @param {string} action
- * @param {Record<string, string | string[]>} params
+ * @param {Record<string, any>} params
  * @returns {number}
  */
 export function variadicActionBytes(action, params) {
@@ -116,13 +183,38 @@ export function variadicActionBytes(action, params) {
  * would fit.
  *
  * @param {string} action
- * @param {Record<string, string | string[]>} params
+ * @param {Record<string, any>} params
  * @returns {{ action: string, version: string, bytes: number, maxBytes: number, fits: boolean, given: number, fit: number, tail: string }}
  */
 export function variadicActionFit(action, params) {
     const spec = formatFor(action, params);
-    const entries = tailOf(spec, params);
     const bytes = variadicActionBytes(action, params);
+    if (spec.segments) {
+        const given = Array.isArray(params?.LEGS) ? params.LEGS.length : 1;
+        let fit = bytes <= MAX_VERIFIABLE_ACTION_BYTES ? given : 0;
+        if (Array.isArray(params?.LEGS) && given > 1 && fit === 0) {
+            let low = 0;
+            let high = given;
+            while (low < high) {
+                const middle = Math.ceil((low + high) / 2);
+                const candidate = { ...params, LEGS: params.LEGS.slice(0, middle) };
+                if (variadicActionBytes(action, candidate) <= MAX_VERIFIABLE_ACTION_BYTES) low = middle;
+                else high = middle - 1;
+            }
+            fit = low;
+        }
+        return {
+            action,
+            version: sendActionSegments(params)[1],
+            bytes,
+            maxBytes: MAX_VERIFIABLE_ACTION_BYTES,
+            fits: bytes <= MAX_VERIFIABLE_ACTION_BYTES,
+            given,
+            fit,
+            tail: spec.tail,
+        };
+    }
+    const entries = tailOf(spec, params);
     // Walk string lengths rather than rebuilding every prefix, so a pasted list
     // of thousands stays linear: each entry adds its own bytes plus a separator.
     // The push prefix only grows with the total, so the first prefix over the

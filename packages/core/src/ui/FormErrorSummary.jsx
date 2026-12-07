@@ -9,7 +9,7 @@
 // contact legal@dankest.llc.
 
 import { useEffect, useId, useMemo, useRef } from 'react';
-import { AlertCircleIcon } from './icons/index.jsx';
+import { AlertCircleIcon } from './icons/startup.jsx';
 import { formErrorList } from './formErrors.js';
 import { NoticeAction } from './StatusMessage.jsx';
 import { NoticeList } from './NoticeList.jsx';

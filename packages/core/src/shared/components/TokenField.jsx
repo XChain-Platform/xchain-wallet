@@ -26,6 +26,7 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/ui.js';
+import '../../i18n/locales/en/screens/g02a.js';
 
 /**
  * TokenField: the canonical inline token/asset selector for forms.
@@ -91,7 +92,9 @@ export function TokenField({
     // the token is on (without the network kind): every chain lists XCHAIN.
     const chainName = hasValue ? registryLib.defaultRegistry().get(chainId)?.displayName : null;
     const selectionText = hasValue
-        ? `${tick}${chainName ? ` on ${chainName}` : ''}`
+        ? (chainName
+            ? t('screen.TickerIcon.tokenOnChain', { ticker: tick, chain: chainName }, '{ticker} on {chain}')
+            : tick)
         : placeholder;
     const accessibleName = requirement.label ? `${requirement.label}: ${selectionText}` : selectionText;
     const describedBy = [optionalPillId, errorId].filter(Boolean).join(' ') || undefined;

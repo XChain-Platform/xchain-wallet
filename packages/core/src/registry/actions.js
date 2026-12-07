@@ -267,6 +267,20 @@ export function assertActionDataAllowedOnChain({ chainRegistry, sdkRegistry, cha
         for (const text of texts) {
             assertNestedActionsAllowedOnChain(chainRegistry, chainId, text.split(';'), who);
         }
+        const sdk = sdkRegistry.get(chainId);
+        const composed = sdk.actions.composeActionString(
+            { action: name, params },
+            { validate: false },
+        );
+        if (typeof composed?.actionString !== 'string' || !composed.actionString) {
+            throw new Error(`${who}: BATCH composition did not return an action string`);
+        }
+        assertNestedActionsAllowedOnChain(
+            chainRegistry,
+            chainId,
+            composed.actionString.split(';'),
+            who,
+        );
     }
 }
 

@@ -14,6 +14,7 @@ import { OverlaySurface } from './OverlaySurface.jsx';
 import { useBackHandler } from '../../ui/backStack.js';
 import { useFocusTrap } from '../utils/focusTrap.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/pinned14b.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 
 /**
@@ -132,7 +133,10 @@ export function ConfirmModal({
             {message ? <p id={messageId}>{message}</p> : null}
             {error ? (
                 <StatusMessage variant="error">
-                    {userFacingMessage(error, 'Could not complete this request. Try again.')}
+                    {userFacingMessage(
+                        error,
+                        t('screen.ConfirmModal.couldNotCompleteRequest', undefined, "Couldn't complete this request. Try again."),
+                    )}
                 </StatusMessage>
             ) : null}
         </OverlaySurface>

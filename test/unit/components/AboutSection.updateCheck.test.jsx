@@ -16,6 +16,7 @@ import {
     WALLET_RELEASE_FEED_URL,
     WEB_WALLET_URL,
 } from '../../../packages/core/src/branding/branding.js';
+import { UPDATE_LISTING_URLS } from '../../../packages/core/src/shared/releaseFeed.js';
 import { WALLET_VERSION } from '../../../packages/core/src/buildInfo.js';
 
 // Newer-than-installed fixture versions derived from the running release so the tests hold at any version.
@@ -54,6 +55,7 @@ const TARGETS = Object.freeze({
     'desktop-direct': 'https://downloads.xchain.io/wallet/desktop/',
     snap: 'https://snapcraft.io/xchain-wallet',
 });
+const PINNED_TARGETS = UPDATE_LISTING_URLS;
 
 function feedBody({ latest = NEWER, versions = {} } = {}) {
     return JSON.stringify({
@@ -253,8 +255,58 @@ describe('release channel update targets', () => {
             expect(env.xchainWalletUpdater.install).toHaveBeenCalledWith('download');
             expect(env.open).not.toHaveBeenCalled();
         } else {
-            expect(env.open).toHaveBeenCalledWith(TARGETS[channel], '_blank', 'noopener,noreferrer');
+            const target = channel === 'android-direct'
+                ? TARGETS[channel]
+                : PINNED_TARGETS[channel] || WEB_WALLET_URL;
+            expect(env.open).toHaveBeenCalledWith(target, '_blank', 'noopener,noreferrer');
         }
+    });
+
+    it('ignores a feed-selected store listing path', async () => {
+        const channels = {
+            ...TARGETS,
+            chrome: new URL('/detail/attacker-extension-id', PINNED_TARGETS.chrome).href,
+        };
+        const body = JSON.stringify({
+            latest: NEWER,
+            channels: Object.fromEntries(Object.entries(channels).map(([channel, url]) => [
+                channel,
+                { version: NEWER, url },
+            ])),
+        });
+        const { env, shell } = envFor('chrome', body);
+
+        const result = await checkShellForUpdates(shell, env);
+        await result.getUpdate();
+
+        expect(env.open).toHaveBeenCalledWith(
+            PINNED_TARGETS.chrome,
+            '_blank',
+            'noopener,noreferrer',
+        );
+        expect(env.open).not.toHaveBeenCalledWith(
+            channels.chrome,
+            expect.anything(),
+            expect.anything(),
+        );
+    });
+
+    it.each([
+        ['android-play', 'https://play.google.com/store/apps/details?id=attacker.app'],
+        ['windows-store', 'https://apps.microsoft.com/detail/attacker-product'],
+        ['android-direct', 'https://downloads.xchain.io/wallet/android/attacker.apk'],
+    ])('ignores a feed-selected %s destination', async (channel, feedTarget) => {
+        const body = feedBody();
+        const parsed = JSON.parse(body);
+        parsed.channels[channel].url = feedTarget;
+        const { env, shell } = envFor(channel, JSON.stringify(parsed));
+
+        const result = await checkShellForUpdates(shell, env);
+        await result.getUpdate();
+
+        const expected = channel === 'android-direct' ? TARGETS[channel] : PINNED_TARGETS[channel];
+        expect(env.open).toHaveBeenCalledWith(expected, '_blank', 'noopener,noreferrer');
+        expect(env.open).not.toHaveBeenCalledWith(feedTarget, expect.anything(), expect.anything());
     });
 
     it('reports a release still waiting for the detected store', async () => {

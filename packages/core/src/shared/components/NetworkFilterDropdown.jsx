@@ -13,14 +13,15 @@ import { NetworkFilter } from './NetworkFilter.jsx';
 import styles from './NetworkFilterDropdown.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/g11.js';
 
 // Each entry carries the icon URL at module load time so the dropdown renders
 // without any async work. Uses mainnet icons because callers store coin
 // families ('bitcoin' / 'litecoin' / 'dogecoin'), not per-network chainIds.
 export const NETWORK_OPTIONS = [
-    { value: 'bitcoin',  label: 'Bitcoin',  iconUrl: branding.chainIconSmallUrl('bitcoin-mainnet') },
-    { value: 'litecoin', label: 'Litecoin', iconUrl: branding.chainIconSmallUrl('litecoin-mainnet') },
-    { value: 'dogecoin', label: 'Dogecoin', iconUrl: branding.chainIconSmallUrl('dogecoin-mainnet') },
+    { value: 'bitcoin',  get label() { return t('screen.send.bitcoin', undefined, 'Bitcoin'); },  iconUrl: branding.chainIconSmallUrl('bitcoin-mainnet') },
+    { value: 'litecoin', get label() { return t('screen.send.litecoin', undefined, 'Litecoin'); }, iconUrl: branding.chainIconSmallUrl('litecoin-mainnet') },
+    { value: 'dogecoin', get label() { return t('screen.send.dogecoin', undefined, 'Dogecoin'); }, iconUrl: branding.chainIconSmallUrl('dogecoin-mainnet') },
 ];
 
 const chainRegistry = {

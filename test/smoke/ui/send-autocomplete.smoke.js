@@ -45,9 +45,11 @@ assert.match(
     /messaging\.listContacts\(\)/,
     'fetches contacts on mount',
 );
+// Send reads history through the shared address history store, which calls
+// messaging.getAddressHistory and shares one answer with the other screens.
 assert.match(
     sendSrc,
-    /messaging\.getAddressHistory\(\{\s*chainId,\s*address:/,
+    /readAddressHistory\(\{\s*walletId,\s*messaging,\s*chainId,\s*address:\s*addr\s*\}\)/,
     'fetches per-address history when chain changes',
 );
 assert.match(

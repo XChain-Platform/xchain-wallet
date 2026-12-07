@@ -21,11 +21,13 @@ const sectionPath = join(wsRoot, 'packages', 'core', 'src', 'shared', 'component
 const networkPath = join(wsRoot, 'packages', 'core', 'src', 'shared', 'components', 'settings', 'NetworkEndpointsSection.jsx');
 const hookPath = join(wsRoot, 'packages', 'core', 'src', 'shared', 'hooks', 'useDeveloperMode.js');
 const settingsPath = join(wsRoot, 'packages', 'core', 'src', 'shared', 'routes', 'Settings.jsx');
+const settingsEnglishPath = join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'screens', 'g12.js');
 
 const src = readFileSync(sectionPath, 'utf8');
 const networkSrc = readFileSync(networkPath, 'utf8');
 const hookSrc = readFileSync(hookPath, 'utf8');
 const settingsSrc = readFileSync(settingsPath, 'utf8');
+const settingsEnglishSrc = readFileSync(settingsEnglishPath, 'utf8');
 
 // ─── Panel surface ───────────────────────────────────────────────
 
@@ -60,7 +62,8 @@ assert.ok(src.includes("label={t('settings.developer.autoApproveLocalhostDapps')
 // Developer options opens (operator picks 2026-11-14).
 assert.ok(!/RegtestNetworksRow/.test(src),
     'the old Regtest networks subsection is gone from the Developer section');
-assert.ok(/row\(TEST_NETWORKS_PAGE_ID, 'Test networks', Icon\.BroadcastIcon, TestNetworksPage/.test(settingsSrc),
+assert.ok(/row\(TEST_NETWORKS_PAGE_ID, t\('screen\.Settings\.testNetworks', undefined, 'Test networks'\), Icon\.BroadcastIcon, TestNetworksPage/.test(settingsSrc)
+    && /'screen\.Settings\.testNetworks': 'Test networks'/.test(settingsEnglishSrc),
     'Developer options lists the Test networks row');
 assert.ok(/LogConsoleRow/.test(src),
     'Logs and diagnostics console row mounted (replaces the deferred toggle)');

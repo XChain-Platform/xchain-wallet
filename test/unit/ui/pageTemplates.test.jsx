@@ -50,6 +50,13 @@ function uiDir() {
 const css = (name) => readFileSync(join(uiDir(), name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const coreSrcDir = () => join(uiDir(), '..');
 
+function visibleText(node, english, exact = false) {
+    const same = (value) => (exact ? value.trim() === english : value.includes(english));
+    if (node.type === 'JSXText') return same(node.value);
+    return node.type === 'CallExpression' && node.callee?.type === 'Identifier' && node.callee.name === 't'
+        && node.arguments[2]?.type === 'StringLiteral' && same(node.arguments[2].value);
+}
+
 function filesBelow(dir, suffix) {
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
         const path = join(dir, entry.name);
@@ -943,10 +950,10 @@ describe('SleepForm: every wrap() call passes a FormPage', () => {
         const holding = (test) => roots.filter(({ arg }) => hasDescendant(arg, test));
         expect(holding((node) => node.type === 'Identifier' && node.name === 'loadError')
             .map(({ name }) => name)).toEqual(['FormPage']);
-        expect(holding((node) => node.type === 'JSXText' && node.value.includes('Loading…'))
+        expect(holding((node) => visibleText(node, 'Loading…'))
             .map(({ name }) => name)).toEqual(['FormPage']);
         expect(holding(opens('ResultScreen')).map(({ name }) => name)).toEqual(['FormPage', 'FormPage']);
-        expect(holding((node) => node.type === 'JSXText' && node.value.includes('broadcast'))
+        expect(holding((node) => visibleText(node, 'broadcast'))
             .map(({ name }) => name)).toContain('FormPage');
     });
 });
@@ -1162,12 +1169,12 @@ describe('AdvancedActionsForm: every wrap() call passes a page template', () => 
     it('keeps the signer notice, load error, loading line and both ResultScreen states inside ListPage', () => {
         const roots = advancedWrapRoots();
         const rootsHolding = (test) => roots.filter(({ arg }) => holds(arg, test)).map(({ name }) => name);
-        expect(rootsHolding((node) => node.type === 'JSXText' && node.value.includes('signer mode'))).toEqual(['ListPage']);
+        expect(rootsHolding((node) => visibleText(node, 'signer mode'))).toEqual(['ListPage']);
         expect(rootsHolding((node) => node.type === 'Identifier' && node.name === 'loadError')).toEqual(['ListPage']);
-        expect(rootsHolding((node) => node.type === 'JSXText' && node.value.includes('Loading…'))).toEqual(['ListPage']);
+        expect(rootsHolding((node) => visibleText(node, 'Loading…'))).toEqual(['ListPage']);
         expect(rootsHolding((node) => node.type === 'JSXOpeningElement'
             && node.name.type === 'JSXIdentifier' && node.name.name === 'ResultScreen')).toEqual(['ListPage', 'ListPage']);
-        expect(rootsHolding((node) => node.type === 'JSXText' && node.value.includes('Broadcast complete.'))).toEqual(['ListPage']);
+        expect(rootsHolding((node) => visibleText(node, 'Broadcast complete.'))).toEqual(['ListPage']);
     });
 });
 
@@ -1234,10 +1241,10 @@ describe('BatchComposerForm: every wrap() call passes a page template', () => {
         const roots = batchWrapRoots();
         const rootsHolding = (test) => roots.filter(({ arg }) => holds(arg, test)).map(({ name }) => name);
         expect(rootsHolding((node) => node.type === 'Identifier' && node.name === 'loadError')).toEqual(['ListPage']);
-        expect(rootsHolding((node) => node.type === 'JSXText' && node.value.includes('Loading wallet'))).toEqual(['ListPage']);
+        expect(rootsHolding((node) => visibleText(node, 'Loading wallet'))).toEqual(['ListPage']);
         expect(rootsHolding((node) => node.type === 'JSXOpeningElement'
             && node.name.type === 'JSXIdentifier' && node.name.name === 'ResultScreen')).toEqual(['ListPage', 'ListPage']);
-        expect(rootsHolding((node) => node.type === 'JSXText' && node.value.includes('Batch broadcast'))).toEqual(['ListPage']);
+        expect(rootsHolding((node) => visibleText(node, 'Batch broadcast'))).toEqual(['ListPage']);
     });
 });
 
@@ -1447,7 +1454,7 @@ describe('StakingForm on a contract: every stage renders inside a page template'
         const { container } = await mountStake({
             getContractByActionIndex: vi.fn().mockResolvedValue({ row: { cooldown_blocks: null } }),
         });
-        const notice = await screen.findByText(/is not stakeable/);
+        const notice = await screen.findByText(/isn't stakeable/);
         expectInFormPageWithinScreen(notice, container);
     });
 
@@ -1485,7 +1492,12 @@ describe('StakingForm on a contract: every stage renders inside a page template'
         expect(rootsHolding((node) => node.type === 'JSXOpeningElement'
             && node.name.type === 'JSXIdentifier' && node.name.name === 'ResultScreen')).toEqual(['FormPage', 'FormPage']);
         // The broadcast panel: the page holding the result's Done action.
-        expect(rootsHolding((node) => node.type === 'JSXText' && node.value.trim() === 'Done')).toEqual(['FormPage']);
+        expect(rootsHolding((node) => visibleText(node, 'Done', true)
+            || (node.type === 'CallExpression'
+                && node.callee.type === 'Identifier'
+                && node.callee.name === 't'
+                && node.arguments[0]?.type === 'StringLiteral'
+                && node.arguments[0].value === 'common.done'))).toEqual(['FormPage']);
     });
 });
 
@@ -1633,5 +1645,19 @@ describe('Send: every stage renders inside FormPage or ListPage, not bare Screen
             .filter(({ name }) => !['ListPage', 'FormPage', 'FormFrame'].includes(name))
             .map(({ line, name }) => `Send.jsx:${line} wrap(${name})`);
         expect(faults).toEqual([]);
+    });
+});
+
+describe('visible text matching boundaries', () => {
+    it('rejects non-third translation copy, string props, and longer exact labels', () => {
+        const fourthArgument = parse("t('common.done', {}, 'Other', 'Done')", { sourceType: 'module' }).program.body[0].expression;
+        const stringProp = parse('<Button label="Done" />', { sourceType: 'module', plugins: ['jsx'] })
+            .program.body[0].expression.openingElement.attributes[0].value;
+        const longerLabel = parse('<Button>Done and close</Button>', { sourceType: 'module', plugins: ['jsx'] })
+            .program.body[0].expression.children[0];
+
+        expect(visibleText(fourthArgument, 'Done', true)).toBe(false);
+        expect(visibleText(stringProp, 'Done', true)).toBe(false);
+        expect(visibleText(longerLabel, 'Done', true)).toBe(false);
     });
 });

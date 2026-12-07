@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
@@ -5,15 +6,31 @@
 // and whether the encoder stored its deflated form.
 
 import { describe, it, expect, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import bitcoin from 'bitcoinjs-lib';
 import { composeActionForConfirm } from '../../../packages/core/src/flows/composeActionForConfirm.js';
 import {
+    buildExpectedOutputs,
     checkActionByteMatch,
     checkCarrierScripts,
     assertNoTamper,
     TamperDetectedError,
 } from '../../../packages/core/src/flows/confirmChecks.js';
+import { compiledPayloadByteLen } from '../../../packages/core/src/flows/envelopeSelection.js';
 
 const OK = { ok: true, reason: null, checked: 1 };
+
+function p2wshCommitment(scriptHex) {
+    const digest = createHash('sha256').update(Buffer.from(scriptHex, 'hex')).digest('hex');
+    return `0020${digest}`;
+}
+
+function p2shCommitment(scriptHex) {
+    const scriptHash = createHash('sha256').update(Buffer.from(scriptHex, 'hex')).digest();
+    const digest = createHash('ripemd160').update(scriptHash).digest('hex');
+    return `a914${digest}87`;
+}
 
 describe('inline payload binding', () => {
     const decode = (pushes) => () => ({ ok: true, actionString: 'FILE|0|a.txt|text/plain', pushes });
@@ -106,12 +123,126 @@ describe('checkCarrierScripts payload binding', () => {
         const expected = { addressed: [], encoding: 'P2SH', carrierAllowance: 1 };
         assertNoTamper({
             psbtHex: 'p', expected, ownAddresses: ['source', 'change'],
-            decomposePsbt: () => ({ outputs: [{ address: null, scriptPubKeyHex: 'a9',
+            decomposePsbt: () => ({ outputs: [{ address: null, scriptPubKeyHex: p2shCommitment('aa'),
                 scriptType: 'p2sh', value: 546 }] }),
             actionString: 'A', decodeActionFromPsbt: () => ({ ok: true }),
             psbt: 'p', carrierScripts: ['aa'], network: 'n', verifyCarrierScripts: verify,
         });
         expect(verify.mock.calls[0][0].callerIdentities).toEqual(['source', 'change']);
+    });
+
+    it('refuses a chunk lane when its exact carrier count is unavailable', () => {
+        const expected = { addressed: [], encoding: 'P2WSH', reportedEncoding: 'P2WSH', carrierAllowance: 2,
+            carrierExactCount: null };
+        expect(() => assertNoTamper({
+            psbtHex: 'p', expected, ownAddresses: [],
+            decomposePsbt: () => ({ outputs: [{ address: null, scriptPubKeyHex: '0020aa',
+                scriptType: 'p2wsh', value: 546 }] }),
+            actionString: 'A', decodeActionFromPsbt: () => ({ ok: true }),
+            psbt: 'p', carrierScripts: ['aa'], verifyCarrierScripts: () => OK,
+        })).toThrow(expect.objectContaining({
+            details: expect.objectContaining({ reason: 'carrier-count-unknown' }),
+        }));
+    });
+
+    it('refuses a carrier-shaped output that has no verified script', () => {
+        const expected = { addressed: [], encoding: 'P2WSH', reportedEncoding: 'P2WSH', carrierAllowance: 2,
+            carrierExactCount: 2 };
+        expect(() => assertNoTamper({
+            psbtHex: 'p', expected, ownAddresses: [],
+            decomposePsbt: () => ({ outputs: [
+                { address: null, scriptPubKeyHex: '0020aa', scriptType: 'p2wsh', value: 546 },
+                { address: null, scriptPubKeyHex: '0020bb', scriptType: 'p2wsh', value: 90000 },
+            ] }),
+            actionString: 'A', decodeActionFromPsbt: () => ({ ok: true }),
+            psbt: 'p', carrierScripts: ['aa'], verifyCarrierScripts: () => OK,
+        })).toThrow(expect.objectContaining({
+            details: expect.objectContaining({ reason: 'carrier-unverified' }),
+        }));
+    });
+
+    it('accepts identical carrier scripts paid by identical outputs', () => {
+        const expected = { addressed: [], encoding: 'P2SH', reportedEncoding: 'P2SH', carrierAllowance: 2,
+            carrierExactCount: 2 };
+        expect(() => assertNoTamper({
+            psbtHex: 'p', expected, ownAddresses: [],
+            decomposePsbt: () => ({ outputs: [
+                { address: null, scriptPubKeyHex: p2shCommitment('aa'), scriptType: 'p2sh', value: 546 },
+                { address: null, scriptPubKeyHex: p2shCommitment('aa'), scriptType: 'p2sh', value: 546 },
+            ] }),
+            actionString: 'A', decodeActionFromPsbt: () => ({ ok: true }),
+            psbt: 'p', carrierScripts: ['AA', 'aa'],
+            verifyCarrierScripts: () => ({ ok: true, checked: 2 }),
+        })).not.toThrow();
+    });
+
+    it('refuses identical carrier scripts that one output pays while a foreign output takes the other slot', () => {
+        const expected = { addressed: [], encoding: 'P2SH', reportedEncoding: 'P2SH', carrierAllowance: 3,
+            carrierExactCount: 3 };
+        expect(() => assertNoTamper({
+            psbtHex: 'p', expected, ownAddresses: [],
+            decomposePsbt: () => ({ outputs: [
+                { address: null, scriptPubKeyHex: p2shCommitment('aa'), scriptType: 'p2sh', value: 546 },
+                { address: null, scriptPubKeyHex: p2shCommitment('bb'), scriptType: 'p2sh', value: 546 },
+                { address: null, scriptPubKeyHex: `a914${'ff'.repeat(20)}87`, scriptType: 'p2sh', value: 90000 },
+            ] }),
+            actionString: 'A', decodeActionFromPsbt: () => ({ ok: true }),
+            psbt: 'p', carrierScripts: ['aa', 'aa', 'bb'],
+            verifyCarrierScripts: () => ({ ok: true, checked: 3 }),
+        })).toThrow(expect.objectContaining({
+            details: expect.objectContaining({ reason: 'carrier-output-unbound' }),
+        }));
+    });
+
+    it('refuses identical carrier scripts paid by a single output', () => {
+        const expected = { addressed: [], encoding: 'P2SH', reportedEncoding: 'P2SH', carrierAllowance: 2 };
+        expect(() => assertNoTamper({
+            psbtHex: 'p', expected, ownAddresses: [],
+            decomposePsbt: () => ({ outputs: [
+                { address: null, scriptPubKeyHex: p2shCommitment('aa'), scriptType: 'p2sh', value: 546 },
+            ] }),
+            actionString: 'A', decodeActionFromPsbt: () => ({ ok: true }),
+            psbt: 'p', carrierScripts: ['aa', 'aa'],
+            verifyCarrierScripts: () => ({ ok: true, checked: 1 }),
+        })).toThrow(expect.objectContaining({
+            details: expect.objectContaining({ reason: 'carrier-output-unbound' }),
+        }));
+    });
+
+    it('refuses a non-canonical script alias that decodes to an existing script', () => {
+        const script = 'aa';
+        const expected = { addressed: [], encoding: 'P2WSH', reportedEncoding: 'P2WSH', carrierAllowance: 2,
+            carrierExactCount: 2 };
+        expect(() => assertNoTamper({
+            psbtHex: 'p', expected, ownAddresses: [],
+            decomposePsbt: () => ({ outputs: [
+                { address: null, scriptPubKeyHex: p2wshCommitment(script), scriptType: 'p2wsh', value: 546 },
+                { address: null, scriptPubKeyHex: `0020${'ff'.repeat(32)}`, scriptType: 'p2wsh', value: 90000 },
+            ] }),
+            actionString: 'A', decodeActionFromPsbt: () => ({ ok: true }),
+            psbt: 'p', carrierScripts: [script, `${script}0`],
+            verifyCarrierScripts: () => ({ ok: true, checked: 2 }),
+        })).toThrow(expect.objectContaining({
+            details: expect.objectContaining({ reason: 'carrier-script-invalid' }),
+        }));
+    });
+
+    it('binds every carrier output to one returned script commitment', () => {
+        const scripts = ['aa', 'bb'];
+        const expected = { addressed: [], encoding: 'P2WSH', reportedEncoding: 'P2WSH', carrierAllowance: 2,
+            carrierExactCount: 2 };
+        expect(() => assertNoTamper({
+            psbtHex: 'p', expected, ownAddresses: [],
+            decomposePsbt: () => ({ outputs: [
+                { address: null, scriptPubKeyHex: p2wshCommitment(scripts[0]), scriptType: 'p2wsh', value: 546 },
+                { address: null, scriptPubKeyHex: `0020${'ff'.repeat(32)}`, scriptType: 'p2wsh', value: 90000 },
+            ] }),
+            actionString: 'A', decodeActionFromPsbt: () => ({ ok: true }),
+            psbt: 'p', carrierScripts: scripts,
+            verifyCarrierScripts: () => ({ ok: true, checked: 2 }),
+        })).toThrow(expect.objectContaining({
+            details: expect.objectContaining({ reason: 'carrier-output-unbound' }),
+        }));
     });
 });
 
@@ -132,7 +263,7 @@ describe('composeActionForConfirm carrier binding', () => {
             wallet: {
                 decomposePsbt: vi.fn(() => ({
                     outputs: [
-                        { address: null, scriptPubKeyHex: `a914${'11'.repeat(20)}87`, scriptType: 'p2sh', value: 546 },
+                        { address: null, scriptPubKeyHex: p2shCommitment('aa11'), scriptType: 'p2sh', value: 546 },
                         { address: 'chg', scriptPubKeyHex: '0014', scriptType: 'p2wpkh', value: 100 },
                     ],
                 })),
@@ -181,5 +312,53 @@ describe('composeActionForConfirm carrier binding', () => {
         delete h.args.encoderOpts.rawData;
         await composeActionForConfirm(h.args);
         expect(h.verifyCarrierScripts.mock.calls[0][0].rawData).toBeNull();
+    });
+});
+
+describe('honest repeated carrier chunks', () => {
+    const require = createRequire(import.meta.url);
+    const { XChainSDK } = require('xchain-sdk');
+    const NET = bitcoin.networks.regtest;
+    const OWN = bitcoin.payments.p2wpkh({ hash: Buffer.alloc(20, 7), network: NET });
+    const ACTION = 'FILE|0|zeros.bin|application/octet-stream';
+    const RAW = Buffer.alloc(3000, 0);
+    const CHUNK = 476;
+
+    // Chunk the compiled payload the way the encoder does: plain 476-byte slices, each pushed
+    // ahead of the caller's P2PKH spend gate.
+    function carrierScriptsFor(compiled) {
+        const scripts = [];
+        for (let at = 0; at < compiled.length; at += CHUNK) {
+            scripts.push(bitcoin.script.compile([compiled.subarray(at, at + CHUNK), bitcoin.opcodes.OP_DROP,
+                bitcoin.opcodes.OP_DUP, bitcoin.opcodes.OP_HASH160, OWN.hash, bitcoin.opcodes.OP_EQUALVERIFY,
+                bitcoin.opcodes.OP_CHECKSIG]));
+        }
+        return scripts;
+    }
+
+    it('accepts a P2WSH answer whose zero-filled payload repeats chunks, each paid by its own output', () => {
+        const compiled = bitcoin.script.compile([Buffer.from(ACTION, 'utf8'), RAW]);
+        const redeems = carrierScriptsFor(compiled);
+        const hexes = redeems.map((redeem) => redeem.toString('hex'));
+        expect(new Set(hexes).size).toBeLessThan(hexes.length);
+        const built = new bitcoin.Psbt({ network: NET });
+        built.addInput({ hash: Buffer.alloc(32, 3), index: 0, witnessUtxo: { script: OWN.output, value: 1_000_000 } });
+        for (const redeem of redeems) {
+            built.addOutput({ script: bitcoin.payments.p2wsh({ redeem: { output: redeem }, network: NET }).output,
+                value: 546 });
+        }
+        built.addOutput({ script: OWN.output, value: 990_000 });
+        const psbtHex = built.toHex();
+        const sdk = new XChainSDK({ network: 'bitcoin-regtest', preflight: false });
+        const expected = buildExpectedOutputs({ customOutputs: [], encoding: 'P2WSH',
+            payloadByteLen: compiledPayloadByteLen(ACTION, RAW, null) });
+        expect(expected.carrierExactCount).toBe(redeems.length);
+        const result = assertNoTamper({
+            psbtHex, expected, ownAddresses: [OWN.address], decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
+            actionString: ACTION, decodeActionFromPsbt: () => ({ ok: true, actionString: ACTION }),
+            psbt: psbtHex, carrierScripts: hexes, rawData: RAW, rawDataCompressed: false, network: NET,
+            verifyCarrierScripts: (args) => sdk.decoder.verifyCarrierScripts(args),
+        });
+        expect(result.carrier).toMatchObject({ ok: true, checked: redeems.length });
     });
 });

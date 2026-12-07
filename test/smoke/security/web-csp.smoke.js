@@ -19,14 +19,23 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CONTENT_SECURITY_POLICY, cspMetaTag, metaContentSecurityPolicyFor } from '../../../packages/web/src/csp.js';
+import {
+    CONTENT_SECURITY_POLICY,
+    buildMetaContentSecurityPolicyFor,
+    cspMetaTag,
+    metaContentSecurityPolicyFor,
+} from '../../../packages/web/src/csp.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
 const viteConfigPath = join(wsRoot, 'packages', 'web', 'vite.config.js');
 const indexPath = join(wsRoot, 'packages', 'web', 'index.html');
+const mainPath = join(wsRoot, 'packages', 'web', 'src', 'main.jsx');
+const hostBridgePath = join(wsRoot, 'packages', 'web', 'src', 'hostBridge.js');
 const viteSrc = readFileSync(viteConfigPath, 'utf8');
 const indexSrc = readFileSync(indexPath, 'utf8');
+const mainSrc = readFileSync(mainPath, 'utf8');
+const hostBridgeSrc = readFileSync(hostBridgePath, 'utf8');
 
 // --- 1. The policy locks down the XSS-defining directives ----------------
 
@@ -80,6 +89,19 @@ const EXPECTED_DIRECTIVES = {
     'form-action': ["'none'"],
     'frame-ancestors': ["'none'"],
 };
+
+const EXPECTED_BUILD_META_CONNECT_SOURCES = [
+    "'self'",
+    'https:',
+    'wss:',
+    'http://localhost:18080',
+    'http://localhost:3023',
+    'http://localhost:10000',
+    'http://localhost:3123',
+    'http://localhost:3223',
+    'http://localhost:3005',
+    'ws://localhost:18080',
+];
 
 const shipped = parsePolicy(CONTENT_SECURITY_POLICY);
 
@@ -153,11 +175,18 @@ for (const [name, sources] of Object.entries(metaShipped)) {
 }
 assert.match(CONTENT_SECURITY_POLICY, /frame-ancestors 'none'/, 'the header policy still carries frame-ancestors');
 
+const buildMetaShipped = parsePolicy(buildMetaContentSecurityPolicyFor());
+assert.deepEqual(
+    buildMetaShipped,
+    { ...metaShipped, 'connect-src': EXPECTED_BUILD_META_CONNECT_SOURCES },
+    'the built meta changes only connect-src to HTTPS/WSS plus the fixed local sources',
+);
+
 // --- 3. vite.config wires the injector, build-only -----------------------
 
 assert.match(
     viteSrc,
-    /import \{[^}]*\bmetaContentSecurityPolicyFor\b[^}]*\} from '\.\/src\/csp\.js'/,
+    /import \{[^}]*\bbuildMetaContentSecurityPolicyFor\b[^}]*\} from '\.\/src\/csp\.js'/,
     'vite imports the meta policy builder',
 );
 // The injected policy is the one for THIS build's profile, and the
@@ -170,7 +199,7 @@ assert.match(
 );
 assert.match(
     viteSrc,
-    /content: metaContentSecurityPolicyFor\(BUILD_PROFILE\)/,
+    /STYLE_GUIDE_PASS\s*\? metaContentSecurityPolicyFor\(BUILD_PROFILE\)\s*: buildMetaContentSecurityPolicyFor\(BUILD_PROFILE\)/,
     'the injected CSP is the profile-specific meta policy, not always the default',
 );
 assert.match(
@@ -191,6 +220,14 @@ assert.match(
 );
 assert.match(viteSrc, /transformIndexHtml\(\)/, 'csp plugin injects via transformIndexHtml');
 assert.match(viteSrc, /'http-equiv': 'Content-Security-Policy'/, 'injects the CSP meta tag');
+
+const firstMainImport = mainSrc.match(/^import .*;$/m)?.[0];
+assert.equal(firstMainImport, "import './bootCsp.js';", 'boot CSP is the first web entry import');
+assert.match(
+    hostBridgeSrc,
+    /function applyEndpointSettingsUpdate\(\{[\s\S]*?reload = globalThis\.location\?\.reload\?\.bind\(globalThis\.location\)[\s\S]*?type !== 'settings\.update'[\s\S]*?hasOwnProperty\.call\(patch, 'sdkEndpoints'\)[\s\S]*?saveBootCspSettings\(settings, storage\)[\s\S]*?typeof reload !== 'function'[\s\S]*?reload\(\)[\s\S]*?applyEndpointSettingsUpdate\(\{ type, request, settings: response\.result \}\)/,
+    'a saved web endpoint refreshes the boot CSP projection and reloads the page',
+);
 
 // The plugin must actually be registered in the plugins array.
 assert.match(viteSrc, /plugins:\s*\[[\s\S]*?\n\s*cspPlugin,/, 'cspPlugin is registered in plugins');

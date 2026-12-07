@@ -27,6 +27,19 @@ import {
     useWideContent,
 } from '../components/PanelSplit.jsx';
 import local from './BetFeedsList.module.css';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/common.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/home.js';
+import '../../i18n/locales/en/palette.js';
+import '../../i18n/locales/en/screens/g03.js';
+import '../../i18n/locales/en/screens/g10a.js';
+import '../../i18n/locales/en/screens/g10b.js';
+import '../../i18n/locales/en/screens/g10c.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/pinned22.js';
+import '../../i18n/locales/en/send.js';
 
 /** The tab ids a caller may open the list on. */
 export const BET_LIST_VIEWS = ['all', 'bets', 'markets'];
@@ -64,14 +77,28 @@ export function marketsForView(view, rows, { chainId, betsByMarket, ownAddresses
 // filter rather than being missing; a wallet that has bets, just not on
 // the markets listed here, is told so instead of "No bets yet".
 function emptyViewState(view, openOnly, hasBets) {
-    const behindFilter = openOnly ? ' Set Status to All markets to see settled ones.' : '';
     if (view === 'bets') {
         if (hasBets) {
-            return { title: 'No positions in these markets', body: `Your positions are in markets outside this network or filter.${behindFilter}` };
+            return {
+                title: t('screen.BetFeedsList.noPositionsInTheseMarkets', {}, 'No positions in these markets'),
+                body: openOnly
+                    ? t('screen.BetFeedsList.positionsOutsideNetworkOrFilterOpen', {}, 'Your positions are in markets outside this network or filter. Set Status to All markets to see settled ones.')
+                    : t('screen.BetFeedsList.positionsOutsideNetworkOrFilter', {}, 'Your positions are in markets outside this network or filter.'),
+            };
         }
-        return { title: 'No predictions yet', body: `Markets where this wallet buys a position appear here.${behindFilter}` };
+        return {
+            title: t('screen.BetFeedsList.noPredictionsYet', {}, 'No predictions yet'),
+            body: openOnly
+                ? t('screen.BetFeedsList.predictionsAppearHereOpen', {}, 'Markets where this wallet buys a position appear here. Set Status to All markets to see settled ones.')
+                : t('screen.BetFeedsList.predictionsAppearHere', {}, 'Markets where this wallet buys a position appear here.'),
+        };
     }
-    return { title: 'No markets yet', body: `Prediction markets created by this wallet appear here.${behindFilter}` };
+    return {
+        title: t('screen.OracleRecord.noMarketsTitle', {}, 'No markets yet'),
+        body: openOnly
+            ? t('screen.BetFeedsList.walletMarketsAppearHereOpen', {}, 'Prediction markets created by this wallet appear here. Set Status to All markets to see settled ones.')
+            : t('screen.OracleConsole.emptyBody', {}, 'Prediction markets created by this wallet appear here.'),
+    };
 }
 
 const chainRegistry = registryLib.defaultRegistry();
@@ -215,7 +242,7 @@ export function BetFeedsList({
                 else setNoChain(true);
             })
             .catch((err) => {
-                if (!cancelled) setError(userFacingMessage(err, 'Could not load prediction market addresses. Try again.'));
+                if (!cancelled) setError(userFacingMessage(err, t('screen.BetFeedsList.loadAddressesFailed', {}, "Couldn't load prediction market addresses. Try again.")));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging, betChainIds, addressesReload, listShown]);
@@ -250,7 +277,7 @@ export function BetFeedsList({
             .catch(() => null)))
             .then((answers) => {
                 if (answers.length > 0 && answers.every((a) => a === null)) {
-                    throw new Error('No market source answered.');
+                    throw new Error(t('screen.OracleConsole.noMarketSourceError', {}, 'No market source answered.'));
                 }
                 const seen = new Set();
                 const all = [];
@@ -291,7 +318,7 @@ export function BetFeedsList({
                     // are still the best thing known about the chain, and
                     // replacing them with an error would punish a momentary blip.
                     if (cancelled || requestId !== latestRequestId) return;
-                    if (clear) setError(userFacingMessage(err, 'Could not load prediction markets. Try again.'));
+                    if (clear) setError(userFacingMessage(err, t('screen.pinned22.predictionMarketsLoadFailed', undefined, "Couldn't load prediction markets. Try again.")));
                 });
         };
 
@@ -357,22 +384,22 @@ export function BetFeedsList({
     const header = (
         <PageHeader
             onBack={onBack}
-            title="Prediction Markets"
+            title={t('screen.BetFeedsList.predictionMarketsTitle', {}, 'Prediction Markets')}
             trailing={chainId ? (
                 <>
                     <ListFilterMenu
                         query={query}
                         onQueryChange={setQuery}
                         active={filterOn}
-                        label="Filter prediction markets"
-                        searchPlaceholder="Search"
-                        searchLabel="Search prediction markets"
+                        label={t('screen.BetFeedsList.filterPredictionMarkets', {}, 'Filter prediction markets')}
+                        searchPlaceholder={t('routes.addressList.search', {}, 'Search')}
+                        searchLabel={t('screen.BetFeedsList.searchPredictionMarkets', {}, 'Search prediction markets')}
                     >
                         {/* The standard Network field opens the full-screen
                             network list (operator ruling 2026-11-13). */}
                         <NetworkField
-                            label="Network"
-                            help="Shows the prediction markets on the network you pick."
+                            label={t('send.fields.chain', {}, 'Network')}
+                            help={t('screen.BetFeedsList.networkHelp', {}, 'Shows the prediction markets on the network you pick.')}
                             size="md"
                             value={chainId}
                             onChange={setChainId}
@@ -381,29 +408,29 @@ export function BetFeedsList({
                             notSource
                         />
                         <Select
-                            label="Status"
-                            help="Shows only markets where positions are available, or every market."
+                            label={t('governance.statusFilter.label', {}, 'Status')}
+                            help={t('screen.BetFeedsList.statusHelp', {}, 'Shows only markets where positions are available, or every market.')}
                             size="md"
                             value={statusFilter}
                             onChange={(event) => setStatusFilter(event.target.value)}
                         >
-                            <Select.Option value="open" icon={<Icon.PlayIcon />}>Positions available</Select.Option>
-                            <Select.Option value="all" icon={<Icon.ListIcon />}>All markets</Select.Option>
+                            <Select.Option value="open" icon={<Icon.PlayIcon />}>{t('screen.OracleConsole.positionsAvailable', {}, 'Positions available')}</Select.Option>
+                            <Select.Option value="all" icon={<Icon.ListIcon />}>{t('screen.BetFeedsList.allMarkets', {}, 'All markets')}</Select.Option>
                         </Select>
                         <Select
-                            label="Sort"
-                            help="The order the markets are listed in: newest, closing soonest, or biggest pool."
+                            label={t('home.filter.sort', {}, 'Sort')}
+                            help={t('screen.BetFeedsList.sortHelp', {}, 'The order the markets are listed in: newest, closing soonest, or biggest pool.')}
                             size="md"
                             value={sortBy}
                             onChange={(event) => setSortBy(event.target.value)}
                         >
-                            <Select.Option value="newest" icon={<Icon.HistoryIcon />}>Newest first</Select.Option>
-                            <Select.Option value="closing" icon={<Icon.ClockIcon />}>Closing soonest</Select.Option>
-                            <Select.Option value="pool" icon={<Icon.CoinsIcon />}>Biggest pool</Select.Option>
+                            <Select.Option value="newest" icon={<Icon.HistoryIcon />}>{t('screen.StakingList.newestFirst', {}, 'Newest first')}</Select.Option>
+                            <Select.Option value="closing" icon={<Icon.ClockIcon />}>{t('screen.BetFeedsList.closingSoonest', {}, 'Closing soonest')}</Select.Option>
+                            <Select.Option value="pool" icon={<Icon.CoinsIcon />}>{t('screen.BetFeedsList.biggestPool', {}, 'Biggest pool')}</Select.Option>
                         </Select>
                     </ListFilterMenu>
                     {onCreate ? (
-                        <Button variant="secondary" icon={<Icon.PlusIcon />} aria-label="Create market" title="Create market" onClick={() => onCreate(chainId)}>
+                        <Button variant="secondary" icon={<Icon.PlusIcon />} aria-label={t('screen.BetFeedsList.createMarket', {}, 'Create market')} title={t('screen.BetFeedsList.createMarket', {}, 'Create market')} onClick={() => onCreate(chainId)}>
                             {null}
                         </Button>
                     ) : null}
@@ -431,8 +458,8 @@ export function BetFeedsList({
         return wrap(
             <ListPage>
                 <EmptyState
-                    title="No prediction market address"
-                    body="Prediction markets require an address on a supported network."
+                    title={t('screen.BetFeedsList.noPredictionMarketAddress', {}, 'No prediction market address')}
+                    body={t('screen.BetFeedsList.addressRequired', {}, 'Prediction markets require an address on a supported network.')}
                 />
             </ListPage>,
         );
@@ -440,8 +467,8 @@ export function BetFeedsList({
     if (!chainId && !error) {
         return wrap(
             <ListPage>
-                <div role="status" aria-label="Loading prediction market addresses" aria-busy="true">
-                    Loading prediction market addresses…
+                <div role="status" aria-label={t('screen.BetFeedsList.loadingAddressesLabel', {}, 'Loading prediction market addresses')} aria-busy="true">
+                    {t('screen.BetFeedsList.loadingAddresses', {}, 'Loading prediction market addresses…')}
                 </div>
             </ListPage>,
         );
@@ -451,7 +478,7 @@ export function BetFeedsList({
             <ListPage>
                 <StatusMessage
                     variant="error"
-                    recovery={{ label: 'Try Again', onAction: () => setAddressesReload((value) => value + 1) }}
+                    recovery={{ label: t('common.tryAgain', {}, 'Try Again'), onAction: () => setAddressesReload((value) => value + 1) }}
                 >
                     {error}
                 </StatusMessage>
@@ -489,22 +516,24 @@ export function BetFeedsList({
     if (readMode === 'network' && liveRows && liveRows.length === 0) {
         emptyState = (
             <EmptyState
-                title="No markets"
-                body={openOnly ? 'No markets offer positions on this network right now.' : 'Markets created on this network appear here.'}
+                title={t('screen.BetFeedsList.noMarkets', {}, 'No markets')}
+                body={openOnly
+                    ? t('screen.BetFeedsList.noOpenMarketsOnNetwork', {}, 'No markets offer positions on this network right now.')
+                    : t('screen.BetFeedsList.marketsAppearHere', {}, 'Markets created on this network appear here.')}
             />
         );
     } else if (inView && inView.length === 0) {
         const copy = emptyViewState(view, openOnly, (walletBets.rows || []).length > 0);
         emptyState = <EmptyState title={copy.title} body={copy.body} />;
     } else if (shown && shown.length === 0) {
-        emptyState = <EmptyState title="No matching markets" body="Change or clear the filter to see more." titleAs="p" />;
+        emptyState = <EmptyState title={t('screen.OracleRecord.noMatchingMarketsTitle', {}, 'No matching markets')} body={t('screen.MyOrdersView.noMatchesBody', {}, 'Change or clear the filter to see more.')} titleAs="p" />;
     }
     const body = (
         <>
             {emptyState}
             {shown && shown.length > 0 ? (
                 <div className={local.cardArea}>
-                    <ul className={local.marketList} aria-label="Prediction markets" data-xc-split-list={twoPanel ? '' : undefined}>
+                    <ul className={local.marketList} aria-label={t('palette.navBetting.title', {}, 'Prediction markets')} data-xc-split-list={twoPanel ? '' : undefined}>
                         {shown.map(card)}
                     </ul>
                 </div>
@@ -517,27 +546,27 @@ export function BetFeedsList({
         notice = (
             <StatusMessage
                 variant="error"
-                recovery={{ label: 'Try Again', onAction: () => setFeedsReload((value) => value + 1) }}
+                recovery={{ label: t('common.tryAgain', {}, 'Try Again'), onAction: () => setFeedsReload((value) => value + 1) }}
             >
                 {error}
             </StatusMessage>
         );
     } else if (!liveRows || betsPending) {
         notice = (
-            <div role="status" aria-label="Loading prediction markets" aria-busy="true">
-                Loading prediction markets…
+            <div role="status" aria-label={t('screen.BetFeedsList.loadingMarketsLabel', {}, 'Loading prediction markets')} aria-busy="true">
+                {t('screen.BetFeedsList.loadingMarkets', {}, 'Loading prediction markets…')}
             </div>
         );
     } else if (view === 'bets' && walletBets.error) {
         notice = (
-            <StatusMessage variant="error" recovery={{ label: 'Try Again', onAction: walletBets.reload }}>
+            <StatusMessage variant="error" recovery={{ label: t('common.tryAgain', {}, 'Try Again'), onAction: walletBets.reload }}>
                 {walletBets.error}
             </StatusMessage>
         );
     } else if (readMode === 'own' && rowsPartial) {
         notice = (
             <StatusMessage variant="info">
-                Some of your older markets could not be loaded, so this list may be incomplete.
+                {t('screen.BetFeedsList.olderMarketsIncomplete', {}, "Some of your older markets couldn't be loaded, so this list may be incomplete.")}
             </StatusMessage>
         );
     }
@@ -545,11 +574,11 @@ export function BetFeedsList({
     const tabsToolbar = (
         <div className={`${local.toolbarRow} ${local.toolbarActions}`}>
             <Tabs
-                aria-label="Prediction market views"
+                aria-label={t('screen.BetFeedsList.predictionMarketViews', {}, 'Prediction market views')}
                 items={[
-                    { id: 'all', label: <span className={local.tabLabel}><Icon.GridIcon />All</span> },
-                    { id: 'bets', label: <span className={local.tabLabel}><Icon.UserIcon />My predictions</span> },
-                    { id: 'markets', label: <span className={local.tabLabel}><Icon.MarketIcon />My markets</span> },
+                    { id: 'all', label: <span className={local.tabLabel}><Icon.GridIcon />{t('components.listPickerScreen.tabAll', {}, 'All')}</span> },
+                    { id: 'bets', label: <span className={local.tabLabel}><Icon.UserIcon />{t('palette.navMyBets.title', {}, 'My predictions')}</span> },
+                    { id: 'markets', label: <span className={local.tabLabel}><Icon.MarketIcon />{t('palette.navBetOracleConsole.title', {}, 'My markets')}</span> },
                 ]}
                 value={view}
                 onChange={setView}
@@ -567,14 +596,14 @@ export function BetFeedsList({
     // either the tabs or an existing detail.
     const showPanel = twoPanel;
     if (showPanel) {
-        const fallback = <div role="status" aria-label="Loading market detail">Loading market…</div>;
+        const fallback = <div role="status" aria-label={t('screen.BetFeedsList.loadingMarketDetail', {}, 'Loading market detail')}>{t('screen.BetFeedDetail.loadingMarket', {}, 'Loading market…')}</div>;
         // With nothing picked, the detail loads only while the list does; once
         // the list has answered it says to pick a market, as Dispensers does.
         const detailPending = (!liveRows || betsPending) && !error;
         const detailEmpty = (
             <EmptyState
-                title="Select a prediction market"
-                body="Choose a prediction market from the list to see its details."
+                title={t('screen.BetFeedsList.selectPredictionMarket', {}, 'Select a prediction market')}
+                body={t('screen.BetFeedsList.chooseMarketForDetails', {}, 'Choose a prediction market from the list to see its details.')}
             />
         );
         return (
@@ -582,13 +611,13 @@ export function BetFeedsList({
                 <ListDetailSplit
                     measureRef={layoutRef}
                     storageKey="bets"
-                    resizeLabel="Resize the prediction markets list"
-                    resizeHint="Drag to resize the prediction markets list, or press Enter to reset."
+                    resizeLabel={t('screen.BetFeedsList.resizeList', {}, 'Resize the prediction markets list')}
+                    resizeHint={t('screen.BetFeedsList.resizeListHint', {}, 'Drag to resize the prediction markets list, or press Enter to reset.')}
                     layoutName="two-panel"
                     listHeader={tabsToolbar}
                     list={listPage}
-                    listLabel="Prediction markets"
-                    detailLabel={shownMarket?.label || 'Prediction market'}
+                    listLabel={t('components.leftNav.bettingMarkets', {}, 'Prediction markets')}
+                    detailLabel={shownMarket?.label || t('screen.BetFeedsList.predictionMarket', {}, 'Prediction market')}
                     detailBusy={!shownRef && detailPending}
                     detailFallback={fallback}
                     detail={shownRef ? (

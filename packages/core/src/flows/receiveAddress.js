@@ -25,6 +25,7 @@ import {
     isDeviceSignerKind,
 } from '../schemas/constants.js';
 import { tickerForCoin } from '../registry/coinTicker.js';
+import { nextDefaultAddressLabel, walletChainAddressLabels } from './_defaultAddressLabel.js';
 import { unlockWallet } from './unlockWallet.js';
 import { hardwareWalletRecord, refuseHardwareWallet } from './hardwareWallet.js';
 import { HardwareAddressMismatchError } from './verifyReceiveAddress.js';
@@ -107,7 +108,8 @@ async function probeIndexFunding({
  * @property {string} [addressType]             defaults by account derivation source
  *                                              (p2pkh only for the legacy seed account)
  * @property {number} [derivationIndex]         advanced: derive this external index instead of the lowest unheld index
- * @property {string} [label]                   defaults to "<TICKER> Address #N+1" (e.g. "BTC Address #2")
+ * @property {string} [label]                   defaults to "<TICKER> Address #N", one above the highest such
+ *                                              label the wallet holds on this chain, any address type
  */
 
 /**
@@ -176,8 +178,9 @@ async function deriveReceiveAddress({
     }
     let walletFormat;
     let walletOrigin;
+    let walletRecord = null;
     try {
-        const walletRecord = await vault.wallets?.get(walletId);
+        walletRecord = await vault.wallets?.get(walletId);
         walletFormat = walletRecord?.format;
         walletOrigin = walletRecord?.origin;
     } catch {
@@ -358,7 +361,17 @@ async function deriveReceiveAddress({
             derivationPath: derived.path,
             address: derived.address,
             publicKey: derived.publicKey,
-            label: label ?? `${tickerForCoin(descriptor.coin)} Address #${targetIndex + 1}`,
+            // Numbered across every address type the wallet holds on this
+            // chain, so a new 3... or 1... address never repeats a bc1 label.
+            label: label ?? nextDefaultAddressLabel(
+                tickerForCoin(descriptor.coin),
+                walletChainAddressLabels(allAddresses, {
+                    accountIds: accounts.map((a) => a.id),
+                    wallet: walletRecord,
+                    coin: descriptor.coin,
+                    network: descriptor.networkKind,
+                }),
+            ),
             signerId: signer.id,
         });
         await vault.addresses.put(record);

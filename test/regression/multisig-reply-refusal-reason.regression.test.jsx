@@ -125,9 +125,9 @@ describe('regression/multisig-reply-refusal-reason', () => {
     it('[REGRESSION P2] names a reply signed by a key outside the multisig', async () => {
         await importReply(session(), OUTSIDER);
 
-        expect(await screen.findByText(/signed by a key that is not one of this multisig's cosigners/i)).toBeTruthy();
+        expect(await screen.findByText(/signed by a key that isn't one of this multisig's cosigners/i)).toBeTruthy();
         expect(messaging.contributeMultisigSignature).not.toHaveBeenCalled();
-        expect(screen.queryByText('Could not add that cosigner reply. Try again.')).toBeNull();
+        expect(screen.queryByText("Couldn't add that cosigner reply. Try again.")).toBeNull();
         expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull();
     });
 
@@ -159,7 +159,7 @@ describe('regression/multisig-reply-refusal-reason', () => {
             signatures: [{ pubkey: PK_A, sig: DER, contributedAt: NOW }],
         }), PK_B);
 
-        expect(await screen.findByText('Could not add that cosigner reply. Try again.')).toBeTruthy();
+        expect(await screen.findByText("Couldn't add that cosigner reply. Try again.")).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Try Again' })).toBeTruthy();
         expect(screen.queryByText(/multisigSigning/)).toBeNull();
     });

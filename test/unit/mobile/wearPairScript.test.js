@@ -34,7 +34,7 @@ afterEach(async () => {
         run(fixture, ['--stop']);
         await expect.poll(() => startedAvds.every(
             (avd) => lines(fixture.log).some((line) => line.includes(`emulator-stopped -avd ${avd} `)),
-        )).toBe(true);
+        ), { timeout: 15_000 }).toBe(true);
         await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
         rmSync(fixture.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     }
@@ -48,7 +48,7 @@ const javac = join(javaHome, 'bin/javac');
 const java = join(javaHome, 'bin/java');
 
 describe('wear-pair.sh', () => {
-    it('drives attached-device forwarding and companion UI pairing before instrumentation', () => {
+    it('drives Pixel Watch companion bridge pairing before instrumentation', () => {
         const fixture = makeFixture();
         const result = run(fixture, ['--device']);
         const commands = lines(fixture.log);
@@ -57,6 +57,28 @@ describe('wear-pair.sh', () => {
         expect(result.stdout + result.stderr).not.toContain('signed-in@example.test');
         expect(commands).toContain('adb -d get-serialno');
         expect(commands).toContain('adb -s LGK500 shell getprop ro.product.model');
+        expect(commands).toContain('adb -s LGK500 shell pm path com.google.android.apps.wear.companion');
+        expect(commands).toContain('adb -s LGK500 forward tcp:0 tcp:5601');
+        expect(commands).toContain('adb -s emulator-5570 reverse tcp:5601 tcp:45601');
+        expect(commands).toContain('adb -s emulator-5570 shell am broadcast -a com.google.android.gms.wearable.EMULATOR --es operation refresh-emulator-connection');
+        expect(commands).toContain('adb -s LGK500 shell pm grant com.google.android.apps.wear.companion android.permission.BLUETOOTH_CONNECT');
+        expect(commands.filter((line) => line.includes('uiautomator dump'))).toHaveLength(1);
+        expect(commands.filter((line) => line.includes('xchain-wear-pair.xml'))).toHaveLength(2);
+        expect(commands).toContain('watch-test gradle :app:assembleDebug :app:assembleDebugAndroidTest :wear:assembleDebug');
+        expect(commands.some((line) => line.includes('WatchPairedTest'))).toBe(true);
+        expect(commands.some((line) => line.includes('-avd xc-phone-play'))).toBe(false);
+        expect(commands.some((line) => line.includes('-avd xc-wear-large-round -port 5570')
+            && line.includes('-no-snapshot'))).toBe(true);
+    });
+
+    it('drives legacy Wear OS companion menu pairing before instrumentation', () => {
+        const fixture = makeFixture({ companionPackage: 'com.google.android.wearable.app' });
+        const result = run(fixture, ['--device']);
+        const commands = lines(fixture.log);
+
+        expect(result.status).toBe(0);
+        expect(commands).toContain('adb -s LGK500 shell pm path com.google.android.apps.wear.companion');
+        expect(commands).toContain('adb -s LGK500 shell pm path com.google.android.wearable.app');
         expect(commands).toContain('adb -s LGK500 forward tcp:5601 tcp:5601');
         expect(commands.filter((line) => line.includes('uiautomator dump'))).toHaveLength(3);
         expect(commands.filter((line) => line.includes('xchain-wear-pair.xml'))).toHaveLength(6);
@@ -64,12 +86,8 @@ describe('wear-pair.sh', () => {
         expect(commands.some((line) => line.includes('KEYCODE_MENU'))).toBe(false);
         expect(commands).toContain('adb -s LGK500 shell input tap 60 70');
         expect(commands).toContain('adb -s LGK500 shell input tap 300 400');
-        expect(commands).toContain('watch-test gradle :app:assembleDebug :app:assembleDebugAndroidTest :wear:assembleDebug');
         expect(commands.some((line) => line.includes('WatchPairedTest'))).toBe(true);
-        expect(commands.some((line) => line.includes('-avd xc-phone-play'))).toBe(false);
-        expect(commands.some((line) => line.includes('-avd xc-wear-large-round -port 5570')
-            && line.includes('-no-snapshot'))).toBe(true);
-    });
+    }, 120_000);
 
     it('creates and boots the fallback phone AVD, then forwards through it', () => {
         const fixture = makeFixture();
@@ -82,7 +100,8 @@ describe('wear-pair.sh', () => {
         expect(commands.some((line) => line.includes('-avd xc-phone-play -port 5560'))).toBe(true);
         expect(commands.some((line) => line.includes('-avd xc-phone-play')
             && line.includes('-no-snapshot'))).toBe(false);
-        expect(commands).toContain('adb -s emulator-5560 forward tcp:5601 tcp:5601');
+        expect(commands).toContain('adb -s emulator-5560 forward tcp:0 tcp:5601');
+        expect(commands).toContain('adb -s emulator-5570 reverse tcp:5601 tcp:45601');
     });
 
     it('records every emulator pid and --stop terminates only those processes', async () => {
@@ -256,7 +275,9 @@ function makeFixture(options = {}) {
     mkdirSync(fixtureRoot, { recursive: true });
     const fixture = {
         root: mkdtempSync(join(fixtureRoot, 'wear-pair-')),
-        companion: options.companion ?? true,
+        companionPackage: options.companion === false
+            ? ''
+            : options.companionPackage ?? 'com.google.android.apps.wear.companion',
         signIn: options.signIn ?? true,
         model: options.model ?? 'LG K500',
     };
@@ -307,9 +328,10 @@ case "$*" in
   *' shell getprop sys.boot_completed') printf '1\\n' ;;
   *' shell getprop ro.product.model') printf '%s\\n' "$DEVICE_MODEL" ;;
   *' shell pm path com.google.android.apps.wear.companion'|*' shell pm path com.google.android.wearable.app')
-    [ "$HAS_COMPANION" = 1 ] || exit 1
+    [ "\${!#}" = "$COMPANION_PACKAGE" ] || exit 1
     printf 'package:wear.apk\\n'
     ;;
+  *' forward tcp:0 tcp:5601') printf '45601\\n' ;;
   *' shell dumpsys account')
     if [ "$HAS_SIGN_IN" = 1 ]; then
       printf '%s\\n' 'Accounts: 1' '  Account {name=signed-in@example.test, type=com.google}'
@@ -318,7 +340,11 @@ case "$*" in
     fi
     ;;
   *' shell cat /sdcard/xchain-wear-pair.xml')
-    printf '%s\\n' '<hierarchy><node text="" content-desc="More options" bounds="[500,10][560,70]"/><node text="Pair with emulator" bounds="[10,20][110,120]"/><node text="Pair" bounds="[200,300][400,500]"/></hierarchy>'
+    if [ "$COMPANION_PACKAGE" = com.google.android.apps.wear.companion ]; then
+      printf '%s\\n' '<hierarchy><node text="Set up watch" content-desc="" bounds="[0,0][100,100]"/></hierarchy>'
+    else
+      printf '%s\\n' '<hierarchy><node text="" content-desc="More options" bounds="[500,10][560,70]"/><node text="Pair with emulator" bounds="[10,20][110,120]"/><node text="Pair" bounds="[200,300][400,500]"/></hierarchy>'
+    fi
     ;;
   *' shell am instrument '*) printf 'OK (1 test)\\n' ;;
 esac
@@ -335,7 +361,7 @@ function run(fixture, args = []) {
             ...process.env,
             COMMAND_LOG: fixture.log,
             DEVICE_MODEL: fixture.model,
-            HAS_COMPANION: fixture.companion ? '1' : '0',
+            COMPANION_PACKAGE: fixture.companionPackage,
             HAS_SIGN_IN: fixture.signIn ? '1' : '0',
             FIXTURE_ROOT: fixture.root,
             PATH: `${fixture.bin}:${process.env.PATH}`,

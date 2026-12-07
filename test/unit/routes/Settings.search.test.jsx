@@ -149,6 +149,14 @@ describe('Settings search', () => {
         }
     });
 
+    it('omits the DEX shortcut from search when that surface is unavailable', () => {
+        expect(findMatchingSearchRow('keyboard', 'Go to DEX')).toMatchObject({ title: 'Go to DEX' });
+        expect(findMatchingSearchRow('keyboard', 'Go to DEX', { hasDexSurface: false })).toBeNull();
+        mount({ hasDexSurface: false });
+        searchFor('DEX');
+        expect(screen.queryByText('Go to DEX')).toBeNull();
+    });
+
     it.each([
         ['wallet', 'Wallets'],
         ['fee strategy', 'Network and Fees'],

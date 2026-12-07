@@ -42,10 +42,14 @@ import cardStyles from '../../../ui/Card.module.css';
 import styles from './ThisWalletSection.module.css';
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/accountPicker.js';
+import '../../../i18n/locales/en/composeMessage.js';
 import '../../../i18n/locales/en/history.js';
 import '../../../i18n/locales/en/send.js';
 import '../../../i18n/locales/en/settings.js';
 import '../../../i18n/locales/en/walletDetails.js';
+import '../../../i18n/locales/en/screens/g02a.js';
+import '../../../i18n/locales/en/screens/g04.js';
+import '../../../i18n/locales/en/screens/pinned18.js';
 
 const PUBLIC_EXTENDED_KEY_RE = /^(?:xpub|tpub)[1-9A-HJ-NP-Za-km-z]+$/;
 
@@ -76,7 +80,9 @@ function publicKeyEntries(result) {
     return keys
         .filter((key) => PUBLIC_EXTENDED_KEY_RE.test(key?.xpub || ''))
         .map((key) => ({
-            chainId: typeof key.chainId === 'string' ? key.chainId : 'Unknown network',
+            chainId: typeof key.chainId === 'string'
+                ? key.chainId
+                : t('screen.ContactsList.unknownNetwork', {}, 'Unknown network'),
             addressType: typeof key.addressType === 'string' ? key.addressType : '',
             path: typeof key.path === 'string' ? key.path : '',
             xpub: key.xpub,
@@ -149,7 +155,11 @@ export function ThisWalletSection({
     const onConfirmRemove = async () => {
         // Refuse removal when this shell cannot delete the wallet record.
         if (typeof messaging?.removeWallet !== 'function') {
-            setRemoveError('Wallet removal is not wired in this shell yet.');
+            setRemoveError(t(
+                'screen.ThisWalletSection.removalUnavailable',
+                {},
+                "Wallet removal isn't wired in this shell yet.",
+            ));
             return;
         }
         setRemoving(true);
@@ -168,7 +178,11 @@ export function ThisWalletSection({
                 await onWalletRemoved(activeWallet.id);
             }
         } catch (err) {
-            setRemoveError(userFacingMessage(err, 'Failed to remove wallet.'));
+            setRemoveError(userFacingMessage(err, t(
+                'screen.ThisWalletSection.removeFailed',
+                {},
+                'Failed to remove wallet.',
+            )));
             if (removalSucceeded) setRemoved(true);
         } finally {
             setRemoving(false);
@@ -179,11 +193,15 @@ export function ThisWalletSection({
     const onExportPublicKeys = async (event) => {
         event.preventDefault();
         if (!exportPassword) {
-            setExportError('Enter your wallet password.');
+            setExportError(t('locked.enterYourPassword', {}, 'Enter your wallet password.'));
             return;
         }
         if (typeof messaging?.pairingPayloadRequest !== 'function') {
-            setExportError('Extended public key export is not wired in this shell yet.');
+            setExportError(t(
+                'screen.ThisWalletSection.exportUnavailable',
+                {},
+                "Extended public key export isn't wired in this shell yet.",
+            ));
             return;
         }
         setExporting(true);
@@ -197,7 +215,11 @@ export function ThisWalletSection({
             });
             const entries = publicKeyEntries(result);
             if (entries.length === 0) {
-                throw new Error('This wallet returned no valid extended public keys.');
+                throw new Error(t(
+                    'screen.ThisWalletSection.noValidExtendedKeys',
+                    {},
+                    'This wallet returned no valid extended public keys.',
+                ));
             }
             setExportedKeys(entries);
             setExportPassword('');
@@ -205,8 +227,12 @@ export function ThisWalletSection({
         } catch (err) {
             setExportPassword('');
             setExportError(isWrongPasswordError(err)
-                ? 'Incorrect password.'
-                : userFacingMessage(err, 'Could not export this wallet\'s extended public keys.'));
+                ? t('composeMessage.incorrectPassword', {}, 'Incorrect password.')
+                : userFacingMessage(err, t(
+                    'screen.ThisWalletSection.publicKeyExportFailed',
+                    undefined,
+                    "Couldn't export this wallet's extended public keys.",
+                )));
         } finally {
             setExporting(false);
         }
@@ -377,11 +403,19 @@ function ChangePasswordRow({ walletId, disabled, direct = false }) {
     const submit = async (event) => {
         event.preventDefault();
         if (!currentPassword) {
-            setError('Enter your current wallet password.', 'current');
+            setError(t(
+                'screen.DuressPassphraseRow.enterCurrentPassword',
+                {},
+                'Enter your current wallet password.',
+            ), 'current');
             return;
         }
         if (newPassword.length < MIN_WALLET_PASSWORD_LENGTH) {
-            setError(`New password must be at least ${MIN_WALLET_PASSWORD_LENGTH} characters.`, 'new');
+            setError(t(
+                'screen.ThisWalletSection.newPasswordTooShort',
+                { minLength: MIN_WALLET_PASSWORD_LENGTH },
+                'New password must be at least {minLength} characters.',
+            ), 'new');
             return;
         }
         if (newPassword !== confirmation) {
@@ -389,7 +423,11 @@ function ChangePasswordRow({ walletId, disabled, direct = false }) {
             return;
         }
         if (newPassword === currentPassword) {
-            setError('Choose a new password that differs from the current password.', 'new');
+            setError(t(
+                'screen.ThisWalletSection.chooseDifferentPassword',
+                {},
+                'Choose a new password that differs from the current password.',
+            ), 'new');
             return;
         }
         // The Locked screen tries the real unlock before the duress check, so
@@ -400,7 +438,11 @@ function ChangePasswordRow({ walletId, disabled, direct = false }) {
             return;
         }
         if (typeof messaging?.changePassword !== 'function') {
-            setError('Changing the password is not available in this version of the app.');
+            setError(t(
+                'screen.ThisWalletSection.passwordChangeUnavailable',
+                {},
+                "Changing the password isn't available in this version of the app.",
+            ));
             return;
         }
 
@@ -410,8 +452,18 @@ function ChangePasswordRow({ walletId, disabled, direct = false }) {
         try {
             result = await messaging.changePassword({ walletId, currentPassword, newPassword });
         } catch (err) {
-            if (isWrongPasswordError(err)) setError('Current wallet password is incorrect.', 'current');
-            else setError(userFacingMessage(err, 'Could not change the wallet password.'));
+            if (isWrongPasswordError(err)) setError(t(
+                'screen.DuressPassphraseRow.currentPasswordIncorrect',
+                {},
+                'Current wallet password is incorrect.',
+            ), 'current');
+            else {
+                setError(userFacingMessage(err, t(
+                    'screen.ThisWalletSection.passwordChangeFailed',
+                    undefined,
+                    "Couldn't change the wallet password.",
+                )));
+            }
             setBusy(false);
             return;
         }
@@ -433,18 +485,28 @@ function ChangePasswordRow({ walletId, disabled, direct = false }) {
         setBusy(false);
         if (biometricError) {
             showToast({
-                message: 'Wallet password changed, but biometric unlock could not be turned off. '
-                    + 'Turn it off in Settings, then turn it on again with the new password.',
+                message: t(
+                    'screen.ThisWalletSection.passwordChangedBiometricRetireFailed',
+                    undefined,
+                    'Wallet password changed, but biometric unlock could not be turned off. '
+                        + 'Turn it off in Settings, then turn it on again with the new password.',
+                ),
                 variant: 'error',
             });
         } else if (biometricCleared) {
             showToast({
-                message: 'Wallet password changed. Biometric unlock was turned off; '
-                    + 'turn it on again in Settings to use it with the new password.',
+                message: t(
+                    'screen.ThisWalletSection.passwordChangedBiometricOff',
+                    {},
+                    'Wallet password changed. Biometric unlock was turned off; turn it on again in Settings to use it with the new password.',
+                ),
                 variant: 'success',
             });
         } else {
-            showToast({ message: 'Wallet password changed.', variant: 'success' });
+            showToast({
+                message: t('screen.ThisWalletSection.passwordChanged', {}, 'Wallet password changed.'),
+                variant: 'success',
+            });
         }
     };
 
@@ -566,7 +628,15 @@ function AccountPublicKeys({ activeWallet, activeAccount }) {
         let cancelled = false;
         setState({ status: 'loading', entries: [], error: null });
         if (typeof messaging?.pairingPayloadRequest !== 'function') {
-            setState({ status: 'error', entries: [], error: 'Extended public key export is not wired in this shell yet.' });
+            setState({
+                status: 'error',
+                entries: [],
+                error: t(
+                    'screen.ThisWalletSection.exportUnavailable',
+                    {},
+                    "Extended public key export isn't wired in this shell yet.",
+                ),
+            });
             return undefined;
         }
         Promise.resolve(messaging.pairingPayloadRequest({ walletId, accountIndex, publicExport: true }))
@@ -575,10 +645,26 @@ function AccountPublicKeys({ activeWallet, activeAccount }) {
                 const entries = publicKeyEntries(result);
                 setState(entries.length > 0
                     ? { status: 'shown', entries, error: null }
-                    : { status: 'error', entries: [], error: 'This wallet returned no valid extended public keys.' });
+                    : {
+                        status: 'error',
+                        entries: [],
+                        error: t(
+                            'screen.ThisWalletSection.noValidExtendedKeys',
+                            {},
+                            'This wallet returned no valid extended public keys.',
+                        ),
+                    });
             })
             .catch((err) => {
-                if (!cancelled) setState({ status: 'error', entries: [], error: userFacingMessage(err, 'Could not read the extended public keys.') });
+                if (!cancelled) setState({
+                    status: 'error',
+                    entries: [],
+                    error: userFacingMessage(err, t(
+                        'screen.ThisWalletSection.readKeysFailed',
+                        {},
+                        "Couldn't read the extended public keys.",
+                    )),
+                });
             });
         return () => { cancelled = true; };
     }, [messaging, readable, walletId, accountIndex]);

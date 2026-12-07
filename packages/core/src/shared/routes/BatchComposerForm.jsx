@@ -78,9 +78,18 @@ import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx
 import { TokenListIcon } from '../../ui/icons/index.jsx';
 import { t } from '../../i18n/index.js';
 import { tickAmountOf } from '../utils/walletBalanceShape.js';
+import '../../i18n/locales/en/actionDetail.js';
 import '../../i18n/locales/en/batch.js';
+import '../../i18n/locales/en/common.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/routes.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/g03.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g10d.js';
+import '../../i18n/locales/en/screens/pinned17.js';
+import '../../i18n/locales/en/screens/pinned17c.js';
 // The compose stage sits on the Wallet Form Standard frame.
 import {
     FeeSection,
@@ -209,19 +218,19 @@ function technicalDetails(err, shown) {
 /** Parse one row's params; returns { params } or { error }. */
 function parseRowParams(json) {
     if (typeof json !== 'string' || json.trim().length === 0) {
-        return { error: 'params JSON cannot be empty' };
+        return { error: t('screen.ParallelComposer.paramsEmpty', {}, "params JSON can't be empty") };
     }
     try {
         const parsed = JSON.parse(json);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            return { error: 'params must be a JSON object' };
+            return { error: t('screen.ParallelComposer.paramsMustBeObject', {}, 'params must be a JSON object') };
         }
         return { params: parsed };
     } catch (err) {
         return {
             error: userFacingMessage(
                 err,
-                'Params JSON is not valid. Check the syntax and try again.',
+                t('screen.BatchComposerForm.paramsJsonInvalid', undefined, "Params JSON isn't valid. Check the syntax and try again."),
             ),
         };
     }
@@ -229,14 +238,14 @@ function parseRowParams(json) {
 
 function oneValidationErrorMessage(error) {
     if (typeof error === 'string' && error.trim()) {
-        return userFacingMessage(new Error(error), 'Check this action\'s fields and try again.');
+        return userFacingMessage(new Error(error), t('screen.BatchComposerForm.checkActionFields', {}, "Check this action's fields and try again."));
     }
     if (error && typeof error === 'object') {
         if (typeof error.message === 'string' && error.message.trim()) {
-            return userFacingMessage(error, 'Check this action\'s fields and try again.');
+            return userFacingMessage(error, t('screen.BatchComposerForm.checkActionFields', {}, "Check this action's fields and try again."));
         }
         if (typeof error.field === 'string' && error.field.trim()) {
-            return `${error.field}: enter a valid value.`;
+            return t('screen.ParallelComposer.fieldInvalid', { field: error.field }, '{field}: enter a valid value.');
         }
     }
     return null;
@@ -249,7 +258,7 @@ function validationErrorMessage(result) {
         .filter(Boolean);
     return messages.length > 0
         ? [...new Set(messages)].join(' ')
-        : 'Check this action\'s fields and try again.';
+        : t('screen.BatchComposerForm.checkActionFields', {}, "Check this action's fields and try again.");
 }
 
 function sendTotalsFor(parsedRows) {
@@ -363,7 +372,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                 .filter(([, addrs]) => Array.isArray(addrs) && addrs.length > 0)
                 .map(([cid]) => cid);
             if (chains.length === 0) {
-                setLoadError('No addresses on any network yet. Use Receive to generate one before composing a batch.');
+                    setLoadError(t('screen.BatchComposerForm.noAddresses', {}, 'No addresses on any network yet. Use Receive to generate one before composing a batch.'));
                 return;
             }
             // Transaction 1 opens on the first network with an address, from
@@ -373,7 +382,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                 ? { ...tx, chainId: chains[0], fromAddressId: defaultFrom }
                 : tx)));
         }).catch((err) => {
-            if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load wallet.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('screen.CrossChainSwapForm.failedToLoadWallet', {}, 'Failed to load wallet.')));
         });
         return () => { cancelled = true; };
     }, [walletId, messaging, hasDexSurface]);
@@ -439,16 +448,20 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         for (const tx of txList) {
             tx.parsed.forEach((pr, i) => {
                 let error = null;
-                if (!pr.row.action) error = `Step ${i + 1}: pick an action.`;
-                else if (pr.error) error = `Step ${i + 1}: ${pr.error}`;
+                if (!pr.row.action) error = t('screen.BatchComposerForm.stepPickAction', { number: i + 1 }, 'Step {number}: pick an action.');
+                else if (pr.error) error = t('screen.BatchComposerForm.stepMessage', { number: i + 1, message: pr.error }, 'Step {number}: {message}');
                 // A chain switch keeps queued rows, so every row is checked
                 // against the chain its own transaction goes to.
                 else if (!isActionOfferedOnChain(chainRegistry, tx.chainId, pr.row.action)) {
-                    error = `Step ${i + 1}: ${actionDisplayLabel(pr.row.action)} is not available on the selected network.`;
+                    error = t(
+                        'screen.BatchComposerForm.stepUnavailableOnNetwork',
+                        { number: i + 1, action: actionDisplayLabel(pr.row.action) },
+                        "Step {number}: {action} isn't available on the selected network.",
+                    );
                 } else if (!isActionDataOfferedInBuild({ action: pr.row.action, params: pr.params }, { hasDexSurface })) {
-                    error = `Step ${i + 1}: ${actionDisplayLabel(pr.row.action)} is not available in this build.`;
+                    error = t('screen.BatchComposerForm.stepUnavailableInBuild', { number: i + 1, action: actionDisplayLabel(pr.row.action) }, "Step {number}: {action} isn't available in this build.");
                 } else if (rowValidationErrors[pr.row.id]) {
-                    error = `Step ${i + 1}: ${rowValidationErrors[pr.row.id]}`;
+                    error = t('screen.BatchComposerForm.stepMessage', { number: i + 1, message: rowValidationErrors[pr.row.id] }, 'Step {number}: {message}');
                 }
                 out[pr.row.id] = error;
             });
@@ -670,8 +683,9 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         const validationErrors = Object.fromEntries(validations.filter(([, error]) => error));
         setRowValidationErrors(validationErrors);
         if (validations.some(([, , unavailable]) => unavailable)) {
-            setPreReviewError('Couldn\'t validate every action. Check your connection and try again.');
-            composeFormErrors.fail('Couldn\'t validate every action. Check your connection and try again.', 'form:validation');
+            const message = t('screen.BatchComposerForm.validateActionsFailed', {}, "Couldn't validate every action. Check your connection and try again.");
+            setPreReviewError(message);
+            composeFormErrors.fail(message, 'form:validation');
             setValidatingRows(false);
             return;
         }
@@ -679,7 +693,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             const problems = {};
             txList.forEach((tx, txIndex) => tx.parsed.forEach((pr, rowIndex) => {
                 const message = validationErrors[pr.row.id];
-                if (message) problems[`batch-params-${pr.row.id}`] = inTx(txIndex, `Step ${rowIndex + 1}: ${message}`);
+                if (message) problems[`batch-params-${pr.row.id}`] = inTx(txIndex, t('screen.BatchComposerForm.stepMessage', { number: rowIndex + 1, message }, 'Step {number}: {message}'));
             }));
             composeFormErrors.validate(problems);
             setValidatingRows(false);
@@ -698,7 +712,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                 }
                 if (!fresh || typeof fresh !== 'object'
                     || (!fresh.native && !Array.isArray(fresh.tokens))) {
-                    throw new Error('balances unavailable');
+                    throw new Error('balances unavailable'); // i18n-ignore: internal error sentinel
                 }
                 const balances = decoderLib.balancesFromSdk(fresh) || [];
                 for (const total of totals) {
@@ -706,16 +720,16 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                         (entry) => String(entry.tick || '').trim().toUpperCase() === total.tick,
                     );
                     const held = tickAmountOf({ balances: fresh }, balance);
-                    if (held === null) throw new Error('balance unavailable');
+                    if (held === null) throw new Error('balance unavailable'); // i18n-ignore: internal error sentinel
                     if (compareDecimalStrings(total.amount, held) === 1) {
                         setPreReviewTxId(txList[i].id);
                         setPreReviewError(inTx(
                             i,
-                            `These steps send ${total.amount} ${total.tick} in total, more than the ${held} ${total.tick} this address holds.`,
+                            t('screen.BatchComposerForm.sendTotalExceedsBalance', { amount: total.amount, tick: total.tick, held }, 'These steps send {amount} {tick} in total, more than the {held} {tick} this address holds.'),
                         ));
                         composeFormErrors.fail(inTx(
                             i,
-                            `These steps send ${total.amount} ${total.tick} in total, more than the ${held} ${total.tick} this address holds.`,
+                            t('screen.BatchComposerForm.sendTotalExceedsBalance', { amount: total.amount, tick: total.tick, held }, 'These steps send {amount} {tick} in total, more than the {held} {tick} this address holds.'),
                         ), 'form:balance');
                         setValidatingRows(false);
                         return;
@@ -723,8 +737,9 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                 }
             } catch {
                 setPreReviewTxId(txList[i].id);
-                setPreReviewError(inTx(i, 'Couldn\'t refresh this address\'s balances. Check your connection and try again.'));
-                composeFormErrors.fail(inTx(i, 'Couldn\'t refresh this address\'s balances. Check your connection and try again.'), 'form:balance');
+                const message = t('screen.BatchComposerForm.refreshBalancesFailed', {}, "Couldn't refresh this address's balances. Check your connection and try again.");
+                setPreReviewError(inTx(i, message));
+                composeFormErrors.fail(inTx(i, message), 'form:balance');
                 setValidatingRows(false);
                 return;
             }
@@ -732,7 +747,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
 
         setBuildError(null);
         setBuildErrorDetails('');
-        setStage('review');
+        setStage('review'); // i18n-ignore: internal state identifier
         setComposed(null);
         try {
             const built = [];
@@ -742,7 +757,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                 const res = i === 0 && draftCommand?.key === validatedDraftKey
                     ? { command: draftCommand.command }
                     : await messaging.buildBatchCommand({ chainId: tx.chainId, subActions });
-                if (typeof res?.command !== 'string' || !res.command) throw new Error('batch.buildCommand: empty command');
+                if (typeof res?.command !== 'string' || !res.command) throw new Error('batch.buildCommand: empty command'); // i18n-ignore: internal error sentinel
                 built.push({
                     txId: tx.id,
                     chainId: tx.chainId,
@@ -756,8 +771,8 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         } catch (err) {
             // Show a sentence, never the composer's own error text; that text moves to the collapsed details.
             const shown = submitFailureMessage(err, {
-                chainId, coinTicker, verb: 'build this batch',
-                fallback: 'Couldn\'t build this batch. Check each step\'s action and parameters, then try again.',
+                chainId, coinTicker, verb: t('screen.BatchComposerForm.buildBatchVerb', {}, 'build this batch'),
+                fallback: t('screen.BatchComposerForm.buildBatchFailed', {}, "Couldn't build this batch. Check each step's action and parameters, then try again."),
             });
             setBuildError(shown);
             setBuildErrorDetails(technicalDetails(err, shown));
@@ -864,20 +879,20 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                     // Keep the generic fallback independent of caught provider text so
                     // the shared message filters remain the only display boundary.
                     setSubmitError(submitFailureMessage(err, {
-                        chainId: c.chainId, coinTicker: tickerFor(c.chainId), fallback: 'Batch failed.',
+                        chainId: c.chainId, coinTicker: tickerFor(c.chainId), fallback: t('screen.BatchComposerForm.batchFailed', {}, 'Batch failed.'),
                     }));
                 }
                 if (sent.length > 0) {
                     setResults(sent);
                     setPassword('');
-                    setStage('done');
+                    setStage('done'); // i18n-ignore: internal state identifier
                 }
                 return;
             }
         }
         setResults(sent);
         setPassword('');
-        setStage('done');
+        setStage('done'); // i18n-ignore: internal state identifier
     }
 
     async function handleSign(event) {
@@ -890,7 +905,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         if (!isWatcherMode && hw && hwStatus !== 'available') return;
         if (!signFormErrors.validate({
             'batch-sign-password': !isWatcherMode && !hw && !signerReady && password.length === 0
-                ? 'Enter your password to sign this batch.' : null,
+                ? t('screen.BatchComposerForm.enterPassword', {}, 'Enter your password to sign this batch.') : null,
         })) return;
         setSubmitError(null);
         setSubmitErrorDetails('');
@@ -899,7 +914,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             try { await signAll(); } finally { signingRef.current = false; }
             return;
         }
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: internal state identifier
         const built = [];
         try {
             for (const c of composed) {
@@ -914,14 +929,14 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             }
             setResults(built);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             const shown = submitFailureMessage(err, {
-                chainId, coinTicker, fallback: 'Batch failed.',
+                chainId, coinTicker, fallback: t('screen.BatchComposerForm.batchFailed', {}, 'Batch failed.'),
             });
             setSubmitError(shown);
             setSubmitErrorDetails(technicalDetails(err, shown));
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal state identifier
         } finally {
             signingRef.current = false;
         }
@@ -931,14 +946,16 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         setBuildError(null);
         setBuildErrorDetails('');
         setSubmitError(null);
-        setStage('compose');
+        setStage('compose'); // i18n-ignore: internal state identifier
     };
     const header = (
         <PageHeader
             nested={stage === 'review' || stage === 'submitting'}
             onBack={stage === 'review' || stage === 'submitting' ? returnToCompose : onBack}
             backDisabled={stage === 'submitting'}
-            title={stage === 'compose' ? 'Compose Batch' : 'Review Batch'}
+            title={stage === 'compose'
+                ? t('screen.BatchComposerForm.composeBatch', {}, 'Compose Batch')
+                : t('screen.BatchComposerForm.reviewBatch', {}, 'Review Batch')}
         />
     );
     const wrap = (children) => (
@@ -986,7 +1003,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             </ListPage>,
         );
     }
-    if (!addressesByChain || !chainId) return wrap(<ListPage><p className={styles.hint}>Loading wallet…</p></ListPage>);
+    if (!addressesByChain || !chainId) return wrap(<ListPage><p className={styles.hint}>{t('composeMessage.loadingWallet', undefined, 'Loading wallet…')}</p></ListPage>);
 
     // A transaction's network and From, picked together on one screen; Back
     // leaves the transaction as it was.
@@ -994,7 +1011,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, 'From Address')}
                 walletId={walletId}
                 chainId={cardPicker.chainId}
                 onChainChange={switchCardPickerChain}
@@ -1030,7 +1047,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                 screenVariant={variant}
                 feeEstimate={signingFee}
                 feeText={signingFee?.coinAmount
-                    ? `Network fee: ${signingFee.coinAmount} ${signingTicker}`.trim()
+                    ? t('batch.networkFeeFor', { amount: signingFee.coinAmount, ticker: signingTicker }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 coinTicker={signingTicker}
                 signerReady={signerReady}
@@ -1047,7 +1064,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
     }
 
     if (stage === 'done') {
-        const startOver = () => { setResults([]); setComposed(null); setStage('compose'); };
+        const startOver = () => { setResults([]); setComposed(null); setStage('compose'); }; // i18n-ignore: internal state identifier
         const totalTxs = composed?.length || results.length;
         // A run that stopped part way says so first; the ones sent stay sent.
         const partial = results.length < totalTxs ? (
@@ -1074,17 +1091,17 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             // resolves a transient broadcast failure that way, and "Batch
             // broadcast" would report N sub-actions as sent when none are.
             if (result?.queued) {
-                return <ResultScreen key={i} state="signed-not-broadcast" onDone={onBack} what="batch" unsaved={result?.unsaved} />;
+                return <ResultScreen key={i} state="signed-not-broadcast" onDone={onBack} what={t('screen.BatchComposerForm.batch', {}, 'batch')} unsaved={result?.unsaved} />;
             }
             return (
                 <section key={i}>
                     {results.length > 1 ? (
                         <h3 className={styles.successLabel}>{t('batch.transactionNumber', { number: i + 1 })}</h3>
                     ) : null}
-                    <p className={styles.hint}>All {rowCount} action{rowCount === 1 ? '' : 's'} were sent in one transaction. Each one confirms or fails on its own.</p>
+                    <p className={styles.hint}>{t('screen.BatchComposerForm.actionsSent', { count: rowCount }, 'All {count} {count, plural, one {action} other {actions}} were sent in one transaction. Each one confirms or fails on its own.')}</p>
                     {txid ? (
                         <>
-                            <p className={styles.successLabel}>Transaction ID</p>
+                            <p className={styles.successLabel}>{t('send.txid', {}, 'Transaction ID')}</p>
                             <code className={styles.txid}>{txid}</code>
                         </>
                     ) : null}
@@ -1104,7 +1121,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             if (only?.queued) {
                 return wrap(
                     <ListPage>
-                        <ResultScreen state="signed-not-broadcast" onDone={onBack} what="batch" unsaved={only?.unsaved} />
+                        <ResultScreen state="signed-not-broadcast" onDone={onBack} what={t('screen.BatchComposerForm.batch', {}, 'batch')} unsaved={only?.unsaved} />
                     </ListPage>,
                 );
             }
@@ -1116,11 +1133,11 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                 {partial}
                 {allUnsigned ? null : (
                     <h2 className={styles.successTitle}>
-                        {results.length > 1 ? t('batch.allSent', { count: results.length }) : <>Batch broadcast</>}
+                        {results.length > 1 ? t('batch.allSent', { count: results.length }) : t('screen.BatchComposerForm.batchBroadcast', undefined, 'Batch broadcast')}
                     </h2>
                 )}
                 {results.map(resultBlock)}
-                <div className={styles.actions}><Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button></div>
+                <div className={styles.actions}><Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', {}, 'Done')}</Button></div>
             </ListPage>,
         );
     }
@@ -1130,7 +1147,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         return wrap(
             <FormPage
                 demoGuard={demoGuard}
-                label="Review batch"
+                label={t('screen.BatchComposerForm.reviewBatchLabel', {}, 'Review batch')}
                 onSubmit={handleSign}
                 errors={signFormErrors}
                 status={buildError || (submitError && (hw || isWatcherMode)) ? (
@@ -1158,7 +1175,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                             }}
                             disabled={stage === 'submitting'}
                         >
-                            Back
+                            {t('common.back', {}, 'Back')}
                         </Button>
                         <Button
                             type="submit"
@@ -1167,24 +1184,23 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                             loading={stage === 'submitting'}
                             disabled={!composed || (!isWatcherMode && hw && hwStatus !== 'available')}
                         >
-                            {isWatcherMode ? 'Create Batch' : 'Sign Batch'}
+                            {isWatcherMode
+                                ? t('screen.BatchComposerForm.createBatch', {}, 'Create Batch')
+                                : t('screen.BatchComposerForm.signBatch', {}, 'Sign Batch')}
                         </Button>
                     </>
                 )}
             >
                 <WarningCard data-batch-review-note="">
                     <WarningLine>
-                        Each transaction bundles its actions and sends them
-                        together, but each action still confirms on its own: if one runs out of what it needs (for example fee
-                        coverage), it fails alone and the others still land. This is different from the parallel
-                        composer, where each action is its own transaction from the start.
+                        {t('screen.BatchComposerForm.reviewWarning', {}, 'Each transaction bundles its actions and sends them together, but each action still confirms on its own: if one runs out of what it needs (for example fee coverage), it fails alone and the others still land. This is different from the parallel composer, where each action is its own transaction from the start.')}
                     </WarningLine>
                 </WarningCard>
                 {multiTx ? (
                     <StatusMessage variant="warning">{t('batch.notAtomic', { count: txList.length })}</StatusMessage>
                 ) : null}
 
-                {!composed && !buildError ? <p className={styles.hint}>Composing…</p> : null}
+                {!composed && !buildError ? <p className={styles.hint}>{t('screen.BatchComposerForm.composing', {}, 'Composing…')}</p> : null}
                 {(composed || []).map((c, txIndex) => {
                     const txFee = feeEstimateFor(c.chainId);
                     const txDescriptor = chainRegistry.get(c.chainId);
@@ -1197,10 +1213,10 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                                 </h3>
                             ) : null}
                             <dl className={facts.list}>
-                                <dt className={facts.label}>From</dt>
+                                <dt className={facts.label}>{t('send.fields.from', {}, 'From')}</dt>
                                 <dd className={facts.value}><AddressText address={c.from?.address} fit /></dd>
                             </dl>
-                            <p className={styles.successLabel}>Batch steps ({c.subStrings.length})</p>
+                            <p className={styles.successLabel}>{t('screen.BatchComposerForm.batchSteps', { count: c.subStrings.length }, 'Batch steps ({count})')}</p>
                             <ol style={{ paddingLeft: '1rem', margin: 'var(--xc-space-2) 0' }}>
                                 {c.subStrings.map((s, i) => (
                                     <li key={i} style={{ margin: 'var(--xc-space-1) 0' }}>
@@ -1210,7 +1226,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                             </ol>
                             {c.sendTotals.length > 0 ? (
                                 <>
-                                    <p className={styles.successLabel}>Send totals</p>
+                                    <p className={styles.successLabel}>{t('screen.BatchComposerForm.sendTotals', {}, 'Send totals')}</p>
                                     <ul>
                                         {c.sendTotals.map((total) => (
                                             <li key={total.tick}>{total.amount} {total.tick}</li>
@@ -1260,12 +1276,12 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
     // stage === 'compose'
     // The Actions summary names each queued action ("Send, Broadcast").
     const actionsSummary = joinSummary(...allRows.map((row) => (row.action ? actionDisplayLabel(row.action) : null)))
-        || `${allRows.length} action${allRows.length === 1 ? '' : 's'}`;
+        || t('screen.BatchComposerForm.actionCount', { count: allRows.length }, '{count} {count, plural, one {action} other {actions}}');
     const actionsHaveError = anyShownRowError || Boolean(constraintError);
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Batch composer"
+            label={t('screen.BatchComposerForm.batchComposer', {}, 'Batch composer')}
             onSubmit={(event) => { event.preventDefault(); goReview(); }}
             errors={composeFormErrors}
             status={!composeFormErrors.hasErrors && (preReviewError || constraintError) ? (
@@ -1287,7 +1303,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         >
             <StandardSection
                 id="actions"
-                title="Actions"
+                title={t('routes.manageToken.actions', {}, 'Actions')}
                 icon={TokenListIcon}
                 className={batchStyles.actionsSection}
                 {...formSections.bind('actions')}
@@ -1388,7 +1404,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                                                 <li key={row.id}>
                                                     <section
                                                         className={[batchStyles.action, open ? batchStyles.actionOpen : null].filter(Boolean).join(' ')}
-                                                        aria-label={`Action ${i + 1}`}
+                                                        aria-label={t('screen.BatchComposerForm.actionNumber', { number: i + 1 }, 'Action {number}')}
                                                     >
                                                         <ListRow
                                                             className={batchStyles.actionRow}
@@ -1408,22 +1424,22 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                                                             <div className={batchStyles.editor}>
                                                                 <Select
                                                                     id={`batch-action-${row.id}`}
-                                                                    label="Action"
-                                                                    help="One sub-action included in this single BATCH transaction."
+                                                                    label={t('actionDetail.title', {}, 'Action')}
+                                                                    help={t('screen.BatchComposerForm.actionHelp', {}, 'One sub-action included in this single BATCH transaction.')}
                                                                     value={row.action || ''}
                                                                     onChange={(e) => updateRow(tx.id, row.id, { action: e.target.value })}
                                                                 >
                                                                     {/* One SDK list serves every chain; drop what this transaction's chain refuses at every version. */}
-                                                                    {actionSelectOptions(actionsList.filter((a) => isActionOfferedOnChain(chainRegistry, tx.chainId, a)), 'Select action')}
+                                                                    {actionSelectOptions(actionsList.filter((a) => isActionOfferedOnChain(chainRegistry, tx.chainId, a)), t('screen.ParallelComposer.selectAction', {}, 'Select action'))}
                                                                 </Select>
                                                                 <Textarea
                                                                     id={`batch-params-${row.id}`}
-                                                                    label="Params (JSON object)"
-                                                                    help="This action's fields, entered as a JSON object."
+                                                                    label={t('screen.ParallelComposer.paramsJsonObject', {}, 'Params (JSON object)')}
+                                                                    help={t('screen.BatchComposerForm.paramsHelp', {}, "This action's fields, entered as a JSON object.")}
                                                                     rows={4}
                                                                     value={row.paramsJson}
                                                                     onChange={(e) => updateRow(tx.id, row.id, { paramsJson: e.target.value })}
-                                                                    placeholder='{"VERSION":"0", ...}'
+                                                                    placeholder={t('screen.ParallelComposer.paramsPlaceholder', {}, `'{'"VERSION":"0", …'}'`)}
                                                                     spellCheck={false}
                                                                 />
                                                                 {rowError
@@ -1463,7 +1479,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                                         <div className={batchStyles.editor}>
                                             <WarningCard data-batch-cap-note="">
                                                 <WarningLine>
-                                                    {flowsLib.BATCH_MAX_COMMANDS} actions is the most one batch carries.
+                                                    {t('screen.BatchComposerForm.batchActionLimit', { count: flowsLib.BATCH_MAX_COMMANDS }, '{count} actions is the most one batch carries.')}
                                                 </WarningLine>
                                             </WarningCard>
                                         </div>

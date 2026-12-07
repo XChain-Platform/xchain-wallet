@@ -149,7 +149,7 @@ describe.each(FORMS)('the $route route', ({ route, Component, index, title, butt
     it('refuses an item this wallet did not place, with the reason', async () => {
         const utils = await mount(Component, { actionIndex: index }, harness({ source: OTHER }));
         expect(utils.getByRole('heading', { name: title })).toBeTruthy();
-        expect(utils.getByText(/not in this wallet, so this wallet cannot change it/)).toBeTruthy();
+        expect(utils.getByText(/isn't in this wallet, so this wallet can't change it/)).toBeTruthy();
         expect(utils.queryByRole('button', { name: button })).toBeNull();
     });
 

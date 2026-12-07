@@ -18,6 +18,9 @@
 //   - a 429 pauses later calls but is never retried as part of the failed call;
 //   - after a transient failure one trial request goes first and the rest wait;
 //   - identical GETs already in flight share one network request;
+//   - reads are foreground by default; callers may spread
+//     `EXPLORER_BACKGROUND_REQUEST` into SDK options so queued first-screen
+//     reads take the next free slot before queued background work;
 //   - when `ratelimit-remaining` runs low, requests are spaced out over what
 //     is left of the window instead of spending it in one burst. The explorer
 //     keeps a separate bucket per route family and names it in
@@ -31,6 +34,9 @@
 
 /** The sentence a rate-limited explorer read carries to the screens. */
 export const EXPLORER_BUSY_MESSAGE = 'The XChain explorer is busy. Try again shortly.';
+
+/** Spread into an SDK read's options when the result is background-only. */
+export const EXPLORER_BACKGROUND_REQUEST = Object.freeze({ priority: 'background' });
 
 export const EXPLORER_RATE_LIMIT_DEFAULTS = Object.freeze({
     // Requests allowed on one host at once. SDK instances for every chain share
@@ -258,7 +264,7 @@ export class HostRateLimiter {
     }
 
     /**
-     * Take one FIFO send slot for a host.
+     * Take one send slot for a host, FIFO within each of two priority levels.
      *
      * The slot wraps the rate-limit gate as well as the send. A 429 therefore
      * holds only the small active set while the rest remain queued, and every
@@ -272,9 +278,10 @@ export class HostRateLimiter {
      * @param {AbortSignal} [signal]
      * @param {(() => Error) | null} [onPause]  single-attempt only: builds the
      *        error a queued waiter rejects with when the host is paused
+     * @param {'foreground'|'background'} [priority]
      * @returns {Promise<() => void>} releases the slot
      */
-    acquire(host, signal, onPause = null) {
+    acquire(host, signal, onPause = null, priority = 'foreground') {
         if (signal?.aborted) return Promise.reject(abortError());
         const st = this.state(host);
         const limit = Math.max(1, Math.floor(Number(this.opts.maxConcurrency) || 1));
@@ -307,6 +314,7 @@ export class HostRateLimiter {
             };
             const cancel = () => leave(abortError());
             if (onPause) enter.onPause = () => leave(onPause());
+            enter.priority = priority === 'background' ? 'background' : 'foreground';
             if (st.active < limit) {
                 enter();
                 return;
@@ -317,12 +325,13 @@ export class HostRateLimiter {
         });
     }
 
-    /** Fill free host slots from the FIFO queue. */
+    /** Fill free host slots, taking foreground FIFO before background FIFO. */
     drain(host) {
         const st = this.state(host);
         const limit = Math.max(1, Math.floor(Number(this.opts.maxConcurrency) || 1));
         while (st.active < limit && st.waiters.length > 0) {
-            const enter = st.waiters.shift();
+            const foreground = st.waiters.findIndex((waiter) => waiter.priority !== 'background');
+            const [enter] = st.waiters.splice(foreground >= 0 ? foreground : 0, 1);
             enter();
         }
     }
@@ -570,15 +579,18 @@ export class HostRateLimiter {
      * @param {number} [maxRetries] retries available to this HTTP method
      * @param {AbortSignal} [signal] cancels rate-limit and pacing waits
      * @param {(err: any) => boolean} [retryable] classifies a failure as transient
-     * @param {{ singleAttempt?: boolean, route?: string }} [policy]
+     * @param {{ singleAttempt?: boolean, route?: string,
+     *           priority?: 'foreground'|'background' }} [policy]
      *        `singleAttempt` sends at most once and fails at once while the
      *        host is paused, instead of retrying or sleeping out the pause (the
      *        caller asked for noRetry); `route` is the request's route class,
-     *        which picks the rate-limit bucket it is paced by
+     *        which picks the rate-limit bucket it is paced by; `priority`
+     *        defaults to foreground and only changes queued send-slot order
      */
     async request(
         host, key, send, tooLong, maxRetries = this.opts.maxRetries, signal,
-        retryable = isTransientReadError, { singleAttempt = false, route = DEFAULT_BUCKET } = {},
+        retryable = isTransientReadError,
+        { singleAttempt = false, route = DEFAULT_BUCKET, priority = 'foreground' } = {},
     ) {
         if (signal?.aborted) throw abortError();
         const configuredCap = Number.isFinite(this.opts.maxRetries)
@@ -603,7 +615,9 @@ export class HostRateLimiter {
             const pending = this.inFlight.get(key);
             if (pending) return pending.then(cloneResponse);
         }
-        const run = this.attempt(host, send, tooLong, retryBudget, signal, retryable, singleAttempt, route);
+        const run = this.attempt(
+            host, send, tooLong, retryBudget, signal, retryable, singleAttempt, route, priority,
+        );
         if (!key) return run;
         this.inFlight.set(key, run);
         try {
@@ -623,7 +637,10 @@ export class HostRateLimiter {
         for (const [k, v] of this.recent) if (v.at < cutoff) this.recent.delete(k);
     }
 
-    async attempt(host, send, tooLong, maxRetries, signal, retryable, singleAttempt = false, route = DEFAULT_BUCKET) {
+    async attempt(
+        host, send, tooLong, maxRetries, signal, retryable, singleAttempt = false,
+        route = DEFAULT_BUCKET, priority = 'foreground',
+    ) {
         const st = this.state(host);
         const deadline = this.now() + this.opts.maxTotalMs;
         const paused = () => tooLong(this.blockedSeconds(host), this.pausedSeconds(host) > 0);
@@ -645,7 +662,9 @@ export class HostRateLimiter {
             if (bucketWait > 0) throw tooLong(bucketWait, true);
             // The send slot wraps the gate, the trial wait and the send, so
             // queued requests observe a host pause before reaching the network.
-            const release = await this.acquire(host, signal, singleAttempt ? paused : null);
+            const release = await this.acquire(
+                host, signal, singleAttempt ? paused : null, priority,
+            );
             try {
                 // A deadline of now turns any host pause into an immediate refusal.
                 const waitSeconds = await this.gate(host, singleAttempt ? this.now() : deadline, signal);
@@ -776,10 +795,19 @@ async function currentResponse(send, isCurrent) {
 // axios serializes into the URL) untouched.
 const SINGLE_ATTEMPT = Symbol('xc.singleAttempt');
 const singleAttemptParams = new WeakSet();
+const backgroundPriorityParams = new WeakSet();
 
 function isSingleAttempt(config) {
     const params = config && config.params;
     return Boolean(params && typeof params === 'object' && singleAttemptParams.has(params));
+}
+
+function requestPriority(config) {
+    if (config?.priority === EXPLORER_BACKGROUND_REQUEST.priority) return 'background';
+    const params = config && config.params;
+    return params && typeof params === 'object' && backgroundPriorityParams.has(params)
+        ? 'background'
+        : 'foreground';
 }
 
 // A caller's `fresh` rides the same way: the read guards a signature, so it
@@ -834,7 +862,11 @@ function wrapExplorerAxios(client, limiter, maxRetries, isCurrent = () => true) 
             host, key, () => currentResponse(() => get(url, sent), isCurrent),
             (s, rateLimited) => pausedError(s, config, rateLimited),
             maxRetries, config?.signal, undefined,
-            { singleAttempt: isSingleAttempt(config), route: routeClass('GET', url) },
+            {
+                singleAttempt: isSingleAttempt(config),
+                route: routeClass('GET', url),
+                priority: requestPriority(config),
+            },
         );
     };
     if (post) {
@@ -846,7 +878,11 @@ function wrapExplorerAxios(client, limiter, maxRetries, isCurrent = () => true) 
                 host, null, () => currentResponse(() => post(url, body, sent), isCurrent),
                 (s, rateLimited) => pausedError(s, config, rateLimited),
                 maxRetries, config?.signal, undefined,
-                { singleAttempt: isSingleAttempt(config), route: routeClass('POST', url) },
+                {
+                    singleAttempt: isSingleAttempt(config),
+                    route: routeClass('POST', url),
+                    priority: requestPriority(config),
+                },
             );
         };
     }
@@ -925,11 +961,14 @@ export async function retryRateLimitedPreflight(sdk, run, opts = {}) {
  * @param {any} sdk
  * @param {string} path  explorer path below `/<COIN>/api`, already encoded
  * @param {() => Promise<any>} fallback
+ * @param {{priority?: 'foreground'|'background'}} [opts]
  * @returns {Promise<any>}
  */
-export async function explorerReadOnce(sdk, path, fallback) {
+export async function explorerReadOnce(sdk, path, fallback, opts = {}) {
     const explorer = sdk && sdk.explorer;
-    if (explorer && typeof explorer.get === 'function') return explorer.get(path, { noRetry: true });
+    if (explorer && typeof explorer.get === 'function') {
+        return explorer.get(path, { ...opts, noRetry: true });
+    }
     return fallback();
 }
 
@@ -944,11 +983,14 @@ export async function explorerReadOnce(sdk, path, fallback) {
  * @param {any} sdk
  * @param {string} path  explorer path below `/<COIN>/api`, already encoded
  * @param {() => Promise<any>} fallback
+ * @param {{priority?: 'foreground'|'background'}} [opts]
  * @returns {Promise<any>}
  */
-export async function explorerReadFresh(sdk, path, fallback) {
+export async function explorerReadFresh(sdk, path, fallback, opts = {}) {
     const explorer = sdk && sdk.explorer;
-    if (explorer && typeof explorer.get === 'function') return explorer.get(path, { fresh: true });
+    if (explorer && typeof explorer.get === 'function') {
+        return explorer.get(path, { ...opts, fresh: true });
+    }
     return fallback();
 }
 
@@ -1026,6 +1068,10 @@ function wrapExplorerClient(explorer, limiter) {
                 singleAttemptParams.add(params);
             }
             if (opts && opts[FRESH] && params && typeof params === 'object') freshParams.add(params);
+            if (opts?.priority === EXPLORER_BACKGROUND_REQUEST.priority
+                && params && typeof params === 'object') {
+                backgroundPriorityParams.add(params);
+            }
             return params;
         };
     }

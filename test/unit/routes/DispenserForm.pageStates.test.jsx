@@ -48,6 +48,12 @@ const holds = (node, test) => {
         : (value && typeof value === 'object' ? holds(value, test) : false)));
 };
 
+const hasTranslationFallback = (node, fallback) => node.type === 'CallExpression'
+    && node.callee.type === 'Identifier'
+    && node.callee.name === 't'
+    && node.arguments[2]?.type === 'StringLiteral'
+    && node.arguments[2].value === fallback;
+
 describe('DispenserForm: every wrap() call passes a page template', () => {
     it('roots each wrap() call in ListPage, FormPage or ResultScreen', () => {
         const roots = wrapRoots();
@@ -63,7 +69,7 @@ describe('DispenserForm: every wrap() call passes a page template', () => {
         const roots = wrapRoots();
         const rootsHolding = (test) => roots.filter(({ arg }) => holds(arg, test)).map(({ name }) => name);
         expect(rootsHolding((node) => node.type === 'Identifier' && node.name === 'loadError')).toEqual(['ListPage']);
-        expect(rootsHolding((node) => node.type === 'JSXText' && node.value.includes('Loading…'))).toEqual(['ListPage']);
-        expect(rootsHolding((node) => node.type === 'JSXText' && node.value.includes('Dispenser opened'))).toEqual(['ListPage']);
+        expect(rootsHolding((node) => hasTranslationFallback(node, 'Loading…'))).toEqual(['ListPage']);
+        expect(rootsHolding((node) => hasTranslationFallback(node, 'Dispenser opened'))).toEqual(['ListPage']);
     });
 });

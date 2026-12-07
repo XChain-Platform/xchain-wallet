@@ -65,7 +65,8 @@ async function installOracleReads(page) {
         globalThis.__xchainOracleE2E = { market, record };
     }, { market: MARKET, record: RECORD });
 
-    await page.route('**/src/messaging.js*', async (route) => {
+    // The host call lives in messagingTransport.js, shared by every messaging helper.
+    await page.route('**/src/messagingTransport.js*', async (route) => {
         const response = await route.fetch();
         const source = await response.text();
         const original = `    const { sendMessage: sendToHost } = await loadHostBridge();

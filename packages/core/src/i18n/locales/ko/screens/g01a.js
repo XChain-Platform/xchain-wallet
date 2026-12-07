@@ -1,0 +1,77 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC – https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of XChain Platform. Licensed under the GNU Affero
+// General Public License v3.0 or later; see LICENSE.md. A commercial
+// license (without AGPL source-disclosure terms) is available -
+// contact legal@dankest.llc.
+
+const messages = {
+    'screen.ConnectApproval.invalidRequest': '이 연결 요청은 누락되었거나 유효하지 않습니다.',
+    'screen.ConnectApproval.expiredRequest': '이 연결 요청은 만료되었습니다.',
+    'screen.ConnectApproval.accountMissing': '공유할 계정을 하나 이상 선택하세요.',
+    'screen.ConnectApproval.networkMissing': '네트워크를 하나 이상 선택하세요.',
+    'screen.ConnectApproval.permissionAccounts': '공유한 계정의 주소와 잔액 보기',
+    'screen.ConnectApproval.permissionSignatures': '서명이 필요할 때마다 사용자에게 요청하기',
+    'screen.ConnectApproval.networksFieldLabel': '사이트에서 볼 수 있는 네트워크',
+    'screen.ConnectApproval.accountsFieldLabel': '사이트에서 볼 수 있는 계정',
+    'screen.ConnectApproval.networksFieldHelp': '이 사이트에서 볼 수 있는 코인입니다. 코인을 켜면 해당 코인의 모든 네트워크에 있는 주소가 공유됩니다.',
+    'screen.ConnectApproval.accountsFieldHelp': '이 사이트에서 볼 수 있는 계정의 주소와 잔액입니다. 사용자에게 묻지 않고 서명하거나 자금을 사용할 수는 없습니다.',
+    'screen.ConnectApproval.networksPickerTitle': '네트워크 선택',
+    'screen.ConnectApproval.accountsPickerTitle': '계정 선택',
+    'screen.ConnectApproval.networksPlaceholder': '네트워크 선택',
+    'screen.ConnectApproval.accountsPlaceholder': '계정 선택',
+    'screen.ConnectApproval.primaryAccountPlaceholder': '기본 계정',
+    'screen.ConnectApproval.pickerSelected': '{count}개 선택됨',
+    'screen.ConnectApproval.fixThingsToContinue': '{count, plural, one {계속하려면 #개 항목을 수정하세요} other {계속하려면 #개 항목을 수정하세요}}',
+    'screen.SignApproval.coSignTransaction': '거래 공동 서명',
+    'screen.SignApproval.noSigningWallet': '서명 가능한 지갑이 없습니다.',
+    'screen.SignApproval.failedToLoadWallets': '지갑을 불러오지 못했습니다.',
+    'screen.SignApproval.noSigningAddress': '서명 주소 없음',
+    'screen.SignApproval.couldNotCheckBalance': '잔액을 확인할 수 없습니다.',
+    'screen.SignApproval.balanceAfter': '거래 후 잔액({ticker})',
+    'screen.SignApproval.failedToDecodeTransaction': '거래를 디코딩하지 못했습니다.',
+    'screen.SignApproval.missingCoSignDetails': '공동 서명 요청 세부 정보가 없습니다.',
+    'screen.SignApproval.failedToDecodeCoSign': '공동 서명 요청을 디코딩하지 못했습니다.',
+    'screen.SignApproval.approveRequest': '요청 승인',
+    'screen.SignApproval.signingInputMissing': '서명 입력 {number}이(가) 이 거래에 없습니다.',
+    'screen.SignApproval.conflictingSignatureFlags': '입력 {number}에서 서로 충돌하는 서명 플래그를 요청합니다.',
+    'screen.SignApproval.signatureLeavesTransactionOpen': '입력 {number}에서 서명 후에도 거래의 일부를 변경할 수 있게 두는 서명을 요청합니다.',
+    'screen.SignApproval.actionNotExplained': '이 거래에 포함된 동작을 안전하게 설명할 수 없습니다.',
+    'screen.SignApproval.paymentAddressUnexplained': '이 거래는 디코딩된 동작으로 설명되지 않는 주소로 자금을 지급합니다.',
+    'screen.SignApproval.watcherTransaction': '다른 휴대전화가 이 지갑의 서명을 담당하므로 이 기기에서는 서명하거나 비밀번호를 요청하지 않습니다. 이 요청을 거부하고 서명되지 않은 거래를 서명하는 휴대전화로 가져가세요.',
+    'screen.SignApproval.watcherOther': '다른 휴대전화가 이 지갑의 서명을 담당하므로 이 기기에서는 서명하거나 비밀번호를 요청하지 않습니다. 이 요청을 거부하거나 이 기기에서 서명하는 지갑을 사용하세요.',
+    'screen.SignApproval.approvalFailed': '승인하지 못했습니다.',
+    'screen.SignApproval.appLabel': '앱',
+    'screen.SignApproval.confirmation': '확인',
+    'screen.SignApproval.balancePreviewUnavailable': '잔액 미리 보기를 사용할 수 없습니다.',
+    'screen.SignApproval.notChecked': '확인하지 않음',
+    'screen.SignApproval.addressBelowForSite': '{site}에 대해 {sentence} 아래 주소',
+    'screen.SignApproval.forSite': '{site}에 대해 {sentence}',
+    'screen.SignApproval.outsideAccountPolicy': '이 요청은 계정 정책 범위를 벗어납니다.',
+    'screen.SignApproval.outsideAccountPolicyBecause': '이 요청은 {reason} 때문에 계정 정책 범위를 벗어납니다.',
+    'screen.AmountField.decimalPlaces': '금액은 소수점 이하 {limit}자리까지만 입력할 수 있습니다.',
+    'screen.AmountField.invalidDecimal': '1,234.56 또는 1.234,56과 같은 올바른 소수 금액을 입력하세요.',
+    'screen.AmountField.approximateAmount': '≈ {amount} {unit}',
+    'screen.AmountField.approximateDexAmount': '≈ {amount} {unit} · DEX 가격',
+    'screen.BalanceList.openDetails': '{name} 세부 정보 열기',
+    'screen.BalanceList.quantitySpeech': '{partial, select, true {최소 } other {}}{amount} {ticker}{pending, select, true { 확정됨} other {}}',
+    'screen.BalanceList.pendingSpeech': '{amount} {ticker} 대기 중',
+    'screen.BalanceList.fiatSpeech': '{partial, select, true {최소 } other {}}{amount}{market, select, true {, DEX 가격} other {}}',
+    'screen.BalanceList.balanceHidden': '잔액 숨김',
+    'screen.BalanceList.inEscrow': '+ {amount} 에스크로 보관 중',
+    'screen.BalanceList.inClosingDispenser': '+ {amount} 종료 중인 디스펜서에 있음',
+    'screen.BalanceList.escrowAndClosing': '+ {amount} 에스크로 보관 중(종료 중인 디스펜서에 {closingAmount} 있음)',
+    'screen.BalanceList.marketPrice': '{amount} · DEX 가격',
+    'screen.BetMarketCard.yourPosition': '내 포지션: {position}',
+    'screen.BetMyBetsPanel.noAddressPositions': '어느 주소의 포지션도 불러올 수 없습니다.',
+    'screen.BetMyBetsPanel.someAddressPositions': '주소 {count}개의 포지션을 불러올 수 없습니다. 목록이 완전하지 않을 수 있습니다.',
+    'screen.BetMyBetsPanel.olderPositions': '일부 이전 포지션을 불러올 수 없습니다. 목록이 완전하지 않을 수 있습니다.',
+    'screen.BetMyBetsPanel.loadPositionsFailed': '포지션을 불러올 수 없습니다. 다시 시도하세요.',
+    'screen.ConfirmActionModal.walletServiceNoExplanation': '지갑 서비스가 설명을 반환하지 않아 요청이 중단되었습니다.',
+    'screen.DemoExitConfirm.message': '이 기기에서 데모 지갑과 모든 샘플 계정, 주소, 잔액 및 기록을 영구적으로 삭제합니다. 실제 지갑과 해당 데이터에는 영향을 주지 않습니다. 다른 지갑이 있으면 앱에서 해당 지갑을 엽니다. 그렇지 않으면 앱에서 로컬 데모 지갑 데이터를 지우고 지갑 설정으로 돌아갑니다. 이 작업은 실행 취소할 수 없습니다.',
+};
+
+export default messages;

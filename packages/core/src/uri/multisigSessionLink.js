@@ -6,7 +6,7 @@
 import { base64urlnopad } from '@scure/base';
 import { decodeEnvelope, encodeEnvelope } from './multisigPsbtEnvelope.js';
 import { t } from '../i18n/index.js';
-import '../i18n/locales/en/multisig.js';
+import '../i18n/locales/en/firstPaint.js';
 
 const LINK_PREFIX = 'xchain://multisig-sign';
 const REQUEST_KINDS = new Set([

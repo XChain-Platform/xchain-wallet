@@ -32,6 +32,7 @@ import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 import { surfacesEntry } from '../_action-entries.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -131,10 +132,12 @@ assert.ok(
     'TokenAdminForm no longer paints Lock token with the danger variant',
 );
 assert.ok(
-    /label="Type LOCK to confirm"/.test(src)
+    /label=\{t\(["']screen\.SleepForm\.typeLOCKToConfirm["'], \{\}, ["']Type LOCK to confirm["']\)\}/.test(src)
         && /t\('common\.typedConfirmationHint', \{ word: 'LOCK' \}\)/.test(src),
     'Lock token keeps its typed LOCK confirmation with the plain typing hint',
 );
+assert.equal(en['screen.SleepForm.typeLOCKToConfirm'], 'Type LOCK to confirm',
+    'typed LOCK label remains in the English dictionary');
 
 // --- 8. ActionsMenu + App.jsx sub-routes ------------------------------
 

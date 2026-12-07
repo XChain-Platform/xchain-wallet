@@ -154,7 +154,7 @@ describe('ExecuteContractForm argument validation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Call Contract' }));
 
         expect(await screen.findByRole('alert'))
-            .toHaveTextContent('Method cannot contain text-direction control characters.');
+            .toHaveTextContent("Method can't contain text-direction control characters.");
         expect(screen.queryByRole('form', { name: /Review/ })).toBeNull();
     });
 

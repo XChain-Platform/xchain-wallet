@@ -88,7 +88,7 @@ describe('MySwapsView: cancel row status', () => {
 
         expect(utils.getByText('No swaps yet')).toBeTruthy();
         expect(utils.queryByText('Swap explorer unavailable')).toBeNull();
-        expect(utils.queryByText('Could not load your swaps. Try again.')).toBeNull();
+        expect(utils.queryByText('Couldn\'t load your swaps. Try again.')).toBeNull();
         expect(utils.queryByRole('button', { name: 'Try Again' })).toBeNull();
     });
 
@@ -104,7 +104,7 @@ describe('MySwapsView: cancel row status', () => {
         expect(utils.queryByRole('list', { name: 'Swaps' })).toBeNull();
     });
 
-    it('an invalid cancel row does not cancel the swap; it stays Open with Cancel offered', async () => {
+    it('an invalid cancel row doesn\'t cancel the swap; it stays Open with Cancel offered', async () => {
         const utils = await open([swapRow(700)], [cancelRow(700, { status: 'invalid' })]);
         const list = utils.getByRole('list', { name: 'Swaps' });
         const row = list.querySelector(`[data-swap-row="${CHAIN}:700"]`);
@@ -158,12 +158,12 @@ describe('MySwapsView: cancel row status', () => {
 
         fireEvent.click(utils.getByRole('button', { name: /^Cancel swap/ }));
 
-        expect(utils.getByText('This swap has an invalid action ID and cannot be changed.')).toBeTruthy();
+        expect(utils.getByText('This swap has an invalid action ID and can\'t be changed.')).toBeTruthy();
         // G22: the submit stays pressable; pressing it names the problem and composes nothing.
         const submit = utils.getByRole('button', { name: 'Cancel Swap' });
         expect(submit.disabled).toBe(false);
         fireEvent.click(submit);
-        expect(utils.getAllByText('This swap has an invalid action ID and cannot be changed.').length).toBeGreaterThanOrEqual(1);
+        expect(utils.getAllByText('This swap has an invalid action ID and can\'t be changed.').length).toBeGreaterThanOrEqual(1);
         expect(utils.getByRole('button', { name: 'Cancel Swap' })).toBeTruthy();
     });
 
@@ -173,7 +173,7 @@ describe('MySwapsView: cancel row status', () => {
             [null, 'bad-row'],
         );
 
-        expect(utils.queryByText('Could not load your swaps. Try again.')).toBeNull();
+        expect(utils.queryByText('Couldn\'t load your swaps. Try again.')).toBeNull();
         const list = utils.getByRole('list', { name: 'Swaps' });
         expect(list.querySelectorAll(`[data-swap-row="${CHAIN}:750"]`)).toHaveLength(1);
         expect(within(list).getAllByText('Swap 500 DOGESWAP')).toHaveLength(1);

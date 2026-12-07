@@ -1,3 +1,6 @@
+import '../../i18n/locales/en/screens/g16Boot.js';
+import { t } from '../../i18n/index.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -16,7 +19,7 @@
 // be mounted once near the app root so every banner / staleness label
 // reads from a single source of truth.
 //
-// chainIds default to the keys of `settings.fees`, the same
+// chainIds default to the keys of `settings["fees"]`, the same
 // "active chain" definition `bridge.getActiveChains` uses (§43.2),
 // keeping the user's view consistent with what dApps see.
 //
@@ -231,10 +234,10 @@ export function useReachability(opts = {}) {
             failuresRef.current = 0;
             provisionalRef.current = null;
             setLoading(false);
-            setOverall('offline');
+            setOverall(/* i18n-ignore: machine state token */ 'offline');
             setPerChain([]);
             setLastChecked(Date.now());
-            setError('The device is offline.');
+            setError(t("screen.useReachability.theDeviceIsOffline", {}, "The device is offline."));
             return;
         }
         if (typeof messaging?.checkReachabilityRequest !== 'function') {
@@ -374,27 +377,23 @@ export function useReachability(opts = {}) {
             // than leaving a stale "offline" on screen with nothing behind it.
             // The provisional verdict goes with it: it was evidence about a
             // chain set nobody is showing any more.
-            setOverall('unknown');
+            setOverall(/* i18n-ignore: machine state token */ 'unknown');
             setPerChain([]);
             setLoading(false);
             provisionalRef.current = null;
         }
         if (!isDocumentHidden()) probe();
         if (intervalMs > 0) {
-            // A hidden app shows no banner, so the poll skips its beats until it is seen again.
-            pollRef.current = setInterval(() => { if (!isDocumentHidden()) probe(); }, intervalMs);
+            pollRef.current = startVisibleInterval(probe, intervalMs);
         }
-        const onVisible = () => { if (!isDocumentHidden()) probe(); };
-        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
         return () => {
             mountedRef.current = false;
             sharedEntry?.listeners.delete(adopt);
-            if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
             // Retire this probe generation: a response still in flight is
             // about a chain set we are no longer showing.
             seqRef.current += 1;
             if (pollRef.current) {
-                clearInterval(pollRef.current);
+                pollRef.current();
                 pollRef.current = null;
             }
             if (retryRef.current) {

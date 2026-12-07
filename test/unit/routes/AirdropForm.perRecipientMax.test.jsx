@@ -373,7 +373,7 @@ describe('AirdropForm Max fills a per-recipient share, not the balance', () => {
         expect(alert.textContent).not.toContain('no spendable UTXOs');
     });
 
-    it('stays ungated when the balance cannot be read', async () => {
+    it('stays ungated when the balance can\'t be read', async () => {
         // An explorer hiccup must not block every airdrop; the confirm
         // page's preflight is still behind it.
         const messaging = mountAirdrop();
@@ -462,7 +462,7 @@ describe('AirdropForm counts only the recipients the token pays', () => {
         );
     });
 
-    it('keeps the full count when the access lists cannot be read', async () => {
+    it('keeps the full count when the access lists can\'t be read', async () => {
         mountAirdrop({ access: { allow: [RECIPIENTS[0]], failRead: true } });
         await pasteRecipients();
         fireEvent.change(amountField(), { target: { value: '1' } });
@@ -479,7 +479,7 @@ describe('AirdropForm counts only the recipients the token pays', () => {
         await flushTimers();
         expect(screen.getByTestId('confirm-modal')).toBeInTheDocument();
         expect(document.body.textContent).toContain(
-            'It combines other lists, which this wallet cannot count. This token has an allow or block list, '
+            'It combines other lists, which this wallet can\'t count. This token has an allow or block list, '
                 + 'so the network may pay fewer addresses than shown here.',
         );
         expect(document.body.textContent).not.toMatch(/airdrop pays 0/i);

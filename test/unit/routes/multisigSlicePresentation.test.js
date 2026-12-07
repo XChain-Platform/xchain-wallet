@@ -59,9 +59,9 @@ describe('multisig slice presentation safeguards', () => {
         const sign = route('SignMessageForm.jsx');
         const verify = route('VerifySignatureForm.jsx');
 
-        expect(sign).toContain('Message signing is not available in this app.');
+        expect(sign).toContain("Message signing isn't available in this app.");
         expect(sign).not.toContain('messaging.signMessageRequest is not available');
-        expect(verify).toContain('Signature verification is not available in this app.');
+        expect(verify).toContain("Signature verification isn't available in this app.");
         expect(verify).not.toContain('messaging.verifyMessageRequest is not available');
     });
 });

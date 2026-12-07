@@ -1,0 +1,203 @@
+// Copyright © 2025–2026 Dankest, LLC
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { sendBatchCapacity } from '../sendBatchCapacity.js';
+import { signerSupportsEnvelopeReveal } from '../signerCapability.js';
+import {
+    createJobStore,
+    LARGE_MULTI_SEND_JOB_KIND,
+} from './jobStore.js';
+import { estimateJobFee, planBatches } from './planBatches.js';
+import { reconcileJob } from './reconcileJob.js';
+import { runJob } from './runJob.js';
+
+function requireText(value, field, caller) {
+    if (typeof value !== 'string' || value.trim().length === 0) {
+        throw new TypeError(`${caller}: ${field} is required`);
+    }
+    return value.trim();
+}
+
+function requestIdentity(req, caller) {
+    return {
+        walletId: requireText(req?.walletId, 'walletId', caller),
+        jobId: requireText(req?.jobId, 'jobId', caller),
+    };
+}
+
+function storeFor(vault, walletId) {
+    return createJobStore({ vault, walletId });
+}
+
+function runnableJob(job) {
+    if (!job) return null;
+    const runnable = {
+        ...job.approvedPlan,
+        ...job,
+        batches: job.batches,
+    };
+    if (runnable.executionSource) runnable.from = runnable.executionSource;
+    return runnable;
+}
+
+async function executionSource({ vault }, walletId, from) {
+    const candidates = await vault?.addresses?.findBy?.('address', from) ?? [];
+    for (const address of candidates) {
+        const account = await vault.accounts?.get?.(address.accountId);
+        if (account?.walletId !== walletId) continue;
+        return {
+            address: from,
+            publicKey: address.publicKey,
+            addressId: address.id,
+            derivationPath: address.derivationPath,
+        };
+    }
+    throw new Error('largeMultiSend.start: source address record is required');
+}
+
+async function pendingRecordFor(store, jobId) {
+    const records = await store.collection.list();
+    return records.find((record) => (
+        record?.params?.[LARGE_MULTI_SEND_JOB_KIND]?.jobId === jobId
+        && record.params[LARGE_MULTI_SEND_JOB_KIND].walletId === store.walletId
+    )) ?? null;
+}
+
+async function runnerStore(store, jobId) {
+    const record = await pendingRecordFor(store, jobId);
+    if (!record) throw new Error(`largeMultiSend routes: no job "${jobId}"`);
+    return {
+        get: async () => runnableJob(await store.get(jobId)),
+        put: async (job) => {
+            const current = await store.collection.get(record.id);
+            if (!current) throw new Error(`largeMultiSend routes: no job "${jobId}"`);
+            await store.collection.put({
+                ...current,
+                params: {
+                    ...current.params,
+                    [LARGE_MULTI_SEND_JOB_KIND]: JSON.parse(JSON.stringify(job)),
+                },
+            });
+        },
+    };
+}
+
+function sdkFor(sdkRegistry, chainId) {
+    const sdk = sdkRegistry?.get?.(chainId);
+    if (!sdk) throw new Error(`largeMultiSend routes: no SDK for "${chainId}"`);
+    return sdk;
+}
+
+function sdkAtFeeRate(sdk, feeRate) {
+    const encoder = Object.create(sdk.encoder);
+    encoder.getFeeTiers = async () => ({ high: { rate: feeRate } });
+    const routed = Object.create(sdk);
+    Object.defineProperty(routed, 'encoder', { value: encoder });
+    return routed;
+}
+
+const runningJobs = new Map();
+
+function execute(job, store, deps, requestedFeeRate) {
+    const jobId = job?.jobId;
+    if (runningJobs.has(jobId)) return runningJobs.get(jobId);
+    const run = executeOnce(job, store, deps, requestedFeeRate)
+        .finally(() => { runningJobs.delete(jobId); });
+    runningJobs.set(jobId, run);
+    return run;
+}
+
+async function executeOnce(job, store, { sdkRegistry, signer, onProgress }, requestedFeeRate) {
+    const runnable = runnableJob(job);
+    const feeRate = Number(requestedFeeRate ?? runnable.feeRate);
+    if (!Number.isFinite(feeRate) || feeRate <= 0) {
+        throw new TypeError('largeMultiSend routes: stored feeRate must be positive');
+    }
+    const sdk = sdkAtFeeRate(sdkFor(sdkRegistry, runnable.chain), feeRate);
+    return runJob({
+        job: runnable,
+        store: await runnerStore(store, runnable.jobId),
+        reconcile: reconcileJob,
+        estimateFee: (plan) => estimateJobFee(plan, feeRate),
+        signer,
+        sdk,
+        onProgress,
+    });
+}
+
+function publicStatus(job) {
+    const batches = job.batches.map((batch) => ({
+        index: batch.index,
+        state: batch.state,
+        txids: Array.isArray(batch.txids) ? [...batch.txids] : [],
+    }));
+    const stopped = job.batches.find((batch) => batch.state === 'stopped');
+    const firstPending = job.batches.find((batch) => (
+        batch.state !== 'broadcast' && batch.state !== 'confirmed'
+    ));
+    const complete = !firstPending;
+    return {
+        state: stopped ? 'stopped' : (complete ? 'complete' : 'running'),
+        batchIndex: (firstPending ?? job.batches.at(-1))?.index ?? 0,
+        batchCount: job.batches.length,
+        batches,
+        stoppedReason: stopped?.stopReason ?? stopped?.stoppedReason ?? null,
+    };
+}
+
+export async function handleLargeMultiSendStart(req, deps) {
+    const walletId = requireText(req?.walletId, 'walletId', 'largeMultiSend.start');
+    const chainId = requireText(req?.chainId, 'chainId', 'largeMultiSend.start');
+    const from = requireText(req?.from, 'from', 'largeMultiSend.start');
+    if (!Array.isArray(req?.rows) || req.rows.length === 0) {
+        throw new TypeError('largeMultiSend.start: rows must be a non-empty array');
+    }
+    const feeRate = Number(req?.feeRate);
+    if (!Number.isFinite(feeRate) || feeRate <= 0) {
+        throw new TypeError('largeMultiSend.start: feeRate must be positive');
+    }
+    const chain = deps?.chainRegistry?.get?.(chainId);
+    if (!chain) throw new Error(`largeMultiSend.start: no chain "${chainId}"`);
+    const source = await executionSource(deps, walletId, from);
+    const plan = planBatches({
+        rows: req.rows,
+        chain,
+        from,
+        capacity: sendBatchCapacity({
+            chain,
+            signerSupportsEnvelope: signerSupportsEnvelopeReveal(deps?.signer),
+        }),
+    });
+    const store = storeFor(deps?.vault, walletId);
+    let job = await store.create(plan);
+    job = { ...runnableJob(job), feeRate, executionSource: source };
+    await (await runnerStore(store, plan.jobId)).put(job);
+    await execute(job, store, deps, feeRate);
+    return { jobId: plan.jobId };
+}
+
+export async function handleLargeMultiSendStatus(req, { vault }) {
+    const { walletId, jobId } = requestIdentity(req, 'largeMultiSend.status');
+    const job = await storeFor(vault, walletId).get(jobId);
+    if (!job) throw new Error(`largeMultiSend.status: no job "${jobId}"`);
+    return publicStatus(job);
+}
+
+export async function handleLargeMultiSendResume(req, deps) {
+    const { walletId, jobId } = requestIdentity(req, 'largeMultiSend.resume');
+    const store = storeFor(deps?.vault, walletId);
+    const job = await store.get(jobId);
+    if (!job) throw new Error(`largeMultiSend.resume: no job "${jobId}"`);
+    await execute(job, store, deps);
+    return { jobId };
+}
+
+export async function handleLargeMultiSendList(req, { vault }) {
+    const walletId = requireText(req?.walletId, 'walletId', 'largeMultiSend.list');
+    const jobs = await storeFor(vault, walletId).list();
+    return {
+        jobs: jobs
+            .map((job) => ({ jobId: job.jobId, ...publicStatus(job) }))
+            .filter((job) => job.state !== 'complete'),
+    };
+}

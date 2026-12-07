@@ -151,11 +151,11 @@ describe('Bet tab', () => {
         expect(utils.calls.compose).toHaveLength(0);
     });
 
-    it('shows why the market owner cannot bet, with no Bet button', async () => {
+    it('shows why the market owner can\'t bet, with no Bet button', async () => {
         const utils = await openMarket('full', { addresses: [ORACLE_ADDR, ...ADDRS], active: 'ao' });
         const panel = utils.getByRole('tabpanel', { name: 'Buy' });
 
-        expect(within(panel).getByText(/^You run this market, so you cannot buy a position in it\./)).toBeTruthy();
+        expect(within(panel).getByText(/^You run this market, so you can't buy a position in it\./)).toBeTruthy();
         expect(within(panel).queryByRole('button', { name: 'Buy' })).toBeNull();
         expect(within(panel).queryByRole('list', { name: 'Outcome to back' })).toBeNull();
         // The From field stays so the wallet can switch to another address.
@@ -354,11 +354,11 @@ describe('Buy a position form rulings', () => {
         const utils = await openMarket();
         await openPlaceBet(utils);
         const tips = [...utils.container.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent);
-        expect(tips.some((t) => /cannot be cancelled or moved/.test(t))).toBe(true);
+        expect(tips.some((t) => /can't be cancelled or moved/.test(t))).toBe(true);
         expect(tips.some((t) => /receives any payout/.test(t))).toBe(true);
         expect(tips.some((t) => /splits the whole pot/.test(t))).toBe(true);
         const shown = [...utils.container.querySelectorAll('p')].filter((p) => !p.closest('[role="tooltip"]'));
-        expect(shown.some((p) => /^Once confirmed, a position cannot be cancelled/.test(p.textContent.trim()))).toBe(false);
+        expect(shown.some((p) => /^Once confirmed, a position can't be cancelled/.test(p.textContent.trim()))).toBe(false);
     });
 
     it('gives every button in the Buy a position form an icon', async () => {

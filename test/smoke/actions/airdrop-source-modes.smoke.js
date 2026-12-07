@@ -45,6 +45,7 @@ const wsRoot = join(here, '..', '..', '..');
 const formPath = join(wsRoot, 'packages/core/src/shared/routes/AirdropForm.jsx');
 assert.ok(existsSync(formPath), 'AirdropForm.jsx exists');
 const src = readFileSync(formPath, 'utf8');
+const screenCopy = readFileSync(join(wsRoot, 'packages/core/src/i18n/locales/en/screens/g02b.js'), 'utf8');
 
 // --- 1. Source-mode selector -------------------------------------------
 
@@ -54,7 +55,8 @@ for (const opt of ['paste', 'existing', 'holders']) {
     // A themed Select.Option with its icon since G119; a plain option also counts.
     assert.match(src, new RegExp(`<(?:Select\\.Option|option) value="${opt}"[\\s>]`), `Select offers the ${opt} option`);
 }
-assert.match(src, /label="Airdrop to"/, 'source-mode Select is labeled "Airdrop to"');
+assert.match(src, /label=\{t\('screen\.AirdropForm\.airdropTo'/, 'source-mode Select is labeled "Airdrop to"');
+assert.match(screenCopy, /"screen\.AirdropForm\.airdropTo": "Airdrop to"/, 'the source-mode label keeps its English copy');
 
 // --- 2. 'existing' mode: reuses PC-10 list plumbing, no LIST leg -------
 

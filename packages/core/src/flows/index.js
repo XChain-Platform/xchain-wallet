@@ -14,11 +14,13 @@ export {
     defaultAddressTypeForFormat,
     defaultAddressTypeForWallet,
 } from './_defaultAddressType.js';
+export { defaultAddressTypeForAccount } from './_addressIndexSpace.js';
 // Same reason: `addresses.byChain` in the extension's background host is
 // the query AddressList actually reads, so it needs the imported-WIF rule
 // as much as any flow does. Exporting it here is what keeps that host from
 // growing a sixth private copy of the rule.
 export {
+    addressBelongsToWallet,
     importedAddressIdsFor,
     importedAddressIdsForStrict,
     importedAddressIdsOfWallet,
@@ -59,7 +61,6 @@ export { submitAction } from './submitAction.js';
 export { sendToken, normalizeSource } from './sendToken.js';
 export { buildSendPsbt } from './buildSendPsbt.js';
 export {
-    MAX_SEND_LEGS,
     MultiSendUnsupportedError,
     normalizeSendLegs,
     buildSendParams,

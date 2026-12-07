@@ -1,0 +1,10 @@
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Google Inc.//Google Contacts 3.0//EN
+FN:Orin Vale
+N:Vale;Orin;;;
+TEL;TYPE=CELL:+1 202 555 0127
+EMAIL;TYPE=HOME:orin.vale@example.com
+EMAIL;TYPE=WORK:orin.vale@example.org
+ADR;TYPE=HOME:;;42 Juniper Loop;North Fern;WA;98104;United States
+END:VCARD

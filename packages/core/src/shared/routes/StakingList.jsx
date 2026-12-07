@@ -9,6 +9,7 @@
 // contact legal@dankest.llc.
 
 import { Fragment, useEffect, useMemo, useState } from 'react';
+import { t } from '../../i18n/index.js';
 import { AddressText, Button, EmptyState, Icon, ListPage, PageHeader, Screen, Select, Skeleton, StatusMessage } from '@xchain-wallet/core/ui';
 // The standard list filter, on the title line.
 import { ListFilterMenu } from '../components/ListFilterMenu.jsx';
@@ -40,8 +41,19 @@ import local from './StakingList.module.css';
 import { readFailureMessage } from '../utils/readFailureMessage.js';
 import { useNetworkOffline } from '../hooks/useNetworkOffline.js';
 import { OfflineEmptyState } from '../components/OfflineEmptyState.jsx';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/history.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/stakeNew.js';
+import '../../i18n/locales/en/walletMenu.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g13Staking.js';
 
 const chainRegistry = registryLib.defaultRegistry();
+const STAKING_TICK = 'XCHAIN';
 
 // The two staking lanes have different chain reach, so this
 // list scans them separately rather than scoping the whole page to one
@@ -63,16 +75,16 @@ const chainRegistry = registryLib.defaultRegistry();
 const VALIDATOR_COIN = 'bitcoin';
 
 const STAKING_STATUS_LABELS = Object.freeze({
-    active: 'Active',
-    cooldown: 'Releasing',
-    locked: 'Locked',
-    pending: 'Pending',
+    active: t("settings.developer.active", {}, "Active"),
+    cooldown: t("screen.StakingList.releasing", {}, "Releasing"),
+    locked: t("routes.manageToken.locked", {}, "Locked"),
+    pending: t("history.status.pending", {}, "Pending"),
 });
 
 export function stakingStatusLabel(status) {
     return Object.prototype.hasOwnProperty.call(STAKING_STATUS_LABELS, status)
         ? STAKING_STATUS_LABELS[status]
-        : 'Unknown';
+        : t("screen.StakingList.unknown", {}, "Unknown");
 }
 
 /**
@@ -208,7 +220,7 @@ export function StakingList({
                 setAddressesByChain(byChain || {});
             })
             .catch((err) => {
-                if (!cancelled) setAddressesError(readFailureMessage(err, 'load your staking addresses'));
+                if (!cancelled) setAddressesError(readFailureMessage(err, t('screen.StakingForm.loadStakingAddresses', undefined, 'load your staking addresses')));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging, activeAccountId, addressesReload, listShown]);
@@ -261,15 +273,15 @@ export function StakingList({
                     ...(isValidatorChain ? [
                         messaging.getStakesForAddress({ chainId: cid, address: addr })
                             .then((r) => { out.stakes = extractRows(r).map((row) => ({ ...row, _ownerAddress: addr })); })
-                            .catch((e) => { out.errors.push(readFailureMessage(e, 'load validator stakes')); }),
+                            .catch((e) => { out.errors.push(readFailureMessage(e, t("screen.StakingList.loadValidatorStakes", {}, "load validator stakes"))); }),
                         // Tagged with the owner like the other lanes, so the right
                         // panel can take one address's delegations from the list.
                         messaging.getDelegationsForAddress({ chainId: cid, address: addr })
                             .then((r) => { out.delegations = extractRows(r).map((row) => ({ ...row, _ownerAddress: addr })); })
-                            .catch((e) => { out.errors.push(readFailureMessage(e, 'load delegations')); }),
+                            .catch((e) => { out.errors.push(readFailureMessage(e, t("screen.StakingList.loadDelegations", {}, "load delegations"))); }),
                         messaging.getRewardsForAddress({ chainId: cid, address: addr })
                             .then((r) => { out.rewards = extractRows(r).map((row) => ({ ...row, _ownerAddress: addr })); })
-                            .catch((e) => { out.errors.push(readFailureMessage(e, 'load staking rewards')); }),
+                            .catch((e) => { out.errors.push(readFailureMessage(e, t("screen.StakingList.loadStakingRewards", {}, "load staking rewards"))); }),
                         // PC-47: the claim side of the unclaimed sum. Best-effort:
                         // a build without the route degrades to "nothing claimed
                         // yet", which OVERSTATES what is claimable, so the header
@@ -281,7 +293,7 @@ export function StakingList({
                             .then((r) => { out.rewardClaims = extractRows(r).map((row) => ({ ...row, _ownerAddress: addr })); })
                             .catch((e) => {
                                 out.rewardClaimsKnown = false;
-                                out.errors.push(readFailureMessage(e, 'load claimed staking rewards'));
+                                out.errors.push(readFailureMessage(e, t("screen.StakingList.loadClaimedStakingRewards", {}, "load claimed staking rewards")));
                             }),
                     ] : []),
                     // Contract lane: runs on EVERY staking chain.
@@ -347,7 +359,7 @@ export function StakingList({
                             rows: [],
                             rewards: [],
                             rewardClaims: [],
-                            error: readFailureMessage(err, 'load staking positions'),
+                            error: readFailureMessage(err, t("screen.StakingList.loadStakingPositions", {}, "load staking positions")),
                         },
                     }));
                 });
@@ -467,37 +479,37 @@ export function StakingList({
             query={query}
             onQueryChange={setQuery}
             active={statusFilter !== 'all' || sortBy !== 'newest'}
-            label="Filter staking"
-            searchPlaceholder="Search"
-            searchLabel="Search staking positions"
+            label={t("screen.StakingList.filterStaking", {}, "Filter staking")}
+            searchPlaceholder={t("routes.addressList.search", {}, "Search")}
+            searchLabel={t('screen.StakingList.searchStakingPositions', undefined, 'Search staking positions')}
             chainRegistry={chainRegistry}
             coinFamilies={coinFamilies}
             networkFilter={network}
             onNetworkFilterChange={setNetwork}
         >
             <Select
-                label="Status"
-                help="Shows only your staking positions in the status you pick, such as active or in cooldown."
+                label={t("governance.statusFilter.label", {}, "Status")}
+                help={t("screen.StakingList.showsOnlyYourStakingPositionsInTheStatusYouPickSuchAsAc", {}, "Shows only your staking positions in the status you pick, such as active or in cooldown.")}
                 size="md"
                 value={statusFilter}
                 onChange={(event) => setStatusFilter(event.target.value)}
             >
-                <Select.Option value="all" icon={<Icon.ListIcon />}>All statuses</Select.Option>
-                <Select.Option value="active" icon={<Icon.PlayIcon />}>Active</Select.Option>
-                <Select.Option value="locked" icon={<Icon.LockIcon />}>Locked</Select.Option>
-                <Select.Option value="pending" icon={<Icon.ClockIcon />}>Pending</Select.Option>
-                <Select.Option value="cooldown" icon={<Icon.PauseIcon />}>Cooldown</Select.Option>
+                <Select.Option value="all" icon={<Icon.ListIcon />}>{t("governance.statusFilter.all", {}, "All statuses")}</Select.Option>
+                <Select.Option value="active" icon={<Icon.PlayIcon />}>{t("settings.developer.active", {}, "Active")}</Select.Option>
+                <Select.Option value="locked" icon={<Icon.LockIcon />}>{t("routes.manageToken.locked", {}, "Locked")}</Select.Option>
+                <Select.Option value="pending" icon={<Icon.ClockIcon />}>{t("history.status.pending", {}, "Pending")}</Select.Option>
+                <Select.Option value="cooldown" icon={<Icon.PauseIcon />}>{t('screen.DeployContractForm.cooldown', undefined, 'Cooldown')}</Select.Option>
             </Select>
             <Select
-                label="Sort"
-                help="The order your staking positions are listed in: newest, oldest, or by token name."
+                label={t("home.filter.sort", {}, "Sort")}
+                help={t("screen.StakingList.theOrderYourStakingPositionsAreListedInNewestOldestOrBy", {}, "The order your staking positions are listed in: newest, oldest, or by token name.")}
                 size="md"
                 value={sortBy}
                 onChange={(event) => setSortBy(event.target.value)}
             >
-                <Select.Option value="newest" icon={<Icon.HistoryIcon />}>Newest first</Select.Option>
-                <Select.Option value="oldest" icon={<Icon.ClockIcon />}>Oldest first</Select.Option>
-                <Select.Option value="token" icon={<Icon.TokenIcon />}>Token A to Z</Select.Option>
+                <Select.Option value="newest" icon={<Icon.HistoryIcon />}>{t("screen.StakingList.newestFirst", {}, "Newest first")}</Select.Option>
+                <Select.Option value="oldest" icon={<Icon.ClockIcon />}>{t("screen.StakingList.oldestFirst", {}, "Oldest first")}</Select.Option>
+                <Select.Option value="token" icon={<Icon.TokenIcon />}>{t("screen.StakingList.tokenAToZ", {}, "Token A to Z")}</Select.Option>
             </Select>
         </ListFilterMenu>
     );
@@ -561,13 +573,13 @@ export function StakingList({
     const header = (
         <PageHeader
             onBack={onBack}
-            backLabel="Back to home"
-            title="Staking"
+            backLabel={t("screen.StakingList.backToHome", {}, "Back to home")}
+            title={t("walletMenu.row.staking", {}, "Staking")}
             trailing={(
                 <>
                     {filterMenu}
                     {onNewStake ? (
-                        <Button variant="secondary" icon={<Icon.PlusIcon />} aria-label="New Stake" title="New Stake" onClick={() => onNewStake()}>
+                        <Button variant="secondary" icon={<Icon.PlusIcon />} aria-label={t('stakeNew.title', undefined, 'New Stake')} title={t("stakeNew.title", {}, "New Stake")} onClick={() => onNewStake()}>
                             {null}
                         </Button>
                     ) : null}
@@ -602,12 +614,12 @@ export function StakingList({
                 <ListDetailSplit
                     measureRef={layoutRef}
                     storageKey="staking"
-                    resizeLabel="Resize the staking list"
-                    resizeHint="Drag to resize the staking list, or press Enter to reset."
+                    resizeLabel={t("screen.StakingList.resizeTheStakingList", {}, "Resize the staking list")}
+                    resizeHint={t("screen.StakingList.dragToResizeTheStakingListOrPressEnterToReset", {}, "Drag to resize the staking list, or press Enter to reset.")}
                     layoutName="two-panel"
                     list={listPage}
-                    listLabel="Staking positions"
-                    detailLabel={shownRow?.name || 'Stake'}
+                    listLabel={t("screen.StakingList.stakingPositions", {}, "Staking positions")}
+                    detailLabel={shownRow?.name || t("components.confirmSummary.verbStake", {}, "Stake")}
                     detailBusy={!shownStake || !shownChainLoaded}
                     detailFallback={stakePanelSkeleton}
                     detail={shownStake && shownChainLoaded ? (
@@ -642,7 +654,7 @@ export function StakingList({
                     variant="error"
                     className={styles.entryDescription}
                     recovery={{
-                        label: 'Try Again',
+                        label: t("common.tryAgain", {}, "Try Again"),
                         onAction: () => {
                             setAddressesError(null);
                             setAddressesByChain(null);
@@ -657,7 +669,7 @@ export function StakingList({
     }
     if (!addressesByChain) {
         return wrap(
-            <div role="status" aria-label="Loading staking positions">
+            <div role="status" aria-label={t("screen.StakingList.loadingStakingPositions", {}, "Loading staking positions")}>
                 <Skeleton.List rows={5} />
             </div>,
         );
@@ -665,8 +677,8 @@ export function StakingList({
     if (chainsWithAddresses.length === 0) {
         return wrap(
             <EmptyState
-                title="No staking address"
-                body="Contract staking supports Bitcoin, Litecoin, and Dogecoin; validator staking supports Bitcoin."
+                title={t("screen.StakingList.noStakingAddress", {}, "No staking address")}
+                body={t("screen.StakingList.contractStakingSupportsBitcoinLitecoinAndDogecoinValida", {}, "Contract staking supports Bitcoin, Litecoin, and Dogecoin; validator staking supports Bitcoin.")}
                 titleAs="p"
             />,
         );
@@ -676,7 +688,7 @@ export function StakingList({
     // skeleton waiting on reads that cannot run.
     if (offline && allRows.length === 0) {
         return wrap(
-            <OfflineEmptyState body="Staking positions load when the connection returns." onRetry={recheck} />,
+            <OfflineEmptyState body={t("screen.StakingList.stakingPositionsLoadWhenTheConnectionReturns", {}, "Staking positions load when the connection returns.")} onRetry={recheck} />,
         );
     }
 
@@ -685,14 +697,14 @@ export function StakingList({
             variant="error"
             className={styles.entryDescription}
             recovery={{
-                label: 'Try Again',
+                label: t("common.tryAgain", {}, "Try Again"),
                 onAction: () => {
                     setStateByChain({});
                     setStakingReload((value) => value + 1);
                 },
             }}
         >
-            Couldn't load some staking data. {loadErrors.join('; ')}
+            {t("screen.StakingList.couldnTLoadSomeStakingData", {}, "Couldn't load some staking data.")}{' '}{loadErrors.join('; ')}
         </StatusMessage>
     ) : null;
 
@@ -701,23 +713,19 @@ export function StakingList({
             {!twoPanel && Number(claimable.unclaimed) > 0 ? (
                 <div className={local.claimable}>
                     <div>
-                        <strong><bdi dir="ltr">{formatWithThousands(claimable.unclaimed)} XCHAIN</bdi></strong>
-                        {' '}ready to claim
-                        <div className={styles.entryDescription}>
-                            Rewards you have earned and not yet collected.
-                            {claimable.hasRejectedClaim
-                                ? ' An earlier claim was refused by the network, so those rewards are still here to claim.'
+                        <strong><bdi dir="ltr">{formatWithThousands(claimable.unclaimed)} {STAKING_TICK}</bdi></strong>
+                        {' '}{t("screen.StakingList.readyToClaim", {}, "ready to claim")}<div className={styles.entryDescription}>{t("screen.StakingList.rewardsYouHaveEarnedAndNotYetCollected", {}, "Rewards you have earned and not yet collected.")}{claimable.hasRejectedClaim
+                                ? t("screen.StakingList.anEarlierClaimWasRefusedByTheNetworkSoThoseRewardsAreSt", {}, " An earlier claim was refused by the network, so those rewards are still here to claim.")
                                 : ''}
-                            {' '}A claim can be refused if the reward pool is short; nothing moves when that happens and you can claim again once it is topped up.
-                        </div>
+                            {' '}{t("screen.StakingList.claimPoolShort", {}, "A claim can be refused if the reward pool is short; nothing moves when that happens and you can claim again once it's topped up.")}</div>
                     </div>
                     {firstValidatorRef ? (
-                        <Button variant="primary" onClick={() => openClaim(firstValidatorRef)}>Claim</Button>
+                        <Button variant="primary" onClick={() => openClaim(firstValidatorRef)}>{t('screen.StakeDetail.claim', undefined, 'Claim')}</Button>
                     ) : null}
                 </div>
             ) : null}
             {anyLoading && visibleRows.length === 0 ? (
-                <div role="status" aria-label="Loading staking positions">
+                <div role="status" aria-label={t("screen.StakingList.loadingStakingPositions", {}, "Loading staking positions")}>
                     <Skeleton.List rows={5} />
                 </div>
             ) : loadErrors.length > 0 && allRows.length === 0 ? (
@@ -726,15 +734,15 @@ export function StakingList({
                 <EmptyState
                     title={allRows.length === 0
                         ? (loadErrors.length > 0
-                            ? "Staking positions unavailable"
-                            : "Nothing staked yet")
-                        : "No matching stakes"}
+                            ? t("screen.StakingList.stakingPositionsUnavailable", {}, "Staking positions unavailable")
+                            : t("screen.StakingList.nothingStakedYet", {}, "Nothing staked yet"))
+                        : t("screen.StakingList.noMatchingStakes", {}, "No matching stakes")}
                     /* The empty state is text only; New stake is in the title bar. */
                     body={allRows.length === 0
                         ? (loadErrors.length > 0
-                            ? "No staking positions could be loaded, so try again later."
-                            : "Staking positions created by this wallet appear here.")
-                        : "Try a different search."}
+                            ? t("screen.StakingList.noStakingPositionsCouldBeLoadedSoTryAgainLater", {}, "No staking positions could be loaded, so try again later.")
+                            : t("screen.StakingList.stakingPositionsCreatedByThisWalletAppearHere", {}, "Staking positions created by this wallet appear here."))
+                        : t("components.listPickerScreen.tryADifferentSearch", {}, "Try a different search.")}
                     titleAs="p"
                 />
             ) : (
@@ -789,7 +797,7 @@ export function repeatedSecondLinesOf(rows) {
  * @returns {string}
  */
 export function stakeRowLabel(row) {
-    return ['Open ' + row.name, row.subtitle, row.subtitle2].filter(Boolean).join(', ');
+    return [t("screen.StakingList.openStake", { name: row.name }, "Open {name}"), row.subtitle, row.subtitle2].filter(Boolean).join(', ');
 }
 
 /** The row pill's status word: the shared staking labels ("cooldown" -> "Releasing"). */
@@ -952,13 +960,13 @@ export function buildRows({
     for (const [stakeIndex, s] of visibleStakes.entries()) {
         const amt = fmtAmount(s.amount ?? s.AMOUNT ?? s.quantity);
         const asset = tickText(s.asset ?? s.ASSET, 'XCHAIN');
-        const label = s.capability_label || s.capability || 'Validator stake';
+        const label = s.capability_label || s.capability || t("screen.StakingList.validatorStake", {}, "Validator stake");
         const state = stakingRowState(s, height);
         const status = state === 'pending' ? 'locked' : normalizeStatus(s.status ?? s.STATUS) || 'active';
         const addr = String(s._ownerAddress || '');
         const pendingRewards = pendingFor(addr);
         const rewardLabel = pendingRewards !== '0' && !labelledAddresses.has(addr)
-            ? `+${formatWithThousands(String(pendingRewards))} XCHAIN reward`
+            ? t("screen.StakingList.value0XCHAINReward", { value0: formatWithThousands(String(pendingRewards)) }, "+{value0} XCHAIN reward")
             : null;
         labelledAddresses.add(addr);
         // Two stakes on one address share `address`, so each carries its own
@@ -970,7 +978,7 @@ export function buildRows({
             kind: 'validator',
             chainId,
             asset,
-            name: label === 'Validator stake' ? label : `Validator stake · ${label}`,
+            name: label === t("screen.StakingList.validatorStake", {}, "Validator stake") ? label : t("screen.StakingList.validatorStakeValue0", { value0: label }, "Validator stake · {value0}"),
             subtitle: `${amt} ${asset}`,
             subtitle2: short(addr),
             subtitle2Address: addr || null,
@@ -1028,7 +1036,7 @@ export function buildRows({
             kind: 'contract',
             chainId,
             asset: tick,
-            name: `Contract #${idx} stake`,
+            name: t("screen.StakingList.contractStake", { index: idx }, "Contract #{index} stake"),
             subtitle: `${fmtAmount(s.amount)} ${tick}`,
             subtitle2: short(addr),
             subtitle2Address: addr || null,
@@ -1068,9 +1076,9 @@ export function buildRows({
             kind: 'contract',
             chainId,
             asset: tick,
-            name: `Contract #${idx} stake`,
-            subtitle: `${fmtAmount(u.amount)} ${tick} releasing`,
-            subtitle2: u.cooldown_end_block ? `until block ${String(u.cooldown_end_block)}` : short(addr),
+            name: t("screen.StakingList.contractStake", { index: idx }, "Contract #{index} stake"),
+            subtitle: t("screen.StakingList.amountReleasing", { amount: fmtAmount(u.amount), tick }, "{amount} {tick} releasing"),
+            subtitle2: u.cooldown_end_block ? t("screen.StakingList.untilBlockValue0", { value0: String(u.cooldown_end_block) }, "until block {value0}") : short(addr),
             // With no cooldown block the line is the address: drawn in full when it fits (G99).
             subtitle2Address: u.cooldown_end_block ? null : (addr || null),
             cooldownEndBlock: u.cooldown_end_block ?? null,

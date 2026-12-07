@@ -47,6 +47,16 @@ struct BalancesDisplay: Equatable {
 }
 
 enum BalancesPresenter {
+    static func accessibilityLabels(
+        _ display: BalancesDisplay,
+        text: (String) -> String
+    ) -> [String] {
+        display.lines.compactMap { line in
+            guard line.name != nil else { return nil }
+            return AccessibilityLabels.balanceLine(line, text: text)
+        }
+    }
+
     static func present(
         snapshot: Snapshot?,
         mode: WatchUnitsMode? = nil,

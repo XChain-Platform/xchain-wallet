@@ -409,8 +409,7 @@
         "Token 47, $47.00",
         "Token 48, $48.00",
         "Token 49, $49.00",
-        "Token 50, $50.00",
-        "More on phone"
+        "Token 50, $50.00"
       ],
       "banners": [],
       "ageLine": "state.age"
@@ -824,8 +823,7 @@
         "Token 47, 47 T47",
         "Token 48, 48 T48",
         "Token 49, 49 T49",
-        "Token 50, 50 T50",
-        "More on phone"
+        "Token 50, 50 T50"
       ],
       "banners": [],
       "ageLine": "state.age"
@@ -859,9 +857,6 @@
           "key": "w1.empty"
         }
       ],
-      "a11y": [
-        "No balances yet"
-      ],
       "banners": [],
       "ageLine": "state.age"
     },
@@ -873,9 +868,6 @@
         {
           "key": "w1.empty"
         }
-      ],
-      "a11y": [
-        "No balances yet"
       ],
       "banners": [],
       "ageLine": "state.age"
@@ -891,9 +883,6 @@
           "key": "w1.empty"
         }
       ],
-      "a11y": [
-        "No balances yet"
-      ],
       "banners": [],
       "ageLine": "state.age"
     },
@@ -905,9 +894,6 @@
         {
           "key": "w1.empty"
         }
-      ],
-      "a11y": [
-        "No balances yet"
       ],
       "banners": [],
       "ageLine": "state.age"

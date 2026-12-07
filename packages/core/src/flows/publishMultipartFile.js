@@ -45,6 +45,12 @@ import {
 } from './ads.js';
 import { assertSignerCanRevealLane } from './signerCapability.js';
 import { assertSigningAllowed } from './panicMode.js';
+import { assertSelfFundingBuild } from './buildGuards/ownSpend.js';
+import {
+    assertEnvelopeRevealBuild,
+    assertPieceCommitBuild,
+    assertStandardRevealBuild,
+} from './buildGuards/multipartPiece.js';
 
 const TXID = /^[0-9a-f]{64}$/i;
 const PROTOCOL_COIN_TICKER = { bitcoin: 'BTC', litecoin: 'LTC', dogecoin: 'DOGE' };
@@ -212,6 +218,7 @@ function pieceEncoderArgs(ctx, input, phase, signedCommitHex) {
 async function envelopeSignedPair(ctx, input) {
     const commitOpts = filePieceEncoderOpts(pieceEncoderArgs(ctx, input, 'commit'));
     const encoded = await ctx.sdk.encoder.createTx(commitOpts);
+    assertPieceCommitBuild(ctx, input, encoded);
     const commit = await signPsbt({ ...ctx, psbt: encoded.psbt });
     let revealPsbt = encoded.revealPsbt;
     if (ctx.buildMode === 'two_step') {
@@ -220,6 +227,7 @@ async function envelopeSignedPair(ctx, input) {
         );
         revealPsbt = (await ctx.sdk.encoder.createTx(revealOpts)).psbt;
     }
+    assertEnvelopeRevealBuild(ctx, encoded.psbt, commit, revealPsbt);
     const reveal = await ctx.signer.signPsbt({
         psbtHex: revealPsbt,
         chainId: ctx.chainId,
@@ -232,6 +240,7 @@ async function envelopeSignedPair(ctx, input) {
 async function standardSignedPair(ctx, input) {
     const commitOpts = filePieceEncoderOpts(pieceEncoderArgs(ctx, input, 'commit'));
     const encoded = await ctx.sdk.encoder.createTx(commitOpts);
+    assertPieceCommitBuild(ctx, input, encoded);
     const commit = await signPsbt({ ...ctx, psbt: encoded.psbt });
     const revealBuilt = await ctx.sdk.encoder.spendP2sh({
         pubkey: ctx.source.address,
@@ -243,6 +252,7 @@ async function standardSignedPair(ctx, input) {
         change: ctx.source.address,
         feePerKb: ctx.rate * 1000,
     });
+    assertStandardRevealBuild(ctx, encoded.psbt, commit, revealBuilt.psbt);
     const reveal = await signPsbt({ ...ctx, psbt: revealBuilt.psbt, reveal: true });
     return { commit, reveal };
 }
@@ -407,6 +417,13 @@ async function fundUpload(ctx, pieceValues) {
     });
     const encoded = await ctx.sdk.encoder.createTx(opts);
     assertSigningAllowed();
+    assertSelfFundingBuild({
+        decomposePsbt: (hex) => ctx.sdk.wallet.decomposePsbt(hex),
+        psbtHex: encoded.psbt,
+        expectedOutputs: opts.customOutputs,
+        ownAddress: ctx.source.address,
+        label: 'file upload funding',
+    });
     const signed = await signPsbt({ ...ctx, psbt: encoded.psbt });
     const expected = opts.customOutputs;
     const outputs = matchFundingOutputs(expected, fundingOutputs(ctx.sdk, encoded, signed), signed.txid);

@@ -168,7 +168,7 @@ describe('MultipartUploadSection message precedence', () => {
         });
 
         const alert = screen.getByRole('alert');
-        expect(alert).toHaveTextContent('Multi-part file publishing is not available');
+        expect(alert).toHaveTextContent("Multi-part file publishing isn't available");
         expect(alert).not.toHaveTextContent('The upload could not be completed.');
         expect(screen.getAllByRole('alert')).toHaveLength(1);
     });

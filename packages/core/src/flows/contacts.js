@@ -20,6 +20,11 @@
 // IndexedDB wrapper for the web shell, etc.).
 
 import { cleanContactName, createContact, isContactLook, validateContact } from '../schemas/contact.js';
+import {
+    CONTACT_PROFILE_KEYS,
+    normalizeContactProfile,
+    validateContactProfile,
+} from '../schemas/contactProfile.js';
 
 const contactMutationTails = new WeakMap();
 
@@ -38,7 +43,11 @@ export async function listContacts({ vault }) {
     // schema-checked, but older or externally restored storage can still hold
     // malformed data. Keep valid contacts available and leave repair of the
     // damaged rows to an explicit recovery path.
-    return rows.map(withoutBadLook).filter((row) => validateContact(row).ok).map(withCleanName);
+    return rows
+        .map(withoutBadLook)
+        .map(withoutBadProfile)
+        .filter((row) => validateContact(row).ok)
+        .map(withCleanName);
 }
 
 // A damaged tile look (a stored or restored row whose `look` fails the
@@ -49,6 +58,17 @@ function withoutBadLook(row) {
     if (!row || typeof row !== 'object' || row.look === undefined || isContactLook(row.look)) return row;
     const { look: _bad, ...rest } = row;
     return rest;
+}
+
+export function withoutBadProfile(row) {
+    if (!row || typeof row !== 'object') return row;
+    let repaired = row;
+    for (const key of CONTACT_PROFILE_KEYS) {
+        if (row[key] === undefined || validateContactProfile({ [key]: row[key] }).length === 0) continue;
+        if (repaired === row) repaired = { ...row };
+        delete repaired[key];
+    }
+    return repaired;
 }
 
 // A record saved before names were cleaned can still carry invisible or
@@ -99,7 +119,8 @@ export async function findContactByAddress({ vault, chain, address }) {
 export async function saveContact({ vault, record, input, replaceIds = [], expectedUpdatedAt }) {
     if (!vault) throw new Error('saveContact: vault is required');
     if (!record && !input) throw new Error('saveContact: record or input is required');
-    if (input && (!input.name || !input.entries || input.entries.length === 0)) {
+    const inputHasProfile = CONTACT_PROFILE_KEYS.some((key) => input?.[key] !== undefined);
+    if (input && (!input.name || ((!input.entries || input.entries.length === 0) && !inputHasProfile))) {
         throw new Error('saveContact: input.name and input.entries[] are required');
     }
     return withContactMutationLock(vault, async () => {
@@ -114,7 +135,7 @@ export async function saveContact({ vault, record, input, replaceIds = [], expec
         } else if (input) {
             rec = createContact(input);
         }
-        rec = { ...rec, name: cleanContactName(rec.name) };
+        rec = normalizeContactProfile({ ...rec, name: cleanContactName(rec.name) });
         const validation = validateContact(rec);
         if (!validation.ok) {
             throw new Error(`saveContact: invalid contact: ${validation.errors.join('; ')}`);
@@ -155,14 +176,15 @@ export async function saveContact({ vault, record, input, replaceIds = [], expec
  * the outcome matches saving them one by one. A record that fails is
  * reported by its index and skipped; the rest are written together.
  *
- * @param {{ vault: import('../storage/Vault.js').Vault, records: object[] }} opts
- * @returns {Promise<{ saved: object[], failures: Array<{ index: number, message: string }> }>}
+ * @param {{ vault: import('../storage/Vault.js').Vault, records: object[], expectedUpdatedAt?: Array<string | null | undefined> }} opts
+ * @returns {Promise<{ saved: object[], failures: Array<{ index: number, message: string }>, previous: Array<object | null> }>}
  */
-export async function saveContacts({ vault, records }) {
+export async function saveContacts({ vault, records, expectedUpdatedAt }) {
     if (!vault) throw new Error('saveContacts: vault is required');
     if (!Array.isArray(records)) throw new Error('saveContacts: records[] is required');
     return withContactMutationLock(vault, async () => {
         const working = new Map();
+        const stored = new Map();
         const nameOwners = new Map();
         const entryOwners = new Map();
         const own = (index, key, id) => {
@@ -182,16 +204,22 @@ export async function saveContacts({ vault, records }) {
         };
         const ownedByOther = (index, key, id) => [...(index.get(key) || [])].some((owner) => owner !== id);
 
-        for (const contact of await vault.contacts.list()) track(contact);
+        for (const contact of await vault.contacts.list()) {
+            stored.set(contact.id, contact);
+            track(contact);
+        }
 
         const saved = [];
         const failures = [];
+        const previous = [];
         records.forEach((record, index) => {
             try {
                 if (!record) throw new Error('saveContact: record or input is required');
                 const current = working.get(record.id) || null;
+                const prior = stored.get(record.id) || null;
+                assertExpectedVersion(prior, expectedUpdatedAt?.[index]);
                 let rec = { ...record, updatedAt: nextUpdatedAt(current?.updatedAt || record.updatedAt) };
-                rec = { ...rec, name: cleanContactName(rec.name) };
+                rec = normalizeContactProfile({ ...rec, name: cleanContactName(rec.name) });
                 const validation = validateContact(rec);
                 if (!validation.ok) {
                     throw new Error(`saveContact: invalid contact: ${validation.errors.join('; ')}`);
@@ -222,6 +250,7 @@ export async function saveContacts({ vault, records }) {
                 if (current) untrack(current);
                 track(rec);
                 saved.push(rec);
+                previous.push(prior);
             } catch (err) {
                 failures.push({ index, message: err instanceof Error ? err.message : String(err) });
             }
@@ -230,7 +259,7 @@ export async function saveContacts({ vault, records }) {
         // A record saved twice in one batch keeps only its last version.
         const latest = [...new Map(saved.map((rec) => [rec.id, rec])).values()];
         await vault.contacts.putMany(latest);
-        return { saved, failures };
+        return { saved, failures, previous };
     });
 }
 

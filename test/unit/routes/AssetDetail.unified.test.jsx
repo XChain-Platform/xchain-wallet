@@ -341,7 +341,9 @@ describe('routes and deep links still resolve', () => {
             expect(app, file).toMatch(/onSelectTick=\{\(tick, chainId, row\) => \{[\s\S]{0,800}?setUnlockedView\('manage-token'\)/);
         }
         const myTokens = readFileSync(join(process.cwd(), 'packages/core/src/shared/routes/MyTokens.jsx'), 'utf8');
-        expect(myTokens).toContain('aria-label={`Open ${row.tick} token details`}');
+        expect(myTokens).toContain("t('screen.MyTokens.openTokenDetails', { tick: row.tick }, 'Open {tick} token details')");
+        const g10a = readFileSync(join(process.cwd(), 'packages/core/src/i18n/locales/en/screens/g10a.js'), 'utf8');
+        expect(g10a).toContain('"screen.MyTokens.openTokenDetails": "Open {tick} token details"');
         // A restored deep link names the token by chain and tick.
         const nav = readFileSync(join(process.cwd(), 'packages/core/src/ui/navHistory.js'), 'utf8');
         expect(nav).toContain("'token-detail': ['tokenDetailRef', ['chainId', 'tick']]");

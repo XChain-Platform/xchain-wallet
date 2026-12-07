@@ -66,7 +66,7 @@ describe('MyTokens list states and actions', () => {
         );
 
         expect(screen.getByRole('status', { name: 'Loading owned tokens' })).toBeInTheDocument();
-        expect(await screen.findByText('Could not load your owned tokens. Try again.')).toBeInTheDocument();
+        expect(await screen.findByText('Couldn\'t load your owned tokens. Try again.')).toBeInTheDocument();
         expect(document.body.textContent).not.toContain('private transport detail');
         fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
         await waitFor(() => expect(getOwnedTokens).toHaveBeenCalledTimes(2));
@@ -188,7 +188,7 @@ describe('ContractsList ownership and empty actions', () => {
         expect(screen.queryByText('No indexed contracts')).not.toBeInTheDocument();
     });
 
-    it('does not query contracts for malformed address entries', async () => {
+    it('doesn\'t query contracts for malformed address entries', async () => {
         const messaging = contractMessaging({
             getAddressesByChain: vi.fn().mockResolvedValue({ [CHAIN]: [{}] }),
         });
@@ -204,7 +204,7 @@ describe('ContractsList ownership and empty actions', () => {
 });
 
 describe('DispensersList supported-address empty state', () => {
-    it('does not offer creation when chain buckets contain no usable address', async () => {
+    it('doesn\'t offer creation when chain buckets contain no usable address', async () => {
         const getDispensersForSource = vi.fn();
         mount(
             <DispensersList

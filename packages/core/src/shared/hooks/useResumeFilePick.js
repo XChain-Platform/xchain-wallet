@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright (c) 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -17,7 +19,7 @@ function readSlice(file, start, end) {
     if (typeof slice?.arrayBuffer === 'function') return slice.arrayBuffer();
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onerror = () => reject(reader.error ?? new Error('File read failed'));
+        reader.onerror = () => reject(reader.error ?? new Error(t("screen.useResumeFilePick.fileReadFailed", {}, "File read failed")));
         reader.onload = () => resolve(reader.result);
         reader.readAsArrayBuffer(slice);
     });
@@ -28,7 +30,7 @@ export async function digestPickedFile(file) {
     for (let start = 0; start < file.size; start += DIGEST_CHUNK_BYTES) {
         const end = Math.min(start + DIGEST_CHUNK_BYTES, file.size);
         const bytes = new Uint8Array(await readSlice(file, start, end));
-        if (bytes.length !== end - start) throw new Error('File slice length changed');
+        if (bytes.length !== end - start) throw new Error(t("screen.useResumeFilePick.fileSliceLengthChanged", {}, "File slice length changed"));
         hasher.update(bytes);
     }
     return bytesToHex(hasher.digest());
@@ -78,9 +80,9 @@ export function useResumeFilePick({ uploadById, chainId, sourceAddress, gated, o
         const readId = ++readRef.current;
         const current = () => mountedRef.current && readId === readRef.current;
         const entry = uploadById(requestedId);
-        if (!entry) { setReason('not_resumable'); return; }
+        if (!entry) { setReason(/* i18n-ignore: machine state token */ 'not_resumable'); return; }
         if (!Number.isSafeInteger(file.size) || file.size <= 0) {
-            setReason('file_mismatch');
+            setReason(/* i18n-ignore: machine state token */ 'file_mismatch');
             return;
         }
         let outcome;
@@ -88,7 +90,7 @@ export function useResumeFilePick({ uploadById, chainId, sourceAddress, gated, o
             outcome = checkResumePickMeta({ entry, chainId, sourceAddress, gated });
         } catch (error) {
             if (error?.code !== 'FILE_RESUME_PICK_INVALID') throw error;
-            setReason('not_resumable');
+            setReason(/* i18n-ignore: machine state token */ 'not_resumable');
             return;
         }
         if (!outcome.ok) { setReason(outcome.reason); return; }
@@ -116,7 +118,7 @@ export function useResumeFilePick({ uploadById, chainId, sourceAddress, gated, o
                 digestOutcome = checkResumePickDigest(entry, originalSha256);
             } catch (error) {
                 if (error?.code !== 'FILE_RESUME_PICK_INVALID') throw error;
-                setReason('not_resumable');
+                setReason(/* i18n-ignore: machine state token */ 'not_resumable');
                 return;
             }
             if (!digestOutcome.ok) {
@@ -126,7 +128,7 @@ export function useResumeFilePick({ uploadById, chainId, sourceAddress, gated, o
             const fileRef = await fileRefFor(file, { key: entry.id });
             finish(fileRef, originalSha256);
         }).catch(() => {
-            if (current()) setReason('read_failed');
+            if (current()) setReason(/* i18n-ignore: machine state token */ 'read_failed');
         });
     }, [chainId, gated, onResume, sourceAddress, uploadById]);
 

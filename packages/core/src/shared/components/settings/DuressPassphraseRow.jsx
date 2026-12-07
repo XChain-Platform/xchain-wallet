@@ -52,6 +52,8 @@ import { COMPACT_CONTROL, ROW, ROW_HINT, SettingsInlineForm, useFocusAfterSwap }
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/settings.js';
 import '../../../i18n/locales/en/verifySignature.js';
+import '../../../i18n/locales/en/screens/g02a.js';
+import '../../../i18n/locales/en/screens/pinned13.js';
 
 // `direct` is the Duress passphrase page of its own: with no passphrase set it
 // lands straight on the form (no Set button first, no Cancel; Back leaves).
@@ -84,19 +86,19 @@ export function DuressPassphraseRow({ direct = false } = {}) {
         setError(null);
         retryRef.current = null;
         if (currentPassword.length === 0) {
-            setError('Enter your current wallet password.');
+            setError(t('screen.DuressPassphraseRow.enterCurrentPassword', {}, 'Enter your current wallet password.'));
             return;
         }
         if (pass.length === 0) {
-            setError('Pick a passphrase.');
+            setError(t('screen.DuressPassphraseRow.pickPassphrase', {}, 'Pick a passphrase.'));
             return;
         }
         if (pass !== confirm) {
-            setError('Passphrases do not match.');
+            setError(t('screen.DuressPassphraseRow.passphrasesDontMatch', {}, "Passphrases don't match."));
             return;
         }
         if (pass === currentPassword) {
-            setError('Duress passphrase must differ from your wallet password.');
+            setError(t('screen.DuressPassphraseRow.mustDiffer', {}, 'Duress passphrase must differ from your wallet password.'));
             return;
         }
         setBusy(true);
@@ -112,10 +114,14 @@ export function DuressPassphraseRow({ direct = false } = {}) {
             setConfirm('');
         } catch (err) {
             if (err?.name === 'InvalidPasswordError') {
-                setError('Current wallet password is incorrect.');
+                setError(t('screen.DuressPassphraseRow.currentPasswordIncorrect', {}, 'Current wallet password is incorrect.'));
             } else {
                 retryRef.current = attemptSet;
-                setError(userFacingMessage(err, 'Could not save the duress passphrase.'));
+                setError(userFacingMessage(err, t(
+                    'screen.DuressPassphraseRow.saveFailed',
+                    undefined,
+                    "Couldn't save the duress passphrase.",
+                )));
             }
         } finally {
             setBusy(false);

@@ -84,9 +84,43 @@ import { OUTCOME_COLORS } from '../components/outcomeDetail/outcomeColors.js';
 import { OutcomeList, OutcomeMark, outcomeMarkOf } from './OutcomeList.jsx';
 import { WarningCard, WarningLine } from '../components/WarningCard.jsx';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/addressList.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/home.js';
+import '../../i18n/locales/en/mySwaps.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/screens/g03.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/pinned18.js';
+import '../../i18n/locales/en/screens/g07.js';
+import '../../i18n/locales/en/screens/g10b.js';
+import '../../i18n/locales/en/screens/g10c.js';
+import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/g13Staking.js';
+import '../../i18n/locales/en/send.js';
 
 const chainRegistry = registryLib.defaultRegistry();
+const INLINE_CONTENT_MARKER = '__xchain_inline_content__';
+const INLINE_STRONG_MARKER = '__xchain_inline_strong__';
+
+function renderPlaceholder(translated, marker, content) {
+    const markerIndex = translated.indexOf(marker);
+    if (markerIndex === -1) return translated;
+    return (
+        <>
+            {translated.slice(0, markerIndex)}
+            {content}
+            {translated.slice(markerIndex + marker.length)}
+        </>
+    );
+}
+
+function renderStrongPlaceholder(translated, content) {
+    return renderPlaceholder(translated, INLINE_STRONG_MARKER, <strong>{content}</strong>);
+}
 
 function unwrap(resp) {
     if (!resp) return null;
@@ -187,13 +221,13 @@ function betReadStatus(resp, rows) {
 }
 
 function statusLabel(status) {
-    if (status === 'open') return 'Positions available';
-    if (status === 'closed') return 'Purchases closed, waiting on the result';
-    if (status === 'resolved') return 'Settled';
-    if (status === 'resolved_void') return 'Void, everyone refunded';
-    if (status === 'cancelled') return 'Cancelled, everyone refunded';
-    if (status === 'expired') return 'Expired unresolved, everyone refunded';
-    return status ? String(status) : 'Unknown';
+    if (status === 'open') return t('screen.OracleConsole.positionsAvailable', {}, 'Positions available');
+    if (status === 'closed') return t('screen.BetFeedDetail.purchasesClosedWaiting', {}, 'Purchases closed, waiting on the result');
+    if (status === 'resolved') return t('mySwaps.status.settled', {}, 'Settled');
+    if (status === 'resolved_void') return t('screen.OracleConsole.voidRefunded', {}, 'Void, everyone refunded');
+    if (status === 'cancelled') return t('screen.OracleConsole.cancelledRefunded', {}, 'Cancelled, everyone refunded');
+    if (status === 'expired') return t('screen.OracleConsole.expiredRefunded', {}, 'Expired unresolved, everyone refunded');
+    return status ? String(status) : t('screen.StakingList.unknown', {}, 'Unknown');
 }
 
 // The SDK carries implied odds at 8 decimals because it is a ratio rather than
@@ -234,13 +268,13 @@ function betAmountError(value, minimum) {
     const stake = String(value ?? '').trim();
     const match = /^(\d+)(?:\.(\d+))?$/.exec(stake);
     if (!match) {
-        return 'Enter a positive position amount using digits and an optional decimal point.';
+        return t('screen.BetFeedDetail.positivePositionAmount', {}, 'Enter a positive position amount using digits and an optional decimal point.');
     }
-    if ((match[2] || '').length > 18) return 'A position amount can have at most 18 decimal places.';
+    if ((match[2] || '').length > 18) return t('screen.BetFeedDetail.amountDecimalLimit', {}, 'A position amount can have at most 18 decimal places.');
     const wholeDigits = match[1].replace(/^0+/, '').length || 1;
-    if (wholeDigits > 47) return 'This position amount is too large.';
+    if (wholeDigits > 47) return t('screen.BetFeedDetail.amountTooLarge', {}, 'This position amount is too large.');
     if (!/[1-9]/.test(`${match[1]}${match[2] || ''}`)) {
-        return 'Enter a positive position amount using digits and an optional decimal point.';
+        return t('screen.BetFeedDetail.positivePositionAmount', {}, 'Enter a positive position amount using digits and an optional decimal point.');
     }
     const min = String(minimum ?? '').trim();
     if (min) {
@@ -250,17 +284,17 @@ function betAmountError(value, minimum) {
             : 0;
         if (!minimumMatch || (minimumMatch[2] || '').length > 18 || minimumWholeDigits > 47
             || !/[1-9]/.test(`${minimumMatch[1]}${minimumMatch[2] || ''}`)) {
-            return 'This market reports an invalid minimum purchase amount.';
+            return t('screen.BetFeedDetail.invalidMinimumPurchase', {}, 'This market reports an invalid minimum purchase amount.');
         }
     }
     if (min && compareDecimalStrings(stake, min) === -1) {
-        return `This market requires a minimum purchase of ${min}.`;
+        return t('screen.BetFeedDetail.minimumPurchaseRequired', { minimum: min }, 'This market requires a minimum purchase of {minimum}.');
     }
     return null;
 }
 
 function fmtTime(unix) {
-    return formatLocalDateTime(unix) || 'n/a';
+    return formatLocalDateTime(unix) || t('governance.detail.notAvailable', {}, 'n/a');
 }
 
 // Why not err.message on the two market loads below: betFeed forwards the SDK
@@ -271,7 +305,7 @@ function fmtTime(unix) {
 // says which service is not answering and whether waiting helps, and it leaves
 // out the "nothing was signed or sent" line that belongs to a submit the user
 // never started.
-const loadFailed = (err) => humanizeError(err, 'load this market').message;
+const loadFailed = (err) => humanizeError(err, t('screen.BetFeedDetail.loadMarketVerb', {}, 'load this market')).message;
 
 /**
  * One betting market: its terms, the current pool split, and its status history.
@@ -630,7 +664,7 @@ export function BetFeedDetail({
         if (!fresh || String(fresh.action_index) !== String(feedIndex)) return null;
         if (!fresh.feed_status || fresh.feed_status === 'open') return null;
         setFeed(fresh);
-        return `This market no longer accepts purchases (${statusLabel(fresh.feed_status).toLowerCase()}). Nothing was sent.`;
+        return t('screen.BetFeedDetail.marketNoLongerAccepts', { status: statusLabel(fresh.feed_status).toLowerCase() }, 'This market no longer accepts purchases ({status}). Nothing was sent.');
     }
 
     // Compose through the SDK's own placeBetParams builder, host-side. A
@@ -641,8 +675,8 @@ export function BetFeedDetail({
         const amountProblem = betAmountError(amount, feed?.min_amount);
         const memoError = memoLengthError(memo.trim());
         if (!formErrors.validate({
-            'bet-from-address': !fromAddress ? 'No address on this network to buy from.' : null,
-            'bet-outcome': outcome === null ? 'Choose an outcome.' : null,
+            'bet-from-address': !fromAddress ? t('screen.BetFeedDetail.noAddressToBuyFrom', {}, 'No address on this network to buy from.') : null,
+            'bet-outcome': outcome === null ? t('screen.BetFeedDetail.chooseOutcome', {}, 'Choose an outcome.') : null,
             'bet-stake': amountPrecisionError || amountProblem,
             'bet-memo': memoError,
         })) return;
@@ -701,7 +735,7 @@ export function BetFeedDetail({
             setOutcome(null);
             setMemo('');
             // The market page returns, its receipt leading the page.
-            setStage('view');
+            setStage('view'); // i18n-ignore: internal state identifier
             // Re-read so the pool split reflects the bet that was just placed.
             reload();
         } catch (err) {
@@ -716,7 +750,7 @@ export function BetFeedDetail({
                 coinTicker, mandatory: nativeFee.mandatory,
                 // The raw message stays the fallback (the in-repo convention): a node
                 // rejection reason is worth showing verbatim when nothing recognises it.
-                fallback: err?.message || 'Purchase failed.',
+                fallback: err?.message || t('screen.BetFeedDetail.purchaseFailed', {}, 'Purchase failed.'),
             }));
         } finally {
             submitLockRef.current = false;
@@ -737,13 +771,13 @@ export function BetFeedDetail({
     function openPlaceBet(index) {
         setOutcome(index);
         setFormError(null);
-        setStage('place');
+        setStage('place'); // i18n-ignore: internal state identifier
     }
 
     // Back from Place Bet: the market page, the outcome kept as it stands.
     function backToMarket() {
         setFormError(null);
-        setStage('view');
+        setStage('view'); // i18n-ignore: internal state identifier
     }
 
     // A market that stops taking bets under Place Bet (the fresh read before
@@ -751,7 +785,7 @@ export function BetFeedDetail({
     // its refusal first.
     const marketClosedUnderPlace = stage === 'place' && Boolean(feed) && feed.feed_status !== 'open';
     useEffect(() => {
-        if (marketClosedUnderPlace) setStage('view');
+        if (marketClosedUnderPlace) setStage('view'); // i18n-ignore: internal state identifier
     }, [marketClosedUnderPlace]);
     const showPlace = stage === 'place' && !marketClosedUnderPlace;
 
@@ -783,7 +817,9 @@ export function BetFeedDetail({
             nested={showPlace}
             onBack={showPlace ? backToMarket : onBack}
             backDisabled={showPlace && submitting}
-            title={showPlace ? 'Buy a Position' : 'Market'}
+            title={showPlace
+                ? t('screen.BetFeedDetail.buyPositionTitle', {}, 'Buy a Position')
+                : t('components.placeOrderPanel.market', {}, 'Market')}
         />
     );
     const standalone = (page) => (
@@ -848,12 +884,12 @@ export function BetFeedDetail({
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, 'From Address')}
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork
                 unavailableReason={(a) => (feed && String(a.address) === String(feed.source)
-                    ? 'This address runs this market, so it cannot buy a position in it.'
+                    ? t('screen.BetFeedDetail.oracleAddressUnavailable', {}, "This address runs this market, so it can't buy a position in it.")
                     : null)}
                 onPick={(a) => { setFromAddressId(a.id); setSourcePickerOpen(false); }}
                 onBack={() => setSourcePickerOpen(false)}
@@ -868,7 +904,7 @@ export function BetFeedDetail({
             </>,
         );
     }
-    if (!feed) return wrap(<p>Loading market…</p>);
+    if (!feed) return wrap(<p>{t('screen.BetFeedDetail.loadingMarket', {}, 'Loading market…')}</p>);
     if (oracle.unsigned) {
         return wrap(
             <ResultScreen
@@ -884,7 +920,7 @@ export function BetFeedDetail({
             <ResultScreen
                 state="unsigned"
                 result={result}
-                onBuildAnother={() => { setResult(null); setStage('view'); }}
+                onBuildAnother={() => { setResult(null); setStage('view'); }} // i18n-ignore: internal state identifier
                 onDone={onBack}
             />,
         );
@@ -950,19 +986,15 @@ export function BetFeedDetail({
                 {/* leg (a): a queued result is SIGNED and not broadcast, so
                     "Bet placed" would claim the one thing that has not happened. */}
                 {result?.queued
-                    ? 'Signed, but your purchase could not reach the network just now. It is waiting in '
-                      + 'the queued-transactions banner and only goes out when you broadcast it from '
-                      + 'there; the wallet reminds you when the network is back. Do not buy it again.'
+                    ? t('screen.BetFeedDetail.purchaseQueued', {}, "Signed, but your purchase couldn't reach the network just now. It's waiting in the queued-transactions banner and only goes out when you broadcast it from there; the wallet reminds you when the network is back. Don't buy it again.")
                     : feed.feed_status === 'open'
-                        ? 'Position bought.'
-                        : 'Purchase sent, but purchases closed while you were confirming it. A purchase is judged '
-                          + 'by the block it lands in, so the network will most likely reject this one. '
-                          + 'The network fee and the protocol fee are spent either way.'}
+                        ? t('screen.BetFeedDetail.positionBought', {}, 'Position bought.')
+                        : t('screen.BetFeedDetail.purchaseSentAfterClose', {}, 'Purchase sent, but purchases closed while you were confirming it. A purchase is judged by the block it lands in, so the network will most likely reject this one. The network fee and the protocol fee are spent either way.')}
             </p>
             {result?.queued ? null : (
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>Transaction ID</dt>
-                    <dd className={styles.detailsValue}>{String(result?.txid || result?.tx_hash || 'n/a')}</dd>
+                    <dt className={styles.detailsLabel}>{t('send.txid', {}, 'Transaction ID')}</dt>
+                    <dd className={styles.detailsValue}>{String(result?.txid || result?.tx_hash || t('governance.detail.notAvailable', {}, 'n/a'))}</dd>
                 </dl>
             )}
         </div>
@@ -985,14 +1017,14 @@ export function BetFeedDetail({
 
     const fromField = fromAddress ? (
         <AddressField
-            label="From"
+            label={t('send.fields.from', {}, 'From')}
             icon="addresses"
             value={fromAddress.address}
             readOnly
             onChange={() => {}}
             onIconClick={() => setSourcePickerOpen(true)}
-            iconLabel="Choose source address"
-            help="The address that buys this position and receives any payout. It must hold the purchase amount in this market's token, and it cannot be the address that runs the market."
+            iconLabel={t('send.source.choose', {}, 'Choose source address')}
+            help={t('screen.BetFeedDetail.sourceAddressHelp', {}, "The address that buys this position and receives any payout. It must hold the purchase amount in this market's token, and it can't be the address that runs the market.")}
         />
     ) : null;
 
@@ -1012,7 +1044,7 @@ export function BetFeedDetail({
     const pickPortion = (percent) => {
         const value = portionOf(percent);
         if (value === null) {
-            formErrors.validate({ 'bet-stake': 'Wait for this address\'s stake balance to load.' });
+            formErrors.validate({ 'bet-stake': t('screen.BetFeedDetail.waitForStakeBalance', {}, "Wait for this address's stake balance to load.") });
             return;
         }
         setAmount(value);
@@ -1036,21 +1068,23 @@ export function BetFeedDetail({
     const takingBets = feed.feed_status === 'open';
     const tabItems = [
         // Only the market's own oracle sees its actions (G13: Actions is Zap).
-        ...(showsActions ? [{ id: 'actions', label: 'Actions', icon: <Icon.ZapIcon /> }] : []),
+        ...(showsActions ? [{ id: 'actions', label: t('routes.manageToken.actions', {}, 'Actions'), icon: <Icon.ZapIcon /> }] : []),
         takingBets
-            ? { id: 'bet', label: 'Buy', icon: <Icon.ZapIcon /> }
-            : { id: 'result', label: 'Result', icon: <Icon.VerifyIcon /> },
-        { id: 'activity', label: 'Activity', icon: <Icon.HistoryIcon /> },
-        { id: 'details', label: 'Details', icon: <Icon.InfoIcon /> },
+            ? { id: 'bet', label: t('components.confirmSummary.verbPlaceBet', {}, 'Buy'), icon: <Icon.ZapIcon /> }
+            : { id: 'result', label: t('screen.pollDetail.result', {}, 'Result'), icon: <Icon.VerifyIcon /> },
+        { id: 'activity', label: t('home.tabs.activity', {}, 'Activity'), icon: <Icon.HistoryIcon /> },
+        { id: 'details', label: t('addressList.detail.details', {}, 'Details'), icon: <Icon.InfoIcon /> },
     ];
 
     // One bet per row in Activity; this wallet's own bets are marked.
     const ownAddresses = new Set((addressesByChain?.[chainId] || []).map((a) => String(a.address)));
     const betActivityRow = (b) => {
         const i = Number(b?.outcome);
-        const label = Number.isInteger(i) ? (safeOutcomeLabel(outcomes[i]) || `Outcome ${i}`) : 'Unknown outcome';
+        const label = Number.isInteger(i)
+            ? (safeOutcomeLabel(outcomes[i]) || t('screen.CreateBetFeedForm.outcomeNumber', { number: i }, 'Outcome {number}'))
+            : t('screen.BetFeedDetail.unknownOutcome', {}, 'Unknown outcome');
         const rejected = !isAcceptedBet(b);
-        const status = rejected ? 'Rejected' : (b?.bet_status ? String(b.bet_status).replace(/_/g, ' ') : '');
+        const status = rejected ? t('governance.detail.outcome.rejected', {}, 'Rejected') : (b?.bet_status ? String(b.bet_status).replace(/_/g, ' ') : '');
         // A thumb for a Yes or No bet, else the outcome's letter on its colour.
         const mark = outcomeMarkOf(outcomes, i);
         return {
@@ -1060,8 +1094,8 @@ export function BetFeedDetail({
             icon: <OutcomeMark tone={mark.tone} letter={mark.letter} shape="round" />,
             meta: [
                 ...(b?.source ? [{ key: 'source', text: String(b.source) }] : []),
-                ...(ownAddresses.has(String(b?.source)) ? [{ key: 'mine', text: 'You', tone: 'mine' }] : []),
-                { key: 'when', text: b?.timestamp ? fmtTime(b.timestamp) : `block ${String(b?.block_index ?? 'n/a')}` },
+                ...(ownAddresses.has(String(b?.source)) ? [{ key: 'mine', text: t('screen.CreateBetFeedForm.you', {}, 'You'), tone: 'mine' }] : []),
+                { key: 'when', text: b?.timestamp ? fmtTime(b.timestamp) : t('screen.BetFeedDetail.blockNumber', { number: String(b?.block_index ?? t('governance.detail.notAvailable', {}, 'n/a')) }, 'block {number}') },
                 ...(status ? [{ key: 'status', text: status, tone: rejected ? 'danger' : undefined }] : []),
             ],
         };
@@ -1072,8 +1106,8 @@ export function BetFeedDetail({
     const betsPartialNote = feedBetsPartial ? (
         <p className={styles.hint}>
             {feedBetsTotal === null
-                ? 'Not every position in this market could be read.'
-                : `Only the most recent ${feedBets.length} of ${feedBetsTotal} positions could be read.`}
+                ? t('screen.BetFeedDetail.positionsReadIncomplete', {}, "Not every position in this market could be read.")
+                : t('screen.BetFeedDetail.recentPositionsRead', { shown: feedBets.length, total: feedBetsTotal }, 'Only the most recent {shown} of {total} positions could be read.')}
         </p>
     ) : null;
     // What this wallet currently holds on each outcome.
@@ -1088,16 +1122,16 @@ export function BetFeedDetail({
     const canBuyPositions = takingBets && outcomes.length > 0 && (addressesByChain?.[chainId] || [])
         .some((address) => String(address.address) !== String(feed.source));
     const positionPanel = (
-        <section className={local.positionPanel} aria-label="Your position" data-testid="market-position-panel">
-            <h2 className={local.positionTitle}>Your position</h2>
+        <section className={local.positionPanel} aria-label={t('screen.BetFeedDetail.yourPosition', {}, 'Your position')} data-testid="market-position-panel">
+            <h2 className={local.positionTitle}>{t('screen.BetFeedDetail.yourPosition', {}, 'Your position')}</h2>
             {feedBets === null ? (
-                <p className={local.positionQuiet}>Loading your position…</p>
+                <p className={local.positionQuiet}>{t('screen.BetFeedDetail.loadingYourPosition', {}, 'Loading your position…')}</p>
             ) : feedBetsFailed ? (
-                <p className={local.positionQuiet}>Your position could not be loaded.</p>
+                <p className={local.positionQuiet}>{t('screen.BetFeedDetail.yourPositionLoadFailed', {}, "Your position couldn't be loaded.")}</p>
             ) : heldByOutcome.size > 0 ? (
                 <ul className={local.positionList}>
                     {[...heldByOutcome.entries()].map(([i, held]) => {
-                        const name = safeOutcomeLabel(outcomes[i]) || `Outcome ${i}`;
+                        const name = safeOutcomeLabel(outcomes[i]) || t('screen.CreateBetFeedForm.outcomeNumber', { number: i }, 'Outcome {number}');
                         const currentShare = shareOf(i);
                         const payout = potentialPayout({
                             held,
@@ -1111,12 +1145,12 @@ export function BetFeedDetail({
                                 <div className={local.positionValues}>
                                     <strong className={local.positionAmount}>{withTick(held)}</strong>
                                     <span className={local.positionOutcome}>{name}</span>
-                                    {currentShare ? <span>Current share {currentShare}</span> : null}
-                                    {payout !== null ? <span>Potential payout {withTick(payout)}</span> : null}
+                                    {currentShare ? <span>{t('screen.BetFeedDetail.currentShareValue', { share: currentShare }, 'Current share {share}')}</span> : null}
+                                    {payout !== null ? <span>{t('screen.BetFeedDetail.potentialPayoutValue', { payout: withTick(payout) }, 'Potential payout {payout}')}</span> : null}
                                 </div>
                                 {canBuyPositions ? (
                                     <Button type="button" size="sm" variant="secondary" icon={<Icon.MarketIcon />} onClick={() => openPlaceBet(i)}>
-                                        Buy More
+                                        {t('screen.BetFeedDetail.buyMore', {}, 'Buy More')}
                                     </Button>
                                 ) : null}
                             </li>
@@ -1125,16 +1159,16 @@ export function BetFeedDetail({
                 </ul>
             ) : (
                 <div className={local.positionEmpty}>
-                    <p className={local.positionQuiet}>You have no position in this market</p>
+                    <p className={local.positionQuiet}>{t('screen.BetFeedDetail.noPositionInMarket', {}, 'You have no position in this market')}</p>
                     {canBuyPositions ? (
-                        <Button type="button" size="sm" variant="secondary" icon={<Icon.MarketIcon />} onClick={() => setTab('bet')}>
-                            Buy
+                        <Button type="button" size="sm" variant="secondary" icon={<Icon.MarketIcon />} onClick={() => { /* i18n-ignore: internal tab identifier */ setTab('bet'); }}>
+                            {t('components.confirmSummary.verbPlaceBet', {}, 'Buy')}
                         </Button>
                     ) : null}
                 </div>
             )}
             {feedBetsPartial ? (
-                <p className={local.positionQuiet}>Your position may be incomplete because not every market position could be read.</p>
+                <p className={local.positionQuiet}>{t('screen.BetFeedDetail.positionMayBeIncomplete', {}, 'Your position may be incomplete because not every market position could be read.')}</p>
             ) : null}
         </section>
     );
@@ -1144,13 +1178,13 @@ export function BetFeedDetail({
     const detailsPanel = (
         <>
             <OutcomeFacts
-                label="Market details"
+                label={t('screen.BetFeedDetail.marketDetails', {}, 'Market details')}
                 rows={[
-                    { key: 'closes', label: 'Purchases close', value: fmtTime(feed.deadline) },
-                    { key: 'source', label: 'Resolution source', value: 'Reported by the market oracle' },
+                    { key: 'closes', label: t('screen.BetFeedDetail.purchasesClose', {}, 'Purchases close'), value: fmtTime(feed.deadline) },
+                    { key: 'source', label: t('screen.BetFeedDetail.resolutionSource', {}, 'Resolution source'), value: t('screen.BetFeedDetail.reportedByOracle', {}, 'Reported by the market oracle') },
                     ...(feed.source ? [{
                         key: 'runBy',
-                        label: 'Run by',
+                        label: t('screen.BetFeedDetail.runBy', {}, 'Run by'),
                         value: onOpenOracle ? (
                             <Button
                                 type="button"
@@ -1164,12 +1198,12 @@ export function BetFeedDetail({
                             </Button>
                         ) : <span className={local.factAddress}>{feed.source}</span>,
                     }] : []),
-                    { key: 'pool', label: 'Pool', value: withTick(total) },
-                    { key: 'bets', label: 'Positions', value: String(betCount) },
-                    ...(feed.min_amount ? [{ key: 'min', label: 'Minimum purchase', value: withTick(String(feed.min_amount)) }] : []),
-                    { key: 'fee', label: 'Oracle fee', value: `${feed.fee ?? '0'}% of the pot` },
-                    { key: 'refund', label: 'Refunds if unresolved by', value: fmtTime(feed.expire_at) },
-                    { key: 'market', label: 'Market', value: `#${String(feed.action_index)}` },
+                    { key: 'pool', label: t('screen.BetFeedDetail.pool', {}, 'Pool'), value: withTick(total) },
+                    { key: 'bets', label: t('screen.StakeDetail.positions', {}, 'Positions'), value: String(betCount) },
+                    ...(feed.min_amount ? [{ key: 'min', label: t('screen.BetFeedDetail.minimumPurchase', {}, 'Minimum purchase'), value: withTick(String(feed.min_amount)) }] : []),
+                    { key: 'fee', label: t('screen.OracleRecord.oracleFee', {}, 'Oracle fee'), value: t('screen.BetFeedDetail.percentOfPot', { percent: feed.fee ?? '0' }, '{percent}% of the pot') },
+                    { key: 'refund', label: t('screen.BetFeedDetail.refundsIfUnresolvedBy', {}, 'Refunds if unresolved by'), value: fmtTime(feed.expire_at) },
+                    { key: 'market', label: t('components.placeOrderPanel.market', {}, 'Market'), value: `#${String(feed.action_index)}` },
                 ]}
             />
             {/* The notes under the facts sit in the wallet's one notice card
@@ -1183,16 +1217,12 @@ export function BetFeedDetail({
                 <WarningCard data-bet-details-note="">
                     {(feed.allow_list || feed.block_list) ? (
                         <WarningLine>
-                            This market is restricted to a list of addresses. If you are blocked, your purchase is
-                            rejected and nothing is taken from your balance.
+                            {t('screen.BetFeedDetail.restrictedMarket', {}, 'This market is restricted to a list of addresses. If you are blocked, your purchase is rejected and nothing is taken from your balance.')}
                         </WarningLine>
                     ) : null}
                     {live ? (
                         <WarningLine data-bet-parimutuel-note="">
-                            This is a parimutuel market: everyone backing the winning outcome shares the whole
-                            pot, so the split is only how things stand right now and every later purchase
-                            changes it. Purchases are final once confirmed, and payouts round down, so a very small
-                            stake can win and still pay nothing.
+                            {t('screen.BetFeedDetail.parimutuelMarket', {}, 'This is a parimutuel market: everyone backing the winning outcome shares the whole pot, so the split is only how things stand right now and every later purchase changes it. Purchases are final once confirmed, and payouts round down, so a very small stake can win and still pay nothing.')}
                         </WarningLine>
                     ) : null}
                 </WarningCard>
@@ -1205,37 +1235,41 @@ export function BetFeedDetail({
     let verdict = null;
     if (feed.feed_status === 'closed') {
         verdict = {
-            title: 'Pending resolution',
+            title: t('screen.BetFeedDetail.pendingResolution', {}, 'Pending resolution'),
             tone: 'info',
             testId: 'bet-settlement',
             body: resolveWindowOpen
-                ? 'The market oracle must publish the winning outcome before the refund window ends. Payouts settle automatically when the result is recorded; participants do not submit a claim.'
-                : 'The resolution window has ended. The protocol refunds every position automatically when the network records the expiry; participants do not submit a claim.',
+                ? t('screen.BetFeedDetail.pendingOracleBody', undefined, "The market oracle must publish the winning outcome before the refund window ends. Payouts settle automatically when the result is recorded; participants don't submit a claim.")
+                : t('screen.BetFeedDetail.resolutionWindowEndedBody', {}, "The resolution window has ended. The protocol refunds every position automatically when the network records the expiry; participants don't submit a claim."),
             // The owner settles from this page's own Actions tab.
             action: resolveWindowOpen && ownsMarket && showsActions ? (
-                <Button variant="primary" icon={<Icon.CheckIcon />} onClick={() => setTab('actions')}>Settle This Market</Button>
+                <Button variant="primary" icon={<Icon.CheckIcon />} onClick={() => { /* i18n-ignore: internal tab identifier */ setTab('actions'); }}>{t('screen.BetFeedDetail.settleThisMarket', {}, 'Settle This Market')}</Button>
             ) : null,
         };
     } else if (feed.feed_status === 'resolved') {
         verdict = {
-            title: `Winning outcome: ${winningLabel || 'recorded by the oracle'}`,
+            title: t('screen.BetFeedDetail.winningOutcome', { outcome: winningLabel || t('screen.BetFeedDetail.recordedByOracle', {}, 'recorded by the oracle') }, 'Winning outcome: {outcome}'),
             tone: 'success',
             testId: 'bet-settlement',
-            body: 'Winning positions settled as won and losing positions lost their purchase amounts. The protocol credited any payout automatically; participants have nothing to claim.',
+            body: t('screen.BetFeedDetail.winningPositionsBody', {}, 'Winning positions settled as won and losing positions lost their purchase amounts. The protocol credited any payout automatically; participants have nothing to claim.'),
         };
     } else if (feed.feed_status === 'resolved_void') {
         verdict = {
-            title: `Market voided${winningLabel ? `: ${winningLabel} had no positions` : ''}`,
+            title: winningLabel
+                ? t('screen.BetFeedDetail.marketVoidedWinner', { outcome: winningLabel }, 'Market voided: {outcome} had no positions')
+                : t('screen.BetFeedDetail.marketVoided', {}, 'Market voided'),
             tone: 'info',
             testId: 'bet-settlement',
-            body: 'Every position was refunded automatically because nobody backed the reported winner. Participants have nothing to claim.',
+            body: t('screen.BetFeedDetail.marketVoidedBody', {}, 'Every position was refunded automatically because nobody backed the reported winner. Participants have nothing to claim.'),
         };
     } else if (feed.feed_status === 'cancelled' || feed.feed_status === 'expired') {
         verdict = {
-            title: feed.feed_status === 'cancelled' ? 'All positions refunded' : 'Expired without a result',
+            title: feed.feed_status === 'cancelled'
+                ? t('screen.BetFeedDetail.allPositionsRefunded', {}, 'All positions refunded')
+                : t('screen.BetFeedDetail.expiredWithoutResult', {}, 'Expired without a result'),
             tone: 'info',
             testId: 'bet-settlement',
-            body: 'The protocol refunded every position automatically. Participants have nothing to claim.',
+            body: t('screen.BetFeedDetail.positionsRefundedBody', {}, 'The protocol refunded every position automatically. Participants have nothing to claim.'),
         };
     }
     const splitRows = outcomes.map((label, i) => {
@@ -1250,14 +1284,16 @@ export function BetFeedDetail({
         const bets = Number(p.bet_count || 0);
         return {
             key: i,
-            label: `${i}: ${safeOutcomeLabel(label) || `Outcome ${i}`}`,
-            sub: `Total in ${safeOutcomeLabel(label) || `Outcome ${i}`}: ${withTick(p.pool ?? 0)}, ${bets} position${bets === 1 ? '' : 's'}`,
+            label: t('screen.BetFeedDetail.numberedOutcome', { number: i, outcome: safeOutcomeLabel(label) || t('screen.CreateBetFeedForm.outcomeNumber', { number: i }, 'Outcome {number}') }, '{number}: {outcome}'),
+            sub: t('screen.BetFeedDetail.outcomeTotal', { outcome: safeOutcomeLabel(label) || t('screen.CreateBetFeedForm.outcomeNumber', { number: i }, 'Outcome {number}'), total: withTick(p.pool ?? 0), count: bets }, 'Total in {outcome}: {total}, {count} {count, plural, one {position} other {positions}}'),
             percent: percentText === null ? null : Number(percentText),
             // "no bets yet" only reads as true while betting can still
             // happen; on a market that is over it asserts that nobody ever
             // bet, which may be false and is never something this screen
             // can promise.
-            value: percentText === null ? (live ? 'no positions yet' : 'no positions') : `${percentText}%`,
+            value: percentText === null
+                ? (live ? t('screen.BetFeedDetail.noPositionsYetLower', {}, 'no positions yet') : t('screen.BetFeedDetail.noPositionsLower', {}, 'no positions'))
+                : `${percentText}%`,
             winner: feed.feed_status === 'resolved' && winningOutcome === i,
         };
     });
@@ -1271,43 +1307,44 @@ export function BetFeedDetail({
         betByOutcome.set(i, sumDecimalStrings([betByOutcome.get(i) || '0', amountText]));
     }
     const youBet = feedBets === null ? (
-        <p className={styles.hint}>Loading your positions…</p>
+        <p className={styles.hint}>{t('screen.BetFeedDetail.loadingYourPositions', {}, 'Loading your positions…')}</p>
     ) : feedBetsFailed ? (
-        <p className={styles.hint}>Your positions in this market could not be loaded.</p>
+        <p className={styles.hint}>{t('screen.BetFeedDetail.positionsLoadFailed', {}, "Your positions in this market couldn't be loaded.")}</p>
     ) : betByOutcome.size ? (
         [...betByOutcome.entries()].map(([i, staked]) => (
             <p key={i} className={local.heldLine} data-bet-you-bet="">
                 <span className={local.heldIcon} aria-hidden="true"><Icon.CheckIcon /></span>
-                <span>Your position: <strong>{withTick(staked)}</strong> on {safeOutcomeLabel(outcomes[i]) || `Outcome ${i}`}</span>
+                <span>{renderStrongPlaceholder(t('screen.BetFeedDetail.yourPositionLine', {
+                    amount: INLINE_STRONG_MARKER,
+                    outcome: safeOutcomeLabel(outcomes[i]) || t('screen.CreateBetFeedForm.outcomeNumber', { number: i }, 'Outcome {number}'),
+                }, 'Your position: {amount} on {outcome}'), withTick(staked))}</span>
             </p>
         ))
     ) : (
-        <p className={styles.hint}>No positions from this wallet.</p>
+        <p className={styles.hint}>{t('screen.BetFeedDetail.noWalletPositions', {}, 'No positions from this wallet.')}</p>
     );
     const resultPanel = (
         <OutcomeResult
             verdict={verdict}
             icon={<Icon.VerifyIcon />}
-            title={live ? 'Current split' : 'Final split'}
+            title={live ? t('screen.BetFeedDetail.currentSplit', {}, 'Current split') : t('screen.BetFeedDetail.finalSplit', {}, 'Final split')}
             aside={t('components.outcomeDetailLayout.positionCount', { count: betCount })}
             rows={splitRows}
-            winnerLabel="Winner"
-            empty={<EmptyState title="No outcomes recorded" body="Settled market outcomes appear here." titleAs="p" />}
+            winnerLabel={t('screen.pollDetail.winner', {}, 'Winner')}
+            empty={<EmptyState title={t('screen.BetFeedDetail.noOutcomesRecorded', {}, 'No outcomes recorded')} body={t('screen.BetFeedDetail.settledOutcomesAppearHere', {}, 'Settled market outcomes appear here.')} titleAs="p" />}
             footer={(
                 <>
                     {youBet}
                     {!live && settledPartial ? (
                         <p className={styles.hint}>
                             {feedBetsTotal === null
-                                ? 'The split above is incomplete because not every position could be read.'
-                                : `The split above covers the most recent ${feedBets.length} of ${feedBetsTotal} positions rather than all of them.`}
+                                ? t('screen.BetFeedDetail.splitIncomplete', {}, 'The split above is incomplete because not every position could be read.')
+                                : t('screen.BetFeedDetail.splitRecentPositions', { shown: feedBets.length, total: feedBetsTotal }, 'The split above covers the most recent {shown} of {total} positions rather than all of them.')}
                         </p>
                     ) : null}
                     {!live ? (
                         <p className={styles.hint}>
-                            This was a parimutuel market: everyone backing the winning outcome shared the whole
-                            pot. The split above is final, and payouts rounded down, so a very small stake could
-                            win and still pay nothing.
+                            {t('screen.BetFeedDetail.parimutuelFinal', {}, 'This was a parimutuel market: everyone backing the winning outcome shared the whole pot. The split above is final, and payouts rounded down, so a very small stake could win and still pay nothing.')}
                         </p>
                     ) : null}
                 </>
@@ -1324,16 +1361,16 @@ export function BetFeedDetail({
                         ten. The tapped outcome arrives already chosen. */}
                     <IconSelect
                         id="bet-outcome"
-                        label="Outcome"
-                        help="Pick the result you think will happen. Everyone backing the winning outcome splits the whole pot, minus the oracle's fee."
+                        label={t('screen.CreateBetFeedForm.outcomeNoun', {}, 'Outcome')}
+                        help={t('screen.BetFeedDetail.outcomeHelp', {}, "Pick the result you think will happen. Everyone backing the winning outcome splits the whole pot, minus the oracle's fee.")}
                         value={outcome === null ? '' : String(outcome)}
                         disabled={submitting || actionConfirm.composing}
                         onChange={(next) => { setOutcome(Number(next)); setFormError(null); }}
                         options={outcomes.map((label, i) => ({
                             value: String(i),
-                            label: safeOutcomeLabel(label) || `Outcome ${i}`,
+                            label: safeOutcomeLabel(label) || t('screen.CreateBetFeedForm.outcomeNumber', { number: i }, 'Outcome {number}'),
                             icon: iconFor(label, i),
-                            sub: shareOf(i) ? `${shareOf(i)} of the pool` : undefined,
+                            sub: shareOf(i) ? t('screen.BetFeedDetail.shareOfPool', { share: shareOf(i) }, '{share} of the pool') : undefined,
                         }))}
                     />
         </>
@@ -1345,8 +1382,8 @@ export function BetFeedDetail({
         <>
                     <AmountField
                         id="bet-stake"
-                        label="Amount"
-                        help="How much of this outcome to buy. The amount buys a share of the pot that every later purchase re-divides, and payouts round down. Once confirmed, a position cannot be cancelled or moved to another outcome."
+                        label={t('send.fields.amount', {}, 'Amount')}
+                        help={t('screen.BetFeedDetail.stakeHelp', undefined, "How much of this outcome to buy. The amount buys a share of the pot that every later purchase re-divides, and payouts round down. Once confirmed, a position can't be cancelled or moved to another outcome.")}
                         amount={amount}
                         disabled={submitting || actionConfirm.composing}
                         tick={feed.tick || ''}
@@ -1357,7 +1394,7 @@ export function BetFeedDetail({
                         }}
                         onValidationError={(fieldError) => {
                             setAmountPrecisionError(fieldError?.startsWith('Enter a valid decimal amount')
-                                ? 'Enter a positive position amount using digits and an optional decimal point.'
+                                ? t('screen.BetFeedDetail.positivePositionAmount', {}, 'Enter a positive position amount using digits and an optional decimal point.')
                                 : fieldError);
                         }}
                         onMax={stakeBalance !== null
@@ -1369,10 +1406,10 @@ export function BetFeedDetail({
                             : undefined}
                         maxDisabled={stakeBalance === null}
                         balanceText={stakeBalance !== null && feed.tick
-                            ? `${formatWithThousands(stakeBalance)} ${String(feed.tick).toUpperCase()} available`
+                            ? t('screen.DispenserForm.balanceAvailable', { balance: formatWithThousands(stakeBalance), tick: String(feed.tick).toUpperCase() }, '{balance} {tick} available')
                             : null}
                     />
-                    <div className={local.portions} role="group" aria-label="Quick amounts">
+                    <div className={local.portions} role="group" aria-label={t('screen.BetFeedDetail.quickAmounts', {}, 'Quick amounts')}>
                         {[25, 50, 75, 100].map((percent) => {
                             const value = portionOf(percent);
                             const active = value !== null && amount !== '' && compareDecimalStrings(String(amount), value) === 0;
@@ -1387,7 +1424,7 @@ export function BetFeedDetail({
                                     disabled={submitting || actionConfirm.composing}
                                     onClick={() => pickPortion(percent)}
                                 >
-                                    {percent === 100 ? 'Max' : `${percent}%`}
+                                    {percent === 100 ? t('screen.BetFeedDetail.max', {}, 'Max') : `${percent}%`}
                                 </Button>
                             );
                         })}
@@ -1404,42 +1441,37 @@ export function BetFeedDetail({
                             {compareDecimalStrings(projected.payout, '0') === 1 ? (
                                 <dl className={local.payoutList}>
                                     <div className={local.payoutRow}>
-                                        <dt>Potential payout</dt>
+                                        <dt>{t('screen.BetFeedDetail.potentialPayout', {}, 'Potential payout')}</dt>
                                         <dd className={local.payoutValue}>{trimAmountTail(projected.payout)}{feed.tick ? ` ${feed.tick}` : ''}</dd>
                                     </div>
                                     <div className={local.payoutRow}>
-                                        <dt>If <strong>{safeOutcomeLabel(outcomes[outcome]) || `outcome ${outcome}`}</strong> wins</dt>
+                                        <dt>{renderStrongPlaceholder(t('screen.BetFeedDetail.ifOutcomeWins', { outcome: INLINE_STRONG_MARKER }, 'If {outcome} wins'), safeOutcomeLabel(outcomes[outcome]) || t('screen.BetFeedDetail.outcomeNumberLower', { number: outcome }, 'outcome {number}'))}</dt>
                                         <dd>
                                             {projected.impliedOdds !== undefined
-                                                ? `${trimZeros(projected.impliedOdds)}x your stake`
-                                                : 'pays out'}
+                                                ? t('screen.BetFeedDetail.timesStake', { odds: trimZeros(projected.impliedOdds) }, '{odds}x your stake')
+                                                : t('screen.BetFeedDetail.paysOut', {}, 'pays out')}
                                         </dd>
                                     </div>
                                     {projected.profit !== undefined ? (
                                         <div className={local.payoutRow}>
-                                            <dt>Profit</dt>
+                                            <dt>{t('screen.BetFeedDetail.profit', {}, 'Profit')}</dt>
                                             <dd>
                                                 {compareDecimalStrings(projected.profit, '0') === -1
-                                                    ? `${trimZeros(projected.profit).replace('-', '')} less than you staked`
-                                                    : `a profit of ${trimZeros(projected.profit)}`}
+                                                    ? t('screen.BetFeedDetail.lessThanStaked', { amount: trimZeros(projected.profit).replace('-', '') }, '{amount} less than you staked')
+                                                    : t('screen.BetFeedDetail.profitOf', { amount: trimZeros(projected.profit) }, 'a profit of {amount}')}
                                             </dd>
                                         </div>
                                     ) : null}
                                     <div className={local.payoutRow}>
-                                        <dt>Oracle fee</dt>
-                                        <dd>{feed.fee ?? '0'}% of the pot</dd>
+                                        <dt>{t('screen.OracleRecord.oracleFee', {}, 'Oracle fee')}</dt>
+                                        <dd>{t('screen.BetFeedDetail.percentOfPot', { percent: feed.fee ?? '0' }, '{percent}% of the pot')}</dd>
                                     </div>
                                 </dl>
                             ) : (
-                                <p>
-                                    At the current split this stake would win and still pay{' '}
-                                    <strong>nothing</strong>, because payouts round down. Stake more, or
-                                    wait for the pot to move.
-                                </p>
+                                <p>{renderStrongPlaceholder(t('screen.BetFeedDetail.zeroPayout', { nothing: INLINE_STRONG_MARKER }, 'At the current split this stake would win and still pay {nothing}, because payouts round down. Stake more, or wait for the pot to move.'), 'nothing')}</p>
                             )}
                             <p className={styles.hint}>
-                                That is the split as it stands right now, not a locked-in price: every
-                                later purchase moves it, in either direction.
+                                {t('screen.BetFeedDetail.currentSplitHint', {}, 'That is the split as it stands right now, not a locked-in price: every later purchase moves it, in either direction.')}
                             </p>
                         </div>
                     ) : null}
@@ -1447,18 +1479,19 @@ export function BetFeedDetail({
     );
 
     // What this wallet holds on each side, under the outcome list.
+    const heldPositions = [...heldByOutcome.entries()].map(([i, held], n) => (
+        <span key={i}>
+            {n > 0 ? ', ' : ''}
+            {renderStrongPlaceholder(t('screen.BetFeedDetail.heldOutcome', {
+                amount: INLINE_STRONG_MARKER,
+                outcome: safeOutcomeLabel(outcomes[i]) || t('screen.CreateBetFeedForm.outcomeNumber', { number: i }, 'Outcome {number}'),
+            }, '{amount} on {outcome}'), withTick(held))}
+        </span>
+    ));
     const heldLine = heldByOutcome.size > 0 ? (
         <p className={local.heldLine}>
             <span className={local.heldIcon} aria-hidden="true"><Icon.TokenIcon /></span>
-            <span>
-                You hold{' '}
-                {[...heldByOutcome.entries()].map(([i, held], n) => (
-                    <span key={i}>
-                        {n > 0 ? ', ' : ''}
-                        <strong>{withTick(held)}</strong> on {safeOutcomeLabel(outcomes[i]) || `Outcome ${i}`}
-                    </span>
-                ))}
-            </span>
+            <span>{renderPlaceholder(t('screen.BetFeedDetail.youHoldPositions', { positions: INLINE_CONTENT_MARKER }, 'You hold {positions}'), INLINE_CONTENT_MARKER, heldPositions)}</span>
         </p>
     ) : null;
 
@@ -1477,8 +1510,8 @@ export function BetFeedDetail({
     // market with nothing staked yet shows no chance at all.
     const hasPool = compareDecimalStrings(total, '0') === 1;
     const outcomeOptions = outcomes.map((label, i) => {
-        const name = safeOutcomeLabel(label) || `Outcome ${i}`;
-        const staked = `${withTick(byOutcome[i]?.pool || '0')} total`;
+        const name = safeOutcomeLabel(label) || t('screen.CreateBetFeedForm.outcomeNumber', { number: i }, 'Outcome {number}');
+        const staked = t('screen.BetFeedDetail.totalAmount', { amount: withTick(byOutcome[i]?.pool || '0') }, '{amount} total');
         const exact = hasPool
             ? Number(divideDecimalStrings(multiplyDecimalStrings(byOutcome[i]?.pool || '0', '100'), total, 4))
             : null;
@@ -1491,7 +1524,9 @@ export function BetFeedDetail({
             staked,
             chance: whole === null ? null : `${whole}%`,
             percent,
-            name: whole === null ? `Buy ${name}, ${staked}` : `Buy ${name}, ${whole} percent, ${staked}`,
+            name: whole === null
+                ? t('screen.BetFeedDetail.buyOutcome', { outcome: name, total: staked }, 'Buy {outcome}, {total}')
+                : t('screen.BetFeedDetail.buyOutcomePercent', { outcome: name, percent: whole, total: staked }, 'Buy {outcome}, {percent} percent, {total}'),
             disabled: !fromAddress,
             onSelect: () => openPlaceBet(i),
         };
@@ -1502,18 +1537,17 @@ export function BetFeedDetail({
                 address that does not run this market. */}
             {fromField}
             <p className={styles.hint}>
-                You run this market, so you cannot buy a position in it. That rule exists because an oracle
-                who could buy its own outcome would decide the result.
+                {t('screen.BetFeedDetail.ownerCannotBuy', undefined, "You run this market, so you can't buy a position in it. That rule exists because an oracle who could buy its own outcome would decide the result.")}
             </p>
         </>
     ) : (
         <div className={local.betPanel} data-bet-panel="">
-            <OutcomeList label="Outcome to back" options={outcomeOptions} />
+            <OutcomeList label={t('screen.BetFeedDetail.outcomeToBack', {}, 'Outcome to back')} options={outcomeOptions} />
             {outcomes.length === 0 ? (
-                <p className={styles.hint} data-bet-no-outcomes="">This market lists no outcomes, so there is nothing to buy.</p>
+                <p className={styles.hint} data-bet-no-outcomes="">{t('screen.BetFeedDetail.noOutcomesToBuy', {}, 'This market lists no outcomes, so there is nothing to buy.')}</p>
             ) : addressesByChain && !fromAddress ? (
                 // The outcome rows stay disabled with no address here, so the page says why.
-                <p className={styles.hint} data-bet-no-address="">No address on this network. Use Receive to generate one, then buy a position.</p>
+                <p className={styles.hint} data-bet-no-address="">{t('screen.BetFeedDetail.noAddress', {}, 'No address on this network. Use Receive to generate one, then buy a position.')}</p>
             ) : null}
             {/* No tap hint under the rows: the chevron rows say it. Carried over
                 from the operator's ruling on the poll Vote tab (2026-11-15);
@@ -1536,7 +1570,7 @@ export function BetFeedDetail({
             : null;
         actionsPanel = (
             <OutcomeOwnerActions
-                label="Market actions"
+                label={t('screen.BetFeedDetail.marketActions', {}, 'Market actions')}
                 notes={timing ? (
                     <WarningCard data-bet-owner-timing="">
                         <WarningLine>{timing}</WarningLine>
@@ -1554,16 +1588,16 @@ export function BetFeedDetail({
                     // The owner's main job leads the list; it opens a form.
                     ...(legality.canResolve ? [{
                         id: 'resolve',
-                        title: 'Post result',
-                        description: 'Publish the winning outcome so the market pays out',
+                        title: t('screen.BetFeedDetail.postResult', {}, 'Post result'),
+                        description: t('screen.OracleConsole.resolveDesc', {}, 'Publish the winning outcome so the market pays out'),
                         icon: <Icon.CheckIcon />,
                         open: openMode === 'resolve',
                         onClick: () => oracle.begin(ownerFeed, 'resolve'),
                     }] : []),
                     ...(legality.canCancel ? [{
                         id: 'cancel',
-                        title: 'Cancel and refund',
-                        description: 'End the market and refund every position',
+                        title: t('screen.OracleConsole.cancelAndRefund', {}, 'Cancel and refund'),
+                        description: t('screen.OracleConsole.cancelAndRefundDesc', {}, 'End the market and refund every position'),
                         icon: <Icon.XIcon />,
                         tone: 'danger',
                         open: openMode === 'cancel',
@@ -1571,8 +1605,8 @@ export function BetFeedDetail({
                     }] : []),
                     ...(legality.canEdit ? [{
                         id: 'edit',
-                        title: 'Edit lists',
-                        description: 'Change the allow and block lists for participants',
+                        title: t('screen.OracleConsole.editLists', {}, 'Edit lists'),
+                        description: t('screen.OracleConsole.editListsDesc', {}, 'Change the allow and block lists for participants'),
                         icon: <Icon.PencilIcon />,
                         open: openMode === 'edit',
                         onClick: () => oracle.begin(ownerFeed, 'edit'),
@@ -1580,8 +1614,8 @@ export function BetFeedDetail({
                     // Terms stay immutable; this copies them into a new market.
                     ...(onDuplicate ? [{
                         id: 'copy',
-                        title: 'Copy to a new market',
-                        description: 'Start a new market from these terms',
+                        title: t('screen.OracleConsole.copyMarket', {}, 'Copy to a new market'),
+                        description: t('screen.OracleConsole.copyMarketDesc', {}, 'Start a new market from these terms'),
                         icon: <Icon.CopyIcon />,
                         onClick: () => onDuplicate(chainId, feed.action_index),
                     }] : []),
@@ -1598,15 +1632,15 @@ export function BetFeedDetail({
     // what the list is missing.
     const activityPanel = (
         <>
-            {feedBets === null ? <p className={styles.hint}>Loading positions…</p> : null}
-            {feedBetsFailed ? <StatusMessage variant="error">Could not load this market's positions.</StatusMessage> : null}
+            {feedBets === null ? <p className={styles.hint}>{t('screen.BetFeedDetail.loadingPositions', {}, 'Loading positions…')}</p> : null}
+            {feedBetsFailed ? <StatusMessage variant="error">{t('screen.BetFeedDetail.positionsLoadError', {}, "Couldn't load this market's positions.")}</StatusMessage> : null}
             {feedBets !== null && !feedBetsFailed && recentBets.length === 0 ? (
                 betCount > 0 ? (
                     // The pools count bets the bet read did not list, so the
                     // empty list says that instead of claiming none exist.
-                    <EmptyState title="No position rows returned" body={`The market counts ${betCount} position${betCount === 1 ? '' : 's'}, but the explorer listed none of them.`} titleAs="p" />
+                    <EmptyState title={t('screen.BetFeedDetail.noPositionRows', {}, 'No position rows returned')} body={t('screen.BetFeedDetail.positionRowsMissing', { count: betCount }, 'The market counts {count} {count, plural, one {position} other {positions}}, but the explorer listed none of them.')} titleAs="p" />
                 ) : (
-                    <EmptyState title={live ? 'No positions yet' : 'No positions'} body="Positions in this market appear here as they are bought." titleAs="p" />
+                    <EmptyState title={live ? t('components.betMarketCard.noBets', {}, 'No positions yet') : t('screen.BetFeedDetail.noPositions', {}, 'No positions')} body={t('screen.BetFeedDetail.positionsAppearHere', {}, 'Positions in this market appear here as they are bought.')} titleAs="p" />
                 )
             ) : null}
             {recentBets.length > 0 ? <OutcomeActivity rows={recentBets.map(betActivityRow)} /> : null}
@@ -1626,12 +1660,12 @@ export function BetFeedDetail({
     // Place Bet, its own step: the Form Standard form (From, the bet, Memo,
     // Network fee, Place Bet) that leads to the shared confirm screen.
     if (showPlace && showsBetForm) {
-        const chosenOutcome = outcome === null ? null : (safeOutcomeLabel(outcomes[outcome]) || `Outcome ${outcome}`);
+        const chosenOutcome = outcome === null ? null : (safeOutcomeLabel(outcomes[outcome]) || t('screen.CreateBetFeedForm.outcomeNumber', { number: outcome }, 'Outcome {number}'));
         const stakeText = String(amount).trim() ? `${formatWithThousands(String(amount).trim())}${tick ? ` ${tick}` : ''}` : null;
         const placeForm = (
             <FormFrame
                     demoGuard={demoGuard}
-                    label="Buy a position"
+                    label={t('screen.OracleRecord.buyPosition', {}, 'Buy a position')}
                     onSubmit={handlePlaceBet}
                     errors={formErrors}
                     status={formError ? <StatusMessage variant="error">{formError}</StatusMessage> : null}
@@ -1642,8 +1676,12 @@ export function BetFeedDetail({
                             loading={submitting || actionConfirm.composing}
                         >
                             {actionConfirm.composing
-                                ? 'Preparing Review…'
-                                : isWatcherMode ? 'Create Unsigned Transaction' : chosenOutcome ? `Buy ${chosenOutcome}` : 'Buy'}
+                                ? t('screen.CreateBetFeedForm.preparingReview', {}, 'Preparing Review…')
+                                : isWatcherMode
+                                    ? t('publishFile.review.createUnsigned', {}, 'Create Unsigned Transaction')
+                                    : chosenOutcome
+                                        ? t('screen.BetFeedDetail.buyChosenOutcome', { outcome: chosenOutcome }, 'Buy {outcome}')
+                                        : t('components.confirmSummary.verbPlaceBet', {}, 'Buy')}
                         </FormAction>
                     )}
                     from={(
@@ -1652,15 +1690,15 @@ export function BetFeedDetail({
                             chainId={chainId}
                             chainRegistry={chainRegistry}
                             lockNetwork
-                            networkHelp="The market fixes the network: positions are bought with its token on this chain."
+                            networkHelp={t('screen.BetFeedDetail.networkHelp', {}, 'The market fixes the network: positions are bought with its token on this chain.')}
                             address={fromAddress?.address || null}
                             addressId="bet-from-address"
                             formErrorKey="bet-from-address"
                             onOpenPicker={() => setSourcePickerOpen(true)}
-                            pickerLabel="Choose source address"
-                            addressHelp="The address that buys this position and receives any payout. It must hold the purchase amount in this market's token, and it cannot be the address that runs the market."
+                            pickerLabel={t('send.source.choose', {}, 'Choose source address')}
+                            addressHelp={t('screen.BetFeedDetail.sourceAddressHelp', {}, "The address that buys this position and receives any payout. It must hold the purchase amount in this market's token, and it can't be the address that runs the market.")}
                             missing={addressesByChain ? (
-                                <p className={styles.hint}>No address on this network. Use Receive to generate one, then buy a position.</p>
+                                <p className={styles.hint}>{t('screen.BetFeedDetail.noAddress', {}, 'No address on this network. Use Receive to generate one, then buy a position.')}</p>
                             ) : null}
                             revealKey={sectionErrorKey('from')}
                         />
@@ -1687,13 +1725,13 @@ export function BetFeedDetail({
                         here), then the stake. */}
                     <FormSection
                         id="bet"
-                        title="Buy"
+                        title={t('components.confirmSummary.verbPlaceBet', {}, 'Buy')}
                         icon={Icon.ZapIcon}
                         {...sections.bind('bet')}
                         revealKey={sectionErrorKey('bet')}
                         summary={joinSummary(chosenOutcome, stakeText) || null}
                     >
-                        <p className={styles.hint}>{neutralizeControlText(feed.label, { maxLength: 250 }) || '(untitled market)'}</p>
+                        <p className={styles.hint}>{neutralizeControlText(feed.label, { maxLength: 250 }) || t('screen.OracleRecord.untitledMarket', {}, '(untitled market)')}</p>
                         {outcomeControl}
                         {stakeFields}
                     </FormSection>
@@ -1734,7 +1772,7 @@ export function BetFeedDetail({
                 tabs={tabItems}
                 tab={tab}
                 onTabChange={setTab}
-                tabsLabel="Market sections"
+                tabsLabel={t('screen.BetFeedDetail.marketSections', {}, 'Market sections')}
                 panels={{
                     bet: takingBets ? betPanel : null,
                     result: takingBets ? null : resultPanel,

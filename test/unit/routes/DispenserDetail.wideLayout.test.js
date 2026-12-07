@@ -42,13 +42,13 @@ describe('Dispenser detail wide panel layout', () => {
         expect(buy).toBeGreaterThan(identity);
         expect(details).toBeGreaterThan(buy);
         expect(recent).toBeGreaterThan(details);
-        expect(embedded).toContain('<h3 id="embedded-buy-title" className={local.embeddedTitle}>Buy</h3>');
-        expect(embedded).toContain('<h3 id="embedded-details-title" className={local.embeddedTitle}>Details</h3>');
+        expect(embedded).toContain("<h3 id=\"embedded-buy-title\" className={local.embeddedTitle}>{t('components.placeOrderPanel.buy'");
+        expect(embedded).toContain("<h3 id=\"embedded-details-title\" className={local.embeddedTitle}>{t('addressList.detail.details'");
     });
 
     it('keeps the wide Details card to the approved facts and excludes address rows', () => {
         const details = /data-testid="embedded-details"([\s\S]*?)data-testid="embedded-recent"/.exec(jsx)?.[1] || '';
-        const labels = [...details.matchAll(/className=\{styles\.detailsLabel\}>([^<]+)</g)]
+        const labels = [...details.matchAll(/className=\{styles\.detailsLabel\}>\{t\([^,]+, undefined, '([^']+)'\)\}/g)]
             .map((match) => match[1]);
 
         expect(labels).toEqual([
@@ -85,7 +85,7 @@ describe('Dispenser detail wide panel layout', () => {
         const buy = /data-testid="embedded-buy"([\s\S]*?)data-testid="embedded-details"/.exec(jsx)?.[1] || "";
 
         // One shared block, rendered by both layouts, so the two never drift.
-        expect(jsx.match(/<FormSection title="Pay to buy"/g)).toHaveLength(1);
+        expect(jsx.match(/<FormSection title=\{t\('screen\.DispenserDetail\.payToBuy'/g)).toHaveLength(1);
         expect(jsx).toMatch(/\{buyOpen \? payHerePanel : null\}/);
         expect(buy).toContain("{payHerePanel}");
         expect(buy).toContain("{buyBalanceLine}");

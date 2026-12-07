@@ -133,7 +133,7 @@ describe('SweepForm brings a refusal into view', () => {
         fireEvent.change(q.destination(), { target: { value: OTHER } });
         fireEvent.change(q.memo(), { target: { value: 'a|b' } });
         fireEvent.click(q.submit());
-        await expectStatusInView(q, /Memo cannot contain/);
+        await expectStatusInView(q, /Memo can't contain/);
     });
 
     it('moves focus again on a repeated refusal of the same kind', async () => {

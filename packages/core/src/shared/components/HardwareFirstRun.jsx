@@ -25,12 +25,11 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/createWallet.js';
 import '../../i18n/locales/en/hardwareConnect.js';
 import '../../i18n/locales/en/importWallet.js';
+import '../../i18n/locales/en/screens/g01b.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/pinned16.js';
 
 const MIN_PASSWORD_LENGTH = 8;
-const SET_PASSWORD_TITLE = 'Set Password';
-const PASSWORD_HELP = 'Your password opens this app on this device. Your keys stay on your hardware wallet, '
-    + `so if you forget the password you can connect it again. At least ${MIN_PASSWORD_LENGTH} characters.`;
-const CONFIRM_HELP = 'Type the same password again so a typo never locks you out.';
 
 /**
  * @param {object} props
@@ -79,6 +78,15 @@ function HardwareSetPassword({ variant, messaging, draft, onBack, onCreated, onS
     const [attempt, setAttempt] = useState(0);
     const [saving, setSaving] = useState(false);
     const passwordRef = useRef(/** @type {HTMLInputElement | null} */ (null));
+    const SET_PASSWORD_TITLE = t('screen.HardwareFirstRun.setPassword', {}, 'Set Password');
+    const passwordHelp = t('screen.HardwareFirstRun.passwordHelp', {
+        minLength: MIN_PASSWORD_LENGTH,
+    }, 'Your password opens this app on this device. Your keys stay on your hardware wallet, so if you forget the password you can connect it again. At least {minLength} characters.');
+    const confirmHelp = t(
+        'createWallet.confirmPasswordHelp',
+        {},
+        'Type the same password again so a typo never locks you out.',
+    );
     useDocumentTitleSection(SET_PASSWORD_TITLE);
 
     useEffect(() => {
@@ -94,15 +102,27 @@ function HardwareSetPassword({ variant, messaging, draft, onBack, onCreated, onS
         event.preventDefault();
         if (saving) return;
         if (password.length < MIN_PASSWORD_LENGTH) {
-            fail('hw-password', t('common.password'), `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+            fail('hw-password', t('common.password'), t(
+                'screen.CreateWallet.passwordTooShort',
+                { minLength: MIN_PASSWORD_LENGTH },
+                'Password must be at least {minLength} characters.',
+            ));
             return;
         }
         if (!confirm) {
-            fail('hw-confirm', t('importWallet.confirmPassword'), 'Confirm your password.');
+            fail('hw-confirm', t('importWallet.confirmPassword'), t(
+                'screen.CreateWallet.confirmPassword',
+                {},
+                'Confirm your password.',
+            ));
             return;
         }
         if (password !== confirm) {
-            fail('hw-confirm', t('importWallet.confirmPassword'), 'Passwords do not match.');
+            fail('hw-confirm', t('importWallet.confirmPassword'), t(
+                'screen.HardwareFirstRun.passwordMismatch',
+                undefined,
+                "Passwords don't match.",
+            ));
             return;
         }
         if (walletPasswordCollidesWithDuress(password)) {
@@ -110,7 +130,11 @@ function HardwareSetPassword({ variant, messaging, draft, onBack, onCreated, onS
             return;
         }
         if (typeof messaging?.createHardwareWallet !== 'function') {
-            fail('hw-password', t('common.password'), 'This app cannot create a hardware wallet here.');
+            fail('hw-password', t('common.password'), t(
+                'screen.HardwareFirstRun.hardwareWalletUnavailable',
+                {},
+                "This app can't create a hardware wallet here.",
+            ));
             return;
         }
         setError(null);
@@ -132,7 +156,11 @@ function HardwareSetPassword({ variant, messaging, draft, onBack, onCreated, onS
             onCreated(result?.walletId ?? result?.wallet?.id ?? null);
         } catch (err) {
             setSaving(false);
-            fail('hw-password', t('common.password'), userFacingMessage(err, 'Could not create the wallet. Try again.'));
+            fail('hw-password', t('common.password'), userFacingMessage(err, t(
+                'screen.HardwareFirstRun.createWalletFailed',
+                {},
+                "Couldn't create the wallet. Try again.",
+            )));
         }
     }
 
@@ -174,7 +202,7 @@ function HardwareSetPassword({ variant, messaging, draft, onBack, onCreated, onS
                     ref={passwordRef}
                     type="password"
                     label={t('common.password')}
-                    help={PASSWORD_HELP}
+                    help={passwordHelp}
                     value={password}
                     onChange={(e) => {
                         setPassword(e.target.value);
@@ -186,7 +214,7 @@ function HardwareSetPassword({ variant, messaging, draft, onBack, onCreated, onS
                     id="hw-confirm"
                     type="password"
                     label={t('importWallet.confirmPassword')}
-                    help={CONFIRM_HELP}
+                    help={confirmHelp}
                     value={confirm}
                     onChange={(e) => {
                         setConfirm(e.target.value);

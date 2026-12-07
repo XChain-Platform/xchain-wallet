@@ -31,7 +31,19 @@ import { actionDisplayLabel } from '../utils/actionDisplayLabel.js';
 import { readFailureMessage } from '../utils/readFailureMessage.js';
 import { revealHiddenText } from '../utils/textHardening.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/balances.js';
+import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/governance.js';
 import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/ui.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/g13Staking.js';
+import '../../i18n/locales/en/screens/g06.js';
 import styles from './ActionsMenu.module.css';
 // The white identity card (G16): name, address, What It Does, holdings,
 // publisher, block and calls. No chart.
@@ -42,9 +54,9 @@ import local from './ContractDetail.module.css';
 
 /** What the header search looks through on each tab. */
 const SEARCH_LABELS = {
-    actions: 'Search actions',
-    activity: 'Search activity',
-    details: 'Search details',
+    actions: t('screen.ContractDetail.searchActions', {}, "Search actions"),
+    activity: t('screen.ContractDetail.searchActivity', {}, "Search activity"),
+    details: t('screen.ContractDetail.searchDetails', {}, "Search details"),
 };
 
 /**
@@ -180,18 +192,18 @@ export function ContractDetail({
                 if (deployIdx) {
                     messaging.getActionByIndex({ chainId, actionIndex: String(deployIdx) })
                         .then((a) => { if (!cancelled) setDeployAction(extractSingle(a)); })
-                        .catch((e) => { if (!cancelled) setDeployError(readFailureMessage(e, 'load the publication details')); });
+                        .catch((e) => { if (!cancelled) setDeployError(readFailureMessage(e, t('screen.ContractDetail.loadPublicationDetails', {}, "load the publication details"))); });
                 }
             })
-            .catch((e) => { if (!cancelled) setContractError(readFailureMessage(e, 'load this contract')); });
+            .catch((e) => { if (!cancelled) setContractError(readFailureMessage(e, t('screen.ContractDetail.loadThisContract', {}, "load this contract"))); });
 
         messaging.getContractState({ chainId, contractActionIndex })
             .then((resp) => { if (!cancelled) setState(resp); })
-            .catch((e) => { if (!cancelled) setStateError(readFailureMessage(e, 'load the contract state')); });
+            .catch((e) => { if (!cancelled) setStateError(readFailureMessage(e, t('screen.ContractDetail.loadContractState', {}, "load the contract state"))); });
 
         messaging.getContractBalance({ chainId, contractActionIndex })
             .then((resp) => { if (!cancelled) setBalances(resp); })
-            .catch((e) => { if (!cancelled) setBalancesError(readFailureMessage(e, 'load the contract balances')); });
+            .catch((e) => { if (!cancelled) setBalancesError(readFailureMessage(e, t('screen.ContractDetail.loadContractBalances', {}, "load the contract balances"))); });
 
         messaging.getAddressesByChain(walletId)
             .then((byChain) => {
@@ -226,7 +238,7 @@ export function ContractDetail({
             })
             .catch((e) => {
                 if (!cancelled) {
-                    setExecutionsError(readFailureMessage(e, 'load the execution history'));
+                    setExecutionsError(readFailureMessage(e, t('screen.ContractDetail.loadExecutionHistory', {}, "load the execution history")));
                     if (executionsPage === 1) setFirstPage({ key: `${chainId}:${contractActionIndex}`, rows: [], total: null });
                     setExecutionsLoading(false);
                 }
@@ -250,7 +262,7 @@ export function ContractDetail({
     const gasLimit = contract?.gas_limit || contract?.GAS_LIMIT
         || deployAction?.gas_limit || deployAction?.GAS_LIMIT
         || deployAction?.params?.GAS_LIMIT || '?';
-    const status = String(contract?.status || contract?.STATUS || 'Active');
+    const status = String(contract?.status || contract?.STATUS || t('settings.developer.active', {}, "Active"));
     const codeHash = contract?.code_hash || contract?.CODE_HASH
         || deployAction?.code_hash || deployAction?.CODE_HASH
         || deployAction?.params?.CODE_HASH || '?';
@@ -278,15 +290,15 @@ export function ContractDetail({
             query={query}
             onQueryChange={setQuery}
             label={searchLabel}
-            searchPlaceholder="Search"
+            searchPlaceholder={t('routes.addressList.search', {}, "Search")}
             searchLabel={searchLabel}
         />
     ) : null;
     const header = (
         <PageHeader
             onBack={onBack}
-            backLabel="Back to contracts list"
-            title="Contract Detail"
+            backLabel={t('screen.ContractDetail.backToContractsList', {}, "Back to contracts list")}
+            title={t('screen.ContractDetail.title', {}, "Contract Detail")}
             trailing={filterMenu}
         />
     );
@@ -315,10 +327,10 @@ export function ContractDetail({
         return wrap(<StatusMessage variant="error" className={styles.entryDescription}>{contractError}</StatusMessage>);
     }
     if (contract === undefined) {
-        return wrap(<StatusMessage variant="status">Loading contract…</StatusMessage>);
+        return wrap(<StatusMessage variant="status">{t('screen.ContractDetail.loadingContract', {}, "Loading contract…")}</StatusMessage>);
     }
     if (contract === null) {
-        return wrap(<EmptyState title="Contract not found" body="It may have been removed or not indexed yet." />);
+        return wrap(<EmptyState title={t('screen.ContractDetail.notFound', {}, "Contract not found")} body={t('screen.ContractDetail.notFoundBody', {}, "It may have been removed or not indexed yet.")} />);
     }
 
     const balanceRows = balances === null || balancesError ? null : contractBalanceRows(balances);
@@ -332,30 +344,30 @@ export function ContractDetail({
             <PageHeader
                 nested
                 onBack={() => setSubPage(null)}
-                backLabel="Back to contract"
-                title={subPage === 'code' ? 'Contract Code' : 'Contract State'}
+                backLabel={t('screen.StakingForm.backToContract', {}, "Back to contract")}
+                title={subPage === 'code' ? t('screen.ContractDetail.contractCode', {}, "Contract Code") : t('screen.ContractDetail.contractState', {}, "Contract State")}
             />
         );
         return wrap(
             <>
                     {subPage === 'code' ? (
-                        <dl className={betStyles.facts} aria-label="Contract code">
-                            {factRow('Code hash', <code className={local.mono}>{String(codeHash)}</code>)}
-                            {factRow('Gas limit', String(gasLimit))}
+                        <dl className={betStyles.facts} aria-label={t('screen.ContractDetail.contractCodeAria', {}, "Contract code")}>
+                            {factRow(t('screen.ContractDetail.codeHash', {}, "Code hash"), <code className={local.mono}>{String(codeHash)}</code>)}
+                            {factRow(t('screen.DeployContractForm.gasLimit', {}, "Gas limit"), String(gasLimit))}
                             {constructorParams !== null && constructorParams !== '' ? factRow(
-                                'Constructor arguments',
+                                t('screen.ContractDetail.constructorArguments', {}, "Constructor arguments"),
                                 <code className={local.mono}>{renderStateValue(constructorParams)}</code>,
                             ) : null}
-                            {factRow('Functions', fns.source === 'abi'
-                                ? `${fns.functions.length} in its published list`
-                                : 'No published list')}
+                            {factRow(t('screen.ContractDetail.functions', {}, "Functions"), fns.source === 'abi'
+                                ? t('screen.ContractDetail.publishedFunctionCount', { count: fns.functions.length }, "{count} in its published list")
+                                : t('screen.ContractDetail.noPublishedList', {}, "No published list"))}
                         </dl>
                     ) : stateError ? (
                         <StatusMessage variant="error" className={styles.entryDescription}>
                             {stateError}
                         </StatusMessage>
                     ) : state === null ? (
-                        <StatusMessage variant="status">Loading state…</StatusMessage>
+                        <StatusMessage variant="status">{t('screen.ContractDetail.loadingState', {}, "Loading state…")}</StatusMessage>
                     ) : (
                         <StateTable state={state} />
                     )}
@@ -380,7 +392,7 @@ export function ContractDetail({
     // The card shows the chain-recorded name and version; the rest of
     // the display label (the address) stays in the heading for screen readers.
     const meta = contractMetaOf(contract);
-    const visibleName = meta.name ? `${meta.name}${meta.version ? ` v${meta.version}` : ''}` : 'Unnamed contract';
+    const visibleName = meta.name ? `${meta.name}${meta.version ? ` v${meta.version}` : ''}` : t('screen.DeployContractForm.unnamedContract', {}, "Unnamed contract");
     const headingRest = heading.startsWith(visibleName) ? heading.slice(visibleName.length) : '';
     const aboutText = whatItDoesText(description, fns);
     // Only the explorer's own total is a count of every call: a failed read
@@ -391,19 +403,23 @@ export function ContractDetail({
     const match = (...texts) => matchesQuery(query, ...texts);
 
     // ---- Actions: the standard actions, then the contract's functions ----
-    const stakeText = `Stake tokens, ${String(cooldownBlocks)}-block cooldown`;
-    const showDeposit = match('Deposit');
-    const showWithdraw = match('Withdraw');
-    const showStake = isStakeable && match('Stake here');
+    const stakeText = t('screen.ContractDetail.stakeTokensCooldown', { count: String(cooldownBlocks) }, "Stake tokens, {count}-block cooldown");
+    const showDeposit = match(t('execute.deposit', {}, "Deposit"));
+    const showWithdraw = match(t('coSigner.detail.withdraw', {}, "Withdraw"));
+    const showStake = isStakeable && match(t('screen.ContractDetail.stakeHere', {}, "Stake here"));
     const fnRows = fns.functions.filter((fn) => match(fn.name));
-    const showCallByName = match('Call by name');
+    const showCallByName = match(t('screen.ContractDetail.callByName', {}, "Call by name"));
     const stateKeysText = stateError
-        ? 'Its stored keys and values'
-        : state === null ? 'Loading state…'
-            : stateEntries.length === 0 ? 'No keys stored yet'
-                : `${stateEntries.length} key${stateEntries.length === 1 ? '' : 's'}: ${stateEntries.slice(0, 3).map(([k]) => revealHiddenText(k)).join(', ')}${stateEntries.length > 3 ? ', and more' : ''}`;
-    const showCode = match('View code');
-    const showState = match('View state');
+        ? t('screen.ContractDetail.storedKeysAndValues', {}, "Its stored keys and values")
+        : state === null ? t('screen.ContractDetail.loadingState', {}, "Loading state…")
+            : stateEntries.length === 0 ? t('screen.ContractDetail.noKeysStored', {}, "No keys stored yet")
+                : t('screen.ContractDetail.stateKeysSummary', {
+                    count: stateEntries.length,
+                    keys: stateEntries.slice(0, 3).map(([k]) => revealHiddenText(k)).join(', '),
+                    more: stateEntries.length > 3 ? t('screen.ContractDetail.andMore', {}, ", and more") : '',
+                }, "{count, plural, one {# key} other {# keys}}: {keys}{more}");
+    const showCode = match(t('screen.ContractDetail.viewCode', {}, "View code"));
+    const showState = match(t('screen.ContractDetail.viewState', {}, "View state"));
     const anyStandard = showDeposit || showWithdraw || showStake || showCode || showState;
     const anyFunction = fnRows.length > 0 || showCallByName;
 
@@ -412,12 +428,12 @@ export function ContractDetail({
             {anyStandard ? (
                 // The action list (G101): a row per action. A refused owner
                 // withdraw stays as a dimmed row that says why.
-                <ActionList label="Contract actions">
+                <ActionList label={t('screen.ContractDetail.contractActions', {}, "Contract actions")}>
                     {showDeposit ? (
                         <ActionListItem
                             icon={<Icon.DownloadIcon />}
-                            title="Deposit"
-                            description="Send tokens into this contract"
+                            title={t('execute.deposit', undefined, 'Deposit')}
+                            description={t('screen.ContractDetail.depositDesc', {}, "Send tokens into this contract")}
                             onClick={onDeposit ? () => onDeposit({ chainId, contractActionIndex }) : undefined}
                             disabled={!onDeposit}
                         />
@@ -425,8 +441,8 @@ export function ContractDetail({
                     {showWithdraw ? (
                         <ActionListItem
                             icon={<Icon.UploadIcon />}
-                            title="Withdraw"
-                            description="Take tokens out of this contract"
+                            title={t('coSigner.detail.withdraw', {}, "Withdraw")}
+                            description={t('screen.ContractDetail.withdrawDesc', {}, "Take tokens out of this contract")}
                             onClick={onWithdraw ? () => onWithdraw({ chainId, contractActionIndex }) : undefined}
                             disabled={!onWithdraw || ownerWithdraw === false}
                             disabledReason={ownerWithdraw === false ? (
@@ -437,7 +453,7 @@ export function ContractDetail({
                     {showStake ? (
                         <ActionListItem
                             icon={<Icon.StakeIcon />}
-                            title="Stake here"
+                            title={t('screen.ContractDetail.stakeHere', {}, "Stake here")}
                             description={stakeText}
                             onClick={onStakeToContract ? () => onStakeToContract({ chainId, contractActionIndex }) : undefined}
                             disabled={!onStakeToContract}
@@ -447,15 +463,15 @@ export function ContractDetail({
                     {showCode ? (
                         <ActionListItem
                             icon={<Icon.DocumentIcon />}
-                            title="View code"
-                            description="The code hash and what it runs"
+                            title={t('screen.ContractDetail.viewCode', {}, "View code")}
+                            description={t('screen.ContractDetail.viewCodeDesc', {}, "The code hash and what it runs")}
                             onClick={() => setSubPage('code')}
                         />
                     ) : null}
                     {showState ? (
                         <ActionListItem
                             icon={<Icon.ListIcon />}
-                            title="View state"
+                            title={t('screen.ContractDetail.viewState', {}, "View state")}
                             description={stateKeysText}
                             onClick={() => setSubPage('state')}
                         />
@@ -469,8 +485,8 @@ export function ContractDetail({
                 heading stays only while a function row is shown. */}
             {anyFunction ? (
                 <section className={local.panel} aria-labelledby={fnHeadingId}>
-                    <SectionHeader id={fnHeadingId} title="Contract Functions" />
-                    <ActionList label="Contract functions">
+                    <SectionHeader id={fnHeadingId} title={t('screen.ContractDetail.contractFunctionsTitle', {}, "Contract Functions")} />
+                    <ActionList label={t('screen.ContractDetail.contractFunctions', {}, "Contract functions")}>
                         {fnRows.map((fn) => (
                             <ActionListItem
                                 key={fn.name}
@@ -482,7 +498,7 @@ export function ContractDetail({
                                         className={`${local.fnTag} ${fn.kind === 'read' ? local.fnTagRead : ''}`}
                                         data-fn-kind={fn.kind}
                                     >
-                                        {fn.kind === 'read' ? 'Read only' : 'Writes'}
+                                        {fn.kind === 'read' ? t('screen.ContractDetail.readOnly', {}, "Read only") : t('screen.ContractDetail.writes', {}, "Writes")}
                                     </span>
                                 ) : undefined}
                                 onClick={onExecute ? () => onExecute({ chainId, contractActionIndex, method: fn.name }) : undefined}
@@ -493,10 +509,10 @@ export function ContractDetail({
                         {showCallByName ? (
                             <ActionListItem
                                 icon={<Icon.ArrowRightIcon />}
-                                title="Call by name"
+                                title={t('screen.ContractDetail.callByName', undefined, 'Call by name')}
                                 description={fns.functions.length > 0
-                                    ? 'Type a method that is not listed'
-                                    : 'This contract lists no functions; type a method by name'}
+                                    ? t('screen.ContractDetail.callUnlistedMethodDesc', {}, "Type a method that isn't listed")
+                                    : t('screen.ContractDetail.callNamedMethodDesc', {}, "This contract lists no functions; type a method by name")}
                                 onClick={onExecute ? () => onExecute({ chainId, contractActionIndex }) : undefined}
                                 disabled={!onExecute}
                             />
@@ -504,19 +520,18 @@ export function ContractDetail({
                     </ActionList>
                     {fns.source === 'history' && fnRows.length > 0 ? (
                         <p className={local.actionNote}>
-                            This contract publishes no function list, so these are the methods its recent calls used.
+                            {t('screen.ContractDetail.historyFunctionsBody', {}, "This contract publishes no function list, so these are the methods its recent calls used.")}
                         </p>
                     ) : null}
                 </section>
             ) : null}
 
             {searching && !anyStandard && !anyFunction ? (
-                <EmptyState title="No matching actions" body="Change the search to see more." titleAs="p" />
+                <EmptyState title={t('screen.ContractDetail.noMatchingActions', {}, "No matching actions")} body={t('screen.ContractDetail.changeSearchBody', {}, "Change the search to see more.")} titleAs="p" />
             ) : null}
             {!onExecute && !onDeposit && !onWithdraw ? (
                 <p className={local.actionNote}>
-                    Contract call, deposit, and withdraw forms are coming in
-                    an upcoming release. Viewing is available now.
+                    {t('screen.ContractDetail.formsComingBody', {}, "Contract call, deposit, and withdraw forms are coming in an upcoming release. Viewing is available now.")}
                 </p>
             ) : null}
         </div>
@@ -524,9 +539,9 @@ export function ContractDetail({
 
     // ---- Details: the facts ----
     const holdingsValue = balancesError
-        ? 'Unavailable'
-        : balanceRows === null ? 'Loading…'
-            : balanceRows.length === 0 ? 'None'
+        ? t('balances.unavailable', {}, "Unavailable")
+        : balanceRows === null ? t('common.loading', {}, "Loading…")
+            : balanceRows.length === 0 ? t('send.advanced.none', {}, "None")
                 : (
                     <span className={local.factLines}>
                         {balanceRows.map((r, i) => (
@@ -535,17 +550,17 @@ export function ContractDetail({
                     </span>
                 );
     const facts = [
-        contractAddress ? ['Address', <AddressText key="a" address={contractAddress} truncate={false} />] : null,
-        [isOwner ? 'Owner (you)' : 'Owner', owner ? <AddressText key="o" address={String(owner)} /> : 'Unknown'],
-        ['Published', `block ${deployBlock}`],
-        ['Status', status],
-        ['Gas limit', String(gasLimit)],
-        ['Holdings', holdingsValue],
-        isStakeable ? ['Stakeable', `yes, ${String(cooldownBlocks)}-block cooldown`] : null,
-        isStakeable ? ['Slash destination', slashDestinationAddr
+        contractAddress ? [t('addressPreferences.address', {}, "Address"), <AddressText key="a" address={contractAddress} truncate={false} />] : null,
+        [isOwner ? t('screen.ContractDetail.ownerYou', {}, "Owner (you)") : t('screen.SharedListDirectory.owner', {}, "Owner"), owner ? <AddressText key="o" address={String(owner)} /> : t('screen.StakingList.unknown', {}, "Unknown")],
+        [t('screen.ContractDetail.published', {}, "Published"), t('screen.StakeDetail.blockNumber', { block: deployBlock }, "block {block}")],
+        [t('governance.statusFilter.label', {}, "Status"), status],
+        [t('screen.DeployContractForm.gasLimit', {}, "Gas limit"), String(gasLimit)],
+        [t('coSigner.detail.holdings', {}, "Holdings"), holdingsValue],
+        isStakeable ? [t('screen.ContractDetail.stakeable', {}, "Stakeable"), t('screen.ContractDetail.yesCooldown', { count: String(cooldownBlocks) }, "yes, {count}-block cooldown")] : null,
+        isStakeable ? [t('screen.DeployContractForm.slashDestination', {}, "Slash destination"), slashDestinationAddr
             ? <AddressText key="s" address={String(slashDestinationAddr)} />
-            : 'Set when published'] : null,
-        ownerWithdraw !== null ? ['Owner withdraw', ownerWithdraw ? 'Allowed' : 'Not allowed'] : null,
+            : t('screen.ContractDetail.setWhenPublished', {}, "Set when published")] : null,
+        ownerWithdraw !== null ? [t('screen.ContractDetail.ownerWithdraw', {}, "Owner withdraw"), ownerWithdraw ? t('send.advanced.allowed', {}, "Allowed") : t('screen.ContractDetail.notAllowed', {}, "Not allowed")] : null,
     ].filter(Boolean).filter(([label]) => match(label));
 
     const detailsPanel = (
@@ -556,12 +571,12 @@ export function ContractDetail({
                 </StatusMessage>
             ) : null}
             {facts.length > 0 ? (
-                <dl className={betStyles.facts} aria-label="Contract details">
+                <dl className={betStyles.facts} aria-label={t('screen.ContractDetail.contractDetails', {}, "Contract details")}>
                     {facts.map(([label, value]) => factRow(label, value))}
                 </dl>
             ) : null}
             {searching && facts.length === 0 ? (
-                <EmptyState title="No matching details" body="Change the search to see more." titleAs="p" />
+                <EmptyState title={t('screen.ContractDetail.noMatchingDetails', {}, "No matching details")} body={t('screen.ContractDetail.changeSearchBody', {}, "Change the search to see more.")} titleAs="p" />
             ) : null}
         </div>
     );
@@ -585,9 +600,9 @@ export function ContractDetail({
     const activityPanel = (
         <div className={local.panel}>
             {/* The Activity tab shows only the items; the list keeps an accessible name. */}
-            <section aria-label="Contract activity" style={{ marginBottom: '1rem' }}>
+            <section aria-label={t('screen.ContractDetail.contractActivity', {}, "Contract activity")} style={{ marginBottom: '1rem' }}>
                 {executionsLoading && executions.length === 0 ? (
-                    <StatusMessage variant="status">Loading execution history…</StatusMessage>
+                    <StatusMessage variant="status">{t('screen.ContractDetail.loadingExecutionHistory', {}, "Loading execution history…")}</StatusMessage>
                 ) : executionsError && executions.length === 0 ? (
                     <StatusMessage variant="error" className={styles.entryDescription}>
                         {executionsError}
@@ -595,8 +610,8 @@ export function ContractDetail({
                 ) : executions.length === 0 ? (
                     <>
                         <EmptyState
-                            title="No contract activity yet"
-                            body="Every call made to this contract, by anyone, appears here."
+                            title={t('screen.ContractDetail.noActivity', {}, "No contract activity yet")}
+                            body={t('screen.ContractDetail.noActivityBody', {}, "Every call made to this contract, by anyone, appears here.")}
                             titleAs="p"
                         />
                         {/* A page past the last one is empty; Prev is the way back. */}
@@ -606,8 +621,8 @@ export function ContractDetail({
                     <>
                         {activityRows.length === 0 ? (
                             <EmptyState
-                                title="No matching activity"
-                                body="The search looks through the calls on this page."
+                                title={t('screen.ContractDetail.noMatchingActivity', {}, "No matching activity")}
+                                body={t('screen.ContractDetail.activitySearchBody', {}, "The search looks through the calls on this page.")}
                                 titleAs="p"
                             />
                         ) : activityRows.map(executionRow)}
@@ -639,12 +654,12 @@ export function ContractDetail({
                 <ActionsDetailsToggle
                     view={tab}
                     onViewChange={chooseTab}
-                    label="Contract sections"
+                    label={t('screen.ContractDetail.contractSections', {}, "Contract sections")}
                     actions={actionsPanel}
                     details={detailsPanel}
                     extra={{
                         id: 'activity',
-                        label: 'Activity',
+                        label: t('home.tabs.activity', {}, "Activity"),
                         icon: <Icon.HistoryIcon />,
                         after: true,
                         panel: activityPanel,
@@ -666,7 +681,8 @@ function factRow(label, value) {
 
 /** The method a row called, or its action's display label for a non-call row. */
 function executionLabel(row) {
-    return row.method || row.METHOD || row.method_name || actionDisplayLabel(row.action) || '(method)';
+    return row.method || row.METHOD || row.method_name || actionDisplayLabel(row.action)
+        || t('screen.ContractDetail.methodParenthesized', {}, "(method)");
 }
 
 /**
@@ -694,12 +710,12 @@ function executionRow(row, i) {
             </span>
             <span className={styles.entryDescription}>
                 {caller ? (
-                    <>by <AddressText address={caller} size="sm" /> · </>
+                    <>{t('screen.ContractDetail.by', {}, "by")} <AddressText address={caller} size="sm" /> · </>
                 ) : null}
                 {row.gas_used !== undefined && row.gas_used !== null ? (
-                    <>gas {row.gas_used} · </>
+                    <>{t('screen.ContractDetail.gas', {}, "gas")} {row.gas_used} · </>
                 ) : null}
-                block {row.block_index || '?'}
+                {t('screen.StakeDetail.blockNumber', { block: row.block_index || '?' }, "block {block}")}
             </span>
         </div>
     );
@@ -708,11 +724,11 @@ function executionRow(row, i) {
 function StateTable({ state }) {
     const entries = toKeyValueEntries(state);
     if (entries.length === 0) {
-        return <EmptyState title="No state keys yet" body="Published contract state appears here." titleAs="p" />;
+        return <EmptyState title={t('screen.ContractDetail.noStateKeys', {}, "No state keys yet")} body={t('screen.ContractDetail.noStateKeysBody', {}, "Published contract state appears here.")} titleAs="p" />;
     }
     return (
         <table className={tableStyles.table}>
-            <caption className={tableStyles.visuallyHiddenCaption}>Contract state</caption>
+            <caption className={tableStyles.visuallyHiddenCaption}>{t('screen.ContractDetail.contractState', {}, "Contract State")}</caption>
             <thead>
                 <tr>
                     <th className={tableStyles.headerCell} scope="col">{t('routes.contractDetail.key')}</th>
@@ -765,15 +781,18 @@ function Pagination({ page, total, pageSize, onChange }) {
                 onClick={() => onChange(page - 1)}
                 disabled={!hasPrev}
             >
-                <Icon.BackIcon /> Prev
+                <Icon.BackIcon /> {t('ui.animatedQrFrames.prev', {}, "Prev")}
             </Button>
-            <span className={styles.entryDescription}>Page {page}{total !== null && pageSize > 0 ? ` of ${Math.ceil(total / pageSize)}` : ''}</span>
+            <span className={styles.entryDescription}>{t('screen.ContractDetail.page', {
+                page,
+                total: total !== null && pageSize > 0 ? t('screen.ContractDetail.ofPages', { total: Math.ceil(total / pageSize) }, " of {total}") : '',
+            }, "Page {page}{total}")}</span>
             <Button
                 variant="ghost"
                 onClick={() => onChange(page + 1)}
                 disabled={!hasNext}
             >
-                Next <Icon.ForwardIcon />
+                {t('onboarding.carousel.next', {}, "Next")} <Icon.ForwardIcon />
             </Button>
         </div>
     );

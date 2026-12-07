@@ -9,7 +9,7 @@
 // contact legal@dankest.llc.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AddressField, AddressText, Button, ChainBadge, EmptyState, FormPage, Icon, Input, ListPage, ListRow, NetworkField, PageHeader, Screen, Select, Skeleton, StatusMessage, Textarea } from '@xchain-wallet/core/ui';
+import { AddressField, AddressText, Button, ChainBadge, EmptyState, FieldIconButton, FormPage, Icon, Input, ListPage, ListRow, NetworkField, PageHeader, Screen, Select, Skeleton, StatusMessage, Textarea, useFormErrors } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
 import { copyText } from '../clipboard.js';
 import { tickerForDescriptor } from '../../registry/coinTicker.js';
@@ -22,6 +22,22 @@ import { ConfirmModal } from '../components/ConfirmModal.jsx';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
 import { ActionsDetailsToggle } from '../components/ActionsDetailsToggle.jsx';
 import { ContactAvatar, contactDefaultTone } from '../components/WalletIdentity.jsx';
+import { ContactCardExportPage } from '../components/contactProfile/ContactCardExportPage.jsx';
+import { ContactImportPreview } from '../components/contactProfile/ContactImportPreview.jsx';
+import { ContactProfileFields } from '../components/contactProfile/ContactProfileFields.jsx';
+import { ContactProfileView } from '../components/contactProfile/ContactProfileView.jsx';
+import { candidateFromPicked, contactPickerAvailable, pickPhoneContact } from '../contactsPicker.js';
+import { planContactImport } from '../utils/contactImportPlan.js';
+import {
+    profileFormState,
+    profileFromForm,
+    validateProfileForm,
+} from '../components/contactProfile/contactProfileForm.js';
+import {
+    contactHasDetail,
+    profileFormDirty,
+    withFormProfile,
+} from '../components/contactProfile/contactProfileRecord.js';
 // The look editor Edit Wallet and Edit Account use (colour, shape, image).
 import { TileLookFields } from '../components/TileLookFields.jsx';
 import { readContactLook, sameContactLook } from '../utils/contactLook.js';
@@ -43,6 +59,27 @@ import picker from './ContactsList.module.css';
 // The detail pages' facts card (G14): label and value on one line per fact.
 import facts from './FactRows.module.css';
 import { BIDI_CONTROLS } from '../utils/textHardening.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/actionDetail.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/contacts.js';
+import '../../i18n/locales/en/extension.js';
+import '../../i18n/locales/en/hardwareConnect.js';
+import '../../i18n/locales/en/history.js';
+import '../../i18n/locales/en/home.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/ui.js';
+import '../../i18n/locales/en/verifySignature.js';
+import '../../i18n/locales/en/walletDetails.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/pinned17b.js';
 
 // A right-to-left override typed into the name would reverse the text shown in
 // the field while the stored name (cleaned on save) reads in order, so the
@@ -57,10 +94,10 @@ const chainRegistry = registryLib.defaultRegistry();
 
 // Field help for the contact forms (U57): written for these fields, shown in
 // the label's help tip instead of a hint line under the field.
-const CONTACT_NAME_HELP = 'The name shown in place of this contact\'s addresses across the inbox and history.';
-const CONTACT_ADDRESS_HELP = 'Any address on a supported network. The network is read from the address itself; if it cannot be, you choose it below.';
-const CONTACT_NOTES_HELP = 'Your own notes about this contact, for example how you know them. Search in Contacts matches them too.';
-const CONTACT_LABEL_HELP = 'A short name for this address, such as Savings or Tips jar, shown in its row in place of the network name.';
+const CONTACT_NAME_HELP = t('screen.ContactsList.nameHelp', {}, "The name shown in place of this contact's addresses across the inbox and history.");
+const CONTACT_ADDRESS_HELP = t('screen.ContactsList.addressHelp', {}, "Any address on a supported network. The network is read from the address itself; if it can't be, you choose it below.");
+const CONTACT_NOTES_HELP = t('screen.ContactsList.notesHelp', {}, "Your own notes about this contact, for example how you know them. Search in Contacts matches them too.");
+const CONTACT_LABEL_HELP = t('screen.ContactsList.labelHelp', {}, "A short name for this address, such as Savings or Tips jar, shown in its row in place of the network name.");
 const CONTACTS_SORT_STORAGE_KEY = 'xc:contacts:sort';
 
 function contactsSortStorageKey(walletId) {
@@ -94,14 +131,14 @@ function ChainCoinIcon({ chain, address, size = 'sm' }) {
     const descriptor = chainId ? chainRegistry.get(chainId) : null;
     if (descriptor) return <ChainBadge descriptor={descriptor} size={size} />;
     return (
-        <span className={picker.unknownIcon} aria-label="Unknown network" title="Unknown network">?</span>
+        <span className={picker.unknownIcon} aria-label={t('screen.ContactsList.unknownNetwork', {}, "Unknown network")} title={t('screen.ContactsList.unknownNetwork', {}, "Unknown network")}>?</span>
     );
 }
 
 /** The network's name for a contact entry ("Bitcoin"), or "Unknown network". */
 function networkNameFor(entry) {
     const chain = resolvedChain(entry);
-    return NETWORK_OPTIONS.find((option) => option.value === chain)?.label || 'Unknown network';
+    return NETWORK_OPTIONS.find((option) => option.value === chain)?.label || t('screen.ContactsList.unknownNetwork', {}, "Unknown network");
 }
 
 /** The networks a contact's addresses are on, each named once ("Bitcoin, Litecoin"). */
@@ -112,7 +149,7 @@ function contactNetworks(contact) {
 /** The day a contact was saved ("12 Oct 2026"), or "Unknown" for a bad stamp. */
 function addedOn(createdAt) {
     const date = new Date(createdAt);
-    if (Number.isNaN(date.getTime())) return 'Unknown';
+    if (Number.isNaN(date.getTime())) return t('screen.StakingList.unknown', {}, "Unknown");
     return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
@@ -127,6 +164,7 @@ function addedOn(createdAt) {
  *                     Add Address
  *   - 'add-address' - Add Address page: the address (typed, pasted or
  *                     scanned; its network read from it) and a Label
+ *   - 'export-card' - Export Contact Card page for the active contact
  *
  * On send-message the parent App.jsx navigates to ComposeMessage with
  * the contact's primary entry pre-filled.
@@ -181,7 +219,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
     const [contacts, setContacts] = useState(/** @type {any[] | null} */ (null));
     const [loadError, setLoadError] = useState(/** @type {string | null} */ (null));
     const [mode, setMode] = useState(
-        /** @type {'list' | 'detail' | 'edit' | 'scan' | 'add-address'} */ ('list'),
+        /** @type {'list' | 'detail' | 'edit' | 'scan' | 'add-address' | 'export-card' | 'import'} */ ('list'),
     );
     const [activeId, setActiveId] = useState(/** @type {string | null} */ (null));
     // View Contact's chosen tab; Add Address returns to the Addresses tab it
@@ -221,6 +259,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
 
     const [formName, setFormName] = useState('');
     const [formNotes, setFormNotes] = useState('');
+    const [formProfile, setFormProfile] = useState(() => profileFormState());
     const [formEntries, setFormEntries] = useState(
         /** @type {{ chain: string, address: string, label: string }[]} */ ([
             { chain: 'bitcoin', address: '', label: '' },
@@ -233,13 +272,19 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
         /** @type {{ colour: string | null, shape: 'circle' | 'rounded' | null, image: string | null }} */ (readContactLook(null)),
     );
     const [submitError, setSubmitError] = useState(/** @type {string | null} */ (null));
+    const formErrors = useFormErrors();
     const [submitting, setSubmitting] = useState(false);
     const submittingRef = useRef(false);
+    const [importPlan, setImportPlan] = useState(/** @type {any[]} */ ([]));
+    const [pickingContact, setPickingContact] = useState(false);
     const [deleting, setDeleting] = useState(/** @type {string | null} */ (null));
     const [editVersion, setEditVersion] = useState(/** @type {string | null} */ (null));
     // An error answers the last Save; once the user edits the form it no
     // longer describes it ("Name is required." stayed up under a typed name).
-    useEffect(() => { setSubmitError(null); }, [formName, formNotes, formEntries, formLook]);
+    useEffect(() => {
+        setSubmitError(null);
+        formErrors.clear('form:detail');
+    }, [formName, formNotes, formEntries, formLook, formProfile, formErrors.clear]);
 
     // The Add Address page (the Addresses tab's Add Address button): no
     // modal, since nothing is edited in one (G104).
@@ -275,7 +320,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
             setContacts(loaded);
         } catch (err) {
             if (!isCurrent()) return null;
-            setLoadError(userFacingMessage(err, 'Failed to load contacts.'));
+            setLoadError(userFacingMessage(err, t('screen.ContactsList.loadFailed', {}, "Failed to load contacts.")));
         }
         // Every mutation on this screen ends in a reload, so this is the one
         // place the unpublished count needs refreshing.
@@ -306,7 +351,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
 
     // A contact deleted in another window leaves its pages for the list.
     useEffect(() => {
-        if (contacts && (mode === 'detail' || mode === 'add-address') && !active) setMode('list');
+        if (contacts && (mode === 'detail' || mode === 'add-address' || mode === 'export-card') && !active) setMode('list');
     }, [contacts, mode, active]);
 
     const contactFormDirty = useMemo(() => {
@@ -315,6 +360,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
             return formName !== String(active.name || '')
                 || formNotes !== String(active.notes || '')
                 || !sameContactLook(formLook, readContactLook(active))
+                || profileFormDirty(profileFormState(active), formProfile)
                 || JSON.stringify(formEntries) !== JSON.stringify(originalEntries.map((entry) => ({
                     chain: entry.chain,
                     address: entry.address,
@@ -322,11 +368,12 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                 })));
         }
         return [formName, formNotes].some((value) => value.trim().length > 0)
+            || profileFormDirty(null, formProfile)
             || formEntries.some((entry) => (
                 String(entry.address || '').trim().length > 0
                 || String(entry.label || '').trim().length > 0
             ));
-    }, [active, formName, formNotes, formEntries, formLook]);
+    }, [active, formName, formNotes, formEntries, formLook, formProfile]);
     const leaveEdit = useCallback(() => {
         setMode(active ? 'detail' : 'list');
         if (!active) setActiveId(null);
@@ -406,7 +453,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
             }
             await loadContacts();
         } catch (err) {
-            setLoadError(userFacingMessage(err, 'Could not merge these contacts. Try again.'));
+            setLoadError(userFacingMessage(err, t('screen.ContactsList.mergeFailed', {}, "Couldn't merge these contacts. Try again.")));
         } finally {
             setMerging(false);
         }
@@ -429,7 +476,9 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
         setActiveId(null);
         setFormName('');
         setFormNotes('');
+        setFormProfile(profileFormState());
         setFormEntries([{ chain, address: scanPrefill.address, label: '' }]);
+        formErrors.reset();
         setSubmitError(null);
         setMode('edit');
         onScanPrefillConsumed?.();
@@ -453,7 +502,9 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
             setEditVersion(null);
             setFormName('');
             setFormNotes('');
+            setFormProfile(profileFormState());
             setFormEntries([{ chain, address: openTarget.address, label: '' }]);
+            formErrors.reset();
             setSubmitError(null);
             setMode('edit');
         }
@@ -491,9 +542,28 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
             setFormNotes('');
             setFormEntries([{ chain: 'bitcoin', address: '', label: '' }]);
         }
+        setFormProfile(profileFormState(contact || {}));
         setFormLook(readContactLook(contact));
         setSubmitError(null);
+        formErrors.reset();
         setMode('edit');
+    }
+
+    async function handlePickContact() {
+        if (pickingContact) return;
+        setPickingContact(true);
+        setSubmitError(null);
+        try {
+            const picked = await pickPhoneContact();
+            if (!picked) return;
+            setImportPlan(planContactImport(contacts, [candidateFromPicked(picked)]));
+            setMode('import');
+        } catch (error) {
+            setSubmitError(error?.code === 'UNREADABLE' ? t('contacts.import.unreadable')
+                : userFacingMessage(error, t('contacts.import.unreadable')));
+        } finally {
+            setPickingContact(false);
+        }
     }
 
     function handleScanned(outcome) {
@@ -509,7 +579,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                 setAddAddrChain(coinFamilyFromChainId(outcome.chainId));
                 setAddAddrError(null);
             } else {
-                showToast({ message: 'No address detected in that QR code.', variant: 'error' });
+                showToast({ message: t('screen.ContactsList.noQrAddress', {}, "No address detected in that QR code."), variant: 'error' });
             }
             return;
         }
@@ -539,15 +609,17 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                     setActiveId(null);
                     setFormName('');
                     setFormNotes('');
+                    setFormProfile(profileFormState());
                     setFormEntries([{ chain, address: outcome.address, label: '' }]);
                     setSubmitError(null);
+                    formErrors.reset();
                     setMode('edit');
                 }
             }
         } else {
             setScanFromEdit(false);
             setMode(scanFromEdit ? 'edit' : 'list');
-            showToast({ message: 'No address detected in that QR code.', variant: 'error' });
+            showToast({ message: t('screen.ContactsList.noQrAddress', {}, "No address detected in that QR code."), variant: 'error' });
         }
     }
 
@@ -555,19 +627,26 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
         event.preventDefault();
         if (submittingRef.current) return;
         if (!formName.trim()) {
-            setSubmitError('Name is required.');
+            setSubmitError(t('actionDetail.contact.nameRequired', {}, "Name is required."));
             return;
         }
         const cleanedEntries = formEntries
             .map((e) => ({ chain: chainFor(e.address, e.chain), address: e.address.trim(), label: e.label }))
             .filter((e) => e.chain && e.address);
-        if (cleanedEntries.length === 0) {
-            setSubmitError('At least one address entry is required.');
-            return;
-        }
+        const profile = profileFromForm(formProfile);
+        if (!formErrors.validate({
+            ...validateProfileForm(formProfile),
+            'form:detail': contactHasDetail(cleanedEntries, profile)
+                ? null
+                : t('contacts.profile.error.needsDetail', {}, t(
+                    'screen.ContactsList.addressEntryRequired',
+                    {},
+                    "At least one address entry is required.",
+                )),
+        })) return;
         const nameOwner = findContactByName(contacts, formName);
         if (nameOwner && nameOwner.id !== active?.id) {
-            setSubmitError(`A contact named "${nameOwner.name}" already exists.`);
+            setSubmitError(t('screen.ContactsList.nameExists', { name: nameOwner.name }, "A contact named \"{name}\" already exists."));
             return;
         }
         // An address whose network cannot be read from its bytes (the shared
@@ -576,7 +655,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
         // hid it from the network filter.
         const undecided = cleanedEntries.find((e) => e.chain === 'unknown' && isValidAddressAnyNetwork(e.address));
         if (undecided) {
-            setSubmitError(`Pick the network for "${undecided.address}"; it cannot be read from the address.`);
+            setSubmitError(t('screen.ContactsList.pickNetworkForAddress', { address: undecided.address }, "Pick the network for \"{address}\"; it can't be read from the address."));
             return;
         }
         // D-4: validate the address is real (checksum / bech32) before saving, so
@@ -586,19 +665,19 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
         // regtest address (chain stays 'unknown') but rejects non-addresses.
         const badEntry = cleanedEntries.find((e) => !isValidAddressAnyNetwork(e.address));
         if (badEntry) {
-            setSubmitError(`"${badEntry.address}" is not a valid Bitcoin, Litecoin, or Dogecoin address.`);
+            setSubmitError(t('screen.ContactsList.invalidAddress', { address: badEntry.address }, "\"{address}\" isn't a valid Bitcoin, Litecoin, or Dogecoin address."));
             return;
         }
         const repeatedAddress = findRepeatedAddress(cleanedEntries);
         if (repeatedAddress) {
-            setSubmitError(`"${repeatedAddress}" appears more than once in this contact.`);
+            setSubmitError(t('screen.ContactsList.repeatedAddress', { address: repeatedAddress }, "\"{address}\" appears more than once in this contact."));
             return;
         }
         const addressOwner = cleanedEntries
             .map((entry) => findContactByAddress(contacts, entry.address, entry.chain))
             .find((contact) => contact && contact.id !== active?.id);
         if (addressOwner) {
-            setSubmitError(`This address is already saved for ${addressOwner.name}.`);
+            setSubmitError(t('screen.ContactsList.addressAlreadySaved', { name: addressOwner.name }, "This address is already saved for {name}."));
             return;
         }
         submittingRef.current = true;
@@ -614,18 +693,18 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                     ? { colour: formLook.colour, image: formLook.image, shape: formLook.shape || 'circle' }
                     : active.look;
                 await messaging.saveContact({
-                    record: {
+                    record: withFormProfile({
                         ...active,
                         name: formName.trim(),
                         notes: formNotes,
                         entries: cleanedEntries,
                         ...(look ? { look } : {}),
-                    },
+                    }, profile),
                     expectedUpdatedAt: editVersion,
                 });
             } else {
                 await messaging.saveContact({
-                    input: { name: formName.trim(), notes: formNotes, entries: cleanedEntries },
+                    input: withFormProfile({ name: formName.trim(), notes: formNotes, entries: cleanedEntries }, profile),
                 });
             }
             await loadContacts();
@@ -639,7 +718,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                 const fresh = rows?.find((contact) => contact.id === active.id);
                 if (fresh) setEditVersion(fresh.updatedAt);
             }
-            setSubmitError(userFacingMessage(err, 'Could not save this contact. Try again.'));
+            setSubmitError(userFacingMessage(err, t('screen.ContactsList.saveFailed', undefined, "Couldn't save this contact. Try again.")));
         } finally {
             submittingRef.current = false;
             setSubmitting(false);
@@ -650,16 +729,16 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
         if (deleting) return;
         setDeleting(`contact:${id}`);
         const snapshot = contacts ? contacts.find((c) => c.id === id) : null;
-        const displayName = snapshot?.name || 'this contact';
+        const displayName = snapshot?.name || t('screen.ContactsList.thisContact', {}, "this contact");
         // Snapshot the full record before deletion so the §37.2 Undo
         // toast can re-create it via saveContact. We freeze the
         // displayed name here so the toast text doesn't change if the
         // user quickly creates another contact with the same id.
         try {
             if (!(await confirmDialog.confirm({
-                title: `Delete ${displayName} from contacts?`,
-                message: `${displayName} and all saved addresses will be removed. You can restore the contact with Undo.`,
-                confirmLabel: 'Delete contact',
+                title: t('screen.ContactsList.deleteTitle', { name: displayName }, "Delete {name} from contacts?"),
+                message: t('screen.ContactsList.deleteMessage', { name: displayName }, "{name} and all saved addresses will be removed. You can restore the contact with Undo."),
+                confirmLabel: t('screen.ContactsList.deleteContact', {}, "Delete contact"),
                 danger: true,
             }))) return;
             await messaging.deleteContact({ id, expectedUpdatedAt: snapshot?.updatedAt });
@@ -671,15 +750,15 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                 // refused restore offers the same Undo again; the retry stays
                 // bound to this snapshot instead of leaving the contact lost.
                 const undoToast = {
-                    message: `${displayName} deleted`,
-                    actionLabel: 'Undo',
+                    message: t('screen.ContactsList.deletedToast', { name: displayName }, "{name} deleted"),
+                    actionLabel: t('settings.connectedSites.undo', {}, "Undo"),
                     onAction: () => restoreContact(),
                 };
                 const restoreContact = async () => {
                     try {
                         await messaging.saveContact({ record: snapshot, expectedUpdatedAt: null });
                     } catch (err) {
-                        setLoadError(userFacingMessage(err, 'Could not restore this contact. Try again.'));
+                        setLoadError(userFacingMessage(err, t('screen.ContactsList.restoreFailed', {}, "Couldn't restore this contact. Try again.")));
                         showToast(undoToast);
                         return;
                     }
@@ -688,7 +767,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                 showToast(undoToast);
             }
         } catch (err) {
-            setLoadError(userFacingMessage(err, 'Could not delete this contact. Try again.'));
+            setLoadError(userFacingMessage(err, t('screen.ContactsList.deleteFailed', undefined, "Couldn't delete this contact. Try again.")));
         } finally {
             setDeleting(null);
         }
@@ -705,11 +784,11 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                 return `${network}${label}: ${entry.address}`;
             }),
         ].join('\n');
-        const outcome = await shareOrCopy({ title: `${active.name} contact`, text }, text);
+        const outcome = await shareOrCopy({ title: t('screen.ContactsList.shareTitle', { name: active.name }, "{name} contact"), text }, text);
         if (outcome === ShareOutcome.COPIED) {
-            showToast({ message: 'Contact copied.' });
+            showToast({ message: t('screen.ContactsList.contactCopied', {}, "Contact copied.") });
         } else if (outcome === ShareOutcome.UNAVAILABLE) {
-            showToast({ message: 'Sharing is unavailable.' });
+            showToast({ message: t('actionDetail.receipt.shareUnavailable', {}, "Sharing is unavailable.") });
         }
     }
 
@@ -723,8 +802,8 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
         const nextEntries = active.entries.filter((_, i) => i !== index);
         try {
             if (!(await confirmDialog.confirm({
-                title: 'Remove this address?',
-                confirmLabel: 'Remove',
+                title: t('screen.ContactsList.removeAddressTitle', {}, "Remove this address?"),
+                confirmLabel: t('send.recipient.remove', {}, "Remove"),
                 confirmIcon: <Icon.TrashIcon />,
                 danger: true,
             }))) return;
@@ -734,7 +813,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
             });
             await loadContacts();
         } catch (err) {
-            setLoadError(userFacingMessage(err, 'Could not remove this address. Try again.'));
+            setLoadError(userFacingMessage(err, t('screen.ContactsList.removeAddressFailed', {}, "Couldn't remove this address. Try again.")));
         } finally {
             setDeleting(null);
         }
@@ -752,8 +831,8 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
     async function handleCopyAddress(address) {
         const result = await copyText(address);
         showToast(result?.ok
-            ? { message: 'Address copied.' }
-            : { message: 'Could not copy the address.', variant: 'error' });
+            ? { message: t('coSigner.detail.copied', {}, "Address copied.") }
+            : { message: t('screen.ContactsList.copyAddressFailed', {}, "Couldn't copy the address."), variant: 'error' });
     }
 
     // Save the address on the Add Address page to the active contact,
@@ -763,22 +842,22 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
         if (!active || addAddrSaving) return;
         const address = addAddrValue.trim();
         if (!address) {
-            setAddAddrError('Address is required.');
+            setAddAddrError(t('screen.ContactsList.addressRequired', {}, "Address is required."));
             return;
         }
         // D-4: reject a non-address here rather than saving it as "Network: Unknown".
         if (!isValidAddressAnyNetwork(address)) {
-            setAddAddrError('This is not a valid Bitcoin, Litecoin, or Dogecoin address.');
+            setAddAddrError(t('screen.ContactsList.invalidAddressEntry', undefined, "This isn't a valid Bitcoin, Litecoin, or Dogecoin address."));
             return;
         }
         const chain = chainFor(address, addAddrChain);
         if (chain === 'unknown') {
-            setAddAddrError('Pick the network this address belongs to.');
+            setAddAddrError(t('screen.ContactsList.pickNetwork', {}, "Pick the network this address belongs to."));
             return;
         }
         const addressOwner = findContactByAddress(contacts, address, chain);
         if (addressOwner) {
-            setAddAddrError(`This address is already saved for ${addressOwner.name}.`);
+            setAddAddrError(t('screen.ContactsList.addressAlreadySaved', { name: addressOwner.name }, "This address is already saved for {name}."));
             return;
         }
         setAddAddrSaving(true);
@@ -798,7 +877,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
             // Reloading moves `active` to the stored version, so Add again
             // appends to the current entries under the current version.
             if (isVersionConflict(err)) await loadContacts();
-            setAddAddrError(userFacingMessage(err, 'Could not save this address. Try again.'));
+            setAddAddrError(userFacingMessage(err, t('screen.ContactsList.saveAddressFailed', {}, "Couldn't save this address. Try again.")));
         } finally {
             setAddAddrSaving(false);
         }
@@ -810,12 +889,12 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
     // to load, and it is lit while any of the three is off its default.
     const listFilter = contacts && !loadError ? (
         <ListFilterMenu
+            searchLabel={t('components.contactsPickerScreen.searchContacts', {}, "Search contacts")}
             query={query}
             onQueryChange={setQuery}
             active={networkFilter !== 'all' || sortBy !== 'name'}
-            label="Filter contacts"
-            searchPlaceholder="Search"
-            searchLabel="Search contacts"
+            label={t('screen.ContactsList.filterContacts', {}, "Filter contacts")}
+            searchPlaceholder={t('routes.addressList.search', {}, "Search")}
         >
             <NetworkFilterDropdown
                 value={networkFilter}
@@ -831,10 +910,10 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                     setSortBy(value);
                     persistContactsSort(walletId, value);
                 }}
-                aria-label="Sort contacts"
+                aria-label={t('screen.ContactsList.sortContacts', {}, "Sort contacts")}
             >
-                <Select.Option value="name" icon={<Icon.BookIcon />}>A to Z</Select.Option>
-                <Select.Option value="newest" icon={<Icon.HistoryIcon />}>Newest</Select.Option>
+                <Select.Option value="name" icon={<Icon.BookIcon />}>{t('screen.ContactsList.aToZ', {}, "A to Z")}</Select.Option>
+                <Select.Option value="newest" icon={<Icon.HistoryIcon />}>{t('screen.ContactsList.newest', {}, "Newest")}</Select.Option>
             </Select>
         </ListFilterMenu>
     ) : null;
@@ -852,15 +931,21 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                     // Back to the Addresses tab Add Address opened from.
                     setDetailView('addresses');
                     setMode('detail');
+                } else if (mode === 'export-card') {
+                    setMode('detail');
+                } else if (mode === 'import') {
+                    setMode('edit');
                 } else {
                     setMode('list');
                 }
             }}
-            title={twoPanel ? 'Contacts' : ({
-                edit: active ? 'Edit Contact' : 'New Contact',
-                detail: 'View Contact',
-                'add-address': 'Add Address',
-            })[mode] || 'Contacts'}
+            title={twoPanel ? t('components.contactsPickerScreen.contacts', {}, "Contacts") : ({
+                edit: active ? t('screen.ContactsList.editContact', {}, "Edit Contact") : t('screen.ContactsList.newContact', {}, "New Contact"),
+                detail: t('screen.ContactsList.viewContact', {}, "View Contact"),
+                'export-card': t('contacts.exportCard.title'),
+                import: t('contacts.import.title'),
+                'add-address': t('routes.addressList.addAddress', undefined, 'Add Address'),
+            })[mode] || t('components.contactsPickerScreen.contacts', {}, "Contacts")}
             trailing={mode === 'list' || twoPanel ? (
                 <>
                     {listFilter}
@@ -869,8 +954,8 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                         variant="secondary"
                         icon={<Icon.PlusIcon />}
                         ref={addButtonRef}
-                        aria-label="Add contact"
-                        title="Add contact"
+                        aria-label={t('screen.ContactsList.addContact', {}, "Add contact")}
+                        title={t('screen.ContactsList.addContact', {}, "Add contact")}
                         onClick={() => { returnToAddRef.current = true; setActiveId(null); startEdit(null); }}
                     >
                         {null}
@@ -912,7 +997,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                     <StatusMessage
                         variant="error"
                         recovery={{
-                            label: 'Try again',
+                            label: t('hardwareConnect.connect.tryAgain', {}, "Try again"),
                             onAction: () => {
                                 setContacts(null);
                                 return loadContacts();
@@ -929,7 +1014,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
     if (contacts === null) {
         return wrap(
             <ListPage>
-                <div role="status" aria-label="Loading contacts">
+                <div role="status" aria-label={t('screen.ContactsList.loadingContacts', {}, "Loading contacts")}>
                     <Skeleton.List rows={5} />
                 </div>
             </ListPage>,
@@ -957,21 +1042,21 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
         // address cannot say; an optional Label; Save Address.
         return wrap(
             <FormPage
-                label="Add address"
+                label={t('screen.ContactsList.addAddress', {}, "Add address")}
                 onSubmit={handleAddAddress}
                 status={addAddrError ? (
-                    <StatusMessage variant="error" title="Fix 1 thing to continue">
+                    <StatusMessage variant="error" title={t('ui.formErrorSummary.fixThisField', {}, "Fix 1 thing to continue")}>
                         {addAddrError}
                     </StatusMessage>
                 ) : null}
                 actions={(
                     <Button type="submit" variant="success" icon={<Icon.SaveIcon />} loading={addAddrSaving}>
-                        Save Address
+                        {t('screen.ContactsList.saveAddress', {}, "Save Address")}
                     </Button>
                 )}
             >
                 <AddressField
-                    label="Address"
+                    label={t('addressPreferences.address', {}, "Address")}
                     help={CONTACT_ADDRESS_HELP}
                     icon="scan"
                     onIconClick={() => { setScanForAddress(true); setMode('scan'); }}
@@ -989,7 +1074,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                     style={{ margin: '0.25rem 0 0.75rem' }}
                 />
                 <Input
-                    label="Label"
+                    label={t('routes.addressList.label', {}, "Label")}
                     help={CONTACT_LABEL_HELP}
                     optional
                     value={addAddrLabel}
@@ -1000,27 +1085,56 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
         );
     }
 
+    if (mode === 'export-card' && active) {
+        return wrap(
+            <ContactCardExportPage contact={active} onDone={() => setMode('detail')} />,
+        );
+    }
+
+    if (mode === 'import') {
+        return wrap(
+            <ContactImportPreview
+                plan={importPlan}
+                onImport={async ({ records, expectedUpdatedAt }) => {
+                    const result = await messaging.saveContacts({ records, expectedUpdatedAt });
+                    await loadContacts();
+                    return result;
+                }}
+                onDone={() => setMode('list')}
+            />,
+        );
+    }
+
     if (mode === 'edit' && !active) {
-        // Simple create form: name, address, notes. The coin network is
+        // Create form: name, optional address and profile fields, notes. The
+        // coin network is
         // auto-detected from the address as the user types (Bitcoin /
         // Litecoin / Dogecoin / Unknown) and stored on the entry's chain.
         const entry0 = formEntries[0];
         return wrap(
             <FormPage
-                label="New contact"
+                label={t('screen.ContactsList.newContactLower', {}, "New contact")}
                 onSubmit={handleSave}
+                errors={formErrors}
                 status={submitError ? (
                     <StatusMessage variant="error">{submitError}</StatusMessage>
                 ) : null}
                 actions={(
                     <Button type="submit" variant="primary" loading={submitting}>
-                        Create contact
+                        {t('screen.ContactsList.createContact', {}, "Create contact")}
                     </Button>
                 )}
             >
-                <Input label="Name" help={CONTACT_NAME_HELP} value={formName} onChange={(e) => setFormName(stripBidiControls(e.target.value))} />
+                <Input
+                    label={t('walletDetails.name', {}, "Name")} help={CONTACT_NAME_HELP}
+                    value={formName}
+                    onChange={(e) => setFormName(stripBidiControls(e.target.value))}
+                    fieldAction={contactPickerAvailable() ? (
+                        <FieldIconButton icon={<Icon.UsersIcon />} label={t('contacts.picker.open')} onClick={handlePickContact} disabled={pickingContact} aria-busy={pickingContact} />
+                    ) : null}
+                />
                 <AddressField
-                    label="Address"
+                    label={t('addressPreferences.address', {}, "Address")}
                     help={CONTACT_ADDRESS_HELP}
                     value={entry0.address}
                     onChange={(e) => {
@@ -1036,9 +1150,10 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                     onPick={(chain) => setFormEntries([{ ...entry0, chain }])}
                     style={{ margin: '0.25rem 0 0.75rem' }}
                 />
+                <ContactProfileFields state={formProfile} onChange={setFormProfile} />
                 <Textarea
-                    label="Notes"
-                    aria-label="Notes"
+                    label={t('screen.ContactsList.notes', {}, "Notes")}
+                    aria-label={t('screen.ContactsList.notes', {}, "Notes")}
                     help={CONTACT_NOTES_HELP}
                     optional
                     value={formNotes}
@@ -1049,29 +1164,30 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
     }
 
     if (mode === 'edit' && active) {
-        // Name, look and notes; existing addresses are preserved on save via
-        // formEntries (populated from the contact by startEdit). Addresses are
-        // managed from the detail view, not this form. The look sits with the
-        // name the way Edit Wallet lays it out (RenameWalletForm): the current
+        // Name, look, profile and notes; existing addresses are preserved on
+        // save via formEntries (populated from the contact by startEdit).
+        // Addresses are managed from the detail view, not this form. The look
+        // sits with the name the way Edit Wallet lays it out (RenameWalletForm): the current
         // tile centred on top, the name, then the shared TileLookFields.
         const previewContact = { ...active, name: formName || active.name, look: formLook };
         return wrap(
             <FormPage
-                label="Edit contact"
+                label={t('screen.ContactsList.editContactLower', {}, "Edit contact")}
                 onSubmit={handleSave}
+                errors={formErrors}
                 status={submitError ? (
                     <StatusMessage variant="error">{submitError}</StatusMessage>
                 ) : null}
                 actions={(
                     <Button type="submit" variant="success" icon={<Icon.SaveIcon />} loading={submitting}>
-                        Update Contact
+                        {t('screen.ContactsList.updateContact', {}, "Update Contact")}
                     </Button>
                 )}
             >
                 <div data-contact-look-preview="" style={{ display: 'flex', justifyContent: 'center' }}>
                     <ContactAvatar contact={previewContact} context="hero" />
                 </div>
-                <Input label="Name" help={CONTACT_NAME_HELP} value={formName} onChange={(e) => setFormName(stripBidiControls(e.target.value))} />
+                <Input label={t('walletDetails.name', {}, "Name")} help={CONTACT_NAME_HELP} value={formName} onChange={(e) => setFormName(stripBidiControls(e.target.value))} />
                 <TileLookFields
                     kind="contact"
                     colour={formLook.colour || contactDefaultTone(active)}
@@ -1081,9 +1197,10 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                     image={formLook.image}
                     onImage={(image) => setFormLook((prev) => ({ ...prev, image }))}
                 />
+                <ContactProfileFields state={formProfile} onChange={setFormProfile} />
                 <Textarea
-                    label="Notes"
-                    aria-label="Notes"
+                    label={t('screen.ContactsList.notes', {}, "Notes")}
+                    aria-label={t('screen.ContactsList.notes', {}, "Notes")}
                     help={CONTACT_NOTES_HELP}
                     optional
                     value={formNotes}
@@ -1110,6 +1227,18 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
             if (multiAddress) setAddrPicker((cur) => (cur === action ? null : action));
             else runAction(action, primary);
         };
+        const exportCardAction = (
+            <ActionListItem
+                icon={<Icon.DownloadIcon />}
+                title={t('contacts.exportCard.action')}
+                description={t('contacts.exportCard.actionLine')}
+                href="#export-card"
+                onClick={(event) => {
+                    event.preventDefault();
+                    setMode('export-card');
+                }}
+            />
+        );
         return (
             <ListPage>
                 {notice ? <StatusMessage variant="success">{notice}</StatusMessage> : null}
@@ -1125,12 +1254,12 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                 {/* G102: Actions, Addresses and Details tabs under the header,
                     Actions first and chosen (operator pick 2026-11-15, layout 2). */}
                 <ActionsDetailsToggle
-                    label="Contact sections"
+                    label={t('screen.ContactsList.contactSections', {}, "Contact sections")}
                     view={detailView}
                     onViewChange={setDetailView}
                     extra={{
                         id: 'addresses',
-                        label: 'Addresses',
+                        label: t('home.addresses', {}, "Addresses"),
                         icon: <Icon.AddressIcon />,
                         panel: (
                             <div className={picker.panelStack}>
@@ -1139,7 +1268,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                                     ruling for contact address cards (G124),
                                     in place of G101 and G111 here. */}
                                 {active.entries.length > 0 ? (
-                                    <ul className={picker.addressCards} aria-label="Addresses">
+                                    <ul className={picker.addressCards} aria-label={t('home.addresses', {}, "Addresses")}>
                                         {active.entries.map((e, i) => {
                                             const network = networkNameFor(e);
                                             const chainId = chainIdFor(resolvedChain(e), e.address);
@@ -1154,7 +1283,7 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                                                         {ticker ? <span className={picker.addressCardTicker}>{ticker}</span> : null}
                                                     </div>
                                                     <div className={picker.addressCardRow}>
-                                                        <span className={picker.factLabel}>Address</span>
+                                                        <span className={picker.factLabel}>{t('addressPreferences.address', {}, "Address")}</span>
                                                         <AddressText address={e.address} truncate={false} className={picker.addressCardAddress} />
                                                     </div>
                                                     <div className={picker.addressCardActions}>
@@ -1163,10 +1292,10 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                                                             variant="ghost"
                                                             className={picker.addressCardAction}
                                                             icon={<Icon.CopyIcon />}
-                                                            aria-label={`Copy ${network} address`}
+                                                            aria-label={t('screen.ContactsList.copyNetworkAddress', { network }, "Copy {network} address")}
                                                             onClick={() => handleCopyAddress(e.address)}
                                                         >
-                                                            Copy
+                                                            {t('common.copy', {}, "Copy")}
                                                         </Button>
                                                         {/* Send opens the Send form with this
                                                             address in To and its network chosen. */}
@@ -1175,23 +1304,23 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                                                             variant="ghost"
                                                             className={picker.addressCardAction}
                                                             icon={<Icon.SendIcon />}
-                                                            aria-label={`Send to ${network} address`}
+                                                            aria-label={t('screen.ContactsList.sendToNetworkAddress', { network }, "Send to {network} address")}
                                                             onClick={() => onSend?.({ chainId, address: e.address })}
                                                             disabled={!onSend || !chainId}
                                                         >
-                                                            Send
+                                                            {t('send.title', {}, "Send")}
                                                         </Button>
                                                         <Button
                                                             type="button"
                                                             variant="ghost"
                                                             className={picker.addressCardAction}
                                                             icon={<Icon.TrashIcon />}
-                                                            aria-label={`Remove ${network} address`}
+                                                            aria-label={t('screen.ContactsList.removeNetworkAddress', { network }, "Remove {network} address")}
                                                             onClick={() => handleDeleteAddress(i)}
                                                             disabled={deleting !== null}
                                                             aria-busy={deleting === `address:${i}`}
                                                         >
-                                                            Remove
+                                                            {t('send.recipient.remove', {}, "Remove")}
                                                         </Button>
                                                     </div>
                                                 </li>
@@ -1201,11 +1330,11 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                                 ) : null}
                                 {/* The standard add row (an action list row with
                                     its one-line description). */}
-                                <ActionList label="Add an address">
+                                <ActionList label={t('screen.ContactsList.addAnAddress', {}, "Add an address")}>
                                     <ActionListItem
                                         icon={<Icon.PlusIcon />}
-                                        title="Add address"
-                                        description="Save another address for this contact"
+                                        title={t('screen.ContactsList.addAddress', {}, "Add address")}
+                                        description={t('screen.ContactsList.addAddressDesc', {}, "Save another address for this contact")}
                                         onClick={startAddAddress}
                                     />
                                 </ActionList>
@@ -1215,11 +1344,11 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                     actions={(
                         <div className={picker.actionsWrap} ref={actionsRef}>
                             {/* G101: one action list, a row per action, Delete in red. */}
-                            <ActionList label="Contact actions">
+                            <ActionList label={t('screen.ContactsList.contactActions', {}, "Contact actions")}>
                                 <ActionListItem
                                     icon={<Icon.SendIcon />}
-                                    title="Send"
-                                    description={multiAddress ? 'Choose an address and send to it' : 'Send coins or tokens to this contact'}
+                                    title={t('send.title', {}, "Send")}
+                                    description={multiAddress ? t('screen.ContactsList.chooseAddressSendDesc', {}, "Choose an address and send to it") : t('screen.ContactsList.sendContactDesc', {}, "Send coins or tokens to this contact")}
                                     onClick={() => startAction('send')}
                                     disabled={!onSend || !primary}
                                     aria-haspopup={multiAddress ? 'menu' : undefined}
@@ -1227,8 +1356,8 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                                 />
                                 <ActionListItem
                                     icon={<Icon.MessageIcon />}
-                                    title="Message"
-                                    description={multiAddress ? 'Choose an address and message it' : 'Send this contact an on-chain message'}
+                                    title={t('verifySignature.message', {}, "Message")}
+                                    description={multiAddress ? t('screen.ContactsList.chooseAddressMessageDesc', {}, "Choose an address and message it") : t('screen.ContactsList.messageContactDesc', {}, "Send this contact an on-chain message")}
                                     onClick={() => startAction('message')}
                                     disabled={!onSendMessage || !primary}
                                     aria-haspopup={multiAddress ? 'menu' : undefined}
@@ -1236,20 +1365,25 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                                 />
                                 <ActionListItem
                                     icon={<Icon.PencilIcon />}
-                                    title="Edit"
-                                    description="Change the name, icon or notes"
+                                    title={t('screen.ContactsList.edit', {}, "Edit")}
+                                    description={t('contacts.profile.editLine', {}, t(
+                                        'screen.ContactsList.editDesc',
+                                        {},
+                                        "Change the name, icon or notes",
+                                    ))}
                                     onClick={() => startEdit(active)}
                                 />
                                 <ActionListItem
                                     icon={<Icon.UploadIcon />}
-                                    title="Share"
-                                    description="Share the name and every address"
+                                    title={t('home.wide.allocation.share', {}, "Share")}
+                                    description={t('screen.ContactsList.shareDesc', {}, "Share the name and every address")}
                                     onClick={handleShareContact}
                                 />
+                                {exportCardAction}
                                 <ActionListItem
                                     icon={<Icon.TrashIcon />}
-                                    title={deleting === `contact:${active.id}` ? 'Deleting…' : 'Delete'}
-                                    description="Remove this contact from the wallet"
+                                    title={deleting === `contact:${active.id}` ? t('addressList.detail.deleting', {}, "Deleting…") : t('addressList.detail.delete', {}, "Delete")}
+                                    description={t('screen.ContactsList.deleteDesc', {}, "Remove this contact from the wallet")}
                                     tone="danger"
                                     onClick={() => handleDelete(active.id)}
                                     disabled={deleting !== null}
@@ -1257,9 +1391,9 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                                 />
                             </ActionList>
                             {addrPicker ? (
-                                <ul className={picker.addrMenu} role="menu" aria-label="Choose an address">
+                                <ul className={picker.addrMenu} role="menu" aria-label={t('screen.ContactsList.chooseAddress', {}, "Choose an address")}>
                                     <li className={picker.addrMenuHead}>
-                                        {addrPicker === 'send' ? 'Send to' : 'Message to'}
+                                        {addrPicker === 'send' ? t('send.mode.label', {}, "Send to") : t('screen.ContactsList.messageTo', {}, "Message to")}
                                     </li>
                                     {active.entries.map((e, i) => (
                                         <li key={i}>
@@ -1280,22 +1414,22 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                         </div>
                     )}
                     details={(
-                        // G14: the facts card, then the notes (moved here out
-                        // of the header, operator 2026-11-15).
+                        // G14: the facts card, profile and notes.
                         <div className={picker.panelStack}>
                             <dl className={facts.list} data-contact-facts="">
-                                <dt className={facts.label}>Name</dt>
+                                <dt className={facts.label}>{t('walletDetails.name', {}, "Name")}</dt>
                                 <dd className={facts.value}>{active.name}</dd>
-                                <dt className={facts.label}>Networks</dt>
-                                <dd className={facts.value}>{contactNetworks(active) || 'None'}</dd>
-                                <dt className={facts.label}>Addresses</dt>
+                                <dt className={facts.label}>{t('extension.connect.chains', {}, "Networks")}</dt>
+                                <dd className={facts.value}>{contactNetworks(active) || t('send.advanced.none', {}, "None")}</dd>
+                                <dt className={facts.label}>{t('home.addresses', {}, "Addresses")}</dt>
                                 <dd className={facts.value}>{active.entries.length.toLocaleString('en-US')}</dd>
-                                <dt className={facts.label}>Added</dt>
+                                <dt className={facts.label}>{t('issue.summary.descriptionAdded', {}, "Added")}</dt>
                                 <dd className={facts.value}>{addedOn(active.createdAt)}</dd>
                             </dl>
+                            <ContactProfileView contact={active} />
                             {active.notes ? (
-                                <section className={`${picker.infoCard} ${picker.addressCardRow}`} aria-label="Notes" data-contact-notes="">
-                                    <span className={picker.factLabel}>Notes</span>
+                                <section className={`${picker.infoCard} ${picker.addressCardRow}`} aria-label={t('screen.ContactsList.notes', {}, "Notes")} data-contact-notes="">
+                                    <span className={picker.factLabel}>{t('screen.ContactsList.notes', {}, "Notes")}</span>
                                     <p className={picker.notesText}>{active.notes}</p>
                                 </section>
                             ) : null}
@@ -1315,27 +1449,27 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                     {duplicateGroups.length > 0 ? (
                         <StatusMessage
                             id="contacts-duplicate-names"
-                            recovery={{ label: merging ? 'Merging…' : 'Merge', onAction: handleMergeDuplicates }}
+                            recovery={{ label: merging ? t('screen.ContactsList.merging', {}, "Merging…") : t('screen.ContactsList.merge', {}, "Merge"), onAction: handleMergeDuplicates }}
                         >
                             {duplicateGroups.length === 1
-                                ? `${duplicateGroups[0].length} contacts are named ${duplicateGroups[0][0].name}.`
-                                : `${duplicateGroups.length} names are used by more than one contact.`}
-                            {' '}Merge them into one contact per person, with all of their addresses.
+                                ? t('screen.ContactsList.duplicateContacts', { count: duplicateGroups[0].length, name: duplicateGroups[0][0].name }, "{count} contacts are named {name}.")
+                                : t('screen.ContactsList.duplicateNames', { count: duplicateGroups.length }, "{count} names are used by more than one contact.")}
+                            {' '}{t('screen.ContactsList.mergeDuplicatesBody', {}, "Merge them into one contact per person, with all of their addresses.")}
                         </StatusMessage>
                     ) : null}
                     {unpublished > 0 && !nudgeDismissed && contacts.length > 0 ? (
                         <StatusMessage
                             id="contacts-publish-nudge"
                             recovery={typeof onOpenBackup === 'function'
-                                ? { label: 'Open Backup', onAction: onOpenBackup }
+                                ? { label: t('screen.ContactsList.openBackup', {}, "Open Backup"), onAction: onOpenBackup }
                                 : undefined}
                             onDismiss={() => setNudgeDismissed(true)}
-                            dismissLabel="Dismiss contacts backup note"
+                            dismissLabel={t('screen.ContactsList.dismissBackupNote', {}, "Dismiss contacts backup note")}
                         >
                             {unpublished === 1
-                                ? 'One contact change is only on this device.'
-                                : `${unpublished} contact changes are only on this device.`}
-                            {' '}Publish labels on-chain from Settings &gt; Backup so restoring from your seed brings them back.
+                                ? t('screen.ContactsList.oneLocalChange', {}, "One contact change is only on this device.")
+                                : t('screen.ContactsList.localChanges', { count: unpublished }, "{count} contact changes are only on this device.")}
+                            {' '}{t('screen.ContactsList.publishLabelsBody', {}, "Publish labels on-chain from Settings > Backup so restoring from your seed brings them back.")}
                         </StatusMessage>
                     ) : null}
                 </>
@@ -1344,21 +1478,21 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
             {/* Text only: Add contact is the title bar plus, offered once. */}
             {contacts.length === 0 ? (
                 <EmptyState
-                    title="No contacts yet"
-                    body="Saved contacts label addresses across the inbox and history."
+                    title={t('components.contactsPickerScreen.noContactsYet', {}, "No contacts yet")}
+                    body={t('screen.ContactsList.noContactsBody', {}, "Saved contacts label addresses across the inbox and history.")}
                 />
             ) : filteredContacts.length === 0 ? (
                 <EmptyState
-                    title="No results for these filters"
-                    body="Reset the filters to see all contacts."
-                    actionLabel="Reset Filters"
+                    title={t('history.empty.noMatchesTitle', {}, "No results for these filters")}
+                    body={t('screen.ContactsList.noResultsBody', {}, "Reset the filters to see all contacts.")}
+                    actionLabel={t('history.empty.clearFilters', {}, "Reset Filters")}
                     onAction={() => {
                         setQuery('');
                         setNetworkFilter('all');
                     }}
                 />
             ) : (
-                <ul className={picker.list} aria-label="Contacts" data-xc-split-list={twoPanel ? '' : undefined}>
+                <ul className={picker.list} aria-label={t('components.contactsPickerScreen.contacts', {}, "Contacts")} data-xc-split-list={twoPanel ? '' : undefined}>
                     {filteredContacts.map((c, index) => {
                         const uniqueChains = [...new Map((c.entries || []).map((entry) => [
                             `${resolvedChain(entry)}:${chainIdFor(resolvedChain(entry), entry.address) || ''}`,
@@ -1406,11 +1540,11 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                 <ListDetailSplit
                     measureRef={layoutRef}
                     storageKey="contacts"
-                    resizeLabel="Resize the contacts list"
-                    resizeHint="Drag to resize the contacts list, or press Enter to reset."
+                    resizeLabel={t('screen.ContactsList.resizeList', {}, "Resize the contacts list")}
+                    resizeHint={t('screen.ContactsList.resizeListHint', {}, "Drag to resize the contacts list, or press Enter to reset.")}
                     layoutName="two-panel"
                     list={contactsList}
-                    listLabel="Contacts"
+                    listLabel={t('components.contactsPickerScreen.contacts', {}, "Contacts")}
                     detail={contactDetail}
                     detailLabel={active.name}
                 />
@@ -1515,7 +1649,7 @@ function NetworkReadout({ address, chain, onPick, style }) {
         return (
             <div style={rowStyle}>
                 {opt ? <img src={opt.iconUrl} alt="" className={picker.chainIcon} /> : null}
-                <span>Network: {opt ? opt.label : 'Unknown'}</span>
+                <span>{t('screen.ContactsList.networkValue', { network: opt ? opt.label : t('screen.StakingList.unknown', {}, "Unknown") }, "Network: {network}")}</span>
             </div>
         );
     }
@@ -1528,12 +1662,12 @@ function NetworkReadout({ address, chain, onPick, style }) {
         .filter(Boolean);
     return (
         <div style={{ ...style, display: 'grid', gap: 'var(--xc-space-2)' }}>
-            <StatusMessage title="Choose a Network">
-                The network cannot be read from this address. Which is it?
+            <StatusMessage title={t('screen.ContactsList.chooseNetwork', {}, "Choose a Network")}>
+                {t('screen.ContactsList.chooseNetworkBody', {}, "The network can't be read from this address. Which is it?")}
             </StatusMessage>
             <NetworkField
-                label="Network"
-                help="The blockchain this contact's address belongs to. The contact is saved on that network, and payments to it go there."
+                label={t('settings.network.label', {}, "Network")}
+                help={t('screen.ContactsList.networkHelp', {}, "The blockchain this contact's address belongs to. The contact is saved on that network, and payments to it go there.")}
                 value=""
                 chainIds={choices}
                 chainRegistry={chainRegistry}

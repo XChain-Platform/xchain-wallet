@@ -28,7 +28,16 @@ import { withAutoLockHold } from '../hooks/autoLockGuard.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { copyText } from '../clipboard.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g09.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/actionDetail.js';
+import '../../i18n/locales/en/batch.js';
+import '../../i18n/locales/en/importWallet.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/verifySignature.js';
 import '../../i18n/locales/en/multisig.js';
+import '../../i18n/locales/en/firstPaint.js';
+import '../../i18n/locales/en/screens/pinned19c.js';
 import styles from './IssueTokenForm.module.css';
 
 const { progressSummary } = schemas.multisigSigningSession;
@@ -44,9 +53,9 @@ const WAITING_STATUSES = new Set(['collecting-nonces', 'collecting-sigs']);
 
 // The plain multisig type word, as MultisigBadge shows it.
 const SCHEME_WORDS = {
-    'p2sh-multisig': 'Classic',
-    'p2wsh-multisig': 'SegWit',
-    'taproot-musig2': 'Taproot',
+    'p2sh-multisig': t('screen.MultisigCreate.labelClassic', {}, 'Classic'),
+    'p2wsh-multisig': t('screen.MultisigCreate.labelSegwit', {}, 'SegWit'),
+    'taproot-musig2': t('screen.MultisigCreate.labelTaproot', {}, 'Taproot'),
 };
 
 // A row leads with the action ("Send 0.25 BTC"); the destination the
@@ -138,26 +147,26 @@ const {
 // backend vocabulary and one of them leaks "nonce" onto a signing screen.
 // Covers every value of schemas.multisigSigningSession.MULTISIG_SESSION_STATUSES.
 const STATUS_LABELS = {
-    'collecting-nonces': 'Waiting for cosigner replies',
-    'collecting-sigs': 'Collecting signatures',
-    'ready-to-finalize': 'Ready to finalize',
-    'finalized': 'Finalized, ready to broadcast',
-    'broadcast': 'Broadcast',
-    'cancelled': 'Cancelled',
+    'collecting-nonces': t('screen.MultisigSigningSession.waitingForReplies', {}, 'Waiting for cosigner replies'),
+    'collecting-sigs': t('screen.MultisigSigningSession.collectingSignatures', {}, 'Collecting signatures'),
+    'ready-to-finalize': t('screen.MultisigSigningSession.readyToFinalize', {}, 'Ready to finalize'),
+    'finalized': t('screen.MultisigSigningSession.finalizedReadyToBroadcast', {}, 'Finalized, ready to broadcast'),
+    'broadcast': t('actionDetail.step.broadcast', {}, 'Broadcast'),
+    'cancelled': t('multisig.sessions.pillCancelled', {}, 'Cancelled'),
 };
 const statusLabel = (s) => STATUS_LABELS[s] || s;
 
 // Humanize the local-sign contribution kind; the flow's enum stays wire vocabulary.
 // Covers every contributionKind flows/multisigSignLocally.js returns.
 const CONTRIBUTION_LABELS = {
-    'round-1-nonce': 'Step 1 reply',
-    'round-2-partial': 'Step 2 signature',
-    'classical-signature': 'Signature',
+    'round-1-nonce': t('screen.MultisigSigningSession.stepOneReply', {}, 'Step 1 reply'),
+    'round-2-partial': t('screen.MultisigSigningSession.stepTwoSignature', {}, 'Step 2 signature'),
+    'classical-signature': t('verifySignature.signature', {}, 'Signature'),
 };
-const contributionLabel = (k) => CONTRIBUTION_LABELS[k] || 'Signature';
+const contributionLabel = (k) => CONTRIBUTION_LABELS[k] || t('verifySignature.signature', {}, 'Signature');
 
 export const COLLECTOR_ERROR_MESSAGE =
-    "Could not read that cosigner reply. Select Clear Received Reply, then scan again or paste the whole code your cosigner's wallet shows.";
+    t('screen.MultisigSigningSession.collectorError', {}, "Couldn't read that cosigner reply. Select Clear Received Reply, then scan again or paste the whole code your cosigner's wallet shows.");
 
 function outputAddress(script, chainId) {
     const coin = String(chainId || '').split('-')[0];
@@ -261,7 +270,7 @@ export function buildSessionEnvelope(session) {
 
 function replyMismatchMessage(envelope, session) {
     if (envelope.fingerprint !== fingerprintSessionRef(sessionRefFor(session))) {
-        return 'This cosigner reply belongs to a different signing session. Open the matching session and import it there.';
+        return t('screen.MultisigSigningSession.wrongSessionError', {}, 'This cosigner reply belongs to a different signing session. Open the matching session and import it there.');
     }
     const expectedKind = session.scheme === 'taproot-musig2'
         ? (session.status === 'collecting-nonces'
@@ -273,20 +282,20 @@ function replyMismatchMessage(envelope, session) {
             ? 'multisig-classical-reply'
             : null;
     if (!expectedKind) {
-        return 'This session is not accepting more cosigner replies.';
+        return t('screen.MultisigSigningSession.sessionClosedError', {}, "This session isn't accepting more cosigner replies.");
     }
     if (envelope.kind !== expectedKind) {
-        return 'This cosigner reply is for a different signing step. Import the reply requested by the step shown on this session.';
+        return t('screen.MultisigSigningSession.wrongStepError', {}, 'This cosigner reply is for a different signing step. Import the reply requested by the step shown on this session.');
     }
     // The host refuses both of these too, but with a developer message the
     // screen reduces to a generic failure and a retry that cannot succeed.
     const pubkey = String(envelope.contribution?.pubkey || '').toLowerCase();
     if (!(session.cosignerPubkeys || []).includes(pubkey)) {
-        return 'This reply is signed by a key that is not one of this multisig\'s cosigners. Ask a listed cosigner for their reply.';
+        return t('screen.MultisigSigningSession.unknownCosignerError', {}, "This reply is signed by a key that isn't one of this multisig's cosigners. Ask a listed cosigner for their reply.");
     }
     const { contributed } = contributionProgress(session);
     if (contributed.includes(pubkey)) {
-        return 'This cosigner\'s reply is already applied to this step. Import a reply from a pending cosigner.';
+        return t('screen.MultisigSigningSession.duplicateReplyError', {}, "This cosigner's reply is already applied to this step. Import a reply from a pending cosigner.");
     }
     return null;
 }
@@ -384,7 +393,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
         } catch (err) {
             if (requestId !== listRequestId.current) return;
             console.error('Multisig sessions list failed:', err); // eslint-disable-line no-console
-            fail(userFacingMessage(err, 'Failed to load multisig sessions.'), refreshList);
+            fail(userFacingMessage(err, t('screen.MultisigSigningSession.failedToLoadMultisigSessions', {}, 'Failed to load multisig sessions.')), refreshList);
             setSessions([]);
         }
     }, [walletId, messaging, fail]);
@@ -398,7 +407,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
         } catch (err) {
             if (requestId !== activeRequestId.current) return;
             console.error('Multisig session load failed:', err); // eslint-disable-line no-console
-            fail(userFacingMessage(err, 'Failed to load session.'), () => refreshActive(id));
+            fail(userFacingMessage(err, t('screen.MultisigSigningSession.failedToLoadSession', {}, 'Failed to load session.')), () => refreshActive(id));
         }
     }, [messaging, fail]);
 
@@ -517,7 +526,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             await refreshAfterAction(active.id);
         } catch (err) {
             console.error('Multisig aggregate failed:', err); // eslint-disable-line no-console
-            fail(userFacingMessage(err, 'Could not combine the cosigner replies.'), handleAggregate);
+            fail(userFacingMessage(err, t('screen.MultisigSigningSession.couldNotCombineTheCosignerReplies', {}, "Couldn't combine the cosigner replies.")), handleAggregate);
         } finally {
             setBusy(false);
         }
@@ -533,7 +542,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             await refreshAfterAction(active.id);
         } catch (err) {
             console.error('Multisig cancel failed:', err); // eslint-disable-line no-console
-            fail(userFacingMessage(err, 'Cancel failed.'), handleCancel);
+            fail(userFacingMessage(err, t('screen.DispenserDetail.cancelFailed', {}, 'Cancel failed.')), handleCancel);
         } finally {
             setBusy(false);
             setCanceling(false);
@@ -544,7 +553,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
         // Require distinct configured cosigners even if persisted status is stale.
         if (!active || busy) return;
         if (!hasFinalizationThreshold(active)) {
-            trackerErrors.fail('Collect enough distinct cosigner signatures before finalizing.', 'form:signatures');
+            trackerErrors.fail(t('screen.MultisigSigningSession.collectSignaturesError', {}, 'Collect enough distinct cosigner signatures before finalizing.'), 'form:signatures');
             return;
         }
         if (refusedInDemo()) return;
@@ -556,7 +565,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             await refreshAfterAction(active.id);
         } catch (err) {
             console.error('Multisig finalization failed:', err); // eslint-disable-line no-console
-            fail(userFacingMessage(err, 'Could not finalize the signed transaction.'), handleFinalize);
+            fail(userFacingMessage(err, t('screen.MultisigSigningSession.couldNotFinalizeTheSignedTransaction', {}, "Couldn't finalize the signed transaction.")), handleFinalize);
         } finally {
             setBusy(false);
         }
@@ -574,7 +583,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             await refreshAfterAction(active.id);
         } catch (err) {
             console.error('Multisig broadcast failed:', err); // eslint-disable-line no-console
-            fail(userFacingMessage(err, 'Could not broadcast the signed transaction.'), handleBroadcast);
+            fail(userFacingMessage(err, t('screen.MultisigSigningSession.couldNotBroadcastTheSignedTransaction', {}, "Couldn't broadcast the signed transaction.")), handleBroadcast);
         } finally {
             setBusy(false);
         }
@@ -598,7 +607,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             // Surface in the UI rather than crashing; sessions with
             // malformed state still let the user cancel them.
             console.error('Multisig QR envelope build failed:', e); // eslint-disable-line no-console
-            return { error: userFacingMessage(e, 'Could not build the transaction QR for this session.') };
+            return { error: userFacingMessage(e, t('screen.MultisigSigningSession.couldNotBuildTheTransactionQrForThis', {}, "Couldn't build the transaction QR for this session.")) };
         }
     }, [active]);
 
@@ -693,26 +702,26 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
                     pubkey: envelope.contribution.pubkey,
                     publicNonceHex: envelope.contribution.publicNonce,
                 });
-                setPasteResult(`Step 1 reply from ${shortPk(envelope.contribution.pubkey)} scanned.`);
+                setPasteResult(t('screen.MultisigSigningSession.stepOneReplyScanned', { cosigner: shortPk(envelope.contribution.pubkey) }, 'Step 1 reply from {cosigner} scanned.'));
             } else if (envelope.kind === 'multisig-round-2-reply') {
                 await messaging.contributeMultisigSignature({
                     sessionId: active.id,
                     pubkey: envelope.contribution.pubkey,
                     signatureHex: envelope.contribution.sig,
                 });
-                setPasteResult(`Step 2 signature from ${shortPk(envelope.contribution.pubkey)} scanned.`);
+                setPasteResult(t('screen.MultisigSigningSession.stepTwoSignatureScanned', { cosigner: shortPk(envelope.contribution.pubkey) }, 'Step 2 signature from {cosigner} scanned.'));
             } else if (envelope.kind === 'multisig-classical-reply') {
                 await messaging.contributeMultisigSignature({
                     sessionId: active.id,
                     pubkey: envelope.contribution.pubkey,
                     signatureHex: envelope.contribution.sig,
                 });
-                setPasteResult(`Signature from ${shortPk(envelope.contribution.pubkey)} scanned.`);
+                setPasteResult(t('screen.MultisigSigningSession.signatureScanned', { cosigner: shortPk(envelope.contribution.pubkey) }, 'Signature from {cosigner} scanned.'));
             } else {
                 // The wire tag names a code object, so it goes to the console
                 // and the user gets the next step instead.
                 console.error('Multisig scan: unsupported reply kind:', envelope.kind); // eslint-disable-line no-console
-                fail('That QR code is not a cosigner reply for this session. Ask your cosigner to scan the request code from this session, then scan the code their wallet shows.', null);
+                fail(t('screen.MultisigSigningSession.invalidQrReplyError', {}, "That QR code isn't a cosigner reply for this session. Ask your cosigner to scan the request code from this session, then scan the code their wallet shows."), null);
             }
             await refreshAfterAction(active.id);
             setCollectorState(createXcwCollector());
@@ -722,8 +731,8 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             const refused = REFUSED_REPLY_CODES.has(err?.code);
             const recheck = refused ? null : await recheckReply(envelope, active.id);
             const fallback = refused
-                ? 'That cosigner reply did not pass the signature check. Ask your cosigner to make a new reply, then scan it.'
-                : 'Could not add that cosigner reply. Ask your cosigner to show their code again, then scan it.';
+                ? t('screen.MultisigSigningSession.signatureCheckScanError', {}, "That cosigner reply didn't pass the signature check. Ask your cosigner to make a new reply, then scan it.")
+                : t('screen.MultisigSigningSession.addReplyScanError', {}, "Couldn't add that cosigner reply. Ask your cosigner to show their code again, then scan it.");
             fail(recheck || userFacingMessage(err, fallback), null);
         } finally {
             setBusy(false);
@@ -734,7 +743,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
         if (!active || busy || refusedInDemo()) return;
         if (!signErrors.validate({
             'multisig-sign-password': signPassword.length === 0
-                ? 'Enter your wallet password to sign.'
+                ? t('screen.MultisigSigningSession.passwordRequiredError', {}, 'Enter your wallet password to sign.')
                 : null,
         })) return;
         setBusy(true);
@@ -746,13 +755,16 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
                 password:  signPassword,
             }));
             setSignResult(
-                `${contributionLabel(result?.contributionKind)} from ${shortPk(result?.pubkey || '')} added.`,
+                t('screen.MultisigSigningSession.contributionAdded', {
+                    contribution: contributionLabel(result?.contributionKind),
+                    cosigner: shortPk(result?.pubkey || ''),
+                }, '{contribution} from {cosigner} added.'),
             );
             setSignPassword('');
             await refreshAfterAction(active.id);
         } catch (err) {
             console.error('Multisig local signing failed:', err); // eslint-disable-line no-console
-            fail(userFacingMessage(err, 'Could not sign on this device. Check your password and try again.'), handleSignLocally);
+            fail(userFacingMessage(err, t('screen.MultisigSigningSession.couldNotSignOnThisDeviceCheckYour', {}, "Couldn't sign on this device. Check your password and try again.")), handleSignLocally);
         } finally {
             setBusy(false);
         }
@@ -762,7 +774,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
         if (!active || busy || refusedInDemo()) return;
         if (!pasteErrors.validate({
             'multisig-reply-chunks': pasteInput.trim().length === 0
-                ? 'Paste or scan the cosigner reply chunks.'
+                ? t('screen.MultisigSigningSession.replyChunksRequiredError', {}, 'Paste or scan the cosigner reply chunks.')
                 : null,
         })) return;
         setBusy(true);
@@ -799,7 +811,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             console.error('Multisig envelope decode failed:', e); // eslint-disable-line no-console
             fail(userFacingMessage(
                 e,
-                'Could not read that cosigner reply. Ask your cosigner to show their code again, then paste it.',
+                t('screen.MultisigSigningSession.couldNotReadThatCosignerReplyAskYour', {}, "Couldn't read that cosigner reply. Ask your cosigner to show their code again, then paste it."),
             ), null);
             setBusy(false);
             return;
@@ -816,26 +828,26 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
                     pubkey: envelope.contribution.pubkey,
                     publicNonceHex: envelope.contribution.publicNonce,
                 });
-                setPasteResult(`Step 1 reply from ${shortPk(envelope.contribution.pubkey)} accepted.`);
+                setPasteResult(t('screen.MultisigSigningSession.stepOneReplyAccepted', { cosigner: shortPk(envelope.contribution.pubkey) }, 'Step 1 reply from {cosigner} accepted.'));
             } else if (envelope.kind === 'multisig-round-2-reply') {
                 await messaging.contributeMultisigSignature({
                     sessionId: active.id,
                     pubkey: envelope.contribution.pubkey,
                     signatureHex: envelope.contribution.sig,
                 });
-                setPasteResult(`Step 2 signature from ${shortPk(envelope.contribution.pubkey)} accepted.`);
+                setPasteResult(t('screen.MultisigSigningSession.stepTwoSignatureAccepted', { cosigner: shortPk(envelope.contribution.pubkey) }, 'Step 2 signature from {cosigner} accepted.'));
             } else if (envelope.kind === 'multisig-classical-reply') {
                 await messaging.contributeMultisigSignature({
                     sessionId: active.id,
                     pubkey: envelope.contribution.pubkey,
                     signatureHex: envelope.contribution.sig,
                 });
-                setPasteResult(`Signature from ${shortPk(envelope.contribution.pubkey)} accepted.`);
+                setPasteResult(t('screen.MultisigSigningSession.signatureAccepted', { cosigner: shortPk(envelope.contribution.pubkey) }, 'Signature from {cosigner} accepted.'));
             } else {
                 // Paste-path twin of the scanner branch: wire tag to the
                 // console, next step to the user.
                 console.error('Multisig paste: unsupported reply kind:', envelope.kind); // eslint-disable-line no-console
-                fail('That code is not a cosigner reply for this session. Ask your cosigner to load the request code from this session, then paste the code their wallet shows.', null);
+                fail(t('screen.MultisigSigningSession.invalidPastedReplyError', {}, "That code isn't a cosigner reply for this session. Ask your cosigner to load the request code from this session, then paste the code their wallet shows."), null);
                 setBusy(false);
                 return;
             }
@@ -848,14 +860,14 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
                 // Submitting the same reply again cannot pass the reply check.
                 fail(userFacingMessage(
                     err,
-                    'That cosigner reply did not pass the signature check. Ask your cosigner to make a new reply, then paste it.',
+                    t('screen.MultisigSigningSession.thatCosignerReplyDidNotPassTheSignature', {}, "That cosigner reply didn't pass the signature check. Ask your cosigner to make a new reply, then paste it."),
                 ), null);
             } else {
                 const recheck = await recheckReply(envelope, active.id);
                 if (recheck) {
                     fail(recheck, null);
                 } else {
-                    fail(userFacingMessage(err, 'Could not add that cosigner reply. Try again.'), handlePasteSubmit);
+                    fail(userFacingMessage(err, t('screen.MultisigSigningSession.couldNotAddThatCosignerReplyTryAgain', {}, "Couldn't add that cosigner reply. Try again.")), handlePasteSubmit);
                 }
             }
         } finally {
@@ -867,7 +879,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
     // when the last failure recorded a re-runnable action (retryRef);
     // undefined otherwise so StatusMessage renders the diagnostic alone.
     const errorRecovery = retryRef.current
-        ? { label: 'Try Again', onAction: retryRef.current }
+        ? { label: t('common.tryAgain', {}, 'Try Again'), onAction: retryRef.current }
         : undefined;
 
     // The list's title line carries the plus that starts a new session.
@@ -876,7 +888,9 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             // An open session's Back returns to the session list in place.
             nested={Boolean(activeId)}
             onBack={() => (activeId ? setActiveId(null) : onBack())}
-            title={activeId ? 'Multisig Signing' : 'Multisig Sessions'}
+            title={activeId
+                ? t('screen.MultisigSigningSession.multisigSigning', {}, 'Multisig Signing')
+                : t('screen.MultisigSigningSession.multisigSessions', {}, 'Multisig Sessions')}
             trailing={activeId ? null : (
                 <>
                     <Button
@@ -962,7 +976,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
     }
 
     if (!sessions) {
-        return wrap(<p className={styles.hint}>Loading sessions…</p>);
+        return wrap(<p className={styles.hint}>{t('screen.MultisigSigningSession.loadingSessions', {}, 'Loading sessions…')}</p>);
     }
 
     if (!activeId) {
@@ -1054,7 +1068,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
     }
 
     if (!active) {
-        return wrap(<p className={styles.hint}>Loading session…</p>);
+        return wrap(<p className={styles.hint}>{t('screen.MultisigSigningSession.loadingSession', {}, 'Loading session…')}</p>);
     }
 
     const summary = signingProgressSummary(active);
@@ -1064,24 +1078,24 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
     const canCollect = ['collecting-nonces', 'collecting-sigs'].includes(active.status);
     const stepLabel = isMusig2
         ? (active.status === 'collecting-nonces'
-            ? 'Step 1: Collect cosigner replies'
+            ? t('screen.MultisigSigningSession.collectStepOne', {}, 'Step 1: Collect cosigner replies')
             : (active.status === 'collecting-sigs'
-                ? 'Step 2: Collect signatures'
+                ? t('screen.MultisigSigningSession.collectStepTwo', {}, 'Step 2: Collect signatures')
                 : null))
-        : (active.status === 'collecting-sigs' ? 'Collect signatures' : null);
+        : (active.status === 'collecting-sigs' ? t('screen.MultisigSigningSession.collectSignatures', {}, 'Collect signatures') : null);
 
     if (view === 'export-qr') {
         return wrap(
             <>
                 <p className={styles.successTitle}>
                     {active.status === 'finalized'
-                        ? 'Signed transaction ready to broadcast'
-                        : stepLabel || 'Export signing data'}
+                        ? t('screen.MultisigSigningSession.signedReadyToBroadcast', {}, 'Signed transaction ready to broadcast')
+                        : stepLabel || t('screen.MultisigSigningSession.exportSigningData', {}, 'Export signing data')}
                 </p>
                 <p className={styles.hint}>
                     {active.status === 'finalized'
-                        ? 'Scan this animated QR in a wallet that can broadcast the signed transaction.'
-                        : 'Show this animated QR to a cosigner. Each frame is part of the signing request, and the cosigner\'s wallet reassembles it.'}
+                        ? t('screen.MultisigSigningSession.scanSignedTransactionHint', {}, 'Scan this animated QR in a wallet that can broadcast the signed transaction.')
+                        : t('screen.MultisigSigningSession.showSigningQrHint', {}, "Show this animated QR to a cosigner. Each frame is part of the signing request, and the cosigner's wallet reassembles it.")}
                 </p>
                 {exportData?.link ? (
                     <section className={styles.signingLinkBlock}>
@@ -1114,24 +1128,23 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
                     <AnimatedQrFrames
                         frames={exportFrames}
                         alt={active.status === 'finalized'
-                            ? 'Signed transaction QR'
-                            : 'Multisig signing request QR'}
+                            ? t('screen.MultisigSigningSession.signedTransactionQr', {}, 'Signed transaction QR')
+                            : t('screen.MultisigSigningSession.signingRequestQr', {}, 'Multisig signing request QR')}
                     />
                 ) : (
-                    <p className={styles.hint}>
-                        Nothing to export from this status. {active.status === 'cancelled'
-                            ? 'Session is cancelled.'
+                    <p className={styles.hint}>{active.status === 'cancelled'
+                            ? t('screen.MultisigSigningSession.cancelledExportHint', {}, 'Nothing to export from this status. Session is cancelled.')
                             : active.status === 'ready-to-finalize'
-                                ? 'Combine the cosigner replies you have collected, then finalize, before sharing the signed transaction.'
-                                : 'Combine the cosigner replies collected so far to continue.'}
+                                ? t('screen.MultisigSigningSession.finalizeBeforeExportHint', {}, 'Nothing to export from this status. Combine the cosigner replies you have collected, then finalize, before sharing the signed transaction.')
+                                : t('screen.MultisigSigningSession.combineBeforeExportHint', {}, 'Nothing to export from this status. Combine the cosigner replies collected so far to continue.')}
                     </p>
                 )}
                 {Array.isArray(exportFrames) ? (
                     <details>
-                        <summary className={styles.hint}>Plain-text chunks (paste into the cosigner's wallet)</summary>
+                        <summary className={styles.hint}>{t('screen.MultisigSigningSession.plainTextChunksPasteIntoTheCosignersWallet', {}, 'Plain-text chunks (paste into the cosigner\'s wallet)')}</summary>
                         <Textarea
                             readOnly
-                            aria-label="Signing data to copy"
+                            aria-label={t('screen.MultisigSigningSession.signingDataToCopy', {}, 'Signing data to copy')}
                             value={exportFrames.join('\n')}
                             rows={6}
                             style={{ width: '100%', fontFamily: 'monospace', fontSize: '0.75rem' }}
@@ -1139,7 +1152,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
                     </details>
                 ) : null}
                 <div className={styles.actions}>
-                    <Button variant="ghost" onClick={() => setView('tracker')}>Back to Tracker</Button>
+                    <Button variant="ghost" onClick={() => setView('tracker')}>{t('screen.MultisigSigningSession.backToTracker', undefined, 'Back to Tracker')}</Button>
                 </div>
             </>,
         );
@@ -1149,48 +1162,36 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
         if (isWatcherMode) {
             return wrap(
                 <>
-                    <StatusMessage variant="status">
-                        This watch-only wallet can coordinate the multisig session but cannot
-                        add a local signature. Scan the request with a signer wallet instead.
-                    </StatusMessage>
+                    <StatusMessage variant="status">{t('screen.MultisigSigningSession.thisWatchOnlyWalletCanCoordinateTheMultisig', {}, "This watch-only wallet can coordinate the multisig session but can't add a local signature. Scan the request with a signer wallet instead.")}</StatusMessage>
                     <div className={styles.actions}>
-                        <Button variant="ghost" onClick={() => setView('tracker')}>Back to Tracker</Button>
+                        <Button variant="ghost" onClick={() => setView('tracker')}>{t('screen.MultisigSigningSession.backToTracker', {}, 'Back to Tracker')}</Button>
                     </div>
                 </>,
             );
         }
         return wrap(
             <>
-                <p className={styles.successTitle}>Sign with my key</p>
+                <p className={styles.successTitle}>{t('screen.MultisigSigningSession.titleSignWithMyKey', {}, 'Sign with my key')}</p>
                 <p className={styles.hint}>
-                    {stepLabel || 'Contribute the local cosigner\'s signature for this session.'}
+                    {stepLabel || t('screen.MultisigSigningSession.contributeLocalSignatureHint', {}, "Contribute the local cosigner's signature for this session.")}
                 </p>
                 {/* Same wording the hardware signers throw (#5082): the screen
                     and the device error must not describe the limit two ways. */}
-                <p className={styles.hint}>
-                    Your wallet password unlocks the key this app holds so it can
-                    add your signature. A key kept on a hardware device cannot
-                    co-sign shared wallets yet. Update the device, or sign with
-                    this wallet's built-in signer.
-                </p>
+                <p className={styles.hint}>{t('screen.MultisigSigningSession.yourWalletPasswordUnlocksTheKeyThisApp', {}, "Your wallet password unlocks the key this app holds so it can add your signature. A key kept on a hardware device can't co-sign shared wallets yet. Update the device, or sign with this wallet's built-in signer.")}</p>
                 <Input
                     id="multisig-sign-password"
                     type="password"
-                    aria-label="Wallet password"
+                    aria-label={t('importWallet.backup.walletPassword', {}, 'Wallet password')}
                     value={signPassword}
                     onChange={(e) => setSignPassword(e.target.value)}
-                    placeholder="Wallet password"
+                    placeholder={t('importWallet.backup.walletPassword', {}, 'Wallet password')}
                     autoComplete="current-password"
                 />
                 {signResult ? <p className={styles.hint}>{signResult}</p> : null}
                 {error ? <StatusMessage variant="error" recovery={errorRecovery}>{error}</StatusMessage> : null}
                 <div className={styles.actions}>
-                    <Button variant="ghost" onClick={() => { setSignPassword(''); setView('tracker'); }}>
-                        Back to Tracker
-                    </Button>
-                    <Button variant="primary" onClick={handleSignLocally} loading={busy}>
-                        Sign with My Key
-                    </Button>
+                    <Button variant="ghost" onClick={() => { setSignPassword(''); setView('tracker'); }}>{t('screen.MultisigSigningSession.backToTracker', {}, 'Back to Tracker')}</Button>
+                    <Button variant="primary" onClick={handleSignLocally} loading={busy}>{t('screen.MultisigSigningSession.signWithMyKey2', {}, 'Sign with My Key')}</Button>
                 </div>
             </>,
             null,
@@ -1201,22 +1202,19 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
     if (view === 'paste-inbox') {
         return wrap(
             <>
-                <p className={styles.successTitle}>Scan cosigner reply</p>
-                <p className={styles.hint}>
-                    Scan the cosigner's animated QR with your camera, or paste
-                    each XCW chunk on its own line. The wallet reassembles the
-                    {isMusig2 && active.status === 'collecting-sigs'
-                        ? ' partial signature, checks that it belongs to this session and step, and applies it.'
-                        : ' reply, checks that it belongs to this session and step, and applies it.'}
+                <p className={styles.successTitle}>{t('screen.MultisigSigningSession.scanCosignerReply', {}, 'Scan cosigner reply')}</p>
+                <p className={styles.hint}>{isMusig2 && active.status === 'collecting-sigs'
+                        ? t('screen.MultisigSigningSession.scanPartialSignatureHint', {}, "Scan the cosigner's animated QR with your camera, or paste each XCW chunk on its own line. The wallet reassembles the partial signature, checks that it belongs to this session and step, and applies it.")
+                        : t('screen.MultisigSigningSession.scanReplyHint', {}, "Scan the cosigner's animated QR with your camera, or paste each XCW chunk on its own line. The wallet reassembles the reply, checks that it belongs to this session and step, and applies it.")}
                 </p>
                 {scannerOpen ? (
-                    <QrScanner onFrame={handleScannerFrame} alt="Cosigner reply QR scanner" />
+                    <QrScanner onFrame={handleScannerFrame} alt={t('screen.MultisigSigningSession.altCosignerReplyQrScanner', {}, 'Cosigner reply QR scanner')} />
                 ) : null}
                 <Textarea
                     id="multisig-reply-chunks"
-                    label="Cosigner reply chunks"
-                    help="The cosigner's reply as XCW text, one chunk per line. The camera button fills this in from their QR."
-                    aria-label="Cosigner reply chunks"
+                    label={t('screen.MultisigSigningSession.labelCosignerReplyChunks', {}, 'Cosigner reply chunks')}
+                    help={t('screen.MultisigSigningSession.helpTheCosignersReplyAsXcwTextOne', {}, 'The cosigner\'s reply as XCW text, one chunk per line. The camera button fills this in from their QR.')}
+                    aria-label={t('screen.MultisigSigningSession.labelCosignerReplyChunks', {}, 'Cosigner reply chunks')}
                     value={pasteInput}
                     onChange={(e) => setPasteInput(e.target.value)}
                     rows={6}
@@ -1224,29 +1222,26 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
                     fieldAction={(
                         <FieldIconButton
                             icon={<Icon.QrCodeIcon />}
-                            label={scannerOpen ? 'Stop scanner' : 'Scan with camera'}
+                            label={scannerOpen
+                                ? t('multisig.signingLink.stopScan', {}, 'Stop scanner')
+                                : t('screen.MultisigSigningSession.scanWithCamera', {}, 'Scan with camera')}
                             aria-pressed={scannerOpen}
                             onClick={() => setScannerOpen((v) => !v)}
                             disabled={busy}
                         />
                     )}
                 />
-                <p className={styles.hint}>
-                    Frames received: {collectorState.receivedCount} of{' '}
-                    {collectorState.total ?? '?'}
+                <p className={styles.hint}>{t('screen.MultisigSigningSession.framesReceivedCount', {
+                    received: collectorState.receivedCount,
+                    total: collectorState.total ?? '?',
+                }, 'Frames received: {received} of {total}')}
                 </p>
                 {pasteResult ? <p className={styles.hint}>{pasteResult}</p> : null}
                 {error ? <StatusMessage variant="error" recovery={errorRecovery}>{error}</StatusMessage> : null}
                 <div className={styles.actions}>
-                    <Button variant="ghost" onClick={() => { setScannerOpen(false); setView('tracker'); }} disabled={busy}>
-                        Back to Tracker
-                    </Button>
-                    <Button variant="danger" onClick={resetCollector} disabled={busy}>
-                        Clear Received Reply
-                    </Button>
-                    <Button variant="primary" onClick={handlePasteSubmit} loading={busy}>
-                        Submit Chunks
-                    </Button>
+                    <Button variant="ghost" onClick={() => { setScannerOpen(false); setView('tracker'); }} disabled={busy}>{t('screen.MultisigSigningSession.backToTracker', {}, 'Back to Tracker')}</Button>
+                    <Button variant="danger" onClick={resetCollector} disabled={busy}>{t('screen.MultisigSigningSession.clearReceivedReply', {}, 'Clear Received Reply')}</Button>
+                    <Button variant="primary" onClick={handlePasteSubmit} loading={busy}>{t('screen.MultisigSigningSession.submitChunks', {}, 'Submit Chunks')}</Button>
                 </div>
             </>,
             null,
@@ -1270,11 +1265,13 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
         && signatureCount >= active.threshold;
     const isTerminal = ['cancelled', 'broadcast'].includes(active.status);
     const readiness = active.status === 'finalized'
-        ? 'This signed transaction is ready to broadcast.'
+        ? t('screen.MultisigSigningSession.signedTransactionReady', {}, 'This signed transaction is ready to broadcast.')
         : active.status === 'broadcast'
-            ? `Broadcast complete${active.txid ? `: ${active.txid}` : '.'}`
+            ? active.txid
+                ? t('screen.MultisigSigningSession.broadcastCompleteWithId', { txid: active.txid }, 'Broadcast complete: {txid}')
+                : t('issue.broadcastComplete', {}, 'Broadcast complete.')
             : canFinalize
-                ? 'Required signatures are collected. The transaction must be finalized before it can be broadcast.'
+                ? t('screen.MultisigSigningSession.finalizationRequired', {}, 'Required signatures are collected. The transaction must be finalized before it can be broadcast.')
                 : null;
 
     // The session's actions as one list (G101). Export, Import and Sign open
@@ -1285,10 +1282,12 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             <ActionListItem
                 key="export"
                 icon={<Icon.ShareIcon />}
-                title={active.status === 'finalized' ? 'Export signed transaction' : 'Export signing request'}
+                title={active.status === 'finalized'
+                    ? t('screen.MultisigSigningSession.exportSignedTransaction', {}, 'Export signed transaction')
+                    : t('screen.MultisigSigningSession.exportSigningRequest', {}, 'Export signing request')}
                 description={active.status === 'finalized'
-                    ? 'Show the QR a wallet scans to broadcast it'
-                    : 'Show the QR and link a cosigner scans to sign'}
+                    ? t('screen.MultisigSigningSession.exportSignedTransactionDesc', {}, 'Show the QR a wallet scans to broadcast it')
+                    : t('screen.MultisigSigningSession.exportSigningRequestDesc', {}, 'Show the QR and link a cosigner scans to sign')}
                 onClick={() => setView('export-qr')}
                 disabled={busy}
             />
@@ -1297,10 +1296,12 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             <ActionListItem
                 key="import"
                 icon={<Icon.ScanIcon />}
-                title={importsPartial ? 'Import partial signature' : 'Import cosigner reply'}
+                title={importsPartial
+                    ? t('screen.MultisigSigningSession.importPartialSignature', {}, 'Import partial signature')
+                    : t('screen.MultisigSigningSession.importCosignerReply', {}, 'Import cosigner reply')}
                 description={importsPartial
-                    ? "Scan or paste a cosigner's step 2 signature"
-                    : "Scan or paste a cosigner's reply"}
+                    ? t('screen.MultisigSigningSession.importPartialSignatureDesc', {}, "Scan or paste a cosigner's step 2 signature")
+                    : t('screen.MultisigSigningSession.importCosignerReplyDesc', {}, "Scan or paste a cosigner's reply")}
                 onClick={() => { resetCollector(); setView('paste-inbox'); }}
                 disabled={busy}
             />
@@ -1309,8 +1310,8 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             <ActionListItem
                 key="sign"
                 icon={<Icon.SignIcon />}
-                title="Sign with my key"
-                description="Add this wallet's signature with your password"
+                title={t('screen.MultisigSigningSession.titleSignWithMyKey', {}, 'Sign with my key')}
+                description={t('screen.MultisigSigningSession.descriptionAddThisWalletsSignatureWithYourPassword', {}, 'Add this wallet\'s signature with your password')}
                 onClick={() => { setSignResult(null); setView('sign-locally'); }}
                 disabled={busy}
             />
@@ -1320,8 +1321,10 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
                 key="cancel"
                 icon={<Icon.XIcon />}
                 tone="danger"
-                title="Cancel session"
-                description={canceling ? 'Cancelling the session…' : 'Close this session and stop collecting signatures'}
+                title={t('screen.MultisigSigningSession.titleCancelSession', {}, 'Cancel session')}
+                description={canceling
+                    ? t('screen.MultisigSigningSession.cancellingSession', {}, 'Cancelling the session…')
+                    : t('screen.MultisigSigningSession.cancelSessionDesc', {}, 'Close this session and stop collecting signatures')}
                 onClick={handleCancel}
                 disabled={busy}
             />
@@ -1334,21 +1337,15 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
     let mainButton = null;
     if (canAggregate && !isTerminal) {
         mainButton = (
-            <Button variant="primary" block onClick={handleAggregate} loading={busy && !canceling} disabled={busy} icon={<Icon.MultisigIcon />}>
-                Combine Replies
-            </Button>
+            <Button variant="primary" block onClick={handleAggregate} loading={busy && !canceling} disabled={busy} icon={<Icon.MultisigIcon />}>{t('screen.MultisigSigningSession.combineReplies', {}, 'Combine Replies')}</Button>
         );
     } else if (active.status === 'ready-to-finalize') {
         mainButton = (
-            <Button variant="primary" block onClick={handleFinalize} loading={busy && !canceling} icon={<Icon.CheckIcon />}>
-                Finalize Transaction
-            </Button>
+            <Button variant="primary" block onClick={handleFinalize} loading={busy && !canceling} icon={<Icon.CheckIcon />}>{t('screen.MultisigSigningSession.finalizeTransaction', {}, 'Finalize Transaction')}</Button>
         );
     } else if (active.status === 'finalized') {
         mainButton = (
-            <Button variant="primary" block onClick={handleBroadcast} loading={busy && !canceling} disabled={busy}>
-                Broadcast Transaction
-            </Button>
+            <Button variant="primary" block onClick={handleBroadcast} loading={busy && !canceling} disabled={busy}>{t('screen.MultisigSigningSession.broadcastTransaction', {}, 'Broadcast Transaction')}</Button>
         );
     }
     const actionCount = actionRows.length + (mainButton ? 1 : 0);
@@ -1358,48 +1355,66 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             {mainButton}
             {actionRows.length > 0 ? <ActionList>{actionRows}</ActionList> : null}
             {!isTerminal && isWatcherMode ? (
-                <p className={styles.hint}>
-                    Watcher mode exports signing data but never asks for a password or adds a local signature.
-                </p>
+                <p className={styles.hint}>{t('screen.MultisigSigningSession.watcherModeExportsSigningDataButNeverAsks', {}, 'Watcher mode exports signing data but never asks for a password or adds a local signature.')}</p>
             ) : null}
         </>
+    );
+
+    const unsignedCosignersLabel = t(
+        'screen.MultisigSigningSession.cosignersWhoHaveNotSigned',
+        undefined,
+        'Cosigners who have not signed',
     );
 
     // Details: who has replied or signed, who is pending, and each MuSig2 step's count.
     const detailsPanel = (
         <>
             {isMusig2 ? (
-                <p className={styles.hint}>
-                    Step 1: Cosigners responded: {nonceCount} of {active.threshold}
-                    {active.aggNonce ? ' (combined)' : ''}
-                    <br />
-                    Step 2: Signatures collected: {signatureCount} of {active.threshold}
-                    {active.aggregatedSchnorrSig ? ' (combined)' : ''}
+                <p className={styles.hint}>{t('screen.MultisigSigningSession.stepOneProgress', {
+                    current: nonceCount,
+                    threshold: active.threshold,
+                    combined: active.aggNonce ? t('screen.MultisigSigningSession.combinedSuffix', {}, ' (combined)') : '',
+                }, 'Step 1: Cosigners responded: {current} of {threshold}{combined}')}
+                    <br />{t('screen.MultisigSigningSession.stepTwoProgress', {
+                        current: signatureCount,
+                        threshold: active.threshold,
+                        combined: active.aggregatedSchnorrSig ? t('screen.MultisigSigningSession.combinedSuffix', {}, ' (combined)') : '',
+                    }, 'Step 2: Signatures collected: {current} of {threshold}{combined}')}
                 </p>
             ) : null}
             {contributed.length > 0 ? (
                 <>
-                    <p className={styles.hint}>{isResponseStep ? 'Responded cosigners:' : 'Signed cosigners:'}</p>
-                    <ul aria-label={isResponseStep ? 'Responded cosigners' : 'Signed cosigners'}>
+                    <p className={styles.hint}>{isResponseStep
+                        ? t('screen.MultisigSigningSession.respondedCosignersColon', {}, 'Responded cosigners:')
+                        : t('screen.MultisigSigningSession.signedCosignersColon', {}, 'Signed cosigners:')}</p>
+                    <ul aria-label={isResponseStep
+                        ? t('screen.MultisigSigningSession.respondedCosigners', {}, 'Responded cosigners')
+                        : t('screen.MultisigSigningSession.signedCosigners', {}, 'Signed cosigners')}>
                         {contributed.map((pk) => (
                             <li key={pk}>{cosignerNameLine(active, pk)}<code className={styles.cosignerKey}>{pk}</code></li>
                         ))}
                     </ul>
                 </>
             ) : (
-                <p className={styles.hint}>{isResponseStep ? 'No cosigners have replied yet.' : 'No cosigners have signed yet.'}</p>
+                <p className={styles.hint}>{isResponseStep
+                    ? t('screen.MultisigSigningSession.noRepliesYet', {}, 'No cosigners have replied yet.')
+                    : t('screen.MultisigSigningSession.noSignaturesYet', {}, 'No cosigners have signed yet.')}</p>
             )}
             {unsigned.length > 0 ? (
                 <>
-                    <p className={styles.hint}>{remaining > 0 ? 'Pending cosigners:' : 'Cosigners who have not signed:'}</p>
-                    <ul aria-label={remaining > 0 ? 'Pending cosigners' : 'Cosigners who have not signed'}>
+                    <p className={styles.hint}>{remaining > 0
+                        ? t('screen.MultisigSigningSession.pendingCosignersColon', {}, 'Pending cosigners:')
+                        : `${unsignedCosignersLabel}:`}</p>
+                    <ul aria-label={remaining > 0
+                        ? t('screen.MultisigSigningSession.pendingCosigners', {}, 'Pending cosigners')
+                        : unsignedCosignersLabel}>
                         {unsigned.map((pk) => (
                             <li key={pk}>{cosignerNameLine(active, pk)}<code className={styles.cosignerKey}>{pk}</code></li>
                         ))}
                     </ul>
                 </>
             ) : (
-                <p className={styles.hint}>All cosigners have contributed.</p>
+                <p className={styles.hint}>{t('screen.MultisigSigningSession.allCosignersHaveContributed', {}, 'All cosigners have contributed.')}</p>
             )}
             {stepLabel ? (
                 <p className={styles.hint} data-testid="multisig-step-label">{stepLabel}</p>
@@ -1411,9 +1426,13 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
         <>
             <p
                 className={styles.successTitle}
-                aria-label="Multisig signing progress"
+                aria-label={t('screen.MultisigSigningSession.multisigSigningProgress', {}, 'Multisig signing progress')}
             >
-                {summary?.label}: {summary?.current} of {summary?.threshold}
+                {t('screen.MultisigSigningSession.progressSummary', {
+                    label: summary?.label,
+                    current: summary?.current,
+                    threshold: summary?.threshold,
+                }, '{label}: {current} of {threshold}')}
             </p>
             <p className={styles.hint}>
                 <MultisigBadge
@@ -1427,8 +1446,8 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
                 <p className={styles.hint}>{active.actionSummary}</p>
             ) : null}
             {decodedSpend ? (
-                <section aria-label="Transaction outputs" data-testid="multisig-spend-summary">
-                    <p className={styles.hint}>Transaction outputs</p>
+                <section aria-label={t('screen.MultisigSigningSession.transactionOutputs', {}, 'Transaction outputs')} data-testid="multisig-spend-summary">
+                    <p className={styles.hint}>{t('screen.MultisigSigningSession.transactionOutputs', {}, 'Transaction outputs')}</p>
                     <ul>
                         {decodedSpend.outputs.map((output, index) => {
                             const isChange = output.scriptPubKeyHex === decodedSpend.input.scriptPubKeyHex;
@@ -1437,29 +1456,32 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
                                 <li key={`${output.scriptPubKeyHex}:${index}`}>
                                     <code>{output.address || outputAddress(output.scriptPubKeyHex, active.chainId) || output.scriptPubKeyHex}</code>
                                     {' '}{formatWithThousands(formatNativeBaseUnits(output.value, coin))} {tickerForCoin(coin)}
-                                    {isChange ? ' (Change back to this multisig)' : ''}
+                                    {isChange ? t('screen.MultisigSigningSession.changeOutputSuffix', {}, ' (Change back to this multisig)') : ''}
                                 </li>
                             );
                         })}
                     </ul>
-                    <p className={styles.hint}>
-                        Network fee: {formatWithThousands(formatNativeBaseUnits(
+                    <p className={styles.hint}>{t('batch.networkFeeFor', {
+                        amount: formatWithThousands(formatNativeBaseUnits(
                             decodedSpend.input.amount
                                 - decodedSpend.outputs.reduce((sum, output) => sum + output.value, 0n),
                             String(active.chainId || '').split('-')[0],
-                        ))}{' '}
-                        {tickerForCoin(String(active.chainId || '').split('-')[0])}
+                        )),
+                        ticker: tickerForCoin(String(active.chainId || '').split('-')[0]),
+                    }, 'Network fee: {amount} {ticker}')}
                     </p>
                 </section>
             ) : null}
             {readiness ? <p className={styles.hint}>{readiness}</p> : null}
             {!isTerminal ? (
-                <p className={styles.hint} aria-label="Signatures remaining">
+                <p className={styles.hint} aria-label={t('screen.MultisigSigningSession.signaturesRemaining', {}, 'Signatures remaining')}>
                     {remaining === 0
-                        ? (isResponseStep ? 'Required step 1 replies collected.' : 'Required signatures collected.')
-                        : `${remaining} more ${isResponseStep
-                            ? `cosigner ${remaining === 1 ? 'reply' : 'replies'}`
-                            : remaining === 1 ? 'signature' : 'signatures'} required.`}
+                        ? (isResponseStep
+                            ? t('screen.MultisigSigningSession.requiredRepliesCollected', {}, 'Required step 1 replies collected.')
+                            : t('screen.MultisigSigningSession.requiredSignaturesCollected', {}, 'Required signatures collected.'))
+                        : isResponseStep
+                            ? t('screen.MultisigSigningSession.remainingReplies', { count: remaining }, '{count, plural, one {# more cosigner reply required.} other {# more cosigner replies required.}}')
+                            : t('screen.MultisigSigningSession.remainingSignatures', { count: remaining }, '{count, plural, one {# more signature required.} other {# more signatures required.}}')}
                 </p>
             ) : null}
             {error ? <StatusMessage variant="error" recovery={errorRecovery}>{error}</StatusMessage> : null}
@@ -1476,9 +1498,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
             )}
             {/* Back to the list is the page's step-back, not an action row. */}
             <div className={styles.actions}>
-                <Button variant="ghost" onClick={() => setActiveId(null)} disabled={busy}>
-                    Back to Sessions
-                </Button>
+                <Button variant="ghost" onClick={() => setActiveId(null)} disabled={busy}>{t('screen.MultisigSigningSession.backToSessions', {}, 'Back to Sessions')}</Button>
             </div>
         </>,
         null,

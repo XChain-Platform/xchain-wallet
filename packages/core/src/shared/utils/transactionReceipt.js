@@ -1,3 +1,4 @@
+import '../../i18n/locales/en/routes.js';
 // Copyright © 2025-2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC - https://dankest.llc
 //
@@ -6,8 +7,10 @@
 import { defaultRegistry } from '../../registry/index.js';
 import { tickerForCoin } from '../../registry/coinTicker.js';
 import { explorerPageUrl } from './explorerLinks.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g16.js';
 
-const NOT_AVAILABLE = 'Not available';
+const NOT_AVAILABLE = t('common.notAvailable', {}, 'Not available');
 
 function firstValue(source, keys) {
     for (const key of keys) {
@@ -63,15 +66,16 @@ export function transactionReceiptText(entry, {
     const chain = descriptor
         ? `${descriptor.displayName || titled(descriptor.coin)} ${titled(descriptor.networkKind)}`.trim()
         : firstValue(entry, ['chainId']) || NOT_AVAILABLE;
-    const amountText = balancesHidden ? 'Hidden' : amountWithUnit(amount, assetTicker);
-    const feeText = balancesHidden ? 'Hidden' : amountWithUnit(fee, nativeTicker);
+    const hidden = t('routes.addressList.hidden', {}, 'Hidden');
+    const amountText = balancesHidden ? hidden : amountWithUnit(amount, assetTicker);
+    const feeText = balancesHidden ? hidden : amountWithUnit(fee, nativeTicker);
 
     return [
-        `Date: ${receiptDate(entry?.timestamp)}`,
-        `Chain: ${chain}`,
-        `Amount: ${amountText}`,
-        `Network fee: ${feeText}`,
-        `Transaction ID: ${txid || NOT_AVAILABLE}`,
-        `Explorer: ${explorerUrl || NOT_AVAILABLE}`,
+        t('screen.transactionReceipt.date', { value: receiptDate(entry?.timestamp) }, 'Date: {value}'),
+        t('screen.transactionReceipt.chain', { value: chain }, 'Chain: {value}'),
+        t('screen.transactionReceipt.amount', { value: amountText }, 'Amount: {value}'),
+        t('screen.transactionReceipt.networkFee', { value: feeText }, 'Network fee: {value}'),
+        t('screen.transactionReceipt.transactionId', { value: txid || NOT_AVAILABLE }, 'Transaction ID: {value}'),
+        t('screen.transactionReceipt.explorer', { value: explorerUrl || NOT_AVAILABLE }, 'Explorer: {value}'),
     ].join('\n');
 }

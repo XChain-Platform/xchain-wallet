@@ -55,7 +55,7 @@ async function mount(element, messaging) {
     });
 }
 
-const PARTIAL_MARKETS = /Some of your older markets could not be loaded/;
+const PARTIAL_MARKETS = /Some of your older markets could(?:n't| not) be loaded/;
 
 describe('wallet-wide bet reads follow every page', () => {
     it('My markets asks for every page of each creator address', async () => {
@@ -81,7 +81,7 @@ describe('wallet-wide bet reads follow every page', () => {
         const messaging = messagingFor({ feeds: { data: [] }, bets: walked([], true) });
         await mount(<BetFeedsList walletId="w" view="bets" onOpenMarket={() => {}} onBack={() => {}} />, messaging);
 
-        expect(await screen.findByText(/Some older positions could not be loaded/)).toBeInTheDocument();
+        expect(await screen.findByText(/Some older positions couldn't be loaded/)).toBeInTheDocument();
         expect(messaging.bets).toHaveBeenCalledWith(expect.objectContaining({
             query: OWN, type: 'address', allPages: true,
         }));
@@ -91,7 +91,7 @@ describe('wallet-wide bet reads follow every page', () => {
         const messaging = messagingFor({ feeds: walked([{ ...market(9, 'closed'), chainId: CHAIN }], true) });
         await mount(<OracleConsole walletId="w" onBack={() => {}} />, messaging);
 
-        expect(await screen.findByText(/Some older markets could not be loaded/)).toBeInTheDocument();
+        expect(await screen.findByText(/Some older markets couldn't be loaded/)).toBeInTheDocument();
         expect(messaging.betFeeds).toHaveBeenCalledWith(expect.objectContaining({
             query: OWN, type: 'source', allPages: true,
         }));

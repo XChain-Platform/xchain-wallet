@@ -30,6 +30,7 @@ const sharedRoutes = join(core, 'src', 'shared', 'routes');
 const listPath = join(sharedRoutes, 'StakingList.jsx');
 assert.ok(existsSync(listPath), 'StakingList.jsx exists');
 const listSrc = readFileSync(listPath, 'utf8');
+const stakeNewCopy = readFileSync(join(core, 'src', 'i18n', 'locales', 'en', 'stakeNew.js'), 'utf8');
 
 // The old dashboard is gone; the list fully replaced it.
 assert.ok(!existsSync(join(sharedRoutes, 'StakingDashboard.jsx')),
@@ -110,10 +111,12 @@ for (const [method, fixture] of [
 // Operator ruling: the chain filter stays; it names chains, never network kinds.
 assert.ok(/<ListFilterMenu\b[\s\S]*?networkFilter=\{network\}[\s\S]*?onNetworkFilterChange=\{setNetwork\}/.test(listSrc),
     'StakingList keeps its chain filter in the title bar filter menu');
-assert.ok(/searchLabel="Search staking positions"/.test(listSrc),
+assert.ok(/searchLabel=(?:"Search staking positions"|\{t\('screen\.StakingList\.searchStakingPositions', undefined, 'Search staking positions'\)\})/.test(listSrc),
     'StakingList renders the free-text search input');
-assert.ok(/icon=\{<Icon\.PlusIcon \/>\} aria-label="New Stake" title="New Stake" onClick=\{\(\) => onNewStake\(\)\}/.test(listSrc),
+assert.ok(/icon=\{<Icon\.PlusIcon \/>\} aria-label=\{t\(["']stakeNew\.title["'][^)]*\)\}[\s\S]{0,160}title=\{t\(["']stakeNew\.title["'][^)]*\)\} onClick=\{\(\) => onNewStake\(\)\}/.test(listSrc),
     'StakingList renders the "New stake" plus button, named for assistive tech');
+assert.ok(/["']stakeNew\.title["']:\s*["']New Stake["']/.test(stakeNewCopy),
+    'the New stake plus button keeps its English accessible name');
 assert.ok(/<PageHeader[\s\S]*?trailing=\{[\s\S]*?\{filterMenu\}[\s\S]*?onNewStake \?/.test(listSrc),
     'StakingList keeps the filter and the New stake plus in the title bar');
 assert.ok(/onNewStake/.test(listSrc), 'StakingList exposes onNewStake');

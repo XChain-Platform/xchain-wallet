@@ -6,6 +6,7 @@ import {
     WATCH_TOKEN_MODES,
     resolveWatchSettings,
 } from '../../../schemas/settings.js';
+import { publishWatchEnabled } from '../../../watch/watchHost.js';
 
 export const watchControls = {
     enabled: {
@@ -14,6 +15,12 @@ export const watchControls = {
         patch(next) {
             if (typeof next !== 'boolean') throw new TypeError();
             return { watch: { enabled: next } };
+        },
+        async write(next, update) {
+            const patch = this.patch(next);
+            const settings = await update(patch);
+            publishWatchEnabled(next);
+            return settings;
         },
     },
     showTotal: {

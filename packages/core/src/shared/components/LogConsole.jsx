@@ -195,7 +195,7 @@ export function useLogConsole() {
             if (ok) haptic.tap();
             else haptic.error();
             copyResetTimerRef.current = setTimeout(() => {
-                if (copyAttemptRef.current === attempt) setCopyState('idle');
+                if (copyAttemptRef.current === attempt) setCopyState('idle'); // i18n-ignore: copy state identifier
                 copyResetTimerRef.current = null;
             }, 1500);
         })();

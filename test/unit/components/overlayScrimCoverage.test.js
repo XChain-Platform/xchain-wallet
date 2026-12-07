@@ -65,6 +65,6 @@ describe('contact add address', () => {
         expect(css).not.toMatch(/\.modalOverlay\b/);
         const jsx = readFileSync('packages/core/src/shared/routes/ContactsList.jsx', 'utf8');
         expect(jsx).not.toMatch(/aria-modal="true"/);
-        expect(jsx).toMatch(/'add-address': 'Add Address'/);
+        expect(jsx).toMatch(/'add-address': t\('routes\.addressList\.addAddress', undefined, 'Add Address'\)/);
     });
 });

@@ -45,6 +45,7 @@ import '../../../i18n/locales/en/ui.js';
 import { InlineRowFrame } from './SettingsInlineRow.jsx';
 import groupListStyles from '../../routes/CoSignerAccountList.module.css';
 import styles from './SignThrottlePanel.module.css';
+import { startVisibleInterval } from '../../utils/visibleInterval.js';
 
 const CUSTOM = 'custom';
 const BURST_PRESETS = [1, 3, 5, 10, 20, 50, 100];
@@ -217,8 +218,8 @@ export function SignThrottlePanel() {
             }
         };
         load();
-        const timer = setInterval(load, STATUS_REFRESH_MS);
-        return () => { alive = false; clearInterval(timer); };
+        const stopPoll = startVisibleInterval(load, STATUS_REFRESH_MS);
+        return () => { alive = false; stopPoll(); };
     }, [hasStatusRead, messaging]);
 
     const burst = settings?.signThrottle?.burst

@@ -86,7 +86,7 @@ export function ForgotPassword({ variant, messaging, onClose, onPasswordReset, o
     function handleBack() {
         if (busy) return;
         if (page !== 'choose') {
-            setPage('choose');
+            setPage('choose'); // i18n-ignore: recovery page identifier
             return;
         }
         onClose();
@@ -129,7 +129,7 @@ export function ForgotPassword({ variant, messaging, onClose, onPasswordReset, o
                                         title={t('locked.forgot.phrase.title')}
                                         subtitle={t('locked.forgot.phrase.rowDescription')}
                                         chevron
-                                        onClick={() => setPage('phrase')}
+                                        onClick={() => setPage('phrase')} // i18n-ignore: recovery page identifier
                                     />
                                 </li>
                             ) : null}
@@ -140,7 +140,7 @@ export function ForgotPassword({ variant, messaging, onClose, onPasswordReset, o
                                     title={t('locked.forgot.backup.title')}
                                     subtitle={t('locked.forgot.backup.rowDescription')}
                                     chevron
-                                    onClick={() => setPage('backup')}
+                                    onClick={() => setPage('backup')} // i18n-ignore: recovery page identifier
                                 />
                             </li>
                             <li>
@@ -150,7 +150,7 @@ export function ForgotPassword({ variant, messaging, onClose, onPasswordReset, o
                                     title={t('locked.forgot.erase.title')}
                                     subtitle={t('locked.forgot.erase.rowDescription')}
                                     chevron
-                                    onClick={() => setPage('erase')}
+                                    onClick={() => setPage('erase')} // i18n-ignore: recovery page identifier
                                 />
                             </li>
                         </ul>

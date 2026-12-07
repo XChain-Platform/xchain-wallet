@@ -287,6 +287,47 @@ describe('backup wallet and network scope', () => {
         expect(vault.settings.put).not.toHaveBeenCalled();
     });
 
+    it('rejects an imported-key id attached to another wallet account', async () => {
+        capture.decoded = {
+            payloadVersion: 1,
+            wallet: {
+                schemaVersion: 3,
+                id: 'wallet-1',
+                importedKeys: [{ addressId: 'smuggled' }],
+                encryptedSeed: '',
+                encryptedPassphrase: null,
+            },
+            accounts: [{
+                schemaVersion: 2, id: 'account-1', walletId: 'wallet-1', name: 'Primary', index: 0,
+                activeAddressByChainId: {}, createdAt: '2026-10-13T18:00:00.000Z',
+            }],
+            addresses: [{
+                schemaVersion: 4, id: 'smuggled', accountId: 'foreign-account',
+                chain: 'bitcoin', network: 'mainnet', address: 'bc1qsmuggled',
+                source: 'hd', addressType: 'p2wpkh', derivationPath: "m/84'/0'/0'/0/0",
+                publicKey: 'ab'.repeat(33), label: '', pinned: false, hidden: false,
+                signerId: null, role: 'receive', createdAt: '2026-10-13T18:00:00.000Z',
+            }],
+            contacts: [],
+            connectedSites: [],
+            signers: [],
+            pendingTxs: [],
+            settings: null,
+        };
+        const vault = vaultWith();
+
+        await expect(importBackupFile({
+            vault,
+            fileContent: testEnvelope(),
+            password: 'backup-secret',
+        })).rejects.toThrow(/address "smuggled" belongs to another wallet/);
+
+        for (const name of ['wallets', 'accounts', 'addresses', 'contacts', 'connectedSites', 'pendingTxs']) {
+            expect(vault[name].put).not.toHaveBeenCalled();
+        }
+        expect(vault.settings.put).not.toHaveBeenCalled();
+    });
+
     it('restores an older backup with a dangling imported key and an off-network pending transaction', async () => {
         // Shapes an earlier exporter wrote: importedKeys kept a reference to an
         // address record that no longer existed, and pending transactions were

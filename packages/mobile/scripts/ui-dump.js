@@ -109,9 +109,16 @@ function runCli(args) {
     const [verb, ...arguments_] = args;
     const nodes = parseUiDump(readFileSync(0, 'utf8'));
 
-    if (verb === 'tap' && arguments_.length === 2 && arguments_[0] === '--text') {
+    if (verb === 'tap' && [2, 5].includes(arguments_.length) && arguments_[0] === '--text') {
+        const hasInset = arguments_.length === 5 && arguments_[2] === '--inset';
+        if (arguments_.length === 5 && !hasInset) return 2;
+        const insetTop = hasInset ? Number(arguments_[3]) : null;
+        const insetBottom = hasInset ? Number(arguments_[4]) : null;
+        if (hasInset && (!Number.isInteger(insetTop) || !Number.isInteger(insetBottom)
+            || insetTop < 0 || insetBottom <= insetTop)) return 2;
         const node = findNode(nodes, { text: arguments_[1] });
         if (!node) return 1;
+        if (hasInset && (node.bounds[1] < insetTop || node.bounds[3] > insetBottom)) return 1;
         process.stdout.write(`${tapPoint(node).join(' ')}\n`);
         return 0;
     }

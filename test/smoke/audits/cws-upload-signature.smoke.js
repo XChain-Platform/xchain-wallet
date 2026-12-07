@@ -178,7 +178,19 @@ try {
             JSON.stringify(seen && seen.opts));
         check('the detached signature is still located beside the manifest',
             seen && seen.args.includes(`${manifestPath}.asc`), JSON.stringify(seen && seen.args));
+        check('gpg verification has a finite timeout',
+            seen && Number.isFinite(seen.opts.timeout) && seen.opts.timeout > 0,
+            JSON.stringify(seen && seen.opts));
+        check('a timed-out gpg process is forcefully stopped',
+            seen && seen.opts.killSignal === 'SIGKILL', JSON.stringify(seen && seen.opts));
     }
+
+    check('a gpg timeout is a bad signature rather than a missing gpg installation',
+        attributeSignature({
+            manifestPath: join(work, 'RELEASE_HASHES.txt'), manifestText: MANIFEST_BYTES,
+            fingerprint: K1_PRIMARY,
+            runImpl: () => ({ error: Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) }),
+        }) === 'bad');
 
     // No document is no verification. Handing gpg an empty stdin instead
     // would ask it about nothing and read the answer as if it were about
@@ -207,6 +219,26 @@ try {
     });
 
     process.env.XCHAIN_VERIFY_KEY = K1_PRIMARY;
+
+    if (process.platform !== 'win32') {
+        const piped = stagedRelease(join(work, 'piped'));
+        const made = spawnSync('mkfifo', [`${piped.manifest}.asc`]);
+        check('the named-pipe fixture was created', made.status === 0,
+            made.stderr && made.stderr.toString());
+        let called = false;
+        let refused = null;
+        try {
+            await checkProvenance({
+                zipPath: piped.zip, manifestPath: piped.manifest, tag: 'v9.9.9',
+                allowUnsigned: true, runImpl: () => { called = true; return { stdout: '', status: 1 }; },
+            });
+        } catch (err) {
+            refused = err;
+        }
+        check('checkProvenance refuses a named-pipe signature even when unsigned input is allowed',
+            refused instanceof Refusal && /not a regular file/.test(refused.message), String(refused));
+        check('checkProvenance does not start gpg for a named-pipe signature', called === false);
+    }
 
     for (const [label, stdout, status, pattern] of [
         ['a zero-byte .asc', '[GNUPG:] NODATA 1\n', 2, /did not verify/],

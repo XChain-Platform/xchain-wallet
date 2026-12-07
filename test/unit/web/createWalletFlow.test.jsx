@@ -35,7 +35,7 @@ vi.mock('@xchain-wallet/core', async (importOriginal) => {
     };
 });
 
-vi.mock('../../../packages/web/src/messaging.js', async (importOriginal) => ({
+vi.mock('../../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
     ...await importOriginal(),
     getSessionStatus: background.getSessionStatus,
     importMnemonic: background.importMnemonic,
@@ -125,7 +125,7 @@ describe('web create-wallet flow', () => {
 
         answerQuiz(() => 'wrong');
         fireEvent.click(screen.getByRole('button', { name: 'Create Wallet' }));
-        expect((await screen.findAllByText(/does not match/)).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText(/doesn't match/)).length).toBeGreaterThan(0);
         expect(background.importMnemonic).not.toHaveBeenCalled();
 
         const words = PHRASE.split(' ');

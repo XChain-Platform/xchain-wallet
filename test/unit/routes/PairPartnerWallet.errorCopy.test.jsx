@@ -45,7 +45,7 @@ describe('PairPartnerWallet error copy', () => {
             fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
         });
 
-        expect(await screen.findByText("Could not build this wallet's pairing code.")).toBeTruthy();
+        expect(await screen.findByText("Couldn't build this wallet's pairing code.")).toBeTruthy();
         expect(screen.queryByText(/collectPairingKeys|pairPartner:/)).toBeNull();
     });
 });

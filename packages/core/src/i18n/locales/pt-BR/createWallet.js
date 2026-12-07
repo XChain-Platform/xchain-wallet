@@ -1,0 +1,43 @@
+// Copyright © 2025–2026 Dankest, LLC
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+const messages = {
+    'createWallet.backToPreviousStep': 'Voltar à etapa anterior',
+    'createWallet.walletCreationStatus': 'Status da criação da carteira',
+    'createWallet.step3Of3': 'Etapa 3 de 3',
+    'createWallet.createWallet': 'Criar carteira',
+    'createWallet.walletAlreadyCreated': 'Carteira já criada',
+    'createWallet.staleWindowNotice': 'A frase de recuperação mostrada nesta janela não foi salva porque outra janela criou uma carteira. Não anote nada desta janela.',
+    'createWallet.verifyRecoveryPhrase': 'Verificar frase de recuperação',
+    'createWallet.word': 'Palavra {p}',
+    'createWallet.wordHelp': 'A palavra número {p} da frase de recuperação que você acabou de anotar, digitada exatamente como foi escrita.',
+    'createWallet.step2Of3': 'Etapa 2 de 3',
+    'createWallet.copyingIsDisabledToKeep': 'A cópia está desativada para impedir que sua frase de recuperação vá para áreas de transferência compartilhadas.',
+    'createWallet.iHaveSavedMyRecovery': 'Guardei minha frase de recuperação com segurança.',
+    'createWallet.revealPhraseFirst': 'Revele sua frase primeiro.',
+    'createWallet.tickSavedFirst': 'Marque esta caixa depois de guardar sua frase.',
+    'createWallet.savedPhraseHelp': 'Confirma que a frase de recuperação foi anotada em um local seguro. Em seguida, você digitará algumas palavras dela para comprovar.',
+    'createWallet.step1Of3': 'Etapa 1 de 3',
+    'createWallet.walletNameHelp': 'O nome usado para exibir esta carteira neste dispositivo. Você poderá renomeá-la depois.',
+    'createWallet.passwordAdvice': 'Sua senha criptografa esta carteira neste dispositivo. Se você esquecê-la, poderá restaurar a carteira com a frase de recuperação exibida em seguida. Use pelo menos {MIN_PASSWORD_LENGTH} caracteres e uma senha exclusiva; quanto mais longa, mais segura.',
+    'createWallet.confirmPasswordHelp': 'Digite a mesma senha novamente para que um erro de digitação nunca bloqueie seu acesso.',
+    'createWallet.recoveryPhraseLengthHelp': 'A quantidade de palavras da sua frase de recuperação. As duas opções são seguras; 12 palavras são mais rápidas de anotar e conferir.',
+    'createWallet.confirmPassphraseHelp': 'Digite a senha secreta adicional novamente. Ela deve corresponder exatamente, inclusive maiúsculas e espaços.',
+    'createWallet.useABip39PassphraseAdvanced': 'Usar uma senha secreta adicional',
+    'createWallet.extraPassphraseTitle': 'Senha secreta adicional',
+    'createWallet.extraPassphraseOn': 'Ativada',
+    'createWallet.extraPassphraseOff': 'Desativada',
+    'createWallet.thisExtraSecretCombinesWith': 'Este segredo adicional é combinado com sua frase de recuperação para criar uma carteira diferente e deve corresponder exatamente ao restaurar. Carteiras de hardware processam esse segredo no dispositivo.',
+    'createWallet.saveThisPassphraseSeparatelyFrom': 'Guarde esta senha secreta separadamente da frase de recuperação. Você precisa das duas para restaurar esta carteira. Ela não pode ser redefinida nem recuperada, e uma senha secreta ausente ou digitada incorretamente abre outra carteira sem aviso. Maiúsculas e espaços fazem diferença.',
+    'createWallet.requiredWhenEnabled': 'Obrigatória quando ativada.',
+    'createWallet.recoveryPhraseLength': 'Tamanho da frase de recuperação',
+    'createWallet.xchainPlatformIsEncryptingYour': 'A XChain Platform está criptografando sua carteira com sua senha. Isso pode levar um minuto em alguns dispositivos. Mantenha o aplicativo aberto.',
+    'createWallet.showRecoveryPhraseTitle': 'Mostrar frase de recuperação',
+    'createWallet.showRecoveryPhrasePasswordHelp': 'A senha que desbloqueia esta carteira neste dispositivo. Digite-a e pressione Revelar; a frase de recuperação só será exibida depois que a senha for verificada.',
+    'createWallet.recoveryPhraseScreenShare': 'Se você estiver compartilhando ou gravando a tela, pare agora.',
+    'createWallet.recoveryPhraseNotice': 'Anote estas palavras, mantenha-as offline e nunca as compartilhe com ninguém.',
+    'createWallet.enterTheExtraPassphraseOrUncheck': 'Digite a senha secreta adicional ou desmarque a caixa para criar uma carteira sem ela.',
+    'createWallet.extraPassphrasesDoNotMatch': 'As senhas secretas adicionais não correspondem.',
+};
+
+export default messages;

@@ -317,7 +317,9 @@ assert.ok(
     (route.match(/console\.error\('Multisig (?:scan|paste): unsupported reply kind:', envelope\.kind\)/g) || []).length === 2,
     'both wrong-kind branches log the raw envelope kind to the console (#6215)',
 );
-assert.ok((route.match(/is not a cosigner reply for this session\./g) || []).length === 2,
+assert.ok(
+    /fail\(t\('screen\.MultisigSigningSession\.invalidQrReplyError', \{\}, "That QR code isn't a cosigner reply for this session\. Ask your cosigner to scan the request code from this session, then scan the code their wallet shows\."\), null\)/.test(route)
+        && /fail\(t\('screen\.MultisigSigningSession\.invalidPastedReplyError', \{\}, "That code isn't a cosigner reply for this session\. Ask your cosigner to load the request code from this session, then paste the code their wallet shows\."\), null\)/.test(route),
     'both wrong-kind branches show the user actionable copy instead of the wire tag (#6215)');
 
 // ─── AnimatedQrFrames is exported from core/ui ──────────────────

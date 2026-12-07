@@ -9,6 +9,10 @@ import { readWalletTile, tileRadius, WALLET_TILE_EVENT, walletTileText } from '.
 // The look Edit Contact stores on the contact record.
 import { contactAvatarSeed, readContactLook } from '../utils/contactLook.js';
 import styles from './WalletIdentity.module.css';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/walletPicker.js';
+import '../../i18n/locales/en/screens/g02b.js';
 
 export const WALLET_TONES = [
     'var(--xc-accent-primary)',
@@ -26,8 +30,9 @@ export function walletIdentityTone(walletId = '') {
 }
 
 export function initialsFor(name) {
-    const words = String(name || 'Wallet').trim().split(/\s+/).filter(Boolean);
-    return words.slice(0, 2).map((word) => word[0]).join('').toUpperCase() || 'W';
+    const words = String(name || t('settings.backup.walletFallback', undefined, 'Wallet')).trim().split(/\s+/).filter(Boolean);
+    return words.slice(0, 2).map((word) => word[0]).join('').toUpperCase()
+        || t('screen.WalletIdentity.initial', undefined, 'W');
 }
 
 const AVATAR_CONTEXT = Object.freeze({
@@ -149,7 +154,7 @@ export function WalletIdentity({ wallet, label = '', namePrefix = '', context })
     }, []);
     if (!wallet) return null;
     const tile = readWalletTile(wallet.id);
-    const name = wallet.name || 'Unnamed wallet';
+    const name = wallet.name || t('walletPicker.unnamed', undefined, 'Unnamed wallet');
     const tone = walletIdentityTone(wallet.id);
     const avatarContext = context || (namePrefix ? 'header' : 'list');
 

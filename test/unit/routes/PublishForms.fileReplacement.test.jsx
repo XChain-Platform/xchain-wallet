@@ -138,7 +138,7 @@ describe('publish forms replace file state safely', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Publish File' }));
 
         expect(await screen.findByRole('alert'))
-            .toHaveTextContent('Title cannot contain text-direction control characters.');
+            .toHaveTextContent('Title can\'t contain text-direction control characters.');
         expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
     });
 
@@ -152,8 +152,8 @@ describe('publish forms replace file state safely', () => {
 
     it.each([
         ['public publish', () => mount(<PublishFileForm walletId="w" onBack={() => {}} />), 'File to publish', "Couldn't read that file."],
-        ['gated publish', () => mount(<GatedPublishForm walletId="w" chainId={CHAIN} tick="GATE" issuerAddress={SOURCE.address} onBack={() => {}} />), 'File to publish', 'Could not read that file.'],
-        ['artwork attachment', () => mount(<AttachContentForm walletId="w" chainId={CHAIN} tick="ART" issuerAddress={SOURCE.address} onBack={() => {}} />), 'Choose file to attach', 'Could not read that file.'],
+        ['gated publish', () => mount(<GatedPublishForm walletId="w" chainId={CHAIN} tick="GATE" issuerAddress={SOURCE.address} onBack={() => {}} />), 'File to publish', 'Couldn\'t read that file.'],
+        ['artwork attachment', () => mount(<AttachContentForm walletId="w" chainId={CHAIN} tick="ART" issuerAddress={SOURCE.address} onBack={() => {}} />), 'Choose file to attach', 'Couldn\'t read that file.'],
     ])('clears the previous file when a replacement read fails in %s', async (_name, mountRoute, inputLabel, unreadableMessage) => {
         mountRoute();
         const input = await screen.findByLabelText(inputLabel);
@@ -203,7 +203,7 @@ describe('publish forms replace file state safely', () => {
         });
 
         expect(await screen.findByRole('alert'))
-            .toHaveTextContent('File name cannot contain text-direction control characters.');
+            .toHaveTextContent('File name can\'t contain text-direction control characters.');
         expect(readers).toHaveLength(0);
         expect(document.body.textContent).not.toContain('safe\u202eunsafe.txt');
     });
@@ -230,7 +230,7 @@ describe('publish forms replace file state safely', () => {
             target: { files: [new File(['%PDF'], 'document.pdf', { type: 'application/pdf' })] },
         });
 
-        expect(await screen.findByRole('alert')).toHaveTextContent('not accepted for artwork');
+        expect(await screen.findByRole('alert')).toHaveTextContent("isn't accepted for artwork");
         expect(readers).toHaveLength(0);
     });
 
@@ -296,7 +296,7 @@ describe('publish forms replace file state safely', () => {
             client,
         );
 
-        expect(await screen.findByRole('alert')).toHaveTextContent('Could not load reusable packs');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn\'t load reusable packs');
         expect(document.body.textContent).not.toContain('No reusable packs');
     });
 
@@ -593,7 +593,7 @@ describe('publish forms replace file state safely', () => {
         fireEvent.change(threshold, { target: { value: '1.25' } });
         fireEvent.click(screen.getByRole('button', { name: 'Publish File' }));
 
-        expect(await screen.findByRole('alert')).toHaveTextContent('not active on this network right now');
+        expect(await screen.findByRole('alert')).toHaveTextContent("aren't active on this network right now");
         expect(client.getIndexerWatermark).toHaveBeenCalledTimes(2);
     });
 });

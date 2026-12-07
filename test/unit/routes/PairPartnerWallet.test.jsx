@@ -293,10 +293,10 @@ describe('PairPartnerWallet: seed stage', () => {
         );
     });
 
-    it('reports a shell that cannot add a wallet', async () => {
+    it('reports a shell that can\'t add a wallet', async () => {
         const messaging = mkMessaging({ addImportedWallet: undefined });
         await reachExchange(messaging);
-        expect(screen.getByRole('alert', { name: 'Form errors' })).toHaveTextContent('Adding a wallet is not available in this shell.');
+        expect(screen.getByRole('alert', { name: 'Form errors' })).toHaveTextContent('Adding a wallet isn\'t available in this shell.');
         expect(messaging.importMnemonic).not.toHaveBeenCalled();
         expect(messaging.pairingPayloadRequest).not.toHaveBeenCalled();
     });
@@ -328,7 +328,7 @@ describe('PairPartnerWallet: seed stage', () => {
             addImportedWallet: vi.fn(async () => { throw new Error('importMnemonic: password is required'); }),
         });
         await reachExchange(messaging);
-        expect(screen.getByRole('alert', { name: 'Form errors' })).toHaveTextContent('Could not add the recovery phrase as a wallet.');
+        expect(screen.getByRole('alert', { name: 'Form errors' })).toHaveTextContent('Couldn\'t add the recovery phrase as a wallet.');
         expect(screen.getByRole('alert', { name: 'Form errors' })).not.toHaveTextContent(/importMnemonic:/);
     });
 
@@ -553,7 +553,7 @@ describe('PairPartnerWallet: exchange stage', () => {
         await act(async () => {
             fireEvent.click(screen.getByRole('button', { name: 'Pair the Signer Phone' }));
         });
-        expect(screen.getByRole('alert')).toHaveTextContent('The two wallets could not be paired.');
+        expect(screen.getByRole('alert')).toHaveTextContent('The two wallets couldn\'t be paired.');
         expect(screen.getByRole('alert')).not.toHaveTextContent(/collectPairingKeys|derivation path/);
     });
 
@@ -626,6 +626,6 @@ describe('PairPartnerWallet: exchange stage', () => {
     it('reports a shell with no pairing support rather than hanging', async () => {
         const messaging = mkMessaging({ pairingPayloadRequest: undefined });
         await reachExchange(messaging);
-        expect(screen.getByRole('alert')).toHaveTextContent(/not available in this shell/i);
+        expect(screen.getByRole('alert')).toHaveTextContent(/isn't available in this shell/i);
     });
 });

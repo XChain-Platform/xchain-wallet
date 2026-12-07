@@ -50,6 +50,8 @@ const REVIEWED_PADDED_ROW_CONTAINERS = {
     'packages/core/src/shared/components/settings/TestNetworksPages.module.css | .card': 'Every test network and faucet request is a padded ListRow in one divided list card (G08).',
     'packages/core/src/shared/components/settings/TokenListsSection.module.css | .list': 'Every token list action is a padded ListRow in one divided list card (G08).',
     'packages/core/src/shared/routes/IssueTokenForm.module.css | .optionalSection': 'Each Issue section is its own card whose header and expanded content carry their own padding (U80).',
+    'packages/core/src/shared/routes/LargeMultiSend.module.css | .tableCard': 'The review table cells carry their own padding.',
+    'packages/core/src/shared/routes/LargeMultiSend.module.css | .txids': 'Every transaction ID list row carries its own padding.',
     'packages/core/src/shared/routes/ListDetail.module.css | .itemList': 'Every member or edit row carries its own padding in one divided list card (U41).',
     'packages/core/src/shared/routes/Locked.module.css | .restoreCard': 'The two Forgot Password restore choices are padded ListRow children in one divided list card.',
     'packages/core/src/shared/routes/MarketActivity.module.css | .list': 'Every market activity entry is a padded ListRow.',

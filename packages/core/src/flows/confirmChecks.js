@@ -40,6 +40,10 @@
 // TamperDetectedError on any mismatch (non-overridable); the PSBT
 // variant (§5.5) reuses checkOutputSet in report-only mode.
 
+import { ripemd160 } from '@noble/hashes/legacy';
+import { sha256 } from '@noble/hashes/sha2';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+
 /**
  * Non-overridable tamper error. Distinct from the SDK's SDKPreflightError:
  * a preflight failure is "the network would reject this"; a tamper is
@@ -110,7 +114,7 @@ export function sameSats(a, b) {
  *
  * @param {Object} args
  * @param {Array<{ address: string, value: number|string }>} [args.customOutputs]
- * @param {string} args.encoding   'OP_RETURN' | 'P2SH' | 'P2WSH' | 'MULTISIGN'
+ * @param {string} args.encoding   reported lane; MULTISIGN is retained only so the blocking check can refuse it
  * @param {{ address: string|null, value: number|string }|null} [args.adsOutput]   the automatic donation the build kept, when present (named on its own confirm line)
  * @param {number} [args.payloadByteLen]   byte length of the compiled action+rawData push, which decides the carrier allowance
  * @returns {{ addressed: Array<{ address: string, value: number|string, isAds: boolean }>, encoding: string, reportedEncoding: unknown, carrierAllowance: number, carrierExactCount: number|null }}
@@ -153,7 +157,7 @@ export function buildExpectedOutputs({ customOutputs = [], encoding, adsOutput =
  * @param {ReturnType<typeof buildExpectedOutputs>} args.expected
  * @param {string[]} args.ownAddresses            wallet-owned addresses (change is allowed here)
  * @param {(psbtHex: string) => { outputs: Array<{ address: string|null, scriptPubKeyHex: string, scriptType: string, value: number|string }> }} args.decomposePsbt
- * @returns {{ ok: boolean, unexpected: Array<{ index: number, address: string|null, value: number|string, scriptType: string }>, missing: Array<{ address: string, value: number|string, isAds: boolean }>, carrierCount: number }}
+ * @returns {{ ok: boolean, unexpected: Array<{ index: number, address: string|null, value: number|string, scriptType: string }>, missing: Array<{ address: string, value: number|string, isAds: boolean }>, carrierCount: number, carrierOutputs: object[] }}
  */
 export function checkOutputSet({ psbtHex, expected, ownAddresses, decomposePsbt }) {
     const own = new Set((ownAddresses || []).map(String));
@@ -163,7 +167,7 @@ export function checkOutputSet({ psbtHex, expected, ownAddresses, decomposePsbt 
     // Consumable copy of the addressed matchers (each matches at most once).
     const addressed = expected.addressed.map((s) => ({ ...s, consumed: false }));
     // How many carrier legs the chosen encoding may emit. OP_RETURN is always
-    // one; a P2SH/P2WSH/MULTISIGN payload larger than a single on-chain chunk
+    // one; a P2SH/P2WSH payload larger than a single on-chain chunk
     // spreads across several data-carrier outputs, so the allowance is derived
     // from the action size (see expectedCarrierAllowance). Falls back to the
     // single-leg default when the size was not supplied (older call sites/tests).
@@ -171,6 +175,7 @@ export function checkOutputSet({ psbtHex, expected, ownAddresses, decomposePsbt 
         ? expected.carrierAllowance
         : carrierAllowanceFor(expected.encoding);
     let carrierCount = 0;
+    const carrierOutputs = [];
     const unexpected = [];
 
     for (let i = 0; i < outputs.length; i++) {
@@ -189,6 +194,7 @@ export function checkOutputSet({ psbtHex, expected, ownAddresses, decomposePsbt 
         if (isCarrier(out, expected.encoding) && carrierAllowance > 0) {
             carrierAllowance -= 1;
             carrierCount += 1;
+            carrierOutputs.push(out);
             continue;
         }
 
@@ -205,7 +211,13 @@ export function checkOutputSet({ psbtHex, expected, ownAddresses, decomposePsbt 
         .filter((s) => !s.consumed)
         .map((s) => ({ address: s.address, value: s.value, isAds: !!s.isAds }));
 
-    return { ok: unexpected.length === 0 && missing.length === 0, unexpected, missing, carrierCount };
+    return {
+        ok: unexpected.length === 0 && missing.length === 0,
+        unexpected,
+        missing,
+        carrierCount,
+        carrierOutputs,
+    };
 }
 
 /**
@@ -238,7 +250,7 @@ export function checkInputOwnership({ psbtHex, ownAddresses, decomposePsbt }) {
 
 function carrierAllowanceFor(encoding) {
     // Exactly one carrier leg per encoding (the inline OP_RETURN, or a
-    // single P2SH/P2WSH/MULTISIGN commit output). Used only as the fallback
+    // single P2SH/P2WSH commit output). Used only as the fallback
     // when the action size is unknown; expectedCarrierAllowance is the real
     // count for chunk encodings.
     return encoding ? 1 : 0;
@@ -247,13 +259,13 @@ function carrierAllowanceFor(encoding) {
 // On-chain payload budget per data-carrier output, mirroring xchain-encoder
 // XChainEncoder.js prepareData: a P2SH/P2WSH chunk holds SCRIPT_ELEMENT_SIZE
 // (520) minus a 44-byte script-trailer/overhead reservation = 476 payload
-// bytes; a bare-multisig carrier packs 60. If these encoder constants ever
+// bytes. If these encoder constants ever
 // change, this over-estimates rather than rejects (see the +overhead/+1 margin
 // below), so a deploy never falsely fails - at worst one extra carrier slot is
 // tolerated (a slot a compromised encoder could already inflate in value under
 // the documented residual-encoder-trust model, and which shows up in the
 // confirm page's total-debit line).
-const CHUNK_PAYLOAD_BYTES = { P2SH: 476, P2WSH: 476, MULTISIGN: 60 };
+const CHUNK_PAYLOAD_BYTES = { P2SH: 476, P2WSH: 476 };
 
 /**
  * How many carrier outputs the chosen encoding legitimately emits for a
@@ -266,7 +278,7 @@ const CHUNK_PAYLOAD_BYTES = { P2SH: 476, P2WSH: 476, MULTISIGN: 60 };
  * needs five, and the surplus three were reported to the user as outputs they
  * did not approve.
  *
- * D-24: the encoder splits a P2SH/P2WSH/MULTISIGN payload that exceeds
+ * D-24: the encoder splits a P2SH/P2WSH payload that exceeds
  * one on-chain chunk across MULTIPLE data-carrier outputs (one per chunk), but
  * the tamper check formerly allowed exactly one - so any real contract DEPLOY
  * (or a large FILE / gated publish) was falsely flagged "outputs you did not
@@ -319,12 +331,6 @@ function isCarrier(out, encoding) {
             return P2SH_TYPES.has(out.scriptType);
         case 'P2WSH':
             return P2WSH_TYPES.has(out.scriptType);
-        case 'MULTISIGN':
-            // Bare multisig carrier rides fake pubkeys; decomposePsbt tags
-            // it 'unknown' (not a standard single-key type). Residual
-            // encoder trust: the commit script is not independently
-            // predictable client-side (§5.3.2).
-            return out.scriptType === 'unknown' && !isOpReturnOutput(out);
         default:
             return false;
     }
@@ -397,8 +403,8 @@ export function checkActionByteMatch({ psbtHex, actionString, encoding, decodeAc
 export function checkCarrierScripts({ psbt, carrierScripts, encoding, actionString, rawData, rawDataCompressed,
                                       network, callerIdentities, verifyCarrierScripts }) {
     // Encoding first, THEN wiring. A non-chunk encoding genuinely has nothing
-    // to check here (inline OP_RETURN has its own byte-match, MULTISIGN is
-    // covered by the output-set shape), so skipping is honest.
+    // to check here (inline OP_RETURN has its own byte-match), so skipping is
+    // honest. The blocking path refuses MULTISIGN before this point.
     const enc = String(encoding || '').toUpperCase();
     if (enc !== 'P2SH' && enc !== 'P2WSH') {
         return { ok: true, skipped: true };
@@ -427,15 +433,63 @@ export const ACTION_ENCODINGS = Object.freeze(['OP_RETURN', 'P2SH', 'P2WSH', 'MU
 // only because both callers refuse an incomplete envelope before this runs,
 // and its carrier is checked as an addressed slot and by the reveal check.
 // OP_RETURN and the chunk lanes read their carrier out of the PSBT in their
-// own checks; MULTISIGN has none, so its carrier must at least be present.
-function assertKnownActionLane(expected, actionString, carrierCount) {
+// own checks. MULTISIGN has no read-back check, so the wallet refuses it.
+function assertKnownActionLane(expected, actionString) {
     if (typeof actionString !== 'string' || actionString.length === 0) return;
     const reported = expected.reportedEncoding !== undefined ? expected.reportedEncoding : expected.encoding;
     const mismatch = (reason) => new TamperDetectedError(
         'The action encoded in the transaction does not match what you approved.',
         { reason, encoding: reported });
     if (!ACTION_ENCODINGS.includes(reported)) throw mismatch('unknown-encoding');
-    if (reported === 'MULTISIGN' && carrierCount < 1) throw mismatch('carrier-missing');
+    if (reported === 'MULTISIGN') throw mismatch('unsupported-lane');
+}
+
+function committedCarrierScript(encoding, scriptHex) {
+    const value = typeof scriptHex === 'string' ? scriptHex.trim() : '';
+    if (!/^(?:[0-9a-fA-F]{2})+$/.test(value)) return null;
+    const redeem = hexToBytes(value);
+    const digest = encoding === 'P2SH'
+        ? bytesToHex(ripemd160(sha256(redeem)))
+        : bytesToHex(sha256(redeem));
+    return encoding === 'P2SH' ? `a914${digest}87` : `0020${digest}`;
+}
+
+function assertCarrierOutputMatches({ expected, carrierScripts, carrierOutputs, mismatch }) {
+    const available = carrierOutputs.map((output) => String(output?.scriptPubKeyHex || '').toLowerCase());
+    const commitments = carrierScripts.map((script) => committedCarrierScript(expected.encoding, script));
+    if (commitments.some((committed) => committed === null)) {
+        throw mismatch('carrier-script-invalid');
+    }
+    // Consume one output per script: identical chunks are honest and each needs its own output.
+    for (const committed of commitments) {
+        const index = available.indexOf(committed);
+        if (index < 0) throw mismatch('carrier-output-unbound');
+        available.splice(index, 1);
+    }
+    if (available.length) throw mismatch('carrier-output-unbound');
+}
+
+function assertChunkCarrierBinding({ expected, carrier, carrierScripts, carrierOutputs }) {
+    if (expected.encoding !== 'P2SH' && expected.encoding !== 'P2WSH') return;
+    const mismatch = (reason, details = {}) => new TamperDetectedError(
+        'The action encoded in the transaction does not match what you approved.',
+        { reason, ...details });
+    if (expected.carrierExactCount === null) throw mismatch('carrier-count-unknown');
+    const scripts = Array.isArray(carrierScripts)
+        ? carrierScripts
+        : [];
+    const outputCount = carrierOutputs.length;
+    if (!Number.isSafeInteger(carrier.checked) || carrier.checked !== outputCount) {
+        throw mismatch('carrier-unverified', { checked: carrier.checked, outputs: outputCount });
+    }
+    if (Number.isSafeInteger(expected.carrierExactCount)
+        && outputCount !== expected.carrierExactCount) {
+        throw mismatch('carrier-count-mismatch', {
+            expected: expected.carrierExactCount,
+            outputs: outputCount,
+        });
+    }
+    assertCarrierOutputMatches({ expected, carrierScripts: scripts, carrierOutputs, mismatch });
 }
 
 /**
@@ -470,7 +524,7 @@ export function assertNoTamper({ psbtHex, expected, ownAddresses, decomposePsbt,
             `The transaction spends ${inputs.foreign.length} coin(s) this wallet does not hold.`,
             { inputs: inputs.foreign, reason: 'foreign-input' });
     }
-    assertKnownActionLane(expected, actionString, outputSet.carrierCount);
+    assertKnownActionLane(expected, actionString);
     const actionBytes = checkActionByteMatch({
         psbtHex, actionString, encoding: expected.encoding, decodeActionFromPsbt,
         rawData, rawDataCompressed, rawDataMatches,
@@ -492,15 +546,8 @@ export function assertNoTamper({ psbtHex, expected, ownAddresses, decomposePsbt,
             'The action encoded in the transaction does not match what you approved.',
             { reason: carrier.reason, checked: carrier.checked });
     }
-    if (Number.isSafeInteger(expected.carrierExactCount)
-        && outputSet.carrierCount !== expected.carrierExactCount) {
-        throw new TamperDetectedError(
-            'The action encoded in the transaction does not match what you approved.',
-            {
-                reason: 'carrier-count-mismatch',
-                expected: expected.carrierExactCount,
-                outputs: outputSet.carrierCount,
-            });
-    }
+    assertChunkCarrierBinding({
+        expected, carrier, carrierScripts, carrierOutputs: outputSet.carrierOutputs,
+    });
     return { outputSet, actionBytes, carrier };
 }

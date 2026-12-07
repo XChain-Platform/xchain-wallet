@@ -51,7 +51,7 @@ for (const [pattern, what] of [
     [/<ChartRangeTabs\b/, 'the shared range chips'],
     [/<Sparkline\b/, 'the shared Sparkline'],
     [/tokenDetailStyles\.detailTabs/, 'the coin page tab row'],
-    [/<ActionList label="Stake actions">/, 'the shared action list'],
+    [/<ActionList label=(?:"Stake actions"|\{t\('screen\.StakeDetail\.stakeActions', undefined, 'Stake actions'\)\})>/, 'the shared action list'],
     [/<ActionListItem\b/, 'the shared action row'],
 ]) {
     assert.ok(pattern.test(src), `StakeDetail uses ${what}`);
@@ -81,7 +81,7 @@ for (const action of ["'Add stake'", "'Unstake'", "'Claim'", "'Delegate'", "'Rev
 assert.ok(!/Operator View|onOpenOperatorDashboard/.test(src), 'StakeDetail has no Operator View tile');
 assert.ok(/ownValidatorRow\(\{ validators, signingPubkey: delegatedKey, address \}\)/.test(src),
     'StakeDetail matches its roster row through the shared helper');
-assert.ok(/\.\.\.\(ownValidator \? \[\{ id: 'validator', label: tabLabel\(Icon\.VerifyIcon, 'Validator'\) \}\] : \[\]\)/.test(src),
+assert.ok(/\.\.\.\(ownValidator \? \[\{ id: 'validator', label: tabLabel\(Icon\.VerifyIcon, (?:'Validator'|t\('screen\.StakeDetail\.validator', undefined, 'Validator'\))\) \}\] : \[\]\)/.test(src),
     'StakeDetail adds the Validator tab only for its own roster row');
 for (const label of ['Status', 'Uptime', 'Score', 'Votes recorded', 'Missed', 'Last seen block', 'Signing key', 'Validator not active yet']) {
     assert.ok(src.includes(`'${label}'`) || src.includes(`"${label}"`), `the Validator tab shows "${label}"`);

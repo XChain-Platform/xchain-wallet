@@ -25,7 +25,7 @@
 // Number Format is a form: a centred sample over the Display format picker
 // field, which opens the Display Format picker page.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Icon, ListPage, ListRow, PageHeader, Screen, StatusMessage } from '@xchain-wallet/core/ui';
 import groupListStyles from '../../routes/CoSignerAccountList.module.css';
 import { FiatCurrencyPicker } from '../FiatCurrencyPicker.jsx';
@@ -42,9 +42,11 @@ import { clearAllChainFilters } from '../../utils/chainFilterMemory.js';
 import { titleCase } from '../../utils/titleCase.js';
 import { formatAmount } from '../BalanceList.jsx';
 import { THEME_OPTIONS, reducedMotionLabel, themeLabel } from './AppearanceSection.jsx';
-import { FIAT_CURRENCIES, buildLanguageOptions, currencySummary, languageSummary } from './LanguageRegionSection.jsx';
+import { FIAT_CURRENCIES, currencySummary, languageSummary } from './LanguageRegionSection.jsx';
 import { SettingsLoadError } from './SettingsInlineRow.jsx';
 import { availableLocales, setLocale, t } from '../../../i18n/index.js';
+import { DEFAULT_COLOR_THEME_ID, STANDARD_THEME_OPTIONS } from '../../../theme/applyTheme.js';
+import { validateTheme } from '../../../theme/format/validateTheme.js';
 import '../../../i18n/locales/en/settings.js';
 import styles from './AppearancePages.module.css';
 
@@ -224,13 +226,35 @@ function themeChoices() {
     });
 }
 
+function colorThemeChoices(importedThemes, onDelete) {
+    return [
+        ...STANDARD_THEME_OPTIONS.map((theme) => ({
+            value: theme.id,
+            title: theme.name,
+            leading: <RowIcon icon={Icon.PaletteIcon} />,
+        })),
+        ...importedThemes.map((theme) => ({
+            value: theme.id,
+            title: theme.name,
+            leading: <RowIcon icon={Icon.PaletteIcon} />,
+            onDelete: () => onDelete(theme.id),
+            deleteLabel: t('settings.choice.delete', { title: theme.name }),
+        })),
+    ];
+}
+
 /** Settings > Appearance > Theme: every theme as a row, the chosen one checked. */
 export function ThemePage() {
     const { settings, error, update } = useSettings({ reportsOwnError: true });
     const [saveError, setSaveError] = useState(/** @type {string | null} */ (null));
+    const [importErrors, setImportErrors] = useState(/** @type {string[]} */ ([]));
+    const [busy, setBusy] = useState(false);
+    const fileInput = useRef(null);
     if (error) return <SettingsLoadError error={error} />;
     if (!settings) return <Loading />;
     const current = settings.theme || 'system';
+    const currentColorTheme = settings.colorTheme || DEFAULT_COLOR_THEME_ID;
+    const importedThemes = Array.isArray(settings.importedThemes) ? settings.importedThemes : [];
     const onSelect = async (next) => {
         if (next === current) return;
         setSaveError(null);
@@ -242,15 +266,125 @@ export function ThemePage() {
             console.error('appearance.theme update failed:', err);
         }
     };
+    const onColorThemeSelect = async (next) => {
+        if (next === currentColorTheme) return;
+        setSaveError(null);
+        setBusy(true);
+        try {
+            await update({ colorTheme: next });
+        } catch (err) {
+            setSaveError(t('settings.appearancePages.themeSaveFailed'));
+            // eslint-disable-next-line no-console
+            console.error('appearance.colorTheme update failed:', err);
+        } finally {
+            setBusy(false);
+        }
+    };
+    const onRemoveTheme = async (id) => {
+        setSaveError(null);
+        setBusy(true);
+        try {
+            await update({
+                importedThemes: importedThemes.filter((theme) => theme.id !== id),
+                ...(currentColorTheme === id ? { colorTheme: DEFAULT_COLOR_THEME_ID } : {}),
+            });
+        } catch (err) {
+            setSaveError(t('settings.appearancePages.themeRemoveFailed'));
+            // eslint-disable-next-line no-console
+            console.error('appearance.importedTheme removal failed:', err);
+        } finally {
+            setBusy(false);
+        }
+    };
+    const onImport = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        setImportErrors([]);
+        setSaveError(null);
+        let source;
+        try {
+            source = await file.text();
+        } catch {
+            setImportErrors([t('settings.appearancePages.themeReadFailed')]);
+            return;
+        }
+        const validation = validateTheme(source);
+        if (!validation.ok) {
+            setImportErrors(validation.errors.map(({ path, reason }) => t(
+                'settings.appearancePages.themeImportError',
+                { path: path || '/', reason: reason.replace(/^schema:\s*/, '') },
+            )));
+            return;
+        }
+        const theme = JSON.parse(source);
+        if (STANDARD_THEME_OPTIONS.some((standard) => standard.id === theme.id)) {
+            setImportErrors([t('settings.appearancePages.themeBuiltInId', { id: theme.id })]);
+            return;
+        }
+        setBusy(true);
+        try {
+            await update({
+                importedThemes: [...importedThemes.filter((entry) => entry.id !== theme.id), theme],
+                colorTheme: theme.id,
+            });
+        } catch (err) {
+            setSaveError(t('settings.appearancePages.themeImportSaveFailed'));
+            // eslint-disable-next-line no-console
+            console.error('appearance.theme import failed:', err);
+        } finally {
+            setBusy(false);
+        }
+    };
     return (
         <div className={styles.page}>
             {saveError ? <StatusMessage variant="error">{saveError}</StatusMessage> : null}
-            <ChoiceList label={t('settings.appearancePages.themes')} choices={themeChoices()} value={current} onSelect={onSelect} />
+            {importErrors.map((message, index) => <StatusMessage key={`${index}:${message}`} variant="error">{message}</StatusMessage>)}
+            <ChoiceList label={t('settings.appearancePages.themes')} choices={themeChoices()} value={current} onSelect={onSelect} busy={busy} />
+            <p className={styles.body}>{t('settings.appearancePages.colorThemes')}</p>
+            <ChoiceList
+                label={t('settings.appearancePages.colorThemes')}
+                choices={colorThemeChoices(importedThemes, onRemoveTheme)}
+                value={currentColorTheme}
+                onSelect={onColorThemeSelect}
+                busy={busy}
+            />
+            <input
+                ref={fileInput}
+                type="file"
+                accept="application/json,.json"
+                hidden
+                aria-label={t('settings.appearancePages.themeFile')}
+                onChange={onImport}
+            />
+            <div className={styles.actions}>
+                <Button
+                    type="button"
+                    variant="secondary"
+                    block
+                    icon={<Icon.PlusIcon />}
+                    disabled={busy}
+                    onClick={() => fileInput.current?.click()}
+                >
+                    {t('settings.appearancePages.importTheme')}
+                </Button>
+            </div>
         </div>
     );
 }
 
 // ─── Language ──────────────────────────────────────────────────────
+
+const LAUNCH_LANGUAGES = Object.freeze([
+    { value: 'en', native: 'English', english: 'English' },
+    { value: 'es', native: 'Español', english: 'Spanish' },
+    { value: 'zh-CN', native: '简体中文', english: 'Simplified Chinese' },
+    { value: 'ja', native: '日本語', english: 'Japanese' },
+    { value: 'ko', native: '한국어', english: 'Korean' },
+    { value: 'ru', native: 'Русский', english: 'Russian' },
+    { value: 'pt-BR', native: 'Português (Brasil)', english: 'Portuguese (Brazil)' },
+    { value: 'ar', native: 'العربية', english: 'Arabic' },
+]);
 
 // A language's own name and its English name; a code the platform cannot
 // name (the pseudo-RTL test locale) keeps the picker's label.
@@ -265,6 +399,14 @@ function languageNames(code, fallback) {
     const english = nameIn('en') || fallback;
     const native = nameIn(code) || english;
     return { native, english };
+}
+
+export function languageChoices(developerMode) {
+    const choices = [...LAUNCH_LANGUAGES];
+    if (developerMode && availableLocales().includes('pseudo-rtl')) {
+        choices.push({ value: 'pseudo-rtl', ...languageNames('pseudo-rtl', 'pseudo-rtl') });
+    }
+    return choices;
 }
 
 // Only the newest pick may save: an older pick still loading its
@@ -286,8 +428,8 @@ export function LanguagePage({ onDone, onBack, backLabel, variant, nested = true
     if (error) return <OwnScreen {...screen}><SettingsLoadError error={error} /></OwnScreen>;
     if (!settings) return <OwnScreen {...screen}><Loading /></OwnScreen>;
     const current = settings.language || 'en';
-    const all = buildLanguageOptions(settings.developerMode === true).map((option) => {
-        const { native, english } = languageNames(option.value, option.label);
+    const all = languageChoices(settings.developerMode === true).map((option) => {
+        const { native, english } = option;
         return {
             value: option.value,
             title: native,
@@ -571,6 +713,8 @@ export function ResetDisplayPage({ onDone }) {
             }
             await update({
                 theme: defaults.theme,
+                colorTheme: defaults.colorTheme,
+                importedThemes: defaults.importedThemes,
                 reducedMotion: defaults.reducedMotion,
                 language: defaults.language,
                 fiatCurrency: defaults.fiatCurrency,

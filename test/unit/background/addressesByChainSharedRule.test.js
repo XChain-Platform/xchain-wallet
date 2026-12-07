@@ -30,7 +30,8 @@ import { describe, it, expect, vi } from 'vitest';
 
 const importedAddressIdsFor = vi.hoisted(() => vi.fn());
 
-vi.mock('../../../packages/core/src/flows/_importedAddressIds.js', () => ({
+vi.mock('../../../packages/core/src/flows/_importedAddressIds.js', async (importOriginal) => ({
+    ...await importOriginal(),
     importedAddressIdsFor,
 }));
 

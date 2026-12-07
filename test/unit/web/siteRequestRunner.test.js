@@ -45,7 +45,7 @@ describe('web site request runner', () => {
         const chainRegistry = { descriptorFor: (id) => (id === 'bitcoin-regtest' ? { id, coin: 'bitcoin' } : null) };
         const runner = createSiteRequestRunner({ send: h.send, approvals: h.approvals, deliver: h.deliver, navigate: h.navigate, chainRegistry });
         await runner.run(request({ params: { appId: 'a', chains: ['bitcoin-regtest', 'dogecoin'] } })).completed;
-        expect(h.calls.find((c) => c.type === 'bridge.login').body).toMatchObject({ chains: ['bitcoin', 'dogecoin'] });
+        expect(h.calls.find((c) => c.type === 'bridge.login').body).toMatchObject({ chains: ['bitcoin-regtest', 'dogecoin'] });
     });
 
     it('parks the approval, runs the request on approve and navigates to return', async () => {
@@ -68,6 +68,22 @@ describe('web site request runner', () => {
         expect(h.deliver.mock.calls[0][1]).toEqual({ ok: true, result: { proofs: ['p'] } });
         expect(h.navigate).toHaveBeenCalledWith(`${RETURN}#xchain=ok`);
         expect(done).toHaveBeenCalledWith('delivered');
+    });
+
+    it('stamps link provenance after removing transport-owned request params', async () => {
+        const h = harness(async () => ({ ok: true }));
+        await h.runner.run(request({
+            method: 'signAction',
+            return: 'https://localhost:5173/back',
+            params: {
+                action: 'SEND', origin: 'https://evil.example', linkOrigin: false,
+                requesterTabId: 7, siteIcon: 'data:image/png;base64,bad',
+            },
+        })).completed;
+        const body = h.calls.find((call) => call.type === 'bridge.signAction').body;
+        expect(body).toMatchObject({ action: 'SEND', origin: 'https://localhost:5173', linkOrigin: true });
+        expect(body).not.toHaveProperty('requesterTabId');
+        expect(body).not.toHaveProperty('siteIcon');
     });
 
     it('delivers without navigating when the request has no return', async () => {

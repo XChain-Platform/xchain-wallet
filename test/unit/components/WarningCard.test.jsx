@@ -199,14 +199,14 @@ describe('Show Recovery Phrase warning', () => {
         fireEvent.change(screen.getByLabelText('Wallet password'), { target: { value: 'nope' } });
         fireEvent.click(screen.getByRole('button', { name: 'Reveal Recovery Phrase' }));
 
-        expect(await screen.findByText('The wallet password is not right.')).toBeInTheDocument();
+        expect(await screen.findByText('The wallet password isn\'t right.')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Reveal Recovery Phrase' })).toBeInTheDocument();
         expect(document.querySelector('[data-secret]')).toBeNull();
 
         fireEvent.change(screen.getByLabelText('Wallet password'), { target: { value: 'nope2' } });
-        expect(screen.queryByText('The wallet password is not right.')).toBeNull();
+        expect(screen.queryByText('The wallet password isn\'t right.')).toBeNull();
         fireEvent.click(document.querySelector('[data-concealed-area]'));
-        expect(await screen.findByText('The wallet password is not right.')).toBeInTheDocument();
+        expect(await screen.findByText('The wallet password isn\'t right.')).toBeInTheDocument();
         expect(revealMnemonicRequest).toHaveBeenCalledTimes(2);
         expect(document.querySelector('[data-secret]')).toBeNull();
     });

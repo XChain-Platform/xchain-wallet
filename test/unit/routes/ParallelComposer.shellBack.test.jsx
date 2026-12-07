@@ -34,7 +34,7 @@ describe('ParallelComposer shell back target', () => {
 
     it.each(apps)('%s opens the queue from Settings as a push, so Back returns to Settings', (path) => {
         const source = readFileSync(path, 'utf8');
-        expect(source).toContain("onNavigateToActionQueue={() => setUnlockedView('parallel-compose')}");
+        expect(source).toMatch(/onNavigateToActionQueue=\{\(\) => \{\s*setSettingsInitialSection\('g-advanced'\);\s*setUnlockedView\('parallel-compose'\);\s*\}\}/);
         expect(source).toMatch(/const formBack = \(\) => \{[\s\S]*?goBack\(\);\s*\};/);
     });
 });

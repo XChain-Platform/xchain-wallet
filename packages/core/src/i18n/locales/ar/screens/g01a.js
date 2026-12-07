@@ -1,0 +1,77 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC – https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of XChain Platform. Licensed under the GNU Affero
+// General Public License v3.0 or later; see LICENSE.md. A commercial
+// license (without AGPL source-disclosure terms) is available -
+// contact legal@dankest.llc.
+
+const messages = {
+    'screen.ConnectApproval.invalidRequest': 'طلب الاتصال هذا مفقود أو غير صالح.',
+    'screen.ConnectApproval.expiredRequest': 'انتهت صلاحية طلب الاتصال هذا.',
+    'screen.ConnectApproval.accountMissing': 'اختر حسابًا واحدًا على الأقل لمشاركته.',
+    'screen.ConnectApproval.networkMissing': 'اختر شبكة واحدة على الأقل.',
+    'screen.ConnectApproval.permissionAccounts': 'الاطلاع على عناوين وأرصدة الحسابات التي تشاركها',
+    'screen.ConnectApproval.permissionSignatures': 'طلب توقيعك في كل مرة يحتاج فيها إلى توقيع',
+    'screen.ConnectApproval.networksFieldLabel': 'الشبكات التي يمكنه رؤيتها',
+    'screen.ConnectApproval.accountsFieldLabel': 'الحسابات التي يمكنه رؤيتها',
+    'screen.ConnectApproval.networksFieldHelp': 'العملات التي يمكن لهذا الموقع رؤيتها. يؤدي تشغيل عملة إلى مشاركة عناوينها على كل شبكة لتلك العملة.',
+    'screen.ConnectApproval.accountsFieldHelp': 'الحسابات التي يستطيع هذا الموقع رؤية عناوينها وأرصدتها. لا يمكنه أبدًا التوقيع أو الإنفاق دون أن يطلب منك.',
+    'screen.ConnectApproval.networksPickerTitle': 'اختر الشبكات',
+    'screen.ConnectApproval.accountsPickerTitle': 'اختر الحسابات',
+    'screen.ConnectApproval.networksPlaceholder': 'اختر الشبكات',
+    'screen.ConnectApproval.accountsPlaceholder': 'اختر الحسابات',
+    'screen.ConnectApproval.primaryAccountPlaceholder': 'الحساب الأساسي',
+    'screen.ConnectApproval.pickerSelected': 'تم تحديد {count}',
+    'screen.ConnectApproval.fixThingsToContinue': '{count, plural, one {أصلح مشكلة واحدة للمتابعة} other {أصلح # مشكلات للمتابعة}}',
+    'screen.SignApproval.coSignTransaction': 'التوقيع المشترك للمعاملة',
+    'screen.SignApproval.noSigningWallet': 'لا تتوفر محفظة توقيع.',
+    'screen.SignApproval.failedToLoadWallets': 'تعذر تحميل المحافظ.',
+    'screen.SignApproval.noSigningAddress': 'لا يوجد عنوان توقيع',
+    'screen.SignApproval.couldNotCheckBalance': 'تعذر التحقق من رصيدك.',
+    'screen.SignApproval.balanceAfter': 'الرصيد بعد ({ticker})',
+    'screen.SignApproval.failedToDecodeTransaction': 'تعذر فك ترميز المعاملة.',
+    'screen.SignApproval.missingCoSignDetails': 'تفاصيل طلب التوقيع المشترك مفقودة.',
+    'screen.SignApproval.failedToDecodeCoSign': 'تعذر فك ترميز طلب التوقيع المشترك.',
+    'screen.SignApproval.approveRequest': 'الموافقة على الطلب',
+    'screen.SignApproval.signingInputMissing': 'مدخل التوقيع {number} غير موجود في هذه المعاملة.',
+    'screen.SignApproval.conflictingSignatureFlags': 'يطلب المدخل {number} علامات توقيع متعارضة.',
+    'screen.SignApproval.signatureLeavesTransactionOpen': 'يطلب المدخل {number} توقيعًا يترك جزءًا من المعاملة مفتوحًا للتغيير بعد توقيعك.',
+    'screen.SignApproval.actionNotExplained': 'تعذر شرح الإجراء داخل هذه المعاملة بأمان.',
+    'screen.SignApproval.paymentAddressUnexplained': 'تحوّل هذه المعاملة أموالًا إلى عنوان لا يفسّره الإجراء الذي فُك ترميزه.',
+    'screen.SignApproval.watcherTransaction': 'يوقّع هاتف آخر نيابةً عن هذه المحفظة، ولذلك لا توقّع هذه المحفظة أبدًا ولا تطلب كلمة مرور. ارفض هذا الطلب وانقل معاملته غير الموقعة إلى الهاتف الذي يوقّع.',
+    'screen.SignApproval.watcherOther': 'يوقّع هاتف آخر نيابةً عن هذه المحفظة، ولذلك لا توقّع هذه المحفظة أبدًا ولا تطلب كلمة مرور. ارفض هذا الطلب، أو استخدم محفظة توقّع على هذا الجهاز.',
+    'screen.SignApproval.approvalFailed': 'فشلت الموافقة.',
+    'screen.SignApproval.appLabel': 'التطبيق',
+    'screen.SignApproval.confirmation': 'التأكيد',
+    'screen.SignApproval.balancePreviewUnavailable': 'معاينة الرصيد غير متاحة.',
+    'screen.SignApproval.notChecked': 'لم يتم التحقق',
+    'screen.SignApproval.addressBelowForSite': '{sentence} العنوان أدناه للموقع {site}',
+    'screen.SignApproval.forSite': '{sentence} للموقع {site}',
+    'screen.SignApproval.outsideAccountPolicy': 'يقع هذا الطلب خارج نطاق سياسة الحساب.',
+    'screen.SignApproval.outsideAccountPolicyBecause': 'يقع هذا الطلب خارج نطاق سياسة الحساب بسبب {reason}.',
+    'screen.AmountField.decimalPlaces': 'يمكن أن يحتوي المبلغ على {limit} منازل عشرية كحد أقصى.',
+    'screen.AmountField.invalidDecimal': 'أدخل مبلغًا عشريًا صالحًا، مثل 1,234.56 أو 1.234,56.',
+    'screen.AmountField.approximateAmount': '≈ {amount} {unit}',
+    'screen.AmountField.approximateDexAmount': '≈ {amount} {unit} · سعر DEX',
+    'screen.BalanceList.openDetails': 'افتح تفاصيل {name}',
+    'screen.BalanceList.quantitySpeech': '{partial, select, true {على الأقل } other {}}{amount} {ticker}{pending, select, true { مؤكّد} other {}}',
+    'screen.BalanceList.pendingSpeech': '{amount} {ticker} قيد الانتظار',
+    'screen.BalanceList.fiatSpeech': '{partial, select, true {على الأقل } other {}}{amount}{market, select, true {، بسعر DEX} other {}}',
+    'screen.BalanceList.balanceHidden': 'الرصيد مخفي',
+    'screen.BalanceList.inEscrow': '+ {amount} في الضمان',
+    'screen.BalanceList.inClosingDispenser': '+ {amount} في موزع قيد الإغلاق',
+    'screen.BalanceList.escrowAndClosing': '+ {amount} في الضمان ({closingAmount} في موزع قيد الإغلاق)',
+    'screen.BalanceList.marketPrice': '{amount} · سعر DEX',
+    'screen.BetMarketCard.yourPosition': 'مركزك: {position}',
+    'screen.BetMyBetsPanel.noAddressPositions': 'تعذر تحميل المراكز لأي من عناوينك.',
+    'screen.BetMyBetsPanel.someAddressPositions': 'تعذر تحميل المراكز لعدد {count} من عناوينك. قد تكون القائمة غير مكتملة.',
+    'screen.BetMyBetsPanel.olderPositions': 'تعذر تحميل بعض المراكز الأقدم. قد تكون القائمة غير مكتملة.',
+    'screen.BetMyBetsPanel.loadPositionsFailed': 'تعذر تحميل مراكزك. حاول مرة أخرى.',
+    'screen.ConfirmActionModal.walletServiceNoExplanation': 'توقف الطلب لأن خدمة المحفظة لم تُرجع أي شرح.',
+    'screen.DemoExitConfirm.message': 'يؤدي هذا إلى حذف المحفظة التجريبية نهائيًا وجميع بياناتها التجريبية، بما فيها الحسابات والعناوين والأرصدة والسجل، من هذا الجهاز. لن تتأثر المحافظ الحقيقية وبياناتها. إذا توفرت محفظة أخرى، فسيفتحها التطبيق. وإلا فسيمحو التطبيق بيانات المحفظة التجريبية المحلية ويعيدك إلى إعداد المحفظة. لا يمكن التراجع عن هذا الإجراء.',
+};
+
+export default messages;

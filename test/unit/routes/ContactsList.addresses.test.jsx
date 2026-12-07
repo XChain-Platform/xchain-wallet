@@ -239,13 +239,13 @@ describe('Add Address page', () => {
         fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'not an address' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save Address' }));
         const notice = await screen.findByText('Fix 1 thing to continue');
-        expect(notice.closest('[data-variant="error"]')).toHaveTextContent('This is not a valid Bitcoin, Litecoin, or Dogecoin address.');
-        expect(screen.getAllByText('This is not a valid Bitcoin, Litecoin, or Dogecoin address.')).toHaveLength(2);
+        expect(notice.closest('[data-variant="error"]')).toHaveTextContent('This isn\'t a valid Bitcoin, Litecoin, or Dogecoin address.');
+        expect(screen.getAllByText('This isn\'t a valid Bitcoin, Litecoin, or Dogecoin address.')).toHaveLength(2);
         expect(screen.getByLabelText('Address')).toHaveAttribute('aria-invalid', 'true');
         expect(messaging.saveContact).not.toHaveBeenCalled();
     });
 
-    it('does not clear an address error when only the optional label changes', async () => {
+    it('doesn\'t clear an address error when only the optional label changes', async () => {
         await openContact();
         openAddressesTab();
         fireEvent.click(screen.getByRole('button', { name: /^Add address/ }));

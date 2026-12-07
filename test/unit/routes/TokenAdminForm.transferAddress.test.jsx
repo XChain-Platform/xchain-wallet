@@ -115,7 +115,7 @@ describe('Transfer ownership address validation (D-81)', () => {
         // The error is live: it lands on the field as the address is typed,
         // not two screens later on the dry-run.
         await waitFor(() => {
-            expect(q.alerts()).toMatch(/not a valid Bitcoin address/i);
+            expect(q.alerts()).toMatch(/isn't a valid Bitcoin address/i);
             expect(q.alerts()).not.toMatch(/regtest|testnet|Not mainnet/i);
         });
 
@@ -123,7 +123,7 @@ describe('Transfer ownership address validation (D-81)', () => {
         // chain will throw away.
         fireEvent.click(q.submit());
         await waitFor(() => {
-            expect(q.alerts()).toMatch(/not a valid Bitcoin address/i);
+            expect(q.alerts()).toMatch(/isn't a valid Bitcoin address/i);
             expect(q.alerts()).not.toMatch(/regtest|testnet|Not mainnet/i);
         });
         // Still on the form: nothing was composed, nothing to sign.
@@ -137,7 +137,7 @@ describe('Transfer ownership address validation (D-81)', () => {
         fireEvent.click(q.submit());
 
         await waitFor(() => expect(q.alerts()).toMatch(/Fix the New owner address below/));
-        const reason = q.container.textContent.match(/not a valid Bitcoin address/gi) || [];
+        const reason = q.container.textContent.match(/isn't a valid Bitcoin address/gi) || [];
         expect(reason).toHaveLength(1);
     });
 
@@ -157,7 +157,7 @@ describe('Transfer ownership address validation (D-81)', () => {
         fireEvent.change(q.newOwner(), { target: { value: REGTEST_OK } });
 
         await waitFor(() => expect(q.newOwner().value).toBe(REGTEST_OK));
-        expect(q.alerts()).not.toMatch(/not a valid/i);
+        expect(q.alerts()).not.toMatch(/isn't a valid/i);
         expect(q.submit().disabled).toBe(false);
     });
 
@@ -166,10 +166,10 @@ describe('Transfer ownership address validation (D-81)', () => {
 
         fireEvent.change(q.newOwner(), { target: { value: MAINNET_VECTOR } });
         fireEvent.click(q.submit());
-        await waitFor(() => expect(q.alerts()).toMatch(/not a valid/i));
+        await waitFor(() => expect(q.alerts()).toMatch(/isn't a valid/i));
 
         fireEvent.change(q.newOwner(), { target: { value: REGTEST_OK } });
-        await waitFor(() => expect(q.alerts()).not.toMatch(/not a valid/i));
+        await waitFor(() => expect(q.alerts()).not.toMatch(/isn't a valid/i));
     });
 
     it('still errors with a reason on an empty address', async () => {
@@ -180,6 +180,6 @@ describe('Transfer ownership address validation (D-81)', () => {
         expect(q.submit().disabled).toBe(false);
         fireEvent.click(q.submit());
         await waitFor(() => expect(q.alerts()).toMatch(/Enter the new owner address/));
-        expect(q.alerts()).not.toMatch(/not a valid/i);
+        expect(q.alerts()).not.toMatch(/isn't a valid/i);
     });
 });

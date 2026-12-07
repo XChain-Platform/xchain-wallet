@@ -101,6 +101,14 @@ export const LAUNCH_CLASSES = {
         host: null,
         what: 'the disk image wraps the same .app the mac zip does; the zip row probes that app',
     },
+    'mac-store-pkg': {
+        host: null,
+        what: 'NOT LAUNCHED: a Mac App Store package carries separate entitlements, so the mac zip does not cover it',
+    },
+    'mobile-package': {
+        host: null,
+        what: 'NOT LAUNCHED: no desktop host runs Android or iOS packages; their signing and store lanes own these checks',
+    },
     // Same argument, one lane over: the deb and the snap package the same
     // packaged output as the AppImage from the same build. Probing them
     // would mean installing them as root on the release machine.
@@ -139,6 +147,8 @@ export function classifyArtifact(name) {
     if (n.endsWith('.appimage')) return 'linux-appimage';
     if (n.endsWith('.deb') || n.endsWith('.snap') || n.endsWith('.rpm')) return 'linux-package';
     if (n.endsWith('.exe') || n.endsWith('.msi') || n.endsWith('.appx') || n.endsWith('.msix')) return 'windows-app';
+    if (n.endsWith('.pkg')) return 'mac-store-pkg';
+    if (n.endsWith('.apk') || n.endsWith('.aab') || n.endsWith('.ipa')) return 'mobile-package';
     if (n.endsWith('.zip')) {
         if (n.includes('mac')) return 'mac-app-zip';
         if (n.includes('win')) return 'windows-app';
@@ -857,12 +867,17 @@ export async function run(dir, { releaseSet = 'release', timeoutMs = 8000, expec
         // gate that did nothing is the defect this row exists to remove, so
         // the zero case says so at the top of its voice rather than in a
         // parenthesis.
-        process.stdout.write('\n  ****  LAUNCH PROBE RAN NOTHING  ****\n'
-            + `  ${sum.recorded} artifact(s) were recorded, ZERO were launched, and this gate\n`
-            + '  therefore says NOTHING about whether this release starts. The reasons\n'
-            + '  are listed above, one per artifact. If any of them is a missing host\n'
-            + '  facility rather than a wrong-platform artifact, fix the host and run\n'
-            + '  again before signing.\n');
+        process.stdout.write('\n  ****  LAUNCH PROBE RAN NOTHING  ****\n');
+        if (sum.recorded === 0) {
+            process.stdout.write(`  No application artifact was recorded; ${sum.notApp} non-app file(s) were ignored.\n`
+                + '  This gate therefore says NOTHING about whether this release starts.\n');
+        } else {
+            process.stdout.write(`  ${sum.recorded} artifact(s) were recorded, ZERO were launched, and this gate\n`
+                + '  therefore says NOTHING about whether this release starts. The reasons\n'
+                + '  are listed above, one per artifact. If any of them is a missing host\n'
+                + '  facility rather than a wrong-platform artifact, fix the host and run\n'
+                + '  again before signing.\n');
+        }
         return 0;
     }
     process.stdout.write(`launch probe ok (${sum.ok} launched and still alive, `

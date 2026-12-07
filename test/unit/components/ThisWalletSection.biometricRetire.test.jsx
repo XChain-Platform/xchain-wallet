@@ -77,7 +77,7 @@ describe('password change retires the biometric enrolment', () => {
         expect(state.registered).toBe(false);
     });
 
-    it('clears it when the host does not say which password changed', async () => {
+    it('clears it when the host doesn\'t say which password changed', async () => {
         const { provider } = fakeProvider();
         mount({ changePassword: vi.fn(async () => ({ changed: true })) });
 
@@ -110,13 +110,13 @@ describe('password change retires the biometric enrolment', () => {
         expect(state.registered).toBe(true);
     });
 
-    it('shows an error when the enrolment could not be cleared', async () => {
+    it('shows an error when the enrolment couldn\'t be cleared', async () => {
         fakeProvider({ clearFails: true });
         mount({ changePassword: vi.fn(async () => ({ changed: true, vaultRekeyed: true })) });
 
         changePassword();
 
-        expect(await screen.findByText(/biometric unlock could not be turned off/)).toBeInTheDocument();
+        expect(await screen.findByText(/biometric unlock couldn't be turned off/)).toBeInTheDocument();
     });
 
     it('says nothing about biometrics when none was enrolled', async () => {

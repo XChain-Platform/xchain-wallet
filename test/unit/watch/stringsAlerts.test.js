@@ -32,6 +32,9 @@ describe('watch alert strings', () => {
             'w4.requestExpiry': 'Expires',
             'w4.requestExpired': 'This request expired.',
             'w4.openOnPhone': 'Open on phone',
+            'w4.dismiss': 'Dismiss',
+            'w4.checkYourIPhone': 'Check your iPhone',
+            'w4.checkYourPhone': 'Check your phone',
         });
     });
 

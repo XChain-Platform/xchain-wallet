@@ -198,10 +198,10 @@ describe('message validation is visible from the primary action', () => {
             target: { value: 'pay\u202Etxt\u200Bnow' },
         });
 
-        expect(utils.getByText('Message cannot contain text-direction control characters.')).toBeTruthy();
+        expect(utils.getByText("Message can't contain text-direction control characters.")).toBeTruthy();
         expect(sendButton(utils)).toBeEnabled();
         fireEvent.click(sendButton(utils));
-        expect(alertText(utils)).toMatch(/Message cannot contain text-direction control characters/);
+        expect(alertText(utils)).toMatch(/Message can't contain text-direction control characters/);
         expect(messaging.composeMessageForConfirm).not.toHaveBeenCalled();
     });
 

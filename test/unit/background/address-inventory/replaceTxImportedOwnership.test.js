@@ -11,7 +11,7 @@ const SOURCE = 'bcrt1qsource';
 const DESTINATION = 'bcrt1qdestination';
 const TXID = 'aa'.repeat(32);
 
-function replacementHost() {
+function replacementHost({ walletGet, addresses } = {}) {
     const plan = {
         inputs: [{
             prevTxHash: '11'.repeat(32),
@@ -26,9 +26,11 @@ function replacementHost() {
         ],
     };
     const vault = {
-        wallets: { get: vi.fn(async () => { throw new Error('wallet inventory unavailable'); }) },
+        wallets: {
+            get: walletGet ?? vi.fn(async () => { throw new Error('wallet inventory unavailable'); }),
+        },
         accounts: { findBy: vi.fn(async () => [{ id: 'account-1', walletId: WALLET }]) },
-        addresses: { list: vi.fn(async () => [{
+        addresses: { list: vi.fn(async () => addresses ?? [{
             id: 'address-1',
             accountId: 'account-1',
             address: SOURCE,
@@ -87,5 +89,39 @@ describe('tx.replace imported-address ownership', () => {
 
         expect(response.ok).toBe(false);
         expect(response.error.message).toBe('wallet inventory unavailable');
+    });
+
+    it('refuses a record whose imported-key id has a foreign account link', async () => {
+        const host = replacementHost({
+            walletGet: vi.fn(async () => ({
+                id: WALLET,
+                importedKeys: [{ addressId: 'smuggled' }],
+            })),
+            addresses: [{
+                id: 'smuggled',
+                accountId: 'foreign-account',
+                address: SOURCE,
+                publicKey: '02'.padEnd(66, '1'),
+                derivationPath: "m/84'/1'/0'/0/0",
+                source: 'hd',
+                chain: 'bitcoin',
+                network: 'regtest',
+            }],
+        });
+
+        const response = await host.handle({
+            type: 'tx.replace',
+            request: {
+                chainId: CHAIN,
+                walletId: WALLET,
+                originalTxHash: TXID,
+                strategy: 'speedup',
+                preview: true,
+            },
+        });
+
+        expect(response.ok).toBe(false);
+        expect(response.error.message)
+            .toBe('tx.replace: transaction is not a pending transaction in this wallet');
     });
 });

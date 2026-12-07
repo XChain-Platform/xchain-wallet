@@ -144,7 +144,7 @@ describe('BiometricRow', () => {
 
     it('hides biometric provider details behind enrolment copy', async () => {
         biometric.register.mockRejectedValueOnce(
-            new Error('biometricUnlock: PRF extension did not return a result'),
+            new Error('biometricUnlock: PRF extension didn\'t return a result'),
         );
         render(<BiometricRow />);
 
@@ -156,7 +156,7 @@ describe('BiometricRow', () => {
         expect(screen.queryByText(/PRF extension/)).toBeNull();
     });
 
-    it('offers re-enrolment and reports a disable that did not clear the credential', async () => {
+    it('offers re-enrolment and reports a disable that didn\'t clear the credential', async () => {
         biometric.registered = true;
         biometric.clear.mockImplementation(() => {});
         render(<BiometricRow />);
@@ -167,7 +167,7 @@ describe('BiometricRow', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
         fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
-        expect(await screen.findByText('Biometric unlock could not be disabled.')).toBeTruthy();
+        expect(await screen.findByText('Biometric unlock couldn\'t be disabled.')).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Try Again' })).toBeTruthy();
     });
 
@@ -244,7 +244,7 @@ describe('DuressPassphraseRow', () => {
         render(<DuressPassphraseRow />);
         openAndFill({ current: 'wallet-secret', pass: 'emergency-only' });
 
-        expect(await screen.findByText('Could not save the duress passphrase.')).toBeTruthy();
+        expect(await screen.findByText('Couldn\'t save the duress passphrase.')).toBeTruthy();
         expect(screen.queryByText(/setDuressPassphrase/)).toBeNull();
     });
 });

@@ -66,13 +66,13 @@ describe('TokenPicker with one chain that never answers', () => {
         const { messaging, release } = makeMessaging();
         mount(messaging);
         await screen.findByText('Bitcoin');
-        expect(screen.queryByText(/is not responding/)).toBeNull();
+        expect(screen.queryByText(/isn't responding/)).toBeNull();
 
         await act(async () => { await vi.advanceTimersByTimeAsync(CHAIN_BALANCE_WAIT_MS + 100); });
-        expect(screen.getAllByText(/Litecoin is not responding/)).toHaveLength(1);
+        expect(screen.getAllByText(/Litecoin isn't responding/)).toHaveLength(1);
 
         await act(async () => { release(); });
         expect(await screen.findByText('Litecoin')).toBeTruthy();
-        expect(screen.queryByText(/is not responding/)).toBeNull();
+        expect(screen.queryByText(/isn't responding/)).toBeNull();
     });
 });

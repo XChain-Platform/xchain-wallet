@@ -11,6 +11,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDecimalAmount } from '../utils/amountFormat.js';
 import { addDecimals } from './BetMarketCard.jsx';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g01a.js';
 
 function extractRows(resp) {
     if (!resp) return [];
@@ -74,15 +76,15 @@ export function useWalletBets({ byChain, messaging }) {
             const failures = results.filter((r) => r.failed).length;
             if (failures > 0) {
                 setError(failures === results.length
-                    ? 'Could not load positions for any of your addresses.'
-                    : `Could not load positions for ${failures} of your addresses. The list may be incomplete.`);
+                    ? t('screen.BetMyBetsPanel.noAddressPositions', {}, "Couldn't load positions for any of your addresses.")
+                    : t('screen.BetMyBetsPanel.someAddressPositions', { count: failures }, "Couldn't load positions for {count} of your addresses. The list may be incomplete."));
             } else if (results.some((r) => r.truncated)) {
-                setError('Some older positions could not be loaded. The list may be incomplete.');
+                setError(t('screen.BetMyBetsPanel.olderPositions', {}, "Some older positions couldn't be loaded. The list may be incomplete."));
             }
             setRows(all);
         } catch {
             if (requestId !== loadRequestId.current) return;
-            setError('Could not load your positions. Try again.');
+            setError(t('screen.BetMyBetsPanel.loadPositionsFailed', {}, "Couldn't load your positions. Try again."));
             setRows([]);
         }
     }, [byChain, messaging]);

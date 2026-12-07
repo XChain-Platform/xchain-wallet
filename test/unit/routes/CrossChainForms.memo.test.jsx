@@ -115,8 +115,8 @@ async function fillSwap(utils) {
 const MEMOS = [
     ['over 250 characters', `${'😀'.repeat(125)}a`, /251 characters; the network accepts at most 250 characters/],
     // The shared action-text refusal answers first, before the memo's own check.
-    ['a bidirectional override', 'pay ‮txt.exe', /Memo cannot contain text-direction control characters/],
-    ['a tab', 'a\tb', /Memo cannot contain control characters/],
+    ['a bidirectional override', 'pay ‮txt.exe', /Memo can't contain text-direction control characters/],
+    ['a tab', 'a\tb', /Memo can't contain control characters/],
 ];
 
 describe.each([

@@ -87,7 +87,7 @@ export function multipartPartCapacity(carrier, indexDigits = 2) {
 
 /** Activation time keyed by the trailing network segment of a chain id. */
 export const FILE_MULTIPART_ACTIVATION_TIME = Object.freeze({
-    mainnet: null,
+    mainnet: 0,
     testnet: 1_794_787_200,
     regtest: 0,
 });

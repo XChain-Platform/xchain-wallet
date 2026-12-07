@@ -22,6 +22,7 @@ import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
 const updateSpy = vi.fn();
 let settingsRecord;
 let messagingRecord;
+let fetchSpy;
 
 vi.mock('../../../packages/core/src/shared/hooks/useSettings.js', () => ({
     useSettings: () => ({
@@ -70,8 +71,29 @@ beforeEach(() => {
     updateSpy.mockReset();
     settingsRecord = { developerMode: true, sdkEndpoints: {} };
     messagingRecord = null;
+    fetchSpy = vi.fn(async (value) => {
+        const url = new URL(value);
+        if (url.pathname.endsWith('/api/status')) {
+            const coin = url.pathname.split('/').filter(Boolean)[0];
+            return { ok: true, json: async () => ({ available: { [coin]: true } }) };
+        }
+        if (url.pathname.endsWith('/status')) {
+            return {
+                ok: true,
+                json: async () => ({ status: 'healthy', tracker_reachable: true, tracker_synced: true }),
+            };
+        }
+        if (url.pathname === '/api/v1/chain-registry') {
+            return { ok: true, json: async () => ({ descriptors: [] }) };
+        }
+        throw new Error(`unexpected endpoint check: ${url.href}`);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
 });
-afterEach(() => cleanup());
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+});
 
 describe('NetworkEndpointsSection', () => {
     it('lists one chevron row per network with its icon area and a summary, and no endpoint fields', () => {
@@ -146,7 +168,7 @@ describe('NetworkEndpointsSection', () => {
         expect(within(block).getByRole('textbox', { name: 'Explorer URL' }).className).toMatch(/input/);
     });
 
-    it('saves an explorer edit without stripping the sibling ports', () => {
+    it('checks a good URL and saves it as a custom endpoint without stripping sibling ports', async () => {
         render(<EndpointsHarness />);
         const block = ltcRegtestBlock();
         fireEvent.change(within(block).getByRole('textbox', { name: 'Explorer URL' }), {
@@ -154,7 +176,9 @@ describe('NetworkEndpointsSection', () => {
         });
         fireEvent.click(within(block).getByRole('button', { name: 'Save Endpoints' }));
 
-        expect(updateSpy).toHaveBeenCalledTimes(1);
+        expect(within(block).getByRole('button', { name: 'Checking Endpoints' })).toBeInTheDocument();
+        await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
         expect(updateSpy.mock.calls[0][0]).toEqual({
             sdkEndpoints: {
                 'litecoin-regtest': {
@@ -165,6 +189,35 @@ describe('NetworkEndpointsSection', () => {
                 },
             },
         });
+    });
+
+    it('refuses an unreachable changed URL and names its server', async () => {
+        fetchSpy.mockRejectedValueOnce(new TypeError('fetch failed'));
+        render(<EndpointsHarness />);
+        const block = bitcoinMainnetBlock();
+        fireEvent.change(within(block).getByLabelText('Explorer URL'), {
+            target: { value: 'https://offline.example' },
+        });
+        fireEvent.click(within(block).getByRole('button', { name: 'Save Endpoints' }));
+
+        expect(await within(block).findByRole('alert')).toHaveTextContent('Explorer URL');
+        expect(updateSpy).not.toHaveBeenCalled();
+    });
+
+    it('refuses an explorer serving the wrong chain and names its server', async () => {
+        fetchSpy.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({ available: { LTC: true } }),
+        });
+        render(<EndpointsHarness />);
+        const block = bitcoinMainnetBlock();
+        fireEvent.change(within(block).getByLabelText('Explorer URL'), {
+            target: { value: 'https://litecoin-explorer.example' },
+        });
+        fireEvent.click(within(block).getByRole('button', { name: 'Save Endpoints' }));
+
+        expect(await within(block).findByRole('alert')).toHaveTextContent('Explorer URL');
+        expect(updateSpy).not.toHaveBeenCalled();
     });
 
     it('refuses an invalid URL, marks its field, and clears that error on change', async () => {
@@ -199,7 +252,7 @@ describe('NetworkEndpointsSection', () => {
         );
     });
 
-    it('saves an explorer edit on a chain that has no hub endpoint', () => {
+    it('saves an explorer edit on a chain that has no hub endpoint', async () => {
         // Testnet chains ship without a hub, so their Hub URL field starts
         // empty; an untouched empty field is the chain's default, not an error.
         render(<EndpointsHarness />);
@@ -211,8 +264,8 @@ describe('NetworkEndpointsSection', () => {
         });
         fireEvent.click(within(block).getByRole('button', { name: 'Save Endpoints' }));
 
+        await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
         expect(block.querySelector('[data-form-errors]')).toBeNull();
-        expect(updateSpy).toHaveBeenCalledTimes(1);
         expect(updateSpy.mock.calls[0][0].sdkEndpoints['bitcoin-testnet']).toMatchObject({
             explorerUrl: 'https://explorer.example.com',
             hubUrl: '',
@@ -233,7 +286,7 @@ describe('NetworkEndpointsSection', () => {
         expect(block.querySelector('[data-form-errors]')).toHaveTextContent(/Hub URL/);
     });
 
-    it('removes trailing slashes before saving an override', () => {
+    it('removes trailing slashes before saving an override', async () => {
         render(<EndpointsHarness />);
         const block = bitcoinMainnetBlock();
         fireEvent.change(within(block).getByRole('textbox', { name: 'Hub URL' }), {
@@ -241,6 +294,7 @@ describe('NetworkEndpointsSection', () => {
         });
         fireEvent.click(within(block).getByRole('button', { name: 'Save Endpoints' }));
 
+        await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
         expect(updateSpy.mock.calls[0][0].sdkEndpoints['bitcoin-mainnet'].hubUrl)
             .toBe('https://private.example.com/BTC');
     });
@@ -263,12 +317,12 @@ describe('NetworkEndpointsSection', () => {
             target: { value: 'https://private.example.com/BTC' },
         });
 
-        expect(within(block).getByText(/host isn't contacted/)).toHaveTextContent(
-            /If it's unreachable, this network's balances, history and transactions may be unavailable\./,
+        expect(within(block).getByText(/host is checked when you save/)).toHaveTextContent(
+            /If it becomes unreachable, this network's balances, history and transactions may be unavailable\./,
         );
     });
 
-    it('treats an emptied field as "use the default", not as no endpoint', () => {
+    it('treats an emptied field as "use the default", not as no endpoint', async () => {
         render(<EndpointsHarness />);
         const block = ltcRegtestBlock();
         fireEvent.change(within(block).getByRole('textbox', { name: 'Explorer URL' }), {
@@ -279,6 +333,7 @@ describe('NetworkEndpointsSection', () => {
         });
         fireEvent.click(within(block).getByRole('button', { name: 'Save Endpoints' }));
 
+        await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
         expect(updateSpy.mock.calls[0][0].sdkEndpoints['litecoin-regtest'].encoderUrl)
             .toBe(LTC_REGTEST.encoder);
     });
@@ -341,6 +396,7 @@ describe('NetworkEndpointsSection', () => {
                 },
             },
         }));
+        expect(fetchSpy).not.toHaveBeenCalled();
     });
 
     it('reports a successful manual registry refresh as complete', async () => {
@@ -423,7 +479,7 @@ describe('NetworkEndpointsSection', () => {
         render(<EndpointsHarness />);
         fireEvent.click(screen.getByRole('button', { name: /^Refresh Now/ }));
 
-        expect(await screen.findByText(/registry host could not be reached/)).toHaveTextContent(
+        expect(await screen.findByText(/registry host couldn't be reached/)).toHaveTextContent(
             'The networks bundled with this wallet remain active.',
         );
     });

@@ -30,6 +30,6 @@ describe('no help icon on read-only fact rows (G121)', () => {
     it('the poll votes and voters line has no ballot InfoTip; the editor keeps its own', () => {
         const source = read('routes/PollDetail.jsx');
         expect(source).not.toContain('const ballotTip');
-        expect(source.match(/aria="About ballot choices"/g)).toHaveLength(1);
+        expect(source.match(/aria=\{t\('screen\.pinned08\.poll\.ballotChoices'/g)).toHaveLength(1);
     });
 });

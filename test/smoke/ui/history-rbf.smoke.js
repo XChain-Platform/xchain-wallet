@@ -85,8 +85,8 @@ assert.match(
 
 // The flow's error text is written for developers, so every RBF failure the
 // card shows goes through the helper and none reaches the screen raw.
-assert.match(histSrc, /setError\(rbfFailureMessage\(err,/, 'speed-up and cancel failures read in plain words');
-assert.match(histSrc, /setError\(rbfFailureMessage\(undoErr,/, 'undo failures read in plain words');
+assert.match(histSrc, /setError\(\s*rbfFailureMessage\(\s*err,/, 'speed-up and cancel failures read in plain words');
+assert.match(histSrc, /setError\(\s*rbfFailureMessage\(\s*undoErr,/, 'undo failures read in plain words');
 assert.doesNotMatch(
     histSrc,
     /set(?:Rbf)?Error\(\s*(?:err|undoErr)\??\.message/,

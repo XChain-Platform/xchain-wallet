@@ -41,25 +41,38 @@ const chainRegistry = {
 // the wallet has provisioned for two different vault accounts.
 const ADDR_A = {
     id: 'addr-a', chain: 'bitcoin', network: 'regtest',
-    derivationPath: "m/86'/0'/0'/0/0", accountId: 'acct-a',
+    derivationPath: "m/86'/0'/0'/0/0", accountId: 'acct-a', publicKey: '02AA',
 };
 const ADDR_B = {
     id: 'addr-b', chain: 'bitcoin', network: 'regtest',
-    derivationPath: "m/86'/0'/1'/0/0", accountId: 'acct-b',
+    derivationPath: "m/86'/0'/1'/0/0", accountId: 'acct-b', publicKey: '02bb',
+};
+const ADDR_W2 = {
+    id: 'addr-w2', chain: 'bitcoin', network: 'regtest',
+    derivationPath: ADDR_A.derivationPath, accountId: 'acct-w2', publicKey: '02cc',
 };
 
 const COSIGNER_A = {
     id: 'cosigner-a', walletId: 'wallet-1', chainId: 'bitcoin-regtest',
     name: 'Agent A', aggregateAddress: 'bcrt1paggA',
-    daemonDerivationPath: ADDR_A.derivationPath, enabled: true,
+    daemonDerivationPath: ADDR_A.derivationPath, daemonPubkey: '02aa', enabled: true,
 };
 const COSIGNER_B = {
     id: 'cosigner-b', walletId: 'wallet-1', chainId: 'bitcoin-regtest',
     name: 'Agent B', aggregateAddress: 'bcrt1paggB',
-    daemonDerivationPath: ADDR_B.derivationPath, enabled: true,
+    daemonDerivationPath: ADDR_B.derivationPath, daemonPubkey: '02bb', enabled: true,
+};
+const COSIGNER_W2 = {
+    id: 'cosigner-w2', walletId: 'wallet-2', chainId: 'bitcoin-regtest',
+    name: 'Agent W2', aggregateAddress: 'bcrt1paggW2',
+    daemonDerivationPath: ADDR_W2.derivationPath, daemonPubkey: '02cc', enabled: true,
 };
 
-function fakeVault({ grantedAccounts = [] } = {}) {
+function fakeVault({
+    grantedAccounts = [],
+    addresses = [ADDR_A, ADDR_B],
+    coSignerAccounts = [COSIGNER_A, COSIGNER_B, COSIGNER_W2],
+} = {}) {
     const site = {
         id: 'site-1',
         origin: ORIGIN,
@@ -73,12 +86,16 @@ function fakeVault({ grantedAccounts = [] } = {}) {
     };
     /** @type {Map<string, object>} */
     const sites = new Map([[site.id, site]]);
-    const addresses = [ADDR_A, ADDR_B];
-    const coSignerAccounts = [COSIGNER_A, COSIGNER_B];
+    const accounts = [
+        { id: 'acct-a', walletId: 'wallet-1' },
+        { id: 'acct-b', walletId: 'wallet-1' },
+        { id: 'acct-w2', walletId: 'wallet-2' },
+    ];
     return {
         _sites: sites,
         settings: { get: async () => ({}) },
         addresses: { list: async () => addresses },
+        accounts: { get: async (id) => accounts.find((a) => a.id === id) ?? null },
         coSignerAccounts: {
             findBy: async (field, value) => coSignerAccounts.filter((a) => a[field] === value),
         },
@@ -132,6 +149,34 @@ describe('bridge.coSign: connect-time account scope', () => {
         expect(res.error.message).toMatch(/ADDRESS_NOT_PERMITTED/);
     });
 
+    it('gives scoped sites the same refusal for unknown and out-of-grant addresses', async () => {
+        const vault = fakeVault({ grantedAccounts: ['acct-a'] });
+        const approvals = fakeApprovals({ approved: true, password: 'pw' });
+        const unknownAddress = 'bcrt1pnone';
+        const unknown = await coSign(vault, { approvals, req: { aggregateAddress: unknownAddress } });
+        const outside = await coSign(vault, {
+            approvals,
+            req: { aggregateAddress: COSIGNER_B.aggregateAddress },
+        });
+
+        expect(approvals.calls).toHaveLength(0);
+        expect(unknown.error.code).toBe('ADDRESS_NOT_AUTHORIZED');
+        expect(outside.error.code).toBe('ADDRESS_NOT_AUTHORIZED');
+        expect(unknown.error.message).toBe(`bridge: ADDRESS_NOT_PERMITTED (${unknownAddress})`);
+        expect(outside.error.message).toBe(`bridge: ADDRESS_NOT_PERMITTED (${COSIGNER_B.aggregateAddress})`);
+        expect(Object.keys(unknown.error)).toEqual(Object.keys(outside.error));
+    });
+
+    it('keeps the precise unknown-account refusal for a wildcard grant', async () => {
+        const vault = fakeVault({ grantedAccounts: [] });
+        const approvals = fakeApprovals({ approved: false });
+        const res = await coSign(vault, { approvals, req: { aggregateAddress: 'bcrt1pnone' } });
+
+        expect(approvals.calls).toHaveLength(0);
+        expect(res.error.code).toBe('ACCOUNT_NOT_AUTHORIZED');
+        expect(res.error.message).toMatch(/UNKNOWN_COSIGNER_ACCOUNT/);
+    });
+
     it('still prompts for a co-sign request inside the grant', async () => {
         const vault = fakeVault({ grantedAccounts: ['acct-a'] });
         // The approval stub rejects, so the assertion below proves the scope
@@ -153,5 +198,51 @@ describe('bridge.coSign: connect-time account scope', () => {
 
         expect(approvals.calls.length, 'wildcard grant still prompts, never auto-denies').toBe(1);
         expect(res.error.name).toBe('UserRejectedError');
+    });
+
+    it('does not let another wallet record at the same path satisfy the account grant', async () => {
+        const vault = fakeVault({
+            grantedAccounts: ['acct-a'],
+            addresses: [ADDR_A, ADDR_W2, ADDR_B],
+        });
+        const approvals = fakeApprovals({ approved: false });
+        const res = await coSign(vault, {
+            approvals,
+            req: { aggregateAddress: COSIGNER_W2.aggregateAddress },
+        });
+
+        expect(approvals.calls).toHaveLength(0);
+        expect(res.error.message).toMatch(/ADDRESS_NOT_PERMITTED/);
+    });
+
+    it('finds the granted owner when another wallet record at the same path comes first', async () => {
+        const vault = fakeVault({
+            grantedAccounts: ['acct-a'],
+            addresses: [ADDR_W2, ADDR_A, ADDR_B],
+        });
+        const approvals = fakeApprovals({ approved: false });
+        const res = await coSign(vault, {
+            approvals,
+            req: { aggregateAddress: COSIGNER_A.aggregateAddress },
+        });
+
+        expect(approvals.calls).toHaveLength(1);
+        expect(res.error.name).toBe('UserRejectedError');
+    });
+
+    it('refuses an owner whose daemon public key does not match the stored address', async () => {
+        const mismatched = { ...COSIGNER_A, daemonPubkey: '02ff' };
+        const vault = fakeVault({
+            grantedAccounts: ['acct-a'],
+            coSignerAccounts: [mismatched],
+        });
+        const approvals = fakeApprovals({ approved: false });
+        const res = await coSign(vault, {
+            approvals,
+            req: { aggregateAddress: mismatched.aggregateAddress },
+        });
+
+        expect(approvals.calls).toHaveLength(0);
+        expect(res.error.message).toMatch(/ADDRESS_NOT_PERMITTED/);
     });
 });

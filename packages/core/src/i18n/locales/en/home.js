@@ -148,6 +148,22 @@ const messages = {
     'home.wide.nft.worthLastSale': 'About {value} at the last sale.',
     'home.filter.searchAll': 'Search coins, tokens and NFTs…',
     'home.filter.searchAllByName': 'Search coins, tokens and NFTs by name',
+    'home.homeCouldntLoadBalancesReason': "Couldn't load balances. {reason}",
+    'home.homeCouldntLoadBalancesTryAgain': "Couldn't load balances. Try again.",
+    'home.homeCouldntRefreshBalancesRateLimited':
+        "Couldn't refresh balances. The service asked the wallet to slow down. Try again in a moment.",
+    'home.homeCouldntRefreshBalancesTryAgain': "Couldn't refresh balances. Try again.",
+    'home.homeFailedToLoadWallets': 'Failed to load wallets.',
+    'home.homeHideCount': 'Hide {count}',
+    'home.homeLikelySpamTokensDetected':
+        '{count, plural, one {# likely-spam token} other {# likely-spam tokens}} detected. Bulk-hide?',
+    'home.homeLoadBalances': 'load balances',
+    'home.homeNetworkActionNeedsConnection': '{label} needs a network connection.',
+    'home.homeNoWalletsFound': 'No wallets found.',
+    'home.homeRefreshBalances': 'refresh balances',
+    'home.homeRefreshingBalances': 'Refreshing balances',
+    'home.homeSavedBalancesAfterError':
+        '{error} Showing saved balances from the last successful sync.',
 };
 
 addEnglish(messages);

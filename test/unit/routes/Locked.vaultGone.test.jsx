@@ -28,7 +28,7 @@ import {
 import { hydrateEnvelopeError, serializeError } from '../../../packages/extension/src/background/MessageHost.js';
 import { clearDemoWalletId, clearLockoutState } from '../../../packages/core/src/flows/index.js';
 
-const GENERIC = 'Could not unlock the wallet. Close and reopen the app, then try again.';
+const GENERIC = 'Couldn\'t unlock the wallet. Close and reopen the app, then try again.';
 
 beforeEach(() => {
     clearDemoWalletId();
@@ -113,7 +113,7 @@ describe('Locked screen when the unlock finds the vault gone', () => {
         expect(onRouted).not.toHaveBeenCalled();
     });
 
-    it('a shell that does not wire the route keeps the generic sentence', async () => {
+    it('a shell that doesn\'t wire the route keeps the generic sentence', async () => {
         const unlockWallet = vi.fn().mockRejectedValue(new VaultEvictedError());
         render(
             <MessagingProvider shell="web" messaging={{ unlockWallet }}>

@@ -136,18 +136,18 @@ describe('ListForkForm lays out every non-signing state through FormPage', () =>
     // forks it into a new list of the wallet's own (below).
     it('shows the ownership warning as the FormPage notice', async () => {
         const container = mountFork({ owner: OTHER_OWNER, Form: ListEditRoute });
-        await waitFor(() => expect(container.textContent).toContain('This wallet cannot edit it.'));
+        await waitFor(() => expect(container.textContent).toContain('This wallet can\'t edit it.'));
         const status = container.querySelector('[data-form-status]');
         expect(status).not.toBeNull();
-        expect(status.textContent).toContain('is not an address in this wallet');
+        expect(status.textContent).toContain('isn\'t an address in this wallet');
         formPageRoot(container, status);
         noBareChild(container, '[data-variant]');
     });
 
-    it('forks a list the wallet does not own into a new list of its own', async () => {
+    it('forks a list the wallet doesn\'t own into a new list of its own', async () => {
         const container = mountFork({ owner: OTHER_OWNER });
-        expect(await screen.findByText(/You do not own list #2700, so the fork is a new list/)).toBeTruthy();
-        expect(container.textContent).not.toContain('This wallet cannot edit it.');
+        expect(await screen.findByText(/You don't own list #2700, so the fork is a new list/)).toBeTruthy();
+        expect(container.textContent).not.toContain('This wallet can\'t edit it.');
         expect(screen.getByRole('button', { name: /^Publish fork$/i })).toBeEnabled();
     });
 

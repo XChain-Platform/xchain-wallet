@@ -52,7 +52,7 @@ describe('ComposeMessage turns a failed send into a sentence', () => {
         const calls = SRC.match(/showSubmitFailure\(err(?:, \{ clearPubkeyError: true \})?\)/g) || [];
         expect(calls.length, 'the confirm-flow catch and the legacy submit catch share one failure mapper')
             .toBe(2);
-        const mappings = SRC.match(/submitFailureMessage\(err, \{[\s\S]{0,160}?\}\)/g) || [];
+        const mappings = SRC.match(/submitFailureMessage\(err, \{[\s\S]{0,260}?\}\)/g) || [];
         expect(mappings).toHaveLength(1);
         expect(mappings[0]).toContain("fallback: err?.message || 'Send failed.'");
         expect(mappings[0]).toContain('coinTicker: nativeTicker');

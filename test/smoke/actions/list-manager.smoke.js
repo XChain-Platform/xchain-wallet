@@ -110,7 +110,7 @@ assert.ok(/wait-index/.test(forkSrc), 'ListForkForm has a wait-index stage for t
 assert.ok(/Not available when another phone signs/.test(forkSrc),
     'ListForkForm blocks watcher mode only for the two-leg (add+remove) case');
 assert.ok(/REPOINT_TARGETS/.test(forkSrc), 'ListForkForm defines the repoint-rail consumer classes');
-assert.ok(/stays live everywhere it is referenced/.test(forkSrc),
+assert.ok(/stays live everywhere it's referenced/.test(forkSrc),
     'ListForkForm keeps the "old list stays live" warning for chains without list-edit resolution');
 assert.ok(/editResolutionActive/.test(forkSrc),
     'ListForkForm branches its copy on list-edit resolution');

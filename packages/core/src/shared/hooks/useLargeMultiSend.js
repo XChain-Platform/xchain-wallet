@@ -1,0 +1,181 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC - https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of XChain Platform. Licensed under the GNU Affero
+// General Public License v3.0 or later; see LICENSE.md. A commercial
+// license (without AGPL source-disclosure terms) is available -
+// contact legal@dankest.llc.
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMessaging } from '../useMessaging.js';
+import { withAutoLockHold } from './autoLockGuard.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
+
+export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
+    const { messaging } = useMessaging();
+    const [unfinished, setUnfinished] = useState([]);
+    const [job, setJobState] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState(null);
+    const aliveRef = useRef(false);
+    const busyRef = useRef(false);
+    const operationRef = useRef(0);
+    const viewRef = useRef(0);
+    const jobRef = useRef(null);
+
+    const setJob = useCallback((nextJob) => {
+        jobRef.current = nextJob;
+        setJobState(nextJob);
+    }, []);
+
+    const begin = useCallback(() => {
+        if (busyRef.current) return null;
+        busyRef.current = true;
+        const operation = operationRef.current + 1;
+        operationRef.current = operation;
+        viewRef.current += 1;
+        setBusy(true);
+        setError(null);
+        return operation;
+    }, []);
+
+    const finish = useCallback((operation) => {
+        if (!aliveRef.current || operationRef.current !== operation) return;
+        busyRef.current = false;
+        setBusy(false);
+    }, []);
+
+    const current = useCallback(
+        (operation) => aliveRef.current && operationRef.current === operation,
+        [],
+    );
+
+    const reload = useCallback(async () => {
+        const operation = begin();
+        if (operation === null) return null;
+        try {
+            const response = await messaging.largeMultiSendList({ walletId });
+            if (!current(operation)) return null;
+            const jobs = Array.isArray(response?.jobs) ? response.jobs : [];
+            setUnfinished(jobs);
+            return jobs;
+        } catch (cause) {
+            if (current(operation)) setError(cause);
+            return null;
+        } finally {
+            finish(operation);
+        }
+    }, [begin, current, finish, messaging, walletId]);
+
+    const start = useCallback(async ({ chainId, from, rows, feeRate }) => {
+        const operation = begin();
+        if (operation === null) return null;
+        try {
+            const started = await withAutoLockHold(() => messaging.largeMultiSendStart({
+                walletId,
+                chainId,
+                from,
+                rows,
+                feeRate,
+            }));
+            const jobId = started?.jobId;
+            const status = await messaging.largeMultiSendStatus({ walletId, jobId });
+            if (!current(operation)) return null;
+            setJob({ jobId, ...status, chainId });
+            return jobId;
+        } catch (cause) {
+            if (current(operation)) setError(cause);
+            return null;
+        } finally {
+            finish(operation);
+        }
+    }, [begin, current, finish, messaging, setJob, walletId]);
+
+    const open = useCallback(async (jobId, chainId) => {
+        const operation = begin();
+        if (operation === null) return null;
+        try {
+            const status = await messaging.largeMultiSendStatus({ walletId, jobId });
+            if (!current(operation)) return null;
+            const listed = unfinished.find((entry) => entry?.jobId === jobId);
+            const resumedChainId = chainId || listed?.chainId;
+            setJob({
+                jobId,
+                ...status,
+                ...(resumedChainId ? { chainId: resumedChainId } : {}),
+            });
+            return jobId;
+        } catch (cause) {
+            if (current(operation)) setError(cause);
+            return null;
+        } finally {
+            finish(operation);
+        }
+    }, [begin, current, finish, messaging, setJob, unfinished, walletId]);
+
+    const resume = useCallback(async () => {
+        const operation = begin();
+        if (operation === null) return null;
+        const jobId = jobRef.current?.jobId;
+        try {
+            await withAutoLockHold(() => messaging.largeMultiSendResume({ walletId, jobId }));
+            const status = await messaging.largeMultiSendStatus({ walletId, jobId });
+            const response = await messaging.largeMultiSendList({ walletId });
+            if (!current(operation)) return null;
+            const chainId = jobRef.current?.chainId;
+            setJob({ jobId, ...status, ...(chainId ? { chainId } : {}) });
+            setUnfinished(Array.isArray(response?.jobs) ? response.jobs : []);
+            return jobId;
+        } catch (cause) {
+            if (current(operation)) setError(cause);
+            return null;
+        } finally {
+            finish(operation);
+        }
+    }, [begin, current, finish, messaging, setJob, walletId]);
+
+    useEffect(() => {
+        aliveRef.current = true;
+        setJob(null);
+        setUnfinished([]);
+        reload();
+        return () => {
+            aliveRef.current = false;
+            operationRef.current += 1;
+            viewRef.current += 1;
+            busyRef.current = false;
+        };
+    }, [messaging, reload, setJob, walletId]);
+
+    useEffect(() => {
+        if (job?.state !== 'running' || busy) return undefined;
+        const jobId = job.jobId;
+        const view = viewRef.current;
+        let cancelled = false;
+        let pending = false;
+        const poll = async () => {
+            if (cancelled || pending || busyRef.current) return;
+            pending = true;
+            try {
+                const status = await messaging.largeMultiSendStatus({ walletId, jobId });
+                if (!cancelled && aliveRef.current && viewRef.current === view) {
+                    const chainId = jobRef.current?.chainId;
+                    setJob({ jobId, ...status, ...(chainId ? { chainId } : {}) });
+                }
+            } catch (cause) {
+                if (!cancelled && aliveRef.current && viewRef.current === view) setError(cause);
+            } finally {
+                pending = false;
+            }
+        };
+        const stopPoll = startVisibleInterval(poll, intervalMs);
+        return () => {
+            cancelled = true;
+            stopPoll();
+        };
+    }, [busy, intervalMs, job, messaging, setJob, walletId]);
+
+    return { unfinished, job, busy, error, start, open, resume, reload };
+}

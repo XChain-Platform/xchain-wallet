@@ -26,6 +26,7 @@ import {
     result,
 } from './validate.js';
 import { WALLET_MODES, WALLET_MODE_DEFAULT } from './wallet.js';
+import { validateTheme } from '../theme/format/validateTheme.js';
 import {
     AUTOLOCK_MINUTES_DEFAULT,
     AUTOLOCK_MINUTES_MAX,
@@ -346,8 +347,10 @@ export function lookalikeWarningsEnabled(settings) {
 
 /**
  * @typedef {Object} Settings
- * @property {4} schemaVersion
+ * @property {5} schemaVersion
  * @property {typeof THEMES[number]} theme
+ * @property {string} [colorTheme] v5-tolerant. The selected bundled or imported color theme id; absent reads as xchain.
+ * @property {object[]} [importedThemes] v5-tolerant. Valid token-only theme records imported by the user; absent reads as an empty list.
  * @property {typeof REDUCED_MOTION_MODES[number]} reducedMotion        v2: `auto` follows the OS `prefers-reduced-motion`; `always` forces reduce; `never` ignores the OS preference
  * @property {number} autolockMinutes
  * @property {string} fiatCurrency
@@ -465,6 +468,8 @@ export function createDefaultSettings() {
     return {
         schemaVersion: CURRENT_VERSION,
         theme: 'system',
+        colorTheme: 'xchain',
+        importedThemes: [],
         reducedMotion: 'auto',
         autolockMinutes: AUTOLOCK_MINUTES_DEFAULT,
         fiatCurrency: 'USD',
@@ -597,6 +602,19 @@ export function validateSettings(record) {
     const r = /** @type {Settings} */ (record);
     check(errors, 'schemaVersion', r.schemaVersion === CURRENT_VERSION, `must be ${CURRENT_VERSION}`);
     check(errors, 'theme', isOneOf(r.theme, THEMES), `must be one of ${THEMES.join(', ')}`);
+    if (r.colorTheme !== undefined) {
+        check(errors, 'colorTheme', isNonEmptyString(r.colorTheme), 'must be a non-empty string when present');
+    }
+    if (r.importedThemes !== undefined) {
+        check(
+            errors,
+            'importedThemes',
+            isArray(r.importedThemes)
+                && r.importedThemes.every((theme) => validateTheme(theme).ok)
+                && new Set(r.importedThemes.map((theme) => theme.id)).size === r.importedThemes.length,
+            'must be an array of valid themes with unique ids when present',
+        );
+    }
     check(errors, 'reducedMotion', isOneOf(r.reducedMotion, REDUCED_MOTION_MODES), `must be one of ${REDUCED_MOTION_MODES.join(', ')}`);
     check(errors, 'autolockMinutes', isNonNegativeInteger(r.autolockMinutes), 'must be a non-negative integer');
     check(errors, 'fiatCurrency', isNonEmptyString(r.fiatCurrency), 'must be a non-empty string');

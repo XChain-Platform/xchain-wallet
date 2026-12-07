@@ -133,7 +133,7 @@ describe('RenameAccountForm submission', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
 
         expect(await screen.findByText(
-            'messaging.renameAccount is not available in this shell.',
+            'messaging.renameAccount isn\'t available in this shell.',
         )).toBeTruthy();
         expect(props.onRenamed).not.toHaveBeenCalled();
     });
@@ -143,7 +143,7 @@ describe('RenameAccountForm submission failures', () => {
     it.each([
         [new Error('Rename refused'), 'Rename refused'],
         [{}, 'Failed to rename account.'],
-    ])('shows the failure and does not report completion', async (failure, message) => {
+    ])('shows the failure and doesn\'t report completion', async (failure, message) => {
         messaging.renameAccount.mockRejectedValue(failure);
         const { props } = mount();
 

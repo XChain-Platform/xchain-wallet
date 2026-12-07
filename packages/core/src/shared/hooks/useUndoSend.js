@@ -54,12 +54,12 @@ export function useUndoSend({ onElapsed, onCancelHold, now, setTick, clearTick }
             },
             onElapsed: () => {
                 if (!mountedRef.current) return;
-                setStatus('elapsed');
+                setStatus('elapsed'); // i18n-ignore: undo state identifier
                 if (onElapsedRef.current) onElapsedRef.current();
             },
             onCancel: () => {
                 if (!mountedRef.current || quietStopRef.current) return;
-                setStatus('cancelled');
+                setStatus('cancelled'); // i18n-ignore: undo state identifier
                 if (onCancelHoldRef.current) onCancelHoldRef.current();
             },
         };
@@ -90,7 +90,7 @@ export function useUndoSend({ onElapsed, onCancelHold, now, setTick, clearTick }
             quietStopRef.current = false;
         }
         if (mountedRef.current) {
-            setStatus('idle');
+            setStatus('idle'); // i18n-ignore: undo state identifier
             setRemaining(0);
         }
     }, []);

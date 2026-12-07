@@ -78,6 +78,7 @@ import { isHardwareWallet } from '../../../flows/hardwareWallet.js';
 import { userFacingMessage } from '../../utils/userFacingMessage.js';
 import { submitFailureMessage } from '../../utils/submitFailureMessage.js';
 import { useLongOperationStatus } from '../../hooks/useLongOperationStatus.js';
+import { startVisibleInterval } from '../../utils/visibleInterval.js';
 import { ADDRESS_TYPE_LABEL } from '../../utils/addressTypeLabel.js';
 import { blurNumberInputOnWheel } from '../../utils/formInput.js';
 import { useProtectedScreen } from '../../utils/screenGuard.js';
@@ -99,6 +100,10 @@ import '../../../i18n/locales/en/importWallet.js';
 import '../../../i18n/locales/en/send.js';
 import '../../../i18n/locales/en/settings.js';
 import '../../../i18n/locales/en/ui.js';
+import '../../../i18n/locales/en/composeMessage.js';
+import '../../../i18n/locales/en/components.js';
+import '../../../i18n/locales/en/screens/g01d.js';
+import '../../../i18n/locales/en/screens/pinned22b.js';
 
 /** How often the Backup panel asks the background whether a batched publish came due. */
 const AUTO_SYNC_POLL_MS = 15_000;
@@ -110,14 +115,18 @@ function isWrongPasswordError(err) {
     return name === 'AeadAuthError' || name === 'InvalidPasswordError';
 }
 
-const INCORRECT_PASSWORD = 'Incorrect password.';
+const INCORRECT_PASSWORD = t('composeMessage.incorrectPassword', {}, 'Incorrect password.');
 
 /** Plain copy for a password-gated backup step that failed. */
 function passwordStepFailure(err, fallback) {
     return isWrongPasswordError(err) ? INCORRECT_PASSWORD : userFacingMessage(err, fallback);
 }
 
-const PUBLISH_FAILED = 'Failed to publish labels.';
+const PUBLISH_FAILED = t(
+    'screen.BackupSection.failedToPublishLabels',
+    {},
+    'Failed to publish labels.',
+);
 
 // The host's refusal when a label step reached it with no password and no
 // pooled signer: the session's pool emptied after the page read it.
@@ -210,6 +219,7 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
         setRevealPassphrase(null);
         setRevealedWalletId(null);
         setMnemonicHidden(true);
+        // i18n-ignore: internal value, not rendered
         setRevealStage('idle');
         setRevealError(null);
     }, [activeWalletId]);
@@ -277,8 +287,8 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
                 .catch(() => { /* locked or not wired: leave the row hidden */ });
         };
         poll();
-        const id = setInterval(poll, AUTO_SYNC_POLL_MS);
-        return () => { live = false; clearInterval(id); };
+        const stopPoll = startVisibleInterval(poll, AUTO_SYNC_POLL_MS);
+        return () => { live = false; stopPoll(); };
     }, [messaging, only]);
 
     const autoSyncDue = Boolean(autoSync?.due) && publishStage === 'idle';
@@ -293,11 +303,19 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
     const onExport = async (password) => {
         if (exporting) return;
         if (typeof messaging?.exportBackupFile !== 'function') {
-            setExportError('Backup export is not wired in this shell yet.');
+            setExportError(t(
+                'screen.BackupSection.backupExportNotWired',
+                {},
+                "Backup export isn't wired in this shell yet.",
+            ));
             return;
         }
         if (!activeWallet?.id) {
-            setExportError('No active wallet to back up.');
+            setExportError(t(
+                'screen.BackupSection.noActiveWalletToBackUp',
+                {},
+                'No active wallet to back up.',
+            ));
             return;
         }
         const walletId = activeWallet.id;
@@ -365,7 +383,11 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
             if (attempt !== exportAttemptRef.current) return;
             setExportError(stage === 'save'
                 ? t('settings.backup.couldNotSaveTheBackupFile')
-                : userFacingMessage(err, 'Could not export the backup. Try again.'));
+                : userFacingMessage(err, t(
+                    'screen.BackupSection.couldNotExportBackup',
+                    {},
+                    "Couldn't export the backup. Try again.",
+                )));
         } finally {
             if (attempt === exportAttemptRef.current) setExporting(false);
         }
@@ -386,11 +408,15 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
 
     const onReveal = async (password) => {
         if (typeof messaging?.revealMnemonicRequest !== 'function') {
-            setRevealError('Recovery phrase reveal is not wired in this shell yet.');
+            setRevealError(t(
+                'screen.BackupSection.recoveryPhraseRevealNotWired',
+                {},
+                "Recovery phrase reveal isn't wired in this shell yet.",
+            ));
             return;
         }
         if (!activeWallet?.id) {
-            setRevealError('No active wallet.');
+            setRevealError(t('settings.thisWallet.noActiveWallet', {}, 'No active wallet.'));
             return;
         }
         const walletId = activeWallet.id;
@@ -407,14 +433,23 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
             setRevealPassphraseEnabled(Boolean(r?.passphraseEnabled));
             setRevealPassphrase(typeof r?.bip39Passphrase === 'string' ? r.bip39Passphrase : null);
             setRevealedWalletId(walletId);
+            // i18n-ignore: internal value, not rendered
             setRevealStage('shown');
             setMnemonicHidden(true);
         } catch (err) {
             if (attempt !== revealAttemptRef.current || activeWalletIdRef.current !== walletId) return;
             const name = err?.name || '';
             const msg = name === 'NoMnemonicForWifOnlyError'
-                ? 'This wallet was imported from a private key only. There is no recovery phrase to reveal.'
-                : passwordStepFailure(err, 'Could not show the recovery phrase. Try again.');
+                ? t(
+                    'screen.BackupSection.noRecoveryPhraseForPrivateKeyWallet',
+                    {},
+                    'This wallet was imported from a private key only. There is no recovery phrase to reveal.',
+                )
+                : passwordStepFailure(err, t(
+                    'screen.BackupSection.revealFailed',
+                    undefined,
+                    "Couldn't show the recovery phrase. Try again.",
+                ));
             setRevealError(msg);
         } finally {
             if (attempt === revealAttemptRef.current) setRevealing(false);
@@ -428,6 +463,7 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
         setRevealPassphrase(null);
         setRevealedWalletId(null);
         setMnemonicHidden(true);
+        // i18n-ignore: internal value, not rendered
         setRevealStage('idle');
         setRevealError(null);
     }
@@ -436,13 +472,18 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
 
     async function runDryRun({ mnemonic: candidate, bip39Passphrase, gapLimit }) {
         if (typeof messaging?.dryRunRestoreRequest !== 'function') {
-            setDryRunError('Dry-run restore is not wired in this shell yet.');
+            setDryRunError(t(
+                'screen.BackupSection.dryRunRestoreNotWired',
+                {},
+                "Dry-run restore isn't wired in this shell yet.",
+            ));
             return;
         }
         if (!activeWallet?.id) {
-            setDryRunError('No active wallet.');
+            setDryRunError(t('settings.thisWallet.noActiveWallet', {}, 'No active wallet.'));
             return;
         }
+        // i18n-ignore: internal value, not rendered
         setDryRunStage('running');
         setDryRunError(null);
         try {
@@ -453,12 +494,21 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
                 gapLimit,
             });
             setDryRunResult(r);
+            // i18n-ignore: internal value, not rendered
             setDryRunStage('result');
         } catch (err) {
             // Say what to fix for a mistyped phrase; filter any other flow error to plain copy.
             setDryRunError(err?.name === 'InvalidMnemonicError'
-                ? "That recovery phrase isn't valid. Check each word and its order against this wallet's backup."
-                : userFacingMessage(err, 'Dry-run restore failed.'));
+                ? t(
+                    'screen.BackupSection.invalidRecoveryPhrase',
+                    {},
+                    "That recovery phrase isn't valid. Check each word and its order against this wallet's backup.",
+                )
+                : userFacingMessage(
+                    err,
+                    t('screen.BackupSection.dryRunRestoreFailed', {}, 'Dry-run restore failed.'),
+                ));
+            // i18n-ignore: internal value, not rendered
             setDryRunStage('form');
         }
     }
@@ -466,28 +516,52 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
     function resetDryRun() {
         setDryRunResult(null);
         setDryRunError(null);
+        // i18n-ignore: internal value, not rendered
         setDryRunStage('idle');
     }
 
     async function runPublish({ chainId, password }) {
         // Require a chain with a source address for the FILE action.
-        if (!chainId) { setPublishError('Choose a network with an address to publish labels.'); return; }
+        if (!chainId) {
+            setPublishError(t(
+                'screen.BackupSection.chooseNetworkToPublishLabels',
+                {},
+                'Choose a network with an address to publish labels.',
+            ));
+            return;
+        }
         // Require the wallet credential before preparing encrypted labels,
         // unless the session's pooled signer opens the seed instead.
         const sendPassword = labelAskPassword;
-        if (sendPassword && !password) { setPublishError('Enter your wallet password to publish labels.'); return; }
+        if (sendPassword && !password) {
+            setPublishError(t(
+                'screen.BackupSection.enterPasswordToPublishLabels',
+                {},
+                'Enter your wallet password to publish labels.',
+            ));
+            return;
+        }
         if (typeof messaging?.prepareLabelsRequest !== 'function') {
-            setPublishError('Label preparation is not wired in this shell yet.');
+            setPublishError(t(
+                'screen.BackupSection.labelPreparationNotWired',
+                {},
+                "Label preparation isn't wired in this shell yet.",
+            ));
             return;
         }
         if (typeof messaging?.publishLabelsRequest !== 'function') {
-            setPublishError('Label publish is not wired in this shell yet.');
+            setPublishError(t(
+                'screen.BackupSection.labelPublishNotWired',
+                {},
+                "Label publish isn't wired in this shell yet.",
+            ));
             return;
         }
         if (!activeWallet?.id) {
-            setPublishError('No active wallet.');
+            setPublishError(t('settings.thisWallet.noActiveWallet', {}, 'No active wallet.'));
             return;
         }
+        // i18n-ignore: internal value, not rendered
         setPublishStage('running');
         setPublishError(null);
         setPublishPassword(sendPassword ? password : '');
@@ -513,6 +587,7 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
                 }),
             });
             setPublishResult(r);
+            // i18n-ignore: internal value, not rendered
             setPublishStage('result');
             setPublishPreparation(null);
             // The background clears the pending batch on a successful
@@ -524,10 +599,15 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
             if (!sendPassword && !publishPasswordRef.current && NO_SESSION_RE.test(String(err?.message || ''))) {
                 // The pool emptied since the page read it: ask in place now.
                 setLabelPoolGone(true);
-                setPublishError('Enter your wallet password to publish labels.');
+                setPublishError(t(
+                    'screen.BackupSection.enterPasswordToPublishLabels',
+                    {},
+                    'Enter your wallet password to publish labels.',
+                ));
             } else if (!isUserRejection(err)) {
                 setPublishError(publishStepFailure(err, chainId));
             }
+            // i18n-ignore: internal value, not rendered
             setPublishStage('form');
         } finally {
             setPublishPassword('');
@@ -541,6 +621,7 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
         setPublishPreparation(null);
         setPublishPassword('');
         publishPasswordRef.current = '';
+        // i18n-ignore: internal value, not rendered
         setPublishStage('idle');
     }
 
@@ -553,18 +634,27 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
      */
     async function runRestore({ chainId, password }) {
         if (typeof messaging?.restoreLabelsRequest !== 'function') {
-            setRestoreError('Network restore is not wired in this shell yet.');
+            setRestoreError(t(
+                'screen.BackupSection.networkRestoreNotWired',
+                {},
+                "Network restore isn't wired in this shell yet.",
+            ));
             return;
         }
         if (!activeWallet?.id) {
-            setRestoreError('No active wallet.');
+            setRestoreError(t('settings.thisWallet.noActiveWallet', {}, 'No active wallet.'));
             return;
         }
         const sendPassword = labelAskPassword;
         if (sendPassword && !password) {
-            setRestoreError('Enter your wallet password to check for backed-up contacts.');
+            setRestoreError(t(
+                'screen.BackupSection.enterPasswordToCheckContacts',
+                {},
+                'Enter your wallet password to check for backed-up contacts.',
+            ));
             return;
         }
+        // i18n-ignore: internal value, not rendered
         setRestoreStage('running');
         setRestoreError(null);
         try {
@@ -577,15 +667,25 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
             // authenticated (chainId comes back null on a miss), so the
             // requested chain rides along for the "not found on X" copy.
             setRestoreResult({ ...r, requestedChainId: chainId });
+            // i18n-ignore: internal value, not rendered
             setRestoreStage('result');
         } catch (err) {
             if (!sendPassword && NO_SESSION_RE.test(String(err?.message || ''))) {
                 // The pool emptied since the page read it: ask in place now.
                 setLabelPoolGone(true);
-                setRestoreError('Enter your wallet password to check for backed-up contacts.');
+                setRestoreError(t(
+                    'screen.BackupSection.enterPasswordToCheckContacts',
+                    {},
+                    'Enter your wallet password to check for backed-up contacts.',
+                ));
             } else {
-                setRestoreError(passwordStepFailure(err, 'Failed to check the network for backed-up contacts.'));
+                setRestoreError(passwordStepFailure(err, t(
+                    'screen.BackupSection.failedToCheckNetworkForContacts',
+                    {},
+                    'Failed to check the network for backed-up contacts.',
+                )));
             }
+            // i18n-ignore: internal value, not rendered
             setRestoreStage('form');
         }
     }
@@ -593,6 +693,7 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
     function resetRestore() {
         setRestoreResult(null);
         setRestoreError(null);
+        // i18n-ignore: internal value, not rendered
         setRestoreStage('idle');
     }
 
@@ -713,6 +814,7 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
                     hint={t('settings.backup.useTheWalletPasswordTo')}
                     actionLabel={t('settings.backup.show')}
                     disabled={!activeWallet}
+                    // i18n-ignore: internal value, not rendered
                     onClick={() => { setRevealStage('password'); setRevealError(null); }}
                 />
             )}
@@ -738,6 +840,7 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
                     actionLabel={t('settings.backup.test')}
                     icon={<Icon.VerifyIcon />}
                     disabled={!activeWallet}
+                    // i18n-ignore: internal value, not rendered
                     onClick={() => { setDryRunStage('form'); setDryRunError(null); }}
                 />
             )}
@@ -747,6 +850,7 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
                 <LabelSyncDueNotice
                     changeCount={autoSync?.batch?.changeCount ?? autoSync?.changeCount ?? 0}
                     disabled={!activeWallet}
+                    // i18n-ignore: internal value, not rendered
                     onPublish={() => { setPublishStage('form'); setPublishError(null); }}
                     onDismiss={dismissAutoSync}
                 />
@@ -779,6 +883,7 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
                     hint={t('settings.backup.encryptThisWalletSLabels')}
                     actionLabel={t('settings.backup.publishNow')}
                     disabled={!activeWallet}
+                    // i18n-ignore: internal value, not rendered
                     onClick={() => { setPublishStage('form'); setPublishError(null); }}
                 />
             )}
@@ -803,6 +908,7 @@ export function BackupSection({ activeWallet, onExportInTab, only = null, direct
                     hint={t('settings.backup.looksForLabelsAndContacts')}
                     actionLabel={t('settings.backup.check')}
                     disabled={!activeWallet}
+                    // i18n-ignore: internal value, not rendered
                     onClick={() => { setRestoreStage('form'); setRestoreError(null); }}
                 />
             )}
@@ -1206,8 +1312,16 @@ function DryRunReport({ result, onDone }) {
     const overall = result?.overallMatch === true;
     const perChain = Array.isArray(result?.perChain) ? result.perChain : [];
     const title = overall
-        ? '✓ Backup matches this wallet on every active network.'
-        : '✗ Backup does NOT match this wallet on at least one network.';
+        ? t(
+            'screen.BackupSection.backupMatchesEveryNetwork',
+            {},
+            '✓ Backup matches this wallet on every active network.',
+        )
+        : t(
+            'screen.BackupSection.backupDoesNotMatchEveryNetwork',
+            {},
+            "✗ Backup doesn't match this wallet on at least one network.",
+        );
     return (
         <FormSection title={title} className={cardStyles.card}>
             {perChain.length > 0 ? (
@@ -1250,15 +1364,38 @@ function DryRunChainReport({ chain }) {
         .filter((comparison) => comparison.match !== true)
         .map((comparison) => {
             const derived = derivedByIndex.get(comparison.index);
-            const label = `Address #${comparison.index + 1}`;
-            const address = comparison.derived || derived?.address || 'unknown';
-            const reason = comparison.expected === null
-                ? `not in your wallet yet; this recovery phrase gives ${address}`
-                : `your wallet has ${comparison.expected}, but this recovery phrase gives ${address}`;
+            const label = t(
+                'screen.BackupSection.addressNumber',
+                { number: comparison.index + 1 },
+                'Address #{number}',
+            );
+            const address = comparison.derived || derived?.address || t(
+                'components.balanceChanges.unknown',
+                {},
+                'unknown',
+            );
+            const text = comparison.expected === null
+                ? t(
+                    'screen.BackupSection.addressNotInWallet',
+                    { label, address },
+                    '{label}: not in your wallet yet; this recovery phrase gives {address}',
+                )
+                : t(
+                    'screen.BackupSection.addressDiffers',
+                    { label, expected: comparison.expected, address },
+                    '{label}: your wallet has {expected}, but this recovery phrase gives {address}',
+                );
             return {
                 key: `${comparison.index}-${comparison.expected || 'new'}`,
-                text: `${label}: ${reason}`,
-                detail: { subject: label, message: derived?.path || `index ${comparison.index}` },
+                text,
+                detail: {
+                    subject: label,
+                    message: derived?.path || t(
+                        'screen.BackupSection.indexNumber',
+                        { index: comparison.index },
+                        'index {index}',
+                    ),
+                },
             };
         });
     return (
@@ -1416,12 +1553,20 @@ function BackupExportResult({ result, onDone }) {
         try {
             url = new URL(location.trim());
         } catch {
-            setPointerError('Enter the full HTTPS address where the encrypted backup file is stored.');
+            setPointerError(t(
+                'screen.BackupSection.enterFullHttpsAddress',
+                {},
+                'Enter the full HTTPS address where the encrypted backup file is stored.',
+            ));
             return;
         }
         // Require an encrypted transport because another device fetches the backup from this exact address.
         if (url.protocol !== 'https:') {
-            setPointerError('The backup location must use HTTPS.');
+            setPointerError(t(
+                'screen.BackupSection.backupLocationMustUseHttps',
+                {},
+                'The backup location must use HTTPS.',
+            ));
             return;
         }
         setPointer(uriLib.buildBackupPointer({
@@ -1504,20 +1649,32 @@ function printRecoverySheet() {
  */
 function describeBackup(fallbackWalletName, fileContent) {
     if (typeof fileContent !== 'string') {
-        throw new Error('Backup export returned no file contents.');
+        throw new Error(t(
+            'screen.BackupSection.backupExportReturnedNoContents',
+            {},
+            'Backup export returned no file contents.',
+        ));
     }
     let envelope;
     try {
         envelope = cryptoLib.parseBackupEnvelope(fileContent);
     } catch {
-        throw new Error('Backup export returned an invalid file.');
+        throw new Error(t(
+            'screen.BackupSection.backupExportReturnedInvalidFile',
+            {},
+            'Backup export returned an invalid file.',
+        ));
     }
     const walletName = typeof envelope.walletName === 'string' && envelope.walletName.length > 0
         ? envelope.walletName
         : fallbackWalletName;
     return {
         fileName: backupFileName(walletName, envelope.createdAt),
-        walletName: String(walletName || 'wallet'),
+        walletName: String(walletName || t(
+            'components.tileLook.nounWallet',
+            {},
+            'wallet',
+        )),
     };
 }
 
@@ -1552,7 +1709,10 @@ function PublishLabelsForm({ walletId, busy, error, password, onPasswordChange, 
             .catch((err) => {
                 if (cancelled) return;
                 setChains([]);
-                setChainsError(userFacingMessage(err, 'Failed to load networks.'));
+                setChainsError(userFacingMessage(
+                    err,
+                    t('screen.BackupSection.failedToLoadNetworks', {}, 'Failed to load networks.'),
+                ));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging]);
@@ -1720,7 +1880,10 @@ function RestoreLabelsForm({ walletId, busy, error, onCancel, onSubmit, direct =
             .catch((err) => {
                 if (cancelled) return;
                 setChains([]);
-                setChainsError(userFacingMessage(err, 'Failed to load networks.'));
+                setChainsError(userFacingMessage(
+                    err,
+                    t('screen.BackupSection.failedToLoadNetworks', {}, 'Failed to load networks.'),
+                ));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging]);
@@ -1842,12 +2005,17 @@ function RestoreLabelsForm({ walletId, busy, error, onCancel, onSubmit, direct =
 function restoreLabelsMessage(result) {
     if (!result) return '';
     if (result.skipped === 'wif-only') {
-        return 'This wallet was imported from a private key only. There is no seed to check on-chain backups with.';
+        return t(
+            'screen.BackupSection.noSeedForOnChainBackups',
+            {},
+            'This wallet was imported from a private key only. There is no seed to check on-chain backups with.',
+        );
     }
     if (result.skipped === 'passphrase-required') {
         return t('settings.backup.restorePassphraseRequired');
     }
-    const chainLabel = chainDisplayName(result.chainId || result.requestedChainId) || 'this network';
+    const chainLabel = chainDisplayName(result.chainId || result.requestedChainId)
+        || t('send.rbf.thisChain', {}, 'this network');
     if (result.restored === true) {
         const contacts = Number(result.contactsAdded || 0) + Number(result.contactsUpdated || 0);
         const labels = Number(result.addressesUpdated || 0);
@@ -1855,7 +2023,11 @@ function restoreLabelsMessage(result) {
     }
     const firstError = Array.isArray(result.errors) && result.errors.length > 0 ? result.errors[0] : null;
     if (firstError) return firstError.message;
-    return `No backed-up labels found on ${chainLabel}.`;
+    return t(
+        'screen.BackupSection.noBackedUpLabelsFound',
+        { chainLabel },
+        'No backed-up labels found on {chainLabel}.',
+    );
 }
 
 /**

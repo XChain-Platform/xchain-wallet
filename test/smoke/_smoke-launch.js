@@ -38,6 +38,7 @@ export const RAW_SOURCE_SMOKES = new Set([
     'ui/receive-request-share.smoke.js',
     'ui/send-autocomplete.smoke.js',
     'ui/send-watcher-mode.smoke.js',
+    'ui/token-detail.smoke.js',
     // Audits which locale key the empty Token field placeholder reads.
     'ui/token-field.smoke.js',
     'ui/verify-signature.smoke.js',

@@ -42,10 +42,11 @@ import { isValidAddressAnyNetwork } from '../utils/addressValidation.js';
 import { tickerReferenceError } from '../utils/tickerGrammar.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/scan.js';
+import '../../i18n/locales/en/screens/g11.js';
 import { defaultRegistry } from '../../registry/index.js';
 
 const DEFAULT_CHAIN_REGISTRY = defaultRegistry();
-const PASTE_HELP = 'Paste an xchain: or bitcoin: payment link, an address, or a transaction code. The wallet will identify it and open the matching next step.';
+const PASTE_HELP = t('screen.scanRoute.pasteHelp', undefined, 'Paste an xchain: or bitcoin: payment link, an address, or a transaction code. The wallet will identify it and open the matching next step.');
 
 /**
  * @typedef {(

@@ -427,13 +427,31 @@ describe('trade form style guide primitives', () => {
     it.each([
         'packages/core/src/shared/routes/CreateOrderForm.jsx',
         'packages/core/src/shared/routes/CrossChainSwapForm.jsx',
-        'packages/core/src/shared/routes/SwapForm.jsx',
-        'packages/core/src/shared/routes/DispenserForm.jsx',
-    ])('%s draws its allow and block lists as picker fields', (file) => {
+    ])('%s draws its translated allow and block lists as picker fields', (file) => {
         const source = readFileSync(resolve(process.cwd(), file), 'utf8');
 
-        expect(source).toMatch(/<ListField\s+label="Allow list"/);
-        expect(source).toMatch(/<ListField\s+label="Block list"/);
+        expect(source).toMatch(/<ListField\s+label=\{t\('issue\.allowList', \{\}, 'Allow list'\)\}/);
+        expect(source).toMatch(/<ListField\s+label=\{t\('issue\.blockList', \{\}, 'Block list'\)\}/);
+        expect(source).not.toMatch(/Set Allow-List|Set Block-List/);
+        expect(source).not.toMatch(/styles\.choiceButtons/);
+    });
+
+    it.each([
+        [
+            'packages/core/src/shared/routes/SwapForm.jsx',
+            /<ListField\s+label=\{t\('issue\.allowList', undefined, 'Allow list'\)\}/,
+            /<ListField\s+label=\{t\('issue\.blockList', undefined, 'Block list'\)\}/,
+        ],
+        [
+            'packages/core/src/shared/routes/DispenserForm.jsx',
+            /<ListField\s+label=\{t\('issue\.allowList', \{\}, 'Allow list'\)\}/,
+            /<ListField\s+label=\{t\('issue\.blockList', \{\}, 'Block list'\)\}/,
+        ],
+    ])('%s draws its allow and block lists as picker fields', (file, allowLabel, blockLabel) => {
+        const source = readFileSync(resolve(process.cwd(), file), 'utf8');
+
+        expect(source).toMatch(allowLabel);
+        expect(source).toMatch(blockLabel);
         expect(source).not.toMatch(/Set Allow-List|Set Block-List/);
         expect(source).not.toMatch(/styles\.choiceButtons/);
     });
@@ -481,14 +499,14 @@ describe('trade form style guide primitives', () => {
 
         // Receive at is a standard AddressField under You get, prefilled with
         // From, so it is no longer marked optional.
-        expect(createOrder).toMatch(/<AddressField\s+label="Receive at"/);
+        expect(createOrder).toMatch(/<AddressField\s+label=\{t\('screen\.CrossChainOrderForm\.receiveAt2', \{\}, 'Receive at'\)\}/);
         // G122: the fiat currency is the Fiat currency field (its label is the
         // component's own "Fiat currency"), optional on a dispenser.
         expect(dispenser).toMatch(/<FiatCurrencyField\s+id="dispenser-fiat-code"\s+optional/);
         expect(dispenser).not.toMatch(/Priced in fiat/);
         expect(dispenser).toMatch(/<AddressField[\s\S]*id="dispenser-oracle"/);
         // Swap's terms section carries the Optional tag, so its field carries none.
-        expect(swap).toMatch(/<AddressField\s+label="Receive at"/);
+        expect(swap).toMatch(/<AddressField\s+label=\{t\('screen\.CrossChainOrderForm\.receiveAt2', undefined, 'Receive at'\)\}/);
         expect(placeOrder).toMatch(/<FormPage\b/);
         expect(placeOrder).toMatch(/<EmptyState\b/);
         expect(placeOrder).toMatch(/<Select[\s\S]*label="Expiration"/);

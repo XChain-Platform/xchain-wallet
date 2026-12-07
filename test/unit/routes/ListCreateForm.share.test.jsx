@@ -277,17 +277,17 @@ describe('ListShareForm', () => {
         expect(messaging.composeForConfirm.mock.calls[0][0].from.address).toBe(ROOT_OWNER);
     });
 
-    it('warns when the wallet does not hold the owner', async () => {
+    it('warns when the wallet doesn\'t hold the owner', async () => {
         mount({ addresses: [ACTIVE_RECORD] });
 
-        expect(await screen.findByText(/current owner.*is not an address in this wallet/i)).toBeTruthy();
+        expect(await screen.findByText(/current owner.*isn't an address in this wallet/i)).toBeTruthy();
         expect(screen.getByText(/share signed by another address will be refused/i)).toBeTruthy();
     });
 
     it('puts the owner reason and the list reasons in one warning notice', async () => {
         mount({ addresses: [ACTIVE_RECORD], detail: baseDetail({ type: 9 }) });
 
-        const owner = await screen.findByText(/current owner.*is not an address in this wallet/i);
+        const owner = await screen.findByText(/current owner.*isn't an address in this wallet/i);
         const notice = owner.closest('[role="alert"]');
         expect(notice).toBeTruthy();
         expect(notice.textContent).toMatch(/Only token and address lists can be shared/);

@@ -25,6 +25,8 @@
         "displayName": { "type": "string", "maxLength": 64 },
         "amountText": { "type": "string" },
         "fiatText": { "type": "string" },
+        "changeText": { "type": "string", "maxLength": 16 },
+        "up": { "type": "boolean" },
         "noPrice": { "type": "boolean" },
         "pendingText": { "type": "string" },
         "unavailable": { "type": "boolean" },

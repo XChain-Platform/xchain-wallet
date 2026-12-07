@@ -32,7 +32,7 @@ describe('help tip placement', () => {
         // prop; the page draws no InfoTip of its own.
         expect(source.match(/<InfoTip/g)).toBeNull();
         expect(source).toMatch(/help=\{t\('projectRoster\.tokensHelp', \{ tick \}\)\}/);
-        expect(source).toMatch(/addressHelp=\{`Only the current owner/);
+        expect(source).toMatch(/addressHelp=\{t\('screen\.projectRosterForm\.addressHelp', \{ tick \}/);
         expect(source).toMatch(/help=\{t\('projectRoster\.listNameHelp', \{ tick \}\)\}/);
         // The lone memo is a MemoSection: no label row, so no tip (ruling).
         expect(source).toMatch(/<MemoSection\b/);
@@ -40,8 +40,11 @@ describe('help tip placement', () => {
 
     it('PairPartnerWallet keeps public-code guidance in the form notice', () => {
         const source = read('PairPartnerWallet.jsx');
+        const copy = readFileSync('packages/core/src/i18n/locales/en/screens/g10d.js', 'utf8');
         expect(source.match(/<InfoTip/g)).toBeNull();
-        expect(source).toMatch(/<Notice key="public-code" tone="info" title="Public Codes"/);
-        expect(source).toMatch(/<FormSection title="This wallet’s code">/);
+        expect(source).toMatch(/<Notice key="public-code" tone="info" title=\{t\('screen\.PairPartnerWallet\.publicCodes'/);
+        expect(copy).toContain('"screen.PairPartnerWallet.publicCodes": "Public Codes"');
+        expect(source).toMatch(/<FormSection title=\{t\('screen\.PairPartnerWallet\.thisWalletCode'/);
+        expect(copy).toContain('"screen.PairPartnerWallet.thisWalletCode": "This wallet’s code"');
     });
 });

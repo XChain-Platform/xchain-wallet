@@ -113,7 +113,7 @@ assert.match(panel, /Outstanding auto pay exposure/, 'aggregate exposure shown w
 
 // ---- CreateOrderForm: the create-order route's own consent UI --------------
 const createOrder = read('packages', 'core', 'src', 'shared', 'routes', 'CreateOrderForm.jsx');
-assert.match(createOrder, /<strong>Auto pay<\/strong>/, 'create-order consent switch present');
+assert.match(createOrder, /<strong>(?:Auto pay|\{t\('components\.placeOrderPanel\.enableCoinpayAutoPay', \{\}, 'Auto pay'\)\})<\/strong>/, 'create-order consent switch present');
 assert.match(createOrder, /const \[autopayEnabled, setAutopayEnabled\] = useState\(true\)/, 'create-order switch defaults ON');
 assert.match(createOrder, /const autopayEligible = giveIsNative && !isWatcherMode && !isHwSource;/,
     'create-order switch only for software signers on a native-GIVE order');

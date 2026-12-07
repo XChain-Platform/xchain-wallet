@@ -5,6 +5,10 @@ package io.xchain.wallet.android.wear.ui;
 
 public final class BalanceRowRules {
     public static final int SMALL_ROUND_MAX_DP = 225;
+    public static final int ICON_DP = 28;
+    public static final int PIP_DP = 8;
+    /** Row pitch in the balances list, as the Apple Watch's 43 pt. */
+    public static final int ROW_PITCH_DP = 43;
 
     private BalanceRowRules() {}
 

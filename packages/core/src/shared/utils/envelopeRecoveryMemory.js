@@ -41,7 +41,7 @@ const REQUIRED = ['commitTxid', 'commitVout', 'commitValue', 'commitAddress',
 
 function store() {
     if (typeof localStorage === 'undefined') {
-        throw new Error('envelopeRecoveryMemory: no localStorage; refusing to report a commit as recoverable');
+        throw new Error('envelopeRecoveryMemory: no localStorage; refusing to report a commit as recoverable'); // i18n-ignore: developer-only storage error
     }
     return localStorage;
 }
@@ -70,7 +70,7 @@ function readAll() {
  */
 export function recordPendingCommit(record) {
     if (!record || typeof record !== 'object') {
-        throw new Error('envelopeRecoveryMemory: a recovery record is required before broadcasting a commit');
+        throw new Error('envelopeRecoveryMemory: a recovery record is required before broadcasting a commit'); // i18n-ignore: developer-only invariant error
     }
     for (const field of REQUIRED) {
         const v = record[field];
@@ -94,7 +94,7 @@ export function recordPendingCommit(record) {
     // Read back rather than trust the write: quota rejections and private-mode
     // stubs can both accept setItem and keep nothing.
     if (store().getItem(KEY) !== serialized) {
-        throw new Error('envelopeRecoveryMemory: the recovery record did not survive the write; do not broadcast the commit');
+        throw new Error('envelopeRecoveryMemory: the recovery record did not survive the write; do not broadcast the commit'); // i18n-ignore: developer-only storage error
     }
     return next;
 }

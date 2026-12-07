@@ -27,12 +27,9 @@
 // `invalid: insufficient native coin fee`, the token was never created, and
 // 0.02 LTC was spent for nothing.
 //
-// This module is the comparison half, kept pure so it can be tested without
-// a chain and shared by every confirm surface. The fetch half is one
-// `sdk.quoteNativeFee` call host-side (`action.requoteNativeFee`), which is
-// the SAME call compose made; useConfirmAction runs it at Approve and refuses
-// on a verdict outside the band instead of signing a transaction already
-// known to fail.
+// Keep the comparison shareable by every confirm surface. Install the exact
+// route fallback on each SDK instance so compose and Approve price the same
+// action through the same quote method.
 //
 // It compares against the band rather than against the old number: paying
 // slightly more or less than the current quote is fine and must not
@@ -49,6 +46,39 @@ export const NATIVE_FEE_CHANGED = 'NATIVE_FEE_CHANGED';
 /** Consensus defaults, used only when a quote omits its own band. */
 const DEFAULT_TOLERANCE_MIN = 0.95;
 const DEFAULT_TOLERANCE_MAX = 1.10;
+
+function exactQuotePath(actionString, opts) {
+    const [action, ...params] = String(actionString).split('|');
+    const query = new URLSearchParams();
+    query.set('action', action);
+    query.set('params', params.join('|'));
+    if (opts.source !== undefined && opts.source !== null) query.set('source', String(opts.source));
+    if (opts.feeOutputSats !== undefined && opts.feeOutputSats !== null) {
+        query.set('feeOutputSats', String(opts.feeOutputSats));
+    }
+    return `/feequoteexact?${query.toString()}`;
+}
+
+function exactExecuteRefusal(quote) {
+    if (!quote || quote.supported !== false || quote.denied !== true || quote.valid !== false) return false;
+    if (!/feequoteexact/i.test(String(quote.error || ''))) return false;
+    return String(quote.actionString || '').split('|')[0].toUpperCase() === 'EXECUTE';
+}
+
+export function installExactNativeFeeQuoteFallback(sdk, exactQuoteUrl) {
+    if (!sdk || typeof sdk.quoteNativeFee !== 'function') return sdk;
+    if (typeof exactQuoteUrl !== 'string' || !exactQuoteUrl) return sdk;
+    if (!sdk.explorer || typeof sdk.explorer.get !== 'function') return sdk;
+    const quotePublic = sdk.quoteNativeFee.bind(sdk);
+    sdk.quoteNativeFee = async function quoteNativeFeeWithExactFallback(actionData, opts = {}) {
+        const quote = await quotePublic(actionData, opts);
+        if (!exactExecuteRefusal(quote)) return quote;
+        const exact = await sdk.explorer.get(exactQuotePath(quote.actionString, opts));
+        if (!exact || typeof exact !== 'object' || Array.isArray(exact)) return exact;
+        return { ...exact, actionString: quote.actionString };
+    };
+    return sdk;
+}
 
 /**
  * @typedef {'none'|'ok'|'short'|'excess'|'invalid'|'unavailable'} NativeFeeRequoteVerdict

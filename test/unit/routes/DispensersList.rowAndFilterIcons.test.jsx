@@ -30,7 +30,9 @@ afterEach(() => cleanup());
 
 // The option icon names of the Select that carries the given label.
 function iconsOfSelect(label) {
-    const start = jsx.indexOf(`label="${label}"`);
+    const literalStart = jsx.indexOf(`label="${label}"`);
+    const translatedStart = jsx.indexOf(`'${label}')`);
+    const start = literalStart >= 0 ? literalStart : translatedStart;
     const end = jsx.indexOf('</Select>', start);
     const block = jsx.slice(start, end);
     const options = [...block.matchAll(/<Select\.Option value="(\w+)"([^\n]*?)>[^<\n]+<\/Select\.Option>/g)];

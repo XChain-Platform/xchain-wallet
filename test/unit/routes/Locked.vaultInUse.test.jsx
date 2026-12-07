@@ -47,6 +47,6 @@ describe('Locked screen vault coordination failures', () => {
 
     it('keeps the generic sentence for any other failure', async () => {
         unlockRejectedWith('Error', 'IDB exploded');
-        expect(await screen.findByText('Could not unlock the wallet. Close and reopen the app, then try again.')).toBeTruthy();
+        expect(await screen.findByText('Couldn\'t unlock the wallet. Close and reopen the app, then try again.')).toBeTruthy();
     });
 });

@@ -10,7 +10,24 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/screens/pinned01c.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/flows.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/screens/pinned01d.js';
+import '../../i18n/locales/en/palette.js';
+import '../../i18n/locales/en/projectRoster.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/tokenMarket.js';
+import '../../i18n/locales/en/ui.js';
+import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g10b.js';
+import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/pinned01b.js';
 // The publishing Network and address and the fee selector come from the
 // standard FromSection and FeeSection, not ui/FormSection (a different,
 // non-collapsible block).
@@ -78,12 +95,12 @@ const FEE_PERCENT_RE = /^[0-9]+(\.[0-9]{1,16})?$/;
 // Stop slider stops: Free is a blank fee (no FEE param), the rest are exact
 // percent text; Custom opens one entry that takes any valid percent.
 const FEE_STOPS = [
-    { id: 'free', label: 'Free', percent: '' },
+    { id: 'free', label: t('flows.feesCard.free', undefined, 'Free'), percent: '' },
     { id: '0.5', label: '0.5%', percent: '0.5' },
     { id: '1', label: '1%', percent: '1' },
     { id: '2', label: '2%', percent: '2' },
     { id: '5', label: '5%', percent: '5' },
-    { id: 'custom', label: 'Custom', percent: null },
+    { id: 'custom', label: t('ui.feeSelector.custom', undefined, 'Custom'), percent: null },
 ];
 
 /** Exact percent text -> protocol fraction text ("1" -> "0.01"); '' when not a valid percent. */
@@ -113,11 +130,11 @@ export function usageFeePercentError(percent) {
     const p = String(percent ?? '').trim();
     if (!p) return null;
     if (!FEE_PERCENT_RE.test(p)) {
-        return 'Usage fee must be a percent from 0 to 100, with at most 16 decimal places.';
+        return t('screen.OracleForm.usageFeeFormatError', undefined, 'Usage fee must be a percent from 0 to 100, with at most 16 decimal places.');
     }
     const fraction = usageFeePercentToFraction(p);
     // Backstop: the protocol's own fraction check on the converted value.
-    if (oraclePriceFeeError(fraction)) return 'Usage fee can be at most 100%.';
+    if (oraclePriceFeeError(fraction)) return t('screen.OracleForm.usageFeeMaximumError', undefined, 'Usage fee can be at most 100%.');
     return null;
 }
 
@@ -157,12 +174,12 @@ function fmtPct(pct) {
 }
 
 function staleAgeText(seconds) {
-    if (!Number.isFinite(seconds) || seconds < 0) return 'age unknown';
+    if (!Number.isFinite(seconds) || seconds < 0) return t('screen.OracleForm.ageUnknown', undefined, 'age unknown');
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
-    if (hours >= 1) return `${hours}h ${minutes}m old`;
-    if (minutes >= 1) return `${minutes}m old`;
-    return 'under a minute old';
+    if (hours >= 1) return t('screen.OracleForm.hoursMinutesOld', { hours, minutes }, '{hours}h {minutes}m old');
+    if (minutes >= 1) return t('screen.OracleForm.minutesOld', { minutes }, '{minutes}m old');
+    return t('screen.OracleForm.underMinuteOld', undefined, 'under a minute old');
 }
 
 /**
@@ -221,8 +238,11 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
         submitMethods: { hw: 'oraclePriceActionHw', software: 'oraclePriceAction' },
         initialChainId,
         initialFromAddress,
-        noAddressMessage:
+        noAddressMessage: t(
+            'unbindForm.noAddresses',
+            undefined,
             'No addresses on any network yet. Use Receive to generate one first.',
+        ),
     });
 
     const coinTicker = descriptor ? PROTOCOL_COIN_TICKER[descriptor.coin] : '';
@@ -300,7 +320,11 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
             .catch((err) => {
                 if (cancelled) return;
                 setFeeds([]);
-                setFeedsError(humanizeError(err, 'load your published prices').message);
+                setFeedsError(humanizeError(err, t(
+                    'screen.OracleForm.loadPublishedPricesAction',
+                    undefined,
+                    'load your published prices',
+                )).message);
             });
         return () => { cancelled = true; };
     }, [chainId, oracleAddress, messaging, walletId, reloadToken]);
@@ -382,10 +406,10 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
     const hasLiveQuote = !!currentFeed?.live;
     const hasStaleQuote = !!currentFeed?.stale;
     const priorLabel = priorQuote === currentFeed?.pending
-        ? 'Pending price'
+        ? t('screen.OracleForm.pendingPrice', undefined, 'Pending price')
         : priorQuote === currentFeed?.stale
-            ? 'Stale price'
-            : 'Current price';
+            ? t('screen.OracleForm.stalePrice', undefined, 'Stale price')
+            : t('screen.OracleForm.currentPrice', undefined, 'Current price');
     const deviationPct = quoteDeviationPct(priorQuote?.value, value.trim());
     const needsTypedConfirm = deviationPct != null
         && Math.abs(deviationPct) > DEVIATION_TYPED_CONFIRM_PCT;
@@ -453,19 +477,33 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
     }, [coinTicker]);
 
     function guardBeforeSign() {
-        if (!chainId || !fromAddress) { setFormError('Pick a publishing address first.'); return false; }
-        if (!tick) { setFormError('Choose the token this oracle prices.'); return false; }
+        if (!chainId || !fromAddress) {
+            setFormError(t('screen.OracleForm.pickPublishingAddressError', undefined, 'Pick a publishing address first.'));
+            return false;
+        }
+        if (!tick) {
+            setFormError(t('screen.OracleForm.chooseTokenError', undefined, 'Choose the token this oracle prices.'));
+            return false;
+        }
         // A picked token always passes; a ticker from a link or a feed may not.
-        const tickerError = tickerReferenceError(tick, { noun: 'Token', allowRef: true });
+        const tickerError = tickerReferenceError(tick, {
+            noun: t('execute.tokenLabel', undefined, 'Token'), allowRef: true,
+        });
         if (tickerError) { setFormError(tickerError); return false; }
-        if (!FIAT_CODES.includes(fiat)) { setFormError('Pick a supported fiat currency.'); return false; }
+        if (!FIAT_CODES.includes(fiat)) {
+            setFormError(t('screen.OracleForm.pickFiatError', undefined, 'Pick a supported fiat currency.'));
+            return false;
+        }
         const v = value.trim();
         const valueError = oraclePriceValueError(v);
         if (valueError) { setFormError(valueError); return false; }
         const feeError = usageFeePercentError(fee);
         if (feeError) { setFormError(feeError); return false; }
         const m = memo.trim();
-        if (m.includes('|') || m.includes(';')) { setFormError('Memo cannot contain "|" or ";".'); return false; }
+        if (m.includes('|') || m.includes(';')) {
+            setFormError(t('screen.CrossChainOrderForm.memoCanTContainOr', undefined, "Memo can't contain \"|\" or \";\"."));
+            return false;
+        }
         const memoError = memoLengthError(m);
         if (memoError) { setFormError(memoError); return false; }
         return true;
@@ -501,13 +539,15 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
             });
             setResult(res);
             setPassword('');
-            setReloadToken((t) => t + 1);
+            setReloadToken((reload) => reload + 1);
             setStage('done');
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(submitFailureMessage(err, {
                 chainId,
-                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || 'Publishing the price failed.',
+                coinTicker,
+                mandatory: nativeFee.mandatory,
+                fallback: err?.message || t('screen.OracleForm.publishFailedError', undefined, 'Publishing the price failed.'),
             }));
         }
     }
@@ -552,12 +592,14 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
                 },
             });
             setResult(res);
-            setReloadToken((t) => t + 1);
+            setReloadToken((reload) => reload + 1);
             setStage('done');
         } catch (err) {
             setSubmitError(submitFailureMessage(err, {
                 chainId,
-                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || 'Publishing the price failed.',
+                coinTicker,
+                mandatory: nativeFee.mandatory,
+                fallback: err?.message || t('screen.OracleForm.publishFailedError', undefined, 'Publishing the price failed.'),
             }));
             setStage('review');
         } finally {
@@ -574,7 +616,9 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
                 ? () => { setSubmitError(null); setStage('form'); }
                 : onBack}
             backDisabled={stage === 'submitting'}
-            title={stage === 'review' || stage === 'submitting' ? 'Review Price Publish' : 'My Oracle'}
+            title={stage === 'review' || stage === 'submitting'
+                ? t('screen.OracleForm.reviewTitle', undefined, 'Review Price Publish')
+                : t('screen.OracleForm.title', undefined, 'My Oracle')}
         />
     );
     // The review always opens at its top instead of inheriting how far the
@@ -593,39 +637,53 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
         ...(priorQuote ? [{
             label: priorLabel,
             value: `${priorQuote.value} ${fiat}${
-                priorLabel === 'Stale price'
+                priorQuote === currentFeed?.stale
                     ? ` (${staleAgeText(priorQuote.secondsSinceEffective)})`
                     : ''
             }${deviationPct != null ? ` (${fmtPct(deviationPct)})` : ''}`,
         }] : []),
         {
-            label: 'Affected dispensers',
+            label: t('screen.OracleForm.affectedDispensers', undefined, 'Affected dispensers'),
             value: consumerView && !consumerView.supported
-                ? 'Could not check'
+                ? t('screen.OracleForm.consumerCheckFailed', undefined, "Couldn't check")
                 : pairConsumers.length > 0
-                    ? `${pairConsumers.length} open`
-                    : 'None open',
+                    ? t('screen.OracleForm.openCount', { count: pairConsumers.length }, '{count} open')
+                    : t('screen.OracleForm.noneOpen', undefined, 'None open'),
         },
         ...pairConsumers.map((dispenser) => ({
-            label: `Dispenser ${String(dispenser.action_index)}`,
-            value: `${dispenser.address || dispenser.source} · ${dispenser.give_amount} ${tick} per dispense`,
+            label: t('screen.OracleForm.dispenserNumber', {
+                index: String(dispenser.action_index),
+            }, 'Dispenser {index}'),
+            value: t('screen.OracleForm.dispenserValue', {
+                address: dispenser.address || dispenser.source,
+                amount: dispenser.give_amount,
+                tick,
+            }, '{address} · {amount} {tick} per dispense'),
         })),
-    ], [consumerView, deviationPct, fiat, pairConsumers, priorLabel, priorQuote, tick]);
+    ], [consumerView, currentFeed?.stale, deviationPct, fiat, pairConsumers, priorLabel, priorQuote, tick]);
     const publishWarnings = useMemo(() => {
         const activation = isFirstPublish
-            ? 'This is the first price for this pair. It will not price anything for 24 hours, and a dispenser pointed at it before then cannot settle.'
+            ? t('screen.OracleForm.firstPriceWarning', undefined, "This is the first price for this pair. It won't price anything for 24 hours, and a dispenser pointed at it before then can't settle.")
             : hasLiveQuote
-                ? 'This price takes effect in 24 hours and cannot be withdrawn before then. The current price keeps selling until this one matures.'
+                ? t('screen.OracleForm.livePriceWarning', undefined, "This price takes effect in 24 hours and can't be withdrawn before then. The current price keeps selling until this one matures.")
                 : hasStaleQuote
-                    ? 'This price takes effect in 24 hours and cannot be withdrawn before then. Nothing sells on this pair until it matures.'
-                    : 'This price takes effect in 24 hours and cannot be withdrawn before then. An earlier pending price takes effect first.';
+                    ? t('screen.OracleForm.stalePriceWarning', undefined, "This price takes effect in 24 hours and can't be withdrawn before then. Nothing sells on this pair until it matures.")
+                    : t('screen.OracleForm.pendingPriceWarning', undefined, "This price takes effect in 24 hours and can't be withdrawn before then. An earlier pending price takes effect first.");
         return [
             activation,
-            ...(needsTypedConfirm ? [`This is a ${fmtPct(deviationPct)} move from the last published price. Check the decimal point before approving.`] : []),
+            ...(needsTypedConfirm ? [t('screen.OracleForm.deviationWarning', {
+                deviation: fmtPct(deviationPct),
+            }, 'This is a {deviation} move from the last published price. Check the decimal point before approving.')] : []),
             ...(consumerView && !consumerView.supported ? [
-                `The wallet could not check which dispensers use this oracle. Treat the publish as if buyers are watching${crossChain ? `; dispensers selling ${priceCoin} tokens are not visible from this network` : ''}.`,
+                crossChain
+                    ? t('screen.OracleForm.crossChainConsumerWarning', {
+                        priceCoin,
+                    }, "The wallet couldn't check which dispensers use this oracle. Treat the publish as if buyers are watching; dispensers selling {priceCoin} tokens aren't visible from this network.")
+                    : t('screen.OracleForm.consumerWarning', undefined, "The wallet couldn't check which dispensers use this oracle. Treat the publish as if buyers are watching."),
             ] : pairConsumers.length > 0 ? [
-                `${pairConsumers.length} open dispenser${pairConsumers.length === 1 ? '' : 's'} will use this price once it takes effect.`,
+                t('screen.OracleForm.openDispensersWarning', {
+                    count: pairConsumers.length,
+                }, '{count, plural, one {# open dispenser} other {# open dispensers}} will use this price once it takes effect.'),
             ] : []),
         ];
     }, [consumerView, crossChain, deviationPct, hasLiveQuote, hasStaleQuote, isFirstPublish, needsTypedConfirm, pairConsumers.length, priceCoin]);
@@ -669,7 +727,7 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
     };
     const typedGate = needsTypedConfirm ? (
         <Input
-            label="Type PUBLISH to confirm"
+            label={t('screen.OracleForm.typePublish', undefined, 'Type PUBLISH to confirm')}
             help={typedConfirmationCopy.oracle(fmtPct(deviationPct))}
             value={typedConfirm}
             onChange={(event) => setTypedConfirm(event.target.value)}
@@ -684,13 +742,17 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
     if (loadError) {
         return wrap(
             <FormPage
-                label="Publish oracle price"
+                label={t('palette.createOraclePrice.title', undefined, 'Publish oracle price')}
                 status={<StatusMessage variant="error">{loadError}</StatusMessage>}
             />,
         );
     }
     if (!addressesByChain || !chainId) {
-        return wrap(<FormPage label="Publish oracle price"><p className={styles.hint}>Loading…</p></FormPage>);
+        return wrap(
+            <FormPage label={t('palette.createOraclePrice.title', undefined, 'Publish oracle price')}>
+                <p className={styles.hint}>{t('common.loading', undefined, 'Loading…')}</p>
+            </FormPage>,
+        );
     }
 
     if (actionConfirm.open) {
@@ -703,7 +765,10 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
                 chainLabel={descriptor?.displayName || chainId}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', {
+                        amount: feeEstimate.coinAmount,
+                        ticker: coinTicker,
+                    }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 coinTicker={coinTicker}
                 signerReady={signerReady}
@@ -728,36 +793,46 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
         // Signed but not broadcast yet: nothing is priced, so no success copy.
         if (result?.queued) {
             return wrap(
-                <FormPage label="Queued price publish">
-                    <ResultScreen state="signed-not-broadcast" onDone={onBack} what="price publish" unsaved={result.unsaved} />
+                <FormPage label={t('screen.OracleForm.queuedPublish', undefined, 'Queued price publish')}>
+                    <ResultScreen
+                        state="signed-not-broadcast"
+                        onDone={onBack}
+                        what={t('screen.OracleForm.pricePublishNoun', undefined, 'price publish')}
+                        unsaved={result.unsaved}
+                    />
                 </FormPage>,
             );
         }
         if (result?.psbtHex && !txid) {
             return wrap(
-                <FormPage label="Unsigned price publish">
+                <FormPage label={t('screen.OracleForm.unsignedPublish', undefined, 'Unsigned price publish')}>
                     <ResultScreen state="unsigned" result={result} onBuildAnother={handleBuildAnother} onDone={onBack} />
                 </FormPage>,
             );
         }
         return wrap(
             <FormPage
-                label="Price publish result"
+                label={t('screen.OracleForm.publishResult', undefined, 'Price publish result')}
                 actions={(
                     <>
-                        <Button variant="secondary" onClick={handleBuildAnother}>Publish Another</Button>
-                        <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                        <Button variant="secondary" onClick={handleBuildAnother}>
+                            {t('screen.OracleForm.publishAnother', undefined, 'Publish Another')}
+                        </Button>
+                        <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>
+                            {t('common.done', undefined, 'Done')}
+                        </Button>
                     </>
                 )}
             >
-                <h2 className={styles.successTitle}>Price publish broadcast</h2>
-                <p className={styles.hint}>
-                    {tick} = {value.trim()} {fiat} starts pricing dispensers 24 hours after this
-                    transaction confirms. Until then the previous price (if any) stays in effect.
-                </p>
+                <h2 className={styles.successTitle}>{t('screen.OracleForm.broadcastTitle', undefined, 'Price publish broadcast')}</h2>
+                <p className={styles.hint}>{t('screen.OracleForm.broadcastHint', {
+                    tick,
+                    value: value.trim(),
+                    fiat,
+                }, '{tick} = {value} {fiat} starts pricing dispensers 24 hours after this transaction confirms. Until then the previous price (if any) stays in effect.')}</p>
                 {txid ? (
                     <>
-                        <p className={styles.successLabel}>Transaction ID</p>
+                        <p className={styles.successLabel}>{t('send.txid', undefined, 'Transaction ID')}</p>
                         <code className={styles.txid}>{txid}</code>
                     </>
                 ) : null}
@@ -802,7 +877,7 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="Publishing Address"
+                title={t('screen.OracleForm.publishingAddressTitle', undefined, 'Publishing Address')}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={setChainId}
@@ -826,11 +901,17 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
                 kindFilter="tokens"
                 kindLocked
                 chainIdFilter={priceChainId || undefined}
-                title="Select Token"
+                title={t('airdrop.picker.selectToken', undefined, 'Select Token')}
                 rows={ownedTokens.rows}
                 searchPlatform
-                emptyTitle={failedEmpty ? "Couldn't load your tokens" : `No tokens you own on ${networkName}`}
-                emptyBody={`Search to find any token on ${networkName} to price.`}
+                emptyTitle={failedEmpty
+                    ? t('issue.parentPickerFailedTitle', undefined, "Couldn't load your tokens")
+                    : t('screen.OracleForm.noOwnedTokensTitle', {
+                        network: networkName,
+                    }, 'No tokens you own on {network}')}
+                emptyBody={t('screen.OracleForm.searchTokensBody', {
+                    network: networkName,
+                }, 'Search to find any token on {network} to price.')}
                 onSelect={(sel) => {
                     if (sel?.tick) {
                         const pickedCoin = tickerForCoin(chainRegistry.get(sel.chainId)?.coin);
@@ -886,10 +967,12 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
         tick ? `${crossChain ? `${priceCoin}:` : ''}${tick}` : null,
         value.trim() ? `${value.trim()} ${fiat}` : fiat,
     ) || null;
-    const feedsSummary = feeds == null ? 'Loading'
-        : feedsError ? 'Could not load'
-            : feeds.length === 0 ? 'None yet'
-                : `${feeds.length} price${feeds.length === 1 ? '' : 's'}`;
+    const feedsSummary = feeds == null ? t('tokenMarket.loading', undefined, 'Loading')
+        : feedsError ? t('screen.OracleForm.couldntLoadSummary', undefined, "Couldn't load")
+            : feeds.length === 0 ? t('projectRoster.noTokensSummary', undefined, 'None yet')
+                : t('screen.OracleForm.priceCount', {
+                    count: feeds.length,
+                }, '{count, plural, one {# price} other {# prices}}');
 
     // The standard order: From (closed) holds the publishing network and
     // address, the oracle's identity; Price (open) holds the priced token,
@@ -897,7 +980,7 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Publish oracle price"
+            label={t('palette.createOraclePrice.title', undefined, 'Publish oracle price')}
             onSubmit={handleReview}
             status={formError ? (
                 <StatusMessage variant="error">{formError}</StatusMessage>
@@ -908,7 +991,9 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
                     loading={actionConfirm.composing}
                     disabled={actionConfirm.composing}
                 >
-                    {actionConfirm.composing ? 'Preparing Review…' : 'Publish Price'}
+                    {actionConfirm.composing
+                        ? t('screen.CreateBetFeedForm.preparingReview', undefined, 'Preparing Review…')
+                        : t('components.confirmSummary.verbPublishPrice', undefined, 'Publish Price')}
                 </FormAction>
             )}
             /*
@@ -924,15 +1009,19 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
                     chainIds={chainsWithAddresses.length ? chainsWithAddresses : (chainId ? [chainId] : [])}
                     chainRegistry={chainRegistry}
                     onNetworkChange={setChainId}
-                    networkHelp="The chain your price updates are published on. It decides which address signs and pays the fee, and it becomes your oracle's identity."
+                    networkHelp={t('screen.OracleForm.publishingNetworkHelp', undefined, "The chain your price updates are published on. It decides which address signs and pays the fee, and it becomes your oracle's identity.")}
                     address={fromAddress?.address || null}
-                    addressLabel="Publishing address"
-                    addressHelp="The address that publishes prices. It is your oracle's identity: dispensers that use this oracle read the prices published from this address."
+                    addressLabel={t('screen.OracleForm.publishingAddress', undefined, 'Publishing address')}
+                    addressHelp={t('screen.OracleForm.publishingAddressHelp', undefined, "The address that publishes prices. It's your oracle's identity: dispensers that use this oracle read the prices published from this address.")}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose publishing address"
+                    pickerLabel={t('screen.OracleForm.choosePublishingAddress', undefined, 'Choose publishing address')}
                     revealKey={revealFor('from')}
                     missing={noSourceOnChain ? (
-                        <FormNotice variant="error">No address on this network. Use Receive to generate one first.</FormNotice>
+                        <FormNotice variant="error">{t(
+                            'send.source.noAddress',
+                            undefined,
+                            'No address on this network. Use Receive to generate one first.',
+                        )}</FormNotice>
                     ) : null}
                 />
             )}
@@ -949,9 +1038,8 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
                 />
             )}
         >
-            <FormSection
+            <FormSection title={t('components.placeOrderPanel.price', {}, 'Price')}
                 id="price"
-                title="Price"
                 icon={Icon.DollarIcon}
                 {...formSections.bind('price')}
                 revealKey={revealFor('price')}
@@ -961,8 +1049,8 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
                 beside the ticker: it is the PRICE action's COIN, not the
                 publishing network, which lives in From. */}
             <NetworkField
-                label="Priced token network"
-                help="The network the priced token lives on. It can differ from the publishing network."
+                label={t('screen.OracleForm.pricedTokenNetwork', undefined, 'Priced token network')}
+                help={t('screen.OracleForm.pricedTokenNetworkHelp', undefined, 'The network the priced token lives on. It can differ from the publishing network.')}
                 value={priceChainId}
                 onChange={(nextChainId) => {
                     const nextCoin = tickerForCoin(chainRegistry.get(nextChainId)?.coin);
@@ -974,27 +1062,33 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
             />
             {crossChain ? (
                 <p className={styles.hint}>
-                    {`Cross-chain: a ${coinTicker} transaction publishing the price of a ${priceCoin} token.`}
+                    {t('screen.OracleForm.crossChainHint', {
+                        publishingCoin: coinTicker,
+                        pricedCoin: priceCoin,
+                    }, 'Cross-chain: a {publishingCoin} transaction publishing the price of a {pricedCoin} token.')}
                 </p>
             ) : null}
             {/* The standard token field: tapping it opens the token
                 picker; the field never takes typed text. */}
             <TokenField
                 id="oracle-token"
-                label="Token"
-                help={`The ${priceCoin} token you are pricing. Its network can differ from the publishing network.`}
+                label={t('execute.tokenLabel', undefined, 'Token')}
+                help={t('screen.OracleForm.tokenHelp', {
+                    coin: priceCoin,
+                }, 'The {coin} token you are pricing. Its network can differ from the publishing network.')}
                 value={tick && priceChainId ? { chainId: priceChainId, tick } : null}
                 onOpenPicker={() => setTokenPickerOpen(true)}
             />
-            <FiatCurrencyField
+            <FiatCurrencyField help={t('screen.OracleForm.fiatHelp', undefined, 'Dispensers pricing in this currency can use this oracle.')}
                 id="oracle-fiat"
-                help="Dispensers pricing in this currency can use this oracle."
                 value={fiat}
                 onOpenPicker={() => setFiatPickerOpen(true)}
             />
-            <Input
-                label={`Price of one ${tick || 'token'} in ${fiat}`}
-                help="The price published for one token in the selected currency, with up to 8 decimal places."
+            <Input help={t('screen.OracleForm.priceHelp', undefined, 'The price published for one token in the selected currency, with up to 8 decimal places.')}
+                label={t('screen.OracleForm.priceLabel', {
+                    token: tick || t('screen.pollDetail.token', undefined, 'token'),
+                    fiat,
+                }, 'Price of one {token} in {fiat}')}
                 inputMode="decimal"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
@@ -1002,39 +1096,48 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
             />
             {priorQuote ? (
                 <p className={styles.hint}>
-                    Currently published: {priorQuote.value} {fiat}
+                    {t('screen.OracleForm.currentlyPublished', {
+                        value: priorQuote.value,
+                        fiat,
+                    }, 'Currently published: {value} {fiat}')}
                     {priorQuote === currentFeed?.stale
-                        ? ` (stale, ${staleAgeText(priorQuote.secondsSinceEffective)})`
-                        : priorQuote.effective ? '' : ` (not in effect yet${
-                        activationCountdownText(priorQuote.secondsUntilEffective)
-                            ? `, starts in ${activationCountdownText(priorQuote.secondsUntilEffective)}`
-                            : ''})`}
-                    {deviationPct != null ? ` · this publish is a ${fmtPct(deviationPct)} move` : ''}
+                        ? t('screen.OracleForm.staleSuffix', {
+                            age: staleAgeText(priorQuote.secondsSinceEffective),
+                        }, ' (stale, {age})')
+                        : priorQuote.effective
+                            ? ''
+                            : activationCountdownText(priorQuote.secondsUntilEffective)
+                                ? t('screen.OracleForm.pendingCountdownSuffix', {
+                                    countdown: activationCountdownText(priorQuote.secondsUntilEffective),
+                                }, ' (not in effect yet, starts in {countdown})')
+                                : t('screen.OracleForm.pendingSuffix', undefined, ' (not in effect yet)')}
+                    {deviationPct != null ? t('screen.OracleForm.deviationSuffix', {
+                        deviation: fmtPct(deviationPct),
+                    }, ' · this publish is a {deviation} move') : ''}
                 </p>
             ) : tick ? (
-                <p className={styles.hint}>
-                    First price for {tick} in {fiat}. It will not price anything for 24 hours.
-                </p>
+                <p className={styles.hint}>{t('screen.OracleForm.firstPriceHint', {
+                    tick,
+                    fiat,
+                }, "First price for {tick} in {fiat}. It won't price anything for 24 hours.")}</p>
             ) : null}
             </FormSection>
 
             {/* The prices this address already publishes, each a
                 button that fills Price with its values, in a closed section. */}
-            <FormSection
+            <FormSection title={t('screen.OracleForm.publishedPricesTitle', undefined, 'Published Prices')}
                 id="feeds"
-                title="Published Prices"
                 icon={Icon.LineChartIcon}
                 {...formSections.bind('feeds')}
                 summary={feedsSummary}
             >
             {feeds == null ? (
-                <p className={styles.hint}>Loading…</p>
+                <p className={styles.hint}>{t('common.loading', undefined, 'Loading…')}</p>
             ) : feedsError ? (
                 <FieldNote variant="error">{feedsError}</FieldNote>
             ) : feeds.length === 0 ? (
                 <p className={styles.hint}>
-                    This address has not published any prices yet. The first one you publish starts
-                    pricing 24 hours later.
+                    {t('screen.OracleForm.noPublishedPrices', undefined, "This address hasn't published any prices yet. The first one you publish starts pricing 24 hours later.")}
                 </p>
             ) : (
                 <ul>
@@ -1046,19 +1149,34 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
                         return (
                             <li key={f.key} className={styles.hint}>
                                 <Button variant="secondary" size="sm" icon={<Icon.DollarIcon />} onClick={() => prefillFromFeed(f)}>
-                                    {f.coin && f.coin !== coinTicker ? `${f.coin}:` : ''}{f.tick} in {f.fiat}
+                                    {t('screen.OracleForm.feedPair', {
+                                        pair: `${f.coin && f.coin !== coinTicker ? `${f.coin}:` : ''}${f.tick}`,
+                                        fiat: f.fiat,
+                                    }, '{pair} in {fiat}')}
                                 </Button>
                                 {': '}
                                 {f.live
-                                    ? `${f.live.value} ${f.fiat} live`
+                                    ? t('screen.OracleForm.liveFeed', {
+                                        value: f.live.value, fiat: f.fiat,
+                                    }, '{value} {fiat} live')
                                     : f.stale
-                                        ? `${f.stale.value} ${f.fiat} stale (${staleAge})`
-                                        : 'nothing live yet'}
+                                        ? t('screen.OracleForm.staleFeed', {
+                                            value: f.stale.value, fiat: f.fiat, age: staleAge,
+                                        }, '{value} {fiat} stale ({age})')
+                                        : t('screen.OracleForm.nothingLive', undefined, 'nothing live yet')}
                                 {f.pending
-                                    ? `, ${f.pending.value} ${f.fiat} starts in ${countdown || 'moments'}`
+                                    ? t('screen.OracleForm.pendingFeed', {
+                                        value: f.pending.value,
+                                        fiat: f.fiat,
+                                        countdown: countdown || t('screen.OracleForm.moments', undefined, 'moments'),
+                                    }, ', {value} {fiat} starts in {countdown}')
                                     : ''}
-                                {effectiveQuote?.fee ? ` · fee ${effectiveQuote.fee}` : ''}
-                                {count != null ? ` · ${count} dispenser${count === 1 ? '' : 's'}` : ''}
+                                {effectiveQuote?.fee ? t('screen.OracleForm.feeSuffix', {
+                                    fee: effectiveQuote.fee,
+                                }, ' · fee {fee}') : ''}
+                                {count != null ? t('screen.OracleForm.dispenserCountSuffix', {
+                                    count,
+                                }, ' · {count, plural, one {# dispenser} other {# dispensers}}') : ''}
                             </li>
                         );
                     })}
@@ -1070,21 +1188,23 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
                 from the Network fee row; an optional section of its own. */}
             <FormSection
                 id="usage"
-                title="Usage Fee"
+                title={t('screen.OracleForm.usageFeeTitle', undefined, 'Usage Fee')}
                 icon={Icon.CoinsIcon}
                 optional
                 {...formSections.bind('usage')}
                 revealKey={revealFor('usage')}
-                summary={fee.trim() ? `${fee.trim()}%` : 'None'}
+                summary={fee.trim() ? `${fee.trim()}%` : t('send.advanced.none', undefined, 'None')}
             >
                 <StopSlider
-                    label="Usage fee"
-                    infoAria="How the usage fee works"
-                    infoLabel="Percent charged when someone opens a dispenser with this oracle. The fee scales with escrow. The usage fee should be very small: most oracles charge well under 1%. Free charges nothing."
+                    label={t('screen.OracleForm.usageFee', undefined, 'Usage fee')}
+                    infoAria={t('screen.OracleForm.usageFeeInfoAria', undefined, 'How the usage fee works')}
+                    infoLabel={t('screen.OracleForm.usageFeeInfo', undefined, 'Percent charged when someone opens a dispenser with this oracle. The fee scales with escrow. The usage fee should be very small: most oracles charge well under 1%. Free charges nothing.')}
                     stops={FEE_STOPS}
                     activeId={feeCustom ? 'custom' : (FEE_STOPS.find((s) => s.percent !== null && s.percent === fee.trim())?.id || 'custom')}
-                    pill={fee.trim() ? `${fee.trim()}%` : 'Free'}
-                    valueText={fee.trim() ? `${fee.trim()} percent` : 'Free, 0 percent'}
+                    pill={fee.trim() ? `${fee.trim()}%` : t('flows.feesCard.free', undefined, 'Free')}
+                    valueText={fee.trim()
+                        ? t('screen.OracleForm.percentValue', { percent: fee.trim() }, '{percent} percent')
+                        : t('screen.OracleForm.freePercent', undefined, 'Free, 0 percent')}
                     onPick={(id) => {
                         const stop = FEE_STOPS.find((s) => s.id === id);
                         if (!stop) return;
@@ -1095,9 +1215,9 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
                 >
                     {(feeCustom || (fee.trim() && !FEE_STOPS.some((s) => s.percent === fee.trim()))) ? (
                         <Input
-                            label="Custom usage fee"
-                            help="A percent from 0 to 100. Keep it very small."
-                            hint="Keep the usage fee very small."
+                            label={t('screen.OracleForm.customUsageFee', undefined, 'Custom usage fee')}
+                            help={t('screen.OracleForm.customUsageFeeHelp', undefined, 'A percent from 0 to 100. Keep it very small.')}
+                            hint={t('screen.OracleForm.customUsageFeeHint', undefined, 'Keep the usage fee very small.')}
                             inputMode="decimal"
                             value={fee}
                             onChange={(e) => setFee(e.target.value)}

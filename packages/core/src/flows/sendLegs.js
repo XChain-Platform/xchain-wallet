@@ -46,15 +46,7 @@ import {
     getGatedGroupsForSend,
     resolveGateTicker,
 } from './gatedSendGuard.js';
-
-/*
- * Recipient cap. Not a protocol limit (the indexer parses any leg count) and
- * not an encoder limit: it is a wallet guardrail. Every leg past the first
- * pushes the action out of the 80-byte OP_RETURN lane into the multi-chunk
- * P2SH lane, where each recipient costs real fee, and the fan-out surfaces
- * (AIRDROP over a LIST, PC-10/PC-11) exist for anything larger.
- */
-export const MAX_SEND_LEGS = 10;
+import { legsThatFit, sendBatchCapacity } from './sendBatchCapacity.js';
 
 /**
  * A multi-recipient send the wallet deliberately refuses to compose. Carries a
@@ -132,14 +124,6 @@ export function normalizeSendLegs(opts, fnName = 'send') {
     if (raw.length === 0) {
         throw new MultiSendUnsupportedError('INVALID_LEGS', `${fnName}: legs must contain at least one recipient`);
     }
-    if (raw.length > MAX_SEND_LEGS) {
-        throw new MultiSendUnsupportedError(
-            'TOO_MANY_LEGS',
-            `${fnName}: a single send carries at most ${MAX_SEND_LEGS} recipients (got ${raw.length}). `
-            + 'Use an airdrop for a larger distribution.',
-            { legCount: raw.length, max: MAX_SEND_LEGS },
-        );
-    }
     const legs = raw.map((leg, i) => {
         if (!leg || typeof leg !== 'object' || Array.isArray(leg)) {
             throw new MultiSendUnsupportedError('INVALID_LEGS', `${fnName}: legs[${i}] must be a recipient object`);
@@ -155,6 +139,18 @@ export function normalizeSendLegs(opts, fnName = 'send') {
             `${fnName}: legs[${i}]`,
         );
     });
+    const capacity = opts?.sendCapacity || sendBatchCapacity({
+        chain: opts?.chain || opts?.chainRegistry?.get?.(opts?.chainId),
+        signerSupportsEnvelope: opts?.signerSupportsEnvelope === true,
+    });
+    const fitCount = legsThatFit(legs, capacity);
+    if (fitCount < legs.length) {
+        throw new MultiSendUnsupportedError(
+            'SEND_TOO_LARGE_FOR_ONE_TRANSACTION',
+            `${fnName}: this SEND is too large for one transaction. Use large-list mode to send it in batches.`,
+            { legCount: legs.length, fitCount, capacity },
+        );
+    }
     return { legs, isMulti: legs.length > 1 };
 }
 

@@ -25,6 +25,7 @@ const wsRoot = join(here, '..', '..', '..');
 const read = (...p) => readFileSync(join(wsRoot, ...p), 'utf8');
 
 const list = read('packages', 'core', 'src', 'shared', 'routes', 'MySwapsView.jsx');
+const english = read('packages', 'core', 'src', 'i18n', 'locales', 'en', 'screens', 'g10a.js');
 // Edit Swap and Cancel Swap: the swap's own checks (SwapActionPanel, in
 // MySwapsView) in the Form Standard frame Order shares (TradeOwnerActionForm).
 const form = read('packages', 'core', 'src', 'shared', 'routes', 'TradeOwnerActionForm.jsx');
@@ -44,7 +45,8 @@ assert.match(form, /<FeeSection/, 'the forms carry Speed and Fees');
 assert.ok(!/autopay/i.test(view), 'no auto-pay toggle (SWAP settles atomically)');
 // One list (ruling 2026-11-13): no Open/Closed split, and each row opens its swap.
 assert.ok(!/aria-label="(Open|Closed) swaps"/.test(view), 'one list, never Open and Closed sections');
-assert.match(view, /aria-label="Swaps"/, 'the one swap list');
+assert.match(view, /aria-label=\{t\('screen\.MySwapsView\.swaps'/, 'the one swap list uses the translated label');
+assert.match(english, /"screen\.MySwapsView\.swaps": "Swaps"/, 'the one swap list keeps the Swaps label');
 assert.match(view, /onOpenSwap/, 'a row opens the swap details');
 
 // ---- Swap Details: Cancel and Edit, offered only while the swap is open ----

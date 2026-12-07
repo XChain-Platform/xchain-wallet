@@ -37,7 +37,7 @@ function makeHarness({ encoding = 'P2SH' } = {}) {
                 // A chunk-lane commit: one P2SH data carrier plus change back
                 // to the wallet's own rotated address.
                 outputs: [
-                    { address: null, scriptPubKeyHex: 'a914', scriptType: 'p2sh', value: 1000 },
+                    { address: null, scriptPubKeyHex: 'a9149394bd65916e6dd0035bf9e12be4f8d276c27f6887', scriptType: 'p2sh', value: 1000 },
                     { address: ROTATED, scriptPubKeyHex: '0014', scriptType: 'p2wpkh', value: 4000 },
                 ],
             })),
@@ -45,7 +45,7 @@ function makeHarness({ encoding = 'P2SH' } = {}) {
         decoder: {
             decodeActionStringFromPsbt: vi.fn(() => ({ ok: true, actionString: 'ignored' })),
             describe: vi.fn(() => ({ summary: 'deploy', details: [], warnings: [] })),
-            verifyCarrierScripts: vi.fn(() => ({ ok: true })),
+            verifyCarrierScripts: vi.fn(() => ({ ok: true, checked: 1 })),
         },
     };
     return {

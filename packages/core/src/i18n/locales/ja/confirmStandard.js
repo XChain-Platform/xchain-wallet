@@ -1,0 +1,68 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC – https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+const messages = {
+    'confirmStandard.feeNotKnown': 'まだ不明',
+    'confirmStandard.facts': 'アクションの詳細',
+    'confirmStandard.fact.actionCode': 'アクションコード',
+    'confirmStandard.fact.locks': 'ロック',
+    'confirmStandard.fact.youSend': '送信する資産',
+    'confirmStandard.fact.assetRecipients.one': '{amount}を{count}人の受取人へ',
+    'confirmStandard.fact.assetRecipients.other': '{amount}を{count}人の受取人へ',
+    'confirmStandard.lockChip': '{what}をロック',
+    'confirmStandard.checking': 'ネットワークで確認しています…',
+    'confirmStandard.change': 'おつり',
+    'confirmStandard.changeNone': 'なし。{amount} {ticker}未満の端数は手数料になります',
+    'confirmStandard.notRefunded': '{value}。拒否されても返金されません',
+
+    'confirmStandard.sentence.sendTo': '{amount} {tick}の送信先:',
+    'confirmStandard.sentence.sendMany': '{totals}を{count}人の受取人へ送信',
+    'confirmStandard.sentence.assetCount': '{count}件の資産',
+    'confirmStandard.sentence.issue': '新しいトークン{tick}を発行',
+    'confirmStandard.sentence.buy': '{give}で{get}を購入',
+    'confirmStandard.sentence.publishFile': '公開ファイルとして公開',
+    'confirmStandard.sentence.publishGatedFile': 'アクセス制限付きファイルとして公開',
+    'confirmStandard.sentence.transferList': 'リストを新しい所有者へ移管',
+    'confirmStandard.sentence.transferThisList': 'このリストを新しい所有者へ移管',
+    'confirmStandard.sentence.shareList': 'すべてのチェーンでリストを共有',
+    'confirmStandard.newOwner': '新しい所有者',
+    'confirmStandard.fact.list': 'リスト',
+    'confirmStandard.fact.members': 'メンバー',
+    'confirmStandard.sentence.signTransaction': 'このトランザクションに署名',
+    'confirmStandard.sentence.unknownAction': '不明なアクション',
+    'confirmStandard.sentence.review': 'このアクションを確認',
+
+    'confirmStandard.status.checked': '確認済みです。このアクションは成功します。',
+    'confirmStandard.status.unknownAction': '不明なアクション',
+    'confirmStandard.status.unknownActionBody': 'このウォレットでは、このアクションの内容を説明できません。発信元を信頼できる場合にだけ承認してください。',
+    'confirmStandard.warning.fail': 'このアクションは失敗します',
+    'confirmStandard.warning.failUnexplained': 'ネットワークの確認結果に理由がありません。',
+    'confirmStandard.warning.signAnyway': '承認するには「それでも署名」をオンにしてください。',
+    'confirmStandard.warning.warn': '承認前に確認してください',
+    'confirmStandard.warning.partial': '一部のみ確認済み',
+    'confirmStandard.warning.partialBody': 'ネットワークが確認したのはこのアクションの一部だけなので、残りは失敗する可能性があります。',
+    'confirmStandard.warning.partialBatch': 'ネットワークは、このトランザクションに含まれる{total}件のコマンドのうち{accepted}件を承認しました。残りはネットワークによる承認を受けていません。',
+    'confirmStandard.warning.restricted': 'このアクションでは、一部の確認だけが実行されました。',
+    'confirmStandard.settleChecks.title': '決済時に確認されます',
+    'confirmStandard.settleChecks.body': 'ネットワークはこのアクションを承認しました。このトークンの一部の制限は決済時に確認されます。',
+    'confirmStandard.warning.notCheckedLine': 'ネットワークで確認されていないため、失敗する可能性があります。',
+    'confirmStandard.warning.unreached': 'ネットワークの判定を得られなかったため、端末上の確認だけが実行されました。',
+    'confirmStandard.warning.oracleFeesOwed': 'このバッチにはオラクル利用手数料の支払いがあり、確認処理では残高が足りるか判定できません。承認前に支払額を1件ずつ確認してください。',
+
+    'confirmStandard.blocked.password': '承認するにはパスワードを入力してください。',
+    'confirmStandard.blocked.passwordField': 'パスワードを入力してください。',
+    'confirmStandard.blocked.device': '承認するには端末を接続し、ロックを解除してください。',
+    'confirmStandard.blocked.deviceConfirm': '承認するには、端末上で詳細を確認したことを示すチェックをオンにしてください。',
+    'confirmStandard.blocked.checking': 'ネットワークの確認が完了してから承認してください。',
+    'confirmStandard.blocked.fails': 'このアクションは失敗するため、「承認」を押しても送信されません。',
+    'confirmStandard.blocked.signAnyway': '承認するには、上部の「それでも署名」をオンにしてください。',
+    'confirmStandard.blocked.offline': 'オフラインです。再接続してから承認してください。',
+    'confirmStandard.blocked.testSend': '上のテスト送信の処理方法を選択してから承認してください。',
+    'confirmStandard.blocked.wallet': '承認に使用するウォレットを選択してください。',
+    'confirmStandard.blocked.signInAddress': 'ログインに使用するアドレスを選択してください。',
+    'confirmStandard.blocked.confirmStep': '「承認」の上にある手順を完了してから承認してください。',
+};
+
+export default messages;

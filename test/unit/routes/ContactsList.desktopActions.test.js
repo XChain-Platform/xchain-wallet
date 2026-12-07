@@ -58,9 +58,10 @@ describe('Contacts desktop actions and narrow layout', () => {
             resolve(process.cwd(), 'packages/core/src/shared/routes/ContactsList.jsx'),
             'utf8',
         );
-        expect(contactsJsx).toMatch(/<ActionList label="Contact actions">/);
+        const contactActionsOpen = /<ActionList label=\{t\('screen\.ContactsList\.contactActions', \{\}, "Contact actions"\)\}>/;
+        expect(contactsJsx).toMatch(contactActionsOpen);
         // Counted inside the contact list only: View Address has its own list.
-        const contactActions = contactsJsx.split('<ActionList label="Contact actions">')[1].split('</ActionList>')[0];
+        const contactActions = contactsJsx.split(contactActionsOpen)[1].split('</ActionList>')[0];
         expect(contactActions.match(/<ActionListItem\b/g)).toHaveLength(5);
     });
 });

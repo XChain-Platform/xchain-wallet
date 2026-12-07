@@ -78,6 +78,11 @@ function script(name, body) {
     assert.equal(classifyArtifact('xchain-wallet_0.339.0_amd64.deb'), 'linux-package');
     assert.equal(classifyArtifact('xchain-wallet-setup-0.339.0-x64.exe'), 'windows-app');
     assert.equal(classifyArtifact('xchain-wallet-0.339.0-win.zip'), 'windows-app');
+    assert.equal(classifyArtifact('xchain-wallet-android-v0.339.0.aab'), 'mobile-package');
+    assert.equal(classifyArtifact('xchain-wallet-v0.339.0.apk'), 'mobile-package');
+    assert.equal(classifyArtifact('xchain-wallet-v0.339.0-full.apk'), 'mobile-package');
+    assert.equal(classifyArtifact('xchain-wallet-ios-v0.339.0.ipa'), 'mobile-package');
+    assert.equal(classifyArtifact('xchain-wallet-0.339.0-universal-mas.pkg'), 'mac-store-pkg');
 
     // The three zips in a release differ only by an infix, and getting this
     // wrong would either probe a browser extension as an app or skip the
@@ -361,6 +366,8 @@ async function launchUntilReady(cmd, args = []) {
         ['xchain-wallet-0.339.0-arm64.dmg', 'darwin', /the zip row probes that app/],
         ['xchain-wallet_0.339.0_amd64.deb', 'linux', /the AppImage row probes that app/],
         ['xchain-wallet-setup-0.339.0-x64.exe', 'win32', /NOT IMPLEMENTED/],
+        ['xchain-wallet-v0.339.0.apk', 'darwin', /no desktop host/],
+        ['xchain-wallet-0.339.0-universal-mas.pkg', 'darwin', /separate entitlements/],
         ['xchain-wallet-0.339.0-x86_64.AppImage', 'darwin', /runs on linux and this host is darwin/],
         ['xchain-wallet-0.339.0-arm64-mac.zip', 'linux', /runs on darwin and this host is linux/],
         ['stable-mac.yml', 'darwin', /not an executable application artifact/],
@@ -646,6 +653,18 @@ if (process.platform === 'darwin') {
     assert.equal(quiet.status, 0, 'a release machine holding no launchable artifact is not an error');
     assert.match(quiet.stdout, /LAUNCH PROBE RAN NOTHING/,
         'a run that launched nothing must say so at the top of its voice');
+    assert.doesNotMatch(quiet.stdout, /reasons\s+are listed above/);
+    assert.match(quiet.stdout, /No application artifact was recorded/);
+
+    const mobile = join(work, 'mobile-only');
+    mkdirSync(mobile, { recursive: true });
+    writeFileSync(join(mobile, 'xchain-wallet-android-v0.0.0.aab'), 'fixture');
+    writeFileSync(join(mobile, 'xchain-wallet-v0.0.0.apk'), 'fixture');
+    const mobileRun = cli([mobile]);
+    assert.equal(mobileRun.status, 0);
+    assert.match(mobileRun.stdout, /xchain-wallet-android-v0\.0\.0\.aab: NOT PROBED:/);
+    assert.match(mobileRun.stdout, /xchain-wallet-v0\.0\.0\.apk: NOT PROBED:/);
+    assert.match(mobileRun.stdout, /2 artifact\(s\) were recorded/);
 
     // ... and where the host and the lane match by construction, it is red.
     const strict = cli([empty, 'release', '--require-probed', '1']);

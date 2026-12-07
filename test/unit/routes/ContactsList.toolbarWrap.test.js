@@ -35,7 +35,7 @@ const toolbarCss = readCss('packages/core/src/shared/components/ListToolbar.modu
 
 describe('list toolbar at phone width', () => {
     it('puts the contacts search, network filter and sort in the title bar filter panel (G95)', () => {
-        expect(source).toMatch(/<ListFilterMenu\b[\s\S]*?searchLabel="Search contacts"[\s\S]*?<NetworkFilterDropdown[\s\S]*?<Select[\s\S]*?<\/ListFilterMenu>/);
+        expect(source).toMatch(/<ListFilterMenu\b[\s\S]*?searchLabel=\{t\('components\.contactsPickerScreen\.searchContacts', \{\}, "Search contacts"\)\}[\s\S]*?<NetworkFilterDropdown[\s\S]*?<Select[\s\S]*?<\/ListFilterMenu>/);
         expect(source).not.toMatch(/<ListToolbar\b/);
         expect(source).not.toMatch(/toolbar=\{/);
     });

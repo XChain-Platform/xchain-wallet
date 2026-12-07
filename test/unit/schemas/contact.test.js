@@ -165,3 +165,59 @@ describe('validateContact', () => {
         expect(validateContact({ ...c, updatedAt: 'not-a-date' }).ok).toBe(false);
     });
 });
+
+describe('contact profile keys on schema v1', () => {
+    const BASE = {
+        schemaVersion: CURRENT_VERSION,
+        id: 'c1',
+        name: 'Alice',
+        notes: '',
+        entries: [BASE_ENTRY],
+        avatarSeed: '1abc',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    it('validates a record with no profile key', () => {
+        expect(validateContact(BASE).ok).toBe(true);
+    });
+
+    it('validates a record carrying every profile kind', () => {
+        const record = {
+            ...BASE,
+            postalAddresses: [{ label: 'home', street: '1 Main St', locality: 'Town' }],
+            phones: [{ label: 'mobile', value: '+1 555 123 4567' }],
+            emails: [{ label: 'work', value: 'a@b.co' }],
+            website: 'https://example.com',
+            birthday: '--02-29',
+        };
+        expect(validateContact(record).errors).toEqual([]);
+    });
+
+    it('names the key and index of a malformed phone and never its value', () => {
+        const r = validateContact({
+            ...BASE,
+            phones: [{ label: 'mobile', value: '555 123 4567' }, { label: 'mobile', value: 'SECRET-NOT-A-PHONE' }],
+        });
+        expect(r.ok).toBe(false);
+        const text = r.errors.join('|');
+        expect(text).toContain('phones[1]');
+        expect(text).not.toContain('phones[0]');
+        expect(text).not.toContain('SECRET-NOT-A-PHONE');
+    });
+
+    it('createContact keeps a phone, stays on v1 and needs no entries', () => {
+        const c = createContact({ name: 'Bob', phones: [{ label: 'home', value: '555 123 4567' }] });
+        expect(c.schemaVersion).toBe(CURRENT_VERSION);
+        expect(c.entries).toEqual([]);
+        expect(c.avatarSeed).toBe('');
+        expect(c.phones).toEqual([{ label: 'home', value: '555 123 4567' }]);
+        expect(validateContact(c).ok).toBe(true);
+    });
+
+    it('createContact drops empty profile items', () => {
+        const c = createContact({ ...BASE_INPUT, phones: [{ label: 'home', value: '  ' }], website: '' });
+        expect('phones' in c).toBe(false);
+        expect('website' in c).toBe(false);
+    });
+});
