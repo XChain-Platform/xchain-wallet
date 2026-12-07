@@ -73,6 +73,7 @@ export function createPendingRequestSlot({
 let activeHost = null;
 let pendingHomeState;
 const TEST_ALERT_TTL_MS = 15 * 60 * 1000;
+const RESEND_COALESCE_MS = 15 * 1000;
 
 export function publishHomeState(state) {
     if (activeHost) activeHost.publish(state);
@@ -153,6 +154,7 @@ export async function startWatchHost({
     // refresh does not send the watch rows without icons while the next pass runs.
     let iconHashes = new Map();
     let iconRun = 0;
+    let lastResendAt;
     const priceHistory = (row, state) => {
         if (row.kind === 'native') return state.nativePriceMap?.[row.chainId]?.sparkline;
         const prices = state.tokenPrices?.get?.(`${row.chainId}|hour`);
@@ -206,19 +208,21 @@ export async function startWatchHost({
             }
         }));
         if (activeHost?.sync !== sync) return;
-        // A newer publish no longer throws this pass away: the phone republishes on every
-        // render that changes its inputs, and on a slow phone a pass that had to finish before
-        // the next publish never sent an icon at all. Images and details are sent once per
-        // hash, so a pass that lands late costs nothing.
+        // A newer publish no longer throws this pass's images away: the phone republishes on
+        // every render that changes its inputs, and on a slow phone a pass that had to finish
+        // before the next publish never sent an icon at all. An image is named by its content,
+        // so a late one is never wrong. Details and hashes are kept only from a pass no newer
+        // pass has already finished, so older prices never overwrite newer ones on the watch.
+        const stale = run < iconRun;
         const hashByImageUrl = new Map();
         for (const item of prepared) {
             if (item.image) {
                 hashByImageUrl.set(item.imageUrl, item.image.hash);
                 sync.sendImage(item.image);
             }
-            if (item.detail) sync.sendDetail(item.detail);
+            if (item.detail && !stale) sync.sendDetail(item.detail);
         }
-        if (run < iconRun) return;
+        if (stale) return;
         iconRun = run;
         iconHashes = hashByImageUrl;
         send();
@@ -278,7 +282,11 @@ export async function startWatchHost({
             if (!homeState) return false;
             // The watch reports in when its app opens. Its image store may be empty (a reinstall,
             // a cleared cache, or a send made while it was out of reach, which the phone cannot
-            // see), so the icons and details go again rather than once per phone session.
+            // see), so the icons and details go again rather than once per phone session. The
+            // watch reports twice a few seconds apart as it starts; one resend serves both.
+            const currentTime = now();
+            if (lastResendAt !== undefined && currentTime - lastResendAt < RESEND_COALESCE_MS) return true;
+            lastResendAt = currentTime;
             sync.refresh();
             void sendDetails(homeState);
             return true;

@@ -67,6 +67,7 @@ function raster() {
     });
     control.rasterIcon = rasterIcon;
     control.release = (count = waiting.length) => waiting.splice(0, count).forEach((resolve) => resolve());
+    control.releaseNewest = (count) => waiting.splice(-count).forEach((resolve) => resolve());
     return control;
 }
 
@@ -120,6 +121,30 @@ describe('watch host icons for the demo wallet', () => {
         await vi.waitFor(() => expect(iconHashes(lastSnapshot(watchBridge)).BTC).toMatch(/^0+\d+$/));
     });
 
+    it('never lets a late older pass overwrite a newer detail', async () => {
+        const watchBridge = bridge();
+        const icons = raster();
+        icons.hold = true;
+        await startWatchHost({ target, bridge: watchBridge, fetchImage, rasterIcon: icons.rasterIcon, setTimer: (fn) => setTimeout(fn, 0) });
+        const prices = (sparkline) => ({ 'bitcoin-mainnet': { sparkline, change24hPct: 1 } });
+
+        publishHomeState(demoState({ nativePriceMap: prices([1, 2]) }));
+        await vi.waitFor(() => expect(icons.rasterIcon).toHaveBeenCalledTimes(5));
+        publishHomeState(demoState({ nativePriceMap: prices([3, 4, 5]) }));
+        await vi.waitFor(() => expect(icons.rasterIcon).toHaveBeenCalledTimes(10));
+
+        icons.releaseNewest(5);
+        await vi.waitFor(() => expect(watchBridge.sendImage).toHaveBeenCalledTimes(5));
+        icons.release();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        const btcCharts = watchBridge.sendDetail.mock.calls
+            .map(([detail]) => detail)
+            .filter((detail) => detail.tokenId === 'bitcoin-mainnet:BTC')
+            .map((detail) => detail.chart.points);
+        expect(btcCharts).toEqual([[3, 4, 5]]);
+    });
+
     it('keeps the icon hashes in the snapshot sent for a later publish', async () => {
         const watchBridge = bridge();
         const icons = raster();
@@ -153,6 +178,27 @@ describe('watch host icons for the demo wallet', () => {
         expect(resendWatchArtwork()).toBe(true);
         await vi.waitFor(() => expect(watchBridge.sendImage).toHaveBeenCalledTimes(10));
         expect(watchBridge.sendDetail).toHaveBeenCalledTimes(10);
+    });
+
+    it('sends once for the two reports a starting watch makes, and again after a pause', async () => {
+        const watchBridge = bridge();
+        const { rasterIcon } = raster();
+        let clock = 1_000_000;
+        await startWatchHost({ target, bridge: watchBridge, fetchImage, rasterIcon, now: () => clock, setTimer: (fn) => setTimeout(fn, 0) });
+
+        publishHomeState(demoState());
+        await vi.waitFor(() => expect(watchBridge.sendImage).toHaveBeenCalledTimes(5));
+
+        resendWatchArtwork();
+        await vi.waitFor(() => expect(watchBridge.sendImage).toHaveBeenCalledTimes(10));
+        clock += 5_000;
+        resendWatchArtwork();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(watchBridge.sendImage).toHaveBeenCalledTimes(10);
+
+        clock += 60_000;
+        resendWatchArtwork();
+        await vi.waitFor(() => expect(watchBridge.sendImage).toHaveBeenCalledTimes(15));
     });
 
     it('keeps the other icons when one row throws', async () => {
