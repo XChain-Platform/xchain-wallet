@@ -95,6 +95,15 @@ final class BalancesScreenTests: XCTestCase {
         XCTAssertGreaterThan(BalancesScreen.headerLeadingInset, 7)
     }
 
+    func testClockLineHeaderUsesALargerTotalAndTallTapTargets() {
+        XCTAssertGreaterThan(BalancesLayout.headerTotalSize, 15)
+        XCTAssertGreaterThan(BalancesScreen.headerControlDiameter, 24)
+        XCTAssertGreaterThanOrEqual(BalancesScreen.headerControlHitHeight, 44)
+        XCTAssertGreaterThanOrEqual(
+            BalancesScreen.headerControlHitWidth, BalancesScreen.headerControlDiameter
+        )
+    }
+
     func testNilSnapshotRendersNoBalanceRows() {
         let screen = BalancesScreen(
             snapshot: nil, mode: nil, phoneReachable: true, now: nil,

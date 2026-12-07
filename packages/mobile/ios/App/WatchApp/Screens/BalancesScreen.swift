@@ -199,16 +199,25 @@ struct BalancesScreen: View {
         modeModel.coinCrownDetent = next
     }
 
-    // The header shares the system clock's line, so it reserves the clock and one system status
-    // icon (Focus, phone disconnected) on the trailing side and starts at the clock's top instead of
-    // below the empty navigation bar.
-    static let clockReserveWidth: CGFloat = 72
-    static let headerTopInset: CGFloat = 16
+    // The header shares the system clock's line instead of using toolbar placements: on watchOS the
+    // system bar sits below the clock, keeps only one trailing item and hides the clock beside a wide
+    // leading total. The reserve covers a two digit hour clock; the old allowance for a status icon
+    // went to the larger total and controls.
+    static let clockReserveWidth: CGFloat = 58
+    // With the 44 point control height this centres the row on the clock.
+    static let headerTopInset: CGFloat = 3
     static let clockLineHeight: CGFloat = 20
     // Cases narrower than 45 mm (198 points) cannot fit the total, both controls and the clock on one line.
     static let headerFitsClockLine = WKInterfaceDevice.current().screenBounds.width >= 198
-    // Clears the display's rounded top-leading corner, which clips text at the normal 7 point gutter.
-    static let headerLeadingInset: CGFloat = 14
+    // Clears the display's rounded top-leading corner at the clock line's height, where the curve
+    // is shallower than at the very top.
+    static let headerLeadingInset: CGFloat = 8
+    // The visible control circles stay small enough to leave the total readable on a 46 mm line;
+    // the tap area grows past the circle to the 44 point height guideline.
+    static let headerControlDiameter: CGFloat = 30
+    static let headerControlGlyphSize: CGFloat = 15
+    static let headerControlHitWidth: CGFloat = 32
+    static let headerControlHitHeight: CGFloat = 44
 
     var body: some View {
         VStack(spacing: 0) {
@@ -318,21 +327,22 @@ struct BalancesScreen: View {
     var modeHeader: some View {
         Group {
             if Self.headerFitsClockLine {
-                HStack(spacing: 5) {
+                HStack(spacing: 0) {
                     totalBlock
-                    Spacer(minLength: 2)
+                    Spacer(minLength: 4)
                     headerControls
                     Color.clear.frame(width: Self.clockReserveWidth, height: 1)
                 }
             } else {
                 // Narrow cases: the total keeps its full width on the left while the controls drop
-                // under the clock, so neither is squeezed by the clock and status icon.
-                HStack(alignment: .top, spacing: 5) {
+                // under the clock, so neither is squeezed by the clock.
+                HStack(alignment: .top, spacing: 0) {
                     totalBlock
-                    Spacer(minLength: 2)
-                    VStack(alignment: .trailing, spacing: 2) {
+                        .frame(height: Self.headerControlHitHeight)
+                    Spacer(minLength: 4)
+                    VStack(alignment: .trailing, spacing: 0) {
                         Color.clear.frame(width: 1, height: Self.clockLineHeight)
-                        HStack(spacing: 5) { headerControls }
+                        HStack(spacing: 0) { headerControls }
                     }
                 }
             }
@@ -342,47 +352,51 @@ struct BalancesScreen: View {
         .padding(.top, Self.headerTopInset)
     }
 
+    // The total is the header's only text; the "Wallet total" caption is now its spoken label.
     var totalBlock: some View {
-        VStack(alignment: .leading, spacing: -1) {
-            Text(LocalizedStringKey("w1.walletTotal"))
-                .font(.system(size: 9, weight: .medium, design: .rounded))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text(walletTotal)
-                .font(.system(
-                    size: modeModel.mode == .coin
-                        ? BalancesLayout.coinHeaderTotalSize
-                        : BalancesLayout.headerTotalSize,
-                    weight: .bold,
-                    design: .rounded
-                ))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-        }
-        .layoutPriority(1)
+        Text(walletTotal)
+            .font(.system(
+                size: modeModel.mode == .coin
+                    ? BalancesLayout.coinHeaderTotalSize
+                    : BalancesLayout.headerTotalSize,
+                weight: .bold,
+                design: .rounded
+            ))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(LocalizedStringKey("w1.walletTotal")))
+            .accessibilityValue(Text(verbatim: walletTotal))
+            .layoutPriority(1)
     }
 
     @ViewBuilder
     var headerControls: some View {
         if modeModel.mode == .list {
             NavigationLink(value: WatchMenuSelection()) {
-                Image(systemName: "gearshape.fill")
-                    .foregroundStyle(.secondary)
+                headerControlFace(Image(systemName: "gearshape.fill"))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(LocalizedStringKey("w1.menu")))
         }
         Button(action: toggleBalanceMode) {
-            Label(LocalizedStringKey(modeTitleKey), systemImage: modeIconName)
-                .labelStyle(.iconOnly)
-                .font(.system(size: 12, weight: .bold))
-                .frame(width: 24, height: 24)
-                .background(Color.white.opacity(0.13), in: Circle())
+            headerControlFace(
+                Label(LocalizedStringKey(modeTitleKey), systemImage: modeIconName)
+                    .labelStyle(.iconOnly)
+            )
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(LocalizedStringKey(modeAccessibilityKey)))
+    }
+
+    func headerControlFace(_ glyph: some View) -> some View {
+        glyph
+            .font(.system(size: Self.headerControlGlyphSize, weight: .bold))
+            .frame(width: Self.headerControlDiameter, height: Self.headerControlDiameter)
+            .background(Color.white.opacity(0.13), in: Circle())
+            .frame(width: Self.headerControlHitWidth, height: Self.headerControlHitHeight)
+            .contentShape(Rectangle())
     }
 
     var modeTitleKey: String {
