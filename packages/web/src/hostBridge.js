@@ -587,6 +587,20 @@ const createDevMockSdk = import.meta.env?.PROD ? null : (constructorOpts) => {
                     return [];
                 };
             }
+            // The wallet history batch reads check the answer's shape, so the
+            // generic empty array below reads as an unsupported chain service and
+            // History shows its load error. Answer one empty page in each shape.
+            if (prop === 'getHistoryBatch') {
+                return async (addresses) => ({
+                    amount_unit: 'base',
+                    addresses: Array.isArray(addresses) ? addresses : [],
+                    next_cursor: null,
+                    actions: [],
+                });
+            }
+            if (prop === 'getNativeHistoryBatch') {
+                return async () => ({ transactions: [], cursor: null, history_from_height: 0 });
+            }
             if (prop.startsWith('get')) {
                 return async () => [];
             }
