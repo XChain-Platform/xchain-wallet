@@ -3305,9 +3305,18 @@ function AppInner() {
                             setUnlockedView('token-detail');
                         }}
                         onNavigateToMint={handleFaucetMint}
-                        onNavigateToAdvanced={() => setUnlockedView('advanced')}
-                        onNavigateToActionQueue={() => setUnlockedView('parallel-compose')}
-                        onPairAnotherPhone={() => setUnlockedView('pair-partner')}
+                        onNavigateToAdvanced={() => {
+                            setSettingsInitialSection('g-advanced');
+                            setUnlockedView('advanced');
+                        }}
+                        onNavigateToActionQueue={() => {
+                            setSettingsInitialSection('g-advanced');
+                            setUnlockedView('parallel-compose');
+                        }}
+                        onPairAnotherPhone={() => {
+                            setSettingsInitialSection('g-advanced');
+                            setUnlockedView('pair-partner');
+                        }}
                     />
                 );
             }

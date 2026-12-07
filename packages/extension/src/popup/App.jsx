@@ -3511,10 +3511,19 @@ function AppInner({ canOpenInTab, titleEnabled }) {
                             setUnlockedView('token-detail');
                         }}
                         onNavigateToMint={handleFaucetMint}
-                        onNavigateToAdvanced={() => setUnlockedView('advanced')}
-                        onNavigateToActionQueue={() => setUnlockedView('parallel-compose')}
+                        onNavigateToAdvanced={() => {
+                            setSettingsInitialSection('g-advanced');
+                            setUnlockedView('advanced');
+                        }}
+                        onNavigateToActionQueue={() => {
+                            setSettingsInitialSection('g-advanced');
+                            setUnlockedView('parallel-compose');
+                        }}
                         onOpenBackupInTab={canOpenInTab ? () => openInTab({ flow: 'backup' }) : undefined}
-                        onPairAnotherPhone={() => setUnlockedView('pair-partner')}
+                        onPairAnotherPhone={() => {
+                            setSettingsInitialSection('g-advanced');
+                            setUnlockedView('pair-partner');
+                        }}
                     />
                 );
             }
