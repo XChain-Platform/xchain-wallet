@@ -25,8 +25,8 @@
 // Static assets handled by custom plugins:
 //   - copyManifestPlugin: the canonical `manifest.json` lives at the
 //     package root; this plugin copies it verbatim into dist/ on close.
-//   - iconResizePlugin:  resizes the 128x128 favicon into the four PNG
-//     sizes the MV3 manifest expects (`icons` + `action.default_icon`).
+//   - iconResizePlugin:  copies the pre-sized extension icons (icons-src/) into
+//     the four PNG sizes the MV3 manifest expects (`icons` + `action.default_icon`).
 
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -45,8 +45,7 @@ import {
 // cannot come to disagree about what a `store` build contains.
 import { regtestSidecarPlugin } from '../web/regtestSidecar.js';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
-import sharp from 'sharp';
-import { EXTENSION_ICON_SIZES, EXTENSION_ICON_SOURCE } from './iconConfig.js';
+import { EXTENSION_ICON_SIZES, EXTENSION_ICON_SOURCE_DIR } from './iconConfig.js';
 
 // Absolute paths for our workspace-local Node shims that xchain-sdk
 // pulls in at module load. Vite resolves these via resolve.alias below.
@@ -314,21 +313,19 @@ function copyChainIconsPlugin({ sourceDir, outDir }) {
 }
 
 /**
- * @param {{ source: URL, outDir: URL, sizes: number[] }} opts
+ * @param {{ sourceDir: URL, outDir: URL, sizes: number[] }} opts
  */
-function iconResizePlugin({ source, outDir, sizes }) {
+function iconResizePlugin({ sourceDir, outDir, sizes }) {
     return {
         name: 'xchain-icon-resize',
         apply: 'build',
         async closeBundle() {
-            const srcBuf = await readFile(fileURLToPath(source));
-            const outAbs = fileURLToPath(outDir);
-            await mkdir(outAbs, { recursive: true });
+            await mkdir(fileURLToPath(outDir), { recursive: true });
             for (const size of sizes) {
-                const outPath = fileURLToPath(
-                    new URL(`./icon-${size}.png`, outDir),
+                await copyFile(
+                    fileURLToPath(new URL(`./icon-${size}.png`, sourceDir)),
+                    fileURLToPath(new URL(`./icon-${size}.png`, outDir)),
                 );
-                await sharp(srcBuf).resize(size, size).png().toFile(outPath);
             }
         },
     };
@@ -450,7 +447,7 @@ export default defineConfig({
             outDir: new URL('./dist/chain-icons/', import.meta.url),
         }),
         iconResizePlugin({
-            source: new URL(EXTENSION_ICON_SOURCE, import.meta.url),
+            sourceDir: new URL(EXTENSION_ICON_SOURCE_DIR, import.meta.url),
             outDir: new URL('./dist/icons/', import.meta.url),
             sizes: EXTENSION_ICON_SIZES,
         }),
