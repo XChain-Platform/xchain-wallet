@@ -254,19 +254,29 @@ describe.skipIf(!installed)('Confirm status on the real pre-flight path', () => 
     // activation read that missed beside the dry run must not hold it at warn.
     it.each(CHAINS)('a new-token ISSUE on %s whose dry run never answers is not checked, not a warning', async (chainId) => {
         const out = await confirmNotice(chainId, action('ISSUE|0|NEWTOK|1000||8||1000'), { dryRunDown: true });
-        if (chainId === 'bitcoin-testnet') {
-            expect(out.unverified).toContain('ISSUE_TICK_COIN_PREFIX');
-        } else {
-            expect(out.unverified).not.toContain('ISSUE_TICK_COIN_PREFIX');
-        }
+        expect(out.unverified).not.toContain('ISSUE_TICK_COIN_PREFIX');
         expect(out.state).toBe('notChecked');
         expect(out.text).toContain('Not checked with the network');
         expect(out.text).not.toContain('Check this before you approve');
     }, 30_000);
 
+    it('a coin-qualified ISSUE on testnet keeps a failed activation read unverified', async () => {
+        const out = await confirmNotice('bitcoin-testnet', action('ISSUE|0|BTC:NEWTOK|1000||8||1000'), { dryRunDown: true });
+        expect(out.unverified).toContain('ISSUE_TICK_COIN_PREFIX');
+        expect(out.state).toBe('notChecked');
+        expect(out.text).toContain('Not checked with the network');
+        expect(out.text).not.toContain('Check this before you approve');
+    }, 30_000);
 
     it('a mainnet send in exponent form keeps the amount rule red', async () => {
         const out = await confirmNotice('bitcoin-mainnet', action('SEND|0|XCP|1e2|own-dest'));
+        expect(out.unverified).toContain('AMOUNT_REPRESENTABILITY');
+        expect(out.state).toBe('partial');
+        expect(out.text).toContain('Whether every amount is written in a form the network accepts');
+    }, 30_000);
+
+    it('a mainnet mint finer than its token decimals keeps the amount rule red', async () => {
+        const out = await confirmNotice('bitcoin-mainnet', action('MINT|0|EDITION|0.5'));
         expect(out.unverified).toContain('AMOUNT_REPRESENTABILITY');
         expect(out.state).toBe('partial');
         expect(out.text).toContain('Whether every amount is written in a form the network accepts');

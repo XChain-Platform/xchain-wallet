@@ -10,11 +10,12 @@
 
 // The host's action.preflight route settles AMOUNT_REPRESENTABILITY with the
 // SDK validators its shell hands it, on the first report and the Approve-time
-// re-check alike. Without the validators the report passes through unchanged.
+// re-check alike. Downgraded amount refusals stay red even without the validators.
 
 import { describe, expect, it } from 'vitest';
 import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
 import { amountRulesFromSdk } from '../../../packages/core/src/flows/amountRepresentability.js';
+import { preflightCheckState } from '../../../packages/core/src/shared/utils/preflightCheckState.js';
 import { requireSdkDeep, sdkInstalled } from '../../helpers/sdkDeepPaths.js';
 import { chainRegistry, memCollection } from './_addressesByChainFixture.js';
 
@@ -61,14 +62,15 @@ describe.skipIf(!installed)('action.preflight settles the amount rule', () => {
         });
     }
 
-    const checksOf = async (host, actionString, bypassCache = false) => {
+    const reportOf = async (host, actionString, bypassCache = false) => {
         const res = await host.handle({
             type: 'action.preflight',
             request: { chainId: 'bitcoin-mainnet', actionString, source: 'bc1qfixture', bypassCache },
         });
         expect(res.ok, JSON.stringify(res.error ?? {})).toBe(true);
-        return res.result.unverified.map((u) => u.check);
+        return res.result;
     };
+    const checksOf = async (...args) => (await reportOf(...args)).unverified.map((u) => u.check);
 
     it('drops the item for a mint whose amount passes, on the first report and the re-check', async () => {
         const host = hostWith({ loadAmountRules });
@@ -82,8 +84,24 @@ describe.skipIf(!installed)('action.preflight settles the amount rule', () => {
     });
 
     it('passes the report through when the shell hands no validators or they fail to load', async () => {
-        expect(await checksOf(hostWith(), 'MINT|0|XCP|1')).toEqual(['AMOUNT_REPRESENTABILITY', 'MINT_ADDRESS_HEADROOM']);
+        expect(await checksOf(hostWith(), 'MINT|0|XCP|1')).toEqual(['MINT_ADDRESS_HEADROOM']);
         const failing = hostWith({ loadAmountRules: async () => { throw new Error('not loadable here'); } });
-        expect(await checksOf(failing, 'MINT|0|XCP|1')).toEqual(['AMOUNT_REPRESENTABILITY', 'MINT_ADDRESS_HEADROOM']);
+        expect(await checksOf(failing, 'MINT|0|XCP|1')).toEqual(['MINT_ADDRESS_HEADROOM']);
+    });
+
+    it.each([
+        'SEND|0|XCP|1e2|bc1qdest',
+        'SEND|0|XCP|1.123456789|bc1qdest',
+        'MINT|0|XCP|1e2',
+        'MINT|0|XCP|1.123456789',
+    ])('keeps bad amounts red on initial and fresh checks with any validator availability: %s', async (actionString) => {
+        for (const deps of [{ loadAmountRules }, {}, { loadAmountRules: async () => { throw new Error('unavailable'); } }]) {
+            const host = hostWith(deps);
+            for (const bypassCache of [false, true]) {
+                const report = await reportOf(host, actionString, bypassCache);
+                expect(report.unverified.map((u) => u.check)).toContain('AMOUNT_REPRESENTABILITY');
+                expect(preflightCheckState(report)).toBe('partial');
+            }
+        }
     });
 });

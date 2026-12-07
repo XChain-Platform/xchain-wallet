@@ -27,6 +27,7 @@ import { submitAction } from './submitAction.js';
 import { normalizeSource } from './sendToken.js';
 import { fundingEncoderOpts } from '../util/funding_encoder_opts.js';
 import { assertActionAllowedOnChain } from '../registry/actions.js';
+import { assertPrebuiltKeyProof, withKeyProof } from './signingKeyCheck.js';
 
 /**
  * @typedef {Object} ContractStakeActionOpts
@@ -45,6 +46,7 @@ import { assertActionAllowedOnChain } from '../registry/actions.js';
  *   TARGET_CONTRACT_INDEX: string | number,
  *   TICK: string
  * }} params
+ * @property {Uint8Array | string} [signingKeySeed]
  * @property {number} [fee]
  * @property {number} [feePerKb]
  * @property {boolean} [rbf]
@@ -115,10 +117,32 @@ export async function contractStakeAction(opts) {
     else if (mode === 'unstake') { action = 'UNSTAKE';  version = '1'; summaryVerb = 'Unstake'; }
     else                         { action = 'DELEGATE'; version = '1'; summaryVerb = 'Delegate'; }
 
-    // Pin VERSION last so a caller's VERSION cannot move this onto a Bitcoin-only version.
-    const params = { ...opts.params, VERSION: version };
+    // Pin the version and the DELEGATE key field to the selected operation.
+    const inputParams = { ...opts.params };
+    let params;
+    if (mode === 'delegate') {
+        delete inputParams.SIGNING_PUBKEY;
+        delete inputParams.NEW_SIGNING_PUBKEY;
+        params = { ...inputParams, NEW_SIGNING_PUBKEY: opts.params.SIGNING_PUBKEY, VERSION: version };
+    } else {
+        params = { ...inputParams, VERSION: version };
+    }
     // Refuse a version this chain rejects before the user pays a fee for it.
     assertActionAllowedOnChain(opts.chainRegistry, opts.chainId, action, Number(params.VERSION), 'contractStakeAction');
+    const pubkeyField = mode === 'delegate' ? 'NEW_SIGNING_PUBKEY' : 'SIGNING_PUBKEY';
+    params = withKeyProof(params, {
+        applies: mode !== 'unstake',
+        signingKeySeed: opts.signingKeySeed,
+        chainRegistry: opts.chainRegistry,
+        chainId: opts.chainId,
+        source: source.address,
+        action,
+        version,
+        pubkeyField,
+        targetContractIndex: params.TARGET_CONTRACT_INDEX,
+        tick: params.TICK,
+    });
+    assertPrebuiltKeyProof(opts.prebuiltPsbt, params);
 
     // Human-readable pending-tx summary
     let actionSummary;

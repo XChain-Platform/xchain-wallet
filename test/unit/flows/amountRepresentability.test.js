@@ -176,7 +176,7 @@ describe.skipIf(!installed)('settleAmountRepresentability', () => {
 });
 
 // The report the wallet's own SDK builds against a stub explorer that approves
-// the action, on each plane. Mainnet declares the rule; regtest and testnet arm it.
+// the action, on each plane. The amount rule is armed on all three networks.
 describe.skipIf(!engine)('settleAmountRepresentability on the SDK report', () => {
     const sdkOn = (network, coin) => ({
         config: { network },
@@ -197,25 +197,38 @@ describe.skipIf(!engine)('settleAmountRepresentability on the SDK report', () =>
         return { report, settled, checks: (r) => r.unverified.map((u) => u.check) };
     };
 
-    it('drops the item from a mainnet mint and leaves the settle-time gap', async () => {
+    it('keeps a valid mainnet mint at its settle-time gap', async () => {
         const { report, settled, checks } = await run('mainnet', 'BTC', 'MINT|0|XCP|1');
         expect(report.verdict).toBe('pass');
-        expect(checks(report)).toEqual(['AMOUNT_REPRESENTABILITY', 'MINT_ADDRESS_HEADROOM']);
+        expect(checks(report)).toEqual(['MINT_ADDRESS_HEADROOM']);
         expect(checks(settled)).toEqual(['MINT_ADDRESS_HEADROOM']);
-        expect(preflightCheckState(settled)).toBe(S.SETTLE_CHECKS);
-    });
-
-    it('drops the item from a mainnet send, leaving its settle-time declarations', async () => {
-        const { report, settled, checks } = await run('mainnet', 'BTC', 'SEND|0|XCP|1.5|bc1qdest');
-        expect(checks(report)).toContain('AMOUNT_REPRESENTABILITY');
-        expect(checks(settled)).toEqual(checks(report).filter((c) => c !== 'AMOUNT_REPRESENTABILITY'));
-        expect(preflightCheckState(settled)).toBe(S.SETTLE_CHECKS);
-    });
-
-    it('keeps the item on a mainnet send in exponent form, which the legacy rule passes', async () => {
-        const { report, settled } = await run('mainnet', 'BTC', 'SEND|0|XCP|1e2|bc1qdest');
-        expect(report.verdict).toBe('pass');
         expect(settled).toBe(report);
+        expect(preflightCheckState(settled)).toBe(S.SETTLE_CHECKS);
+    });
+
+    it('keeps a valid mainnet send at its settle-time declarations', async () => {
+        const { report, settled, checks } = await run('mainnet', 'BTC', 'SEND|0|XCP|1.5|bc1qdest');
+        expect(checks(report)).not.toContain('AMOUNT_REPRESENTABILITY');
+        expect(settled).toBe(report);
+        expect(preflightCheckState(settled)).toBe(S.SETTLE_CHECKS);
+    });
+
+    it.each([
+        'SEND|0|XCP|1e2|bc1qdest',
+        'SEND|0|XCP|1.123456789|bc1qdest',
+        'MINT|0|XCP|1e2',
+        'MINT|0|XCP|1.123456789',
+    ])('keeps an amount refusal red despite an approving dry run: %s', async (actionString) => {
+        const { report, settled, checks } = await run('mainnet', 'BTC', actionString);
+        expect(report.verdict).toBe('pass');
+        expect(report.findings).toContainEqual(expect.objectContaining({
+            code: 'AMOUNT_FORMAT_INVALID', severity: 'info', _downgradedBy: 'dryrun-valid',
+        }));
+        expect(checks(report)).not.toContain('AMOUNT_REPRESENTABILITY');
+        expect(checks(settled)).toContain('AMOUNT_REPRESENTABILITY');
+        expect(preflightCheckState(settled)).toBe(S.PARTIAL);
+        expect(await settleAmountRepresentability(report)).toEqual(settled);
+        expect(await settleAmountRepresentability(settled)).toBe(settled);
     });
 
     it.each([['regtest', 'RBTC'], ['testnet', 'TBTC']])('leaves the %s report as the SDK built it', async (network, coin) => {

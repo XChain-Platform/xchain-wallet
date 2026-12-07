@@ -211,6 +211,9 @@ const UNVERIFIED_KEYS = {
     // Declared for a VOTE format the SDK does not recognise, so nothing more
     // specific than the generic line is true of it.
     VOTE_UNKNOWN_STATE: UNVERIFIED_FALLBACK,
+    AIRDROP_LEG_CAP: UNVERIFIED_FALLBACK,
+    DISPENSER_CANONICAL_WIRE: UNVERIFIED_FALLBACK,
+    BRIDGE_TICK_HARDENING: UNVERIFIED_FALLBACK,
 };
 
 export const UNVERIFIED_COPY = Object.freeze(UNVERIFIED_KEYS);
