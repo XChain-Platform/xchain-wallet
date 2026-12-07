@@ -73,6 +73,7 @@ export function createPendingRequestSlot({
 let activeHost = null;
 let pendingHomeState;
 const TEST_ALERT_TTL_MS = 15 * 60 * 1000;
+const RESEND_COALESCE_MS = 15 * 1000;
 
 export function publishHomeState(state) {
     if (activeHost) activeHost.publish(state);
@@ -97,6 +98,11 @@ export function clearPendingRequest(id) {
 
 export function sendWatchTestAlert(entry) {
     return activeHost?.sendTestAlert(entry) ?? false;
+}
+
+/** Send the watch its icons, details and snapshot again, as for a watch that has none. */
+export function resendWatchArtwork() {
+    return activeHost?.resendArtwork() ?? false;
 }
 
 function stopActiveHost() {
@@ -144,6 +150,11 @@ export async function startWatchHost({
     let homeState;
     let testAlert;
     let detailRun = 0;
+    // Icon hashes from the newest finished icon pass, kept across publishes so a balance
+    // refresh does not send the watch rows without icons while the next pass runs.
+    let iconHashes = new Map();
+    let iconRun = 0;
+    let lastResendAt;
     const priceHistory = (row, state) => {
         if (row.kind === 'native') return state.nativePriceMap?.[row.chainId]?.sparkline;
         const prices = state.tokenPrices?.get?.(`${row.chainId}|hour`);
@@ -159,45 +170,61 @@ export async function startWatchHost({
         const images = new Map();
         const prepared = await Promise.all((state.rows ?? []).slice(0, 50).map(async (row) => {
             let image;
-            const icon = watchIconSource(row);
-            if (icon) {
-                let pending = images.get(icon.url);
-                if (!pending) {
-                    pending = Promise.resolve(fetchImage({
-                        source: icon.url,
-                        settings: state.settings,
-                        bundled: icon.bundled,
-                    }))
-                        .then((source) => rasterIcon(source))
-                        .catch(() => null);
-                    images.set(icon.url, pending);
+            let icon;
+            // Each row stands alone: a row that throws keeps its own icon and detail back,
+            // never every other row's.
+            try {
+                icon = watchIconSource(row);
+                if (icon) {
+                    let pending = images.get(icon.url);
+                    if (!pending) {
+                        pending = Promise.resolve()
+                            .then(() => fetchImage({
+                                source: icon.url,
+                                settings: state.settings,
+                                bundled: icon.bundled,
+                            }))
+                            .then((source) => rasterIcon(source))
+                            .catch(() => null);
+                        images.set(icon.url, pending);
+                    }
+                    const candidate = await pending;
+                    if (candidate?.kind === 'image' && candidate.hash) image = candidate;
                 }
-                const candidate = await pending;
-                if (candidate?.kind === 'image' && candidate.hash) image = candidate;
+                const tokenId = `${row.chainId}:${row.tick}`;
+                const chart = watchChart(priceHistory(row, state));
+                const cached = buildWatchDetail({ ...row, id: tokenId }, {
+                    ...state,
+                    artworkHash: image?.hash,
+                });
+                const detail = cached || chart || image ? {
+                    ...(cached || { v: 1, tokenId }),
+                    ...(image ? { artworkHash: image.hash } : {}),
+                    ...(chart ? { chart } : {}),
+                } : null;
+                return { detail, image, imageUrl: icon?.url };
+            } catch {
+                return { detail: null, image, imageUrl: icon?.url };
             }
-            const tokenId = `${row.chainId}:${row.tick}`;
-            const chart = watchChart(priceHistory(row, state));
-            const cached = buildWatchDetail({ ...row, id: tokenId }, {
-                ...state,
-                artworkHash: image?.hash,
-            });
-            const detail = cached || chart || image ? {
-                ...(cached || { v: 1, tokenId }),
-                ...(image ? { artworkHash: image.hash } : {}),
-                ...(chart ? { chart } : {}),
-            } : null;
-            return { detail, image, imageUrl: icon?.url };
         }));
-        if (run !== detailRun || homeState !== state || activeHost?.sync !== sync) return;
+        if (activeHost?.sync !== sync) return;
+        // A newer publish no longer throws this pass's images away: the phone republishes on
+        // every render that changes its inputs, and on a slow phone a pass that had to finish
+        // before the next publish never sent an icon at all. An image is named by its content,
+        // so a late one is never wrong. Details and hashes are kept only from a pass no newer
+        // pass has already finished, so older prices never overwrite newer ones on the watch.
+        const stale = run < iconRun;
         const hashByImageUrl = new Map();
         for (const item of prepared) {
             if (item.image) {
                 hashByImageUrl.set(item.imageUrl, item.image.hash);
                 sync.sendImage(item.image);
             }
-            if (item.detail) sync.sendDetail(item.detail);
+            if (item.detail && !stale) sync.sendDetail(item.detail);
         }
-        homeState = { ...state, hashByImageUrl };
+        if (stale) return;
+        iconRun = run;
+        iconHashes = hashByImageUrl;
         send();
     };
     const send = (options) => {
@@ -211,6 +238,7 @@ export async function startWatchHost({
             : homeState.inbox;
         sync.sendSnapshot(buildWatchSnapshot({
             ...homeState,
+            hashByImageUrl: iconHashes,
             balancesAt: homeState.balancesAt ?? homeState.balancesFetchedAt,
             session: homeState.session ?? 'unlocked',
             activeAccountId: homeState.activeAccountId ?? homeState.accountId,
@@ -249,6 +277,19 @@ export async function startWatchHost({
             }
             send();
             void sendDetails(state);
+        },
+        resendArtwork() {
+            if (!homeState) return false;
+            // The watch reports in when its app opens. Its image store may be empty (a reinstall,
+            // a cleared cache, or a send made while it was out of reach, which the phone cannot
+            // see), so the icons and details go again rather than once per phone session. The
+            // watch reports twice a few seconds apart as it starts; one resend serves both.
+            const currentTime = now();
+            if (lastResendAt !== undefined && currentTime - lastResendAt < RESEND_COALESCE_MS) return true;
+            lastResendAt = currentTime;
+            sync.refresh();
+            void sendDetails(homeState);
+            return true;
         },
     };
     if (pendingHomeState !== undefined) {

@@ -1005,14 +1005,19 @@ if (isNativeShell(globalThis)) {
     void Promise.all([
         import('../../core/src/watch/watchHost.js'),
         import('../../core/src/watch/watchIntents.js'),
-    ]).then(([{ clearPendingRequest, startWatchHost }, { createWatchIntents }]) => {
+    ]).then(([{ clearPendingRequest, resendWatchArtwork, startWatchHost }, { createWatchIntents }]) => {
         void startWatchHost({ bridge });
         const intents = createWatchIntents({
             getRows: () => nativeHomeState.rows || [],
             getDetailOptions: () => nativeHomeState,
             getTokenInfo: ({ chainId, tick }) => sdkRegistry.get(chainId)?.getTokenInfo(tick),
             sendDetail: (detail) => bridge.sendDetail(detail),
-            refresh: () => globalThis.dispatchEvent?.(new CustomEvent(HOME_BALANCES_PUBLISHED_EVENT, { detail: nativeHomeState })),
+            refresh: () => {
+                globalThis.dispatchEvent?.(new CustomEvent(HOME_BALANCES_PUBLISHED_EVENT, { detail: nativeHomeState }));
+                resendWatchArtwork();
+            },
+            // The watch app reports in each time it opens; it may hold no icons yet.
+            onWatchState: () => resendWatchArtwork(),
             markRead: (id) => {
                 clearPendingRequest(id);
                 return sendMessage('alertInbox.markRead', { id });

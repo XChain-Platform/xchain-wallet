@@ -96,6 +96,32 @@ describe('watchRaster', () => {
         })).resolves.toBe(WATCH_GLYPH);
     });
 
+    it('decodes SVG that createImageBitmap refuses through an image element', async () => {
+        const h = harness();
+        h.options.createImageBitmap = vi.fn(async () => { throw new Error('The source image could not be decoded.'); });
+        const release = vi.fn();
+        const image = { tag: 'img' };
+        const loadImage = vi.fn(async () => ({ image, width: 0, height: 0, release }));
+        const svg = new Blob(['<svg xmlns="http://www.w3.org/2000/svg"/>'], { type: 'image/svg+xml' });
+
+        const result = await rasterWatchIcon(svg, { ...h.options, loadImage });
+
+        expect(result).toMatchObject({ kind: 'image', hash: digest, width: 96, height: 96 });
+        expect(loadImage).toHaveBeenCalledWith(svg);
+        expect(h.context.drawImage).toHaveBeenCalledWith(image, 0, 0, 96, 96);
+        expect(release).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the glyph for a raster format createImageBitmap refuses', async () => {
+        const h = harness();
+        h.options.createImageBitmap = vi.fn(async () => { throw new Error('decode failed'); });
+        const loadImage = vi.fn();
+
+        await expect(rasterWatchIcon(new Blob(['x'], { type: 'image/png' }), { ...h.options, loadImage }))
+            .resolves.toBe(WATCH_GLYPH);
+        expect(loadImage).not.toHaveBeenCalled();
+    });
+
     it('refuses sources over 5 MiB before decoding', async () => {
         const h = harness();
         await expect(rasterWatchIcon({ size: MAX_WATCH_IMAGE_BYTES + 1 }, h.options))

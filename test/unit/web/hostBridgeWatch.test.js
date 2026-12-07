@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
     deadlineOptions: [],
     deferred: [],
     intentOptions: [],
+    resendWatchArtwork: vi.fn(() => true),
     scheduleCalls: [],
     startWatchHost: vi.fn(async () => true),
     webNotify: Object.assign(vi.fn(async () => true), {
@@ -28,6 +29,7 @@ vi.mock('../../../packages/core/src/watch/watchBridge.js', () => ({
 }));
 vi.mock('../../../packages/core/src/watch/watchHost.js', () => ({
     clearPendingRequest: h.clearPendingRequest,
+    resendWatchArtwork: h.resendWatchArtwork,
     startWatchHost: h.startWatchHost,
 }));
 vi.mock('../../../packages/core/src/watch/watchIntents.js', () => ({
@@ -205,6 +207,13 @@ describe('web host native watch wiring', () => {
         globalThis.dispatchEvent(new CustomEvent('xc:home-balances-published', { detail: homeState }));
         expect(h.intentOptions[0].getRows()).toBe(homeState.rows);
         expect(h.activityStarts[0].readState()).toBe(homeState);
+
+        // A watch app that opens or asks for a refresh gets its icons and details again.
+        h.resendWatchArtwork.mockClear();
+        await h.intentOptions[0].onWatchState({ appVersion: '0.344.0' });
+        expect(h.resendWatchArtwork).toHaveBeenCalledOnce();
+        await h.intentOptions[0].refresh();
+        expect(h.resendWatchArtwork).toHaveBeenCalledTimes(2);
     });
 
     it.each([
