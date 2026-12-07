@@ -10,7 +10,7 @@
 import groupListStyles from '../../routes/CoSignerAccountList.module.css';
 
 // Sizes the icon in each settings group row; CSS, not user-facing copy.
-const GROUP_ICON_CSS = '[data-settings-group-icon] svg { width: 24px; height: 24px; }';
+const GROUP_ICON_CSS = '[data-settings-group-icon] svg { width: var(--xc-icon-xl); height: var(--xc-icon-xl); }';
 
 const PAGE_STYLE = { display: 'flex', flexDirection: 'column', gap: 'var(--xc-space-2)' };
 const GROUP_STYLE = { display: 'flex', flexDirection: 'column', gap: 'var(--xc-space-1)', border: 0, borderTop: 0, boxShadow: 'none', padding: 0, margin: 0 };
