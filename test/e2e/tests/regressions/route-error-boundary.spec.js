@@ -55,13 +55,12 @@ function ${target.symbol}__real(`);
             await route.fulfill({ response, body });
         });
     }
-    await page.route('**/src/messaging.js*', async (route) => {
+    await page.route('**/src/messagingTransport.js*', async (route) => {
         const response = await route.fetch();
         const source = await response.text();
         const original = '    return sendToHost(type, request);';
         if (!source.includes(original)) {
-            await route.fulfill({ response, body: source });
-            return;
+            throw new Error('The web messaging seam changed; update the message recorder.');
         }
         await route.fulfill({
             response,
