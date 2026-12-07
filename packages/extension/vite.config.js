@@ -46,6 +46,7 @@ import {
 import { regtestSidecarPlugin } from '../web/regtestSidecar.js';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
 import { EXTENSION_ICON_SIZES, EXTENSION_ICON_SOURCE_DIR } from './iconConfig.js';
+import { serviceWorkerStaticImportsPlugin } from './serviceWorkerStaticImports.js';
 
 // Absolute paths for our workspace-local Node shims that xchain-sdk
 // pulls in at module load. Vite resolves these via resolve.alias below.
@@ -428,6 +429,9 @@ export default defineConfig({
     publicDir: false,
     plugins: [
         deterministicCssModuleOrderPlugin(),
+        // The service worker cannot import() a chunk; bundle the background
+        // host's lazy loaders into it statically (see the plugin header).
+        serviceWorkerStaticImportsPlugin(),
         polyfillShimResolver,
         startupThemePlugin(),
         stampBuildProfilePlugin(),
