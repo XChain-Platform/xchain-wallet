@@ -29,7 +29,7 @@ async function sendTest(plugin) {
     render(<WatchStatusRows bridge={bridge} platform="ios" sendTestAlert={sendTestAlert} />);
     await waitFor(() => expect(bridge.status).toHaveBeenCalledOnce());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Send Test Alert' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Send test alert/ }));
     await waitFor(() => expect(sendTestAlert).toHaveBeenCalledOnce());
 
     return { bridge, plugin, sendTestAlert };

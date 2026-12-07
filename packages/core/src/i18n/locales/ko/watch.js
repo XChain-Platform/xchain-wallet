@@ -11,6 +11,8 @@
 const messages = {
 
     'watch.title': "워치",
+    'watch.group.onWatch': "워치에 표시",
+    'watch.group.background': "백그라운드 활동",
     'watch.showWallet': "워치에 지갑 표시",
     'watch.tokens': "워치의 토큰",
     'watch.tokens.followHome': "홈 따라가기",
@@ -35,10 +37,12 @@ const messages = {
     'watch.status.hint.installWear': "워치에서 Google Play로 XChain을 설치하세요",
     'watch.status.hint.unreachable': "워치를 가까이 가져오세요",
     'watch.sendTestAlert': "테스트 알림 보내기",
+    'watch.sendTestAlert.line': "워치에 알림이 도착하는지 확인합니다",
     'watch.testAlert.title': "테스트 알림",
     'watch.testAlert.body': "워치에서 알림을 받고 있습니다.",
     'watch.testAlert.notificationError': "XChain Wallet의 알림이 꺼져 있습니다. 테스트 알림을 보내려면 설정, 환경설정, 알림을 열어 허용하세요.",
     'watch.removeData': "워치 데이터 삭제",
+    'watch.removeData.line': "워치에서 잔액과 알림을 지웁니다",
     'watch.newActivity.title': "새 활동",
     'watch.newActivity.body': "XChain Wallet을 열어 달라진 내용을 확인하세요.",
     'watch.torUnavailable': "Tor 라우팅이 켜져 있는 동안에는 사용할 수 없습니다.",

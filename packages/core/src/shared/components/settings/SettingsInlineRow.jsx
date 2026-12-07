@@ -94,8 +94,10 @@ export function InlineRowFrame({ leading, title, help, line, lineId, kind = 'cus
  * @param {boolean} [props.disabled]
  * @param {(next: boolean) => void} props.onChange
  * @param {import('react').ReactNode} [props.after]
+ * @param {boolean} [props.ariaDisabled]   locked by another setting but still
+ *   tappable, so a tap can say why (Background activity check under Tor)
  */
-export function InlineSwitchFrame({ leading, title, help, line, checked, disabled = false, onChange, after }) {
+export function InlineSwitchFrame({ leading, title, help, line, checked, disabled = false, onChange, after, ariaDisabled = false }) {
     return (
         <>
             <div className={styles.row} data-settings-inline="switch">
@@ -108,6 +110,7 @@ export function InlineSwitchFrame({ leading, title, help, line, checked, disable
                     description={line ? <span className={styles.line}>{line}</span> : undefined}
                     checked={checked}
                     disabled={disabled}
+                    aria-disabled={ariaDisabled || undefined}
                     onChange={(event) => onChange(event.target.checked)}
                 />
             </div>

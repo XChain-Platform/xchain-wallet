@@ -10,6 +10,8 @@
 
 const messages = {
     'watch.title': 'Часы',
+    'watch.group.onWatch': 'На часах',
+    'watch.group.background': 'Фоновая активность',
     'watch.showWallet': 'Показывать кошелек на часах',
     'watch.tokens': 'Токены на часах',
     'watch.tokens.followHome': 'Как на главном экране',
@@ -34,10 +36,12 @@ const messages = {
     'watch.status.hint.installWear': 'Установите XChain из Google Play на часы',
     'watch.status.hint.unreachable': 'Поднесите часы ближе',
     'watch.sendTestAlert': 'Отправить тестовое оповещение',
+    'watch.sendTestAlert.line': 'Проверьте, что оповещения приходят на часы',
     'watch.testAlert.title': 'Тестовое оповещение',
     'watch.testAlert.body': 'Ваши часы получают оповещения.',
     'watch.testAlert.notificationError': 'Уведомления для XChain Wallet отключены. Откройте «Настройки», «Параметры», «Уведомления» и разрешите их, чтобы отправить тестовое оповещение.',
     'watch.removeData': 'Удалить данные часов',
+    'watch.removeData.line': 'Удаляет балансы и оповещения с часов',
     'watch.newActivity.title': 'Новая активность',
     'watch.newActivity.body': 'Откройте XChain Wallet, чтобы увидеть, что изменилось.',
     'watch.torUnavailable': 'Недоступно, пока включена маршрутизация через Tor.',

@@ -1,11 +1,13 @@
 // Copyright © 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { Icon } from '@xchain-wallet/core/ui';
 import { useSettings } from '../../hooks/useSettings.js';
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/watch.js';
 import { SettingsInlineRow, SettingsLoadError } from './SettingsInlineRow.jsx';
-import { STACK, Status } from './_settingsPrimitives.jsx';
+import { Status } from './_settingsPrimitives.jsx';
+import { SettingsGroupRow, SettingsRowGroup, SettingsRowIcon } from './SettingsRowGroup.jsx';
 import { watchControls } from './watchSectionControls.js';
 
 const labelledOptions = (control, labels) => ({
@@ -17,16 +19,17 @@ const labelledOptions = (control, labels) => ({
 });
 
 const rows = [
-    { id: 'watch-enabled', title: t('watch.showWallet'), control: watchControls.enabled },
-    { id: 'watch-token-mode', title: t('watch.tokens'), control: labelledOptions(watchControls.tokenMode, {
+    { id: 'watch-enabled', title: t('watch.showWallet'), icon: Icon.ClockIcon, control: watchControls.enabled },
+    { id: 'watch-token-mode', title: t('watch.tokens'), icon: Icon.TokenIcon, control: labelledOptions(watchControls.tokenMode, {
         home: t('watch.tokens.followHome'), pinned: t('watch.tokens.pinnedOnly'),
     }) },
-    { id: 'watch-start-in', title: t('watch.startIn'), control: labelledOptions(watchControls.startIn, {
+    { id: 'watch-start-in', title: t('watch.startIn'), icon: Icon.DollarIcon, control: labelledOptions(watchControls.startIn, {
         fiat: t('watch.startIn.fiat'), units: t('watch.startIn.units'),
     }) },
-    { id: 'watch-show-total', title: t('watch.showTotal'), control: watchControls.showTotal },
+    { id: 'watch-show-total', title: t('watch.showTotal'), icon: Icon.WalletIcon, control: watchControls.showTotal },
 ];
 
+// What the watch shows, one setting per row in the shared Settings list card.
 export function WatchSection() {
     const { settings, loading, error, update } = useSettings({ reportsOwnError: true });
     if (loading) return <Status text={t('common.loading')} />;
@@ -34,10 +37,12 @@ export function WatchSection() {
     if (!settings) return <Status text={t('common.settingsUnavailable')} tone="error" />;
 
     return (
-        <div style={STACK}>
+        <SettingsRowGroup label={t('watch.group.onWatch')} hasControls>
             {rows.map((row) => (
-                <SettingsInlineRow key={row.id} row={row} settings={settings} update={update} />
+                <SettingsGroupRow key={row.id} id={row.id}>
+                    <SettingsInlineRow row={row} leading={<SettingsRowIcon icon={row.icon} />} settings={settings} update={update} />
+                </SettingsGroupRow>
             ))}
-        </div>
+        </SettingsRowGroup>
     );
 }

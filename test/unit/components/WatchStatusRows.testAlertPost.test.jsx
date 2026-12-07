@@ -22,7 +22,7 @@ async function clickSendTest({ settings, notify = vi.fn(async () => true) } = {}
     const bridge = bridgeStub();
     render(<WatchStatusRows bridge={bridge} platform="ios" settings={settings} notify={notify} />);
     await waitFor(() => expect(bridge.status).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole('button', { name: 'Send Test Alert' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Send test alert/ }));
     await waitFor(() => expect(bridge.sendSnapshot).toHaveBeenCalledOnce());
     return { bridge, notify };
 }

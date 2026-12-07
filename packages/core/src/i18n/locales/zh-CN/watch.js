@@ -5,6 +5,8 @@
 
 const messages = {
     'watch.title': '手表',
+    'watch.group.onWatch': '手表上',
+    'watch.group.background': '后台活动',
     'watch.showWallet': '在手表上显示钱包',
     'watch.tokens': '手表上的代币',
     'watch.tokens.followHome': '与首页一致',
@@ -29,10 +31,12 @@ const messages = {
     'watch.status.hint.installWear': '在手表上从 Google Play 安装 XChain',
     'watch.status.hint.unreachable': '请将手表靠近手机',
     'watch.sendTestAlert': '发送测试提醒',
+    'watch.sendTestAlert.line': '检查提醒是否送达手表',
     'watch.testAlert.title': '测试提醒',
     'watch.testAlert.body': '您的手表正在收到提醒。',
     'watch.testAlert.notificationError': 'XChain Wallet 的通知已关闭。请打开“设置”中的“偏好设置”和“通知”，然后允许发送测试提醒。',
     'watch.removeData': '删除手表数据',
+    'watch.removeData.line': '清除手表上的余额和提醒',
     'watch.newActivity.title': '新活动',
     'watch.newActivity.body': '打开 XChain Wallet 查看变化。',
     'watch.torUnavailable': 'Tor 路由开启时不可用。',

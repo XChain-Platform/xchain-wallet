@@ -3,6 +3,8 @@
 
 const messages = {
     'watch.title': 'ウォッチ',
+    'watch.group.onWatch': 'ウォッチ上の表示',
+    'watch.group.background': 'バックグラウンドアクティビティ',
     'watch.showWallet': 'ウォッチにウォレットを表示',
     'watch.tokens': 'ウォッチに表示するトークン',
     'watch.tokens.followHome': 'ホームに合わせる',
@@ -27,10 +29,12 @@ const messages = {
     'watch.status.hint.installWear': 'ウォッチのGoogle PlayからXChainをインストールしてください',
     'watch.status.hint.unreachable': 'ウォッチを近くに置いてください',
     'watch.sendTestAlert': 'テストアラートを送信',
+    'watch.sendTestAlert.line': 'ウォッチに通知が届くか確認します',
     'watch.testAlert.title': 'テストアラート',
     'watch.testAlert.body': 'ウォッチでアラートを受信できています。',
     'watch.testAlert.notificationError': 'XChain Walletの通知がオフになっています。「設定」、「環境設定」、「通知」を開き、テストアラートの送信を許可してください。',
     'watch.removeData': 'ウォッチのデータを削除',
+    'watch.removeData.line': 'ウォッチから残高と通知を消去します',
     'watch.newActivity.title': '新しいアクティビティ',
     'watch.newActivity.body': 'XChain Walletを開いて変更内容を確認してください。',
     'watch.torUnavailable': 'Torルーティングがオンの間は利用できません。',

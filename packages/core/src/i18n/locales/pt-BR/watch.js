@@ -1,5 +1,7 @@
 const messages = {
     'watch.title': 'Relógio',
+    'watch.group.onWatch': 'No seu relógio',
+    'watch.group.background': 'Atividade em segundo plano',
     'watch.showWallet': 'Mostrar carteira no relógio',
     'watch.tokens': 'Tokens no relógio',
     'watch.tokens.followHome': 'Seguir a tela Início',
@@ -25,11 +27,13 @@ const messages = {
     'watch.status.hint.installWear': 'Instale a XChain pelo Google Play no relógio',
     'watch.status.hint.unreachable': 'Aproxime o relógio',
     'watch.sendTestAlert': 'Enviar alerta de teste',
+    'watch.sendTestAlert.line': 'Verifique se os alertas chegam ao seu relógio',
     'watch.testAlert.title': 'Alerta de teste',
     'watch.testAlert.body': 'Seu relógio está recebendo alertas.',
     'watch.testAlert.notificationError':
         'As notificações estão desativadas para a XChain Wallet. Abra Configurações, Preferências, Notificações e permita o envio do alerta de teste.',
     'watch.removeData': 'Remover dados do relógio',
+    'watch.removeData.line': 'Apaga os saldos e os alertas do seu relógio',
     'watch.newActivity.title': 'Nova atividade',
     'watch.newActivity.body': 'Abra a XChain Wallet para ver o que mudou.',
     'watch.torUnavailable': 'Indisponível enquanto o roteamento Tor estiver ativado.',
