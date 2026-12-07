@@ -15,7 +15,7 @@
 // wiring (global shortcut listener, command closures over setUnlockedView,
 // overlay mount) end-to-end.
 
-import { test, expect, createWallet, nav } from '../../fixtures/wallet.js';
+import { test, expect, createWallet, nav, openPaletteCommand } from '../../fixtures/wallet.js';
 
 const dialog = (page) => page.getByRole('dialog', { name: 'Wallet menu' });
 const navItem = (page, name) => nav(page).getByRole('button', { name, exact: true });
@@ -72,6 +72,16 @@ test.describe('wallet menu', () => {
         // Palette closed and the view is unchanged (Escape ran nothing).
         await expect(dialog(page)).toBeHidden();
         await expect(navItem(page, 'Home')).toHaveAttribute('aria-current', 'page');
+    });
+
+    test('a Settings section command opens that page, and Settings after it opens the list', async ({ page }) => {
+        await createWallet(page);
+        // The section deep-link survives the root open that carries it.
+        await openPaletteCommand(page, 'Appearance', { option: /Appearance/ });
+        await expect(page.getByRole('heading', { level: 1, name: 'Appearance', exact: true })).toBeVisible();
+        // A plain Settings open drops that section rather than reopening it.
+        await openPaletteCommand(page, 'Settings');
+        await expect(page.getByRole('button', { name: /^Network and Fees\b/ })).toBeVisible();
     });
 
     test('token entity search opens TokenDetail with the full ref', async ({ page }) => {

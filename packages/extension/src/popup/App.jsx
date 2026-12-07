@@ -392,9 +392,13 @@ function AppInner({ canOpenInTab, titleEnabled }) {
     // history starts over on it and it shows no Back.
     // Every root open clears the form's source token, so no shell entry point
     // (menu, bottom bar, palette, go-to shortcut) can leak one into another form.
+    // It drops the Settings section stamp too, so a Settings root opens on its
+    // list rather than the page a Back return left stamped (Advanced, #133);
+    // Back still reopens that page from its history entry.
     const openRootView = createRootViewOpener(nav.navigateRoot, () => {
         setFormSource(null);
         setTokenAdminInitialPicker(null);
+        setSettingsInitialSection(null);
     });
     const goBack = nav.back;
     const resetNav = nav.reset;
@@ -1350,8 +1354,9 @@ function AppInner({ canOpenInTab, titleEnabled }) {
             open('connected-sites');
             return;
         }
-        setSettingsInitialSection(sectionId || null);
+        // A root open clears the section, so the section is set after it.
         open('settings');
+        setSettingsInitialSection(sectionId || null);
     };
 
     const handleWalletMenuSelect = (viewId) => {

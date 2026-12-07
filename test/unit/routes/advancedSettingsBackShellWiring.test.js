@@ -31,3 +31,25 @@ describe.each(SHELLS)('%s Advanced settings entries', (_name, path) => {
         expect(source).toMatch(re);
     });
 });
+
+describe.each(SHELLS)('%s Settings section stamp is used once', (_name, path) => {
+    const source = readFileSync(path, 'utf8');
+
+    it('every root open drops the stamp, so a later Settings open lands on its list', () => {
+        // The palette, menu, nav and go-to shortcuts all open through this
+        // opener; a stamp left by a Back return to Advanced must not survive it.
+        const m = source.match(/const openRootView = createRootViewOpener\(nav\.navigateRoot, \(\) => \{([\s\S]*?)\}\);/);
+        expect(m).not.toBeNull();
+        expect(m[1]).toContain('setSettingsInitialSection(null)');
+    });
+
+    it('a section deep-link stamps after the root open, so the clear does not undo it', () => {
+        const m = source.match(/const openSettingsSection = \([^)]*\) => \{([\s\S]*?)\n\s*\};/);
+        expect(m).not.toBeNull();
+        const body = m[1];
+        const open = body.search(/(?:palette\.navigate|open)\('settings'\);/);
+        const stamp = body.search(/setSettingsInitialSection\(sectionId(?: \|\| null)?\);/);
+        expect(open).toBeGreaterThan(-1);
+        expect(stamp).toBeGreaterThan(open);
+    });
+});
