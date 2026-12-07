@@ -201,9 +201,9 @@ struct BalancesScreen: View {
 
     // The header shares the system clock's line instead of using toolbar placements: on watchOS the
     // system bar sits below the clock, keeps only one trailing item and hides the clock beside a wide
-    // leading total. The reserve covers a two digit hour clock; the old allowance for a status icon
-    // went to the larger total and controls.
-    static let clockReserveWidth: CGFloat = 58
+    // leading total. The reserve covers a two digit hour clock on the 49 mm Ultra, whose clock is the
+    // widest; the old allowance for a status icon went to the larger total and controls.
+    static let clockReserveWidth: CGFloat = 62
     // With the 44 point control height this centres the row on the clock.
     static let headerTopInset: CGFloat = 3
     static let clockLineHeight: CGFloat = 20
@@ -367,7 +367,7 @@ struct BalancesScreen: View {
             .minimumScaleFactor(0.5)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(LocalizedStringKey("w1.walletTotal")))
-            .accessibilityValue(Text(verbatim: walletTotal))
+            .accessibilityValue(walletTotalSpoken)
             .layoutPriority(1)
     }
 
@@ -417,6 +417,13 @@ struct BalancesScreen: View {
             keys.append(Hidden.accessibilityKey)
         }
         return keys
+    }
+
+    // Hidden amounts are spoken as "Amount hidden" rather than the mask glyphs.
+    var walletTotalSpoken: Text {
+        snapshot?.hidden == true
+            ? Text(LocalizedStringKey(Hidden.accessibilityKey))
+            : Text(verbatim: walletTotal)
     }
 
     var walletTotal: String {
