@@ -18,6 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings has a Watch section for connection status, display preferences, alert choices and background activity.
 - Home and Settings offer Add to Home Screen on supported iPhone browsers.
 - Native deadline notifications and background activity checks keep payment and request alerts current when the wallet is not open.
+- The Apple Watch and Wear OS apps show the same coin and token icons as the phone.
+- When a watch request needs the phone and the wallet is not open, the phone posts a notice that opens it.
+- Dismissed watch requests stay dismissed after the watch or phone restarts.
+- Contacts hold full profiles with phone numbers, email addresses, postal addresses, a website and a birthday.
+- On iPhone, a contact can be filled in from the phone's own contacts.
+- Contacts import and export as .vcf contact cards, with a review screen before anything is saved.
+- Large multi-send pays thousands of recipients from a CSV file in paced batches and resumes after an interruption.
+- The wallet is available in Spanish, Simplified Chinese, Japanese, Korean, Russian, Brazilian Portuguese and Arabic.
+- Settings > Appearance offers color themes and can import a theme file.
+- Settings shows the installed app's version and build number.
 
 ### Changed
 - Multi-part publish reviews show the full funded amount as the fee and preserve exact funding values across every wave.
@@ -30,7 +40,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The extension opens immediately with a loading screen, and its full-screen view uses the web wallet's desktop layout.
 - Automatic balance and activity refreshes follow block-scale intervals to reduce unnecessary network traffic.
 - Notices use a standard corner close button and present several problems as short bullets.
-- The wallet moves to xchain-sdk 0.28.2.
+- The wallet moves to xchain-sdk 1.0.0.
+- The Chrome extension has a gradient circle toolbar icon that stands out.
+- The Wear OS app icon shows the XChain logo and is masked round on the watch.
+- The Watch settings page follows the Settings group layout, and every row has a description.
+- The Apple Watch balances header starts on the clock line and stays clear of a two-digit clock on Apple Watch Ultra.
+- Explorer reads are batched, so balances, history and first load are faster and unlock no longer stalls the screen.
+- Auto-lock waits while a large multi-send is running.
+- Validator, stake and delegation key claims carry the key proof the network expects.
+- New address labels are numbered across every address type.
+- Contact profiles are kept in wallet backups and when contacts are imported again.
 
 ### Fixed
 - Send keeps its recipient, amount, open sections and accessible labels when a foldable phone opens or closes.
@@ -53,6 +72,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Trezor signing supplies complete previous transactions when a transaction mixes legacy and SegWit inputs.
 - Linux desktop packages load the native signing component that matches the installed architecture.
 - Queued transaction actions stack cleanly on narrow screens, and Retry shows the correct refresh icon.
+- The watch shows balances when no payment request is waiting.
+- The phone retries a watch update that failed to send.
+- Turning the watch off clears its complication summary, and hidden amounts stay hidden on complications.
+- Custom servers are checked before they are saved and work under the web wallet's security policy.
+- A screen whose code fails its integrity check shows an in-app card instead of a blank page.
+- Stored airdrop recipients match the way the network compares addresses.
 
 ### Security
 - Taproot envelope publishes verify both the approved action and the exact payload before any reveal is signed.
@@ -60,6 +85,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Website request links are bounded, throttled, single-use and expire before stale approvals can be replayed.
 - Website requests screen action parameters and avoid exposing rejection details to the requesting site.
 - Watch snapshots are protected on the phone, exclude private addresses and hide amounts in ambient mode.
+- Bridge signing and co-sign lookups are limited to the wallet that owns them.
+- Signing, recovery and sync paths refuse hostile inputs.
+- Contact card imports are size-bounded and refuse malformed files.
 
 ## [0.343.1] - 2026-11-19
 
