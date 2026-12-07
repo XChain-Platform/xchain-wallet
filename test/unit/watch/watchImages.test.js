@@ -16,6 +16,13 @@ import {
 
 const remoteSource = 'remote-token-image';
 
+// jsdom's Blob has no text(), so read it the way a page without it would.
+const blobText = (blob) => new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsText(blob);
+});
+
 function settings(privacy = {}) {
     return {
         privacy: {
@@ -57,14 +64,39 @@ describe('fetchWatchImage', () => {
         expect(fetchImpl).not.toHaveBeenCalled();
     });
 
-    it('applies the metadata gate to inline artwork', async () => {
+    it('reads inline artwork from the row without a request, whatever the metadata setting', async () => {
+        // A data: URI makes no request, so the phone list shows it with metadata off; the
+        // watch draws it too. It is never fetched: the page's connect-src refuses data:.
         const fetchImpl = vi.fn();
 
-        await expect(fetchWatchImage({
+        const png = await fetchWatchImage({
             source: 'data:image/png;base64,aW1hZ2U=',
             settings: settings({ metadataFetchEnabled: false }),
             fetchImpl,
-        })).resolves.toBe(WATCH_IMAGE_GLYPH);
+        });
+        expect(png).toBeInstanceOf(Blob);
+        expect(png.type).toBe('image/png');
+        expect(await blobText(png)).toBe('image');
+
+        const svgText = '<svg xmlns="http://www.w3.org/2000/svg"><text>EX</text></svg>';
+        const svg = await fetchWatchImage({
+            source: `data:image/svg+xml;utf8,${encodeURIComponent(svgText)}`,
+            settings: undefined,
+            fetchImpl,
+        });
+        expect(svg.type).toBe('image/svg+xml');
+        expect(await blobText(svg)).toBe(svgText);
+        expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['a non-image type', 'data:text/html,<b>x</b>'],
+        ['broken base64', 'data:image/png;base64,%%%'],
+        ['an empty body', 'data:image/png;base64,'],
+    ])('returns the glyph for inline artwork with %s', async (_case, source) => {
+        const fetchImpl = vi.fn();
+        await expect(fetchWatchImage({ source, settings: settings(), fetchImpl }))
+            .resolves.toBe(WATCH_IMAGE_GLYPH);
         expect(fetchImpl).not.toHaveBeenCalled();
     });
 

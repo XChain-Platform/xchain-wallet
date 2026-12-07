@@ -58,7 +58,12 @@ describe('phone watch intent wiring', () => {
     it('installs the listener and clears a dismissed pending request', () => {
         expect(source).toContain('listenWatchOpenOnPhone(globalThis, ({ kind, id }) => {');
         expect(source).toContain("notificationService?._handleDeliveryAction({ id, action: 'openOnPhone' });");
-        expect(source).toContain('{ clearPendingRequest, startWatchHost }');
+        expect(source).toContain('{ clearPendingRequest, resendWatchArtwork, startWatchHost }');
         expect(source).toMatch(/markRead: \(id\) => \{\s+clearPendingRequest\(id\);/);
+    });
+
+    it('sends the watch its icons again when its app reports in or asks for a refresh', () => {
+        expect(source).toContain('onWatchState: () => resendWatchArtwork(),');
+        expect(source).toMatch(/refresh: \(\) => \{\n[^\n]*HOME_BALANCES_PUBLISHED_EVENT[^\n]*\n\s+resendWatchArtwork\(\);/);
     });
 });
