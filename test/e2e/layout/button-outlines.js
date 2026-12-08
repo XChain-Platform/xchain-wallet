@@ -175,3 +175,26 @@ export function measureButtonSizes() {
     }
     return out;
 }
+
+/** Base visual heights from packages/core/src/ui/tokens.css. */
+export const BUTTON_SIZE_TOKEN_HEIGHTS = Object.freeze({ sm: 28, md: 36, lg: 44 });
+
+const BUTTON_SIZE_EXEMPT_KINDS = new Set(['tab', 'navigation', 'row', 'slider-tick', 'help', 'card']);
+
+/**
+ * Returns shared action buttons whose measured height is below their size
+ * token. Role-like button surfaces have separate layout and hit-area rules.
+ */
+export function buttonSizeProblems(buttons = []) {
+    const problems = [];
+    for (const button of buttons) {
+        if (!button?.shared || BUTTON_SIZE_EXEMPT_KINDS.has(button.kind)) continue;
+        const size = button.sizes?.find((name) => Object.hasOwn(BUTTON_SIZE_TOKEN_HEIGHTS, name)) || 'md';
+        const expected = BUTTON_SIZE_TOKEN_HEIGHTS[size];
+        if (typeof button.height === 'number' && button.height >= expected) continue;
+        const name = button.name || button.tag || 'unnamed button';
+        const actual = typeof button.height === 'number' ? `${button.height}px` : 'an unread height';
+        problems.push(`${name}: shared ${size} button is ${actual}, expected at least ${expected}px`);
+    }
+    return problems;
+}

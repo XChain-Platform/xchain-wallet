@@ -151,7 +151,7 @@ async function approveAndGetTxid(page) {
     return txid;
 }
 
-async function assertNativeFeeRecord(action, quote) {
+async function assertNativeFeeRecord(action, quote, laterQuote) {
     const quotedSats = Number(quote?.requiredFeeSats || 0);
     if (quotedSats === 0) {
         expect(Number(action.fee?.native_coin_amount || 0),
@@ -160,8 +160,12 @@ async function assertNativeFeeRecord(action, quote) {
     }
     expect(Number(action.fee?.payment_mode), 'the indexed action did not use the native fee lane')
         .toBe(1);
-    expect(Math.round(Number(action.fee?.native_coin_amount) * 1e8),
-        'the indexed native fee differs from the venue quote').toBe(quotedSats);
+    // The coin fee is priced from the oracle at the quoted block, so it can sit
+    // one quote off; the chain is held to a quote taken on each side of the action.
+    const bracket = [quotedSats, Number(laterQuote?.requiredFeeSats)].filter((sats) => sats > 0);
+    expect(bracket,
+        'the indexed native fee matches neither venue quote taken around the action')
+        .toContain(Math.round(Number(action.fee?.native_coin_amount) * 1e8));
     expect(String(action.fee?.native_coin)).toBe(REGTEST_TICKER);
 }
 
@@ -255,6 +259,10 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
         });
 
         await test.step('LANE 1: the confirm path pays the fee in coin, on chain', async () => {
+            // The coin fee is priced from the oracle at the quoted block, so the
+            // onboarding quote can be stale by now. Take one right before compose
+            // and one after the action is indexed, and hold the chain to any of them.
+            const quoteBefore = await feeQuote('ISSUE', `${ISSUE_TICK}|${SUPPLY}|0|0|0`, source);
             const main = await fillIssueForm(page, ISSUE_TICK, { nativeFee: true });
             const password = fieldByLabel(main, 'Password');
             if (await password.count() > 0 && await password.isVisible()) await password.fill(PASSWORD);
@@ -280,9 +288,12 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
             // And the amount is the one the venue quoted before composing, in
             // the chain's own coin: the flag did not merely survive, it bought
             // what it said it would.
-            expect(Math.round(Number(action.fee?.native_coin_amount) * 1e8),
-                `the coin fee on chain is not the ${quotedSats} sats quoted`)
-                .toBe(quotedSats);
+            const quoteAfter = await feeQuote('ISSUE', `${ISSUE_TICK}|${SUPPLY}|0|0|0`, source);
+            const quotedBracket = [quotedSats, Number(quoteBefore?.requiredFeeSats), Number(quoteAfter?.requiredFeeSats)]
+                .filter((sats) => sats > 0);
+            expect(quotedBracket,
+                `the coin fee on chain is none of the sats quoted around the compose (${quotedBracket.join(', ')})`)
+                .toContain(Math.round(Number(action.fee?.native_coin_amount) * 1e8));
             expect(String(action.fee?.native_coin)).toBe(REGTEST_TICKER);
         });
 
@@ -393,7 +404,7 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
         expect(sent, 'the indexed SEND does not contain the form destination and ticker').toBeTruthy();
         expect(Number(sent.amount)).toBe(SEND_AMOUNT);
         expect(String(sent.status)).toBe('valid');
-        await assertNativeFeeRecord(action, quote);
+        await assertNativeFeeRecord(action, quote, await feeQuote('SEND', params, source));
         await waitForTokenBalance(REGTEST_DESTINATION, SEND_TICK, SEND_AMOUNT, 1_200_000);
         await waitForExactTokenBalance(source, SEND_TICK, Number(SUPPLY) - SEND_AMOUNT);
     });
@@ -425,7 +436,7 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
         expect(String(action.action)).toBe('MINT');
         expect(String(action.tick)).toBe(MINT_TICK);
         expect(Number(action.amount)).toBe(MINT_AMOUNT);
-        await assertNativeFeeRecord(action, quote);
+        await assertNativeFeeRecord(action, quote, await feeQuote('MINT', params, source));
         await waitForTokenBalance(
             source,
             MINT_TICK,

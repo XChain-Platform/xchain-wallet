@@ -47,7 +47,7 @@ import '../../i18n/locales/en/screens/pinned16.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useRecordRevision } from '../hooks/useRecordRevision.js';
 import { useProtectedScreen } from '../utils/screenGuard.js';
-import { tickerForCoin } from '../../registry/coinTicker.js';
+import { tickerForCoin, tickerForDescriptor } from '../../registry/coinTicker.js';
 import { explorerPageUrl } from '../utils/explorerLinks.js';
 // View Address, the detail branch: this list owns its data and writes.
 import { AddressDetail } from './AddressDetail.jsx';
@@ -296,15 +296,17 @@ export function AddressList({
             byChain: null,
         }),
     );
+    const messagingRef = useRef(messaging);
+    messagingRef.current = messaging;
     useEffect(() => {
-        setBalanceRead({ status: 'loading', byChain: null });
-        if (!walletId || typeof messaging.getWalletBalances !== 'function') {
+        const currentMessaging = messagingRef.current;
+        if (!walletId || typeof currentMessaging.getWalletBalances !== 'function') {
             setBalanceRead({ status: 'failed', byChain: null });
             return undefined;
         }
         let cancelled = false;
         Promise.resolve()
-            .then(() => messaging.getWalletBalances(walletId, readAccountId))
+            .then(() => currentMessaging.getWalletBalances(walletId, readAccountId))
             .then((byChain) => {
                 if (cancelled) return;
                 const valid = byChain !== null && typeof byChain === 'object' && !Array.isArray(byChain)
@@ -317,7 +319,7 @@ export function AddressList({
                 if (!cancelled) setBalanceRead({ status: 'failed', byChain: null });
             });
         return () => { cancelled = true; };
-    }, [walletId, readAccountId, messaging]);
+    }, [walletId, readAccountId]);
 
     const balancesByChain = balanceRead.byChain;
 
@@ -368,11 +370,13 @@ export function AddressList({
         if (balanceRead.status !== 'loaded') return t('send.balance.unknown');
         if (balancesHidden) return '•••••';
         const d = chainRegistry.get(row.chainId);
-        const nativeTick = tickerForCoin(d?.coin);
+        const nativeTick = tickerForDescriptor(d);
         const nb = nativeByKey.get(`${row.chainId}:${String(row.address || '').toLowerCase()}`);
+        const unit = nb ? (nb.tick || nativeTick) : nativeTick;
+        if (!unit) return t('send.balance.unknown');
         return nb
-            ? `${formatAmount(nb.quantity, nb.divisibility)} ${nb.tick || nativeTick}`
-            : `0 ${nativeTick}`;
+            ? `${formatAmount(nb.quantity, nb.divisibility)} ${unit}`
+            : `0 ${unit}`;
     };
     // Every non-zero balance the cached wallet-balance read knows for a row,
     // native first then tokens, formatted like the list ("0.5 DOGE",
@@ -464,11 +468,10 @@ export function AddressList({
     // on P2PKH. Two screens in one app disagreeing about a migrating user's
     // address format is the defect; the answer is the same resolver.
     const [walletFormat, setWalletFormat] = useState(undefined);
-    const addressScopeRef = useRef({ walletId, accountId, messaging });
+    const addressScopeRef = useRef({ walletId, accountId });
     if (addressScopeRef.current.walletId !== walletId
-        || addressScopeRef.current.accountId !== accountId
-        || addressScopeRef.current.messaging !== messaging) {
-        addressScopeRef.current = { walletId, accountId, messaging };
+        || addressScopeRef.current.accountId !== accountId) {
+        addressScopeRef.current = { walletId, accountId };
         // React retries this render with an empty scope, so no address,
         // balance, selection, or wallet format from another wallet commits.
         setAddressesByChain(null);

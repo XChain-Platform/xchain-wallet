@@ -4,14 +4,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { AddressField } from '../../../packages/core/src/ui/AddressField.jsx';
 import { AddressText, truncateAddress } from '../../../packages/core/src/ui/AddressText.jsx';
 
 const ADDRESS = 'bc1q1234567890abcdefghijklmnopqrstuvwxyz';
 const SHORT_ADDRESS = 'bc1qabcdefghijklmnopqrstuv';
+const BTC_TESTNET_ADDRESS = 'tb1q1234567890abcdefghijklmnopqrstuvwxyzab';
+const DOGE_ADDRESS = 'D123456789012345678901234567890123';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
 
 function mockAddressMeasurements() {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function width() {
@@ -34,6 +39,66 @@ describe('truncateAddress', () => {
 });
 
 describe('<AddressText>', () => {
+    it('converges after a network change makes content-sized measurements alternate', () => {
+        const frames = [];
+        const resizeCallbacks = [];
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+            frames.push(callback);
+            return frames.length;
+        });
+        vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+        vi.stubGlobal('ResizeObserver', class ResizeObserver {
+            constructor(callback) {
+                resizeCallbacks.push(callback);
+            }
+
+            observe() {
+                resizeCallbacks.at(-1)();
+            }
+
+            disconnect() {}
+        });
+        let dogeReading = 0;
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function width() {
+            const value = this.querySelector?.('[aria-label]');
+            if (!value) return 500;
+            const shown = value.firstChild?.data || '';
+            if (value.getAttribute('aria-label') === DOGE_ADDRESS && shown === truncateAddress(DOGE_ADDRESS)) {
+                dogeReading += 1;
+                return dogeReading % 2 === 1 ? 170 : 190;
+            }
+            return shown.length * 10;
+        });
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function bounds() {
+            const width = this.textContent.length * 10;
+            return { width, height: 20, top: 0, right: width, bottom: 20, left: 0, x: 0, y: 0, toJSON() {} };
+        });
+
+        const view = render(
+            <div style={{ display: 'inline-flex' }}>
+                <AddressText address={BTC_TESTNET_ADDRESS} fit />
+            </div>,
+        );
+        expect(frames).toHaveLength(1);
+        act(() => frames.shift()(8));
+        view.rerender(
+            <div style={{ display: 'inline-flex' }}>
+                <AddressText address={DOGE_ADDRESS} fit />
+            </div>,
+        );
+
+        expect(frames).toHaveLength(1);
+        act(() => frames.shift()(16));
+        act(() => resizeCallbacks.at(-1)());
+        expect(frames).toHaveLength(1);
+        act(() => frames.shift()(32));
+        const converged = screen.getByLabelText(DOGE_ADDRESS).textContent;
+        act(() => resizeCallbacks.at(-1)());
+        act(() => frames.shift()(48));
+
+        expect(screen.getByLabelText(DOGE_ADDRESS)).toHaveTextContent(converged);
+    });
+
     it('shows one middle ellipsis and exposes the full value on focus, copy, and to screen readers', () => {
         render(<AddressText address={ADDRESS} />);
 

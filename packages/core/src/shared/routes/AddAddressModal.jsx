@@ -53,6 +53,14 @@ const chainRegistry = registryLib.defaultRegistry();
 const MAX_ADDRESSES = 25;
 const MAX_DERIVATION_INDEX = 0x7fffffff;
 
+function signerUnavailableMessage(err) {
+    const name = err && typeof err === 'object' ? err.name : '';
+    const message = err && typeof err === 'object' ? String(err.message || '') : String(err || '');
+    if (name !== 'WalletSignerUnavailableError'
+        && !/either `signer` or `password` is required/.test(message)) return null;
+    return t('screen.AddAddressModal.signerUnavailable');
+}
+
 /**
  * @param {object} props
  * @param {string} props.walletId
@@ -234,7 +242,8 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
             } catch (err) {
                 setError(userFacingMessage(
                     err,
-                    t('screen.AddAddressModal.generateOneFailed', undefined, "Couldn't generate that address. Check the address number and try again."),
+                    signerUnavailableMessage(err)
+                        || t('screen.AddAddressModal.generateOneFailed', undefined, "Couldn't generate that address. Check the address number and try again."),
                 ));
             } finally {
                 generateLockRef.current = false;
@@ -274,7 +283,8 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
             if (generated > 0) onGenerated?.(generated);
             setError(userFacingMessage(
                 err,
-                t('screen.AddAddressModal.generateManyFailed', undefined, "Couldn't generate addresses. Make sure the wallet is unlocked or your hardware device is connected."),
+                signerUnavailableMessage(err)
+                    || t('screen.AddAddressModal.generateManyFailed', undefined, "Couldn't generate addresses. Make sure the wallet is unlocked or your hardware device is connected."),
             ));
         } finally {
             generateLockRef.current = false;

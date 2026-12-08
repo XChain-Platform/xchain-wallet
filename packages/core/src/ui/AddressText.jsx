@@ -76,11 +76,12 @@ export function AddressText({
     const [fitted, setFitted] = useState(null);
     const ref = useRef(null);
     const measureRef = useRef(null);
-    useLayoutEffect(() => {
-        const el = ref.current;
-        setNested(Boolean(el?.parentElement?.closest(INTERACTIVE_ANCESTOR)));
-    });
+    const fitHistoryRef = useRef({ address: null, readings: [], cycle: null });
     const fits = fit && truncate && typeof address === 'string' && address.length > 14;
+    useLayoutEffect(() => {
+        const next = Boolean(ref.current?.parentElement?.closest(INTERACTIVE_ANCESTOR));
+        setNested((current) => (current === next ? current : next));
+    }, [address, fits, highlight, focusable]);
     useLayoutEffect(() => {
         if (!fits) {
             setFitted(null);
@@ -90,7 +91,7 @@ export function AddressText({
         const box = roomBox(element);
         const measure = measureRef.current;
         if (!box || !measure) return undefined;
-
+        fitHistoryRef.current = { address, readings: [], cycle: null };
         const update = () => {
             const room = withForm(element, highlight, highlight ? '…' : truncateAddress(address), () => roomWidth(box, element));
             let count = room > 0 ? fitAddressToWidth(address, room, measure) : null;
@@ -105,6 +106,7 @@ export function AddressText({
                 ));
                 if (wide > room) count = fitAddressToWidth(address, wide, measure);
             }
+            count = convergedFitCount(fitHistoryRef, address, count);
             setFitted((current) => (
                 current?.address === address && current.count === count
                     ? current
@@ -113,14 +115,29 @@ export function AddressText({
         };
         update();
         const view = element.ownerDocument?.defaultView;
-        view?.addEventListener?.('resize', update);
+        const refresh = () => {
+            fitHistoryRef.current.cycle = null;
+            update();
+        };
+        view?.addEventListener?.('resize', refresh);
         // A web font that lands after the first paint changes every width.
         let live = true;
-        element.ownerDocument?.fonts?.ready?.then?.(() => { if (live) update(); }, () => {});
+        element.ownerDocument?.fonts?.ready?.then?.(() => { if (live) refresh(); }, () => {});
         const Observer = globalThis.ResizeObserver;
         let observer = null;
+        let observerFrame = null;
+        const scheduleObserverUpdate = () => {
+            if (observerFrame !== null) return;
+            const run = () => {
+                observerFrame = null;
+                if (live) update();
+            };
+            observerFrame = typeof view?.requestAnimationFrame === 'function'
+                ? view.requestAnimationFrame(run)
+                : setTimeout(run, 16);
+        };
         if (typeof Observer === 'function') {
-            observer = new Observer(update);
+            observer = new Observer(scheduleObserverUpdate);
             observer.observe(box);
             // A grid or flex cell held open by a long value does not shrink
             // with the page, but the box around it does: watch that too.
@@ -128,8 +145,12 @@ export function AddressText({
         }
         return () => {
             live = false;
-            view?.removeEventListener?.('resize', update);
+            view?.removeEventListener?.('resize', refresh);
             observer?.disconnect();
+            if (observerFrame !== null) {
+                if (typeof view?.cancelAnimationFrame === 'function') view.cancelAnimationFrame(observerFrame);
+                else clearTimeout(observerFrame);
+            }
         };
     }, [address, fits, highlight]);
     const cls = `${styles.addr} ${styles[size]} ${className}`.trim();
@@ -208,6 +229,35 @@ export function AddressText({
             {measureSpan}
         </span>
     );
+}
+
+// Content-sized boxes can alternate between the room for the current fitted
+// value and the room created by the next one. Once A/B/A is observed, retain
+// the smaller fit until a genuinely different reading or a resize arrives.
+function convergedFitCount(historyRef, address, next) {
+    let history = historyRef.current;
+    if (history.address !== address) {
+        history = { address, readings: [], cycle: null };
+        historyRef.current = history;
+    }
+    let resolved = next;
+    if (history.cycle?.some((value) => Object.is(value, next))) {
+        [resolved] = history.cycle;
+    } else {
+        history.cycle = null;
+        const [twoAgo, previous] = history.readings;
+        if (history.readings.length === 2 && Object.is(next, twoAgo) && !Object.is(next, previous)) {
+            resolved = smallerFitCount(next, previous);
+            history.cycle = [resolved, Object.is(resolved, next) ? previous : next];
+        }
+    }
+    history.readings = [...history.readings.slice(-1), next];
+    return resolved;
+}
+
+function smallerFitCount(a, b) {
+    if (a === null || b === null) return null;
+    return Math.min(a, b);
 }
 
 function cutAddress(address, count) {

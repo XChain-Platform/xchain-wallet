@@ -28,6 +28,9 @@ const messages = {
     'createWallet.savedPhraseHelp': "복구 문구를 안전한 곳에 기록했는지 확인합니다. 다음 단계에서 몇 개의 단어를 다시 입력해 확인합니다.",
     'createWallet.step1Of3': "3단계 중 1단계",
     'createWallet.walletNameHelp': "이 지갑이 이 기기에 표시되는 이름입니다. 나중에 이름을 바꿀 수 있습니다.",
+    'createWallet.vaultPassword': '보관함 비밀번호',
+    'createWallet.vaultPasswordHelp': '기존 지갑 비밀번호를 사용하세요.',
+    'createWallet.vaultPasswordRequired': '보관함 비밀번호를 입력하세요.',
     'createWallet.passwordAdvice':
         "비밀번호는 이 기기에서 지갑을 암호화합니다. 잊어버리면 다음에 표시되는 복구 문구로 지갑을 복원할 수 있습니다. {MIN_PASSWORD_LENGTH}자 이상인 고유한 비밀번호를 사용하세요. 길수록 안전합니다.",
     'createWallet.confirmPasswordHelp': "오타로 인해 차단되는 일이 없도록 동일한 비밀번호를 다시 입력하세요.",

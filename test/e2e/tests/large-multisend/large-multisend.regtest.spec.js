@@ -172,9 +172,11 @@ async function reportText(report, result) {
 
 test.describe('large multi-send on regtest', () => {
     test.use({ actionTimeout: 60_000 });
-    // The regtest indexer has taken 13 to 28 minutes to parse this one 2,000-recipient block,
-    // so the credit wait below and this ceiling leave room for the slowest seen.
-    test.setTimeout(4_200_000);
+    // One 2,000-recipient block can take 25 to 45 minutes to index on the shared venue (and its
+    // watchdog may roll the block back and retry), so the two indexing-dependent waits below get
+    // 60 minutes each and this ceiling covers setup plus the slowest settle with margin.
+    const INDEXED_WAIT_MS = 3_600_000;
+    test.setTimeout(6_000_000);
 
     test('2,000 generated rows merge, resume, and credit every recipient once', async ({ page }) => {
         expect(REGTEST_CHAIN_ID, '--chain BTC requires the Bitcoin regtest venue')
@@ -271,7 +273,7 @@ test.describe('large multi-send on regtest', () => {
             await expect(resume, 'the interrupted job panel has no Resume button').toBeEnabled({ timeout: 60_000 });
             await resume.click();
             await expect(page.getByRole('dialog', { name: /^Confirm Large Send$/i })).toHaveCount(0);
-            await expect(main.getByText(/^Every batch is done\.$/)).toBeVisible({ timeout: 1_200_000 });
+            await expect(main.getByText(/^Every batch is done\.$/)).toBeVisible({ timeout: INDEXED_WAIT_MS });
         });
 
         await test.step('the proof reconcile reports every generated recipient credited once', async () => {
@@ -281,7 +283,7 @@ test.describe('large multi-send on regtest', () => {
                 )).filter(Boolean));
             const merged = mergedPlant(generated);
             const [lastAddress, lastAmount] = merged.trim().split(/\r?\n/).at(-1).split(',');
-            await waitForTokenBalance(lastAddress.trim(), 'XCHAIN', Number(lastAmount), 2_700_000);
+            await waitForTokenBalance(lastAddress.trim(), 'XCHAIN', Number(lastAmount), INDEXED_WAIT_MS);
             const result = await api.reconcile({
                 ...options,
                 csv: merged,
