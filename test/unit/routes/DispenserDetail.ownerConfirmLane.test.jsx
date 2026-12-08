@@ -427,9 +427,9 @@ describe('dispenser edit checks the lists it is about to bind', () => {
         expect(Object.keys(params).sort()).toEqual(['DISPENSER_ACTION_INDEX', 'EXPIRATION', 'VERSION']);
     });
 
-    it('offers removal on regtest and sends the zero sentinel', async () => {
+    it('offers removal on mainnet and sends the zero sentinel', async () => {
         const dispenser = { ...DISPENSER, allow_list: '2701' };
-        const { utils, calls } = await mount({ dispenser, chainId: 'bitcoin-regtest' });
+        const { utils, calls } = await mount({ dispenser, chainId: 'bitcoin-mainnet' });
         await openEdit(utils);
         // The bound list reads by number until the host knows its name; the
         // empty block list reads "None set".
@@ -446,10 +446,13 @@ describe('dispenser edit checks the lists it is about to bind', () => {
         });
     });
 
-    it('keeps removal hidden on an unarmed network', async () => {
-        const { utils } = await mount({ dispenser: { ...DISPENSER, allow_list: '2701' } });
+    it('offers removal on testnet', async () => {
+        const { utils } = await mount({
+            dispenser: { ...DISPENSER, allow_list: '2701' },
+            chainId: 'bitcoin-testnet',
+        });
         await openEdit(utils);
-        expect(utils.queryByRole('button', { name: 'Remove allow list' })).toBeNull();
+        expect(utils.getByRole('button', { name: 'Remove allow list' })).toBeTruthy();
     });
 
     it('warns when the NEW allow-list leaves out the dispenser\'s own address', async () => {

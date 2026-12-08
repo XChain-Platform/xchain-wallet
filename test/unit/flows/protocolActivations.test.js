@@ -27,12 +27,13 @@ import {
 } from '../../../packages/core/src/flows/protocolActivations.js';
 
 describe('LIST_EDIT_REMOVE activation', () => {
-    it('is live from genesis on regtest only', () => {
+    it('is live from genesis on every supported network', () => {
         for (const coin of ['bitcoin', 'litecoin', 'dogecoin']) {
-            expect(LIST_EDIT_REMOVE_ACTIVATION_HEIGHTS[`${coin}-regtest`]).toBe(0);
-            expect(isListEditRemoveActive({ chainId: `${coin}-regtest` })).toBe(true);
-            expect(isListEditRemoveActive({ chainId: `${coin}-testnet`, blockHeight: 9e9 })).toBe(false);
-            expect(isListEditRemoveActive({ chainId: `${coin}-mainnet`, blockHeight: 9e9 })).toBe(false);
+            for (const network of ['mainnet', 'testnet', 'regtest']) {
+                const chainId = `${coin}-${network}`;
+                expect(LIST_EDIT_REMOVE_ACTIVATION_HEIGHTS[chainId]).toBe(0);
+                expect(isListEditRemoveActive({ chainId })).toBe(true);
+            }
         }
     });
 
