@@ -25,4 +25,13 @@ describe('layout sweep gutter checks', () => {
             'over scrollbar: header right gap 6px, expected 8px',
         ]);
     });
+
+    it('lowers recorded button size problems into layout failures', () => {
+        expect(layoutSweepFailures([{
+            label: 'send',
+            buttonSizeProblems: ['Continue: shared lg button is 43px, expected at least 44px'],
+        }], { keys: ['buttonSize'] })).toEqual([
+            'send: Continue: shared lg button is 43px, expected at least 44px',
+        ]);
+    });
 });
