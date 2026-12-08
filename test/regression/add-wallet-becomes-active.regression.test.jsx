@@ -112,8 +112,8 @@ async function createWallet() {
     // Create wallet is a lazy route, and Onboarding no longer warms the core
     // barrel at startup, so its first import in jsdom can outlast the default wait.
     fireEvent.change(await screen.findByLabelText('Wallet name', {}, { timeout: 20_000 }), { target: { value: 'Second Wallet' } });
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: PASSWORD } });
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: PASSWORD } });
+    fireEvent.change(screen.getByLabelText('Vault password'), { target: { value: PASSWORD } });
+    expect(screen.queryByLabelText('Confirm password')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Reveal Recovery Phrase' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /saved my recovery phrase/ }));
@@ -126,8 +126,8 @@ async function importWallet() {
     fireEvent.click(await screen.findByRole('button', { name: 'Import Wallet' }));
     fireEvent.change(await screen.findByLabelText('Recovery phrase'), { target: { value: PHRASE } });
     fireEvent.change(screen.getByLabelText('Wallet name'), { target: { value: 'Second Wallet' } });
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: PASSWORD } });
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: PASSWORD } });
+    fireEvent.change(screen.getByLabelText('Vault password'), { target: { value: PASSWORD } });
+    expect(screen.queryByLabelText('Confirm password')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
 }
 

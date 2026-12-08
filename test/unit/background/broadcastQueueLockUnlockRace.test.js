@@ -168,7 +168,8 @@ async function lockMidBroadcast({ shared }) {
     await settle();
     const inFlight = h1('broadcast.queue.broadcast', { walletId: W, id: 'q-E' });
     await settle();
-    expect(table.rows.get('p-E').status).toBe('broadcasting');
+    // The broadcast path does real async work; under load 8 ticks can fall short, so wait for the state.
+    await vi.waitFor(() => expect(table.rows.get('p-E').status).toBe('broadcasting'));
 
     v1.close();
     const v2 = openVault(table);

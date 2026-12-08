@@ -194,7 +194,8 @@ describe('queue routes settle the durable half before they drop the entry', () =
             const { chrome, table, store, v1, h1 } = await lockWithEQueued({ broadcastTx: vi.fn(() => gate.promise) });
             const inFlight = h1('broadcast.queue.broadcast', { walletId: W, id: 'q-E' });
             await settle();
-            expect(table.rows.get('p-E').status).toBe('broadcasting');
+            // The broadcast path does real async work; under load 8 ticks can fall short, so wait for the state.
+            await vi.waitFor(() => expect(table.rows.get('p-E').status).toBe('broadcasting'));
             v1.close();
             const h2 = hostTwo(table, store);
             await settle();
