@@ -6,9 +6,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 // The staking-delegate and staking-revoke routes: the one Staking form on the network.
 import { NetworkDelegationRoute as DelegationActionForm } from '../../helpers/stakingFormRoutes.jsx';
+import { KEY_PUB, KEY_SEED } from '../../helpers/signingKeyFixture.js';
 
 const CHAIN = 'bitcoin-mainnet';
-const KEY = 'c'.repeat(64);
+const KEY = KEY_PUB;
 
 afterEach(cleanup);
 
@@ -38,6 +39,7 @@ describe('DelegationActionForm submitted twice before the confirm page opens', (
         );
         const input = await screen.findByLabelText('New signing pubkey');
         fireEvent.change(input, { target: { value: KEY } });
+        fireEvent.change(screen.getByLabelText('Signing key secret'), { target: { value: KEY_SEED } });
         const form = input.closest('form');
 
         await act(async () => {

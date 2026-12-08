@@ -50,7 +50,49 @@ function signingSeedBytes(value) {
 }
 
 /**
- * @param {{ network: string, coin: string, source: string, action: string,
+ * Chain id -> first block at which the indexer refuses a new-key STAKE v1,
+ * STAKE v3, DELEGATE v0 or DELEGATE v1 that carries no KEY_PROOF. These mirror
+ * the indexer's STAKE_KEY_PROOF_ACTIVATION row; a chain missing here never
+ * requires the proof. A proof sent before the height is ignored, so the form
+ * asks for it on every scheduled chain whatever the tip.
+ */
+export const KEY_PROOF_ACTIVATION_HEIGHTS = Object.freeze({
+    'bitcoin-mainnet': 0,
+    'bitcoin-testnet': 165210,
+    'bitcoin-regtest': 0,
+    'litecoin-mainnet': 0,
+    'litecoin-testnet': 5133800,
+    'litecoin-regtest': 0,
+    'dogecoin-mainnet': 0,
+    'dogecoin-testnet': 68146200,
+    'dogecoin-regtest': 0,
+});
+
+/**
+ * @param {string} chainId
+ * @param {Record<string, number>} [heights]  test override
+ * @returns {boolean}  whether the chain schedules the key-proof requirement
+ */
+export function keyProofRequired(chainId, heights = KEY_PROOF_ACTIVATION_HEIGHTS) {
+    return Object.hasOwn(heights, String(chainId)) && Number.isFinite(heights[chainId]);
+}
+
+/**
+ * Reads the secret half of a validator signing key as operators hold it: a
+ * bare 64-hex seed, or the SIGNING_PRIVKEY_SECRET line of a key sidecar file.
+ *
+ * @param {unknown} text
+ * @returns {string | null}  the lowercase 64-hex seed, or null for any other shape
+ */
+export function parseSigningKeySecret(text) {
+    const raw = typeof text === 'string' ? text.trim() : '';
+    const sidecar = raw.match(/^SIGNING_PRIVKEY_SECRET=([0-9a-fA-F]{64})$/m);
+    const seed = sidecar ? sidecar[1] : raw;
+    return /^[0-9a-fA-F]{64}$/.test(seed) ? seed.toLowerCase() : null;
+}
+
+/**
+ * @param {{ network?: string, networkKind?: string, coin: string, source: string, action: string,
  *           version: string | number, targetContractIndex?: unknown, tick?: unknown }} context
  * @returns {string}
  */
@@ -60,7 +102,7 @@ export function keyProofMessage(context) {
     const contractClaim = (action === 'STAKE' && version === '3')
         || (action === 'DELEGATE' && version === '1');
     const fields = [
-        'XCHAIN-KEY-PROOF', '1', String(context.network || '').toLowerCase(),
+        'XCHAIN-KEY-PROOF', '1', String(context.network ?? context.networkKind ?? '').toLowerCase(),
         String(context.coin || '').toUpperCase(), context.source, action, version,
     ];
     if (contractClaim) {
@@ -123,7 +165,7 @@ export function withKeyProof(params, context) {
     const messageContext = proofContext(context);
     if (context.signingKeySeed == null) {
         if (supplied == null || supplied === '') return clean;
-        const proof = String(supplied);
+        const proof = String(supplied).toLowerCase();
         let valid = false;
         try {
             valid = /^[0-9a-f]{128}$/.test(proof)

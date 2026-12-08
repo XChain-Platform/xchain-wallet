@@ -119,6 +119,7 @@ import { signingKeyRefusal } from '../../flows/signingKeyCheck.js';
 import { compareAmounts } from '../../market/orderMath.js';
 import { blocksDurationText } from './pollDisplay.js';
 import { StakeNew } from './StakeNew.jsx';
+import { KeyProofField, keyProofPlan, useStakingKeyProof } from './stakingKeyProof.jsx';
 import { ContractsList } from './ContractsList.jsx';
 import { TokenPicker } from './TokenPicker.jsx';
 import styles from './IssueTokenForm.module.css';
@@ -614,6 +615,7 @@ export function StakingForm({
         /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
     );
     const [password, setPassword] = useState('');
+    const keyProof = useStakingKeyProof();
 
     // --- Stage, pickers and errors -----------------------------------------
     const [stage, setStage] = useState(/** @type {'form' | 'review' | 'submitting' | 'done'} */ ('form'));
@@ -1414,10 +1416,15 @@ export function StakingForm({
                 : isPosition ? checkPosition()
                     : checkDelegation();
         if (stop) { fail(stop[0], stop[1] || 'main'); return; }
+        const proved = keyProof.prove({
+            plan: keyProofPlan({ isContract, isNetworkStake, currentAction, stakeMode }),
+            chainId, descriptor, source: fromAddress.address, params: { ...actionParams },
+        });
+        if (proved.error) { fail(proved.error); return; }
         setFormError(null);
         const request = isPosition
             ? { params: { ...actionParams }, full: positionParams.isWholeAmount, availableAmt: String(availableAmt) }
-            : { params: { ...actionParams } };
+            : { params: proved.params };
         setReviewRequest(request);
         if (singleEncode) { void openConfirmScreen(request); return; }
         setStage('review');
@@ -2148,6 +2155,7 @@ export function StakingForm({
     const onKeyChange = (e) => {
         keyOriginRef.current = 'typed';
         setSigningPubkey(isContract ? e.target.value.trim() : e.target.value);
+        keyProof.reset();
         setFormError(null);
         setPrefillError(null);
     };
@@ -2431,6 +2439,9 @@ export function StakingForm({
                         {detectStatus === 'topup' && t('screen.StakingForm.existingStakeFound', undefined, '✓ Existing stake found; defaulting to Top up. (Choose New stake to force-reject as duplicate.)')}
                         {detectStatus === 'error' && t('screen.StakingForm.couldNotReachNetwork', undefined, "Couldn't reach the network. Pick the mode manually; the network will reject if the wrong one is chosen.")}
                     </p>
+                ) : null}
+                {keyProofPlan({ isContract, isNetworkStake, currentAction, stakeMode }) ? (
+                    <KeyProofField secret={keyProof.secret} onSecret={keyProof.setSecret} ready={keyProof.ready} />
                 ) : null}
             </FormSection>
         </FormFrame>,

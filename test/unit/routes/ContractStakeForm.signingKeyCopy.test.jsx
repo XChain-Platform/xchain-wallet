@@ -18,6 +18,7 @@ import { MessagingProvider } from '../../../packages/core/src/shared/MessagingPr
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 // The contract-stake route: the one Staking form on a contract target.
 import { ContractStakeRoute as ContractStakeForm } from '../../helpers/stakingFormRoutes.jsx';
+import { KEY_PUB, KEY_SEED } from '../../helpers/signingKeyFixture.js';
 
 const CHAIN = 'bitcoin-regtest';
 const ADDRESS = 'bcrt1qactiveactiveactiveactiveactiveactive0';
@@ -87,7 +88,8 @@ describe('ContractStakeForm signing-key copy', () => {
     });
 
     it('labels the review row like the input in delegate mode', async () => {
-        mountForm({ initialMode: 'delegate', initialTick: 'XCHAIN', initialSigningPubkey: 'a'.repeat(64) }, 'watcher');
+        mountForm({ initialMode: 'delegate', initialTick: 'XCHAIN', initialSigningPubkey: KEY_PUB }, 'watcher');
+        fireEvent.change(await screen.findByLabelText('Signing key secret'), { target: { value: KEY_SEED } });
         await submitUntil(() => expect(reviewLabels()).toContain('New signing key'));
         expect(reviewLabels()).not.toContain('Signing pubkey');
     });

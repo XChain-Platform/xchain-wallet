@@ -9,6 +9,7 @@ import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 import { openSection } from '../../helpers/openFormSections.js';
+import { KEY_PUB, KEY_SEED } from '../../helpers/signingKeyFixture.js';
 // The staking routes render the one Staking form on their target and action.
 import {
     NetworkPositionRoute as StakingActionForm,
@@ -108,12 +109,13 @@ describe('staking route request safety', () => {
         render(app(<StakeForm walletId="w" chainId={MAINNET} onBack={() => {}} />, messaging));
 
         fireEvent.change(await screen.findByLabelText(/^Amount/), { target: { value: '1' } });
-        fireEvent.change(screen.getByLabelText('Signing public key'), { target: { value: PUBKEY } });
+        fireEvent.change(screen.getByLabelText('Signing public key'), { target: { value: KEY_PUB } });
+        fireEvent.change(screen.getByLabelText('Signing key secret'), { target: { value: KEY_SEED } });
         fireEvent.click(await screen.findByRole('button', { name: 'Review Stake' }));
         expect(await screen.findByText(/Stake 1 XCHAIN for signing public key/)).toBeInTheDocument();
 
         await act(async () => {
-            detection.resolve([{ signing_pubkey: PUBKEY, status: 'valid', amount: '5' }]);
+            detection.resolve([{ signing_pubkey: KEY_PUB, status: 'valid', amount: '5' }]);
         });
         expect(screen.getByText('New stake')).toBeInTheDocument();
 
@@ -127,7 +129,8 @@ describe('staking route request safety', () => {
         expect(messaging.buildActionPsbtRequest.mock.calls[0][0].actionData.params).toEqual({
             VERSION: '1',
             AMOUNT: '1',
-            SIGNING_PUBKEY: PUBKEY,
+            SIGNING_PUBKEY: KEY_PUB,
+            KEY_PROOF: expect.stringMatching(/^[0-9a-f]{128}$/),
         });
     });
 

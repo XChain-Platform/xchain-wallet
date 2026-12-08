@@ -41,6 +41,7 @@ import { MessagingProvider } from '../../../packages/core/src/shared/MessagingPr
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 // The stake-form route: the one Staking form on validator staking.
 import { NetworkStakeRoute as StakeForm } from '../../helpers/stakingFormRoutes.jsx';
+import { KEY_PUB, KEY_SEED } from '../../helpers/signingKeyFixture.js';
 
 const CHAIN = 'bitcoin-mainnet';
 const SOURCE = Object.freeze({
@@ -123,7 +124,8 @@ describe('StakeForm main actions', () => {
             return container.querySelector(`#${CSS.escape(label.getAttribute('for'))}`);
         };
         fireEvent.change(labelFor('Amount'), { target: { value: '25' } });
-        fireEvent.change(labelFor('Signing public key'), { target: { value: 'a'.repeat(64) } });
+        fireEvent.change(labelFor('Signing public key'), { target: { value: KEY_PUB } });
+        fireEvent.change(labelFor('Signing key secret'), { target: { value: KEY_SEED } });
         fireEvent.click(container.querySelector('button[type="submit"]'));
         await waitFor(() => expect(container.textContent).toContain('Stake broadcast'));
         const done = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Done');

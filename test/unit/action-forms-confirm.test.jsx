@@ -30,8 +30,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, act as domAct, fireEvent } from '@testing-library/react';
 import React from 'react';
+import { ed25519 } from '@noble/curves/ed25519';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { MessagingProvider } from '../../packages/core/src/shared/MessagingProvider.jsx';
 import { selectOption } from '../helpers/selectOption.js';
+
+// A signing key whose secret the test holds, so a new-key action can prove it.
+const KEY_SEED = '01'.repeat(32);
+const KEY_PUB = bytesToHex(ed25519.getPublicKey(hexToBytes(KEY_SEED)));
 import { publishWalletModes, resetWalletModes } from '../../packages/core/src/shared/hooks/useWalletMode.js';
 
 import { BroadcastForm } from '../../packages/core/src/shared/routes/BroadcastForm.jsx';
@@ -354,6 +360,12 @@ const setValue = (utils, label, value) => {
     else fireEvent.change(control, { target: { value } });
 };
 
+// Types the test key into the key field and its secret into the proof step.
+const proveKey = (utils, label) => {
+    setValue(utils, label, KEY_PUB);
+    setValue(utils, 'Signing key secret', KEY_SEED);
+};
+
 async function mountFilledForm({ Form, props, steps = [], fill }) {
     const { messagingOverrides, ...formProps } = props;
     const { messaging, calls } = recordingMessaging(messagingOverrides);
@@ -496,12 +508,12 @@ describe('Action forms confirm via the single-encode pipeline', () => {
             actionLabel: 'Stake',
             fill: (utils) => {
                 setValue(utils, /^Amount/, '25');
-                setValue(utils, 'Signing public key', 'a'.repeat(64));
+                proveKey(utils, 'Signing public key');
             },
         });
         expectSingleEncode(calls, {
             action: 'STAKE',
-            params: { SIGNING_PUBKEY: 'a'.repeat(64) },
+            params: { SIGNING_PUBKEY: KEY_PUB },
             submitMethod: 'stakeAction',
         });
     });
@@ -552,11 +564,11 @@ describe('Action forms confirm via the single-encode pipeline', () => {
             Form: DelegationActionForm,
             props: { mode: 'delegate' },
             actionLabel: 'Delegate Signing Key',
-            fill: (utils) => setValue(utils, 'New signing pubkey', 'c'.repeat(64)),
+            fill: (utils) => proveKey(utils, 'New signing pubkey'),
         });
         expectSingleEncode(calls, {
             action: 'DELEGATE',
-            params: { VERSION: '0', NEW_SIGNING_PUBKEY: 'c'.repeat(64) },
+            params: { VERSION: '0', NEW_SIGNING_PUBKEY: KEY_PUB },
             submitMethod: 'delegateAction',
         });
     });
@@ -760,11 +772,11 @@ describe('Action forms confirm via the single-encode pipeline', () => {
                 },
             ],
             actionLabel: 'Delegate Signing Key',
-            fill: (utils) => setValue(utils, 'New signing pubkey', 'c'.repeat(64)),
+            fill: (utils) => proveKey(utils, 'New signing pubkey'),
         });
         expectSingleEncode(calls, {
             action: 'DELEGATE',
-            params: { VERSION: '0', NEW_SIGNING_PUBKEY: 'c'.repeat(64) },
+            params: { VERSION: '0', NEW_SIGNING_PUBKEY: KEY_PUB },
             submitMethod: 'delegateAction',
         });
     });
@@ -776,7 +788,7 @@ describe('Action forms confirm via the single-encode pipeline', () => {
             actionLabel: 'Stake',
             fill: (utils) => {
                 // `tick` defaults to XCHAIN, the gas token.
-                setValue(utils, 'Signing Key', 'd'.repeat(64));
+                proveKey(utils, 'Signing Key');
                 setValue(utils, /^Amount/, '3');
             },
         });
@@ -784,7 +796,7 @@ describe('Action forms confirm via the single-encode pipeline', () => {
             action: 'STAKE',
             params: {
                 VERSION: '3',
-                SIGNING_PUBKEY: 'd'.repeat(64),
+                SIGNING_PUBKEY: KEY_PUB,
                 TARGET_CONTRACT_INDEX: '5',
                 TICK: 'XCHAIN',
                 AMOUNT: '3',
@@ -1571,7 +1583,7 @@ describe('A migrated form maps its Approve failure through the one helper', () =
             actionLabel: 'Stake',
             fill: (u) => {
                 setValue(u, /^Amount/, '25');
-                setValue(u, 'Signing public key', 'a'.repeat(64));
+                proveKey(u, 'Signing public key');
             },
         });
         const text = utils.container.textContent || '';
@@ -1708,11 +1720,11 @@ const PROTOCOL_FAILURE_FORMS = [
         submitMethod: 'stakeAction',
         fill: (u) => {
             setValue(u, /^Amount/, '25');
-            setValue(u, 'Signing public key', 'a'.repeat(64));
+            proveKey(u, 'Signing public key');
         },
         expectValues: (u) => {
             expect(u.getByLabelText(/^Amount/).value).toBe('25');
-            expect(u.getByLabelText('Signing public key').value).toBe('a'.repeat(64));
+            expect(u.getByLabelText('Signing public key').value).toBe(KEY_PUB);
         },
     },
 ];
