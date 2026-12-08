@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { selectFastTests } from './ci_fast_select.js';
+import { ALWAYS_RUN, selectFastTests } from './ci_fast_select.js';
 
 function select(changed, tests = []) {
     return selectFastTests(changed, {
@@ -25,6 +25,35 @@ test('selects only a changed test file', () => {
     const plan = select([changed], [changed, other]);
     assert.equal(plan.consensus, false);
     assert.deepEqual(plan.tests, [{ group: 'unit', file: changed }]);
+});
+
+test('selects every always-run guard for an unrelated change', () => {
+    const plan = select(['tools/format-wallet-output.js'], ALWAYS_RUN);
+    assert.deepEqual(plan.tests.map(({ file }) => file), [...ALWAYS_RUN].sort());
+});
+
+test('keeps an empty change set empty', () => {
+    const plan = select([], ALWAYS_RUN);
+    assert.deepEqual(plan.tests, []);
+});
+
+test('keeps every always-run guard on disk', () => {
+    assert(ALWAYS_RUN.length > 0);
+    for (const file of ALWAYS_RUN) assert.equal(fs.existsSync(file), true, file);
+});
+
+test('selects a test that reads the changed source file by path', () => {
+    const source = 'packages/core/src/i18n/locales/en/hardwareConnect.js';
+    const fixtureTest = 'test/unit/routes/PairSignerForm.formStandard.test.jsx';
+    const plan = select([source], [fixtureTest]);
+    assert.deepEqual(plan.tests, [{ group: 'unit', file: fixtureTest }]);
+});
+
+test('selects a test that reads the changed source basename', () => {
+    const source = 'packages/core/src/flows/destroyToken.js';
+    const fixtureTest = 'test/smoke/actions/destroy-form.smoke.js';
+    const plan = select([source], [fixtureTest]);
+    assert.deepEqual(plan.tests, [{ group: 'smoke', file: fixtureTest }]);
 });
 
 test('widens every wallet consensus prefix', () => {
