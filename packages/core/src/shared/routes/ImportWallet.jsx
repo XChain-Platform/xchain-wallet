@@ -73,6 +73,7 @@ import { restoreFailureKind } from '../../flows/restorePasswordCopy.js';
 import styles from './ImportWallet.module.css';
 import { formatOrList, getFormatLocale, t } from '../../i18n/index.js';
 import '../../i18n/locales/en/adsNotice.js';
+import '../../i18n/locales/en/createWallet.js';
 import '../../i18n/locales/en/importWallet.js';
 import '../../i18n/locales/en/renameWallet.js';
 import '../../i18n/locales/en/send.js';
@@ -850,24 +851,28 @@ export function ImportWallet({
             phraseProblem = importPhraseRefusal(trimmed, isLegacyType);
         }
         let passwordProblem = null;
-        if (password.length < MIN_PASSWORD_LENGTH) {
+        if (mode === 'add' && password.length === 0) {
+            passwordProblem = t('createWallet.vaultPasswordRequired');
+        } else if (mode !== 'add' && password.length < MIN_PASSWORD_LENGTH) {
             passwordProblem = t(
                 'onboarding.importWalletPasswordMinimumLength',
                 { minimum: MIN_PASSWORD_LENGTH },
                 'Password must be at least {minimum} characters.',
             );
-        } else if (walletPasswordCollidesWithDuress(password)) {
+        } else if (mode !== 'add' && walletPasswordCollidesWithDuress(password)) {
             passwordProblem = DURESS_PASSWORD_COLLISION_MESSAGE;
         }
         let confirmProblem = null;
-        if (confirm.length === 0) {
-            confirmProblem = t('screen.CreateWallet.confirmPassword', undefined, 'Confirm your password.');
-        } else if (password !== confirm) {
-            confirmProblem = t(
-                'settings.thisWallet.passwordsDoNotMatch',
-                undefined,
-                "Passwords don't match.",
-            );
+        if (mode !== 'add') {
+            if (confirm.length === 0) {
+                confirmProblem = t('screen.CreateWallet.confirmPassword', undefined, 'Confirm your password.');
+            } else if (password !== confirm) {
+                confirmProblem = t(
+                    'settings.thisWallet.passwordsDoNotMatch',
+                    undefined,
+                    "Passwords don't match.",
+                );
+            }
         }
         // A checked box with an empty field used to collapse to "no
         // passphrase" and silently derive the passphrase-less wallet, the
@@ -1433,30 +1438,32 @@ export function ImportWallet({
             <Input
                 id="import-password"
                 type="password"
-                label={t('common.password')}
+                label={mode === 'add' ? t('createWallet.vaultPassword') : t('common.password')}
                 // U57: the length rule is static help, so it lives in the tip.
-                help={passwordHelp}
+                help={mode === 'add' ? t('createWallet.vaultPasswordHelp') : passwordHelp}
                 value={password}
                 onChange={(e) => {
                     setPassword(e.target.value);
                     if (error) setError(null);
                 }}
-                autoComplete="new-password"
+                autoComplete={mode === 'add' ? 'current-password' : 'new-password'}
                 disabled={busy}
             />
-            <Input
-                id="import-confirm"
-                type="password"
-                label={isFull ? t('importWallet.confirmPassword') : t('common.confirm')}
-                help={t('importWallet.confirmPasswordHelp')}
-                value={confirm}
-                onChange={(e) => {
-                    setConfirm(e.target.value);
-                    if (error) setError(null);
-                }}
-                autoComplete="new-password"
-                disabled={busy}
-            />
+            {mode !== 'add' ? (
+                <Input
+                    id="import-confirm"
+                    type="password"
+                    label={isFull ? t('importWallet.confirmPassword') : t('common.confirm')}
+                    help={t('importWallet.confirmPasswordHelp')}
+                    value={confirm}
+                    onChange={(e) => {
+                        setConfirm(e.target.value);
+                        if (error) setError(null);
+                    }}
+                    autoComplete="new-password"
+                    disabled={busy}
+                />
+            ) : null}
             {!isLegacyType ? (
                 <div className={styles.advancedRow}>
                     <Switch

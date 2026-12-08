@@ -36,6 +36,7 @@ const messages = {
     "screen.AddAddressModal.pickCoin": "Pick a coin.",
     "screen.AddAddressModal.purpose": "Purpose",
     "screen.AddAddressModal.receiveHelp": "What the new addresses are for. Receive addresses are listed with this account and offered for payments.",
+    "screen.AddAddressModal.signerUnavailable": "This wallet's signer couldn't be unlocked. Lock and unlock the wallet, then try again.",
     "screen.AddAddressModal.title": "Add Addresses",
     "screen.AddAddressModal.typeHelp": "The address format to generate. Each type starts with its own prefix, and every type receives coins on this network.",
     "screen.AddAddressModal.typeWithPrefix": "{type} (starts with {prefix})",

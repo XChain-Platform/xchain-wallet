@@ -27,6 +27,7 @@ const messages = {
     "screen.AddAddressModal.pickCoin": "コインを選択してください。",
     "screen.AddAddressModal.purpose": "用途",
     "screen.AddAddressModal.receiveHelp": "新しいアドレスの用途です。受取アドレスはこのアカウントに表示され、支払いの受取先として選択できます。",
+    "screen.AddAddressModal.signerUnavailable": "This wallet's signer couldn't be unlocked. Lock and unlock the wallet, then try again.",
     "screen.AddAddressModal.title": "アドレスを追加",
     "screen.AddAddressModal.typeHelp": "生成するアドレス形式です。形式ごとに固有の接頭辞があり、どの形式でもこのネットワークのコインを受け取れます。",
     "screen.AddAddressModal.typeWithPrefix": "{type}（先頭は{prefix}）",

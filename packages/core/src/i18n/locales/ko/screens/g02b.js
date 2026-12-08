@@ -34,6 +34,7 @@ const messages = {
     "screen.AddAddressModal.pickCoin": "코인을 선택하세요.",
     "screen.AddAddressModal.purpose": "용도",
     "screen.AddAddressModal.receiveHelp": "새 주소의 용도입니다. 받기 주소는 이 계정에 표시되며 결제 받을 때 선택할 수 있습니다.",
+    "screen.AddAddressModal.signerUnavailable": "This wallet's signer couldn't be unlocked. Lock and unlock the wallet, then try again.",
     "screen.AddAddressModal.title": "주소 추가",
     "screen.AddAddressModal.typeHelp": "생성할 주소 형식입니다. 유형마다 고유한 접두사로 시작하며 모든 유형이 이 네트워크의 코인을 받을 수 있습니다.",
     "screen.AddAddressModal.typeWithPrefix": "{type}({prefix}(으)로 시작)",

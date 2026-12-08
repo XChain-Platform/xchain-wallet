@@ -160,6 +160,7 @@ import {
 import { createAddressDiscoveryTask } from './addressDiscoveryTask.js';
 import { createReleaseFeedHandler } from './releaseFeedFetch.js';
 import { memoizeRetryablePromise } from '@xchain-wallet/core/shared/utils/memoizeRetryablePromise.js';
+import { InvalidPasswordError } from './walletUnlock.js';
 
 const loadFileMultipartRoutes = memoizeRetryablePromise(() => import('@xchain-wallet/core/flows/fileMultipartRoutes.js'));
 const loadPublishMultipartFile = memoizeRetryablePromise(() => import('@xchain-wallet/core/flows/publishMultipartFile.js'));
@@ -2382,6 +2383,15 @@ export function createBackgroundHost(deps) {
     // transports divert before the host sees them and web answers in-page,
     // so a copy here could never run.
     host.register('wallet.add.import', async (req, { vault, chainRegistry, sdkRegistry, signerPool, vaultKeyring }) => {
+        if (typeof req?.password !== 'string' || req.password.length === 0) {
+            throw new Error('wallet.add.import: password is required');
+        }
+        if (typeof vaultKeyring?.verifyPassword !== 'function') {
+            throw new Error('wallet.add.import: vault password verification is unavailable');
+        }
+        if (!await vaultKeyring.verifyPassword(req.password, vault)) {
+            throw new InvalidPasswordError();
+        }
         const { DEFAULT_ACTIVE_CHAIN_IDS } = await loadWalletCreate();
         // Seed from the vault's active chain set, not the mainnet
         // constant. A wallet added while the app sits on regtest/testnet
