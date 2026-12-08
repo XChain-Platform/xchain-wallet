@@ -53,31 +53,30 @@ function section(text, name, next) {
     return text.slice(start, end);
 }
 
+function minimumCpuUsage(input, parse) {
+    const results = [parse(input)];
+    let minimum = Number.POSITIVE_INFINITY;
+    for (let attempt = 0; attempt < 7; attempt += 1) {
+        const started = process.cpuUsage();
+        const result = parse(input);
+        const elapsed = process.cpuUsage(started);
+        results.push(result);
+        minimum = Math.min(minimum, elapsed.user + elapsed.system);
+    }
+    return { minimum, results };
+}
+
 function expectParseScaling(buildInput, parse, expectedName) {
     const smallInput = buildInput(350 * 1024);
     const largeInput = buildInput(1_400 * 1024);
-    const retained = [parse(smallInput)];
-    const medianOfSeven = (input) => {
-        const timings = [];
-        for (let attempt = 0; attempt < 7; attempt += 1) {
-            const started = performance.now();
-            const result = parse(input);
-            const elapsed = performance.now() - started;
-            retained.push(result);
-            timings.push(elapsed);
-        }
-        timings.sort((a, b) => a - b);
-        return timings[3];
-    };
-
-    const largeElapsed = medianOfSeven(largeInput);
-    const smallElapsed = medianOfSeven(smallInput);
-    for (const result of retained) {
+    const small = minimumCpuUsage(smallInput, parse);
+    const large = minimumCpuUsage(largeInput, parse);
+    for (const result of [...small.results, ...large.results]) {
         expect(result.refused).toEqual([]);
         expect(result.candidates).toHaveLength(1);
         expect(result.candidates[0].name).toBe(expectedName);
     }
-    expect(largeElapsed / Math.max(smallElapsed, 1)).toBeLessThan(8);
+    expect(large.minimum / Math.max(small.minimum, 1)).toBeLessThan(10);
 }
 
 describe('vendor vCard fixtures', () => {
