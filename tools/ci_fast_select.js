@@ -31,6 +31,12 @@ const GROUPS = [
     { name: 'smoke', pattern: /^test\/smoke\/.+\.smoke\.js$/ }
 ];
 
+export const ALWAYS_RUN = [
+    'test/smoke/ui/confirm-hardware-sweep.smoke.js',
+    'test/unit/i18n/namespaceImports.test.js',
+    'test/unit/routes-render.test.jsx'
+];
+
 const EXPLICIT_FAST_TIERS = /^test\/(?:a11y|boundary|chaos)\//;
 
 function runGit(args) {
@@ -113,9 +119,27 @@ function sourceMatchesTest(sourceFile, testFile) {
     return path.posix.dirname(testTail) === sourceDir;
 }
 
+function sourceReadMatchesTest(sourceFile, testFile) {
+    let source;
+    try {
+        source = fs.readFileSync(testFile, 'utf8');
+    } catch {
+        return false;
+    }
+    const basename = path.posix.basename(sourceFile);
+    const calls = source.matchAll(/\b(?:fs(?:\.promises)?\.)?readFile(?:Sync)?\s*\(([\s\S]*?)\)/g);
+    for (const [, args] of calls) {
+        for (const [, literal] of args.matchAll(/['"`]([^'"`]+)['"`]/g)) {
+            if (literal.includes(sourceFile) || path.posix.basename(literal) === basename) return true;
+        }
+    }
+    return false;
+}
+
 function addSourceTests(sourceFile, candidates, selected, findRequirers) {
     for (const file of candidates) {
-        if (sourceMatchesTest(sourceFile, file)) selected.add(file);
+        if (sourceMatchesTest(sourceFile, file)
+            || sourceReadMatchesTest(sourceFile, file)) selected.add(file);
     }
     const moduleTail = sourceFile.replace(/\.jsx?$/, '');
     for (const file of findRequirers(moduleTail)) {
@@ -136,7 +160,9 @@ export function selectFastTests(changedFiles, { listTests, findRequirers }) {
 
     const candidates = listTests().filter((file) => groupFor(file));
     const existing = new Set(candidates);
-    const selected = new Set();
+    const selected = new Set(changed.length
+        ? ALWAYS_RUN.filter((file) => existing.has(file))
+        : []);
     for (const file of changed) {
         if (groupFor(file) && existing.has(file)) selected.add(file);
         else if (file.startsWith('test/') && !EXPLICIT_FAST_TIERS.test(file)) {
