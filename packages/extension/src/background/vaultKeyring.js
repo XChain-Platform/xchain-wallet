@@ -24,12 +24,16 @@
 // The kdfParams are read, never written: a change keeps the vault's cost and
 // salt, so the meta slot already describes the new seal.
 
+import { crypto as cryptoLib } from '@xchain-wallet/core';
 import { clearSigningSecret, saveSigningSecret } from './signingSecretSession.js';
 
 /**
  * @typedef {Object} VaultKeyring
  * @property {{ load: () => Promise<any>, save: (meta: any) => Promise<void> } | null} metaBackend   the meta slot when writable, else null
  * @property {() => Promise<object | null>} kdfParams   the params the vault key is derived under
+ * @property {(password: string, vault: import('@xchain-wallet/core').storage.Vault) => Promise<boolean>} verifyPassword
+ *   derives the supplied password under the vault's KDF parameters and compares
+ *   it with the key of the already-open vault without exposing either key
  * @property {(next: { masterKey: Uint8Array, password: string, previousKey: Uint8Array }) => Promise<boolean>} commit
  *   called once the vault blob is sealed under the new key; caches it and the new password,
  *   but only while the session slot still holds `previousKey`. A lock clears that slot, so
@@ -63,6 +67,18 @@ export function createVaultKeyring({ metaBackend, sessionBackend = null, signing
         async kdfParams() {
             const meta = /** @type {any} */ (await metaBackend.load());
             return meta?.kdfParams ?? null;
+        },
+        async verifyPassword(password, vault) {
+            if (typeof password !== 'string' || password.length === 0) return false;
+            if (!vault || typeof vault.keyMatches !== 'function') return false;
+            const meta = /** @type {any} */ (await metaBackend.load());
+            if (!meta?.kdfParams) return false;
+            const key = await cryptoLib.deriveMasterKeyAsync(password, meta.kdfParams);
+            try {
+                return vault.keyMatches(key);
+            } finally {
+                key.fill(0);
+            }
         },
         async commit({ masterKey, password, previousKey }) {
             // Session slot empty or on another key: the session was locked (or

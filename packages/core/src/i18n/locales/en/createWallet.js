@@ -34,6 +34,9 @@ const messages = {
     'createWallet.savedPhraseHelp': 'Confirms that the recovery phrase is written down somewhere safe. Next you type back a few of its words to prove it.',
     'createWallet.step1Of3': 'Step 1 of 3',
     'createWallet.walletNameHelp': 'The name this wallet shows under on this device. You can rename it later.',
+    'createWallet.vaultPassword': 'Vault password',
+    'createWallet.vaultPasswordHelp': 'Use your existing wallet password.',
+    'createWallet.vaultPasswordRequired': 'Enter your vault password.',
     'createWallet.passwordAdvice':
         'Your password encrypts this wallet on this device. If you forget it, you can restore the wallet with the recovery phrase shown next. At least {MIN_PASSWORD_LENGTH} characters; use a unique password, and longer is stronger.',
     'createWallet.confirmPasswordHelp': 'Type the same password again so a typo never locks you out.',

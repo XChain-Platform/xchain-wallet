@@ -121,7 +121,13 @@ function abortError() {
 /** @param {(signal: AbortSignal) => Promise<any>} run @returns {SharedRefresh} */
 function startSharedRefresh(run) {
     const controller = new AbortController();
-    return { controller, live: 0, promise: run(controller.signal) };
+    const promise = run(controller.signal);
+    // A refresh every caller has abandoned (all joined signals aborted, so
+    // nobody awaits it) still rejects with its abort error; mark it handled
+    // so that cannot surface as an unhandled rejection. Callers that join
+    // still see the rejection through their own derived promise.
+    promise.catch(() => {});
+    return { controller, live: 0, promise };
 }
 
 /**

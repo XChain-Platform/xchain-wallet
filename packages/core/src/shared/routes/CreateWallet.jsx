@@ -280,11 +280,15 @@ export function CreateWallet({ onBack, onCreated: handleCreated, mode = 'fresh',
         if (trimmedName.length > 0 && !hasVisibleText(trimmedName)) nameProblem = t('screen.CreateWallet.visibleNameRequired', {}, 'Wallet name must include a visible character.');
         else if (nameLength(trimmedName) > NAME_MAX_LENGTH) nameProblem = t('screen.CreateWallet.nameTooLong', { maxLength: NAME_MAX_LENGTH }, 'Wallet name must be {maxLength} characters or fewer.');
         let passwordProblem = null;
-        if (password.length < MIN_PASSWORD_LENGTH) passwordProblem = t('screen.CreateWallet.passwordTooShort', { minLength: MIN_PASSWORD_LENGTH }, 'Password must be at least {minLength} characters.');
+        if (mode === 'add') {
+            if (password.length === 0) passwordProblem = t('createWallet.vaultPasswordRequired');
+        } else if (password.length < MIN_PASSWORD_LENGTH) passwordProblem = t('screen.CreateWallet.passwordTooShort', { minLength: MIN_PASSWORD_LENGTH }, 'Password must be at least {minLength} characters.');
         else if (walletPasswordCollidesWithDuress(password)) passwordProblem = DURESS_PASSWORD_COLLISION_MESSAGE;
         let confirmProblem = null;
-        if (confirm.length === 0) confirmProblem = t('screen.CreateWallet.confirmPassword', {}, 'Confirm your password.');
-        else if (password !== confirm) confirmProblem = t('screen.CreateWallet.passwordsDoNotMatch', undefined, "Passwords don't match.");
+        if (mode !== 'add') {
+            if (confirm.length === 0) confirmProblem = t('screen.CreateWallet.confirmPassword', {}, 'Confirm your password.');
+            else if (password !== confirm) confirmProblem = t('screen.CreateWallet.passwordsDoNotMatch', undefined, "Passwords don't match.");
+        }
         // Same rule as the import screen: a checked box with nothing typed
         // is a contradiction, not a wallet without a passphrase.
         let passphraseProblem = null;
@@ -682,21 +686,25 @@ export function CreateWallet({ onBack, onCreated: handleCreated, mode = 'fresh',
                 id="create-password"
                 ref={passwordRef}
                 type="password"
-                label={t('common.password')}
-                help={t('createWallet.passwordAdvice', { MIN_PASSWORD_LENGTH })}
+                label={mode === 'add' ? t('createWallet.vaultPassword') : t('common.password')}
+                help={mode === 'add'
+                    ? t('createWallet.vaultPasswordHelp')
+                    : t('createWallet.passwordAdvice', { MIN_PASSWORD_LENGTH })}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                autoComplete="new-password"
+                autoComplete={mode === 'add' ? 'current-password' : 'new-password'}
             />
-            <Input
-                id="create-confirm"
-                type="password"
-                label={isFull ? t('importWallet.confirmPassword') : t('common.confirm')}
-                help={t('createWallet.confirmPasswordHelp')}
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                autoComplete="new-password"
-            />
+            {mode !== 'add' ? (
+                <Input
+                    id="create-confirm"
+                    type="password"
+                    label={isFull ? t('importWallet.confirmPassword') : t('common.confirm')}
+                    help={t('createWallet.confirmPasswordHelp')}
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                    autoComplete="new-password"
+                />
+            ) : null}
             {/* G44: a choice among a few named options is the icon dropdown. */}
             <IconSelect
                 label={t('createWallet.recoveryPhraseLength')}

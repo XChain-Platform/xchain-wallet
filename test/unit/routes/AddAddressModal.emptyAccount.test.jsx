@@ -185,6 +185,20 @@ describe('Add address on an account with no addresses', () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
+    it('explains when the wallet signer was not pooled after unlock', async () => {
+        const generateReceiveAddress = vi.fn(async () => {
+            throw new Error('receiveAddress: either `signer` or `password` is required');
+        });
+        renderModal({ getSettings: async () => REGTEST_SETTINGS, generateReceiveAddress });
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Add Address' }));
+
+        expect(await screen.findByText(
+            "This wallet's signer couldn't be unlocked. Lock and unlock the wallet, then try again.",
+        )).toBeTruthy();
+        expect(screen.queryByText(/Couldn't generate addresses/)).toBeNull();
+    });
+
     it('keeps offering the chains the account already occupies', async () => {
         const generateReceiveAddress = vi.fn(async () => ({ address: 'bc1qexample' }));
         renderModal(

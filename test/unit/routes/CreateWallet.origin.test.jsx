@@ -36,8 +36,18 @@ async function createThroughQuiz(mode) {
             <CreateWallet mode={mode} onBack={() => {}} onCreated={() => {}} />
         </MessagingProvider>,
     );
-    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'correct-horse-battery' } });
-    fireEvent.change(screen.getByLabelText(/^Confirm(?! passphrase)/), { target: { value: 'correct-horse-battery' } });
+    const password = mode === 'add' ? 'short' : 'correct-horse-battery';
+    const passwordField = mode === 'add'
+        ? screen.getByLabelText('Vault password')
+        : screen.getByLabelText(/^Password/);
+    fireEvent.change(passwordField, { target: { value: password } });
+    if (mode === 'add') {
+        expect(screen.queryByLabelText(/^Confirm(?! passphrase)/)).toBeNull();
+        expect(passwordField).toHaveAttribute('autocomplete', 'current-password');
+        expect(screen.getByText('Use your existing wallet password.')).toBeInTheDocument();
+    } else {
+        fireEvent.change(screen.getByLabelText(/^Confirm(?! passphrase)/), { target: { value: password } });
+    }
     fireEvent.click(screen.getByRole('button', { name: /Next/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Reveal Recovery Phrase' }));
@@ -63,6 +73,10 @@ describe('Create new wallet records origin "created"', () => {
     it('when adding to an open vault (wallet.add.import lane)', async () => {
         const messaging = await createThroughQuiz('add');
         await waitFor(() => expect(messaging.addImportedWallet).toHaveBeenCalledTimes(1));
-        expect(messaging.addImportedWallet.mock.calls[0][0]).toMatchObject({ mnemonic: PHRASE, origin: 'created' });
+        expect(messaging.addImportedWallet.mock.calls[0][0]).toMatchObject({
+            password: 'short',
+            mnemonic: PHRASE,
+            origin: 'created',
+        });
     });
 });
