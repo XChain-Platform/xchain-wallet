@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { AddressList } from '../../../packages/core/src/shared/routes/AddressList.jsx';
+import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
 
 const WALLET = { id: 'wallet-a', name: 'Main Wallet', format: 'bip39' };
 const ACCOUNT = { id: 'account-a', index: 0, walletId: WALLET.id };
@@ -39,19 +40,26 @@ function messagingWith(getWalletBalances) {
     };
 }
 
-function mount(messaging) {
-    render(
+function list(messaging) {
+    return (
         <MessagingProvider shell="web" messaging={messaging}>
             <AddressList walletId={WALLET.id} accountId={ACCOUNT.id} onBack={() => {}} />
-        </MessagingProvider>,
+        </MessagingProvider>
     );
+}
+
+function mount(messaging) {
+    return render(list(messaging));
 }
 
 async function addressRow() {
     return screen.findByRole('button', { name: `View address ${ADDRESS}` });
 }
 
-afterEach(() => cleanup());
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
 
 describe('AddressList unknown balances', () => {
     it('does not show a zero balance when the balance read rejects', async () => {
@@ -68,6 +76,60 @@ describe('AddressList unknown balances', () => {
         await addressRow();
         expect(screen.getByText('Balance unavailable')).toBeInTheDocument();
         expect(screen.queryByText('0 BTC')).toBeNull();
+    });
+
+    it('shows unavailable copy when a loaded balance has no unit', async () => {
+        const registry = defaultRegistry();
+        const getDescriptor = registry.get.bind(registry);
+        vi.spyOn(registry, 'get').mockImplementation((chainId) => (
+            chainId === CHAIN
+                ? { ...getDescriptor(chainId), coin: '', nativeTicker: '' }
+                : getDescriptor(chainId)
+        ));
+        mount(messagingWith(vi.fn().mockResolvedValue({})));
+
+        await addressRow();
+        expect(await screen.findByText('Balance unavailable')).toBeInTheDocument();
+        expect(screen.queryByText(/^0\s*$/)).toBeNull();
+    });
+
+    it('uses the descriptor native ticker for a loaded zero balance', async () => {
+        const registry = defaultRegistry();
+        const getDescriptor = registry.get.bind(registry);
+        vi.spyOn(registry, 'get').mockImplementation((chainId) => (
+            chainId === CHAIN
+                ? { ...getDescriptor(chainId), nativeTicker: 'XBT' }
+                : getDescriptor(chainId)
+        ));
+        mount(messagingWith(vi.fn().mockResolvedValue({})));
+
+        await addressRow();
+        expect(await screen.findByText('0 XBT')).toBeInTheDocument();
+    });
+
+    it('keeps a loaded balance when the messaging object is replaced', async () => {
+        const balances = {
+            [CHAIN]: [{
+                address: ADDRESS,
+                balances: {
+                    native: { tick: 'BTC', quantity: '100000000', divisibility: 8 },
+                    tokens: [],
+                },
+            }],
+        };
+        const first = messagingWith(vi.fn().mockResolvedValue(balances));
+        const second = messagingWith(vi.fn(() => new Promise(() => {})));
+        const view = mount(first);
+
+        await addressRow();
+        const loadedBalance = /^1(?:\.0+)? BTC$/;
+        expect(await screen.findByText(loadedBalance)).toBeInTheDocument();
+
+        view.rerender(list(second));
+
+        expect(screen.getByText(loadedBalance)).toBeInTheDocument();
+        expect(screen.queryByText('Balance unavailable')).toBeNull();
+        await waitFor(() => expect(second.getWalletBalances).not.toHaveBeenCalled());
     });
 
     it('warns before delete when the balance read failed', async () => {
