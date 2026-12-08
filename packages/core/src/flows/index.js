@@ -223,6 +223,7 @@ export {
     isGateMinAmountActive,
     resolveGateMinAmountActive,
     LIST_EDIT_REMOVE_ACTIVATION_HEIGHTS,
+    LIST_EDIT_REMOVE_ACTIVATION_TIMES,
     isListEditRemoveActive,
 } from './protocolActivations.js';
 export {

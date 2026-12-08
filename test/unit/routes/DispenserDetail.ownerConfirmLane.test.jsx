@@ -105,6 +105,7 @@ function recordingMessaging({
     buildActionPsbtRequest,
     walletBalances,
     getDispenserByActionIndex,
+    blockTime = null,
 } = {}) {
     const calls = [];
     // The wallet's mode is read from the wallet list, not from settings.
@@ -126,6 +127,7 @@ function recordingMessaging({
         signerReady: () => Promise.resolve({ ready: true }),
         getSignerStatus: () => Promise.resolve({ status: owner.source === 'hd' ? 'unlocked' : 'available' }),
         getListByActionIndex: ({ actionIndex }) => Promise.resolve(lists[actionIndex] ?? null),
+        getChainTipBlockTime: () => Promise.resolve({ blockTime }),
         composeForConfirm: log('composeForConfirm', COMPOSED),
         preflight: log('preflight', preflight),
         buildActionPsbtRequest: (args) => {
@@ -446,10 +448,21 @@ describe('dispenser edit checks the lists it is about to bind', () => {
         });
     });
 
-    it('offers removal on testnet', async () => {
+    it('hides removal on testnet before activation', async () => {
         const { utils } = await mount({
             dispenser: { ...DISPENSER, allow_list: '2701' },
             chainId: 'bitcoin-testnet',
+            blockTime: 1791061096,
+        });
+        await openEdit(utils);
+        expect(utils.queryByRole('button', { name: 'Remove allow list' })).toBeNull();
+    });
+
+    it('offers removal on testnet at activation', async () => {
+        const { utils } = await mount({
+            dispenser: { ...DISPENSER, allow_list: '2701' },
+            chainId: 'bitcoin-testnet',
+            blockTime: 1791061097,
         });
         await openEdit(utils);
         expect(utils.getByRole('button', { name: 'Remove allow list' })).toBeTruthy();
