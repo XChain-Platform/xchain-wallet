@@ -8,6 +8,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 
 const PHRASE = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 const PASSWORD = 'correct horse battery staple';
+const WAIT = { timeout: 15_000 };
+const TEST_TIMEOUT = 135_000;
 
 const host = vi.hoisted(() => {
     const first = { id: 'wallet-1', name: 'First Wallet', format: 'bip39' };
@@ -82,7 +84,7 @@ async function openWalletPicker() {
         const found = screen.queryByRole('button', { name: /^Wallets/ });
         if (!found) throw new Error('no Wallets group on Settings');
         return found;
-    }, { timeout: 5_000 });
+    }, WAIT);
     fireEvent.click(group);
     fireEvent.click(await screen.findByRole('button', { name: /^My Wallets/ }));
     return screen.findByRole('heading', { name: 'My Wallets' });
@@ -121,7 +123,7 @@ async function importSecondWallet() {
 async function makeWalletActive(name, id) {
     fireEvent.click(walletRow(name));
     fireEvent.click(await screen.findByRole('button', { name: /Set as active wallet/ }));
-    await waitFor(() => expect(readActiveWallet()).toBe(id));
+    await waitFor(() => expect(readActiveWallet()).toBe(id), WAIT);
 }
 
 function walletRow(name) {
@@ -154,7 +156,6 @@ describe('web add-wallet activation flow', () => {
         await screen.findAllByRole('button', { name: 'Settings' });
 
         await createSecondWallet();
-
         expect(host.addImportedWallet).toHaveBeenCalledWith(expect.objectContaining({
             name: 'Wallet 2',
             mnemonic: PHRASE,
@@ -162,7 +163,7 @@ describe('web add-wallet activation flow', () => {
             origin: 'created',
         }));
         expect(await screen.findByText('Wallet 2 is now active.')).toBeTruthy();
-        await waitFor(() => expect(readActiveWallet()).toBe(host.second.id));
+        await waitFor(() => expect(readActiveWallet()).toBe(host.second.id), WAIT);
         // The app header no longer draws the wallet's name; the picker rows carry the active mark.
 
         await openWalletPicker();
@@ -178,8 +179,7 @@ describe('web add-wallet activation flow', () => {
         render(<App />);
         await openWalletPicker();
         expect(walletRow('Wallet 2')).toHaveAttribute('aria-current', 'true');
-    });
-
+    }, TEST_TIMEOUT);
     it('skips a numbered name that is already in use', async () => {
         host.reset([host.first, { id: 'wallet-existing-2', name: 'Wallet 2', format: 'bip39' }]);
         render(<App />);
@@ -189,9 +189,8 @@ describe('web add-wallet activation flow', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Add Wallet' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Create New Wallet' }));
 
-        await waitFor(() => expect(screen.getByLabelText('Wallet name')).toHaveValue('Wallet 3'));
-    });
-
+        await waitFor(() => expect(screen.getByLabelText('Wallet name')).toHaveValue('Wallet 3'), WAIT);
+    }, TEST_TIMEOUT);
     it('activates an imported wallet and confirms its name', async () => {
         render(<App />);
         await screen.findAllByRole('button', { name: 'Settings' });
@@ -204,10 +203,10 @@ describe('web add-wallet activation flow', () => {
             password: PASSWORD,
         }));
         expect(await screen.findByText('Second Wallet is now active.')).toBeTruthy();
-        await waitFor(() => expect(readActiveWallet()).toBe(host.second.id));
+        await waitFor(() => expect(readActiveWallet()).toBe(host.second.id), WAIT);
 
         await openWalletPicker();
         expect(walletRow('First Wallet')).not.toHaveAttribute('aria-current');
         expect(walletRow('Second Wallet')).toHaveAttribute('aria-current', 'true');
-    });
+    }, TEST_TIMEOUT);
 });

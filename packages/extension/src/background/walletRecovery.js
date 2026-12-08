@@ -23,6 +23,7 @@
 
 import { crypto as cryptoLib, flows } from '@xchain-wallet/core';
 import { handleWalletUnlock } from './walletUnlock.js';
+import { bumpSessionGeneration } from './sessionGeneration.js';
 
 /**
  * @param {{ metaBackend: { load: () => Promise<any> } }} deps
@@ -57,6 +58,7 @@ export async function handlePhraseReset(request, deps) {
         if (sessionKey instanceof Uint8Array) sessionKey.fill(0);
     }
     if (sessionKey) throw new Error('wallet.recovery.resetWithPhrase: the wallet is already unlocked');
+    bumpSessionGeneration();
     const meta = await deps.metaBackend.load();
     const result = await flows.resetPasswordWithRecoveryPhrase({
         storageBackend: deps.storageBackend,

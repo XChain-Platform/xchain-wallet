@@ -37,7 +37,14 @@
 
 import { crypto as cryptoLib, storage as storageLib, flows as flowsLib } from '@xchain-wallet/core';
 import { VaultIncompleteError } from '@xchain-wallet/core/storage/backend.js';
-import { clearSigningSecret, saveSigningSecret } from './signingSecretSession.js';
+import { saveSigningSecret } from './signingSecretSession.js';
+import {
+    bumpSessionGeneration,
+    claimSessionGeneration,
+    currentSessionGeneration,
+    ownsSessionGeneration,
+    releaseSessionGeneration,
+} from './sessionGeneration.js';
 import { startPhraseRecoveryReconcile } from './walletCreate.js';
 import { checkUnlockAllowed, recordFailure } from './unlockThrottle.js';
 
@@ -112,7 +119,7 @@ let unlockChain = Promise.resolve();
  *   the optional §15.6 25th word unlocks passphrase-enabled wallets into the pool and is
  *   verified against their stored addresses
  * @param {WalletUnlockDeps} deps
- * @returns {Promise<{ unlocked: true, passphraseCaptureNeeded: Array<{ id: string, name: string }>, poolUnavailable?: true }>}
+ * @returns {Promise<{ locked: true } | { unlocked: true, passphraseCaptureNeeded: Array<{ id: string, name: string }>, poolUnavailable?: true }>}
  *   `passphraseCaptureNeeded` lists the legacy wallets the password opened but that hold no
  *   stored passphrase yet; the unlock screen asks for each one's 25th word once and sends it
  *   to `wallet.passphrase.capture`. `poolUnavailable` marks the populate-failed path, where
@@ -131,6 +138,7 @@ export function handleWalletUnlock(request, deps) {
 
 /** @type {(request: unknown, deps: WalletUnlockDeps) => Promise<any>} */
 async function performWalletUnlock(request, deps) {
+    const unlockGeneration = currentSessionGeneration();
     const password = /** @type {any} */ (request)?.password;
     if (typeof password !== 'string' || password.length === 0) {
         throw new Error('wallet.unlock: password is required');
@@ -165,6 +173,8 @@ async function performWalletUnlock(request, deps) {
 
     /** @type {Array<{ id: string, name: string }>} */
     let passphraseCaptureNeeded = [];
+    /** @type {string[]} */
+    let pooledWalletIds = [];
     let poolUnavailable = false;
 
     const masterKey = cryptoLib.deriveMasterKey(password, meta.kdfParams);
@@ -201,6 +211,7 @@ async function performWalletUnlock(request, deps) {
             // they live in background memory until `wallet.lock`.
             if (deps.signerPool && deps.chainRegistry && deps.sdkRegistry) {
                 let pooled = null;
+                claimSessionGeneration(deps.signerPool, unlockGeneration);
                 try {
                     pooled = await deps.signerPool.populate({
                         vault,
@@ -226,6 +237,7 @@ async function performWalletUnlock(request, deps) {
                 // enough to say. Mark the second case so a legacy wallet is
                 // not silently dropped from the queue by a failed populate.
                 if (pooled) {
+                    pooledWalletIds = Array.isArray(pooled.pooled) ? pooled.pooled : [];
                     passphraseCaptureNeeded = captureRows(pooled);
                 } else {
                     poolUnavailable = true;
@@ -247,12 +259,24 @@ async function performWalletUnlock(request, deps) {
             vault.close();
         }
 
+        if (currentSessionGeneration() !== unlockGeneration) {
+            lockUnlockPool(deps, pooledWalletIds, unlockGeneration);
+            return { locked: true };
+        }
+
         // Password was correct. Clear the throttle so the next lock/unlock
         // cycle starts fresh, then persist the master key to the session
         // backend (that's what `ensureHost()` reads to build the host).
         try {
             if (throttle) await throttle.clear().catch(() => { /* best-effort */ });
+            claimSessionGeneration(deps.sessionBackend, unlockGeneration);
+            claimSessionGeneration(deps.signingSecretBackend, unlockGeneration);
             await deps.sessionBackend.save(masterKey);
+            if (currentSessionGeneration() !== unlockGeneration) {
+                lockUnlockPool(deps, pooledWalletIds, unlockGeneration);
+                await clearOwnedUnlockWrites(deps, unlockGeneration);
+                return { locked: true };
+            }
             // Cache the password so the SignerPool can be rebuilt after a
             // service-worker restart; the master key can't decrypt seeds. The
             // password is now the whole secret: a passphrase wallet carries its
@@ -263,8 +287,13 @@ async function performWalletUnlock(request, deps) {
             // A failed commit opens no session, so no pooled signer or cached
             // secret may survive it. Each rollback step is independent so the
             // original storage error remains the result.
-            await rollbackUnlockCommit(deps);
+            await rollbackUnlockCommit(deps, unlockGeneration, pooledWalletIds);
             throw err;
+        }
+        if (currentSessionGeneration() !== unlockGeneration) {
+            lockUnlockPool(deps, pooledWalletIds, unlockGeneration);
+            await clearOwnedUnlockWrites(deps, unlockGeneration);
+            return { locked: true };
         }
         // Backfill or refresh the recovery-phrase reset record off the reply
         // path (operator ruling 2026-11-16); it never fails or slows the unlock.
@@ -281,16 +310,43 @@ async function performWalletUnlock(request, deps) {
         : { unlocked: true, passphraseCaptureNeeded };
 }
 
-async function rollbackUnlockCommit(deps) {
-    try { deps.signerPool?.lockAll(); } catch (err) {
-        console.error('[xchain] wallet.unlock rollback: signerPool.lockAll failed:', err);
+function lockUnlockPool(deps, pooledWalletIds, unlockGeneration) {
+    if (!ownsSessionGeneration(deps.signerPool, unlockGeneration)) return;
+    if (pooledWalletIds.length > 0 && typeof deps.signerPool?.evict === 'function') {
+        for (const walletId of pooledWalletIds) {
+            try { deps.signerPool.evict(walletId); } catch (err) {
+                console.error('[xchain] wallet.unlock rollback: signerPool.evict failed:', err);
+            }
+        }
+    } else {
+        try { deps.signerPool?.lockAll(); } catch (err) {
+            console.error('[xchain] wallet.unlock rollback: signerPool.lockAll failed:', err);
+        }
     }
-    try { await deps.sessionBackend.clear(); } catch (err) {
-        console.error('[xchain] wallet.unlock rollback: sessionBackend.clear failed:', err);
+    releaseSessionGeneration(deps.signerPool, unlockGeneration);
+}
+
+async function clearOwnedResource(resource, unlockGeneration, failureLabel) {
+    if (!ownsSessionGeneration(resource, unlockGeneration)) return;
+    try { await resource.clear(); } catch (err) {
+        console.error(failureLabel, err);
+    } finally {
+        releaseSessionGeneration(resource, unlockGeneration);
     }
-    try { await clearSigningSecret(deps.signingSecretBackend); } catch (err) {
-        console.error('[xchain] wallet.unlock rollback: clearSigningSecret failed:', err);
-    }
+}
+
+async function clearOwnedUnlockWrites(deps, unlockGeneration) {
+    await clearOwnedResource(deps.sessionBackend, unlockGeneration,
+        '[xchain] wallet.unlock rollback: sessionBackend.clear failed:');
+    await clearOwnedResource(deps.signingSecretBackend, unlockGeneration,
+        '[xchain] wallet.unlock rollback: clearSigningSecret failed:');
+}
+
+async function rollbackUnlockCommit(deps, unlockGeneration, pooledWalletIds) {
+    if (currentSessionGeneration() !== unlockGeneration) return;
+    bumpSessionGeneration();
+    lockUnlockPool(deps, pooledWalletIds, unlockGeneration);
+    await clearOwnedUnlockWrites(deps, unlockGeneration);
 }
 
 // Only a GCM tag mismatch is a wrong password. The old heuristic matched

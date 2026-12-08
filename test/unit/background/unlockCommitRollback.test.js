@@ -24,6 +24,17 @@ vi.mock('@xchain-wallet/core', async (importOriginal) => {
 
 const core = await import('@xchain-wallet/core');
 const { handleWalletUnlock } = await import('../../../packages/extension/src/background/walletUnlock.js');
+const { handleWalletLock } = await import('../../../packages/extension/src/background/walletLock.js');
+
+function deferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((done, fail) => {
+        resolve = done;
+        reject = fail;
+    });
+    return { promise, resolve, reject };
+}
 
 function slotBackend(saveError = null, clearError = null) {
     let value = null;
@@ -49,9 +60,11 @@ function makeDeps({ sessionBackend = slotBackend(), signingSecretBackend = slotB
         metaBackend: { load: async () => ({ kdfParams: { algorithm: 'argon2id' } }) },
         signerPool: {
             populate: vi.fn(async () => ({
+                pooled: [],
                 passphraseCaptureNeeded: [], passphraseCaptureNames: [],
                 passphraseMismatch: [], passphraseMatched: [],
             })),
+            evict: vi.fn(),
             lockAll: vi.fn(),
         },
         chainRegistry: {},
@@ -63,6 +76,144 @@ function makeDeps({ sessionBackend = slotBackend(), signingSecretBackend = slotB
 beforeEach(() => { openBehaviour = async () => {}; });
 
 describe('wallet.unlock commit rollback', () => {
+    it('returns the existing { locked: true } lock-state reply when lock overtakes populate', async () => {
+        const populateStarted = deferred();
+        const resumePopulate = deferred();
+        const deps = makeDeps();
+        deps.signerPool.populate = vi.fn(async () => {
+            populateStarted.resolve();
+            await resumePopulate.promise;
+            return {
+                pooled: ['wallet-from-stale-unlock'],
+                passphraseCaptureNeeded: [], passphraseCaptureNames: [],
+                passphraseMismatch: [], passphraseMatched: [],
+            };
+        });
+
+        const unlocking = handleWalletUnlock({ password: 'password' }, deps);
+        await populateStarted.promise;
+        await handleWalletLock(null, {
+            sessionBackend: deps.sessionBackend,
+            signingSecretBackend: deps.signingSecretBackend,
+            onLocked: () => deps.signerPool.lockAll(),
+        });
+        resumePopulate.resolve();
+
+        await expect(unlocking).resolves.toEqual({ locked: true });
+        expect(await deps.sessionBackend.load()).toBeNull();
+        expect(await deps.signingSecretBackend.load()).toBeNull();
+        expect(deps.signerPool.lockAll).toHaveBeenCalledOnce();
+        expect(deps.signerPool.evict).toHaveBeenCalledWith('wallet-from-stale-unlock');
+        expect(deps.onUnlocked).not.toHaveBeenCalled();
+    });
+
+    it('does not let a stale failed save roll back a newer successful unlock', async () => {
+        const staleSaveStarted = deferred();
+        const failStaleSave = deferred();
+        let value = null;
+        let saves = 0;
+        const sessionBackend = {
+            save: vi.fn(async (next) => {
+                saves += 1;
+                if (saves === 1) {
+                    staleSaveStarted.resolve();
+                    await failStaleSave.promise;
+                    throw new Error('stale session save failed');
+                }
+                value = new Uint8Array(next);
+            }),
+            load: vi.fn(async () => value),
+            clear: vi.fn(async () => { value = null; }),
+        };
+        const deps = makeDeps({ sessionBackend });
+
+        const staleUnlock = handleWalletUnlock({ password: 'password' }, deps);
+        await staleSaveStarted.promise;
+        await handleWalletLock(null, {
+            sessionBackend,
+            signingSecretBackend: deps.signingSecretBackend,
+            onLocked: () => deps.signerPool.lockAll(),
+        });
+        await expect(handleWalletUnlock({ password: 'password' }, deps))
+            .resolves.toMatchObject({ unlocked: true });
+        failStaleSave.resolve();
+        await expect(staleUnlock).rejects.toThrow('stale session save failed');
+
+        expect(await sessionBackend.load()).not.toBeNull();
+        expect(await deps.signingSecretBackend.load()).not.toBeNull();
+        expect(deps.onUnlocked).toHaveBeenCalledOnce();
+    });
+
+    it('does not let a stale completed save clear or evict a newer unlock', async () => {
+        const staleSaveStarted = deferred();
+        const resumeStaleSave = deferred();
+        const sessionBackend = slotBackend();
+        const save = sessionBackend.save.getMockImplementation();
+        let saves = 0;
+        sessionBackend.save.mockImplementation(async (next) => {
+            saves += 1;
+            if (saves === 1) {
+                staleSaveStarted.resolve();
+                await resumeStaleSave.promise;
+            }
+            await save(next);
+        });
+        const deps = makeDeps({ sessionBackend });
+        deps.signerPool.populate.mockResolvedValue({
+            pooled: ['shared-wallet'],
+            passphraseCaptureNeeded: [], passphraseCaptureNames: [],
+            passphraseMismatch: [], passphraseMatched: [],
+        });
+
+        const staleUnlock = handleWalletUnlock({ password: 'password' }, deps);
+        await staleSaveStarted.promise;
+        await handleWalletLock(null, {
+            sessionBackend,
+            signingSecretBackend: deps.signingSecretBackend,
+            onLocked: () => deps.signerPool.lockAll(),
+        });
+        await expect(handleWalletUnlock({ password: 'password' }, deps))
+            .resolves.toMatchObject({ unlocked: true });
+        resumeStaleSave.resolve();
+        await expect(staleUnlock).resolves.toEqual({ locked: true });
+
+        expect(await sessionBackend.load()).not.toBeNull();
+        expect(await deps.signingSecretBackend.load()).not.toBeNull();
+        expect(deps.signerPool.evict).not.toHaveBeenCalled();
+        expect(deps.signerPool.lockAll).toHaveBeenCalledOnce();
+        expect(deps.onUnlocked).toHaveBeenCalledOnce();
+    });
+
+    it('takes back a signing secret written after lock cleared the slots', async () => {
+        const signingSaveStarted = deferred();
+        const resumeSigningSave = deferred();
+        let secret = null;
+        const signingSecretBackend = {
+            save: vi.fn(async (next) => {
+                signingSaveStarted.resolve();
+                await resumeSigningSave.promise;
+                secret = new Uint8Array(next);
+            }),
+            load: vi.fn(async () => secret),
+            clear: vi.fn(async () => { secret = null; }),
+        };
+        const deps = makeDeps({ signingSecretBackend });
+
+        const unlocking = handleWalletUnlock({ password: 'password' }, deps);
+        await signingSaveStarted.promise;
+        await handleWalletLock(null, {
+            sessionBackend: deps.sessionBackend,
+            signingSecretBackend,
+            onLocked: () => deps.signerPool.lockAll(),
+        });
+        resumeSigningSave.resolve();
+
+        await expect(unlocking).resolves.toEqual({ locked: true });
+        expect(await deps.sessionBackend.load()).toBeNull();
+        expect(await signingSecretBackend.load()).toBeNull();
+        expect(deps.onUnlocked).not.toHaveBeenCalled();
+    });
+
     it('clears the session and signer pool when the signing-secret save fails', async () => {
         const failure = new Error('secret storage failed');
         const deps = makeDeps({ signingSecretBackend: slotBackend(failure) });
