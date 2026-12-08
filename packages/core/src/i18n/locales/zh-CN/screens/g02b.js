@@ -34,7 +34,7 @@ const messages = {
     "screen.AddAddressModal.pickCoin": "请选择币种。",
     "screen.AddAddressModal.purpose": "用途",
     "screen.AddAddressModal.receiveHelp": "新地址的用途。接收地址会列在此账户中，并可用于收款。",
-    "screen.AddAddressModal.signerUnavailable": "This wallet's signer couldn't be unlocked. Lock and unlock the wallet, then try again.",
+    "screen.AddAddressModal.signerUnavailable": "无法解锁此钱包的签名器。请锁定并重新解锁钱包，然后重试。",
     "screen.AddAddressModal.title": "添加地址",
     "screen.AddAddressModal.typeHelp": "要生成的地址格式。每种类型都有自己的前缀，且都可在此网络上接收币。",
     "screen.AddAddressModal.typeWithPrefix": "{type}（以 {prefix} 开头）",

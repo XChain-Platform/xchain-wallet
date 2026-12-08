@@ -34,7 +34,7 @@ const messages = {
     "screen.AddAddressModal.pickCoin": "اختر عملة.",
     "screen.AddAddressModal.purpose": "الغرض",
     "screen.AddAddressModal.receiveHelp": "الغرض من العناوين الجديدة. تظهر عناوين الاستلام مع هذا الحساب وتُعرض لتلقي المدفوعات.",
-    "screen.AddAddressModal.signerUnavailable": "This wallet's signer couldn't be unlocked. Lock and unlock the wallet, then try again.",
+    "screen.AddAddressModal.signerUnavailable": "تعذر فتح قفل موقّع هذه المحفظة. اقفل المحفظة ثم افتحها وحاول مرة أخرى.",
     "screen.AddAddressModal.title": "إضافة عناوين",
     "screen.AddAddressModal.typeHelp": "تنسيق العنوان المراد إنشاؤه. يبدأ كل نوع ببادئته الخاصة، وتستقبل جميع الأنواع العملات على هذه الشبكة.",
     "screen.AddAddressModal.typeWithPrefix": "{type} (يبدأ بـ {prefix})",

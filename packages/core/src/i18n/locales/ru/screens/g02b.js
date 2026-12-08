@@ -34,7 +34,7 @@ const messages = {
     "screen.AddAddressModal.pickCoin": "Выберите монету.",
     "screen.AddAddressModal.purpose": "Назначение",
     "screen.AddAddressModal.receiveHelp": "Назначение новых адресов. Адреса получения отображаются в этом аккаунте и предлагаются для платежей.",
-    "screen.AddAddressModal.signerUnavailable": "This wallet's signer couldn't be unlocked. Lock and unlock the wallet, then try again.",
+    "screen.AddAddressModal.signerUnavailable": "Не удалось разблокировать подписанта этого кошелька. Заблокируйте и снова разблокируйте кошелёк, затем повторите попытку.",
     "screen.AddAddressModal.title": "Добавление адресов",
     "screen.AddAddressModal.typeHelp": "Формат создаваемого адреса. Каждый тип начинается со своего префикса, и на адрес любого типа можно получать монеты в этой сети.",
     "screen.AddAddressModal.typeWithPrefix": "{type} (начинается с {prefix})",

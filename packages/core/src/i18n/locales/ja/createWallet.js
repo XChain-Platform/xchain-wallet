@@ -22,9 +22,9 @@ const messages = {
     'createWallet.savedPhraseHelp': 'リカバリーフレーズを安全な場所に書き留めたことを確認します。次に、そのうちのいくつかの単語を入力して確認します。',
     'createWallet.step1Of3': '手順1/3',
     'createWallet.walletNameHelp': 'この端末のウォレット一覧に表示する名前です。後で変更できます。',
-    'createWallet.vaultPassword': 'Vault password',
-    'createWallet.vaultPasswordHelp': 'Use your existing wallet password.',
-    'createWallet.vaultPasswordRequired': 'Enter your vault password.',
+    'createWallet.vaultPassword': 'ボールトのパスワード',
+    'createWallet.vaultPasswordHelp': '現在のウォレットのパスワードを使用してください。',
+    'createWallet.vaultPasswordRequired': 'ボールトのパスワードを入力してください。',
     'createWallet.passwordAdvice':
         'パスワードは、この端末上のウォレットを暗号化します。忘れた場合は、次に表示されるリカバリーフレーズでウォレットを復元できます。{MIN_PASSWORD_LENGTH}文字以上で、他では使っていないパスワードを設定してください。長いほど安全です。',
     'createWallet.confirmPasswordHelp': '入力間違いでウォレットを開けなくならないよう、同じパスワードをもう一度入力してください。',
