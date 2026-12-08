@@ -31,16 +31,20 @@ const backupSection = source(settings, 'BackupSection.jsx');
 const addressField = source(ui, 'AddressField.jsx');
 const addressCombobox = source(ui, 'AddressCombobox.jsx');
 
-for (const [name, text] of [
-    ['create password', createWallet],
-    ['import password', importWallet],
-    ['migration password', migrateWallet],
+// Create and Import also run in add mode, where the one Vault password field asks for the
+// open vault's existing password: current-password there, new-password when creating the vault.
+const ADD_AWARE = String.raw`autoComplete=\{mode === 'add' \? 'current-password' : 'new-password'\}`;
+for (const [name, text, addAware] of [
+    ['create password', createWallet, true],
+    ['import password', importWallet, true],
+    ['migration password', migrateWallet, false],
 ]) {
-    assert.match(
-        text,
-        /value=\{password\}[\s\S]{0,300}?autoComplete="new-password"/,
-        `${name} uses new-password`,
-    );
+    const passwordHint = addAware
+        ? new RegExp(String.raw`value=\{password\}[\s\S]{0,300}?${ADD_AWARE}`)
+        : /value=\{password\}[\s\S]{0,300}?autoComplete="new-password"/;
+    assert.match(text, passwordHint, addAware
+        ? `${name} uses current-password in add mode and new-password otherwise`
+        : `${name} uses new-password`);
     assert.match(
         text,
         /value=\{confirm\}[\s\S]{0,300}?autoComplete="new-password"/,
