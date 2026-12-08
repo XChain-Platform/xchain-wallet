@@ -27,7 +27,7 @@ const messages = {
     'composeMessage.plainConfirm': 'このメッセージをプレーンテキストで送信しますか？ブロックチェーン上で誰でも読めるようになります。',
     'composeMessage.sendAsPlain': 'プレーンテキストで送信',
     'composeMessage.keepEncrypted': '暗号化したままにする',
-    'composeMessage.keyMissing': '受取人の公開鍵がまだ不明なため、暗号化できません。受取人が先にトランザクションを送信するか、下の「プレーンテキスト」を選択する必要があります。',
+    'composeMessage.keyMissing': 'このアドレスにはまだ暗号化できません。キーは、このアドレスが XChain トランザクションを送信した後にはじめて判明します。下の「プレーンテキスト」を選択するか、相手のキーをリクエストしてください。',
     'composeMessage.requestSession': '暗号化セッションをリクエスト（自分の鍵を公開）',
     'composeMessage.keyRequestSent': '鍵のリクエストを送信しました。相手が応答するか、いずれかのトランザクションを送信すると、暗号化したメッセージを送れるようになります。',
     'composeMessage.keyLookingUp': '受取人の公開鍵を検索しています…',

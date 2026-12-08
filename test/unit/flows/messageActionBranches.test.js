@@ -127,6 +127,41 @@ describe('message parameter branches', () => {
         expect(sdk.messaging.eciesEncrypt).toHaveBeenCalledWith('hello', PUBKEY);
     });
 
+    it('encrypts for an address in another vault wallet without calling the explorer', async () => {
+        const { sdk, opts } = setup({
+            opts: {
+                vault: { addresses: { list: vi.fn(async () => [{
+                    address: 'destination', publicKey: PUBKEY, chain: 'bitcoin', network: 'mainnet',
+                    accountId: 'another-wallet-account',
+                }]) } },
+            },
+        });
+
+        const submitted = await messageAction(opts);
+
+        expect(sdk.getPublicKey).not.toHaveBeenCalled();
+        expect(sdk.messaging.eciesEncrypt).toHaveBeenCalledWith('hello', PUBKEY);
+        expect(submitted.actionData.params.ENCRYPTED_MESSAGE).toBe('ecies-ciphertext');
+    });
+
+    it('encrypts for the active wallet address without calling the explorer', async () => {
+        const { sdk, opts } = setup({
+            opts: {
+                destination: SOURCE.address,
+                vault: { addresses: { list: vi.fn(async () => [{
+                    ...SOURCE, chain: 'bitcoin', network: 'mainnet', accountId: 'active-account',
+                }]) } },
+            },
+            sdk: { wallet: { deriveAddress: vi.fn(() => SOURCE.address) } },
+        });
+
+        const submitted = await messageAction(opts);
+
+        expect(sdk.getPublicKey).not.toHaveBeenCalled();
+        expect(sdk.messaging.eciesEncrypt).toHaveBeenCalledWith('hello', SOURCE.publicKey);
+        expect(submitted.actionData.params.ENCRYPTED_MESSAGE).toBe('ecies-ciphertext');
+    });
+
     it('rejects absent and mismatched recipient keys', async () => {
         const absent = setup({ sdk: { getPublicKey: vi.fn(async () => null) } });
         await expect(buildMessageParams(absent.opts)).rejects.toBeInstanceOf(PubkeyNotFoundError);
@@ -276,6 +311,27 @@ describe('handshake and recipient query branches', () => {
         expect(sdk.getPublicKey).toHaveBeenCalledWith('address');
     });
 
+    it('previews a vault recipient key without calling the explorer', async () => {
+        const getPublicKey = vi.fn(async () => PUBKEY);
+        const sdk = {
+            getPublicKey,
+            wallet: { deriveAddress: vi.fn(() => 'address') },
+        };
+
+        await expect(getRecipientPubkey({
+            vault: { addresses: { list: vi.fn(async () => [{
+                address: 'address', publicKey: PUBKEY, chain: 'bitcoin', network: 'mainnet',
+            }]) } },
+            chainRegistry: { get: () => ({
+                coin: 'bitcoin', networkKind: 'mainnet', addressTypes: ['p2wpkh'],
+            }) },
+            sdkRegistry: { get: () => sdk },
+            chainId: 'chain',
+            address: 'address',
+        })).resolves.toBe(PUBKEY);
+        expect(getPublicKey).not.toHaveBeenCalled();
+    });
+
     it('reads an explorer 404 as no key yet and still throws every other failure', async () => {
         const lookup = (err) => getRecipientPubkey({
             sdkRegistry: { get: () => ({ getPublicKey: vi.fn(async () => { throw err; }) }) },
@@ -288,5 +344,47 @@ describe('handshake and recipient query branches', () => {
             .resolves.toBeNull();
         await expect(lookup(Object.assign(new Error('HTTP 500'), { code: 'EXPLORER_HTTP_500' })))
             .rejects.toThrow('HTTP 500');
+    });
+
+    it('keeps outside-vault addresses on the explorer path', async () => {
+        const getPublicKey = vi.fn(async () => {
+            throw Object.assign(new Error('HTTP 404'), { code: 'EXPLORER_HTTP_404' });
+        });
+        const vault = { addresses: { list: vi.fn(async () => [{
+            address: 'some-other-address', publicKey: PUBKEY, chain: 'bitcoin', network: 'mainnet',
+        }]) } };
+
+        await expect(getRecipientPubkey({
+            vault,
+            chainRegistry: { get: () => ({ coin: 'bitcoin', networkKind: 'mainnet' }) },
+            sdkRegistry: { get: () => ({ getPublicKey }) },
+            chainId: 'chain',
+            address: 'outside-address',
+        })).resolves.toBeNull();
+        expect(getPublicKey).toHaveBeenCalledWith('outside-address');
+    });
+
+    it('falls back to the explorer when the vault is locked', async () => {
+        const locked = { addresses: { list: vi.fn(async () => { throw new Error('vault is locked'); }) } };
+        const chainRegistry = { get: () => ({ coin: 'bitcoin', networkKind: 'mainnet' }) };
+        const getPublicKey = vi.fn(async () => PUBKEY);
+        const base = { vault: locked, chainRegistry, chainId: 'chain', address: 'outside-address' };
+
+        await expect(getRecipientPubkey({
+            ...base, sdkRegistry: { get: () => ({ getPublicKey, wallet: { deriveAddress: () => 'outside-address' } }) },
+        })).resolves.toBe(PUBKEY);
+        expect(getPublicKey).toHaveBeenCalledWith('outside-address');
+
+        const missing = vi.fn(async () => {
+            throw Object.assign(new Error('HTTP 404'), { code: 'EXPLORER_HTTP_404' });
+        });
+        await expect(getRecipientPubkey({
+            ...base, sdkRegistry: { get: () => ({ getPublicKey: missing }) },
+        })).resolves.toBeNull();
+
+        const { sdk, opts } = setup({ opts: { vault: locked } });
+        const submitted = await messageAction(opts);
+        expect(sdk.getPublicKey).toHaveBeenCalledWith('destination');
+        expect(submitted.actionData.params.ENCRYPTED_MESSAGE).toBe('ecies-ciphertext');
     });
 });

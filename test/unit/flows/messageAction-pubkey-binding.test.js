@@ -14,7 +14,7 @@
 // message is readable by the attacker. messageAction now re-derives the address
 // from the returned key and refuses to encrypt on a mismatch.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
     MAX_MESSAGE_BYTES,
     messageAction,
@@ -71,6 +71,23 @@ describe('messageAction recipient-pubkey binding (MSG-1)', () => {
         // Passing the binding check lets execution reach eciesEncrypt (our
         // sentinel), proving the message was NOT blocked as a mismatch.
         await expect(messageAction(opts)).rejects.toThrow('SENTINEL_ENCRYPT_REACHED');
+    });
+
+    it('still address-binds a locally stored recipient key', async () => {
+        const explorerLookup = vi.fn(async () => GOOD_PUBKEY);
+        const opts = makeOpts({
+            deriveAddress: () => 'bcrt1qlocal-key-for-another-address',
+            getPublicKey: explorerLookup,
+        });
+        opts.vault = { addresses: { list: async () => [{
+            address: DESTINATION,
+            publicKey: GOOD_PUBKEY,
+            chain: 'bitcoin',
+            network: 'regtest',
+        }] } };
+
+        await expect(messageAction(opts)).rejects.toBeInstanceOf(PubkeyMismatchError);
+        expect(explorerLookup).not.toHaveBeenCalled();
     });
 
     it('does not block a non-standard (unverifiable) key length', async () => {

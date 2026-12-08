@@ -23,7 +23,7 @@ const messages = {
     'composeMessage.plainConfirm': 'Enviar esta mensagem como texto simples? Qualquer pessoa poderá lê-la na blockchain.',
     'composeMessage.sendAsPlain': 'Enviar como texto simples',
     'composeMessage.keepEncrypted': 'Manter criptografada',
-    'composeMessage.keyMissing': 'Ainda não conhecemos a chave pública do destinatário, por isso não podemos criptografar. Ele precisa enviar uma transação primeiro, ou você pode escolher "Texto simples" abaixo.',
+    'composeMessage.keyMissing': 'Ainda não podemos criptografar para este endereço, porque sua chave só se torna conhecida depois que ele envia uma transação XChain. Escolha "Texto simples" abaixo ou solicite a chave dele.',
     'composeMessage.requestSession': 'Solicitar sessão criptografada (publicar sua chave)',
     'composeMessage.keyRequestSent': 'Solicitação de chave enviada. Quando o destinatário responder ou enviar qualquer transação, você poderá enviar mensagens criptografadas para ele.',
     'composeMessage.keyLookingUp': 'Procurando a chave pública do destinatário…',
