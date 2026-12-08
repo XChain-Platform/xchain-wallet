@@ -82,7 +82,7 @@ test.describe('adding a second wallet', () => {
         await expect(page.getByRole('heading', { name: 'Add Wallet' })).toBeVisible();
 
         await createWallet(page, {
-            password: PASSWORD, name: 'Second Wallet', navigate: false,
+            password: PASSWORD, name: 'Second Wallet', navigate: false, existingVault: true,
         });
         await expect(unlockedShell(page)).toBeVisible({ timeout: KDF_STEP_MS });
 
@@ -109,7 +109,7 @@ test.describe('adding a second wallet', () => {
         await openWalletPicker(page);
         await page.getByRole('button', { name: 'Add wallet' }).click();
         await createWallet(page, {
-            password: PASSWORD, name: 'Second Wallet', navigate: false,
+            password: PASSWORD, name: 'Second Wallet', navigate: false, existingVault: true,
         });
         await expect(unlockedShell(page)).toBeVisible({ timeout: KDF_STEP_MS });
 

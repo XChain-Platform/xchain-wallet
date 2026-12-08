@@ -983,7 +983,7 @@ export async function completeRecoveryPhraseChallenge(page, words) {
 export async function createWallet(page, options = {}) {
     const {
         password = DEFAULT_PASSWORD, name, ads = 'off', navigate = true,
-        bip39Passphrase = null, waitForBalances = true, walletMode = 'full', existingVault = false,
+        bip39Passphrase = null, waitForBalances = true, walletMode = 'full', existingVault,
     } = options;
 
     // Create no longer offers a Wallet mode (operator ruling 2026-11-15): every
@@ -1016,13 +1016,23 @@ export async function createWallet(page, options = {}) {
 
     // Exact: every create wallet field's 'About ...' help tip (U57) carries its label too.
     if (name) await page.getByLabel('Wallet name', { exact: true }).fill(name);
-    await page.getByLabel(existingVault ? 'Vault password' : 'Password', { exact: true }).fill(password);
+    // A first wallet shows Password + Confirm; adding a wallet to an existing
+    // vault shows one 'Vault password' field and no Confirm. `existingVault`
+    // forces a form; left unset, whichever field appears first decides.
+    const vaultField = page.getByLabel('Vault password', { exact: true });
+    const newField = page.getByLabel('Password', { exact: true });
+    let singleField = existingVault;
+    if (singleField === undefined) {
+        await expect(vaultField.or(newField)).toBeVisible({ timeout: 30_000 });
+        singleField = await vaultField.isVisible();
+    }
+    await (singleField ? vaultField : newField).fill(password);
     // The shells label this field differently: the web app says "Confirm
     // password", the extension popup shortens it to "Confirm" for its narrow
     // width. Match both rather than forking the walk.
     // Anchored so it cannot capture "Confirm passphrase", which the branch
     // below reveals directly underneath it.
-    if (!existingVault) await page.getByLabel(/^Confirm( password)?$/).fill(password);
+    if (!singleField) await page.getByLabel(/^Confirm( password)?$/).fill(password);
     if (bip39Passphrase !== null) {
         await page.getByRole('button', { name: /^Extra Passphrase/ }).click();
         await page.getByLabel(/^Use an extra passphrase/).check();
@@ -1040,8 +1050,8 @@ export async function createWallet(page, options = {}) {
     // fails in seconds saying so instead of hanging the run.
     const next = page.getByRole('button', { name: 'Next' });
     if (!(await next.isEnabled().catch(() => false))) {
-        await page.getByLabel(existingVault ? 'Vault password' : 'Password', { exact: true }).fill(password);
-        if (!existingVault) await page.getByLabel(/^Confirm( password)?$/).fill(password);
+        await (singleField ? vaultField : newField).fill(password);
+        if (!singleField) await page.getByLabel(/^Confirm( password)?$/).fill(password);
     }
     await expect(next, 'the password step will not advance: Next is still disabled after both '
         + 'fields were filled twice, so the form is refusing this password rather than racing')
