@@ -27,6 +27,16 @@ describe('regtest venue ssh identity', () => {
         expect(body).toContain('chmod 600 ~/.ssh/config');
     });
 
+    it('logs each venue phase and caps the lock wait on the runner', () => {
+        const body = stepBody('Open the regtest tunnel');
+        expect(body).toContain('still waiting for the venue lock');
+        expect(body).toContain('venue lock acquired after');
+        expect(body).toContain('regtest suite starting');
+        expect(body).toContain('regtest suite ended');
+        expect(body).toContain('lockCapMinutes=120');
+        expect(body).toContain('kill "$gatePid" "$holdPid"');
+    });
+
     it('writes the config after the key file exists', () => {
         const body = stepBody('Open the regtest tunnel');
         expect(body.indexOf('chmod 600 ~/.ssh/regtest_key')).toBeLessThan(body.indexOf('IdentityFile ~/.ssh/regtest_key'));
