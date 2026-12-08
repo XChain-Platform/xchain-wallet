@@ -6609,8 +6609,8 @@ export function createBackgroundHost(deps) {
     host.register('messaging.handshake', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
         return handshakeAction({ ...req, signer: await sessionSigner(req, vault, signerPool), vault, chainRegistry, sdkRegistry, onBroadcastFailure: enqueueOnBroadcastFailure(req?.walletId) });
     });
-    host.register('messaging.pubkey', async (req, { sdkRegistry }) => {
-        return getRecipientPubkey({ ...req, sdkRegistry });
+    host.register('messaging.pubkey', async (req, { vault, chainRegistry, sdkRegistry }) => {
+        return getRecipientPubkey({ ...req, vault, chainRegistry, sdkRegistry });
     });
 
     // §41.7.4 Contacts: local address book CRUD. Shared across wallets.

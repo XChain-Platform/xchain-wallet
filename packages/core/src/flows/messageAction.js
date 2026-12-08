@@ -10,12 +10,12 @@
 
 // messageAction: convenience wrapper for the MESSAGE action (§41.7.3;
 // protocol docs: xchain-documentation/protocol/actions/MESSAGE.md).
-// Handles ECIES encryption before signing: looks up the recipient's
-// pubkey via the SDK explorer client, encrypts in-process, builds
+// Handles ECIES encryption before signing: resolves the recipient's
+// pubkey from the vault or SDK explorer client, encrypts in-process, builds
 // MESSAGE v2 (encrypted body), and routes through submitAction.
 //
-// When the recipient has no on-chain pubkey yet (no XChain tx from
-// that address is indexed), ECIES encryption is impossible. The
+// When the recipient has neither a stored vault key nor an on-chain pubkey
+// yet (no XChain tx from that address is indexed), ECIES encryption is impossible. The
 // caller can fall back to MESSAGE v3 (plaintext) by passing
 // `method: null` skips the pubkey lookup and builds the
 // unencrypted format. The caller is responsible for presenting this
@@ -102,6 +102,27 @@ export class PubkeyMismatchError extends Error {
         this.name = 'PubkeyMismatchError';
         this.address = address;
     }
+}
+
+async function localRecipientPubkey({ vault, chainRegistry, chainId, address }) {
+    if (!vault?.addresses?.list) return null;
+    const descriptor = chainRegistry?.get?.(chainId);
+    // A locked or failing vault falls back to the explorer lookup.
+    const records = await vault.addresses.list().catch(() => []);
+    const record = (Array.isArray(records) ? records : []).find((candidate) => (
+        candidate?.address === address
+        && typeof candidate.publicKey === 'string'
+        && candidate.publicKey.length > 0
+        && (!descriptor?.coin || candidate.chain === descriptor.coin)
+        && (!descriptor?.networkKind || candidate.network === descriptor.networkKind)
+    ));
+    return record?.publicKey || null;
+}
+
+async function resolveRecipientPubkey(opts, sdk) {
+    const local = await localRecipientPubkey({ ...opts, address: opts.address || opts.destination });
+    if (local) return local;
+    return sdk.getPublicKey(opts.address || opts.destination);
 }
 
 /**
@@ -230,7 +251,7 @@ export async function buildMessageParams(opts) {
         // ECDH: derive the deterministic shared secret from our key + the
         // recipient's address pubkey, then AES-GCM session-encrypt. Same v2
         // wire shape as ECIES (no method/key on the wire).
-        const pubkey = await sdk.getPublicKey(opts.destination);
+        const pubkey = await resolveRecipientPubkey(opts, sdk);
         if (!pubkey) throw new PubkeyNotFoundError(opts.destination);
         if (!recipientPubkeyMatchesAddress(sdk, pubkey, opts.destination, descriptor)) {
             throw new PubkeyMismatchError(opts.destination);
@@ -245,7 +266,7 @@ export async function buildMessageParams(opts) {
             ENCRYPTED_MESSAGE: encrypted.ciphertext,
         };
     } else {
-        const pubkey = await sdk.getPublicKey(opts.destination);
+        const pubkey = await resolveRecipientPubkey(opts, sdk);
         if (!pubkey) throw new PubkeyNotFoundError(opts.destination);
         if (!recipientPubkeyMatchesAddress(sdk, pubkey, opts.destination, descriptor)) {
             throw new PubkeyMismatchError(opts.destination);
@@ -430,14 +451,14 @@ export async function handshakeAction(opts) {
 }
 
 /**
- * Pubkey query flow. Wraps `sdk.getPublicKey`. Used by compose
- * surfaces to preview whether a recipient address has an on-chain
- * pubkey before the user commits to the send.
+ * Pubkey query flow. Uses a stored vault key before `sdk.getPublicKey`. Used by
+ * compose surfaces to preview whether encryption is available before the user
+ * commits to the send.
  *
- * @param {{ sdkRegistry: import('../sdk/SDKRegistry.js').SDKRegistry, chainId: string, address: string }} params
+ * @param {{ vault?: import('../storage/Vault.js').Vault, chainRegistry?: import('../registry/index.js').ChainRegistry, sdkRegistry: import('../sdk/SDKRegistry.js').SDKRegistry, chainId: string, address: string }} params
  * @returns {Promise<string | null>}
  */
-export async function getRecipientPubkey({ sdkRegistry, chainId, address }) {
+export async function getRecipientPubkey({ vault, chainRegistry, sdkRegistry, chainId, address }) {
     if (!sdkRegistry) throw new Error('getRecipientPubkey: sdkRegistry is required');
     if (!chainId) throw new Error('getRecipientPubkey: chainId is required');
     if (typeof address !== 'string' || address.length === 0) {
@@ -445,6 +466,14 @@ export async function getRecipientPubkey({ sdkRegistry, chainId, address }) {
     }
     const sdk = sdkRegistry.get(chainId);
     try {
+        const local = await localRecipientPubkey({ vault, chainRegistry, chainId, address });
+        if (local) {
+            const descriptor = chainRegistry?.get?.(chainId) || {};
+            if (!recipientPubkeyMatchesAddress(sdk, local, address, descriptor)) {
+                throw new PubkeyMismatchError(address);
+            }
+            return local;
+        }
         return await sdk.getPublicKey(address);
     } catch (err) {
         // The explorer answers HTTP 404 for an address that has never revealed a

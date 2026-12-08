@@ -30,7 +30,7 @@ const messages = {
     'composeMessage.plainConfirm': 'هل تريد إرسال هذه الرسالة كنص عادي؟ يمكن لأي شخص قراءتها على سلسلة الكتل.',
     'composeMessage.sendAsPlain': 'إرسال كنص عادي',
     'composeMessage.keepEncrypted': 'احتفظ بالتشفير',
-    'composeMessage.keyMissing': 'لا نعرف المفتاح العام للمستلم بعد، لذا لا يمكننا التشفير. يجب عليهم إرسال المعاملة أولاً، أو اختيار "نص عادي" أدناه.',
+    'composeMessage.keyMissing': 'لا يمكننا التشفير لهذا العنوان بعد، لأن مفتاحه لا يصبح معروفاً إلا بعد أن يرسل معاملة XChain. اختر "نص عادي" أدناه، أو اطلب مفتاحه.',
     'composeMessage.requestSession': 'طلب جلسة مشفرة (انشر مفتاحك)',
     'composeMessage.keyRequestSent': 'تم إرسال طلب المفتاح. بمجرد الرد أو إرسال أي معاملة، يمكنك مراسلتهم بشكل مشفر.',
     'composeMessage.keyLookingUp': 'جارٍ البحث عن المفتاح العام للمستلم...',

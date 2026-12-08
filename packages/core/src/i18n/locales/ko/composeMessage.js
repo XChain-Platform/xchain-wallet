@@ -33,7 +33,7 @@ const messages = {
     'composeMessage.plainConfirm': "이 메시지를 일반 텍스트로 보내시겠습니까? 블록체인에서는 누구나 읽을 수 있습니다.",
     'composeMessage.sendAsPlain': "일반 텍스트로 보내기",
     'composeMessage.keepEncrypted': "암호화된 상태로 유지",
-    'composeMessage.keyMissing': "아직 수신자의 공개키를 모르기 때문에 암호화할 수 없습니다. 먼저 거래를 보내거나 아래에서 '일반 텍스트'를 선택해야 합니다.",
+    'composeMessage.keyMissing': "이 주소로는 아직 암호화할 수 없습니다. 키는 이 주소가 XChain 거래를 보낸 후에야 알려지기 때문입니다. 아래에서 '일반 텍스트'를 선택하거나 상대방의 키를 요청하세요.",
     'composeMessage.requestSession': "암호화된 세션 요청(키 게시)",
     'composeMessage.keyRequestSent': "키 요청이 전송되었습니다. 수신자가 응답하거나 거래를 보내면 암호화된 메시지를 보낼 수 있습니다.",
     'composeMessage.keyLookingUp': "수신자의 공개 키를 찾는 중…",

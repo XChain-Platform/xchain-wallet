@@ -24,7 +24,7 @@ const messages = {
     'composeMessage.plainConfirm': '要以明文发送此消息吗？区块链上的任何人都可以读取。',
     'composeMessage.sendAsPlain': '以明文发送',
     'composeMessage.keepEncrypted': '保持加密',
-    'composeMessage.keyMissing': '目前还不知道接收方的公钥，因此无法加密。接收方需要先发送一笔交易，或者您可以选择下方的“明文”。',
+    'composeMessage.keyMissing': '我们暂时无法向此地址加密，因为其密钥只有在它发送 XChain 交易后才会公开。请选择下方的“明文”，或请求对方的密钥。',
     'composeMessage.requestSession': '请求加密会话（发布您的密钥）',
     'composeMessage.keyRequestSent': '密钥请求已发送。对方回复或发送任意交易后，您就可以向其发送加密消息。',
     'composeMessage.keyLookingUp': '正在查找接收方的公钥…',
