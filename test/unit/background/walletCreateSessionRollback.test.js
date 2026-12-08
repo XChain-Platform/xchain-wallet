@@ -43,6 +43,7 @@ vi.mock('@xchain-wallet/core', async (importOriginal) => {
 const {
     handleWalletCreateWithMnemonic, handleWalletImport, handleWalletImportBackup, handleWalletCreateHardware,
 } = await import('../../../packages/extension/src/background/walletCreate.js');
+const { handleWalletLock } = await import('../../../packages/extension/src/background/walletLock.js');
 const core = await import('@xchain-wallet/core');
 const chainRegistry = core.registry.defaultRegistry();
 
@@ -68,6 +69,12 @@ function memoryBackend() {
         clear: vi.fn(async () => { value = null; }),
         peek: () => value,
     };
+}
+
+function deferred() {
+    let resolve;
+    const promise = new Promise((done) => { resolve = done; });
+    return { promise, resolve };
 }
 
 function makeDeps() {
@@ -116,5 +123,31 @@ describe('a failed onboarding lane leaves no session behind', () => {
         expect(deps.signingSecretBackend.clear).toHaveBeenCalledTimes(1);
         expect(deps.storageBackend.peek()).toBeNull();
         expect(deps.metaBackend.peek()).toBeNull();
+    });
+
+    it.each(LANES.slice(0, 2))('%s: a lock overtaking the session save leaves the wallet locked', async (_name, call) => {
+        const saveStarted = deferred();
+        const resumeSave = deferred();
+        const deps = makeDeps();
+        const save = deps.sessionBackend.save.getMockImplementation();
+        deps.sessionBackend.save.mockImplementation(async (key) => {
+            saveStarted.resolve();
+            await resumeSave.promise;
+            await save(key);
+        });
+        deps.onUnlocked = vi.fn();
+
+        const onboarding = call(deps);
+        await saveStarted.promise;
+        await handleWalletLock(null, {
+            sessionBackend: deps.sessionBackend,
+            signingSecretBackend: deps.signingSecretBackend,
+        });
+        resumeSave.resolve();
+
+        await expect(onboarding).resolves.toEqual({ locked: true });
+        expect(deps.sessionBackend.peek()).toBeNull();
+        expect(deps.signingSecretBackend.peek()).toBeNull();
+        expect(deps.onUnlocked).not.toHaveBeenCalled();
     });
 });

@@ -26,6 +26,7 @@
 
 import { crypto as cryptoLib } from '@xchain-wallet/core';
 import { clearSigningSecret, saveSigningSecret } from './signingSecretSession.js';
+import { bumpSessionGeneration } from './sessionGeneration.js';
 
 /**
  * @typedef {Object} VaultKeyring
@@ -102,6 +103,7 @@ export function createVaultKeyring({ metaBackend, sessionBackend = null, signing
             // behind, so an emptied session slot after the write means it landed
             // inside this commit: take back what the commit put in storage.
             if (sessionBackend && !(await sessionBackend.load())) {
+                bumpSessionGeneration();
                 await sessionBackend.clear();
                 await clearSigningSecret(signingSecretBackend);
                 return false;
