@@ -42,6 +42,7 @@ vi.mock('../../../packages/core/src/shared/hooks/useConfirmAction.js', async (im
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 // The stake-form route: the one Staking form on validator staking.
 import { NetworkStakeRoute as StakeForm } from '../../helpers/stakingFormRoutes.jsx';
+import { KEY_PUB, KEY_SEED } from '../../helpers/signingKeyFixture.js';
 
 const CHAIN = 'bitcoin-mainnet';
 const SOURCE = Object.freeze({
@@ -52,7 +53,7 @@ const SOURCE = Object.freeze({
     source: 'hd',
     signerId: 'signer-1',
 });
-const PUBKEY = 'a'.repeat(64);
+const PUBKEY = KEY_PUB;
 
 function mountStake({ getAddressesByChain } = {}) {
     const target = {
@@ -96,6 +97,7 @@ async function fillAndSubmit(container) {
     };
     fireEvent.change(labelFor('Amount'), { target: { value: '25' } });
     fireEvent.change(labelFor('Signing public key'), { target: { value: PUBKEY } });
+    fireEvent.change(labelFor('Signing key secret'), { target: { value: KEY_SEED } });
     fireEvent.click(container.querySelector('button[type="submit"]'));
 }
 

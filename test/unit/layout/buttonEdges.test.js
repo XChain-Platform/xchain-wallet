@@ -8,7 +8,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { measureButtonEdges, measureButtonSizes } from '../../e2e/layout/button-outlines.js';
+import {
+    BUTTON_SIZE_TOKEN_HEIGHTS, buttonSizeProblems, measureButtonEdges, measureButtonSizes,
+} from '../../e2e/layout/button-outlines.js';
 
 afterEach(() => { document.body.innerHTML = ''; });
 
@@ -57,6 +59,29 @@ describe('measureButtonSizes', () => {
             { name: 'Market', kind: 'card', shared: false, sizes: [] },
             { name: 'Save', kind: 'action', shared: true, sizes: ['sm'] },
         ]);
+    });
+});
+
+describe('buttonSizeProblems', () => {
+    it('requires each shared action button to meet its matching size token', () => {
+        expect(BUTTON_SIZE_TOKEN_HEIGHTS).toEqual({ sm: 28, md: 36, lg: 44 });
+        expect(buttonSizeProblems([
+            { name: 'Small pass', kind: 'action', shared: true, sizes: ['sm'], height: 28 },
+            { name: 'Small fail', kind: 'action', shared: true, sizes: ['sm'], height: 27.9 },
+            { name: 'Default fail', kind: 'action', shared: true, sizes: [], height: 35 },
+            { name: 'Large fail', kind: 'action', shared: true, sizes: ['lg'], height: 43 },
+        ])).toEqual([
+            'Small fail: shared sm button is 27.9px, expected at least 28px',
+            'Default fail: shared md button is 35px, expected at least 36px',
+            'Large fail: shared lg button is 43px, expected at least 44px',
+        ]);
+    });
+
+    it('exempts role-like kinds and buttons outside the shared Button class', () => {
+        const kinds = ['tab', 'navigation', 'row', 'slider-tick', 'help', 'card'];
+        const buttons = kinds.map((kind) => ({ name: kind, kind, shared: true, sizes: ['lg'], height: 1 }));
+        buttons.push({ name: 'Native action', kind: 'action', shared: false, sizes: ['lg'], height: 1 });
+        expect(buttonSizeProblems(buttons)).toEqual([]);
     });
 });
 

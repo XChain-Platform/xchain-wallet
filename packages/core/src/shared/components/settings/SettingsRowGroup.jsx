@@ -15,7 +15,7 @@ const GROUP_ICON_CSS = '[data-settings-group-icon] svg { width: var(--xc-icon-xl
 const PAGE_STYLE = { display: 'flex', flexDirection: 'column', gap: 'var(--xc-space-2)' };
 const GROUP_STYLE = { display: 'flex', flexDirection: 'column', gap: 'var(--xc-space-1)', border: 0, borderTop: 0, boxShadow: 'none', padding: 0, margin: 0 };
 const HEADING_STYLE = { fontSize: 'var(--xc-text-xs)', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--xc-text-muted)', margin: 'var(--xc-space-2) var(--xc-space-1) 0' };
-const ICON_STYLE = { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' };
+const ICON_STYLE = { width: 'var(--xc-icon-xl)', height: 'var(--xc-icon-xl)', alignItems: 'center', justifyContent: 'center' };
 
 /**
  * A group page: its list cards stacked 8px apart.

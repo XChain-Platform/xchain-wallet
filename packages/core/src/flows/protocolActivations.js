@@ -110,14 +110,14 @@ export async function resolveGateMinAmountActive({ chainId, getBlockHeight, heig
  * SWAP list edits. Null leaves the feature unarmed.
  */
 export const LIST_EDIT_REMOVE_ACTIVATION_HEIGHTS = Object.freeze({
-    'bitcoin-mainnet': null,
-    'bitcoin-testnet': null,
+    'bitcoin-mainnet': 0,
+    'bitcoin-testnet': 0,
     'bitcoin-regtest': 0,
-    'litecoin-mainnet': null,
-    'litecoin-testnet': null,
+    'litecoin-mainnet': 0,
+    'litecoin-testnet': 0,
     'litecoin-regtest': 0,
-    'dogecoin-mainnet': null,
-    'dogecoin-testnet': null,
+    'dogecoin-mainnet': 0,
+    'dogecoin-testnet': 0,
     'dogecoin-regtest': 0,
 });
 

@@ -29,6 +29,7 @@ import { MessagingProvider } from '../../../packages/core/src/shared/MessagingPr
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 // The contract-stake route: the one Staking form on a contract target.
 import { ContractStakeRoute as ContractStakeForm } from '../../helpers/stakingFormRoutes.jsx';
+import { KEY_PUB, KEY_SEED } from '../../helpers/signingKeyFixture.js';
 import { __clearTokenInfoCache } from '../../../packages/core/src/shared/hooks/useTokenInfo.js';
 
 const CHAIN = 'bitcoin-regtest';
@@ -303,7 +304,7 @@ describe('ContractStakeForm stake amount validation', () => {
     });
 
     it('keeps the exact stake values when Back returns from review', async () => {
-        const signingPubkey = 'a'.repeat(64);
+        const signingPubkey = KEY_PUB;
         mountForm({
             initialMode: 'stake',
             initialSigningPubkey: signingPubkey,
@@ -322,6 +323,7 @@ describe('ContractStakeForm stake amount validation', () => {
         fireEvent.change(await screen.findByLabelText('Amount (XCHAIN)'), {
             target: { value: '2.50000000' },
         });
+        fireEvent.change(screen.getByLabelText('Signing key secret'), { target: { value: KEY_SEED } });
         fireEvent.click(screen.getByRole('button', { name: 'Stake' }));
 
         expect(await screen.findByRole('form', { name: 'Stake review' })).toBeInTheDocument();
@@ -371,7 +373,7 @@ describe('ContractStakeForm penalty warning', () => {
     it('tells the staker in plain words that the contract can take their staked tokens', async () => {
         mountForm({
             initialMode: 'stake',
-            initialSigningPubkey: 'a'.repeat(64),
+            initialSigningPubkey: KEY_PUB,
         }, {
             walletMode: 'watcher',
             getWalletBalances: vi.fn().mockResolvedValue({
@@ -393,6 +395,7 @@ describe('ContractStakeForm penalty warning', () => {
         fireEvent.change(await screen.findByLabelText('Amount (XCHAIN)'), {
             target: { value: '1' },
         });
+        fireEvent.change(screen.getByLabelText('Signing key secret'), { target: { value: KEY_SEED } });
         fireEvent.click(screen.getByRole('button', { name: 'Stake' }));
 
         const review = await screen.findByRole('form', { name: 'Stake review' });

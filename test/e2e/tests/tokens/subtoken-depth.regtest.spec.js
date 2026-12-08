@@ -338,18 +338,27 @@ async function fillSubtoken(page, { parent, child, supply }) {
 async function issueSubtokenAndSettle(page, { parent, child, supply, owner, expectedFeeSats }) {
     const satsBefore = await coinBalanceSats(owner);
 
+    // The coin fee is priced from the oracle snapshot of the block the quote is
+    // read at, so a block landing between the pre-flight quote and the wallet's
+    // own compose-time quote moves it by a satoshi or so. The screen is held to
+    // a quote on each side of the compose, as the protocol-fee spec does; the
+    // wallet passes the venue's requiredFeeSats through unrounded.
+    const quoteBefore = await feeQuote(`${parent}.${child}`, owner);
     await fillSubtoken(page, { parent, child, supply });
     await expectConfirmScreen(page);
 
     const minerSats = await screenNetworkFeeSats(page);
     const feeSats = await projectedProtocolFeeSats(page);
+    const quoteAfter = await feeQuote(`${parent}.${child}`, owner);
     expect(feeSats,
         'the confirm screen disclosed no protocol fee at all on a fee-bearing ISSUE')
         .not.toBeNull();
-    expect(feeSats,
-        `the screen projected ${feeSats} sats of protocol fee against the venue's own quote of `
-        + `${expectedFeeSats} for this exact action`)
-        .toBe(expectedFeeSats);
+    const quotedBracket = [expectedFeeSats, Number(quoteBefore.requiredFeeSats), Number(quoteAfter.requiredFeeSats)]
+        .filter((sats) => sats > 0);
+    expect(quotedBracket,
+        `the screen projected ${feeSats} sats of protocol fee, which no venue quote around the compose `
+        + `matches (${quotedBracket.join(', ')} sats) for this exact action`)
+        .toContain(feeSats);
 
     const action = await waitForIndexedAction(await approveAndGetTxid(page));
     expect(String(action.status),

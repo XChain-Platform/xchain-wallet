@@ -312,9 +312,9 @@ describe.each(VIEWS)('$name owner actions sign through the confirm page', (view)
         expect(sign.args.prebuiltPsbt).toMatchObject({ psbtHex: 'aa00' });
     });
 
-    it('offers a bound-list removal on regtest and sends the zero sentinel', async () => {
+    it('offers a bound-list removal on mainnet and sends the zero sentinel', async () => {
         const rows = [marketRow(700, { allow_list: '2701', block_list: '0' })];
-        const { utils, calls } = await mount(view, { rows, chainId: 'dogecoin-regtest' });
+        const { utils, calls } = await mount(view, { rows, chainId: 'dogecoin-mainnet' });
         if (view.openDetail) {
             // The order's lists show on its detail page, under Details.
             await view.openDetail(utils);
@@ -341,11 +341,11 @@ describe.each(VIEWS)('$name owner actions sign through the confirm page', (view)
         });
     });
 
-    it('keeps the removal choice hidden while the activation is unarmed', async () => {
+    it('offers the removal choice on testnet', async () => {
         const rows = [marketRow(700, { allow_list: '2701' })];
         const { utils } = await mount(view, { rows });
         await openAction(utils, 'Edit', view);
-        expect(utils.queryByRole('button', { name: 'Remove allow list' })).toBeNull();
+        expect(utils.getByRole('button', { name: 'Remove allow list' })).toBeTruthy();
     });
 
     it('keeps watcher mode on its unsigned build, with no signature to pre-flight', async () => {

@@ -95,10 +95,12 @@ describe('click crawler form and screen helpers', () => {
             overlaps: [],
         };
         const rulings = { borderlessFields: ['input "Amount"'] };
+        const buttons = [{ name: 'Send', kind: 'action', shared: true, sizes: ['md'], width: 100, height: 35 }];
         const page = {
             evaluate: vi.fn(async (fn) => {
                 if (fn === measureInPage) return measured;
                 if (fn === measureRulings) return rulings;
+                if (fn === measureButtonSizes) return buttons;
                 return 16;
             }),
             screenshot: vi.fn().mockResolvedValue(undefined),
@@ -121,6 +123,8 @@ describe('click crawler form and screen helpers', () => {
             shot: '003-palette-send.png',
             ...measured,
             rootFontPx: 16,
+            buttons,
+            buttonSizeProblems: ['Send: shared md button is 35px, expected at least 36px'],
             rulings,
         });
         expect(page.evaluate).toHaveBeenNthCalledWith(1, measureInPage, { contrast: false });
