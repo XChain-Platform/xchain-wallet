@@ -103,6 +103,7 @@ function harness({ carrier, addressType, chain }) {
             createTx,
             getFeeTiers: vi.fn(async () => ({ high: { rate: 2 } })),
             broadcastTx: vi.fn(async () => {}),
+            getTxBlock: vi.fn(async () => ({ block_height: 1 })),
         },
         wallet: {
             validateAddress,
