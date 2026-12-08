@@ -297,7 +297,7 @@ export async function readBatchedHistoryPages({
             expansionDepth += 1;
         }
     } catch (error) {
-        if (errorCode(error) === 'INVALID_INCLUDE') {
+        if (['INVALID_INCLUDE', 'EXPLORER_BATCH_UNSUPPORTED'].includes(errorCode(error))) {
             batchIncludeCapabilities.set(capabilityKey, false);
             return { supported: false, rowsByAddress: null, hasMore: false, state: null };
         }

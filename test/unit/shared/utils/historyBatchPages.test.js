@@ -292,4 +292,24 @@ describe('batch history paging and parity', () => {
         expect(second.supported).toBe(false);
         expect(readBatch).toHaveBeenCalledTimes(1);
     });
+
+    it('falls back when the batch endpoint itself is unsupported', async () => {
+        const rejected = Object.assign(new Error('batch unsupported'), {
+            code: 'EXPLORER_BATCH_UNSUPPORTED',
+        });
+        const readBatch = vi.fn().mockRejectedValue(rejected);
+        const first = await readBatchedHistoryPages({
+            readBatch,
+            addresses: ['a'],
+            capabilityKey: 'unsupported-batch.test',
+        });
+        const second = await readBatchedHistoryPages({
+            readBatch,
+            addresses: ['a'],
+            capabilityKey: 'unsupported-batch.test',
+        });
+        expect(first.supported).toBe(false);
+        expect(second.supported).toBe(false);
+        expect(readBatch).toHaveBeenCalledTimes(1);
+    });
 });
