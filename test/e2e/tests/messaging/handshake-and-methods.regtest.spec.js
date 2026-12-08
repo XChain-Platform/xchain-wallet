@@ -281,7 +281,7 @@ async function pickEncryption(scope, labelPrefix) {
  */
 function missingPubkeyBanner(scope) {
     return scope.locator('[role="alert"][data-variant="warning"]')
-        .filter({ hasText: "don't know the recipient's public key" });
+        .filter({ hasText: "key only becomes known after it sends an XChain transaction" });
 }
 
 /** The banner's block: the banner message plus the key-request button below it. */

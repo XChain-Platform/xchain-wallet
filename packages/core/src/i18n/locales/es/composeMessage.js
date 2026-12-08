@@ -24,7 +24,7 @@ const messages = {
     'composeMessage.plainConfirm': '¿Enviar este mensaje como texto sin formato? Cualquiera podrá leerlo en la cadena de bloques.',
     'composeMessage.sendAsPlain': 'Enviar como texto sin formato',
     'composeMessage.keepEncrypted': 'Mantener cifrado',
-    'composeMessage.keyMissing': 'Aún no conocemos la clave pública del destinatario, así que no podemos cifrar el mensaje. Primero debe enviar una transacción; también puedes elegir «Texto sin formato» abajo.',
+    'composeMessage.keyMissing': 'Aún no podemos cifrar para esta dirección, porque su clave solo se conoce después de que envíe una transacción de XChain. Elige «Texto sin formato» abajo o solicita su clave.',
     'composeMessage.requestSession': 'Solicitar sesión cifrada (publicar tu clave)',
     'composeMessage.keyRequestSent': 'Solicitud de clave enviada. Cuando responda o envíe cualquier transacción, podrás enviarle mensajes cifrados.',
     'composeMessage.keyLookingUp': 'Buscando la clave pública del destinatario…',

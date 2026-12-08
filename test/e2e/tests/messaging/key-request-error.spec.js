@@ -144,7 +144,7 @@ async function gotoNewConversation(page) {
  * waiting for it is how this file waits out the debounced lookup.
  */
 function missingPubkeyBanner(scope) {
-    return scope.getByRole('alert').filter({ hasText: "don't know the recipient's public key" });
+    return scope.getByRole('alert').filter({ hasText: "key only becomes known after it sends an XChain transaction" });
 }
 
 /**
@@ -182,7 +182,7 @@ function pressOutcome(scope) {
     const block = keyRequestBlock(scope);
     // A form's notices share one box, so the reason is also read as its own
     // line of that box.
-    return block.getByRole('alert').filter({ hasNotText: "don't know the recipient's public key" })
+    return block.getByRole('alert').filter({ hasNotText: "key only becomes known after it sends an XChain transaction" })
         .or(block.getByRole('status'))
         .or(block.getByTestId('key-request-error'));
 }

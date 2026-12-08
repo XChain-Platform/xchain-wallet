@@ -140,7 +140,7 @@ async function addSecondWallet(page) {
     await createWallet(page, {
         password: PASSWORD,
         name: 'Second Wallet',
-        navigate: false,
+        navigate: false, existingVault: true,
     });
     await expect(unlockedShell(page)).toBeVisible();
 }
