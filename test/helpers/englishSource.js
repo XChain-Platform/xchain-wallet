@@ -97,14 +97,42 @@ const REUSED_KEYS = new Set([
     'walletDetails.upgradeRecovery',
     'walletPicker.add',
 ]);
-const swept = (key) => (sweepKeys.has(key) || REUSED_KEYS.has(key)) && key in en;
+const swept = (key, dictionary) => (sweepKeys.has(key) || REUSED_KEYS.has(key)) && key in dictionary;
 const quote = (text) => `'${text.replace(/'/g, "\\'")}'`;
+// Match t('key') or t('key', { ...one level of nested parens... }).
+const CALL = String.raw`\bt\(\s*'([^']+)'(\s*,(?:[^()]|\([^()]*\))*)?\)`;
+const englishFor = (key, args, dictionary, includeAllKeys) => (
+    (includeAllKeys ? key in dictionary : args === undefined && swept(key, dictionary)) ? dictionary[key] : undefined
+);
+
+function replaceEnglishCopy(source, dictionary, includeAllKeys) {
+    return source
+        .replace(new RegExp(`get (\\w+)\\(\\) \\{ return ${CALL}; \\}`, 'g'), (match, prop, key, args) => {
+            const english = englishFor(key, args, dictionary, includeAllKeys);
+            return english === undefined || includeAllKeys ? match : `${prop}: ${quote(english)}`;
+        })
+        .replace(new RegExp(`(\\w+): ${CALL}`, 'g'), (match, prop, key, args) => {
+            const english = englishFor(key, args, dictionary, includeAllKeys);
+            return english === undefined || includeAllKeys ? match : `${prop}: ${quote(english)}`;
+        })
+        .replace(new RegExp(`=\\{\\s*${CALL}\\s*\\}`, 'g'), (match, key, args) => {
+            const english = englishFor(key, args, dictionary, includeAllKeys);
+            return english === undefined ? match : `="${english.replace(/"/g, '&quot;')}"`;
+        })
+        .replace(new RegExp(`\\{\\s*${CALL}\\s*\\}`, 'g'), (match, key, args) => {
+            const english = englishFor(key, args, dictionary, includeAllKeys);
+            return english === undefined ? match : english;
+        })
+        .replace(new RegExp(CALL, 'g'), (match, key, args) => {
+            const english = englishFor(key, args, dictionary, includeAllKeys);
+            return english === undefined ? match : quote(english);
+        });
+}
 
 export function withEnglishCopy(source) {
-    return source
-        .replace(/get (\w+)\(\) \{ return t\('([^']+)'\); \}/g, (match, prop, key) => (swept(key) ? `${prop}: ${quote(en[key])}` : match))
-        .replace(/(\w+): t\('([^']+)'\)/g, (match, prop, key) => (swept(key) ? `${prop}: ${quote(en[key])}` : match))
-        .replace(/=\{t\('([^']+)'\)\}/g, (match, key) => (swept(key) ? (en[key].includes('"') ? `={${quote(en[key])}}` : `="${en[key]}"`) : match))
-        .replace(/\{t\('([^']+)'\)\}/g, (match, key) => (swept(key) ? en[key] : match))
-        .replace(/\bt\('([^']+)'\)/g, (match, key) => (swept(key) ? quote(en[key]) : match));
+    return replaceEnglishCopy(source, en, false);
+}
+
+export function withDictionaryEnglishCopy(source, dictionary = en) {
+    return replaceEnglishCopy(source, dictionary, true);
 }
