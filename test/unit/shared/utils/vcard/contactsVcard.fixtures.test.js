@@ -261,12 +261,24 @@ describe('vCard parser complexity bounds', () => {
         );
     }, 20_000);
 
-    it('reads 1,000 cards of 500 properties in under 3 seconds', () => {
+    it('scales from 250 to 1,000 cards of 500 properties', () => {
         const full = card('FN:Property Runner', ...Array(498).fill('X-UNKNOWN:value'));
-        const started = performance.now();
-        const result = contactsFromVcard(full.repeat(1_000));
-        const elapsed = performance.now() - started;
-        expect(result.candidates).toHaveLength(1_000);
-        expect(elapsed).toBeLessThan(3_000);
-    }, 10_000);
+        const minimumCpuUsage = (input) => {
+            const results = [contactsFromVcard(input)];
+            let minimum = Number.POSITIVE_INFINITY;
+            for (let attempt = 0; attempt < 7; attempt += 1) {
+                const started = process.cpuUsage();
+                const result = contactsFromVcard(input);
+                const elapsed = process.cpuUsage(started);
+                results.push(result);
+                minimum = Math.min(minimum, elapsed.user + elapsed.system);
+            }
+            return { minimum, results };
+        };
+        const small = minimumCpuUsage(full.repeat(250));
+        const large = minimumCpuUsage(full.repeat(1_000));
+        for (const result of small.results) expect(result.candidates).toHaveLength(250);
+        for (const result of large.results) expect(result.candidates).toHaveLength(1_000);
+        expect(large.minimum / Math.max(small.minimum, 1)).toBeLessThan(10);
+    }, 20_000);
 });
