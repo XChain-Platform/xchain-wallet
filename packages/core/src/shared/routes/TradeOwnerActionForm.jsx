@@ -46,13 +46,14 @@ import { editListClear, editListText } from '../utils/editListField.js';
 import { ActionConfirmScreen, ActionWarningsCard } from '../components/ActionConfirmScreen.jsx';
 import { ResultScreen } from '../components/ResultScreen.jsx';
 import { useOwnerActionLane } from '../hooks/useOwnerActionLane.js';
+import { useChainTipBlockTime } from '../hooks/useChainTipBlockTime.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useNativeFee } from '../hooks/useNativeFee.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
 import { isUserRejection } from '../hooks/useActionConfirmFlow.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { boundListIndex } from '../../flows/accessListSlots.js';
-import { isListEditRemoveActive } from '../../flows/protocolActivations.js';
+import { isListEditRemoveActive, LIST_EDIT_REMOVE_ACTIVATION_TIMES } from '../../flows/protocolActivations.js';
 import {
     customFeeEstimate,
     customFeeReviewStop,
@@ -162,7 +163,10 @@ export function TradeOwnerActionForm({
     const isCancel = type === 'cancel';
     const currentAllowList = boundListIndex(row.allow_list ?? row.allowList);
     const currentBlockList = boundListIndex(row.block_list ?? row.blockList);
-    const canRemoveList = isListEditRemoveActive({ chainId });
+    const listEditBlockTime = useChainTipBlockTime(
+        messaging, chainId, LIST_EDIT_REMOVE_ACTIVATION_TIMES[chainId] > 0,
+    );
+    const canRemoveList = isListEditRemoveActive({ chainId, blockTime: listEditBlockTime });
     const signerReady = useSignerReady(walletId);
     const lane = useOwnerActionLane({
         messaging,

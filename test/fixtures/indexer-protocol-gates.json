@@ -1,0 +1,51 @@
+{
+  "stake_key_proof_activation.STAKE_KEY_PROOF_ACTIVATION": {
+    "bitcoin-mainnet": 0,
+    "bitcoin-testnet": 165450,
+    "bitcoin-regtest": 0,
+    "litecoin-mainnet": 0,
+    "litecoin-testnet": 5155700,
+    "litecoin-regtest": 0,
+    "dogecoin-mainnet": 0,
+    "dogecoin-testnet": 68153400,
+    "dogecoin-regtest": 0
+  },
+  "list_edit_remove_activation.LIST_EDIT_REMOVE_ACTIVATION": {
+    "bitcoin-mainnet": 0,
+    "bitcoin-testnet": 1791061097,
+    "bitcoin-regtest": 0,
+    "litecoin-mainnet": 0,
+    "litecoin-testnet": 1791061097,
+    "litecoin-regtest": 0,
+    "dogecoin-mainnet": 0,
+    "dogecoin-testnet": 1791061097,
+    "dogecoin-regtest": 0
+  },
+  "VOTE_BINDING_MINIMUMS": {
+    "bitcoin-mainnet": 1786060800,
+    "bitcoin-testnet": 0,
+    "bitcoin-regtest": 0,
+    "litecoin-mainnet": 1786060800,
+    "litecoin-testnet": 0,
+    "litecoin-regtest": 0,
+    "dogecoin-mainnet": 1786060800,
+    "dogecoin-testnet": 0,
+    "dogecoin-regtest": 0
+  },
+  "VOTE_CALLBACK_TIMELOCK": {
+    "bitcoin-mainnet": 1786060800,
+    "bitcoin-testnet": 0,
+    "bitcoin-regtest": 0,
+    "litecoin-mainnet": 1786060800,
+    "litecoin-testnet": 0,
+    "litecoin-regtest": 0,
+    "dogecoin-mainnet": 1786060800,
+    "dogecoin-testnet": 0,
+    "dogecoin-regtest": 0
+  },
+  "FILE_MULTIPART": {
+    "mainnet": 0,
+    "testnet": 1794787200,
+    "regtest": 0
+  }
+}
