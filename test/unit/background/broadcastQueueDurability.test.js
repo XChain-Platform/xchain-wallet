@@ -138,19 +138,24 @@ function flakyStorage(initial) {
 describe('a renderer enqueue replies after its only durable copy is written', () => {
     it('holds the reply until the queue save resolves', async () => {
         const gate = deferred();
+        const saveStarted = deferred();
         const saves = [];
         const storage = {
             load: async () => ({}),
-            save: (snapshot) => { saves.push(JSON.parse(JSON.stringify(snapshot))); return gate.promise; },
+            save: (snapshot) => {
+                saves.push(JSON.parse(JSON.stringify(snapshot)));
+                saveStarted.resolve();
+                return gate.promise;
+            },
             clear: async () => {},
         };
         const h = makeHost({ storage });
-        await settle();
 
         let replied = false;
         const pending = h.call('broadcast.queue.enqueue', {
             walletId: W, chainId: CHAIN, signedTxHex: SIGNED.txHex, summary: 'R',
         }).then((res) => { replied = true; return res; });
+        await saveStarted.promise;
         await settle();
 
         expect(saves.at(-1)[W].map((e) => e.signedTxHex)).toEqual([SIGNED.txHex]);
