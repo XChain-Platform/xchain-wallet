@@ -95,10 +95,14 @@ test('a link delivered after Approve waits and is dropped when the user leaves b
     const dropped = page.getByTestId('waiting-link-dropped');
     await expect(dropped).toHaveText(/The waiting payment link was dropped\./);
     // The notice is page content on the screen the user chose, ahead of the
-    // screen's own content, and never a toast.
+    // screen's own content, and never a toast. Until the chosen screen claims
+    // the notice host it sits in the shell's fallback slot outside <main>, so
+    // wait for it inside <main> before reading what comes first there.
+    await expect(main.getByTestId('waiting-link-dropped')).toHaveCount(1);
     const firstInBody = await dropped.evaluate((node) => {
-        const body = node.closest('main') ?? document.body;
-        const first = [...body.querySelectorAll('*')].find((el) => el.textContent.trim() !== '' && el.children.length === 0);
+        const body = node.closest('main');
+        if (!body) return false;
+        const first = [...body.querySelectorAll('*')].find((el) => el.textContent.trim() !== '' && el.children.length === 0 && el.checkVisibility({ checkVisibilityCSS: true }) && !el.closest('[aria-hidden="true"]') && !el.closest('.sr-only'));
         return node.contains(first);
     });
     expect(firstInBody).toBe(true);
