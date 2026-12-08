@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import React from 'react';
 
@@ -15,6 +15,7 @@ vi.mock('../../../packages/core/src/shared/hooks/useFiatRate.js', async (importO
     };
 });
 
+import { configureFiatRateSource, _resetPriceLookupForTests } from '../../../packages/core/src/flows/priceLookup.js';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { ComposeMessage } from '../../../packages/core/src/shared/routes/ComposeMessage.jsx';
 
@@ -27,7 +28,19 @@ const ADDRESS = {
     source: 'hd',
 };
 
-afterEach(() => cleanup());
+// Any price refresh the screen starts (fee, tick or token hooks that the
+// useFiatRate mock does not cover) reads this stub, never the real network.
+beforeEach(() => {
+    _resetPriceLookupForTests();
+    configureFiatRateSource({
+        fetch: vi.fn(async () => ({ ok: true, json: async () => ({}) })),
+    });
+});
+
+afterEach(() => {
+    cleanup();
+    _resetPriceLookupForTests();
+});
 
 describe('ComposeMessage fiat currency', () => {
     it('shows the network fee in the selected currency', async () => {
