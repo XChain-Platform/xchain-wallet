@@ -311,7 +311,7 @@ const ALL_FORMS = [
 ];
 
 /**
- * Routes the web messaging module through a fault hook. A spec sets
+ * Routes the web messaging transport through a fault hook. A spec sets
  * globalThis.__xcFault = { fail: { '<message type>': '<error text>' }, reply, merge, hw }:
  * a listed message type rejects with that text, a type in reply answers with
  * the given value instead of asking the host, a type in merge has its fields
