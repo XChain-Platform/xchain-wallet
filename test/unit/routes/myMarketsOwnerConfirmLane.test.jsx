@@ -141,6 +141,7 @@ async function mount(view, {
     preflight = PASS,
     chainId = CHAIN,
     onCreate,
+    blockTime = null,
 } = {}) {
     const calls = [];
     // The wallet's mode is read from the wallet list, not from settings.
@@ -154,6 +155,7 @@ async function mount(view, {
         getSignerStatus: () => Promise.resolve({ status: owner.source === 'hd' ? 'unlocked' : 'available' }),
         getListsForSource: () => Promise.resolve({ data: [{ action_index: '2701', type: '2', status: 'valid' }] }),
         getListByActionIndex: () => Promise.resolve({ list: [] }),
+        getChainTipBlockTime: () => Promise.resolve({ blockTime }),
         composeForConfirm: (args) => {
             calls.push({ method: 'composeForConfirm', args });
             const noun = args.actionData.action === 'ORDER' ? 'order' : 'swap';
@@ -341,9 +343,16 @@ describe.each(VIEWS)('$name owner actions sign through the confirm page', (view)
         });
     });
 
-    it('offers the removal choice on testnet', async () => {
+    it('hides the removal choice on testnet before activation', async () => {
         const rows = [marketRow(700, { allow_list: '2701' })];
-        const { utils } = await mount(view, { rows });
+        const { utils } = await mount(view, { rows, blockTime: 1791061096 });
+        await openAction(utils, 'Edit', view);
+        expect(utils.queryByRole('button', { name: 'Remove allow list' })).toBeNull();
+    });
+
+    it('offers the removal choice on testnet at activation', async () => {
+        const rows = [marketRow(700, { allow_list: '2701' })];
+        const { utils } = await mount(view, { rows, blockTime: 1791061097 });
         await openAction(utils, 'Edit', view);
         expect(utils.getByRole('button', { name: 'Remove allow list' })).toBeTruthy();
     });

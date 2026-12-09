@@ -809,7 +809,7 @@ export async function runJob({
     if (reconciled) return { status: reconciled, job: ctx.job };
 
     await ensureFunding(ctx);
-    for (const [position, candidate] of ctx.job.batches.entries()) {
+    for (const candidate of ctx.job.batches) {
         let batch = ctx.job.batches.find((item) => item.index === candidate.index);
         if (batch.state === 'confirmed' && !needsChunkReveal(batch)) continue;
         if (batch.state === 'stopped') return { status: 'stopped', job: ctx.job };
@@ -830,7 +830,7 @@ export async function runJob({
             if (!batch) return { status: 'stopped', job: ctx.job };
             batch = await broadcastStored(ctx, batch, 'broadcast');
         }
-        if (position < ctx.job.batches.length - 1) await waitForConfirmation(ctx, batch);
+        await waitForConfirmation(ctx, batch);
     }
     await report(onProgress, 'complete', { jobId: ctx.job.jobId });
     return { status: 'complete', job: ctx.job };

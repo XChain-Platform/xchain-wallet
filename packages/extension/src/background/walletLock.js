@@ -22,6 +22,7 @@
 import { clearSigningSecret } from './signingSecretSession.js';
 import { AUTO_LOCK_REQUEST_CEILING_MS } from '@xchain-wallet/core/shared/hooks/autoLockGuard.js';
 import { createPersistentLockBackstop } from './lock/backstop.js';
+import { bumpSessionGeneration } from './sessionGeneration.js';
 
 /**
  * Raised when any step of the lock sequence failed. Every other step still
@@ -66,6 +67,7 @@ export class WalletLockIncompleteError extends Error {
  * @throws {WalletLockIncompleteError} when a clear or the teardown failed
  */
 export async function handleWalletLock(_request, deps) {
+    bumpSessionGeneration();
     /** @type {string[]} */
     const failedSteps = [];
     /** @type {unknown[]} */

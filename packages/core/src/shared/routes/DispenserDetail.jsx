@@ -87,7 +87,7 @@ import {
     ownerOffAllowListMessage,
 } from '../../flows/allowListSelfCheck.js';
 import { boundListIndex, editListConflict } from '../../flows/accessListSlots.js';
-import { isListEditRemoveActive } from '../../flows/protocolActivations.js';
+import { isListEditRemoveActive, LIST_EDIT_REMOVE_ACTIVATION_TIMES } from '../../flows/protocolActivations.js';
 import { ActionConfirmScreen, ActionWarningsCard } from '../components/ActionConfirmScreen.jsx';
 import { withoutCoveredWarnings } from '../../flows/actionWarnings.js';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
@@ -103,6 +103,7 @@ import {
 import { useToast } from '../components/ToastHost.jsx';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { useOwnerActionLane } from '../hooks/useOwnerActionLane.js';
+import { useChainTipBlockTime } from '../hooks/useChainTipBlockTime.js';
 import { isUserRejection, useActionConfirmFlow, useConfirmSubmit } from '../hooks/useActionConfirmFlow.js';
 import { refusedBeforeSigning } from '../hooks/useConfirmAction.js';
 import {
@@ -766,7 +767,10 @@ export function DispenserDetail({
     const currentExpiration = liveState.expiration;
     const currentAllowList = boundListIndex(liveState.allowList);
     const currentBlockList = boundListIndex(liveState.blockList);
-    const canRemoveList = isListEditRemoveActive({ chainId });
+    const listEditBlockTime = useChainTipBlockTime(
+        messaging, chainId, LIST_EDIT_REMOVE_ACTIVATION_TIMES[chainId] > 0,
+    );
+    const canRemoveList = isListEditRemoveActive({ chainId, blockTime: listEditBlockTime });
     // Fills this dispenser can still pay out, shown as a bubble next to the
     // dispense count and used to cap the buy panel's Max. Needs the LIVE
     // escrow: `escrow_remaining` is the demo fixtures' spelling and the real

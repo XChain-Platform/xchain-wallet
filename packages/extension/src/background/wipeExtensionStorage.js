@@ -32,6 +32,7 @@ import { BROADCAST_QUEUE_PRUNED_PREFIX } from '@xchain-wallet/core/shared/utils/
 import { logConsole } from '@xchain-wallet/core/shared/utils/logConsole.js';
 import { isTrustedExtensionSender } from '../bridge/publicSurface.js';
 import { serializeError } from './MessageHost.js';
+import { bumpSessionGeneration } from './sessionGeneration.js';
 
 /** Message type the extension pages send to ask for a wipe. */
 export const WIPE_STORAGE_MESSAGE_TYPE = 'wallet.wipeStorage';
@@ -149,6 +150,7 @@ async function localKeyNames(local) {
  * @returns {Promise<{ ok: true, cleared: string[] } | { ok: false, error: string }>}
  */
 export async function wipeExtensionStorage(stores = {}) {
+    bumpSessionGeneration();
     const local = stores.local ?? globalThis.chrome?.storage?.local;
     const session = stores.session ?? globalThis.chrome?.storage?.session;
     const cleared = [];

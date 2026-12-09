@@ -106,39 +106,42 @@ export async function resolveGateMinAmountActive({ chainId, getBlockHeight, heig
 }
 
 /**
- * Chain activation heights for the zero sentinel on DISPENSER, ORDER, and
+ * Chain activation block times for the zero sentinel on DISPENSER, ORDER, and
  * SWAP list edits. Null leaves the feature unarmed.
  */
-export const LIST_EDIT_REMOVE_ACTIVATION_HEIGHTS = Object.freeze({
+export const LIST_EDIT_REMOVE_ACTIVATION_TIMES = Object.freeze({
     'bitcoin-mainnet': 0,
-    'bitcoin-testnet': 0,
+    'bitcoin-testnet': 1791061097,
     'bitcoin-regtest': 0,
     'litecoin-mainnet': 0,
-    'litecoin-testnet': 0,
+    'litecoin-testnet': 1791061097,
     'litecoin-regtest': 0,
     'dogecoin-mainnet': 0,
-    'dogecoin-testnet': 0,
+    'dogecoin-testnet': 1791061097,
     'dogecoin-regtest': 0,
 });
 
+/** @deprecated Use LIST_EDIT_REMOVE_ACTIVATION_TIMES. */
+export const LIST_EDIT_REMOVE_ACTIVATION_HEIGHTS = LIST_EDIT_REMOVE_ACTIVATION_TIMES;
+
 /**
- * Check whether list-removal edits are active at the known chain height.
+ * Check whether list-removal edits are active at the known chain block time.
  * A genesis activation needs no tip read because every chain block is at or
  * above height zero. Unknown and unarmed chains fail closed.
  *
- * @param {{ chainId: string, blockHeight?: number,
- *           heights?: Record<string, number | null> }} params
+ * @param {{ chainId: string, blockTime?: number,
+ *           times?: Record<string, number | null> }} params
  * @returns {boolean}
  */
 export function isListEditRemoveActive({
     chainId,
-    blockHeight,
-    heights = LIST_EDIT_REMOVE_ACTIVATION_HEIGHTS,
+    blockTime,
+    times = LIST_EDIT_REMOVE_ACTIVATION_TIMES,
 }) {
-    const scheduled = heights ? heights[chainId] : null;
+    const scheduled = times ? times[chainId] : null;
     if (!Number.isFinite(scheduled)) return false;
     if (Number(scheduled) === 0) return true;
-    return Number.isFinite(blockHeight) && Number(blockHeight) >= Number(scheduled);
+    return Number.isFinite(blockTime) && Number(blockTime) >= Number(scheduled);
 }
 
 // ---------------------------------------------------------------------------
@@ -147,8 +150,8 @@ export function isListEditRemoveActive({
 // Unlike GATE_MIN_AMOUNT above, these are NOT waiting on the train and
 // are NOT block heights. Both are already scheduled in the indexer
 // (xchain-indexer/src/protocol_changes.js) as BLOCK-TIMESTAMP gates, with real
-// values: mainnet, testnet, and regtest 0, i.e. live from genesis so every
-// deployed network exercises the rules today.
+// values: mainnet 1786060800 and testnet and regtest 0. Test networks exercise
+// the rules from genesis while mainnet waits for its scheduled flag day.
 //
 // The comparison must be against the CHAIN's block time, never the local
 // clock: the indexer gates on the block timestamp of the block the action
@@ -162,13 +165,13 @@ export function isListEditRemoveActive({
  *  protocol changes, so each gets its own map to keep a future divergence a
  *  one-line edit rather than a refactor. */
 const VOTE_FLAG_DAY_TIMES = {
-    'bitcoin-mainnet': 0,
+    'bitcoin-mainnet': 1786060800,
     'bitcoin-testnet': 0,
     'bitcoin-regtest': 0,
-    'litecoin-mainnet': 0,
+    'litecoin-mainnet': 1786060800,
     'litecoin-testnet': 0,
     'litecoin-regtest': 0,
-    'dogecoin-mainnet': 0,
+    'dogecoin-mainnet': 1786060800,
     'dogecoin-testnet': 0,
     'dogecoin-regtest': 0,
 };

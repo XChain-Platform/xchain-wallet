@@ -207,11 +207,41 @@ describe('runJob', () => {
             utxos: [{ txid: 'txid-funding', vout: 0, value: 1200 }],
         });
         expect(h.store.value().batches.map((batch) => batch.state))
-            .toEqual(['confirmed', 'confirmed', 'broadcast']);
+            .toEqual(['confirmed', 'confirmed', 'confirmed']);
         expect(progress).toHaveBeenCalledWith('waiting-confirmation', {
             batchIndex: 0, txid: 'txid-0',
         });
         expect(progress).toHaveBeenCalledWith('complete', { jobId: 'job-1' });
+    });
+
+    it('does not complete while the final batch remains unconfirmed', async () => {
+        vi.useFakeTimers();
+        try {
+            let finalConfirmed = false;
+            const getTxBlock = vi.fn(async (txid) => (
+                txid !== 'txid-2' || finalConfirmed ? { block_height: 42 } : null
+            ));
+            const h = harness({ getTxBlock });
+            const progress = vi.fn();
+            let settled = false;
+            const running = runJob({ ...h.options, onProgress: progress })
+                .finally(() => { settled = true; });
+
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(h.store.value().batches.map((batch) => batch.state))
+                .toEqual(['confirmed', 'confirmed', 'broadcast']);
+            expect(settled).toBe(false);
+            expect(progress).not.toHaveBeenCalledWith('complete', { jobId: 'job-1' });
+
+            finalConfirmed = true;
+            await vi.advanceTimersByTimeAsync(15_000);
+            await expect(running).resolves.toMatchObject({ status: 'complete' });
+            expect(h.store.value().batches.map((batch) => batch.state))
+                .toEqual(['confirmed', 'confirmed', 'confirmed']);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('does not compose a second batch until the first carrier confirms', async () => {
@@ -263,7 +293,7 @@ describe('runJob', () => {
             await vi.advanceTimersByTimeAsync(1);
             await running;
 
-            expect(getTxBlock).toHaveBeenCalledTimes(3);
+            expect(getTxBlock).toHaveBeenCalledTimes(4);
             expect(getTransaction).not.toHaveBeenCalled();
         } finally {
             vi.useRealTimers();
@@ -276,7 +306,7 @@ describe('runJob', () => {
 
         await expect(runJob(h.options)).resolves.toMatchObject({ status: 'complete' });
 
-        expect(getTransaction).toHaveBeenCalledTimes(2);
+        expect(getTransaction).toHaveBeenCalledTimes(3);
         expect(getTransaction).toHaveBeenCalledWith('txid-0', 'tx_hash');
     });
 
@@ -339,19 +369,20 @@ describe('runJob', () => {
             fundingOutpoint: {
                 txid: 'funding', vout: index, value: 1200, address: SOURCE.address,
             },
-            ...(index === 0 ? {
-                state: 'broadcast', txHex: 'signed-0', txid: 'txid-0', txids: ['txid-0'],
-            } : {}),
+            state: 'broadcast',
+            txHex: `signed-${index}`,
+            txid: `txid-${index}`,
+            txids: [`txid-${index}`],
         }));
         const h = harness({ initial: resumed, getTxBlock: null });
-        h.options.reconcile = vi.fn(async () => ['done', null]);
+        h.options.reconcile = vi.fn(async () => ['done', 'done']);
 
         const result = await runJob(h.options);
 
         expect(result.status).toBe('complete');
         expect(h.store.value().batches.map((batch) => batch.state))
-            .toEqual(['confirmed', 'broadcast']);
-        expect(h.createTx.mock.calls.filter(([request]) => request.data)).toHaveLength(1);
+            .toEqual(['confirmed', 'confirmed']);
+        expect(h.createTx.mock.calls.filter(([request]) => request.data)).toHaveLength(0);
     });
 
     it('resumes a crash after signed by rebroadcasting the stored hex without signing again', async () => {
@@ -390,7 +421,7 @@ describe('runJob', () => {
         expect(result.status).toBe('complete');
         expect(actionBroadcasts(h).filter((hex) => hex === 'signed-0')).toHaveLength(1);
         expect(h.store.value().batches.map((batch) => batch.state))
-            .toEqual(['confirmed', 'confirmed', 'broadcast']);
+            .toEqual(['confirmed', 'confirmed', 'confirmed']);
     });
 
     it('stops before signing when the composed action differs by one byte', async () => {

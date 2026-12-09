@@ -22,26 +22,36 @@ import {
     VOTE_CALLBACK_TIMELOCK_TIMES,
     isVoteBindingMinimumsActive,
     isVoteCallbackTimelockActive,
-    LIST_EDIT_REMOVE_ACTIVATION_HEIGHTS,
+    LIST_EDIT_REMOVE_ACTIVATION_TIMES,
     isListEditRemoveActive,
 } from '../../../packages/core/src/flows/protocolActivations.js';
 
 describe('LIST_EDIT_REMOVE activation', () => {
-    it('is live from genesis on every supported network', () => {
+    it('is live from genesis on mainnet and regtest', () => {
         for (const coin of ['bitcoin', 'litecoin', 'dogecoin']) {
-            for (const network of ['mainnet', 'testnet', 'regtest']) {
+            for (const network of ['mainnet', 'regtest']) {
                 const chainId = `${coin}-${network}`;
-                expect(LIST_EDIT_REMOVE_ACTIVATION_HEIGHTS[chainId]).toBe(0);
+                expect(LIST_EDIT_REMOVE_ACTIVATION_TIMES[chainId]).toBe(0);
                 expect(isListEditRemoveActive({ chainId })).toBe(true);
             }
         }
     });
 
-    it('fails closed for unknown chains and future scheduled heights', () => {
+    it('uses the indexer testnet block-time boundary inclusively', () => {
+        const activation = 1791061097;
+        for (const coin of ['bitcoin', 'litecoin', 'dogecoin']) {
+            const chainId = `${coin}-testnet`;
+            expect(LIST_EDIT_REMOVE_ACTIVATION_TIMES[chainId]).toBe(activation);
+            expect(isListEditRemoveActive({ chainId, blockTime: activation - 1 })).toBe(false);
+            expect(isListEditRemoveActive({ chainId, blockTime: activation })).toBe(true);
+        }
+    });
+
+    it('fails closed for unknown chains and future scheduled times', () => {
         expect(isListEditRemoveActive({ chainId: 'unknown' })).toBe(false);
-        const heights = { 'bitcoin-mainnet': 100 };
-        expect(isListEditRemoveActive({ chainId: 'bitcoin-mainnet', blockHeight: 99, heights })).toBe(false);
-        expect(isListEditRemoveActive({ chainId: 'bitcoin-mainnet', blockHeight: 100, heights })).toBe(true);
+        const times = { 'bitcoin-mainnet': 100 };
+        expect(isListEditRemoveActive({ chainId: 'bitcoin-mainnet', blockTime: 99, times })).toBe(false);
+        expect(isListEditRemoveActive({ chainId: 'bitcoin-mainnet', blockTime: 100, times })).toBe(true);
     });
 });
 
@@ -130,27 +140,26 @@ describe('scheduled behavior (test override map)', () => {
 
 // PC-42: the two VOTE flag-days use block timestamps, not heights.
 describe('VOTE binding-poll flag-days (PC-42)', () => {
-    it('activates mainnet, testnet, and regtest from genesis', () => {
-        expect(VOTE_CALLBACK_TIMELOCK_TIMES['bitcoin-mainnet']).toBe(0);
-        expect(VOTE_CALLBACK_TIMELOCK_TIMES['litecoin-mainnet']).toBe(0);
-        expect(VOTE_CALLBACK_TIMELOCK_TIMES['dogecoin-mainnet']).toBe(0);
+    it('uses the mainnet flag day and activates testnet and regtest from genesis', () => {
+        expect(VOTE_CALLBACK_TIMELOCK_TIMES['bitcoin-mainnet']).toBe(1786060800);
+        expect(VOTE_CALLBACK_TIMELOCK_TIMES['litecoin-mainnet']).toBe(1786060800);
+        expect(VOTE_CALLBACK_TIMELOCK_TIMES['dogecoin-mainnet']).toBe(1786060800);
         expect(VOTE_CALLBACK_TIMELOCK_TIMES['bitcoin-regtest']).toBe(0);
         expect(VOTE_CALLBACK_TIMELOCK_TIMES['bitcoin-testnet']).toBe(0);
         // The two changes activate together today.
         expect(VOTE_BINDING_MINIMUMS_TIMES).toEqual(VOTE_CALLBACK_TIMELOCK_TIMES);
     });
 
-    it('is live on every network at any nonnegative block time', () => {
-        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: 0 })).toBe(true);
+    it('is live on test networks at any nonnegative block time', () => {
         expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-regtest', blockTime: 1 })).toBe(true);
         expect(isVoteBindingMinimumsActive({ chainId: 'bitcoin-testnet', blockTime: 1 })).toBe(true);
     });
 
-    it('keeps mainnet active across the former flag-day boundary', () => {
-        const formerFlagDay = 1786060800;
-        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: formerFlagDay - 1 })).toBe(true);
-        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: formerFlagDay })).toBe(true);
-        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: formerFlagDay + 1 })).toBe(true);
+    it('activates mainnet inclusively at the flag-day boundary', () => {
+        const flagDay = 1786060800;
+        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: flagDay - 1 })).toBe(false);
+        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: flagDay })).toBe(true);
+        expect(isVoteCallbackTimelockActive({ chainId: 'bitcoin-mainnet', blockTime: flagDay + 1 })).toBe(true);
     });
 
     it('fails closed on an unusable block time or an unknown chain', () => {

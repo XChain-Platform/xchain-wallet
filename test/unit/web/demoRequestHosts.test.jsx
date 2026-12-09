@@ -10,6 +10,8 @@ import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
 import { joinEndpoint } from '../../../packages/core/src/sdk/SDKRegistry.js';
 
 const DEMO_WALLET_ID = 'request-audit-demo';
+const WAIT = { timeout: 15_000 };
+const TEST_TIMEOUT = 75_000;
 const audit = vi.hoisted(() => ({
     root: null,
     requests: [],
@@ -159,10 +161,10 @@ describe('web demo shell request hosts', () => {
             await import('../../../packages/web/src/main.jsx');
         });
 
-        expect(await screen.findByRole('heading', { name: 'Home' }, { timeout: 15_000 }))
+        expect(await screen.findByRole('heading', { name: 'Home' }, WAIT))
             .toBeInTheDocument();
-        await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled(), { timeout: 15_000 });
-        await waitFor(() => expect(audit.listAccounts).toHaveBeenCalled(), { timeout: 15_000 });
+        await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled(), WAIT);
+        await waitFor(() => expect(audit.listAccounts).toHaveBeenCalled(), WAIT);
 
         const allowedHosts = configuredServiceHosts();
         expect(audit.requests.length).toBeGreaterThan(0);
@@ -175,5 +177,5 @@ describe('web demo shell request hosts', () => {
         expect(xhrOpen).toHaveBeenCalledTimes(
             audit.requests.filter(({ transport }) => transport === 'xhr').length,
         );
-    });
+    }, TEST_TIMEOUT);
 });

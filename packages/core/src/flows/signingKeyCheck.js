@@ -58,13 +58,13 @@ function signingSeedBytes(value) {
  */
 export const KEY_PROOF_ACTIVATION_HEIGHTS = Object.freeze({
     'bitcoin-mainnet': 0,
-    'bitcoin-testnet': 165210,
+    'bitcoin-testnet': 165450,
     'bitcoin-regtest': 0,
     'litecoin-mainnet': 0,
-    'litecoin-testnet': 5133800,
+    'litecoin-testnet': 5155700,
     'litecoin-regtest': 0,
     'dogecoin-mainnet': 0,
-    'dogecoin-testnet': 68146200,
+    'dogecoin-testnet': 68153400,
     'dogecoin-regtest': 0,
 });
 

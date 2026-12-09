@@ -142,7 +142,7 @@ describe('runJob P2SH reveal lifecycle', () => {
             encoding: 'P2SH',
         }));
         expect(h.store.value().batches[0]).toMatchObject({
-            state: 'broadcast',
+            state: 'confirmed',
             txid: 'reveal-txid',
             txids: ['commit-txid', 'reveal-txid'],
             commitTxid: 'commit-txid',
