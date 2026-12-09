@@ -2,11 +2,11 @@
     "_comment": "Written by tools/release/verify-listing-assets.mjs (--write --set ios), normally from the end of a successful packages/mobile/scripts/screenshots.sh run. Records WHICH BUILD the store listing images depict, which their pixel dimensions cannot say. Do not hand-edit: a pin that was not written by a capture is a claim about a capture nobody watched.",
     "set": "ios",
     "capturedFrom": {
-        "commit": "88f36c7fa8130bdb2ebb9c19c5b638e67b855f44",
-        "version": "0.342.1",
-        "how": "derived"
+        "commit": "d2471c3bbe199bf01a499f6933cfc96e869d91a6",
+        "version": "0.344.0",
+        "how": "capture"
     },
-    "observedAt": "2026-11-19T17:01:35.783Z",
+    "observedAt": "2026-12-09T08:51:07.373Z",
     "assets": {
         "iphone-17-pro-max/01-balances.png": {
             "sha256": "4fdca312dc3e56472065ece0400d0928c62a19ef24ed2f12ee53900108aca999",
@@ -55,6 +55,54 @@
             "width": 2064,
             "height": 2752,
             "shows": "iPad 13\": Settings"
+        },
+        "xc-watch-49mm/01-balances.png": {
+            "sha256": "250e43f3d431aa6ddbb9fe7d309f82b216be2cd0bb4d1918f9559134fac2ec6a",
+            "width": 422,
+            "height": 514,
+            "shows": "Watch Ultra 4 49mm: 01-balances"
+        },
+        "xc-watch-49mm/02-receive.png": {
+            "sha256": "ce441850abb85a9064efd71ac172d9314e8aee2c311945a293b9adf822a3cccd",
+            "width": 422,
+            "height": 514,
+            "shows": "Watch Ultra 4 49mm: 02-receive"
+        },
+        "xc-watch-49mm/03-send.png": {
+            "sha256": "44d944f43de0355a9f41377e01980f7e781bdb3e2386cf63d45dfa1969ac1011",
+            "width": 422,
+            "height": 514,
+            "shows": "Watch Ultra 4 49mm: 03-send"
+        },
+        "xc-watch-49mm/04-settings.png": {
+            "sha256": "622a1fb833cde9a67329165cb07365d558abc1c53ae86a6524becdfce46a836d",
+            "width": 422,
+            "height": 514,
+            "shows": "Watch Ultra 4 49mm: 04-settings"
+        },
+        "xc-watch-41mm/01-balances.png": {
+            "sha256": "a2de7d414e762ea8d73ebc48072ec8a2b5ce2eab4babcdea86c333fe1f2f5c1c",
+            "width": 352,
+            "height": 430,
+            "shows": "Watch Series 9 41mm: 01-balances"
+        },
+        "xc-watch-41mm/02-receive.png": {
+            "sha256": "650769370e25adc2f39b55737f2117fc9752fee38cd396c1148e980ba4875ad9",
+            "width": 352,
+            "height": 430,
+            "shows": "Watch Series 9 41mm: 02-receive"
+        },
+        "xc-watch-41mm/03-send.png": {
+            "sha256": "ce0f9fb44ce87f06a4decccf86739f9db33dfde91aa68979e528f3345e134837",
+            "width": 352,
+            "height": 430,
+            "shows": "Watch Series 9 41mm: 03-send"
+        },
+        "xc-watch-41mm/04-settings.png": {
+            "sha256": "9baac700e24e8f4a1563a538aaa5b021d1baa58e58ca3ffc417af07a6e3200e2",
+            "width": 352,
+            "height": 430,
+            "shows": "Watch Series 9 41mm: 04-settings"
         }
     }
 }
