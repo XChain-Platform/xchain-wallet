@@ -31,7 +31,7 @@ const KDF = Object.freeze({
 });
 
 function vault() {
-    return {
+    const value = {
         wallets: {
             get: vi.fn(async () => null),
             put: vi.fn(async () => {}),
@@ -43,6 +43,11 @@ function vault() {
             delete: vi.fn(async () => true),
         },
     };
+    value.putManyGuarded = vi.fn(async (buildEntries) => {
+        const entries = buildEntries({ wallets: [], addresses: [] });
+        for (const entry of entries) await entry.store.put(entry.record);
+    });
+    return value;
 }
 
 beforeEach(() => {

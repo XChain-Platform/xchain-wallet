@@ -81,6 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Existing-list airdrop notices state that indexed foreign-coin members are credited and charged.
 - Legacy cosigner windows retain the pre-edit policy duration and refuse widened coverage until enough history exists.
 - Receive and dispenser address allocation propagates wallet-read failures and derives index space from one consistent wallet record.
+- Single-WIF import rechecks wallet and address collisions and writes both linked records in one guarded save.
 
 ### Security
 - Taproot envelope publishes verify both the approved action and the exact payload before any reveal is signed.

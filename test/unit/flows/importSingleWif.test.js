@@ -29,6 +29,8 @@ import {
     importSingleWif,
     InvalidWifError,
 } from '../../../packages/core/src/flows/importSingleWif.js';
+import { Vault } from '../../../packages/core/src/storage/Vault.js';
+import { InMemoryBackend } from '../../../packages/core/src/storage/backend.js';
 
 const KDF = Object.freeze({
     algorithm: 'argon2id', salt: 'salt', iterations: 1, memory: 8, parallelism: 1,
@@ -46,14 +48,17 @@ function setup(overrides = {}) {
     const addressPut = vi.fn(async () => {});
     const importWIF = vi.fn(() => ({ publicKeyHex: '02abcd' }));
     const deriveAddress = vi.fn(() => 'mderived');
+    const vault = {
+        wallets: { get: vi.fn(async () => null), put: walletPut, delete: vi.fn(async () => true) },
+        addresses: { get: vi.fn(async () => null), put: addressPut, delete: vi.fn(async () => true) },
+    };
+    vault.putManyGuarded = vi.fn(async (buildEntries) => {
+        const entries = buildEntries({ wallets: [], addresses: [] });
+        for (const entry of entries) await entry.store.put(entry.record);
+    });
     return {
         args: {
-            // The import checks for an id collision before writing and rolls
-            // back a half-written pair, so the fake answers get and delete too.
-            vault: {
-                wallets: { get: vi.fn(async () => null), put: walletPut, delete: vi.fn(async () => true) },
-                addresses: { get: vi.fn(async () => null), put: addressPut, delete: vi.fn(async () => true) },
-            },
+            vault,
             password: 'correct horse',
             chainRegistry: { get: vi.fn((id) => (id === DESCRIPTOR.id ? DESCRIPTOR : null)) },
             sdkRegistry: { get: vi.fn(() => ({ wallet: { importWIF, deriveAddress } })) },
@@ -122,6 +127,7 @@ describe('importSingleWif', () => {
         ]);
         expect(walletPut).toHaveBeenCalledWith(wallet);
         expect(addressPut).toHaveBeenCalledWith(address);
+        expect(args.vault.putManyGuarded).toHaveBeenCalledTimes(1);
         expect(Array.from(masterKey)).toEqual([0, 0, 0]);
         expect(Array.from(plaintextWif)).toEqual(new Array('cValidStubWif'.length).fill(0));
     });
@@ -135,6 +141,21 @@ describe('importSingleWif', () => {
         expect(result.wallet.name).toBe('Imported Wallet');
         expect(result.address.label).toBe('Imported Address');
         expect(result.address.addressType).toBe('p2pkh');
+    });
+
+    it('stores the wallet and address in one real vault save', async () => {
+        const backend = new InMemoryBackend();
+        const vault = new Vault({ backend, masterKey: new Uint8Array(32).fill(5) });
+        await vault.open();
+        const save = vi.spyOn(backend, 'save');
+        const { args } = setup({ vault });
+
+        const { wallet, address } = await importSingleWif(args);
+
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(await vault.wallets.list()).toEqual([wallet]);
+        expect(await vault.addresses.list()).toEqual([address]);
+        expect(wallet.importedKeys[0].addressId).toBe(address.id);
     });
 
     it('normalizes an SDK rejection and avoids KDF work', async () => {

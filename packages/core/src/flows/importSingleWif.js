@@ -201,30 +201,18 @@ export async function importSingleWif({
         throw new Error(`importSingleWif: address id collision "${addressRecord.id}"`);
     }
 
-    let walletPutAttempted = false;
-    let addressPutAttempted = false;
-    try {
-        walletPutAttempted = true;
-        await vault.wallets.put(walletRecord);
-        addressPutAttempted = true;
-        await vault.addresses.put(addressRecord);
-    } catch (error) {
-        const rollbackErrors = [];
-        if (addressPutAttempted) {
-            try { await vault.addresses.delete(addressRecord.id); } catch (e) { rollbackErrors.push(e); }
+    await vault.putManyGuarded((document) => {
+        if (document.wallets.some((record) => record.id === walletRecord.id)) {
+            throw new Error(`importSingleWif: wallet id collision "${walletRecord.id}"`);
         }
-        if (walletPutAttempted) {
-            try { await vault.wallets.delete(walletRecord.id); } catch (e) { rollbackErrors.push(e); }
+        if (document.addresses.some((record) => record.id === addressRecord.id)) {
+            throw new Error(`importSingleWif: address id collision "${addressRecord.id}"`);
         }
-        if (rollbackErrors.length > 0) {
-            throw new AggregateError(
-                [error, ...rollbackErrors],
-                'importSingleWif: persistence and rollback failed',
-                { cause: error },
-            );
-        }
-        throw error;
-    }
+        return [
+            { store: vault.wallets, record: walletRecord },
+            { store: vault.addresses, record: addressRecord },
+        ];
+    });
 
     return { wallet: walletRecord, address: addressRecord };
 }

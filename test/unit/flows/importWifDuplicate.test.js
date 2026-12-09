@@ -219,6 +219,18 @@ describe('import flow persistence safety', () => {
                 throw new Error('address save failed');
             }
         };
+        singleVault.putManyGuarded = async (buildEntries) => {
+            const entries = buildEntries({
+                wallets: await singleVault.wallets.list(),
+                addresses: await singleVault.addresses.list(),
+            });
+            try {
+                for (const entry of entries) await entry.store.put(entry.record);
+            } catch (error) {
+                for (const entry of entries) await entry.store.delete(entry.record.id);
+                throw error;
+            }
+        };
 
         await expect(importSingleWif({
             vault: singleVault,
