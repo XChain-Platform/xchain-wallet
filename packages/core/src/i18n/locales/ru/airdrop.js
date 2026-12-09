@@ -16,7 +16,7 @@ const messages = {
     'airdrop.summary.addresses': '{count} {count, plural, one {адрес} other {адресов}}',
     'airdrop.summary.each': 'по {amount} {tick}',
     'airdrop.action.reviewRecipients': 'Проверить получателей',
-    'airdrop.otherChain.notice': 'Перед одобрением: {count, plural, one {# адрес} other {# адресов}} в этом списке {count, plural, one {относится} other {относятся}} к другой сети монеты, поэтому раздача не сможет доставить токены {count, plural, one {на него} other {на них}}.',
+    'airdrop.otherChain.paidNotice': 'Перед одобрением: {count, plural, one {# адрес} other {# адресов}} в этом списке {count, plural, one {относится} other {относятся}} к другой сети монеты. Сеть всё равно зачислит раздачу {count, plural, one {на него} other {на них}} и возьмёт с вас плату за {count, plural, one {него} other {них}}.',
     'airdrop.from.networkHelp': 'Сеть, в которой записывается раздача. Адрес отправителя, токен, получатели и комиссии находятся в этой сети.',
     'airdrop.from.addressHelp': 'Адрес, с которого выполняется раздача. На нём должен находиться токен, и с него уплачиваются комиссии.',
     'airdrop.section.airdrop': 'Раздача токенов',

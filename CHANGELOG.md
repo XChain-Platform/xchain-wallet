@@ -78,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Custom servers are checked before they are saved and work under the web wallet's security policy.
 - A screen whose code fails its integrity check shows an in-app card instead of a blank page.
 - Stored airdrop recipients match the way the network compares addresses.
+- Existing-list airdrop notices state that indexed foreign-coin members are credited and charged.
 
 ### Security
 - Taproot envelope publishes verify both the approved action and the exact payload before any reveal is signed.

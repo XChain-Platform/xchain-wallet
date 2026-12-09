@@ -50,6 +50,7 @@ import {
     parseCsv,
     reconcileStoredList,
 } from '../../../packages/core/src/airdrop/parseRecipients.js';
+import enAirdropMessages from '../../../packages/core/src/i18n/locales/en/airdrop.js';
 
 // The exact five lines from the session-19 reproduction.
 const REGTEST_BECH32 = 'bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080';
@@ -109,6 +110,19 @@ describe('classifyRecipients - other-coin list items (anyCoins opt-in)', () => {
         const out = classifyRecipientEntries([{ value: LITECOIN_BECH32, line: 1 }], BTC_MAINNET, ANY);
         expect(out.valid).toEqual([LITECOIN_BECH32]);
         expect(out.wrongNetworkLines).toEqual([]);
+    });
+});
+
+describe('existing TYPE=2 list review', () => {
+    it('counts foreign-coin members while explaining that they are credited and charged', () => {
+        const out = classifyRecipients([MAINNET_LEGACY, LITECOIN_BECH32], BTC_MAINNET);
+        expect(out.invalid).toEqual([LITECOIN_BECH32]);
+
+        const notice = enAirdropMessages['airdrop.otherChain.paidNotice'];
+        expect(notice).toMatch(/credit/i);
+        expect(notice).toMatch(/charg/i);
+        expect(notice).not.toMatch(/can't deliver/i);
+        expect(enAirdropMessages).not.toHaveProperty('airdrop.otherChain.notice');
     });
 });
 

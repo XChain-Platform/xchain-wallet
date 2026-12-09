@@ -77,6 +77,10 @@ assert.match(
     /setListActionIndex\(String\(row\.action_index\)\)/,
     "picking a list sets listActionIndex directly (no LIST broadcast in between)",
 );
+assert.match(src, /airdrop\.otherChain\.paidNotice/,
+    'existing address lists explain that foreign-coin members are still paid');
+assert.doesNotMatch(src, /airdrop\.otherChain\.notice/,
+    'existing address lists never use the obsolete cannot-deliver notice');
 
 // --- 3. 'holders' mode: TYPE=1 tick parsing uses the shared classifier -
 

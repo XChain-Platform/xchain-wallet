@@ -18,7 +18,7 @@ const messages = {
     'airdrop.summary.addresses': '{count} {count, plural, one {件のアドレス} other {件のアドレス}}',
     'airdrop.summary.each': '各 {amount} {tick}',
     'airdrop.action.reviewRecipients': '受取人を確認',
-    'airdrop.otherChain.notice': '承認する前に: この一覧の {count, plural, one {# 件のアドレス} other {# 件のアドレス}}は別のコインネットワークに{count, plural, one {属するため、そのアドレスには} other {属するため、それらのアドレスには}}エアドロップを{count, plural, one {届けられません} other {届けられません}}。',
+    'airdrop.otherChain.paidNotice': '承認する前に: この一覧の {count, plural, one {# 件のアドレス} other {# 件のアドレス}}は別のコインネットワークに{count, plural, one {属しています} other {属しています}}。ネットワークは{count, plural, one {そのアドレス} other {それらのアドレス}}にもエアドロップを記帳し、{count, plural, one {そのアドレス分} other {それらのアドレス分}}をあなたに請求します。',
     'airdrop.from.networkHelp': 'エアドロップが記録されるチェーンです。送信元アドレス、トークン、受取人、手数料はすべてこのネットワーク上にあります。',
     'airdrop.from.addressHelp': 'エアドロップを送信するアドレスです。トークンを保有し、手数料を支払う必要があります。',
     'airdrop.section.airdrop': 'エアドロップ',

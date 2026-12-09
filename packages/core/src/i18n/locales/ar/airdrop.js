@@ -23,7 +23,7 @@ const messages = {
     'airdrop.summary.addresses': '{count} {count, plural, one{عنوان} other{عناوين}}',
     'airdrop.summary.each': '{amount} {tick} لكل واحد',
     'airdrop.action.reviewRecipients': 'مراجعة المستلمين',
-    'airdrop.otherChain.notice': 'قبل الموافقة: {count, plural, one{عنوان واحد} other{# عناوين}} في هذه القائمة {count, plural, one{ينتمي} other{تنتمي}} إلى شبكة عملة أخرى، لذلك لا يمكن للإنزال الجوي الوصول {count, plural, one{إليه} other{إليها}}.',
+    'airdrop.otherChain.paidNotice': 'قبل الموافقة: {count, plural, one{عنوان واحد} other{# عناوين}} في هذه القائمة {count, plural, one{ينتمي} other{تنتمي}} إلى شبكة عملة أخرى. تظل الشبكة تقيد هذا الإنزال الجوي {count, plural, one{له} other{لها}} وتحاسبك {count, plural, one{عليه} other{عليها}}.',
     'airdrop.from.networkHelp': 'السلسلة التي تم تسجيل الإنزال الجوي عليها. عنوان "من" والرمز المميز والمستلمون والرسوم موجودون على هذه الشبكة.',
     'airdrop.from.addressHelp': 'العنوان الذي يرسل الإنزال الجوي. ويجب أن يحمل الرمز ويدفع الرسوم.',
     'airdrop.section.airdrop': 'إنزال جوي',
