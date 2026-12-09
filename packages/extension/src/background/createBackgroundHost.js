@@ -1980,19 +1980,37 @@ export function createBackgroundHost(deps) {
         return queueStore.queues;
     }
 
-    async function queuedOutpoints(chainId, exceptTxid = '') {
-        const queues = await loadedQueueInventory();
+    function liveQueuedOutpoints(chainId, exceptTxid = '') {
         const except = String(exceptTxid || '').toLowerCase();
-        const live = [...queues.values()]
+        return [...queueStore.queues.values()]
             .flatMap((entries) => (Array.isArray(entries) ? entries : []))
             .filter((entry) => entry?.chainId === chainId)
             .filter((entry) => !except || txidOfRaw(entry?.signedTxHex) !== except)
             .flatMap((entry) => rawTxOutpoints(entry?.signedTxHex));
-        const durable = (await durableQueuedRecords())
+    }
+
+    async function durableQueuedOutpoints(chainId, exceptTxid = '') {
+        const except = String(exceptTxid || '').toLowerCase();
+        return (await durableQueuedRecords())
             .filter((record) => durableRecordChainId(record) === chainId)
             .filter((record) => !except || txidOfRaw(record?.txHex) !== except)
             .flatMap((record) => rawTxOutpoints(record?.txHex));
+    }
+
+    async function queuedOutpoints(chainId, exceptTxid = '') {
+        await loadedQueueInventory();
+        const live = liveQueuedOutpoints(chainId, exceptTxid);
+        const durable = await durableQueuedOutpoints(chainId, exceptTxid);
         return [...live, ...durable];
+    }
+
+    async function enqueueQueuedOutpoints(chainId, exceptTxid = '') {
+        if (queueStore.loaded) return queuedOutpoints(chainId, exceptTxid);
+        // Preserve degraded enqueue without retrying a queue read before mutation.
+        return [
+            ...liveQueuedOutpoints(chainId, exceptTxid),
+            ...await durableQueuedOutpoints(chainId, exceptTxid),
+        ];
     }
 
     async function queuedNames(chainId) {
@@ -4650,33 +4668,43 @@ export function createBackgroundHost(deps) {
         });
         // The bytes name their own txid; the caller's is only a fallback.
         const txid = txidOfRaw(signedTxHex) || (typeof req?.txid === 'string' && req.txid ? req.txid : '');
-        let adsCommit = await enqueuedAdsVerdict(vault, chainRegistry, { chainId, txid });
-        // Asked after the verify await and in the same turn as the push: a
-        // wallet removed while that call was in flight, or one a stale window
-        // still names, must not get its signed bytes written under an id no
-        // route can list again.
-        if (isWalletRemoved(walletId)) {
-            throw new Error('broadcast.queue.enqueue: the wallet was removed');
-        }
-        // A live entry already holding these bytes keeps the booking it has: the
-        // push would merge this verdict onto it and turn a claim it settles into
-        // a plain accrual.
-        if (getQueue(walletId).some((e) => e.chainId === chainId
-            && ((txid && e.txid === txid) || e.signedTxHex === signedTxHex))) adsCommit = null;
-        const stored = pushQueueEntry(walletId, {
-            chainId,
-            signedTxHex,
-            summary: req?.summary,
-            signedAt: req?.signedAt,
-            ...(txid ? { txid } : {}),
-            ...(adsCommit ? { adsCommit } : {}),
+        const claim = await ownSpends.claim(chainId, rawTxOutpoints(signedTxHex), {
+            queued: await enqueueQueuedOutpoints(chainId, txid),
+            txid,
         });
-        // This lane names no PendingTx, so the blob is its only durable copy:
-        // reply after the write settles, saying whether it landed (a caller
-        // seeing `persisted: false` warns the bytes will not survive a restart).
-        const persisted = await persistQueue();
-        // Copy: `stored` is the live entry, and a flag on it would ride the next save.
-        return { ...stored, persisted };
+        try {
+            if (queueStore.sealed) throw new Error('broadcast.queue.enqueue: queue was sealed');
+            let adsCommit = await enqueuedAdsVerdict(vault, chainRegistry, { chainId, txid });
+            // Asked after the verify await and in the same turn as the push: a
+            // wallet removed while that call was in flight, or one a stale window
+            // still names, must not get its signed bytes written under an id no
+            // route can list again.
+            if (isWalletRemoved(walletId)) {
+                throw new Error('broadcast.queue.enqueue: the wallet was removed');
+            }
+            // A live entry already holding these bytes keeps the booking it has: the
+            // push would merge this verdict onto it and turn a claim it settles into
+            // a plain accrual.
+            if (getQueue(walletId).some((e) => e.chainId === chainId
+                && ((txid && e.txid === txid) || e.signedTxHex === signedTxHex))) adsCommit = null;
+            const stored = pushQueueEntry(walletId, {
+                chainId,
+                signedTxHex,
+                summary: req?.summary,
+                signedAt: req?.signedAt,
+                ...(txid ? { txid } : {}),
+                ...(adsCommit ? { adsCommit } : {}),
+            });
+            // This lane names no PendingTx, so the blob is its only durable copy:
+            // reply after the write settles, saying whether it landed (a caller
+            // seeing `persisted: false` warns the bytes will not survive a restart).
+            const persisted = await persistQueue();
+            // Copy: `stored` is the live entry, and a flag on it would ride the next save.
+            return { ...stored, persisted };
+        } finally {
+            // Release every transient claim after the live queue takes ownership.
+            await ownSpends.release(claim);
+        }
     });
 
     host.register('tx.replace', async (req, {
@@ -7542,7 +7570,18 @@ export function createBackgroundHost(deps) {
         let freeSats = 0n;
         let offered;
         try {
-            for (const row of free) freeSats += BigInt(row?.value ?? 0);
+            for (const row of free) {
+                const value = row?.value;
+                let sats = null;
+                if (typeof value === 'bigint') sats = value >= 0n ? value : null;
+                else if (typeof value === 'number') {
+                    sats = Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null;
+                } else if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+                    sats = BigInt(value.trim());
+                }
+                if (sats === null) return shape;
+                freeSats += sats;
+            }
             offered = BigInt(native.quantity);
         } catch {
             return shape;

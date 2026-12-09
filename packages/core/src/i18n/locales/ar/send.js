@@ -68,6 +68,7 @@ const messages = {
     'send.advanced.dustTitle': 'أقل من عتبة الغبار البالغة {sats} سات',
     'send.advanced.summaryLabel': 'ملخص التحكم بالعملة',
     'send.advanced.selectedTotal': 'المجموع المختار',
+    'send.advanced.valueUnknown': 'القيمة غير معروفة',
     'send.advanced.approxChange': 'الباقي التقريبي',
     'send.advanced.changeHelp': 'العنوان الذي تعود إليه أي عملة أصلية متبقية من هذه المعاملة. يعيدها الخيار التلقائي إلى عنوان الدفع، أو إلى عنوان جديد عند تشغيل تدوير عناوين الباقي.',
     'send.advanced.freshChange': 'عنوان جديد',

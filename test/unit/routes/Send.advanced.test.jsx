@@ -125,6 +125,25 @@ describe('Send advanced choices', () => {
         expect(screen.getAllByRole('checkbox', { checked: false })).toHaveLength(3);
     });
 
+    it('does not calculate change from an input with an unknown value', async () => {
+        const messaging = mount();
+        messaging.getAddressUtxos.mockResolvedValueOnce({
+            utxos: [{ txid: '44'.repeat(32), vout: 0, scriptPubKey: '0014dd' }],
+        });
+        fireEvent.change(await screen.findByLabelText(/^To$/), { target: { value: TO } });
+        fireEvent.change(screen.getByLabelText(/^Amount \(/), { target: { value: '0.001' } });
+        fireEvent.click(screen.getByText('Advanced', { selector: '[data-form-section-title]' }));
+        const coinControl = screen.getByRole('switch', { name: 'Coin control enabled' });
+        await waitFor(() => expect(coinControl).not.toBeDisabled());
+        fireEvent.click(coinControl);
+        fireEvent.click(screen.getByRole('checkbox'));
+
+        expect(within(screen.getByLabelText('Coin control summary')).getByText('Value unknown'))
+            .toBeInTheDocument();
+        expect(screen.getByText('Calculated during review')).toBeInTheDocument();
+        expect(screen.queryByText("Selected inputs don't cover this payment")).toBeNull();
+    });
+
     it('counts memo UTF-16 units and refuses the network-invalid length before compose', async () => {
         const messaging = mount();
         await fillSend();

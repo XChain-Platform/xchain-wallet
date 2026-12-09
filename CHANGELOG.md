@@ -84,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Single-WIF import rechecks wallet and address collisions and writes both linked records in one guarded save.
 - Extension prerelease versions encode patch and lane without collisions or decreases across patch releases.
 - A stamped auto-lock disarm leaves state unchanged when its saved arm cannot be read safely.
+- Broadcast admission reuses only the identical signed transaction claim, and Send and coin control refuse unknown or invalid UTXO values instead of treating them as zero.
 
 ### Security
 - Taproot envelope publishes verify both the approved action and the exact payload before any reveal is signed.

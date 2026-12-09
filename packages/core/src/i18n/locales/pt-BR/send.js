@@ -58,6 +58,7 @@ const messages = {
     "send.advanced.dustTitle": "Abaixo do limite de poeira de {sats} sat",
     "send.advanced.summaryLabel": "Resumo do controle de moedas",
     "send.advanced.selectedTotal": "Total selecionado",
+    'send.advanced.valueUnknown': 'Valor desconhecido',
     "send.advanced.approxChange": "Troco aproximado",
     "send.advanced.changeHelp": "Para onde retorna qualquer moeda nativa restante desta transação. Automático a envia de volta ao endereço pagador ou a um novo endereço quando a rotação de troco está ativada.",
     "send.advanced.freshChange": "um novo endereço",

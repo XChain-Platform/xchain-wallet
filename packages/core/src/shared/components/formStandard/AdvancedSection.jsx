@@ -24,6 +24,8 @@ import '../../../i18n/locales/en/ui.js';
 import { defaultRegistry } from '../../../registry/index.js';
 import { formatNativeBaseUnits, tickerForDescriptor } from '../../../registry/coinTicker.js';
 import { dustThresholdForCoin } from '../../../sdk/nativeFeePreflight.js';
+import { exactSats, sumExactSats } from '../../../flows/psbtNetworkFee.js';
+import { utxoListOf } from '../../../flows/txInclusionProbe.js';
 import { AddressField } from '../../../ui/AddressField.jsx';
 import { AddressText } from '../../../ui/AddressText.jsx';
 import { Button } from '../../../ui/Button.jsx';
@@ -70,17 +72,8 @@ const chainRegistry = defaultRegistry();
  */
 export const FormAdvancedContext = createContext(null);
 
-function sats(utxo) {
-    try {
-        const value = BigInt(utxo?.value ?? 0);
-        return value >= 0n ? value : null;
-    } catch {
-        return null;
-    }
-}
-
 function coinAmount(value, descriptor) {
-    if (value === null) return '0';
+    if (value === null) return t('send.advanced.valueUnknown');
     return formatNativeBaseUnits(value < 0n ? 0n : value, descriptor) || '0';
 }
 
@@ -210,10 +203,17 @@ function AdvancedSectionBody({
         if (!open || !shown.coins) return undefined;
         let cancelled = false;
         updateAdvanced(key, { loadState: 'loading' });
+        const markUnavailable = () => updateAdvanced(key, {
+            available: [], loadState: 'error', coinControl: false, selectedKeys: [],
+        });
         Promise.resolve(messaging.getAddressUtxos(chainId, address))
             .then((answer) => {
                 if (cancelled) return;
-                const rows = Array.isArray(answer) ? answer : (Array.isArray(answer?.utxos) ? answer.utxos : []);
+                const rows = utxoListOf(answer);
+                if (rows === null) {
+                    markUnavailable();
+                    return;
+                }
                 const present = new Set(rows.map(utxoKey));
                 updateAdvanced(key, (current) => ({
                     available: rows,
@@ -223,7 +223,7 @@ function AdvancedSectionBody({
             })
             .catch(() => {
                 if (cancelled) return;
-                updateAdvanced(key, { available: [], loadState: 'error', coinControl: false, selectedKeys: [] });
+                markUnavailable();
             });
         return () => { cancelled = true; };
     }, [open, shown.coins, key, chainId, address, messaging]);
@@ -289,7 +289,7 @@ function CoinControl({ entry, entryKey, descriptor, ticker, disabled, coinsNote 
     const { available, loadState, coinControl, selectedKeys } = entry;
     const selected = selectedUtxosOf(entry);
     const selectedSet = new Set(selectedKeys);
-    const selectedTotal = selected.reduce((total, utxo) => total + (sats(utxo) ?? 0n), 0n);
+    const selectedTotal = sumExactSats(selected.map((utxo) => utxo?.value));
     const dustFloor = dustThresholdForCoin(descriptor?.coin);
     return (
         <>
@@ -350,7 +350,7 @@ function CoinControl({ entry, entryKey, descriptor, ticker, disabled, coinsNote 
                         <div className={styles.coinControlRows}>
                             {available.slice(0, COIN_CONTROL_ROW_LIMIT).map((utxo) => {
                                 const k = utxoKey(utxo);
-                                const value = sats(utxo);
+                                const value = exactSats(utxo?.value);
                                 const isDust = value !== null && dustFloor !== null && value < BigInt(dustFloor);
                                 return (
                                     <Checkbox
@@ -366,7 +366,7 @@ function CoinControl({ entry, entryKey, descriptor, ticker, disabled, coinsNote 
                                         label={(
                                             <span className={styles.coinControlValue}>
                                                 <span>
-                                                    {coinAmount(value, descriptor)} {ticker}
+                                                    {coinAmount(value, descriptor)}{value === null ? null : ` ${ticker}`}
                                                     {isDust ? (
                                                         <span
                                                             className={styles.coinControlDust}
@@ -404,7 +404,7 @@ function CoinControl({ entry, entryKey, descriptor, ticker, disabled, coinsNote 
                     <dl className={styles.coinControlSummary} aria-label={t('send.advanced.summaryLabel')} aria-live="polite">
                         <div>
                             <dt>{t('send.advanced.selectedTotal')}</dt>
-                            <dd>{coinAmount(selectedTotal, descriptor)} {ticker}</dd>
+                            <dd>{coinAmount(selectedTotal, descriptor)}{selectedTotal === null ? null : ` ${ticker}`}</dd>
                         </div>
                         {coinsNote ? (
                             <div>

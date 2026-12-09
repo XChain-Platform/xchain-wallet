@@ -61,6 +61,10 @@ const TX_HEX_ALT = signedTxFor({
     inputs: [{ type: 'p2wpkh' }],
     outputs: [{ script: `0014${'dd'.repeat(20)}`, value: 89_000 }],
 }).txHex;
+const SIGNED_OTHER = signedTxFor({
+    inputs: [{ type: 'p2wpkh', txid: '02'.repeat(32) }],
+});
+const TX_HEX_OTHER = SIGNED_OTHER.txHex;
 
 function memCollection() {
     const m = new Map();
@@ -216,6 +220,75 @@ describe('broadcast.queue verifies externally supplied signed bytes', () => {
         });
         expect(broadcastTx).not.toHaveBeenCalled();
         expect(await h.list()).toEqual([bad]);
+    });
+});
+
+describe('broadcast.queue.enqueue own-spend admission', () => {
+    const enqueue = (h, signedTxHex) => h.call('broadcast.queue.enqueue', {
+        walletId: W,
+        chainId: CHAIN,
+        signedTxHex,
+    });
+
+    it('refuses bytes that conflict with a transaction this wallet already sent', async () => {
+        const h = makeHost({ broadcastTx: vi.fn(async () => ({ txid: 'sent-a' })) });
+        const sent = await h.call('broadcast.signedTx', {
+            walletId: W,
+            chainId: CHAIN,
+            txHex: TX_HEX,
+        });
+        expect(sent.ok, JSON.stringify(sent.error ?? {})).toBe(true);
+
+        const response = await enqueue(h, TX_HEX_ALT);
+
+        expect(response.ok).toBe(false);
+        expect(response.error.name).toBe('InputsAlreadySpentError');
+        expect(await h.list()).toEqual([]);
+    });
+
+    it('refuses conflicting queued bytes but permits the identical transaction', async () => {
+        const h = makeHost({ broadcastTx: vi.fn() });
+        expect((await enqueue(h, TX_HEX)).ok).toBe(true);
+
+        const conflict = await enqueue(h, TX_HEX_ALT);
+        const identical = await enqueue(h, TX_HEX);
+
+        expect(conflict.ok).toBe(false);
+        expect(conflict.error.name).toBe('InputsAlreadySpentError');
+        expect(identical.ok, JSON.stringify(identical.error ?? {})).toBe(true);
+    });
+
+    it('permits an identical retry while the first enqueue still holds its claim', async () => {
+        const firstVerdict = deferred();
+        const pendingTxs = memCollection();
+        const findBy = pendingTxs.findBy;
+        let txidReads = 0;
+        pendingTxs.findBy = async (key, value) => {
+            if (key === 'txid' && txidReads++ === 0) await firstVerdict.promise;
+            return findBy(key, value);
+        };
+        const h = makeHost({ broadcastTx: vi.fn(), pendingTxs });
+
+        const first = enqueue(h, TX_HEX);
+        await vi.waitFor(() => expect(txidReads).toBe(1));
+        const retry = await enqueue(h, TX_HEX);
+        firstVerdict.resolve();
+        const initial = await first;
+
+        expect(retry.ok, JSON.stringify(retry.error ?? {})).toBe(true);
+        expect(initial.ok, JSON.stringify(initial.error ?? {})).toBe(true);
+        expect(await h.list()).toHaveLength(1);
+    });
+
+    it('releases admission after discard so conflicting bytes can replace the entry', async () => {
+        const h = makeHost({ broadcastTx: vi.fn() });
+        const first = await enqueue(h, TX_HEX);
+        expect(first.ok, JSON.stringify(first.error ?? {})).toBe(true);
+        expect((await h.call('broadcast.queue.discard', { walletId: W, id: first.result.id })).ok).toBe(true);
+
+        const replacement = await enqueue(h, TX_HEX_ALT);
+
+        expect(replacement.ok, JSON.stringify(replacement.error ?? {})).toBe(true);
     });
 });
 
@@ -869,7 +942,7 @@ describe('a failed rehydrate never lets the next mutation erase the persisted qu
             },
             clear: async () => { backing = {}; },
         };
-        const tracker = trackerFor(SIGNED.prevouts, networks.regtest);
+        const tracker = trackerFor([...SIGNED.prevouts, ...SIGNED_OTHER.prevouts], networks.regtest);
         const sdk = {
             encoder: { broadcastTx: vi.fn(), getUTXOs: tracker.getUTXOs },
             wallet: { getBitcoinNetwork: () => networks.regtest },
@@ -936,13 +1009,13 @@ describe('a failed rehydrate never lets the next mutation erase the persisted qu
 
         // The next mutation now writes a snapshot holding BOTH wallets.
         await h.call('broadcast.queue.enqueue', {
-            walletId: 'w2', chainId: CHAIN, signedTxHex: TX_HEX_ALT, summary: 'B2',
+            walletId: 'w2', chainId: CHAIN, signedTxHex: TX_HEX_OTHER, summary: 'B2',
         });
         await h.settle();
         expect(h.saves.length).toBeGreaterThan(0);
         const last = h.saves[h.saves.length - 1];
         expect(last.w1).toEqual([entry('A1')]);
-        expect(last.w2.map((e) => e.signedTxHex)).toEqual([TX_HEX, TX_HEX_ALT]);
+        expect(last.w2.map((e) => e.signedTxHex)).toEqual([TX_HEX, TX_HEX_OTHER]);
     });
 
     it('retries the load on the next access instead of latching the dead read', async () => {

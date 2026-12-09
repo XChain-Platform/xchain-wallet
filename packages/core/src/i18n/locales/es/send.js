@@ -58,6 +58,7 @@ const messages = {
     'send.advanced.dustTitle': 'Por debajo del umbral de polvo de {sats} sat',
     'send.advanced.summaryLabel': 'Resumen del control de monedas',
     'send.advanced.selectedTotal': 'Total seleccionado',
+    'send.advanced.valueUnknown': 'Valor desconocido',
     'send.advanced.approxChange': 'Cambio aprox.',
     'send.advanced.changeHelp': 'La dirección a la que vuelve cualquier moneda nativa sobrante de esta transacción. Automática la devuelve a la dirección pagadora o a una dirección nueva cuando está activada la rotación del cambio.',
     'send.advanced.freshChange': 'una dirección nueva',

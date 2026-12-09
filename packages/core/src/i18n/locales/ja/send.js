@@ -61,6 +61,7 @@ const messages = {
     'send.advanced.dustTitle': 'ダスト基準の{sats}サトシ未満',
     'send.advanced.summaryLabel': 'コインコントロールの概要',
     'send.advanced.selectedTotal': '選択した合計',
+    'send.advanced.valueUnknown': '値は不明',
     'send.advanced.approxChange': 'おつり（概算）',
     'send.advanced.changeHelp': 'このトランザクションで余ったネイティブコインが戻る先です。「自動」では支払い元のアドレスに戻り、おつりのローテーションがオンの場合は新しいアドレスに戻ります。',
     'send.advanced.freshChange': '新しいアドレス',

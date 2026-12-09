@@ -29,9 +29,8 @@
 // storage does not), so the caller passes the queued outpoints to each claim,
 // and a queued send that does go out holds its coins and names from then on.
 //
-// A claim that went out records its transaction id, so the same signed bytes
-// sent again (a pasted copy of a send the wallet made) are not refused over
-// their own coins.
+// A claim over signed bytes records its transaction id, so an identical retry
+// is not refused over its own coins before or after the first attempt goes out.
 
 import { flows } from '@xchain-wallet/core';
 import { parseRawTx } from '@xchain-wallet/core/signers/verifySignedTx.js';
@@ -158,8 +157,13 @@ export function createOwnSpendLedger({ store, now = () => Date.now(), holdMs = O
             }
             nextClaim += 1;
             const claim = `${at}-${nextClaim}`;
-            for (const o of coins) held.push({ key: keyOf(chainId, o.txid, o.vout), claim, until: at + holdMs });
-            for (const n of sold) held.push({ key: nameKeyOf(chainId, n), claim, until: at + holdMs });
+            // Stamp signed-byte claims so identical retries can share their reservation.
+            // Keep txid-less signing claims exclusive as the fail-closed default.
+            const tx = same ? { txid: same } : {};
+            for (const o of coins) {
+                held.push({ key: keyOf(chainId, o.txid, o.vout), claim, until: at + holdMs, ...tx });
+            }
+            for (const n of sold) held.push({ key: nameKeyOf(chainId, n), claim, until: at + holdMs, ...tx });
             await persist();
             return claim;
         },

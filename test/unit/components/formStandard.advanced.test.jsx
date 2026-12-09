@@ -192,6 +192,55 @@ describe('Advanced section placement', () => {
     });
 });
 
+describe('Advanced coin input loading', () => {
+    it('marks an unrecognised UTXO response unavailable instead of ready and empty', async () => {
+        const messaging = mount();
+        messaging.getAddressUtxos.mockResolvedValueOnce({ outputs: [] });
+
+        fireEvent.click(advancedHeader());
+
+        const coinControl = screen.getByRole('switch', { name: 'Coin control enabled' });
+        await waitFor(() => expect(screen.getByText(
+            "Coin control is unavailable while spendable inputs can't be loaded.",
+        )).toBeInTheDocument());
+        expect(coinControl).toBeDisabled();
+    });
+
+    it('keeps a real empty UTXO array ready', async () => {
+        const messaging = mount();
+        messaging.getAddressUtxos.mockResolvedValueOnce([]);
+
+        fireEvent.click(advancedHeader());
+
+        await waitFor(() => expect(screen.getByRole('switch', { name: 'Coin control enabled' })).not.toBeDisabled());
+        expect(screen.getByText('Choose exactly which coins fund this transaction.')).toBeInTheDocument();
+    });
+
+    it('renders unknown values and makes a mixed selected total unknown', async () => {
+        const messaging = mount();
+        messaging.getAddressUtxos.mockResolvedValueOnce({
+            utxos: [
+                { txid: 'c'.repeat(64), vout: 0 },
+                { txid: 'd'.repeat(64), vout: 1, value: '0.001' },
+                { txid: 'e'.repeat(64), vout: 2, value: -5 },
+                { txid: 'f'.repeat(64), vout: 3, value: '9007199254740993' },
+            ],
+        });
+
+        fireEvent.click(advancedHeader());
+        const coinControl = screen.getByRole('switch', { name: 'Coin control enabled' });
+        await waitFor(() => expect(coinControl).not.toBeDisabled());
+        fireEvent.click(coinControl);
+
+        expect(screen.getAllByText('Value unknown')).toHaveLength(3);
+        expect(screen.getByText(/90,?071,?992\.54740993 BTC/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Select All' }));
+        const summary = screen.getByText('Selected total').closest('div');
+        expect(summary).toHaveTextContent('Value unknown');
+        expect(summary).not.toHaveTextContent('Value unknown BTC');
+    });
+});
+
 describe('Advanced choices reach compose', () => {
     it('merges RBF, the chosen coins and the change address into the shared compose call', async () => {
         const messaging = mount();

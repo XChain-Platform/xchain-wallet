@@ -82,6 +82,7 @@ const messages = {
     'send.advanced.dustTitle': 'Below the {sats} sat dust threshold',
     'send.advanced.summaryLabel': 'Coin control summary',
     'send.advanced.selectedTotal': 'Selected total',
+    'send.advanced.valueUnknown': 'Value unknown',
     'send.advanced.approxChange': 'Approx. change',
     'send.advanced.changeHelp': 'Where any leftover native coin from this transaction returns. Automatic sends it back to the paying address, or to a fresh one when change rotation is on.',
     'send.advanced.freshChange': 'a fresh address',
