@@ -495,7 +495,9 @@ derive_extension_version() {
             (( value <= 65535 )) || return 1
         done
         (( 10#$lane_number > 0 )) || return 1
-        printf '0.%d.%d.%d' "$((10#$major))" "$((10#$minor))" "$((10#$lane_number))"
+        (( 10#$lane_number <= 99 )) || return 1
+        (( 10#$patch <= 654 )) || return 1
+        printf '0.%d.%d.%d' "$((10#$major))" "$((10#$minor))" "$((10#$patch * 100 + 10#$lane_number))"
         return 0
     elif [[ "$release" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)-respin\.([0-9]+)$ ]]; then
         major="${BASH_REMATCH[1]}" minor="${BASH_REMATCH[2]}" patch="${BASH_REMATCH[3]}"
@@ -521,7 +523,7 @@ TAG_RELEASE_VERSION="${TAG#v}"
 if ! EXPECTED_EXTENSION_VERSION="$(derive_extension_version "$TAG_RELEASE_VERSION")"; then
     echo "sign.sh: --tag '$TAG' cannot be represented as a Chrome extension version." >&2
     echo "  Expected M.m.p, M.m.p-rc.N, M.m.p-beta.N or M.m.p-respin.N" >&2
-    echo "  with components from 0 through 65535 and a positive lane number." >&2
+    echo "  with components from 0 through 65535; rc/beta lanes use 1 through 99 and patches 0 through 654." >&2
     exit 2
 fi
 VERSION_MISMATCH=""
