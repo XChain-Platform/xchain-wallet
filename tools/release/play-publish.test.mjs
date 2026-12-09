@@ -148,3 +148,30 @@ test('bad usage exits 2', async () => {
     assert.equal(await main(['release', '--name', '0.344.0'], h.io), 2);
     assert.equal(await main(['raise', '--name', '0.344.0', '--fraction', '1.5'], h.io), 2);
 });
+
+for (const [label, wearTracks] of [
+    ['no wear track entry', []],
+    ['an empty wear track', [{ track: 'wear:production', releases: [] }]],
+]) {
+    test(`release completes the first wear release (${label}) and stages phone`, async () => {
+        const h = harness({ tracks: [{ track: 'production', releases: [{ name: '0.343.1', status: 'completed', versionCodes: ['400'] }] }, ...wearTracks] });
+        assert.equal(await main(rel(), h.io), 0);
+        const all = puts(h.calls);
+        const phone = all.find((c) => c.url.endsWith('/tracks/production'));
+        const wear = all.filter((c) => c.url.endsWith('wear:production'));
+        assert.deepEqual(phone.body.releases, [{ name: '0.344.0', status: 'inProgress', userFraction: 0.2, versionCodes: ['500'] }]);
+        assert.equal(wear.length, 1);
+        assert.deepEqual(wear[0].body, { track: 'wear:production', releases: [{ name: '0.344.0', status: 'completed', versionCodes: ['501'] }] });
+        assert.ok(!wear.some((c) => c.body.releases.some((r) => r.status === 'inProgress' || 'userFraction' in r)));
+        assert.match(h.out.join(''), /first release on the track cannot be staged/);
+        assert.ok(has(h.calls, ':commit'));
+    });
+}
+
+test('complete tolerates a wear release that is already completed', async () => {
+    const h = harness({ tracks: [
+        { track: 'production', releases: [{ name: '0.344.0', status: 'inProgress', userFraction: 0.2, versionCodes: ['500'] }] },
+        { track: 'wear:production', releases: [{ name: '0.344.0', status: 'completed', versionCodes: ['501'] }] },
+    ] });
+    assert.equal(await main(['complete', '--name', '0.344.0'], h.io), 0);
+});
