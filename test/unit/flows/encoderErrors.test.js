@@ -262,6 +262,17 @@ describe('encoderErrorMessage', () => {
         expect(refused).not.toMatch(/try again in a moment/i);
     });
 
+    it('words a keyed-encoder 401 or 403 as an access refusal pointing at the endpoint setting', () => {
+        for (const status of ['401', '403']) {
+            const copy = encoderErrorMessage(
+                sdkEncoderError(`ENCODER_HTTP_${status}`, `Encoder returned HTTP ${status} for method create_tx`), {});
+            expect(copy, status).toContain(`error ${status}`);
+            expect(copy, status).toMatch(/did not accept this wallet/i);
+            expect(copy, status).toMatch(/custom transaction service in Settings/i);
+            expect(copy, status).not.toMatch(/refused this request/i);
+        }
+    });
+
     it('passes the service reason through on an RPC error, without the developer prefix', () => {
         const copy = encoderErrorMessage(
             sdkEncoderError('ENCODER_RPC_ERROR', 'Encoder RPC error: insufficient funds in the funding set'), {});
