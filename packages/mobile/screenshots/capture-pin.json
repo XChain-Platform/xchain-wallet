@@ -2,11 +2,11 @@
     "_comment": "Written by tools/release/verify-listing-assets.mjs (--write --set ios), normally from the end of a successful packages/mobile/scripts/screenshots.sh run. Records WHICH BUILD the store listing images depict, which their pixel dimensions cannot say. Do not hand-edit: a pin that was not written by a capture is a claim about a capture nobody watched.",
     "set": "ios",
     "capturedFrom": {
-        "commit": "d2471c3bbe199bf01a499f6933cfc96e869d91a6",
-        "version": "0.344.0",
+        "commit": "781f6615948ad86d0c6048b5d6e4cafc0ca44f8c",
+        "version": "0.343.1",
         "how": "capture"
     },
-    "observedAt": "2026-12-09T15:39:23.827Z",
+    "observedAt": "2026-12-09T22:22:17.969Z",
     "assets": {
         "iphone-17-pro-max/01-balances.png": {
             "sha256": "4fdca312dc3e56472065ece0400d0928c62a19ef24ed2f12ee53900108aca999",
@@ -33,25 +33,25 @@
             "shows": "iPhone 6.9\": Settings"
         },
         "ipad-pro-13-inch-m5/01-balances.png": {
-            "sha256": "5b363b3a5813824285093c325ed217c218aa93c8c310981040a05edb64fa6a18",
+            "sha256": "b465320ee994744d648621633403bb4089f7321dcb69f71b7d7c5885853a83be",
             "width": 2064,
             "height": 2752,
             "shows": "iPad 13\": Balances (the wallet home screen)"
         },
         "ipad-pro-13-inch-m5/02-receive.png": {
-            "sha256": "b8cd845c2760bffbdeee68e92b5d6ebca136fc0e5ad3e8f7d80956c0d12a8c84",
+            "sha256": "7153ebf38ab406072cf47d1d5d27df860f2f0199de63e87ffa142ffb5c4160cb",
             "width": 2064,
             "height": 2752,
             "shows": "iPad 13\": Receive, with the address QR"
         },
         "ipad-pro-13-inch-m5/03-send.png": {
-            "sha256": "e75ec89b4369c4b4a7e522c3c57d252d6ebfbd5955557aa3d5b5b281478576c0",
+            "sha256": "943dbd4f3d1a106f0505317ecdac99456678f1ddc50bba2f2c67eed227cff171",
             "width": 2064,
             "height": 2752,
             "shows": "iPad 13\": Send"
         },
         "ipad-pro-13-inch-m5/04-settings.png": {
-            "sha256": "a56c3c0fa518644afe6426ee9361ed871cdb7ea4d0b466b40415bba7da4fa293",
+            "sha256": "4648e272fcd38cdb65d9b8a374e311c962593c2b18f5f9fe3f8ad0ba8eb2832c",
             "width": 2064,
             "height": 2752,
             "shows": "iPad 13\": Settings"
