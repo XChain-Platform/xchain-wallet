@@ -55,7 +55,9 @@ describe('core CSS module media breakpoints', () => {
         expect(combined).not.toMatch(/\b(?:359|399|599|601|639|833|1023)px\b/);
         expect(modules.get('shared/commandPalette/CommandPalette.module.css'))
             .toContain('@media not all and (min-width: 640px)');
-        expect(modules.get('shared/routes/IssueTokenForm.module.css'))
+        // IssueTokenForm's 400px block styled only an unused bet class and was
+        // removed (operator ruling 2026-12-09); AmountField holds the form.
+        expect(modules.get('shared/components/AmountField.module.css'))
             .toContain('@media not all and (min-width: 400px)');
         expect(modules.get('shared/routes/ManageToken.module.css')).not.toContain('@media');
         // The shared details rows are label-left value-right at every width,

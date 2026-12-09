@@ -262,10 +262,14 @@ for (const label of ['web', 'desktop']) {
 // routes in a swappable surface module (`surfaces/dex.jsx` when the DEX
 // surface is compiled in, which is the same build in which the palette emits
 // the DEX rows at all).
+// The betting surface (`surfaces/betting.jsx`) is mounted by the default web
+// and desktop builds; its renderRoute(view) opens each block with
+// `view === 'x'`, read here in the shells' `unlockedView` form. The
+// apple-store build swaps it out and emits no betting palette row.
 const shellRouteSources = {
-    web: ['packages/web/src/App.jsx', 'packages/web/src/surfaces/dex.jsx'],
+    web: ['packages/web/src/App.jsx', 'packages/web/src/surfaces/dex.jsx', 'packages/web/src/surfaces/betting.jsx'],
     'extension popup': ['packages/extension/src/popup/App.jsx'],
-    desktop: ['packages/desktop/renderer/App.jsx'],
+    desktop: ['packages/desktop/renderer/App.jsx', 'packages/web/src/surfaces/betting.jsx'],
 };
 // Written exemptions only, one reason each. A destination added here is a
 // decision that the row should not exist for that shell, not a way to quiet
@@ -291,7 +295,11 @@ assert.ok(paletteDestinations.length >= 40,
     `buildCommands' go() destinations were extracted (${paletteDestinations.length} found)`);
 
 for (const [label, paths] of Object.entries(shellRouteSources)) {
-    const routeSrc = paths.map(read).join('\n');
+    const routeSrc = paths
+        .map((path) => (path.endsWith('surfaces/betting.jsx')
+            ? read(path).replace(/\bview\s*===/g, 'unlockedView ===')
+            : read(path)))
+        .join('\n');
     for (const dest of paletteDestinations) {
         if (destinationExemptions[dest] || shellDestinationExemptions[label]?.[dest]) continue;
         assert.ok(

@@ -194,7 +194,11 @@ if (!isProbeImport) describe('English namespace files', () => {
 
 if (!isProbeImport) describe('modules that render English keys', () => {
     // i18n/index.js is the loader: it imports the startup files on purpose.
-    const modules = Object.entries(sources).filter(([path]) => !path.endsWith('core/src/i18n/index.js'));
+    // web/src/surfaces/registry.js is a build-time table: it names the key
+    // prefixes the locale strip removes from an apple-store bundle and renders
+    // nothing.
+    const modules = Object.entries(sources).filter(([path]) => !path.endsWith('core/src/i18n/index.js')
+        && !path.endsWith('web/src/surfaces/registry.js'));
 
     it('scans the wallet shells', () => {
         expect(modules.length).toBeGreaterThan(500);

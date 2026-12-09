@@ -53,6 +53,7 @@ import '../i18n/locales/en/screens/g09.js';
 import '../i18n/locales/en/screens/g13.js';
 import '../i18n/locales/en/screens/g14.js';
 import '../i18n/locales/en/walletMenu.js';
+import { BETTING_ACTION_ENTRIES, BETTING_ACTION_ENTRY_IDS } from './bettingSurface.js';
 
 /**
  * @typedef {Object} ActionEntryDef
@@ -245,12 +246,8 @@ export const ACTION_ENTRY_DEFS = Object.freeze([
         labelKey: 'walletMenu.group.governance',
         descriptionKey: 'actionsMenu.governancePollsDescription',
     },
-    {
-        id: 'bet-markets',
-        handler: 'onBetting',
-        labelKey: 'walletMenu.row.betting',
-        descriptionKey: 'actionsMenu.betMarketsDescription',
-    },
+    // The betting surface's row (bettingSurface.js); none when it is hidden.
+    ...BETTING_ACTION_ENTRIES,
     {
         id: 'cosigner-accounts',
         handler: 'onCoSignerAccounts',
@@ -330,7 +327,7 @@ export const ACTION_GROUPS = Object.freeze([
         labelKey: 'actionsMenu.groupSharedControl',
         entryIds: Object.freeze([
             'multisig-create', 'multisig-sign', 'governance-polls',
-            'bet-markets', 'cosigner-accounts',
+            ...BETTING_ACTION_ENTRY_IDS, 'cosigner-accounts',
         ]),
     },
     {

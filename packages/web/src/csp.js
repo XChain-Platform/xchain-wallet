@@ -62,7 +62,29 @@ import {
 // and one more thing to explain to an app-store reviewer.
 export const DEFAULT_BUILD_PROFILE = 'default';
 export const STORE_BUILD_PROFILE = 'store';
-export const BUILD_PROFILES = Object.freeze([DEFAULT_BUILD_PROFILE, STORE_BUILD_PROFILE]);
+// `apple-store` is `store` for the two Apple App Store builds (the iOS app
+// and the Mac App Store app). It carries every `store` behaviour (CSP,
+// sourcemaps off, no style guide, regtest sidecar stripped) and differs only
+// in the surfaces it compiles out (`src/surfaces/registry.js`). Google Play
+// keeps `store`, so a surface Apple refuses does not leave the Play build.
+export const APPLE_STORE_BUILD_PROFILE = 'apple-store';
+export const BUILD_PROFILES = Object.freeze([
+    DEFAULT_BUILD_PROFILE,
+    STORE_BUILD_PROFILE,
+    APPLE_STORE_BUILD_PROFILE,
+]);
+
+/**
+ * True for every profile that gets the store treatment (store CSP, no
+ * sourcemaps, no style guide). One predicate, so a new store profile cannot
+ * quietly miss one of the store gates.
+ *
+ * @param {string} profile
+ * @returns {boolean}
+ */
+export function isStoreBuildProfile(profile) {
+    return profile === STORE_BUILD_PROFILE || profile === APPLE_STORE_BUILD_PROFILE;
+}
 
 function endpointOrigin(endpoint) {
     const url = new URL(endpoint.defaultUrl);
@@ -166,7 +188,7 @@ function assertBuildProfile(profile) {
 
 export function profileAllowsTrezorConnect(profile = DEFAULT_BUILD_PROFILE) {
     assertBuildProfile(profile);
-    return profile !== STORE_BUILD_PROFILE;
+    return !isStoreBuildProfile(profile);
 }
 
 /**

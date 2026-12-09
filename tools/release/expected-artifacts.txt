@@ -321,10 +321,16 @@ optional  xchain-wallet-v*[0-9].apk         store    -         deferred-android
 # while the ceremony leg that builds it stays opt-in behind
 # XCHAIN_BUILD_ANDROID_FULL=1.
 optional  xchain-wallet-v*-full.apk         default  -         deferred-android
-optional  xchain-wallet-ios-v*.ipa          store    -         store
-# Keep the MAS lane on `default` because it packages the same desktop build
-# as the dmg and zip. Change it only with a distinct desktop profile.
-optional  *-mas.pkg                         default  universal store
+# THE APPLE APP STORE ROWS are `apple-store` (operator ruling 2026-12-09,
+# after App Review 2.5.19): the betting surface is compiled out of both App
+# Store apps and nothing else changes. For the .ipa that is the `store` web
+# build less `HIDDEN_SURFACES['apple-store']`. For the `-mas.pkg` it is the
+# desktop build the dmg and zip carry, with its renderer built at
+# `apple-store` (XCHAIN_BUILD_MAS=1 selects it; the mas beforePack hook
+# refuses any other renderer stamp), so the two Apple apps carry the same
+# surface set. Google Play keeps `store`; every other row keeps betting.
+optional  xchain-wallet-ios-v*.ipa          apple-store  -         store
+optional  *-mas.pkg                         apple-store  universal store
 #
 # The Microsoft Store package (§15). Optional for the same reason
 # as `-mas.pkg`: the channel is a goal, the Partner Center identity does

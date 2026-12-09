@@ -105,7 +105,7 @@ for (const html of htmlEntries) {
     let label = `${html} -> ${m[1]}`;
     // A boot entry (src/popup/boot.js) loads the app with one dynamic
     // import so the page's first load stays small; follow that one hop.
-    const boot = entrySrc.match(/^import\('\.\/([^']+)'\);$/m);
+    const boot = entrySrc.match(/^\s*import\('\.\/([^']+)'\);$/m);
     if (boot && !/installExtensionWipeHook\(\)/.test(entrySrc)) {
         const next = join(dirname(entry), boot[1]);
         entrySrc = readFileSync(next, 'utf8');

@@ -11,6 +11,7 @@
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/screens/g16b.js';
 import { WALLET_TAB_BAR_IDS } from './walletMenu.js';
+import { BETTING_NAV_SECTIONS, BETTING_ROUTE_COMPONENTS, BETTING_TRADE_DESTINATIONS } from './bettingSurface.js';
 
 const GROUPED_ROUTES = {
     home: [
@@ -123,10 +124,8 @@ const GROUPED_ROUTES = {
         ['cancel-swap', 'CancelSwapForm', { chainId: 'bitcoin-mainnet', actionIndex: '1' }],
         ['cross-chain-swap', 'CrossChainSwapForm'],
         ['cross-chain-order', 'CrossChainOrderForm'],
-        ['bet-markets', 'BetFeedsList'],
-        ['bet-market-detail', 'BetFeedDetail'],
-        ['bet-oracle-record', 'OracleRecord'],
-        ['bet-create', 'CreateBetFeedForm'],
+        // The betting surface's routes (bettingSurface.js); none when hidden.
+        ...BETTING_ROUTE_COMPONENTS,
         // The Trade page a market's Buy, Sell or book price opens.
         ['market-trade', 'MarketTrade'],
     ],
@@ -246,10 +245,7 @@ const ROUTE_NAV_SECTION_OVERRIDES = {
     'governance-delegate': 'governance-polls',
     'governance-delegations': 'governance-polls',
     'governance-clear-delegation': 'governance-polls',
-    'bet-markets': 'bet-markets',
-    'bet-market-detail': 'bet-markets',
-    'bet-oracle-record': 'bet-markets',
-    'bet-create': 'bet-markets',
+    ...BETTING_NAV_SECTIONS,
     'cosigner-accounts': 'cosigner-accounts',
     'cosigner-provision': 'cosigner-accounts',
     'cosigner-detail': 'cosigner-accounts',
@@ -320,7 +316,7 @@ export const SIDEBAR_NAV_GROUPS = Object.freeze([
     Object.freeze({
         id: 'trade',
         labelKey: 'components.leftNav.groupTrade',
-        destinations: Object.freeze(['markets', 'market-activity', 'dispensers-list', 'bet-markets']),
+        destinations: Object.freeze(['markets', 'market-activity', 'dispensers-list', ...BETTING_TRADE_DESTINATIONS]),
     }),
     Object.freeze({
         id: 'network',

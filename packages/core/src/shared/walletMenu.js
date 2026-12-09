@@ -16,6 +16,7 @@
 
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/walletMenu.js';
+import { BETTING_WALLET_MENU_ROWS } from './bettingSurface.js';
 
 /**
  * @typedef {'spendable' | 'dex' | 'vm' | 'btc' | 'governance'} WalletMenuGate
@@ -89,7 +90,8 @@ export const WALLET_MENU_GROUPS = Object.freeze([
             { id: 'obligations', labelKey: 'walletMenu.row.paymentsDue', icon: 'ClockIcon' },
             // Not DEX-gated: a match made on another device can come due here.
             { id: 'coinpay', labelKey: 'walletMenu.row.payOrder', icon: 'SendIcon', gate: 'spendable' },
-            { id: 'bet-markets', labelKey: 'walletMenu.row.betting', icon: 'HandshakeIcon' },
+            // The betting surface's row (bettingSurface.js); none when hidden.
+            ...BETTING_WALLET_MENU_ROWS,
         ],
     },
     {

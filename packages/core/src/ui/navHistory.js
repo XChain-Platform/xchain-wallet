@@ -25,6 +25,7 @@
 // gesture still pops a root page to Home.
 
 import { createContext, createElement, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { BETTING_RESTORE_RULES } from '../shared/bettingSurface.js';
 
 /** The page every history starts from and falls back to when nothing is left to pop. */
 export const NAV_HOME = 'home';
@@ -274,7 +275,8 @@ const ITEM_FIELDS = Object.freeze({
     'contract-detail': ['contractRef', ['chainId', 'contractActionIndex']],
     'stake-detail': ['stakingRef', ['kind', 'chainId', 'address']],
     'governance-poll-detail': ['governanceRef', ['chainId', 'pollIndex']],
-    'bet-market-detail': ['betRef', ['chainId', 'feedIndex']],
+    // The betting surface's detail page (bettingSurface.js); none when hidden.
+    ...BETTING_RESTORE_RULES,
     'wallet-details': ['walletDetailsId', null],
     'account-details': ['accountDetailsId', null],
     'cosigner-detail': ['coSignerAccountId', null],

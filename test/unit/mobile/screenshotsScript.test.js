@@ -23,12 +23,14 @@ afterEach(() => {
 });
 
 describe('screenshots.sh', () => {
-    it('captures a named simulator from a store-profile fixture', () => {
-        const fixture = makeFixture({ profile: 'store' });
+    // App Store listing shots come from the Apple App Store build, which is
+    // the apple-store profile: store without betting (ruling 2026-12-09).
+    it('captures a named simulator from an apple-store-profile fixture', () => {
+        const fixture = makeFixture({ profile: 'apple-store' });
         const result = run(fixture, ['iPhone 17 Pro']);
 
         expect(result.status).toBe(0);
-        expect(result.stdout).toContain("staged bundle profile is 'store'");
+        expect(result.stdout).toContain("staged bundle profile is 'apple-store'");
         expect(result.stdout).toContain('=== iPhone 17 Pro ===');
         expect(result.stdout).toContain('pinning the set to abc1234');
         expect(readFileSync(fixture.log, 'utf8')).toContain(
@@ -39,17 +41,17 @@ describe('screenshots.sh', () => {
         );
     });
 
-    it('refuses a staged bundle whose profile is not store', () => {
-        const fixture = makeFixture({ profile: 'default' });
+    it.each(['default', 'store'])('refuses a staged bundle whose profile is %s', (profile) => {
+        const fixture = makeFixture({ profile });
         const result = run(fixture);
 
         expect(result.status).toBe(1);
-        expect(result.stderr).toContain("profile 'default', refusing to shoot a listing set");
+        expect(result.stderr).toContain(`profile '${profile}', refusing to shoot a listing set`);
         expect(readFileSync(fixture.log, 'utf8')).toBe('');
     });
 
     it('reports available devices when the simulator is absent', () => {
-        const fixture = makeFixture({ profile: 'store' });
+        const fixture = makeFixture({ profile: 'apple-store' });
         const result = run(fixture, ['iPhone Missing']);
 
         expect(result.status).toBe(1);

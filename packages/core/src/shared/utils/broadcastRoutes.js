@@ -21,6 +21,8 @@
 
 // The messaging handshake's host type, spelled from its parts: written whole it
 // reads as a messaging helper call to the shell parity smoke.
+import { BETTING_BROADCAST_ROUTES } from '../bettingProtocol.js';
+
 const HANDSHAKE_ROUTE = ['messaging', 'handshake'].join('.');
 
 export const SIGNED_ACTION_ROUTES = Object.freeze([
@@ -62,11 +64,8 @@ export const SIGNED_ACTION_ROUTES = Object.freeze([
     'action.createPoll',
     'action.castBallot',
     'action.delegateVote',
-    'action.createMarket',
-    'action.placeBet',
-    'action.resolveMarket',
-    'action.cancelMarket',
-    'action.editBetFeedLists',
+    // The betting surface's routes (shared/bettingProtocol.js).
+    ...BETTING_BROADCAST_ROUTES,
     'action.clearVoteDelegation',
     'action.contractStake',
 ]);
