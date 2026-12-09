@@ -16,6 +16,7 @@
 // in an SDKFactory; core just calls it.
 
 import { installSdkNetworkPolicy, sharedExplorerLimiter } from './explorerRateLimit.js';
+import { encoderRelayUrl, installEncoderRelayFallback } from './encoderRelayFallback.js';
 import { explorerPubkeyMatchesAddress } from './recipientPubkeyBinding.js';
 import { installExactNativeFeeQuoteFallback } from '../flows/nativeFeeRequote.js';
 
@@ -267,11 +268,12 @@ export class SDKRegistry {
         const over = this._endpointOverrides[chainId] ?? {};
         const hubUrl = overrideUrl(over.hubUrl) ?? joinEndpoint(d.hub);
         const explorerUrl = overrideUrl(over.explorerUrl) ?? joinEndpoint(d.explorer);
-        const sdk = this._sdkFactory({
+        const encoderOverride = overrideUrl(over.encoderUrl);
+        const factoryOpts = (encoderUrl) => ({
             network: chainId,
             explorerUrl,
             exactQuoteUrl: explorerUrl,
-            encoderUrl: overrideUrl(over.encoderUrl) ?? joinEndpoint(d.encoder),
+            encoderUrl,
             ...(hubUrl ? { hubUrl } : {}),
             // Bounded network patience: the real XChainSDK honors
             // `timeout` + `retry` per client; the dev mock ignores them.
@@ -279,9 +281,25 @@ export class SDKRegistry {
             retry: this._networkOptions.retry,
             ...(this._networkOptions.pool ? { pool: this._networkOptions.pool } : {}),
         });
+        const sdk = this._sdkFactory(factoryOpts(encoderOverride ?? joinEndpoint(d.encoder)));
+        // A user-chosen encoder is theirs to key; only the bundled one gets the hub relay,
+        // and regtest runs against an open local encoder.
+        const relayUrl = !encoderOverride && d.networkKind !== 'regtest' ? encoderRelayUrl(hubUrl) : '';
+        if (relayUrl) {
+            let relay = null;
+            installEncoderRelayFallback(sdk.encoder, () => {
+                relay ??= this._wrapPolicy(this._sdkFactory(factoryOpts(relayUrl)));
+                return relay.encoder;
+            });
+        }
         bindMessagingPubkeyLookups(sdk, d);
         installExactNativeFeeQuoteFallback(sdk, explorerUrl);
         // Every chain's SDK traffic shares one per-host gate for retries and pacing.
+        return this._wrapPolicy(sdk);
+    }
+
+    /** @param {XChainSDKLike} sdk */
+    _wrapPolicy(sdk) {
         return this._rateLimiter ? installSdkNetworkPolicy(sdk, this._rateLimiter) : sdk;
     }
 
