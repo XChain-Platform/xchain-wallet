@@ -8,6 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
+import { posix } from 'node:path';
 import { parse } from '@babel/parser';
 import _traverse from '@babel/traverse';
 import { describe, expect, it } from 'vitest';
@@ -54,8 +55,10 @@ function siblingProgramScope(key) {
 function followRelativeImport(binding) {
     if (!currentFile || !binding?.path.isImportSpecifier()) return binding;
     const from = binding.path.parentPath.node.source.value;
-    if (!from.startsWith('./')) return binding;
-    const target = `${currentFile.slice(0, currentFile.lastIndexOf('/'))}/${from.slice(2)}`;
+    // A parent-relative import counts too (LeftNav and the command registry
+    // read the betting surface's sidebar keys from ../bettingSurface.js).
+    if (!from.startsWith('./') && !from.startsWith('../')) return binding;
+    const target = posix.join(currentFile.slice(0, currentFile.lastIndexOf('/')), from);
     const key = Object.keys(sources).find((k) => k.replace(/^(\.\.\/)+/, '') === target);
     if (!key) return binding;
     const imported = binding.path.node.imported;
@@ -106,6 +109,14 @@ function staticStrings(node, scope, seenBindings = new Set()) {
     }
     if (node.type === 'MemberExpression') {
         return staticStrings(node.object, scope, seenBindings);
+    }
+    // Object.freeze({ ... }) is the table it freezes.
+    if (node.type === 'CallExpression'
+        && node.callee.type === 'MemberExpression'
+        && node.callee.object.type === 'Identifier' && node.callee.object.name === 'Object'
+        && node.callee.property.type === 'Identifier' && node.callee.property.name === 'freeze'
+        && node.arguments.length === 1) {
+        return staticStrings(node.arguments[0], scope, seenBindings);
     }
     if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
         const binding = followRelativeImport(scope.getBinding(node.callee.name));

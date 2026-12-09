@@ -11,11 +11,12 @@
 // The frozen list follows the protocol-fee paths in the indexer's action
 // handlers. ISSUE is conditional because updating an existing token is free.
 import { isNativeFeeMandatory } from '../registry/nativeFee.js';
+import { BETTING_ACTIONS } from '../shared/bettingProtocol.js';
 
 export const FEE_BEARING_ACTIONS = Object.freeze([
     'AIRDROP',
     'BATCH',
-    'BET',
+    ...BETTING_ACTIONS,
     'CALLBACK',
     'DEPLOY',
     'DISPENSER',

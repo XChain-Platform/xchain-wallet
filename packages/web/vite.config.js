@@ -39,13 +39,13 @@ import {
 // here, so the CSP and the stamp written into the dist cannot disagree.
 import {
     PROFILE_STAMP_FILE,
-    STORE_BUILD_PROFILE,
+    isStoreBuildProfile,
     profileStampFor,
     resolveBuildProfile,
 } from './buildProfile.js';
-// Which SURFACES this profile carries. The registry is data; the two
-// pieces below are the mechanism that acts on it.
-import { SURFACE_MODULES, hiddenSurfacesFor } from './src/surfaces/registry.js';
+// Which SURFACES this profile carries. The registry is data; surfaceBuild.js
+// is the mechanism that acts on it, shared with the desktop renderer build.
+import { surfaceAliasesFor, surfaceBuildPlugins } from './surfaceBuild.js';
 // Keep the SDK's regtest full-node sidecar (a Node-only dev path, and the
 // `fullnode.regtest.json` literal beside it) out of a `store` bundle. Inert in
 // every other profile; fails the build shut if a marker survives.
@@ -59,60 +59,23 @@ import {
 } from './bundleBudget.js';
 
 const BUILD_PROFILE = resolveBuildProfile();
-const HIDDEN_SURFACES = hiddenSurfacesFor(BUILD_PROFILE);
 
 // Swap each hidden surface's module for its inert twin, so the surface's route
 // Components are never imported and never reach the bundle (a hidden surface
 // is COMPILED OUT, not switched off - a surface that can be switched back on is
-// a guideline 2.3.1 hidden feature). No profile hides a surface today, so this
-// list is empty in every real build; see `src/surfaces/registry.js`. The regex
-// covers the whole specifier so the replacement is the absolute path, not a
-// suffix graft, and it matches from any importer's relative depth.
-const surfaceAliases = HIDDEN_SURFACES.map((surface) => ({
-    find: new RegExp(`^(?:.*/)?surfaces/${surface}\\.jsx$`),
-    replacement: fileURLToPath(
-        new URL(`./src/surfaces/${surface}.hidden.jsx`, import.meta.url),
-    ),
-}));
+// a guideline 2.3.1 hidden feature). Only `apple-store` hides a surface today
+// (`betting`); see `src/surfaces/registry.js`. The regex covers the whole
+// specifier so the replacement is the absolute path, not a suffix graft, and
+// it matches from any importer's relative depth.
+const surfaceAliases = surfaceAliasesFor(BUILD_PROFILE);
 
-// FAIL SHUT if a hidden surface's code gets into the graph anyway.
-//
-// The alias only helps as long as the surface module is the ONLY importer of
-// those route components. A second import added anywhere (a shared index, a
-// lazy route, a helper reaching for one component) would put the whole surface
-// back into a bundle whose profile hides it while every label still said it
-// was absent - a false claim inside a signed manifest, which the compile-out
-// exists to prevent. So the build refuses rather than shipping it, and says
-// which module and which importer did it.
-const surfaceGuardPlugin = {
-    name: 'xchain-hidden-surface-guard',
-    // MUST be 'pre'. A 'post' plugin's resolveId never runs: Vite's own
-    // resolver answers first and the first non-null answer wins, so the guard
-    // silently passed everything (measured - it let a deliberate second import
-    // of MarketsList straight through). 'pre' runs first, and `this.resolve`
-    // with skipSelf hands the work to the normal chain and inspects the answer.
-    enforce: 'pre',
-    async resolveId(source, importer, options) {
-        if (HIDDEN_SURFACES.length === 0) return null;
-        const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
-        if (!resolved || resolved.external) return null;
-        const id = resolved.id.split('?')[0].replace(/\\/g, '/');
-        for (const surface of HIDDEN_SURFACES) {
-            for (const mod of SURFACE_MODULES[surface] ?? []) {
-                if (id.endsWith(`/${mod}`)) {
-                    this.error(
-                        `build profile ${JSON.stringify(BUILD_PROFILE)} hides the`
-                        + ` ${JSON.stringify(surface)} surface, but ${mod} was imported`
-                        + ` by ${importer ?? '<entry>'}. Only src/surfaces/${surface}.jsx`
-                        + ' may import it, and that module is aliased away in this'
-                        + ' profile. See src/surfaces/registry.js.',
-                    );
-                }
-            }
-        }
-        return null;
-    },
-};
+// FAIL SHUT if a hidden surface's code gets into the graph anyway, swap the
+// surface's other twins (core, host, messaging) and drop its copy from every
+// locale. The alias above only helps as long as the surface module is the ONLY
+// importer of those route components; a second import added anywhere would
+// put the surface back into a bundle whose profile hides it while every label
+// still said it was absent, so the build refuses instead. See surfaceBuild.js.
+const surfacePlugins = surfaceBuildPlugins(BUILD_PROFILE);
 // Subresource Integrity. The CSP says WHERE scripts may come from; SRI
 // pins WHAT they contain, so a tampered bundle on the asset host cannot execute
 // in a page that holds the user's decrypted seed. Build-only, like the CSP.
@@ -163,7 +126,7 @@ const styleGuideBuildPlugin = {
     apply: 'build',
     configResolved(config) { mainOutDir = resolvePath(config.root, config.build.outDir); },
     async closeBundle() {
-        if (STYLE_GUIDE_PASS || BUILD_PROFILE === STORE_BUILD_PROFILE) return;
+        if (STYLE_GUIDE_PASS || isStoreBuildProfile(BUILD_PROFILE)) return;
         const { build } = await import('vite');
         process.env.XCHAIN_WEB_STYLE_GUIDE_PASS = '1';
         try {
@@ -490,7 +453,7 @@ export default defineConfig({
         // way: packages/desktop and packages/extension both set sourcemap
         // false. The web shell is the outlier, and the mobile shells inherited
         // the outlier by bundling its output rather than by deciding anything.
-        sourcemap: BUILD_PROFILE !== STORE_BUILD_PROFILE,
+        sourcemap: !isStoreBuildProfile(BUILD_PROFILE),
         rollupOptions: {
             ...(STYLE_GUIDE_PASS
                 ? { input: fileURLToPath(new URL('./style-guide/index.html', import.meta.url)) }
@@ -562,7 +525,7 @@ export default defineConfig({
         }),
         styleGuidePlugin,
         styleGuideBuildPlugin,
-        surfaceGuardPlugin,
+        ...surfacePlugins,
         regtestSidecarPlugin(BUILD_PROFILE),
         cspPlugin,
         // Last: must see the final tag set + final bundle bytes.

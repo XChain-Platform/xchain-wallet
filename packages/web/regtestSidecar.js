@@ -57,7 +57,7 @@
 // BUILD-ONLY, like `sri.js` and `buildProfile.js` beside it: nothing here
 // reaches the browser bundle.
 
-import { STORE_BUILD_PROFILE } from './src/csp.js';
+import { STORE_BUILD_PROFILE, isStoreBuildProfile } from './src/csp.js';
 
 /** The profile this cleanup applies to, imported from the policy owner. */
 export const STORE_PROFILE = STORE_BUILD_PROFILE;
@@ -254,7 +254,8 @@ export function findRegtestSidecarMarkers(text) {
  * @returns {import('vite').Plugin}
  */
 export function regtestSidecarPlugin(profile) {
-    const active = profile === STORE_PROFILE;
+    // Every store profile: `apple-store` is `store` plus hidden surfaces.
+    const active = isStoreBuildProfile(profile);
     let touched = 0;
 
     return {
@@ -285,7 +286,7 @@ export function regtestSidecarPlugin(profile) {
                 const found = findRegtestSidecarMarkers(text);
                 if (found.length > 0) {
                     this.error(
-                        `build profile "${STORE_PROFILE}" must not ship the regtest`
+                        `build profile "${profile}" must not ship the regtest`
                         + ` full-node sidecar, but ${fileName} still contains:`
                         + ` ${found.join(', ')}. The strip in`
                         + ' packages/web/regtestSidecar.js did not recognize the'

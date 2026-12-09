@@ -9,12 +9,16 @@
 // contact legal@dankest.llc.
 
 import { batchLegActionNames } from '../../../core/src/registry/actions.js';
+import { BETTING_ACTIONS, BETTING_REFUSED_ACTIONS } from '../../../core/src/shared/bettingProtocol.js';
 
+// A family whose surface the build hides (shared/bettingProtocol.js) is not
+// in this list, so a site's request for it takes the generic
+// UNSUPPORTED_ACTION path, and a BATCH carrying it is refused below.
 export const SIGN_ACTION_ENABLED = Object.freeze([
     'ADDRESS',
     'AIRDROP',
     'BATCH',
-    'BET',
+    ...BETTING_ACTIONS.filter((name) => !BETTING_REFUSED_ACTIONS.includes(name)),
     'BROADCAST',
     'CALLBACK',
     'COINPAY',
@@ -51,7 +55,8 @@ export const SIGN_ACTION_REFUSED = Object.freeze({
 
 export function refusedBatchLeg(action, params) {
     if (String(action || '').trim().toUpperCase() !== 'BATCH') return null;
-    return batchLegActionNames(params).find((name) => Object.hasOwn(SIGN_ACTION_REFUSED, name)) ?? null;
+    return batchLegActionNames(params).find((name) => Object.hasOwn(SIGN_ACTION_REFUSED, name)
+        || BETTING_REFUSED_ACTIONS.includes(name)) ?? null;
 }
 
 export function isSignActionEnabled(action) {

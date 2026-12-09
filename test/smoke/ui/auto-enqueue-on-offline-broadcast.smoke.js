@@ -150,9 +150,11 @@ assert.ok(
     /function registerHwHandler\([\s\S]+?const onBroadcastFailure = enqueueOnBroadcastFailure\(req\?\.walletId\);[\s\S]+?return flow\(\{[^}]*onBroadcastFailure[^}]*\}\)/.test(bg),
     'registerHwHandler injects onBroadcastFailure into the flow call',
 );
-// Every software-signer route that runs a submitting flow wires it too.
+// Every software-signer route that runs a submitting flow wires it too,
+// including the betting routes the host registers from bettingHostRoutes.js.
+const bettingHost = readFileSync(join(ext, 'src', 'background', 'bettingHostRoutes.js'), 'utf8');
 let softwareRoutes = 0;
-for (const m of bg.matchAll(/(?:return|const result = await) (\w+)\(\{ \.\.\.req, signer: await sessionSigner\(req, vault, signerPool\)[^\n]*/g)) {
+for (const m of `${bg}\n${bettingHost}`.matchAll(/(?:return|const result = await) (\w+)\(\{ \.\.\.req, signer: await sessionSigner\(req, vault, signerPool\)[^\n]*/g)) {
     if (!submitterNames.has(m[1])) continue;
     assert.ok(
         m[0].includes('onBroadcastFailure: enqueueOnBroadcastFailure(req?.walletId)'),

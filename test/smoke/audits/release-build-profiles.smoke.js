@@ -66,7 +66,7 @@ const ARTIFACTS = [
     ['xchain-wallet_0.333.1_arm64.deb', 'default'],
     ['xchain-wallet-android-v0.333.1.aab', 'store'],
     ['xchain-wallet-v0.333.1.apk', 'store'],
-    ['xchain-wallet-ios-v0.333.1.ipa', 'store'],
+    ['xchain-wallet-ios-v0.333.1.ipa', 'apple-store'],
 ];
 
 const work = mkdtempSync(join(tmpdir(), 'xc1008-'));
@@ -142,7 +142,7 @@ const good = text;
 const breakages = [
     [
         'an artifact whose profile line was dropped',
-        good.split('\n').filter((l) => l !== '# profile store: ./xchain-wallet-ios-v0.333.1.ipa').join('\n'),
+        good.split('\n').filter((l) => l !== '# profile apple-store: ./xchain-wallet-ios-v0.333.1.ipa').join('\n'),
         /belongs to no build profile/,
     ],
     [
@@ -153,8 +153,8 @@ const breakages = [
     [
         'one artifact claimed by two profiles',
         good.replace(
-            '# profile store: ./xchain-wallet-ios-v0.333.1.ipa',
-            '# profile store: ./xchain-wallet-ios-v0.333.1.ipa\n# profile default: ./xchain-wallet-ios-v0.333.1.ipa',
+            '# profile apple-store: ./xchain-wallet-ios-v0.333.1.ipa',
+            '# profile apple-store: ./xchain-wallet-ios-v0.333.1.ipa\n# profile default: ./xchain-wallet-ios-v0.333.1.ipa',
         ),
         /claimed by more than one build profile/,
     ],
@@ -196,7 +196,7 @@ for (const row of rows) {
     assert.equal(row.length, 5,
         'every declared artifact needs a profile, an arch column AND a signature '
         + `class: ${row.join(' ')}`);
-    assert.ok(['default', 'store'].includes(row[2]), `unknown profile in: ${row.join(' ')}`);
+    assert.ok(['default', 'store', 'apple-store'].includes(row[2]), `unknown profile in: ${row.join(' ')}`);
     // '-' is the way to say "not arch-partitioned" out loud; an empty
     // column would silently restore the pre-arch-gate behaviour.
     assert.ok(row[3] === '-' || row[3].split(',').every(
@@ -208,9 +208,12 @@ const desktopRows = rows.filter((row) => desktopPattern.test(row[1]));
 assert.ok(desktopRows.some((row) => row[1] === '*-mas.pkg'), 'the desktop profile guard covers the MAS package');
 assert.ok(desktopRows.some((row) => row[1] === '*-appx.appx'), 'the desktop profile guard covers the appx package');
 assert.ok(desktopRows.some((row) => row[1] === '*.snap'), 'the desktop profile guard covers the snap package');
+// packages/desktop selects one renderer profile: `apple-store` for the Mac
+// App Store package (XCHAIN_BUILD_MAS=1, ruling 2026-12-09), `default` for
+// every direct download, which keeps betting.
 assert.ok(
-    desktopRows.every((row) => row[2] === 'default'),
-    'desktop artifacts stay on the default profile until packages/desktop implements profile selection',
+    desktopRows.every((row) => row[2] === (row[1] === '*-mas.pkg' ? 'apple-store' : 'default')),
+    'the Mac App Store package is apple-store and every other desktop artifact stays default',
 );
 
 // A stale list is caught where it is written, not where it is used: the
@@ -316,8 +319,13 @@ assert.deepEqual(
 const mobileBuild = readFileSync(join(repo, 'packages', 'mobile', 'scripts', 'build.js'), 'utf8');
 assert.match(
     mobileBuild,
-    /releaseProfile\s*=\s*process\.env\.XCHAIN_MOBILE_RELEASE_PROFILE\s*\|\|\s*'store'/,
-    'the expected release profile must default to `store` when nothing sets it',
+    /releaseProfile\s*=\s*process\.env\.XCHAIN_MOBILE_RELEASE_PROFILE\s*\|\|\s*platformStoreProfile/,
+    'the expected release profile must default to the platform store profile when nothing sets it',
+);
+assert.match(
+    mobileBuild,
+    /platformStoreProfile\s*=\s*stagingForIos\s*\?\s*'apple-store'\s*:\s*'store'/,
+    'the platform store profile is `apple-store` for iOS and `store` for Android',
 );
 assert.match(
     mobileBuild,
@@ -494,6 +502,8 @@ const {
 );
 assert.ok(SURFACES.includes('dex'), 'the DEX remains a declared surface');
 assert.deepEqual(HIDDEN_SURFACES.store, [], 'the store profile hides no product surface');
+assert.deepEqual(HIDDEN_SURFACES['apple-store'], ['betting'],
+    'the Apple App Store profile hides betting and nothing else (ruling 2026-12-09)');
 for (const profile of ['default', 'store']) {
     assert.deepEqual(
         hiddenSurfacesFor(profile),
@@ -564,6 +574,22 @@ registrySource = registrySource.replace(
 );
 writeFileSync(hiddenRegistry, registrySource);
 
+// The config reaches the registry through surfaceBuild.js, which owns the
+// twin swap and the guard; its copy reads the synthetic registry instead.
+const hiddenSurfaceBuild = join(hiddenConfigWork, 'surfaceBuild.js');
+const surfaceBuildRegistryImport = "from './src/surfaces/registry.js'";
+let surfaceBuildSource = readFileSync(join(repo, 'packages', 'web', 'surfaceBuild.js'), 'utf8');
+assert.equal(
+    surfaceBuildSource.split(surfaceBuildRegistryImport).length - 1,
+    1,
+    'the hidden-surface fixture must redirect exactly one surfaceBuild.js registry import',
+);
+surfaceBuildSource = surfaceBuildSource.replace(
+    surfaceBuildRegistryImport,
+    `from ${JSON.stringify(pathToFileURL(hiddenRegistry).href)}`,
+);
+writeFileSync(hiddenSurfaceBuild, surfaceBuildSource);
+
 let hiddenConfigSource = readFileSync(join(repo, 'packages', 'web', 'vite.config.js'), 'utf8');
 const configImports = [
     ['./src/csp.js', join(repo, 'packages', 'web', 'src', 'csp.js')],
@@ -572,7 +598,7 @@ const configImports = [
     ['./cssFallbacks.js', join(repo, 'packages', 'web', 'cssFallbacks.js')],
     ['./cssDeterminism.js', join(repo, 'packages', 'web', 'cssDeterminism.js')],
     ['./i18nNamespaces.js', join(repo, 'packages', 'web', 'i18nNamespaces.js')],
-    ['./src/surfaces/registry.js', hiddenRegistry],
+    ['./surfaceBuild.js', hiddenSurfaceBuild],
     ['./regtestSidecar.js', join(repo, 'packages', 'web', 'regtestSidecar.js')],
     ['./sri.js', join(repo, 'packages', 'web', 'sri.js')],
 ];

@@ -538,14 +538,15 @@ assert.ok(!bundleId.endsWith('.uitests'), 'the uitests target must never be what
     }
 }
 
-// The capability inputs come from the same HIDDEN_SURFACES the runbook guard
-// (mobile-ios-shell.smoke.js §16) reads, so the two cannot disagree about what
-// the binary contains.
+// The capability inputs come from HIDDEN_SURFACES for the profile the App
+// Store binary is built at (`apple-store`), so the gate cannot disagree with
+// what the binary contains.
 const ships = await shippedCapabilities();
 assert.equal(typeof ships.messaging, 'boolean');
 assert.equal(typeof ships.betting, 'boolean');
-assert.equal(ships.messaging, true, 'messaging ships in the store profile today');
-assert.equal(ships.betting, true, 'the betting lane ships in the store profile today ()');
+assert.equal(ships.messaging, true, 'messaging ships in the apple-store profile today');
+assert.equal(ships.betting, false,
+    'the betting lane is compiled out of the apple-store profile (ruling 2026-12-09)');
 
 // --- 12. The JWT is JOSE-shaped, not DER ------------------------------------
 //

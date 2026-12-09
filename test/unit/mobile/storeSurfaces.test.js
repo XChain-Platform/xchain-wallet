@@ -78,9 +78,18 @@ describe('the surface registry', () => {
     it('ships the DEX surface in every profile and keeps the hide switch', () => {
         expect(SURFACES).toContain('dex');
         for (const profile of BUILD_PROFILES) {
-            expect(hiddenSurfacesFor(profile)).toEqual([]);
+            expect(hiddenSurfacesFor(profile)).not.toContain('dex');
             expect(isSurfaceEnabled('dex', profile)).toBe(true);
         }
+    });
+
+    it('hides betting from the Apple App Store profile only, and nothing else anywhere', () => {
+        // Operator ruling 2026-12-09 (App Review 2.5.19): the two Apple App
+        // Store apps carry no betting; Play, web, extension and the direct
+        // desktop downloads keep it, and no other surface is hidden.
+        expect(hiddenSurfacesFor('apple-store')).toEqual(['betting']);
+        expect(hiddenSurfacesFor('store')).toEqual([]);
+        expect(hiddenSurfacesFor('default')).toEqual([]);
     });
 
     it('refuses an unknown surface or profile instead of guessing', () => {

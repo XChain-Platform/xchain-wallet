@@ -8,6 +8,7 @@ import { expect, it } from 'vitest';
 import { WALLET_MENU_GROUPS, WALLET_TAB_BAR_IDS } from '../../../packages/core/src/shared/walletMenu.js';
 import webAppSource from '../../../packages/web/src/App.jsx?raw';
 import webDexSource from '../../../packages/web/src/surfaces/dex.jsx?raw';
+import webBettingSource from '../../../packages/web/src/surfaces/betting.jsx?raw';
 import { MENU_WALK_SKIP, walletMenuViewIds } from '../../e2e/fixtures/walletMenuViews.js';
 import { webShellViews } from '../../e2e/fixtures/webShellViews.js';
 
@@ -33,7 +34,10 @@ it('answers the landed catalogue ids with the tab bar views and no group id', ()
 });
 
 it('finds every catalogue id among the web shell views', () => {
-    const shellViews = new Set(webShellViews([webAppSource, webDexSource]));
+    // The default web build mounts the betting surface, whose renderRoute(view)
+    // opens each block with `view === 'x'`; read it in the shell's own form.
+    const bettingRoutes = webBettingSource.replace(/\bview\s*===/g, 'unlockedView ===');
+    const shellViews = new Set(webShellViews([webAppSource, webDexSource, bettingRoutes]));
     const missing = walletMenuViewIds(WALLET_MENU_GROUPS).filter((id) => !shellViews.has(id));
 
     expect(missing).toEqual([]);

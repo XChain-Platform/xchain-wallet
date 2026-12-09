@@ -227,6 +227,10 @@ const CLIENT_MODULES = [
     { file: 'packages/extension/src/popup/messaging.js', preHost: true, floor: 250 },
     { file: 'packages/desktop/renderer/messaging.js', preHost: true, floor: 250 },
     { file: 'packages/web/src/messaging.js', preHost: false, floor: 250 },
+    // The betting wrappers each shell's messaging.js re-exports (empty twins
+    // in the apple-store build), on the same transport as their shell.
+    { file: 'packages/desktop/renderer/bettingMessaging.js', preHost: true, floor: 15 },
+    { file: 'packages/web/src/bettingMessaging.js', preHost: false, floor: 15 },
     { file: 'packages/web/src/hostBridge.js', preHost: false, floor: 0 },
     { file: 'packages/web/src/startupMessaging.js', preHost: false, floor: 0 },
     { file: 'packages/extension/src/approval/messaging.js', preHost: true, floor: 5 },

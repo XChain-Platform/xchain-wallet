@@ -264,20 +264,6 @@ select.picker {
 }
 
 
-.betActions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--xc-space-2);
-    justify-content: flex-end;
-    min-width: 0;
-    max-width: 100%;
-}
-
-.betActions > * {
-    min-width: 0;
-    max-width: 100%;
-}
-
 .summary {
     font-size: var(--xc-text-md);
     font-weight: 600;
@@ -474,20 +460,6 @@ select.picker {
 /* Confirmation headers omit the redundant chain-name pill. */
 :global([data-testid='confirm-chain-badge']:empty) {
     display: none;
-}
-
-@media not all and (min-width: 400px) {
-    .betActions {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        justify-content: stretch;
-        width: 100%;
-    }
-
-    .betActions > * {
-        width: 100%;
-    }
-
 }
 
 /* Secondary technical identifier trailing a plain-language details value

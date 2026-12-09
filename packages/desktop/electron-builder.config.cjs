@@ -179,6 +179,25 @@ const ARCHES = ['x64', 'arm64'];
 // owns updates for that channel, so there is no feed to rehearse against.
 const buildMas = process.env.XCHAIN_BUILD_MAS === '1' && !isStaging;
 
+// The renderer profile the Mac App Store package must carry. vite.config.js
+// builds the renderer at this profile whenever XCHAIN_BUILD_MAS=1 and writes
+// it to renderer/dist/build-profile.txt; the mas beforePack reads it back.
+const MAS_RENDERER_PROFILE = 'apple-store';
+
+function assertMasRendererProfile(distDir) {
+    const stampPath = join(distDir, 'build-profile.txt');
+    const stamp = existsSync(stampPath) ? readFileSync(stampPath, 'utf8').split('\n')[0].trim() : null;
+    if (stamp !== MAS_RENDERER_PROFILE) {
+        throw new Error(
+            `refusing to pack the Mac App Store app: the renderer at ${distDir} is`
+            + ` ${stamp ? `the ${JSON.stringify(stamp)} profile` : 'unstamped'}, and the store`
+            + ` package must carry ${JSON.stringify(MAS_RENDERER_PROFILE)}. Build it with`
+            + ' XCHAIN_BUILD_MAS=1 pnpm -C packages/desktop dist --mac mas --universal,'
+            + ' which rebuilds the renderer at that profile first.',
+        );
+    }
+}
+
 // The qualifier the store build looks its TWO certificates up by, and it
 // has to be a qualifier rather than a certificate name.
 //
@@ -606,6 +625,14 @@ const config = {
     // mount carries them into the container. Normalized here, before
     // anything reads the icons; scripts/deterministic-modes.cjs has the rule.
     beforePack: async (context) => {
+        // The Mac App Store package carries the `apple-store` renderer, which
+        // has the betting surface compiled out (operator ruling 2026-12-09,
+        // App Review 2.5.19). The renderer build stamps its profile; a mas
+        // pack of any other renderer is refused here rather than uploaded.
+        if (context.electronPlatformName === 'mas') {
+            assertMasRendererProfile(join(here, 'renderer', 'dist'));
+            return;
+        }
         if (context.electronPlatformName !== 'linux') {
             return;
         }

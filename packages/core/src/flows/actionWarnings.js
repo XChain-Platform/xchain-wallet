@@ -20,6 +20,7 @@
 
 import { irreversibleConfirmWord } from '../shared/utils/irreversibleActionGate.js';
 import { t } from '../i18n/index.js';
+import { BETTING_WARNING_MATCHERS, bettingWarningIds } from '../shared/bettingProtocol.js';
 import '../i18n/locales/en/actionWarnings.js';
 
 // One warning line: its `actionWarnings.*` locale key, as a catalogue row so
@@ -156,9 +157,8 @@ const DECODER_LINES_COVERED = Object.freeze({
     CONTROLLER_UNBIND: [/^Unbinding removes the controller policy/],
     DISPENSER_CLOSE: [/^Cancelling a dispenser returns the remaining escrow/],
     CALLBACK: [/^Callback redeems ALL holders' tokens/],
-    MARKET_CREATE: [/^Market terms cannot be edited after this\./, /^You are the oracle: /],
-    MARKET_RESOLVE: [/^This pays out the market\./, /^Resolving cannot be undone/],
-    MARKET_CANCEL: [/^Every open (?:position|bet) is refunded in full and the market is over\./],
+    // The betting surface's cards (shared/bettingProtocol.js).
+    ...BETTING_WARNING_MATCHERS,
     BRIDGE_MOVE: [/^This (locks|burns) the tokens here and (credits|releases) them on (another|the other) chain\. /],
 });
 
@@ -233,11 +233,6 @@ export function actionWarningIds(parsed) {
         case 'CALLBACK':
             ids.push('CALLBACK');
             break;
-        case 'BET':
-            if (version === '0') ids.push('MARKET_CREATE');
-            if (version === '3') ids.push('MARKET_RESOLVE');
-            if (version === '1') ids.push('MARKET_CANCEL');
-            break;
         case 'XBRIDGE':
             ids.push('BRIDGE_MOVE');
             break;
@@ -248,6 +243,9 @@ export function actionWarningIds(parsed) {
             if (version === '1') ids.push('SWAP_CANCEL');
             break;
         default:
+            // The betting family's cards (shared/bettingProtocol.js), none
+            // where the build hides the surface.
+            ids.push(...bettingWarningIds(action, version));
             break;
     }
     return ids;

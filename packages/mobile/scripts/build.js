@@ -100,7 +100,14 @@ const stagedProfile = existsSync(stampPath)
 // same thing by "a build profile". A private copy here would keep accepting
 // a name csp.js retired, and would reject a name csp.js added with a
 // message claiming it is unknown, which would be false.
-const releaseProfile = process.env.XCHAIN_MOBILE_RELEASE_PROFILE || 'store';
+//
+// The default differs by platform. The iOS app ships to the App Store at
+// `apple-store`, which is `store` less the betting surface (operator ruling
+// 2026-12-09, after App Review 2.5.19); Google Play keeps `store`. `sync:ios`
+// passes `--ios`; every other entry is the Android path.
+const stagingForIos = process.argv.includes('--ios');
+const platformStoreProfile = stagingForIos ? 'apple-store' : 'store';
+const releaseProfile = process.env.XCHAIN_MOBILE_RELEASE_PROFILE || platformStoreProfile;
 if (!BUILD_PROFILES.includes(releaseProfile)) {
     console.error(
         `@xchain-wallet/mobile: XCHAIN_MOBILE_RELEASE_PROFILE='${releaseProfile}' is not a`
@@ -121,7 +128,7 @@ if (releaseTag && stagedProfile !== releaseProfile) {
     );
     process.exit(1);
 }
-if (!releaseTag && stagedProfile !== 'store') {
+if (!releaseTag && stagedProfile !== platformStoreProfile) {
     console.warn(
         `@xchain-wallet/mobile: staging a ${stagedProfile ?? 'unstamped'} web bundle.`
         + ' Fine for local work; a release build refuses it.',

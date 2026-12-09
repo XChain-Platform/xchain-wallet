@@ -38,10 +38,12 @@ import {
 const TREZOR = 'https://connect.trezor.io';
 
 describe('the profiles themselves', () => {
-    it('are exactly the two rails §3 declares', () => {
-        // A third is a spec change, not an implementation choice: every reader
-        // of a signed manifest has to know what the name means.
-        expect([...BUILD_PROFILES]).toEqual(['default', 'store']);
+    it('are exactly the rails §3 declares plus the Apple App Store rail', () => {
+        // A new profile is a spec change, not an implementation choice: every
+        // reader of a signed manifest has to know what the name means. The
+        // third, apple-store, is the store rail without betting for the iOS
+        // App Store and Mac App Store builds (operator ruling 2026-12-09).
+        expect([...BUILD_PROFILES]).toEqual(['default', 'store', 'apple-store']);
         expect(DEFAULT_BUILD_PROFILE).toBe('default');
     });
 

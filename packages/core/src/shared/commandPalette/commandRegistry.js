@@ -40,6 +40,13 @@ import '../../i18n/locales/en/walletMenu.js';
 import '../../i18n/locales/en/screens/largeMultiSend.js';
 import { Icon } from '../../ui/index.js';
 import { visibleWalletMenu, walletLockAction } from '../walletMenu.js';
+// The betting surface's palette part; an empty twin in a build that hides it.
+import {
+    BETTING_CATALOGUE_COMMAND_IDS,
+    BETTING_CATALOGUE_META,
+    BETTING_SIDEBAR_TITLE_KEYS,
+    bettingPaletteCommands,
+} from '../bettingSurface.js';
 
 // Categories double as the Tab-cycle groups in the palette (§33.4). Order
 // here is the order they render in when the query is empty. 'Suggested' holds
@@ -157,7 +164,7 @@ const CATALOGUE_COMMAND_META = {
     messaging: { subtitleKey: 'palette.navMessaging.subtitle', keywords: ['inbox', 'messages', 'chat'] },
     contacts: { subtitleKey: 'palette.navContacts.subtitle', keywords: ['address book', 'people'] },
     alerts: { keywords: ['notifications', 'notify'] },
-    'bet-markets': { subtitleKey: 'palette.navBetting.subtitle', keywords: ['bet', 'betting', 'market', 'odds', 'oracle', 'parimutuel'] },
+    ...BETTING_CATALOGUE_META,
     wizard: { subtitleKey: 'palette.createToken.subtitle', keywords: ['issue', 'new token', 'mint', 'launch'] },
     'publish-file': { subtitleKey: 'palette.createPublishFile.subtitle', keywords: ['file', 'upload', 'publish', 'gated', 'encrypted', 'content'] },
     'sign-message': { subtitleKey: 'palette.signMessage.subtitle', keywords: ['sign', 'message', 'attest'] },
@@ -206,7 +213,7 @@ const CATALOGUE_COMMAND_IDS = {
     'contracts-list': 'nav-contracts',
     'staking-dashboard': 'nav-staking',
     actions: 'nav-actions',
-    'bet-markets': 'nav-betting',
+    ...BETTING_CATALOGUE_COMMAND_IDS,
     wizard: 'create-token',
     'publish-file': 'create-publish-file',
     'sign-message': 'sign-message',
@@ -237,7 +244,7 @@ const SIDEBAR_SEARCH_TITLE_KEYS = {
     markets: 'components.leftNav.exchangeDex',
     'my-tokens': 'components.leftNav.myTokens',
     'governance-polls': 'components.leftNav.governance',
-    'bet-markets': 'components.leftNav.bettingMarkets',
+    ...BETTING_SIDEBAR_TITLE_KEYS,
 };
 
 /**
@@ -380,20 +387,9 @@ export function buildCommands(ctx) {
     if (ctx.hasGovernanceAddress) {
         list.push({ id: 'nav-governance', category: 'Navigate', title: t('governance.title'), subtitle: t('palette.navGovernance.subtitle'), keywords: ['vote', 'poll', 'proposal'], Icon: Icon.HandshakeIcon, run: go('governance-polls') });
     }
-    // Prediction markets, on the DEX pattern: the browse hub plus the two views a user comes
-    // back to rather than browses to. Ungated like the actions-menu entry it
-    // mirrors, because the hub itself reports when no chain in this wallet
-    // supports BET; gating here would make the destination silently unfindable
-    // instead of explaining itself. My bets and My markets are Prediction markets tabs,
-    // so a shell without a tab opener lands on the hub.
-    const betTab = (tab) => (typeof ctx.openBetTab === 'function'
-        ? () => ctx.openBetTab(tab)
-        : go('bet-markets'));
-    list.push(
-        { id: 'nav-betting', category: 'Navigate', title: t('palette.navBetting.title'), subtitle: t('palette.navBetting.subtitle'), keywords: ['bet', 'betting', 'market', 'odds', 'oracle', 'parimutuel'], Icon: Icon.DollarIcon, run: go('bet-markets') },
-        { id: 'nav-my-bets', category: 'Navigate', title: t('palette.navMyBets.title'), subtitle: t('palette.navMyBets.subtitle'), keywords: ['bet', 'betting', 'prediction', 'position', 'stake', 'payout', 'winnings'], Icon: Icon.DollarIcon, run: betTab('bets') },
-        { id: 'nav-bet-oracle-console', category: 'Navigate', title: t('palette.navBetOracleConsole.title'), subtitle: t('palette.navBetOracleConsole.subtitle'), keywords: ['bet', 'oracle', 'resolve', 'market', 'settle', 'publish'], Icon: Icon.DollarIcon, run: betTab('markets') },
-    );
+    // The betting surface's Navigate commands (bettingSurface.js); none in a
+    // build that hides the surface.
+    list.push(...bettingPaletteCommands({ t, go, ctx, Icon }));
 
     // ---- Create: authoring forms that open free-entry (no ref needed) ---
     list.push(

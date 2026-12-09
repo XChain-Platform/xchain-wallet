@@ -35,6 +35,7 @@ import { isHardPreflightFinding, preflightFindingKey } from './preflightFindingK
 import { errorText, unverifiedText, warningText } from './preflightFindingCopy.js';
 import { formatDisplayAmount, sumDecimalStrings } from './amountFormat.js';
 import { neutralizeControlText } from './textHardening.js';
+import { BETTING_CONFIRM_KIND_BY_ACTION, bettingConfirmKinds } from '../bettingProtocol.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/confirmStandard.js';
 import '../../i18n/locales/en/actionWarnings.js';
@@ -251,23 +252,8 @@ export const CONFIRM_KINDS = Object.freeze({
     addressLock: { icon: 'lock', address: 'source' },
     addressSettings: { icon: 'address', address: 'source' },
     price: { icon: 'chart', address: 'source' },
-    // A new market's label is the creator's own words and can be long.
-    bet: {
-        icon: 'target',
-        address: 'source',
-        name: ({ decoded }) => (/^open a prediction market\b/i.test(String(decoded?.summary || '')) ? detailOf(decoded, /^market$/i) : ''),
-        sentence: ({ decoded, summary }) => {
-            const stake = detailOf(decoded, /^stake$/i);
-            const rawOutcome = detailOf(decoded, /^outcome$/i);
-            const annotated = /^(\d+)\s+\("([\s\S]+)"\)$/.exec(rawOutcome);
-            const outcome = annotated
-                ? `${neutralizeControlText(annotated[2], { maxLength: 60 })} (outcome ${annotated[1]})`
-                : rawOutcome ? `outcome ${neutralizeControlText(rawOutcome, { maxLength: 60 })}` : '';
-            const tick = String(summary.ticker || '').trim().toUpperCase();
-            const figure = [formatDisplayAmount(stake), tick].filter(Boolean).join(' ');
-            return figure && outcome ? `Buy ${figure} of ${outcome}` : null;
-        },
-    },
+    // The betting surface's kind (shared/bettingProtocol.js).
+    ...bettingConfirmKinds({ detailOf, neutralizeControlText, formatDisplayAmount }),
     bridge: { icon: 'migrate', address: 'recipient' },
     batch: { icon: 'grid', address: 'source' },
     signMessage: {
@@ -318,7 +304,7 @@ const ACTION_KIND = Object.freeze({
     ADDRESS: 'addressSettings',
     CALLBACK: 'tokenSettings',
     PRICE: 'price',
-    BET: 'bet',
+    ...BETTING_CONFIRM_KIND_BY_ACTION,
     XBRIDGE: 'bridge',
     BATCH: 'batch',
 });
