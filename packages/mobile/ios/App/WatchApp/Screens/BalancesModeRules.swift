@@ -1,6 +1,7 @@
 // Copyright © 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import Foundation
 import Observation
 
 enum BalancesModeRules: Equatable {
@@ -104,4 +105,19 @@ final class BalancesModeModel {
         self.coinCrownDetent = coinCrownDetent
         self.listScrollTarget = listScrollTarget
     }
+
+#if DEBUG
+    // Listing screenshots only: `-WatchStartScreen coins` opens Balances in coin
+    // view, the same state the Coins/List header button sets. Compiled out of Release.
+    static func launchDefault() -> BalancesModeModel {
+        let args = ProcessInfo.processInfo.arguments
+        if let at = args.firstIndex(of: "-WatchStartScreen"), args.indices.contains(at + 1),
+           args[at + 1] == "coins" {
+            return BalancesModeModel(mode: .coin)
+        }
+        return BalancesModeModel()
+    }
+#else
+    static func launchDefault() -> BalancesModeModel { BalancesModeModel() }
+#endif
 }

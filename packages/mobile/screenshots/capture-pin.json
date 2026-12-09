@@ -6,7 +6,7 @@
         "version": "0.344.0",
         "how": "capture"
     },
-    "observedAt": "2026-12-09T08:51:07.373Z",
+    "observedAt": "2026-12-09T15:39:23.827Z",
     "assets": {
         "iphone-17-pro-max/01-balances.png": {
             "sha256": "4fdca312dc3e56472065ece0400d0928c62a19ef24ed2f12ee53900108aca999",
@@ -56,53 +56,53 @@
             "height": 2752,
             "shows": "iPad 13\": Settings"
         },
-        "xc-watch-49mm/01-balances.png": {
-            "sha256": "250e43f3d431aa6ddbb9fe7d309f82b216be2cd0bb4d1918f9559134fac2ec6a",
+        "xc-watch-49mm/01-balances-list.png": {
+            "sha256": "eaa088168cb17102d79f2ca12e789f6b25e60e92157dded54df9f812ace930dc",
             "width": 422,
             "height": 514,
-            "shows": "Watch Ultra 4 49mm: 01-balances"
+            "shows": "Watch Ultra 4 49mm: 01-balances-list"
         },
-        "xc-watch-49mm/02-receive.png": {
-            "sha256": "ce441850abb85a9064efd71ac172d9314e8aee2c311945a293b9adf822a3cccd",
+        "xc-watch-49mm/02-balances-coins.png": {
+            "sha256": "cce9d6316e9eab862b73b8b18e81a7e2bb85c1bd86460712ec8c51323b992c15",
             "width": 422,
             "height": 514,
-            "shows": "Watch Ultra 4 49mm: 02-receive"
+            "shows": "Watch Ultra 4 49mm: 02-balances-coins"
         },
-        "xc-watch-49mm/03-send.png": {
-            "sha256": "44d944f43de0355a9f41377e01980f7e781bdb3e2386cf63d45dfa1969ac1011",
+        "xc-watch-49mm/03-receive.png": {
+            "sha256": "22f6a4a6f491282f24e085e5a8735cff2c4f3221d4cf8324af2399384747b167",
             "width": 422,
             "height": 514,
-            "shows": "Watch Ultra 4 49mm: 03-send"
+            "shows": "Watch Ultra 4 49mm: 03-receive"
         },
-        "xc-watch-49mm/04-settings.png": {
-            "sha256": "622a1fb833cde9a67329165cb07365d558abc1c53ae86a6524becdfce46a836d",
+        "xc-watch-49mm/04-token-detail.png": {
+            "sha256": "4a85b3ef34e7220bc3d252f5cc5efd6201bccd523e3bc445c1af417380a7cde4",
             "width": 422,
             "height": 514,
-            "shows": "Watch Ultra 4 49mm: 04-settings"
+            "shows": "Watch Ultra 4 49mm: 04-token-detail"
         },
-        "xc-watch-41mm/01-balances.png": {
-            "sha256": "a2de7d414e762ea8d73ebc48072ec8a2b5ce2eab4babcdea86c333fe1f2f5c1c",
+        "xc-watch-41mm/01-balances-list.png": {
+            "sha256": "655c586920a3d2433b5a9ebab2b2c7f8d036f431f5a7bea3e47aa61bd5a8ab2b",
             "width": 352,
             "height": 430,
-            "shows": "Watch Series 9 41mm: 01-balances"
+            "shows": "Watch Series 9 41mm: 01-balances-list"
         },
-        "xc-watch-41mm/02-receive.png": {
-            "sha256": "650769370e25adc2f39b55737f2117fc9752fee38cd396c1148e980ba4875ad9",
+        "xc-watch-41mm/02-balances-coins.png": {
+            "sha256": "bcda09a9bc9fd9f86dcda5d134d0d42d26f60063d3d276489679b086bce20a86",
             "width": 352,
             "height": 430,
-            "shows": "Watch Series 9 41mm: 02-receive"
+            "shows": "Watch Series 9 41mm: 02-balances-coins"
         },
-        "xc-watch-41mm/03-send.png": {
-            "sha256": "ce0f9fb44ce87f06a4decccf86739f9db33dfde91aa68979e528f3345e134837",
+        "xc-watch-41mm/03-receive.png": {
+            "sha256": "96d4831dd247f73dc3fccedb727044536bd1564890e801933fc4e705881c1b28",
             "width": 352,
             "height": 430,
-            "shows": "Watch Series 9 41mm: 03-send"
+            "shows": "Watch Series 9 41mm: 03-receive"
         },
-        "xc-watch-41mm/04-settings.png": {
-            "sha256": "9baac700e24e8f4a1563a538aaa5b021d1baa58e58ca3ffc417af07a6e3200e2",
+        "xc-watch-41mm/04-token-detail.png": {
+            "sha256": "6218996f1a0f7dbad3e55849cbef378dca8ac387dc03c507e165054d6e21a586",
             "width": 352,
             "height": 430,
-            "shows": "Watch Series 9 41mm: 04-settings"
+            "shows": "Watch Series 9 41mm: 04-token-detail"
         }
     }
 }

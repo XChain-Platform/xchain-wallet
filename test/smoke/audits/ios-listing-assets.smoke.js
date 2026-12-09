@@ -90,7 +90,7 @@ assert.deepEqual(
     + `refuses (accepted: ${APP_STORE_SIZES.map((c) => `${c.width}x${c.height}`).join(', ')}): `
     + `${pin.hashProblems.join(' | ')}`,
 );
-const requiredWatchScenes = ['01-balances.png', '02-receive.png', '03-send.png', '04-settings.png'];
+const requiredWatchScenes = ['01-balances-list.png', '02-balances-coins.png', '03-receive.png', '04-token-detail.png'];
 assert.deepEqual(WATCH_LISTING, {
     type: 'APP_WATCH_ULTRA', dir: 'xc-watch-49mm', width: 422, height: 514, scenes: requiredWatchScenes,
 });
@@ -117,7 +117,7 @@ assert.throws(
 const captureSource = readFileSync(join(repoRoot, iosSet.capture), 'utf8');
 assert.match(captureSource, /XC Watch 49mm:422:514/);
 assert.match(captureSource, /XC Watch 41mm:352:430/);
-assert.match(captureSource, /for scene in 01-balances 02-receive 03-send 04-settings/);
+assert.match(captureSource, /for cue_scene in 01-balances:01-balances-list:balances 02-receive:02-balances-coins:coins 03-send:03-receive:receive 04-settings:04-token-detail:token/);
 assert.match(captureSource, /simctl pair_activate/);
 assert.match(captureSource, /simctl io .* screenshot/);
 assert.match(captureSource, /pin\.assets\[name\] =/);
@@ -132,7 +132,7 @@ try {
     writeFileSync(join(screenshotRoot, 'capture-pin.json'), '{"assets":{}}\n');
     assert.match(
         watchListingEntries(scratchRoot).error,
-        /capture pin is missing xc-watch-49mm\/01-balances\.png/,
+        /capture pin is missing xc-watch-49mm\/01-balances-list\.png/,
         'an entirely absent watch set must be refused rather than skipped',
     );
 } finally {

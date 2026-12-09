@@ -242,17 +242,15 @@ if [ "$capture_watches" = 1 ]; then
             -only-testing:AppUITests/ScreenshotTests/testCaptureListingScreenshots \
             > "$watch_dest/xcodebuild.log" 2>&1 &
         harness_pid=$!
-        for scene in 01-balances 02-receive 03-send 04-settings; do
-            while kill -0 "$harness_pid" 2>/dev/null && ! grep -Fq "SCREENSHOT: $scene" "$watch_dest/xcodebuild.log"; do sleep 1; done
-            grep -Fq "SCREENSHOT: $scene" "$watch_dest/xcodebuild.log" || break
-            # The watch has no Send screen and cannot be tapped from a script, so
-            # each file name maps to a real screen that a DEBUG launch argument opens.
-            case "$scene" in
-                02-receive) start_screen=receive ;;
-                03-send) start_screen=token ;;
-                04-settings) start_screen=menu ;;
-                *) start_screen=balances ;;
-            esac
+        # The phone harness paces the loop with its four SCREENSHOT cues
+        # (01-balances ... 04-settings); each cue shoots one watch scene. The
+        # watch has no Send or Settings shot: the set is balances in list view,
+        # balances in coin view, receive and a token detail. The watch cannot be
+        # tapped from a script, so a DEBUG launch argument opens each real screen.
+        for cue_scene in 01-balances:01-balances-list:balances 02-receive:02-balances-coins:coins 03-send:03-receive:receive 04-settings:04-token-detail:token; do
+            IFS=: read -r cue scene start_screen <<< "$cue_scene"
+            while kill -0 "$harness_pid" 2>/dev/null && ! grep -Fq "SCREENSHOT: $cue" "$watch_dest/xcodebuild.log"; do sleep 1; done
+            grep -Fq "SCREENSHOT: $cue" "$watch_dest/xcodebuild.log" || break
             # A phone-app reinstall can make the companion service drop the watch app.
             xcrun simctl get_app_container "$watch_udid" "$watch_bundle_id" >/dev/null 2>&1 \
                 || xcrun simctl install "$watch_udid" "$watch_app" >/dev/null 2>&1 || true
@@ -301,7 +299,7 @@ const pinPath = join(outdir, 'capture-pin.json');
 const pin = JSON.parse(readFileSync(pinPath));
 const cases = [['xc-watch-49mm', 422, 514], ['xc-watch-41mm', 352, 430]];
 for (const [dir, width, height] of cases) {
-    for (const scene of ['01-balances', '02-receive', '03-send', '04-settings']) {
+    for (const scene of ['01-balances-list', '02-balances-coins', '03-receive', '04-token-detail']) {
         const name = `${dir}/${scene}.png`;
         const bytes = readFileSync(join(outdir, name));
         const header = pngHeader(bytes);

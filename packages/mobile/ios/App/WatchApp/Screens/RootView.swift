@@ -195,7 +195,8 @@ struct RootView: View {
 
 #if DEBUG
     // Listing screenshots only: the watch has no way to be tapped from a script,
-    // so screenshots.sh launches it with `-WatchStartScreen receive|token|menu`
+    // so screenshots.sh launches it with `-WatchStartScreen receive|token|menu|coins`
+    // (coins is read by BalancesModeModel.launchDefault)
     // and the REAL screen (real snapshot, no fixture) is pushed once the phone's
     // snapshot has arrived. Compiled out of Release.
     private func debugStartScreen() async {

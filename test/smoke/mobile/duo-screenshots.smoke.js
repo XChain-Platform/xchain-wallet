@@ -29,4 +29,11 @@ assert.ok(
     'the watch app is launched before each watch screenshot',
 );
 
+// App Store watch set: balances in list view, balances in coin view, receive, token detail.
+for (const scene of ['01-balances-list', '02-balances-coins', '03-receive', '04-token-detail']) {
+    assert.ok(watchLoop.includes(scene), `the watch loop shoots ${scene}`);
+}
+assert.ok(watchLoop.includes(':coins'), 'the coin view scene launches with -WatchStartScreen coins');
+assert.ok(!watchLoop.includes(':menu'), 'the watch set has no menu shot');
+
 console.log('Duo screenshots smoke OK (outer and inner sets named)');

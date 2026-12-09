@@ -75,7 +75,7 @@ export const WATCH_LISTING = Object.freeze({
     dir: 'xc-watch-49mm',
     width: 422,
     height: 514,
-    scenes: Object.freeze(['01-balances.png', '02-receive.png', '03-send.png', '04-settings.png']),
+    scenes: Object.freeze(['01-balances-list.png', '02-balances-coins.png', '03-receive.png', '04-token-detail.png']),
 });
 
 export function watchListingEntries(wsRoot = WS_ROOT) {
