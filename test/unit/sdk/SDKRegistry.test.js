@@ -180,6 +180,20 @@ describe('sdk/SDKRegistry', () => {
             expect(calls[0].encoderUrl).toContain(`:${regtest.encoder.defaultPort}`);
         });
 
+        it('never hands the SDK an encoder key, even when a saved record carries one', () => {
+            const { calls, factory } = captureFactory();
+            const reg = new SDKRegistry({
+                chainRegistry,
+                sdkFactory: factory,
+                endpointOverrides: {
+                    'litecoin-regtest': { encoderUrl: 'https://relay.example/LTC', encoderApiKey: 'k', encoderApiKeyOrigins: ['https://relay.example'] },
+                },
+            });
+            reg.get('litecoin-regtest');
+            expect(calls[0].encoderUrl).toBe('https://relay.example/LTC');
+            expect(Object.keys(calls[0]).filter((k) => /apikey/i.test(k))).toEqual([]);
+        });
+
         it('applies a saved custom endpoint to the next SDK instance', () => {
             const { calls, factory } = captureFactory();
             const reg = new SDKRegistry({ chainRegistry, sdkFactory: factory });

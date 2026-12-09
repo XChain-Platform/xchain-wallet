@@ -76,8 +76,8 @@ export const WIRE_AUDIT = Object.freeze([
     {
         host: 'hub.xchain.io',
         party: 'first',
-        why: 'signed chain-registry snapshot, fee data, SPV checkpoints',
-        carries: 'the requesting IP; no addresses',
+        why: 'signed chain-registry snapshot, fee data, SPV checkpoints, and the keyed encoder relay when the encoder refuses a keyless call',
+        carries: 'the requesting IP; transaction inputs only on a relayed encoder call',
         control: 'Settings › Networks (the endpoint is user-configurable)',
         shells: ['web', 'desktop', 'extension', 'mobile'],
         source: 'packages/core/src/registry/remote.js',

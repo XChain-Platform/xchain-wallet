@@ -120,6 +120,15 @@ function encoderServiceMessage(code, err) {
             + 'Nothing was signed or sent, so nothing was spent.';
     }
 
+    if (code === 'ENCODER_HTTP_401' || code === 'ENCODER_HTTP_403') {
+        // A keyed encoder refuses every caller without its key, and the wallet
+        // never holds one: a refusal here means the endpoint in use is not the
+        // keyless public relay, which only Settings (or a report) can fix.
+        return `The transaction service did not accept this wallet's request (error ${code.slice(-3)}). `
+            + 'Nothing was spent. If you set a custom transaction service in Settings, check that it accepts '
+            + 'requests without a key; otherwise please report it.';
+    }
+
     if (code.startsWith('ENCODER_HTTP_')) {
         const status = code.slice('ENCODER_HTTP_'.length);
         // A 5xx is the service having a bad minute; a 4xx is a request it
