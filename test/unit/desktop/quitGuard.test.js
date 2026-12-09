@@ -20,10 +20,12 @@ import {
 } from '../../../packages/desktop/main/quitGuard.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const hostSource = readFileSync(
-    join(here, '..', '..', '..', 'packages', 'extension', 'src', 'background', 'createBackgroundHost.js'),
-    'utf8',
-);
+// The host's own routes plus the betting routes it registers through
+// bettingHostRoutes.js (the default-profile host; the Mac App Store main
+// process registers no bet route).
+const hostSource = ['createBackgroundHost.js', 'bettingHostRoutes.js']
+    .map((file) => readFileSync(join(here, '..', '..', '..', 'packages', 'extension', 'src', 'background', file), 'utf8'))
+    .join('\n');
 
 /**
  * Every literal message type the background host registers, with its handler

@@ -359,22 +359,10 @@ export {
     votesForQuery,
     voteDelegationsForAddress,
 } from './voteQueries.js';
-export {
-    createMarketAction,
-    placeBetAction,
-    resolveMarketAction,
-    cancelMarketAction,
-    buildBetActionPsbt,
-} from './betActions.js';
-export {
-    betFeedsForChain,
-    betFeedDetail,
-    betsForQuery,
-    oracleStats,
-    projectBetPayout,
-    projectBetFeedCreateFee,
-    betPoolAmounts,
-} from './betQueries.js';
+// The betting surface's flows, through their own module so a build that
+// hides the surface (packages/web/src/surfaces/registry.js) swaps in an
+// empty twin and this barrel carries none of them.
+export * from './bettingFlows.js';
 export { broadcastsForAddress } from './broadcastQueries.js';
 export { linksForAddress } from './linkQueries.js';
 export {

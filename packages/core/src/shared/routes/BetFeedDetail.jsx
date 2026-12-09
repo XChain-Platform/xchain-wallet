@@ -1541,7 +1541,7 @@ export function BetFeedDetail({
             </p>
         </>
     ) : (
-        <div className={local.betPanel} data-bet-panel="">
+        <div className={local.buyPanel} data-bet-panel="">
             <OutcomeList label={t('screen.BetFeedDetail.outcomeToBack', {}, 'Outcome to back')} options={outcomeOptions} />
             {outcomes.length === 0 ? (
                 <p className={styles.hint} data-bet-no-outcomes="">{t('screen.BetFeedDetail.noOutcomesToBuy', {}, 'This market lists no outcomes, so there is nothing to buy.')}</p>

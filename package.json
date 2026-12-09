@@ -27,6 +27,7 @@
         "test:unit:coverage": "vitest run --config test/vitest/unit.config.js --coverage",
         "test:smoke": "node test/smoke/_run-smokes.js",
         "test:tools": "node --test \"tools/**/*.test.mjs\"",
+        "test:apple-store": "node tools/build-reproduce/apple-store-betting.mjs",
         "test:integration": "vitest run --config test/vitest/integration.config.js",
         "test:integration:watch": "vitest --config test/vitest/integration.config.js",
         "test:integration:regtest": "bash tools/regtest/test-integration.sh",

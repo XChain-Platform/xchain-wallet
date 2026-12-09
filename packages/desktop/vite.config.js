@@ -22,8 +22,41 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
+// The surface mechanism the web shell uses, shared so both shells hide a
+// surface the same way (packages/web/surfaceBuild.js).
+import { surfaceAliasesFor, surfaceBuildPlugins } from '../web/surfaceBuild.js';
+import {
+    APPLE_STORE_BUILD_PROFILE,
+    DEFAULT_BUILD_PROFILE,
+    PROFILE_STAMP_FILE,
+    profileStampFor,
+} from '../web/buildProfile.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
+
+// Which surfaces the renderer carries. The Mac App Store package is the only
+// desktop build Apple reviews, and electron-builder builds it under
+// XCHAIN_BUILD_MAS=1, so that switch selects the `apple-store` profile: the
+// betting surface compiled out (operator ruling 2026-12-09, App Review
+// 2.5.19). Every other desktop build (DMG, Windows, Linux) stays `default`
+// and keeps it. Only the surface set follows the profile here; the desktop
+// CSP and signer wiring are the desktop's own. The stamp lets the mas
+// beforePack in electron-builder.config.cjs refuse any other renderer.
+const RENDERER_PROFILE = process.env.XCHAIN_BUILD_MAS === '1'
+    ? APPLE_STORE_BUILD_PROFILE
+    : DEFAULT_BUILD_PROFILE;
+
+const profileStampPlugin = {
+    name: 'xchain-desktop-profile-stamp',
+    apply: 'build',
+    generateBundle() {
+        this.emitFile({
+            type: 'asset',
+            fileName: PROFILE_STAMP_FILE,
+            source: profileStampFor(RENDERER_PROFILE),
+        });
+    },
+};
 
 // THE RENDERER HAD NO NODE POLYFILLS AND THE OTHER TWO SHELLS BOTH DO
 // (there, frontier row 102 here). xchain-sdk is CJS and touches
@@ -79,6 +112,7 @@ export default defineConfig({
     root: resolve(here, 'renderer'),
     resolve: {
         alias: [
+            ...surfaceAliasesFor(RENDERER_PROFILE),
             { find: /^uint8array-tools$/, replacement: uint8ArrayToolsCjs },
         ],
     },
@@ -112,6 +146,8 @@ export default defineConfig({
         },
     },
     plugins: [
+        ...surfaceBuildPlugins(RENDERER_PROFILE),
+        profileStampPlugin,
         polyfillShimResolver,
         react(),
         nodePolyfills({

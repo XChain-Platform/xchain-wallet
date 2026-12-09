@@ -13,6 +13,7 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/actionsMenu.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
+import { BETTING_ACTION_ICON_NAMES } from '../bettingSurface.js';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
 
 const SIGNER_ACTION_IDS = new Set(['sign-psbt', 'sign-message', 'verify-signature']);
@@ -46,7 +47,7 @@ export const ENTRY_ICON = {
     'bridge-settings': Icon.GearIcon,
     'multisig-create': Icon.MultisigIcon,
     'governance-polls': Icon.ThumbsUpIcon,
-    'bet-markets': Icon.LineChartIcon,
+    ...Object.fromEntries(Object.entries(BETTING_ACTION_ICON_NAMES).map(([id, name]) => [id, Icon[name]])),
     'cosigner-accounts': Icon.UserIcon,
     contacts: Icon.BookIcon,
     'sign-message': Icon.SignIcon,

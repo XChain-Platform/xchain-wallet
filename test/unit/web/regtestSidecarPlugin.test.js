@@ -33,7 +33,7 @@ import {
     findRegtestSidecarMarkers,
     regtestSidecarPlugin,
 } from '../../../packages/web/regtestSidecar.js';
-import { BUILD_PROFILES } from '../../../packages/web/buildProfile.js';
+import { BUILD_PROFILES, isStoreBuildProfile } from '../../../packages/web/buildProfile.js';
 
 const require = createRequire(import.meta.url);
 const sdkCoins = dirname(require.resolve('xchain-sdk/src/coins/index.js'));
@@ -53,7 +53,10 @@ const makeCtx = () => ({
 const chunk = (code) => ({ type: 'chunk', code });
 const asset = (source) => ({ type: 'asset', source });
 
-const NON_STORE_PROFILES = [...BUILD_PROFILES.filter((p) => p !== STORE_PROFILE), undefined, 'STORE'];
+// Store-rail profiles (store, and apple-store for the Apple App Store builds)
+// strip the sidecar; every other name must leave the bundle alone.
+const STORE_RAIL_PROFILES = BUILD_PROFILES.filter((p) => isStoreBuildProfile(p));
+const NON_STORE_PROFILES = [...BUILD_PROFILES.filter((p) => !isStoreBuildProfile(p)), undefined, 'STORE'];
 
 describe('regtestSidecarPlugin shape', () => {
     it('is a pre-enforced, build-only plugin with a stable name', () => {
@@ -106,9 +109,13 @@ describe('generateBundle fails a store build shut', () => {
 });
 
 describe('the store transform strips the SDK source that ships', () => {
-    it('removes every marker from each carrier and then stays quiet', () => {
+    it('counts apple-store as a store-rail profile', () => {
+        expect(STORE_RAIL_PROFILES).toEqual([STORE_PROFILE, 'apple-store']);
+    });
+
+    it.each(STORE_RAIL_PROFILES)('removes every marker from each carrier under %s and then stays quiet', (profile) => {
         const ctx = makeCtx();
-        const plugin = regtestSidecarPlugin(STORE_PROFILE);
+        const plugin = regtestSidecarPlugin(profile);
         for (const { file, source } of SDK_CARRIERS) {
             const out = plugin.transform.call(ctx, source, `xchain-sdk/src/coins/${file}`);
             expect(out, file).not.toBeNull();

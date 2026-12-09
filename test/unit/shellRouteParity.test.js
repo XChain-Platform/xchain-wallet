@@ -7,9 +7,12 @@ import { parse } from '@babel/parser';
 import { describe, expect, it } from 'vitest';
 import webAppSource from '../../packages/web/src/App.jsx?raw';
 import webDexSource from '../../packages/web/src/surfaces/dex.jsx?raw';
+import webBettingSource from '../../packages/web/src/surfaces/betting.jsx?raw';
 import webMessagingSource from '../../packages/web/src/messaging.js?raw';
+import webBettingMessagingSource from '../../packages/web/src/bettingMessaging.js?raw';
 import desktopAppSource from '../../packages/desktop/renderer/App.jsx?raw';
 import desktopMessagingSource from '../../packages/desktop/renderer/messaging.js?raw';
+import desktopBettingMessagingSource from '../../packages/desktop/renderer/bettingMessaging.js?raw';
 import extensionAppSource from '../../packages/extension/src/popup/App.jsx?raw';
 import extensionMessagingSource from '../../packages/extension/src/popup/messaging.js?raw';
 import {
@@ -17,16 +20,24 @@ import {
     syncDexAssetToNetwork,
 } from '../../packages/core/src/shared/chainSelection.js';
 
+// The default-profile web and desktop shells mount the betting surface
+// (web/src/surfaces/betting.jsx), whose renderRoute(view) opens each block
+// with `view === 'x'`; read it in the route switch's own form. Their
+// messaging.js re-exports bettingMessaging.js (`export * from`), so its
+// helpers count with the shell's. The apple-store profile swaps both for
+// hidden twins; test/unit/routes/routeReachability.test.js covers that build.
+const bettingRouteSource = webBettingSource.replace(/\bview\s*===/g, 'unlockedView ===');
+
 const SHELLS = {
     web: {
         app: webAppSource,
-        routeSources: [webAppSource, webDexSource],
-        messaging: webMessagingSource,
+        routeSources: [webAppSource, webDexSource, bettingRouteSource],
+        messaging: `${webMessagingSource}\n${webBettingMessagingSource}`,
     },
     desktop: {
         app: desktopAppSource,
-        routeSources: [desktopAppSource],
-        messaging: desktopMessagingSource,
+        routeSources: [desktopAppSource, bettingRouteSource],
+        messaging: `${desktopMessagingSource}\n${desktopBettingMessagingSource}`,
     },
     extension: {
         app: extensionAppSource,

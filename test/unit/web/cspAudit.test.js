@@ -49,6 +49,8 @@ const DEFAULT_CONNECT_SOURCES = [
 const CONNECT_SOURCES_BY_PROFILE = {
     default: DEFAULT_CONNECT_SOURCES,
     store: DEFAULT_CONNECT_SOURCES,
+    // The Apple App Store build drops the betting surface, not any endpoint.
+    'apple-store': DEFAULT_CONNECT_SOURCES,
 };
 const EXTENSION_CONNECT_SOURCES = [
     "'self'",

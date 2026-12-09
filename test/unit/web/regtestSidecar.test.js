@@ -112,10 +112,13 @@ describe('the markers a store build must not contain', { timeout: SDK_FIXTURE_TI
         expect(STORE_PROFILE).toBe(STORE_BUILD_PROFILE);
     });
 
-    it('keeps every web build-profile gate on the shared store constant', () => {
-        expect(WEB_VITE_SOURCE).toContain('BUILD_PROFILE === STORE_BUILD_PROFILE');
-        expect(WEB_VITE_SOURCE).toContain('BUILD_PROFILE !== STORE_BUILD_PROFILE');
-        expect(WEB_VITE_SOURCE).not.toMatch(/BUILD_PROFILE\s*[!=]==?\s*['"]store['"]/);
+    it('keeps every web build-profile gate on the shared store predicate', () => {
+        // `store` and `apple-store` share the store posture (CSP, sourcemaps,
+        // style guide), so the gates ask csp.js's predicate, never a name.
+        expect(WEB_VITE_SOURCE).toContain('isStoreBuildProfile(BUILD_PROFILE)');
+        expect(WEB_VITE_SOURCE).toContain('!isStoreBuildProfile(BUILD_PROFILE)');
+        expect(WEB_VITE_SOURCE).not.toMatch(/BUILD_PROFILE\s*[!=]==?\s*['"](?:apple-)?store['"]/);
+        expect(WEB_VITE_SOURCE).not.toMatch(/BUILD_PROFILE\s*[!=]==?\s*STORE_BUILD_PROFILE/);
     });
 
     it('are found in text and reported in declaration order', () => {

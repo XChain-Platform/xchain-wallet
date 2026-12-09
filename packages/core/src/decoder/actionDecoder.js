@@ -38,6 +38,7 @@
 // action list so a new protocol action cannot quietly reopen the gap.
 
 import { actionDisplayLabel } from '../shared/utils/actionDisplayLabel.js';
+import { decodeBettingAction } from './bettingDecoder.js';
 import {
     compareDecimalStrings,
     decimalQuotientFloor,
@@ -274,9 +275,8 @@ function decodeActionData({ action, params, chainId, chainRegistry }) {
         return decodeAirdrop(p, chainSuffix);
     }
 
-    if (action === 'BET') {
-        return decodeBet(p, chainSuffix);
-    }
+    const bettingDecoded = decodeBettingAction(action, p, chainSuffix, { str, isPositiveDecimal });
+    if (bettingDecoded) return bettingDecoded;
 
     //Everything below is a verbatim port of the SDK describer
     // (`xchain-sdk/src/decoder/describe.js`), summary text included, so the
@@ -892,146 +892,8 @@ function decodeCallback(p, chainSuffix) {
     };
 }
 
-/**
- * BET decoder (§11.3 signing). One action name over five formats, so the
- * summary must name WHICH one is being signed: approving a resolve is not
- * remotely the same act as approving a stake.
- *
- * Reads the SDK builder's own camelCase output (what the host composes and hands
- * to the confirm page), and tolerates the uppercase wire spelling so a pasted or
- * imported raw action still reads sensibly.
- *
- * The warnings are the irreversibilities, not lint. A bet cannot be cancelled, a
- * resolve is the payout decision itself, and a cancel refunds and ends the
- * market. Those are the facts a signer needs before approving, and they are
- * exactly what a raw-hex confirm screen would hide.
- */
-function decodeBet(p, chainSuffix) {
-    const pick = (camel, upper) => {
-        const a = p[camel];
-        if (a !== undefined && a !== null && a !== '') return str(a);
-        const b = p[upper];
-        return (b === undefined || b === null) ? '' : str(b);
-    };
-
-    const version = pick('version', 'VERSION');
-    const feedRef = pick('feedActionIndex', 'FEED_ACTION_INDEX');
-    const outcome = pick('outcome', 'OUTCOME');
-    const memo = pick('memo', 'MEMO');
-    const memoWarn = memo && /[|;]/.test(memo)
-        ? ['Memo contains | or ;: the protocol will reject this transaction.']
-        : [];
-
-    // v4 edit an open market's membership-list references
-    if (version === '4') {
-        const describeList = (value) => (value === '' ? 'Retain current' : value === '0' ? 'Detach' : value);
-        const allowList = pick('allowList', 'ALLOW_LIST');
-        const blockList = pick('blockList', 'BLOCK_LIST');
-        return {
-            summary: `Edit membership lists for market ${feedRef || '?'}${chainSuffix}`,
-            details: [
-                { label: 'Market', value: feedRef },
-                { label: 'Allow list', value: describeList(allowList) },
-                { label: 'Block list', value: describeList(blockList) },
-                ...(memo ? [{ label: 'Memo', value: memo }] : []),
-            ],
-            warnings: [
-                'Only the market creator can make this edit, and only while the market is open.',
-                'The new membership lists affect future purchases only. Existing positions are unchanged.',
-                ...memoWarn,
-            ],
-        };
-    }
-
-    // v2 place a bet
-    if (version === '2') {
-        const amount = pick('amount', 'AMOUNT');
-        return {
-            summary: `Buy ${amount || '?'} of outcome ${outcome || '?'} in market ${feedRef || '?'}${chainSuffix}`,
-            details: [
-                { label: 'Market', value: feedRef },
-                { label: 'Outcome', value: outcome },
-                { label: 'Stake', value: amount },
-                ...(memo ? [{ label: 'Memo', value: memo }] : []),
-            ],
-            warnings: [
-                'Purchases are final. There is no cancel and no way to change your outcome once this is signed.',
-                'This is a parimutuel market, so your share is not fixed now: later purchases change what a win pays.',
-                ...(!isPositiveDecimal(amount) ? ['Stake is not positive.'] : []),
-                ...memoWarn,
-            ],
-        };
-    }
-
-    // v3 resolve a market
-    if (version === '3') {
-        return {
-            summary: `Resolve market ${feedRef || '?'} to outcome ${outcome || '?'}${chainSuffix}`,
-            details: [
-                { label: 'Market', value: feedRef },
-                { label: 'Winning outcome', value: outcome },
-                ...(memo ? [{ label: 'Memo', value: memo }] : []),
-            ],
-            warnings: [
-                'This pays out the market. Everyone backing this outcome splits the pot, everyone else loses their stake.',
-                'Resolving cannot be undone or corrected afterwards.',
-                ...memoWarn,
-            ],
-        };
-    }
-
-    // v1 cancel a market
-    if (version === '1') {
-        return {
-            summary: `Cancel market ${feedRef || '?'} and refund every position${chainSuffix}`,
-            details: [
-                { label: 'Market', value: feedRef },
-                ...(memo ? [{ label: 'Memo', value: memo }] : []),
-            ],
-            warnings: [
-                'Every open position is refunded in full and the market is over. This cannot be undone.',
-                ...memoWarn,
-            ],
-        };
-    }
-
-    // v0 create a market (also the fallback when VERSION is absent, since the
-    // create format is the only one carrying a label).
-    const label = pick('label', 'LABEL');
-    const outcomes = pick('outcomes', 'OUTCOMES');
-    const tick = pick('tick', 'TICK');
-    const fee = pick('fee', 'FEE');
-    const deadline = pick('deadline', 'DEADLINE');
-    const refundWindow = pick('refundWindow', 'REFUND_WINDOW');
-    const minAmount = pick('minAmount', 'MIN_AMOUNT');
-    const allowList = pick('allowList', 'ALLOW_LIST');
-    const blockList = pick('blockList', 'BLOCK_LIST');
-    const outcomeList = outcomes ? outcomes.split(',') : [];
-
-    return {
-        summary: `Open a prediction market on ${tick || '?'}${chainSuffix}: ${label || '(untitled)'}`,
-        details: [
-            { label: 'Market', value: label },
-            { label: 'Outcomes', value: outcomeList.join(' / ') },
-            { label: 'Position token', value: tick },
-            // Named to keep it distinct from the protocol's market duration fee,
-            // which is a different charge paid to a different party.
-            { label: 'Oracle fee (percent of pot)', value: fee ? `${fee}%` : '0%' },
-            { label: 'Purchases close', value: deadline },
-            { label: 'Refund window (seconds)', value: refundWindow },
-            ...(minAmount ? [{ label: 'Minimum purchase', value: minAmount }] : []),
-            ...(allowList ? [{ label: 'Allow list', value: allowList }] : []),
-            ...(blockList ? [{ label: 'Block list', value: blockList }] : []),
-            ...(memo ? [{ label: 'Memo', value: memo }] : []),
-        ],
-        warnings: [
-            'Market terms cannot be edited after this. Only allow and block list references can change while the market is open.',
-            'You are the oracle: if you never resolve it, participants are refunded after the refund window, and your address carries that record publicly.',
-            ...(outcomeList.length < 2 ? ['A market needs at least two outcomes.'] : []),
-            ...memoWarn,
-        ],
-    };
-}
+// The BET describer lives in decoder/bettingDecoder.js, so a build that hides
+// the betting surface carries none of its text.
 
 /**
  * LIST decoder. §40.9 / LIST.md.

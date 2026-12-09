@@ -231,14 +231,15 @@ describe('bet screens at phone widths', () => {
     }, 20_000);
 
     it('stacks wager, odds, authoring, and action rows below 400px', () => {
+        // The shared IssueTokenForm stylesheet once carried a .betActions rule
+        // no screen used; it was removed so the Apple App Store bundle's shared
+        // CSS names no bet class (operator ruling 2026-12-09). The bet screens'
+        // own modules hold their phone-width rules, pinned above.
         const css = readFileSync(resolve(
             here,
             '../../../packages/core/src/shared/routes/IssueTokenForm.module.css',
         ), 'utf8');
-        const narrow = css.slice(css.indexOf('@media not all and (min-width: 400px)'));
-
-        expect(narrow).toMatch(/\.betActions\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/s);
-        expect(narrow).toMatch(/\.betActions > \*\s*\{[^}]*width:\s*100%/s);
+        expect(css).not.toMatch(/\.bet[A-Z]/);
         // The market's question is the shared outcome hero's title and its odds
         // are the outcome page's fact rows; both wrap a long unbroken label.
         const outcomeCss = readFileSync(resolve(

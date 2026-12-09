@@ -75,7 +75,14 @@ export const actionEntries = new Map();
 // it as source (rather than importing it) is deliberate: these are smokes,
 // and they run under plain node with no bundler alias for @xchain-wallet/*.
 const DEF_RE = /\{\s*id:\s*'([^']+)',\s*handler:\s*'([^']+)',\s*labelKey:\s*'([^']+)',\s*descriptionKey:\s*'([^']+)',\s*\}/g;
-for (const m of actionEntriesSrc.matchAll(DEF_RE)) {
+// The betting surface's row lives in bettingSurface.js (spread into the
+// shared menu in a default build, empty in the apple-store twin), written as
+// `Object.freeze({ ... })`, so it is read with the same shape.
+const bettingSurfaceSrc = readFileSync(
+    fileURLToPath(new URL('../../packages/core/src/shared/bettingSurface.js', import.meta.url)),
+    'utf8',
+).replace(/Object\.freeze\(\{([^{}]*)\}\)/g, '{$1}');
+for (const m of `${actionEntriesSrc}\n${bettingSurfaceSrc}`.matchAll(DEF_RE)) {
     actionEntries.set(m[1], {
         id: m[1],
         handler: m[2],

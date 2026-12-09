@@ -23,6 +23,7 @@ import {
     COMMON_ACTIONS,
     BTC_EXCLUSIVE_ACTIONS,
 } from '../../registry/actions.js';
+import { BETTING_CONSENT_VERBS } from '../bettingProtocol.js';
 
 // Canonical action-type → plain verb. Keys cover every action the
 // platform protocol defines (COMMON_ACTIONS + BTC_EXCLUSIVE_ACTIONS);
@@ -38,10 +39,9 @@ const VERB_MAP = /** @type {Record<string, string>} */ ({
     ADDRESS: 'change this address\'s settings and controller',
     AIRDROP: 'airdrop tokens',
     BATCH: 'submit batched actions',
-    // BET is the whole market lifecycle, not just wagering: v0 opens a
-    // market, v2 places a bet, v3 resolves one to an outcome, v4 cancels
-    // and refunds. A bare "place bets" would understate the grant.
-    BET: 'open prediction markets and buy positions',
+    // The betting family's verb lives with its surface
+    // (shared/bettingProtocol.js), absent where the build hides it.
+    ...BETTING_CONSENT_VERBS,
     BROADCAST: 'publish broadcasts',
     CALLBACK: 'run callbacks',
     COINPAY: 'take coin payments',

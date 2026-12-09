@@ -10,7 +10,7 @@
     "scripts": {
         "build": "node scripts/build.js",
         "sync": "node scripts/build.js && cap sync android",
-        "sync:ios": "node scripts/build.js && cap sync ios",
+        "sync:ios": "node scripts/build.js --ios && cap sync ios",
         "version:code": "node scripts/version.js"
     },
     "dependencies": {
