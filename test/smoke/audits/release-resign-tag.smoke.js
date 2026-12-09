@@ -233,7 +233,11 @@ const execFileSyncPair = (script, args) => {
 
     const r = prepare(repo, ['--tag', TAG, '--work-dir', workDir, '--input', staged]);
     assert.equal(r.status, 0, `preparing the re-sign tag: ${r.out}`);
-    assert.match(r.out, /OK - 3 bundle\(s\) scanned/,
+    // Three android files are staged; the wear bundle is a native app the
+    // gate SKIPs by name, so two are counted as scanned.
+    assert.match(r.out, /SKIP xchain-wallet-wear-v[^\s]+\.aab \(native Wear OS bundle/,
+        'the wear bundle is skipped by name, never counted');
+    assert.match(r.out, /OK - 2 bundle\(s\) scanned/,
         'the new tag is PROVED by running its own gate against the staged artifacts, '
         + `not by asserting that it would work:\n${r.out}`);
     assert.match(r.out, /gate proved: yes/, 'and the summary says which it was');

@@ -630,6 +630,61 @@ try {
     } finally {
         rmSync(androidBad, { recursive: true, force: true });
     }
+
+    // The Wear OS bundle is native Kotlin with no web payload: it is SKIPped
+    // by name, never counted as scanned, and the phone bundle beside it still
+    // decides the verdict.
+    const wearSet = mkdtempSync(join(tmpdir(), 'xchain-devmock-wear-'));
+    try {
+        androidZip(wearSet, 'xchain-wallet-android-v0.0.0.aab',
+            'base/assets/public/index.js', 'const e = "ENCODER_NOT_CONFIGURED";\n');
+        androidZip(wearSet, 'xchain-wallet-wear-v0.0.0.aab',
+            'base/lib/arm64-v8a/libwear.so', 'native wear app\n');
+        const wear = spawnSync('bash', [checkScript, '--artifacts', wearSet], {
+            cwd: wsRoot, encoding: 'utf8',
+        });
+        assert.equal(wear.status, 0,
+            `a payload-free wear .aab beside a clean phone .aab must pass; stdout: ${wear.stdout}`);
+        assert.match(wear.stdout, /SKIP xchain-wallet-wear-v0\.0\.0\.aab \(native Wear OS bundle, no web payload\)/,
+            'and say it was skipped, by name');
+        assert.match(wear.stdout, /OK - 1 bundle\(s\) scanned/,
+            'and not count the wear bundle as scanned');
+    } finally {
+        rmSync(wearSet, { recursive: true, force: true });
+    }
+
+    // The exemption is the wear name only: the phone .aab with no payload
+    // still fails, wear bundle present or not.
+    const phoneHollow = mkdtempSync(join(tmpdir(), 'xchain-devmock-phone-hollow-'));
+    try {
+        androidZip(phoneHollow, 'xchain-wallet-android-v0.0.0.aab',
+            'base/lib/arm64-v8a/libfoo.so', 'not a web bundle\n');
+        androidZip(phoneHollow, 'xchain-wallet-wear-v0.0.0.aab',
+            'base/lib/arm64-v8a/libwear.so', 'native wear app\n');
+        const hollowPhone = spawnSync('bash', [checkScript, '--artifacts', phoneHollow], {
+            cwd: wsRoot, encoding: 'utf8',
+        });
+        assert.equal(hollowPhone.status, 1,
+            `a phone .aab with no web payload must still fail; stdout: ${hollowPhone.stdout}`);
+        assert.match(hollowPhone.stdout, /FAIL xchain-wallet-android-v0\.0\.0\.aab opened, but holds no Capacitor web payload/);
+    } finally {
+        rmSync(phoneHollow, { recursive: true, force: true });
+    }
+
+    // A set holding only the wear bundle scanned nothing, which refuses.
+    const wearOnly = mkdtempSync(join(tmpdir(), 'xchain-devmock-wear-only-'));
+    try {
+        androidZip(wearOnly, 'xchain-wallet-wear-v0.0.0.aab',
+            'base/lib/arm64-v8a/libwear.so', 'native wear app\n');
+        const onlyWear = spawnSync('bash', [checkScript, '--artifacts', wearOnly], {
+            cwd: wsRoot, encoding: 'utf8',
+        });
+        assert.equal(onlyWear.status, 1,
+            `a set with only the wear bundle scanned nothing and must fail; stdout: ${onlyWear.stdout}`);
+        assert.match(onlyWear.stdout, /scanned NOTHING/);
+    } finally {
+        rmSync(wearOnly, { recursive: true, force: true });
+    }
 } finally {
     rmSync(androidStaged, { recursive: true, force: true });
 }

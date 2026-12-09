@@ -447,6 +447,17 @@ if [ -n "$ARTIFACT_DIR" ]; then
             echo "Pre-release gate FAILED - a staged release artifact could not be unpacked."
             exit 1
         fi
+        # The Wear OS bundle is a native Kotlin app with no Capacitor web
+        # payload, so there is no executable web bundle here for this gate to
+        # read. It is the one artifact name exempt from the payload rule, and
+        # only after it proved to be a readable zip. It is not counted as
+        # scanned: the phone bundle still has to be, or the gate refuses.
+        case "$android_name" in
+            xchain-wallet-wear-v*.aab)
+                echo "SKIP $android_name (native Wear OS bundle, no web payload)"
+                continue
+                ;;
+        esac
         # `|| true`: unzip exits 11 when no member matches, which is the
         # empty-payload case judged by result on the next line.
         unzip -q "$android_artifact" 'assets/public/*' 'base/assets/public/*' \
