@@ -716,22 +716,39 @@ function sshHostHint() {
  * or logs a credential: the connection parameters come from the container's own
  * environment and stay there.
  *
+ * It returns only the rows its callers can act on, not a pair's whole history:
+ * every row at or above PRICE_SEED_MARKER_FLOOR (all synthetic rounds, which
+ * planPairRows adopts) plus, per pair, the highest round below the floor that
+ * is visible at the tip's time. `selectedSnapshot` picks the highest visible
+ * round, so its answer over these rows is the same as over every row. A pair
+ * gains a row every finalized round, so the full read grows without bound and
+ * on a busy table it outlasts runInIndexer's timeout. The per-pair select is
+ * the shape the indexer's own getLatestPrice runs, so it costs what one fee
+ * quote on the venue costs.
+ *
  * @param {string[]} coinPairs the pairs to report rounds for
  */
 export function readStateScript(coinPairs) {
     return containerScript(`
+        const tip = await blocksConn.query(
+            'SELECT block_index, block_time FROM blocks ORDER BY block_index DESC LIMIT 1');
+        const chainTime = tip.length ? Number(tip[0].block_time) : 0;
         // Placeholders are built rather than relying on array expansion: the
         // mariadb driver does not expand an array into an IN list, it binds it
         // as one value, which silently matches nothing.
-        const rows = await priceConn.query(
-            'SELECT coin_pair, round_number, block_timestamp, price, status'
-            + ' FROM price_snapshots WHERE coin_pair IN ('
-            + PAIRS.map(() => '?').join(',') + ')', PAIRS);
-        const tip = await blocksConn.query(
-            'SELECT block_index, block_time FROM blocks ORDER BY block_index DESC LIMIT 1');
+        const COLUMNS = 'SELECT coin_pair, round_number, block_timestamp, price, status FROM price_snapshots';
+        const sql = ['(' + COLUMNS + ' WHERE coin_pair IN ('
+            + PAIRS.map(() => '?').join(',') + ') AND round_number >= ?)'];
+        const params = [...PAIRS, PRICE_SEED_MARKER_FLOOR];
+        for (const pair of PAIRS) {
+            sql.push('(' + COLUMNS + ' WHERE coin_pair = ? AND round_number < ?'
+                + ' AND block_timestamp <= ? ORDER BY round_number DESC LIMIT 1)');
+            params.push(pair, PRICE_SEED_MARKER_FLOOR, chainTime);
+        }
+        const rows = await priceConn.query(sql.join(' UNION ALL '), params);
         out = {
             network:   process.env.INDEXER_NETWORK,
-            chainTime: tip.length ? Number(tip[0].block_time) : 0,
+            chainTime,
             tipIndex:  tip.length ? Number(tip[0].block_index) : 0,
             rows: rows.map(r => ({
                 coinPair:  r.coin_pair,
@@ -741,7 +758,7 @@ export function readStateScript(coinPairs) {
                 status:    r.status,
             })),
         };
-    `, { PAIRS: coinPairs });
+    `, { PAIRS: coinPairs, PRICE_SEED_MARKER_FLOOR });
 }
 
 /**

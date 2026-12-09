@@ -505,6 +505,16 @@ describe('e2e price seed', () => {
             expect(script).toContain("PAIRS.map(() => '?').join(',')");
             expect(script).toContain(JSON.stringify([XCHAIN_PAIR, 'LTC/USD']));
         });
+
+        it('reads only marker rows and the visible top real round, never a pair\'s whole history', () => {
+            // A pair gains a row every round, so an unbounded read cannot finish
+            // inside runInIndexer's 60 s timeout on a busy venue table.
+            const script = readStateScript([XCHAIN_PAIR, 'LTC/USD']);
+            expect(script).toContain('const PRICE_SEED_MARKER_FLOOR = ' + PRICE_SEED_MARKER_FLOOR + ';');
+            expect(script).toContain('AND round_number >= ?');
+            expect(script).toContain('AND block_timestamp <= ? ORDER BY round_number DESC LIMIT 1');
+            expect(script.indexOf('FROM blocks')).toBeLessThan(script.indexOf('FROM price_snapshots'));
+        });
     });
 
     describe('unusablePriceMessage', () => {
