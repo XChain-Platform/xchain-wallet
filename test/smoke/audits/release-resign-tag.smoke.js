@@ -221,6 +221,20 @@ const execFileSyncPair = (script, args) => {
     assert.match(r.out, /Nothing to prepare/,
         'and the run says so rather than cutting a commit the release did not have, '
         + 'which would weaken the provenance claim for nothing');
+
+    // A tag gate that takes --artifacts but DIFFERS from the source-ref gate
+    // (v0.344.0: the same flag, but it fails on the native wear bundle) is not
+    // "nothing to prepare": the corrected gate still has to reach a tag.
+    const differing = makeSource({
+        tagGate: `${readFileSync(REAL_GATE, 'utf8')}# older revision of the gate\n`,
+        headGate: 'real',
+    });
+    const staged = stageAndroid(join(work, 'stage-android-differing'));
+    const d = prepare(differing, ['--tag', TAG, '--work-dir', join(work, 'differing-work'),
+        '--input', staged]);
+    assert.equal(d.status, 0,
+        `a tag gate that takes the flag but differs from the source gate still gets a re-sign tag; out: ${d.out}`);
+    assert.match(d.out, /gate proved: yes/, 'and the new tag is proved');
 }
 
 // --- 4. The tag itself ---------------------------------------------------

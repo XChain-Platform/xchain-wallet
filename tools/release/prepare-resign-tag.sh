@@ -76,8 +76,10 @@
 #   0  the tag was cut and proved
 #   1  refused (see the message; nothing was left behind)
 #   2  caller error
-#   3  nothing to prepare - the release tag's OWN gate already takes
-#      --artifacts, so sign from the release tag itself
+#   3  nothing to prepare - the release tag's OWN gate takes --artifacts
+#      AND is byte-identical to the gate at --source-ref, so sign from
+#      the release tag itself. A tag gate that takes the flag but differs
+#      (v0.344.0's fails on the native wear .aab) is re-signed as usual.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -197,7 +199,12 @@ fi
 TAG_GATE="$PROBE_DIR/tag-gate.sh"
 if git -C "$SOURCE_REPO" cat-file -e "refs/tags/$TAG:$GATE_PATH" 2>/dev/null; then
     git -C "$SOURCE_REPO" show "refs/tags/$TAG:$GATE_PATH" > "$TAG_GATE"
-    if takes_artifacts "$TAG_GATE"; then
+    # Only byte-identical gates mean nothing to prepare. A tag gate that takes
+    # the flag but differs from the fixed one (v0.344.0's fails on the native
+    # wear .aab) still needs the corrected copy, so it falls through.
+    TAG_GATE_BLOB="$(git -C "$SOURCE_REPO" rev-parse "refs/tags/$TAG:$GATE_PATH")"
+    SOURCE_GATE_BLOB="$(git -C "$SOURCE_REPO" rev-parse "$SOURCE_REF:$GATE_PATH")"
+    if [[ "$TAG_GATE_BLOB" == "$SOURCE_GATE_BLOB" ]] && takes_artifacts "$TAG_GATE"; then
         echo "prepare-resign-tag.sh: $TAG's OWN $GATE_PATH already reads staged bundles." >&2
         echo "  Nothing to prepare. Sign from a pristine clone at $TAG itself:" >&2
         echo "    bash tools/release/sign.sh --tag $TAG --repo <clone at $TAG> --input <staged>" >&2
