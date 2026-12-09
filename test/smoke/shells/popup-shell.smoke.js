@@ -42,7 +42,7 @@ assert.ok(
 // The boot module loads the app with a dynamic import, so the popup's first
 // load (when Chrome shows it) never waits for the wallet bundle.
 const bootJs = readFileSync(join(ext, 'src', 'popup', 'boot.js'), 'utf8');
-assert.ok(/^import\('\.\/main\.jsx'\);$/m.test(bootJs), 'boot.js dynamically imports main.jsx');
+assert.ok(/^\s*import\('\.\/main\.jsx'\);$/m.test(bootJs), 'boot.js dynamically imports main.jsx');
 assert.ok(!/^import\s+[^(]/m.test(bootJs), 'boot.js has no static import');
 
 const mainJsx = readFileSync(join(ext, 'src', 'popup', 'main.jsx'), 'utf8');

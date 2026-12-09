@@ -161,6 +161,18 @@ const MEASURE = `(() => {
     };
 })()`;
 
+// When the popup's first load ended, and when the wallet's main chunk was
+// requested, both in ms from navigation start.
+const LOAD_ORDER = `(() => {
+    const nav = performance.getEntriesByType('navigation')[0];
+    const wallet = performance.getEntriesByType('resource')
+        .filter((entry) => /\\/chunks\\/main-[^/]+\\.js$/.test(entry.name));
+    return {
+        load: nav ? Math.round(nav.loadEventEnd) : 0,
+        walletStart: wallet.length ? Math.round(wallet[0].startTime) : null,
+    };
+})()`;
+
 async function sampleUntil(popup, done) {
     let sample = null;
     for (let i = 0; i < 120; i += 1) {
@@ -186,6 +198,15 @@ test.describe('toolbar popup size', () => {
             expect(mounted.viewport).toEqual([WIDTH, HEIGHT]);
             expect(mounted.html).toEqual([WIDTH, HEIGHT]);
             expect(mounted.failure, 'no load-failure notice in a healthy popup').toBeNull();
+
+            // Chrome shows the popup only once its first load stops (issue
+            // #135): the wallet chunk must be requested after the load event,
+            // so the first load is the boot screen alone.
+            const order = await popup.evaluate(LOAD_ORDER);
+            expect(order.load, 'the popup finished its first load').toBeGreaterThan(0);
+            expect(order.walletStart, 'the wallet main chunk was fetched').not.toBeNull();
+            expect(order.walletStart, 'the wallet chunk waits for the load event').toBeGreaterThanOrEqual(order.load);
+            expect(order.load, 'the first load is the boot screen alone (ms)').toBeLessThan(5000);
             popup.close();
         } finally {
             await venue.context.close();
