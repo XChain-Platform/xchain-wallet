@@ -53,9 +53,8 @@ function isWindowEntry(e) {
     return true;
 }
 
-// The embedded window state, or null before the first approval is recorded.
-// A policy edit keeps it, even one that drops maxPerWindow or changes its hours,
-// and the window store re-reads the kept entries against the current hours.
+// Keep embedded window state across policy edits, including cap removal and duration changes.
+// Use its coverage boundary to refuse durations that reach beyond retained history.
 function isWindowState(w) {
     if (w === null || w === undefined) return true;
     if (!isPlainObject(w)) return false;
