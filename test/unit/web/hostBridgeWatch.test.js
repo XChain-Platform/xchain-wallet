@@ -210,7 +210,7 @@ describe('web host native watch wiring', () => {
 
         // A watch app that opens or asks for a refresh gets its icons and details again.
         h.resendWatchArtwork.mockClear();
-        await h.intentOptions[0].onWatchState({ appVersion: '0.344.0' });
+        await h.intentOptions[0].onWatchState({ appVersion: '9.8.7' });
         expect(h.resendWatchArtwork).toHaveBeenCalledOnce();
         await h.intentOptions[0].refresh();
         expect(h.resendWatchArtwork).toHaveBeenCalledTimes(2);
