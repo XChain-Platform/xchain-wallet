@@ -59,6 +59,16 @@ const SHELL_ONLY = {
             kind: 'intended',
             reason: 'Only the web wallet can be added to a home screen, so only it passes the install state to the shell.',
         },
+        'Settings.hasDexSurface': {
+            shells: ['web'],
+            kind: 'intended',
+            reason: 'Only the web build can compile the DEX surface out, so only it tells Settings to hide the DEX keyboard shortcut.',
+        },
+        'ShortcutHelp.hasDexSurface': {
+            shells: ['web'],
+            kind: 'intended',
+            reason: 'Only the web build can compile the DEX surface out, so only it tells the shortcut list to leave the DEX shortcut out.',
+        },
         'Settings.pwaInstall': {
             shells: ['web'],
             kind: 'intended',

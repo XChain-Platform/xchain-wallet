@@ -9,7 +9,7 @@
 // contact legal@dankest.llc.
 
 import { useEffect, useState } from 'react';
-import { Icon } from '@xchain-wallet/core/ui';
+import { GearIcon, HistoryIcon, HomeIcon, ReceiveIcon, SendIcon } from '../../ui/icons/startup.jsx';
 import { ROUTE_NAV_SECTIONS, TAB_BAR_DESTINATIONS } from '../routeRegistry.js';
 import { walletMenuRow, walletMenuRowVisible } from '../walletMenu.js';
 import buttonStyles from '../../ui/Button.module.css';
@@ -18,13 +18,14 @@ import { t } from '../../i18n/index.js';
 
 const BUTTON_BASE = `${buttonStyles.btn} ${buttonStyles.ghost} ${buttonStyles.md}`;
 const TAB_CLASS = `${BUTTON_BASE} ${styles.tab}`;
+const TAB_ICONS = { GearIcon, HistoryIcon, HomeIcon, ReceiveIcon, SendIcon };
 
 function tabRow(id) {
     const row = walletMenuRow(id);
     return {
         ...row,
         label: t(row.labelKey),
-        Icon: Icon[row.icon],
+        Icon: TAB_ICONS[row.icon],
     };
 }
 

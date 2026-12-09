@@ -75,7 +75,7 @@ describe('vaultErrorKind', () => {
         expect(vaultErrorKind(alien)).toBe('corrupt');
     });
 
-    it('does not mistake the base class for the specific ones', () => {
+    it('doesn\'t mistake the base class for the specific ones', () => {
         // VaultLockedError and VaultCorruptError both EXTEND
         // VaultUnavailableError, so an instanceof-first implementation would
         // answer 'unavailable' for all three and every vault would get the
@@ -138,7 +138,7 @@ describe('VaultUnavailable: what every kind says', () => {
     it('tells a locked user the actual fix: unlock the device', () => {
         renderScreen({ kind: 'locked' });
         // The fix, not just the diagnosis - and it must say the wallet is
-        // safe, because "your wallet could not be opened" reads as loss.
+        // safe, because "your wallet couldn't be opened" reads as loss.
         expect(screen.getByText(/secure storage stays locked until you unlock the device itself/i)).toBeTruthy();
         expect(screen.getByText(/still in storage on this device/i)).toBeTruthy();
     });
@@ -274,7 +274,7 @@ describe('VaultUnavailable: retry', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /try again/i }));
 
-        expect(await screen.findByText(/could not try again/i)).toBeTruthy();
+        expect(await screen.findByText(/couldn't try again/i)).toBeTruthy();
         expect(screen.queryByText(/raw retry failure/i)).toBeNull();
     });
 });

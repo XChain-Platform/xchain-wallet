@@ -50,8 +50,8 @@ describe('flat composite surfaces', () => {
     });
 
     it('preserves already-flat form sections and empty states', () => {
-        expect(route('SweepForm.jsx')).toMatch(/<FormFrame[\s\S]*<FormSection\s+id="sweep"\s+title="Sweep Details"/);
-        expect(route('ParallelComposer.jsx')).toMatch(/function RowEditor[\s\S]*<FormSection[\s\S]*title=\{`Row \$\{index \+ 1\}`\}/);
+        expect(route('SweepForm.jsx')).toMatch(/<FormFrame[\s\S]*<FormSection\s+id="sweep"\s+title=\{t\('screen\.SweepForm\.sweepDetails'/);
+        expect(route('ParallelComposer.jsx')).toMatch(/function RowEditor[\s\S]*<FormSection[\s\S]*title=\{t\('screen\.ParallelComposer\.rowTitle'/);
         expect(route('ListCreateForm.jsx')).toMatch(/className=\{styles\.flatFieldset\}[\s\S]*<EmptyState/);
     });
 });

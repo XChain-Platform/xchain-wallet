@@ -303,7 +303,7 @@ describe('ContractsList filter field sizing', () => {
         expect(source).not.toMatch(/aria-label="Filter contracts"\s*\n\s*style=/);
         // The search box lives in the shared title-line filter menu, so the page owns no input.
         expect(source).not.toMatch(/<Input\b/);
-        expect(source).toMatch(/<ListFilterMenu[\s\S]*?searchLabel="Search contracts"/);
+        expect(source).toMatch(/<ListFilterMenu[\s\S]*?searchLabel="Search contracts"[\s\S]*?searchLabel: t\('screen\.ContractsList\.searchContracts', undefined, 'Search contracts'\)/);
         // Rows are shared ListRows in one list card (G07), ending in the standard chevron (G97).
         expect(source).toMatch(/<ListRow\s+className=\{contractStyles\.contractRow\}[\s\S]*?chevron/);
         // No network heading over the rows; the icon's badge names the network (U12).

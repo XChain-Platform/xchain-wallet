@@ -259,7 +259,7 @@ describe('SweepForm form-level errors (D-58)', () => {
 
         fireEvent.change(q.destination(), { target: { value: 'not-an-address' } });
         fireEvent.click(q.submit());
-        await waitFor(() => expect(q.alerts()).toMatch(/not a valid Bitcoin address/i));
+        await waitFor(() => expect(q.alerts()).toMatch(/isn't a valid Bitcoin address/i));
         expect(q.container).not.toHaveTextContent(/regtest|testnet|Not mainnet/i);
     });
 
@@ -269,8 +269,8 @@ describe('SweepForm form-level errors (D-58)', () => {
         fireEvent.change(q.destination(), { target: { value: 'not-an-address' } });
         fireEvent.click(q.submit());
 
-        await waitFor(() => expect(q.alerts()).toMatch(/not a valid Bitcoin address/i));
-        const copies = q.container.textContent.split('is not a valid Bitcoin address').length - 1;
+        await waitFor(() => expect(q.alerts()).toMatch(/isn't a valid Bitcoin address/i));
+        const copies = q.container.textContent.split('isn\'t a valid Bitcoin address').length - 1;
         expect(copies).toBe(2);
         expect(q.destination()).toHaveAttribute('aria-invalid', 'true');
     });
@@ -307,13 +307,13 @@ describe('SweepForm form-level errors (D-58)', () => {
 
         fireEvent.change(q.destination(), { target: { value: 'not-an-address' } });
         fireEvent.click(q.submit());
-        await waitFor(() => expect(q.alerts()).toMatch(/not a valid/i));
+        await waitFor(() => expect(q.alerts()).toMatch(/isn't a valid/i));
 
         // Emptying the field is the case that read worst: the old code
-        // left "this is not a valid address" under a field holding
+        // left "this isn't a valid address" under a field holding
         // nothing at all.
         fireEvent.change(q.destination(), { target: { value: '' } });
-        await waitFor(() => expect(q.alerts()).not.toMatch(/not a valid/i));
+        await waitFor(() => expect(q.alerts()).not.toMatch(/isn't a valid/i));
     });
 
     it('re-selecting a category clears the stale "select at least one" error', async () => {
@@ -337,10 +337,10 @@ describe('SweepForm form-level errors (D-58)', () => {
         fireEvent.change(q.destination(), { target: { value: OTHER } });
         fireEvent.change(q.memo(), { target: { value: 'a|b' } });
         fireEvent.click(q.submit());
-        await waitFor(() => expect(q.alerts()).toMatch(/Memo cannot contain/));
+        await waitFor(() => expect(q.alerts()).toMatch(/Memo can't contain/));
 
         fireEvent.change(q.memo(), { target: { value: 'ab' } });
-        await waitFor(() => expect(q.alerts()).not.toMatch(/Memo cannot contain/));
+        await waitFor(() => expect(q.alerts()).not.toMatch(/Memo can't contain/));
     });
 
     it('the same-as-source error clears once the destination is changed', async () => {
@@ -362,7 +362,7 @@ describe('SweepForm destination spelling', () => {
         await waitFor(() => expect(q.alerts()).toMatch(/would move nothing anywhere/));
     });
 
-    it('does not announce a capitalised copy of an own address as a third party', async () => {
+    it('doesn\'t announce a capitalised copy of an own address as a third party', async () => {
         const second = { ...SOURCE, id: 'addr-own-2', address: OTHER };
         const q = await mountSweep({
             addressesByChain: { [CHAIN]: [SOURCE, second] },
@@ -502,7 +502,7 @@ describe('SweepForm preview and navigation states', () => {
         });
     });
 
-    it('does not expose a balance lookup failure message', async () => {
+    it('doesn\'t expose a balance lookup failure message', async () => {
         const q = await mountSweep({
             sweepPreview: () => Promise.reject(new Error('upstream host secret detail')),
         });
@@ -524,7 +524,7 @@ describe('SweepForm preview and navigation states', () => {
         });
     });
 
-    it('does not let an older chain preview replace the current source preview', async () => {
+    it('doesn\'t let an older chain preview replace the current source preview', async () => {
         const first = deferred();
         const second = deferred();
         const q = await mountSweep({

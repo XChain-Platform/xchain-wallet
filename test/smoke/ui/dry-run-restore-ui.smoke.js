@@ -22,6 +22,10 @@ const sectionSrc = readFileSync(
     join(wsRoot, 'packages', 'core', 'src', 'shared', 'components', 'settings', 'BackupSection.jsx'),
     'utf8',
 );
+const localeSrc = readFileSync(
+    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'screens', 'g01d.js'),
+    'utf8',
+);
 const hostSrc = readFileSync(
     join(wsRoot, 'packages', 'extension', 'src', 'background', 'createBackgroundHost.js'),
     'utf8',
@@ -50,7 +54,12 @@ assert.match(
 );
 assert.match(
     sectionSrc,
-    /Backup does NOT match/,
+    /screen\.BackupSection\.backupDoesNotMatchEveryNetwork/,
+    'overall-match failure copy lookup',
+);
+assert.match(
+    localeSrc,
+    /"screen\.BackupSection\.backupDoesNotMatchEveryNetwork": "✗ Backup doesn't match this wallet on at least one network\."/,
     'overall-match failure copy',
 );
 assert.match(sectionSrc, /matchedCount/, 'shows matched counts');

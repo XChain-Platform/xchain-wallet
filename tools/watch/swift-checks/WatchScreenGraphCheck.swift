@@ -7,6 +7,7 @@ struct WatchScreenGraphCheck {
         checkNotSetUpTextKey()
         checkPushes()
         checkNotificationPaths()
+        checkEntryPoints()
     }
 
     private static func checkRoot() {
@@ -89,6 +90,42 @@ struct WatchScreenGraphCheck {
         expect(
             WatchScreenGraph.notificationPath(category: "") == [.balances],
             "empty notification path"
+        )
+    }
+
+    private static func checkEntryPoints() {
+        expect(
+            WatchScreenGraph.entryPoint(url: URL(string: "xchain://balances")!) == .balances,
+            "balances URL entry point"
+        )
+        expect(
+            WatchScreenGraph.entryPoint(url: URL(string: "xchain://unknown")!) == nil,
+            "unknown URL entry point"
+        )
+        let inbox = [SnapshotInboxItem(
+            id: "alert-1",
+            family: "messages",
+            kind: "message",
+            title: "Title",
+            body: "Body",
+            at: 1,
+            read: false
+        )]
+        expect(
+            WatchScreenGraph.notificationEntryPoint(
+                notificationId: "alert-1",
+                category: "alert",
+                inbox: inbox
+            ) == .alertDetail(id: "alert-1"),
+            "matching alert notification entry point"
+        )
+        expect(
+            WatchScreenGraph.notificationEntryPoint(
+                notificationId: "missing",
+                category: "alert",
+                inbox: inbox
+            ) == .alerts,
+            "missing alert notification entry point"
         )
     }
 

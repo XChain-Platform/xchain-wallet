@@ -121,7 +121,7 @@ describe('wipeWalletStorage on renderer-backed shells', () => {
         globalThis.localStorage.setItem(LOCKOUT_KEY, HIGH_LADDER);
         stubIndexedDB('onerror');
 
-        await expect(wipeWalletStorage()).rejects.toThrow(/Could not clear the wallet data/);
+        await expect(wipeWalletStorage()).rejects.toThrow(/Couldn't clear the wallet data/);
 
         // The vault blob survived, so its kdfParams and its guards stay with it.
         expect(globalThis.localStorage.getItem(META_KEY)).toBe(meta);

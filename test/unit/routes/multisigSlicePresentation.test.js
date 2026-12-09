@@ -26,7 +26,7 @@ describe('multisig slice presentation safeguards', () => {
 
         expect(compose).not.toMatch(/#ef5350|#f59e0b/i);
         // The key-request warning and its failure use the shared status tones.
-        expect(compose).toMatch(/<StatusMessage key="key-missing" variant="warning" role="alert">[\s\S]*?We don't know the recipient's public key/);
+        expect(compose).toMatch(/<StatusMessage key="key-missing" variant="warning" role="alert">[\s\S]*?We can't encrypt to this address yet/);
         expect(compose).toContain('<StatusMessage key="key-request-error" variant="error" testId="key-request-error">{handshakeError}</StatusMessage>');
         expect(parallel + parallelStyles).not.toContain("color: '#b00'");
         expect(parallelStyles).toContain('color: var(--xc-danger-fg);');
@@ -59,9 +59,9 @@ describe('multisig slice presentation safeguards', () => {
         const sign = route('SignMessageForm.jsx');
         const verify = route('VerifySignatureForm.jsx');
 
-        expect(sign).toContain('Message signing is not available in this app.');
+        expect(sign).toContain("Message signing isn't available in this app.");
         expect(sign).not.toContain('messaging.signMessageRequest is not available');
-        expect(verify).toContain('Signature verification is not available in this app.');
+        expect(verify).toContain("Signature verification isn't available in this app.");
         expect(verify).not.toContain('messaging.verifyMessageRequest is not available');
     });
 });

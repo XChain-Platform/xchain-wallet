@@ -1,0 +1,25 @@
+const messages = {
+    'uploadMethod.label': 'Método de envio',
+    'uploadMethod.help': 'Como o arquivo chega à cadeia. O envio por Taproot grava o arquivo inteiro em uma entrada Taproot, com uma transação de compromisso e outra de revelação, e tem o menor custo. Padrão é o método original: arquivos pequenos usam uma saída de dados, e os maiores são divididos em saídas de script que uma segunda transação revela.',
+    'uploadMethod.taproot': 'Envio por Taproot',
+    'uploadMethod.taprootDescription': 'Um compromisso seguido por uma revelação que carrega o arquivo inteiro.',
+    'uploadMethod.standard': 'Padrão',
+    'uploadMethod.standardDescription': 'O método original: o arquivo dividido em pequenas saídas de script.',
+    'uploadMethod.cheapest': 'Mais barato',
+    'uploadMethod.fee': 'Taxa de rede de cerca de {amount} {ticker}',
+    'uploadMethod.multipartPending': 'Calculando as partes e a taxa.',
+    'uploadMethod.reason.hardware': 'As carteiras de hardware ainda não podem assinar a transação de revelação.',
+    'uploadMethod.reason.watcher': 'Indisponível quando outro telefone assina: ele não pode assinar a revelação.',
+    'uploadMethod.reason.watchOnly': 'Um endereço somente para acompanhamento não pode assinar a transação de revelação.',
+    'uploadMethod.reason.signer': 'Este endereço de origem não pode assinar a transação de revelação.',
+    'uploadMethod.reason.litecoinPending': 'Indisponível no Litecoin até a carteira ativar endereços Taproot.',
+    'uploadMethod.reason.noTaproot': 'Dogecoin não tem Taproot.',
+    'uploadMethod.reason.chain': 'Esta rede não tem Taproot.',
+    'uploadMethod.reason.tooLarge': 'Este arquivo é grande demais para este método: Padrão comporta até {cap}.',
+    'uploadMethod.reason.tooLargeFor': 'Grande demais para este método: ele comporta até {cap}.',
+    'uploadMethod.review.fee': 'Taxa de envio estimada',
+    'uploadMethod.review.multipartMethod': '{method}, {summary}',
+    'uploadMethod.confirmLine': 'Método de envio: {method}.',
+};
+
+export default messages;

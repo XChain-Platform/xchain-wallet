@@ -148,6 +148,6 @@ describe('watcher-mode hint and button source contract', () => {
 
     // The List form's other actions read their labels from its action table.
     it.each(['Publish Edit', 'Share List', 'Transfer List'])('ListCreateForm list action label reads %s', (label) => {
-        expect(read('ListCreateForm')).toContain(`actionLabel: '${label}'`);
+        expect(read('ListCreateForm')).toMatch(new RegExp(`actionLabel: t\\([^\\n]+['\"]${label}['\"]\\)`));
     });
 });

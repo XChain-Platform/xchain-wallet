@@ -87,7 +87,7 @@ describe('A-L route load failures', () => {
             },
         );
 
-        expect(await screen.findByText('Could not load prediction markets. Try again.')).toBeInTheDocument();
+        expect(await screen.findByText('Couldn\'t load prediction markets. Try again.')).toBeInTheDocument();
         expect(screen.queryByText(TECHNICAL_ERROR)).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
 

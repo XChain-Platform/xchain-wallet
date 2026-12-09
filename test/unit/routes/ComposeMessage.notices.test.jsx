@@ -160,7 +160,7 @@ describe('ComposeMessage notices lead the page', () => {
         await settle(500);
 
         const notice = screen.getByRole('alert');
-        expect(notice.textContent).toMatch(/don't know the recipient's public key/);
+        expect(notice.textContent).toMatch(/key only becomes known after it sends an XChain transaction/);
         expectLeadsPage(utils.container, notice);
         const request = screen.getByRole('button', { name: 'Request Encrypted Session (Publish Your Key)' });
         expect(notice.contains(request)).toBe(true);

@@ -8,6 +8,10 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g16.js';
+import '../../i18n/locales/en/screens/pinned23.js';
+
 /**
  * The identity a pre-flight finding is acknowledged under (§4.2 override).
  *
@@ -41,10 +45,7 @@ export function preflightFindingKey(f) {
 
 const CONSENSUS_INVALID = /^\s*invalid:\s*(.+?)\s*\.?\s*$/i;
 const CONSENSUS_REFUSAL_COPY = [
-    [
-        /^trailing data after batch signatures$/i,
-        'The price batch has extra data after its signatures.',
-    ],
+    /^trailing data after batch signatures$/i,
 ];
 const UNINFORMATIVE_REFUSAL = /^(?:internal encoder error|(?:(?:future )?internal|unknown|unexplained) (?:error|failure|refusal|.* wording))$/i;
 
@@ -79,18 +80,34 @@ function consensusRefusalReason(f) {
 export function consensusRefusalMessage(f) {
     const reason = consensusRefusalReason(f);
     if (!reason) return null;
-    const mapped = CONSENSUS_REFUSAL_COPY.find(([pattern]) => pattern.test(reason));
-    if (mapped) return mapped[1];
+    const mapped = CONSENSUS_REFUSAL_COPY.find((pattern) => pattern.test(reason));
+    if (mapped) {
+        return t(
+            'screen.preflightFindingKey.priceBatchExtraData',
+            {},
+            'The price batch has extra data after its signatures.',
+        );
+    }
     const subject = Number.isInteger(f?.data?.commandIndex)
-        ? `batch command ${f.data.commandIndex + 1}`
-        : 'this action';
+        ? t('screen.preflightFindingKey.batchCommand', { index: f.data.commandIndex + 1 }, 'batch command {index}')
+        : t('screen.preflightFindingKey.thisAction', {}, 'this action');
     if (UNINFORMATIVE_REFUSAL.test(reason)) {
-        return `${subject.charAt(0).toUpperCase() + subject.slice(1)} would be refused for a reason the wallet could not explain.`;
+        const capitalizedSubject = subject.charAt(0).toUpperCase() + subject.slice(1);
+        return t(
+            'screen.pinned23.unexplainedRefusal',
+            { subject: capitalizedSubject },
+            "{subject} would be refused for a reason the wallet couldn't explain.",
+        );
     }
     const plainReason = /^[A-Z][a-z]/.test(reason)
         ? reason.charAt(0).toLowerCase() + reason.slice(1)
         : reason;
-    return `${subject.charAt(0).toUpperCase() + subject.slice(1)} would be refused because ${plainReason}.`;
+    const capitalizedSubject = subject.charAt(0).toUpperCase() + subject.slice(1);
+    return t(
+        'screen.preflightFindingKey.refusalReason',
+        { subject: capitalizedSubject, reason: plainReason },
+        '{subject} would be refused because {reason}.',
+    );
 }
 
 /** Return raw consensus wording for an explicit technical-details disclosure. */

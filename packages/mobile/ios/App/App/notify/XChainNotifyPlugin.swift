@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import Capacitor
+import UIKit
 import UserNotifications
 
 @objc(XChainNotifyPlugin)
@@ -11,6 +12,7 @@ public class XChainNotifyPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "requestPermission", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "permissionState", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "post", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "schedule", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancel", returnType: CAPPluginReturnPromise),
@@ -92,6 +94,27 @@ public class XChainNotifyPlugin: CAPPlugin, CAPBridgedPlugin {
             options: NotifyPermission.requestOptions
         ) { _, _ in
             self.resolvePermission(call)
+        }
+    }
+
+    @objc func openSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let application = UIApplication.shared
+            let notificationSettings = URL(
+                string: UIApplication.openNotificationSettingsURLString
+            )!
+            application.open(notificationSettings) { opened in
+                guard !opened else {
+                    call.resolve(["opened": true])
+                    return
+                }
+                let applicationSettings = URL(
+                    string: UIApplication.openSettingsURLString
+                )!
+                application.open(applicationSettings) { fallbackOpened in
+                    call.resolve(["opened": fallbackOpened])
+                }
+            }
         }
     }
 

@@ -297,7 +297,7 @@ describe('DispenserForm numeric validation', () => {
         fireEvent.change(utils.getByLabelText(/^Oracle address/), { target: { value: 'not-an-address' } });
         fireEvent.click(utils.getByRole('button', { name: 'Create Dispenser' }));
 
-        expect(utils.getByRole('alert', { name: 'Form errors' })).toHaveTextContent('Oracle address: This is not a valid Bitcoin address.');
+        expect(utils.getByRole('alert', { name: 'Form errors' })).toHaveTextContent('Oracle address: This isn\'t a valid Bitcoin address.');
         expect(utils.composeForConfirm).not.toHaveBeenCalled();
     });
 

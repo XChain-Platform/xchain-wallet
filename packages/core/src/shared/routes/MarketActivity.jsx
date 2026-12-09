@@ -16,7 +16,15 @@ import { coinFromChainId } from '../components/BalanceList.jsx';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useSupportedChains } from '../hooks/useSupportedChains.js';
 import { useSettings } from '../hooks/useSettings.js';
-import { getLocale } from '../../i18n/index.js';
+import { getLocale, t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g09.js';
+import '../../i18n/locales/en/screens/g10a.js';
+import '../../i18n/locales/en/screens/g10c.js';
+import '../../i18n/locales/en/screens/g14.js';
+import '../../i18n/locales/en/screens/remainder.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/walletMenu.js';
 import { TickerIcon } from '../components/TickerIcon.jsx';
 import { RelativeTime } from '../components/RelativeTime.jsx';
 import { TokenPicker } from './TokenPicker.jsx';
@@ -404,7 +412,8 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
                 onNetworkFilterChange={setMarketNetwork}
                 kindFilter={marketKind}
                 onKindFilterChange={setMarketKind}
-                title="Select a Market"                backLabel="Back to marketplace"
+                title={t('screen.MarketActivity.titleSelectAMarket', {}, 'Select a Market')}
+                backLabel={t('screen.MarketActivity.backToMarketplace', {}, 'Back to marketplace')}
                 onBack={() => setPicking(false)}
                 onSelect={(sel) => {
                     chooseMarket(sel);
@@ -448,9 +457,9 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
             query={marketQuery}
             onQueryChange={setMarketQuery}
             active={marketKind !== 'all'}
-            label="Filter markets"
-            searchPlaceholder="Search coins or tokens..."
-            searchLabel="Search coins or tokens"
+            label={t('screen.OracleRecord.filterMarkets', {}, 'Filter markets')}
+            searchPlaceholder={t('screen.MarketActivity.searchCoinsOrTokensPlaceholder', {}, 'Search coins or tokens…')}
+            searchLabel={t('screen.MarketActivity.searchCoinsOrTokens', {}, 'Search coins or tokens')}
             chainRegistry={chainRegistry}
             coinFamilies={marketCoinFamilies}
             networkFilter={marketNetwork}
@@ -460,13 +469,13 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
         >
             <IconSelect
                 size="md"
-                aria-label="Asset kind"
+                aria-label={t('screen.MarketActivity.assetKind', {}, 'Asset kind')}
                 value={marketKind}
                 onChange={setMarketKind}
                 options={[
-                    { value: 'all', label: 'Coins and tokens', icon: <Icon.TokenListIcon /> },
-                    { value: 'coins', label: 'Coins', icon: <Icon.CoinsIcon /> },
-                    { value: 'tokens', label: 'Tokens', icon: <Icon.TokenIcon /> },
+                    { value: 'all', label: t('screen.MarketActivity.labelCoinsAndTokens', {}, 'Coins and tokens'), icon: <Icon.TokenListIcon /> },
+                    { value: 'coins', label: t('home.tabs.coins', {}, 'Coins'), icon: <Icon.CoinsIcon /> },
+                    { value: 'tokens', label: t('components.tickItemsEditor.tokens', {}, 'Tokens'), icon: <Icon.TokenIcon /> },
                 ]}
             />
         </ListFilterMenu>
@@ -474,8 +483,8 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
     const header = (
         <PageHeader
             onBack={onBack}
-            backLabel="Back"
-            title="Marketplace"
+            backLabel={t('common.back', {}, 'Back')}
+            title={t('walletMenu.row.marketplace', {}, 'Marketplace')}
             trailing={marketFilter}
         />
     );
@@ -488,13 +497,13 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
     // The blue card, built like the Market page's.
     const heroCard = (
         <div className={`${homeTabsStyles.heroStack} ${homeTabsStyles.heroStackWithChart}`}>
-            <section className={`${heroStyles.hero} ${styles.hero}`} aria-label={`${tick} market`}>
+            <section className={`${heroStyles.hero} ${styles.hero}`} aria-label={t('screen.MarketActivity.market', { tick: tick }, '{tick} market')}>
                 {twoPanel ? (
                     <div className={styles.tokenIdentity}>
                         <TickerIcon chainId={iconChainId} tick={tick} size={44} />
                         <span className={styles.tokenText}>
                             <span className={styles.tokenName}>{tick}</span>
-                            <span className={styles.tokenSub}>Buy, sell and swap {tick}</span>
+                            <span className={styles.tokenSub}>{t('screen.MarketActivity.buySellAndSwapAsset', { tick }, 'Buy, sell and swap {tick}')}</span>
                         </span>
                     </div>
                 ) : (
@@ -502,7 +511,7 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
                         type="button"
                         className={styles.tokenButton}
                         onClick={() => setPicking(true)}
-                        aria-label={`Change market (currently ${selected.displayName || tick})`}
+                        aria-label={t('screen.MarketActivity.changeMarketCurrently', { value1: selected.displayName || tick }, 'Change market (currently {value1})')}
                         icon={null}
                     >
                         <span className={styles.tokenButtonContent}>
@@ -512,7 +521,7 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
                                     {tick}
                                     <span className={styles.tokenChevron} aria-hidden="true"><Icon.ChevronDownIcon /></span>
                                 </span>
-                                <span className={styles.tokenSub}>Buy, sell and swap {tick}</span>
+                                <span className={styles.tokenSub}>{t('screen.MarketActivity.buySellAndSwapAsset', { tick }, 'Buy, sell and swap {tick}')}</span>
                             </span>
                         </span>
                     </Button>
@@ -520,20 +529,24 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
                 {/* The change pill sits above the main figure, as on Home's card (G10). */}
                 {rangeMove ? (
                     <div className={styles.move}>
-                        <span className={pillClass} aria-label={`${range.label} change: ${rangeMove.label}`}>
+                        <span className={pillClass} aria-label={t('screen.MarketActivity.change', { label: range.label, label2: rangeMove.label }, '{label} change: {label2}')}>
                             {rangeMove.text}
                         </span>
                     </div>
                 ) : null}
-                <div className={`${heroStyles.amount} ${styles.price}`} aria-label={heroPrice !== null ? `${priceText} ${heroQuote || ''} per ${tick}` : 'No price yet'}>
+                <div className={`${heroStyles.amount} ${styles.price}`} aria-label={heroPrice !== null
+                    ? t('screen.MarketActivity.pricePerAsset', { price: priceText, quote: heroQuote || '', tick }, '{price} {quote} per {tick}')
+                    : t('screen.TokenDetail.noPriceYet', {}, 'No price yet')}>
                     <span className={heroStyles.amountValue}>{priceText}</span>
                     {heroPrice !== null && heroQuote ? <span className={heroStyles.amountCode}>{heroQuote}</span> : null}
                 </div>
                 <div className={styles.heroMeta}>
                     {holdings !== null ? (
                         <span className={styles.holdings}>
-                            <Icon.WalletIcon />
-                            You own {formatWithThousands(trimAmountTail(holdings))} {tick}
+                            <Icon.WalletIcon />{t('screen.MarketActivity.youOwnAmount', {
+                                amount: formatWithThousands(trimAmountTail(holdings)),
+                                tick,
+                            }, 'You own {amount} {tick}')}
                         </span>
                     ) : null}
                 </div>
@@ -541,7 +554,7 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
             <section
                 className={`${portfolioChartStyles.wrap} ${portfolioChartStyles.behind}`}
                 data-chart-behind="true"
-                aria-label={`${tick} price chart`}
+                aria-label={t('screen.MarketActivity.priceChart', { tick: tick }, '{tick} price chart')}
             >
                 <div id={chartPanelId} role="tabpanel" aria-labelledby={`${chartPanelId}-tab-${range.id}`}>
                     <div className={portfolioChartStyles.slot}>
@@ -554,8 +567,11 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
                                     areaFill={BEHIND_CHART_FILL}
                                     edgeToEdge
                                     rangeLabel={range.label}
-                                    label={`${tick} price in ${heroQuote}`}
-                                    formatValue={(value) => `${tidyQuotePrice(String(value))} ${heroQuote}`}
+                                    label={t('screen.MarketActivity.labelPriceIn', { tick: tick, heroQuote: heroQuote }, '{tick} price in {heroQuote}')}
+                                    formatValue={(value) => t('screen.MarketActivity.priceInQuote', {
+                                        price: tidyQuotePrice(String(value)),
+                                        quote: heroQuote,
+                                    }, '{price} {quote}')}
                                     formatScaleValue={(value) => formatCompactChartValue(value, { locale: numberLocale, unit: heroQuote })}
                                     showScale
                                     heroScale
@@ -575,9 +591,9 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
     );
 
     const tabs = [
-        { id: 'offers', label: 'Offers', icon: <Icon.TokenListIcon /> },
-        { id: 'swaps', label: 'Swaps', icon: <Icon.SwapIcon /> },
-        { id: 'trades', label: 'Trades', icon: <Icon.LineChartIcon /> },
+        { id: 'offers', label: t('screen.MarketActivity.labelOffers', {}, 'Offers'), icon: <Icon.TokenListIcon /> },
+        { id: 'swaps', label: t('screen.MySwapsView.swaps', {}, 'Swaps'), icon: <Icon.SwapIcon /> },
+        { id: 'trades', label: t('screen.MarketView.trades', {}, 'Trades'), icon: <Icon.LineChartIcon /> },
     ];
 
     const marketplacePage = (
@@ -600,9 +616,7 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
                                         icon={<BuyGlyph />}
                                         className={styles.tradeButton}
                                         onClick={onBuy}
-                                    >
-                                        Buy
-                                    </Button>
+                                    >{t('components.placeOrderPanel.buy', {}, 'Buy')}</Button>
                                 ) : null}
                                 {onSell ? (
                                     <Button
@@ -612,9 +626,7 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
                                         icon={<SellGlyph />}
                                         className={styles.tradeButton}
                                         onClick={onSell}
-                                    >
-                                        Sell
-                                    </Button>
+                                    >{t('components.placeOrderPanel.sell', {}, 'Sell')}</Button>
                                 ) : null}
                             </div>
                         ) : null}
@@ -624,7 +636,7 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
                         <Tabs
                             id={tabsId}
                             className={styles.panelTabs}
-                            aria-label="Marketplace lists"
+                            aria-label={t('screen.MarketActivity.marketplaceLists', {}, 'Marketplace lists')}
                             items={tabs}
                             value={tab}
                             onChange={(id) => setTab(/** @type {any} */ (id))}
@@ -637,13 +649,13 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
                             aria-labelledby={`${tabsId}-tab-${tab}`}
                             className={styles.activity}
                         >
-                            <div role="region" aria-label="Marketplace activity" aria-busy={loading || undefined}>
+                            <div role="region" aria-label={t('screen.MarketActivity.marketplaceActivity', {}, 'Marketplace activity')} aria-busy={loading || undefined}>
                                 {offline && offers === null ? (
-                                    <OfflineEmptyState body="Marketplace activity loads when the connection returns." onRetry={recheck} />
+                                    <OfflineEmptyState body={t('screen.MarketActivity.bodyMarketplaceActivityLoadsWhenTheConnectionReturns', {}, 'Marketplace activity loads when the connection returns.')} onRetry={recheck} />
                                 ) : null}
 
                                 {loading && offers === null ? (
-                                    <div className={styles.loading} role="status" aria-label="Loading marketplace activity">
+                                    <div className={styles.loading} role="status" aria-label={t('screen.MarketActivity.loadingMarketplaceActivity', {}, 'Loading marketplace activity')}>
                                         <Skeleton height={56} />
                                         <Skeleton height={56} />
                                         <Skeleton height={56} />
@@ -652,10 +664,10 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
 
                                 {tab === 'offers' && offerEntries !== null ? (
                                     <ListCard
-                                        label="Offers"
+                                        label={t('screen.MarketActivity.labelOffers', {}, 'Offers')}
                                     >
                                         {offerEntries.length === 0 ? (
-                                            <EmptyState title="No open offers" body={<>Open dispensers and orders for {tick} appear here.</>} titleAs="p" />
+                                            <EmptyState title={t('screen.MarketActivity.titleNoOpenOffers', {}, 'No open offers')} body={t('screen.MarketActivity.openOffersBody', { tick }, 'Open dispensers and orders for {tick} appear here.')} titleAs="p" />
                                         ) : (
                                             /* Safari needs an explicit list role because this class removes list styling. */
                                             <ul className={styles.list} role="list">
@@ -675,17 +687,17 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
                                             <LoadMoreActivity onClick={() => setVisibleCounts((counts) => ({
                                                 ...counts,
                                                 offers: counts.offers + ACTIVITY_PAGE_SIZE,
-                                            }))} label="Load More Offers" />
+                                            }))} label={t('screen.MarketActivity.labelLoadMoreOffers', {}, 'Load More Offers')} />
                                         ) : null}
                                     </ListCard>
                                 ) : null}
 
                                 {tab === 'swaps' && dexSwaps !== null ? (
                                     <ListCard
-                                        label="Recent DEX swaps"
+                                        label={t('screen.MarketActivity.labelRecentDexSwaps', {}, 'Recent DEX swaps')}
                                     >
                                         {dexSwaps.length === 0 ? (
-                                            <EmptyState title="No recent DEX swaps" body={<>Recent swaps involving {tick} appear here.</>} titleAs="p" />
+                                            <EmptyState title={t('screen.MarketActivity.titleNoRecentDexSwaps', {}, 'No recent DEX swaps')} body={t('screen.MarketActivity.recentSwapsBody', { tick }, 'Recent swaps involving {tick} appear here.')} titleAs="p" />
                                         ) : (
                                             /* Safari needs an explicit list role because this class removes list styling. */
                                             <ul className={styles.list} role="list">
@@ -700,17 +712,17 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
                                             <LoadMoreActivity onClick={() => setVisibleCounts((counts) => ({
                                                 ...counts,
                                                 swaps: counts.swaps + ACTIVITY_PAGE_SIZE,
-                                            }))} label="Load More Recent DEX Swaps" />
+                                            }))} label={t('screen.MarketActivity.labelLoadMoreRecentDexSwaps', {}, 'Load More Recent DEX Swaps')} />
                                         ) : null}
                                     </ListCard>
                                 ) : null}
 
                                 {tab === 'trades' && tradeRows !== null ? (
                                     <ListCard
-                                        label="Recent trades"
+                                        label={t('components.recentTradesPanel.recentTrades', {}, 'Recent trades')}
                                     >
                                         {tradeRows.length === 0 ? (
-                                            <EmptyState title="No recent trades" body={<>Recent dispenser sales of {tick} appear here.</>} titleAs="p" />
+                                            <EmptyState title={t('screen.MarketActivity.titleNoRecentTrades', {}, 'No recent trades')} body={t('screen.MarketActivity.recentTradesBody', { tick }, 'Recent dispenser sales of {tick} appear here.')} titleAs="p" />
                                         ) : (
                                             /* Safari needs an explicit list role because this class removes list styling. */
                                             <ul className={styles.list} role="list">
@@ -725,7 +737,7 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
                                             <LoadMoreActivity onClick={() => setVisibleCounts((counts) => ({
                                                 ...counts,
                                                 sales: counts.sales + ACTIVITY_PAGE_SIZE,
-                                            }))} label="Load More Recent Trades" />
+                                            }))} label={t('screen.MarketActivity.labelLoadMoreRecentTrades', {}, 'Load More Recent Trades')} />
                                         ) : null}
                                     </ListCard>
                                 ) : null}
@@ -785,13 +797,13 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
             <ListDetailSplit
                 measureRef={layoutRef}
                 storageKey="marketplace"
-                resizeLabel="Resize the marketplace list"
-                resizeHint="Drag to resize the marketplace list, or press Enter to reset."
+                resizeLabel={t('screen.MarketActivity.resizeMarketplaceList', {}, 'Resize the marketplace list')}
+                resizeHint={t('screen.MarketActivity.resizeMarketplaceListHint', {}, 'Drag to resize the marketplace list, or press Enter to reset.')}
                 layoutName="marketplace"
                 list={picker}
-                listLabel="Marketplace markets"
+                listLabel={t('screen.MarketActivity.marketplaceMarkets', {}, 'Marketplace markets')}
                 detail={detail}
-                detailLabel={`${tick} marketplace`}
+                detailLabel={t('screen.MarketActivity.assetMarketplace', { tick }, '{tick} marketplace')}
                 detailBusy={loading}
             />
         </Screen>
@@ -826,35 +838,51 @@ function OfferRow({ entry, tick, onAction, oracleFeedsFor }) {
     const { kind, row, chainId, unit, quote, available, action } = entry;
     let title;
     if (unit !== null && quote) {
-        title = `${tidyQuotePrice(unit)} ${quote} per ${tick}`;
+        title = t('screen.MarketActivity.pricePerAsset', { price: tidyQuotePrice(unit), quote, tick }, '{price} {quote} per {tick}');
     } else if (kind === 'dispenser') {
         title = isDispenserPriceStale(row)
             ? dispenserRateLabel(row)
             : row.give_amount
                 ? dispenserRateLabel(row, oracleFeedsFor(chainId, row))
-                : 'Open dispenser';
+                : t('screen.MarketActivity.openDispenser', {}, 'Open dispenser');
     } else {
-        title = action === 'buy' ? `Sell ${tick}` : `Buy ${tick}`;
+        title = action === 'buy'
+            ? t('screen.MarketActivity.sellAsset', { tick }, 'Sell {tick}')
+            : t('screen.MarketActivity.buyAsset', { tick }, 'Buy {tick}');
     }
     const amount = available != null && available !== ''
         ? (kind === 'dispenser'
-            ? `${formatDecimal(available)} ${tick} remaining`
-            : `${formatWithThousands(available)} ${tick} ${action === 'buy' ? 'for sale' : 'wanted'}`)
+            ? t('screen.MarketActivity.assetRemaining', { amount: formatDecimal(available), tick }, '{amount} {tick} remaining')
+            : action === 'buy'
+                ? t('screen.MarketActivity.assetForSale', { amount: formatWithThousands(available), tick }, '{amount} {tick} for sale')
+                : t('screen.MarketActivity.assetWanted', { amount: formatWithThousands(available), tick }, '{amount} {tick} wanted'))
         : null;
     // A priced dispenser also shows its lot terms, since it only sells in whole fills.
     const terms = kind === 'dispenser' && unit !== null && quote && row.give_amount
         ? dispenserRateLabel(row, oracleFeedsFor(chainId, row))
         : null;
-    const actionLabel = action === 'buy' ? 'Buy' : 'Sell';
+    const actionLabel = action === 'buy'
+        ? t('components.placeOrderPanel.buy', {}, 'Buy')
+        : t('components.placeOrderPanel.sell', {}, 'Sell');
     // An order names its own side (the viewer buys from a sell order), so
     // rows of one list never repeat one bare title (U18).
-    const kindLabel = kind === 'dispenser' ? 'Dispenser' : action === 'buy' ? 'Sell order' : 'Buy order';
+    const kindLabel = kind === 'dispenser'
+        ? t('routes.manageToken.dispenser', {}, 'Dispenser')
+        : action === 'buy'
+            ? t('screen.MarketActivity.sellOrder', {}, 'Sell order')
+            : t('screen.MarketActivity.buyOrder', {}, 'Buy order');
     const priced = unit !== null && Boolean(quote);
     const side = action === 'buy' ? 'buy' : 'sell';
     // The whole row is the control (G111): it opens what the old Buy or Sell
     // button opened. Its name carries the side, the price, the amount and any
     // lot terms, which the compact row leaves out of sight.
-    const rowName = `${actionLabel}: ${title}, ${kindLabel}${amount ? `, ${amount}` : ''}${terms ? `, ${terms}` : ''}`;
+    const rowName = t('screen.MarketActivity.offerRowName', {
+        action: actionLabel,
+        title,
+        kind: kindLabel,
+        amount: amount ? t('screen.MarketActivity.commaValue', { value: amount }, ', {value}') : '',
+        terms: terms ? t('screen.MarketActivity.commaValue', { value: terms }, ', {value}') : '',
+    }, '{action}: {title}, {kind}{amount}{terms}');
     return (
         <ListRow
             className={styles.row}
@@ -872,7 +900,7 @@ function OfferRow({ entry, tick, onAction, oracleFeedsFor }) {
                         {side === 'buy' ? <BuyGlyph /> : <SellGlyph />}
                         {priced ? tidyQuotePrice(unit) : title}
                     </span>
-                    {priced ? <span className={styles.offerPriceUnit}>{quote} each</span> : null}
+                    {priced ? <span className={styles.offerPriceUnit}>{quote}{' '}{t('screen.MarketActivity.each', {}, 'each')}</span> : null}
                 </span>
             )}
             trailingClassName={styles.rowTrailing}
@@ -894,11 +922,11 @@ function SwapRow({ entry, tick, tagged = false }) {
     const isSell = giveTick.toUpperCase() === tick;
     const title = isSell
         ? (giveQty != null && getQty != null
-            ? `Sold ${formatWithThousands(giveQty)} ${tick} for ${formatWithThousands(getQty)} ${getTick}`
-            : `Sold ${tick}`)
+            ? t('screen.MarketActivity.soldFor', { soldAmount: formatWithThousands(giveQty), soldTick: tick, receivedAmount: formatWithThousands(getQty), receivedTick: getTick }, 'Sold {soldAmount} {soldTick} for {receivedAmount} {receivedTick}')
+            : t('screen.MarketActivity.soldAsset', { tick }, 'Sold {tick}'))
         : (giveQty != null && getQty != null
-            ? `Bought ${formatWithThousands(getQty)} ${tick} for ${formatWithThousands(giveQty)} ${giveTick}`
-            : `Bought ${tick}`);
+            ? t('screen.MarketActivity.boughtFor', { boughtAmount: formatWithThousands(getQty), boughtTick: tick, paidAmount: formatWithThousands(giveQty), paidTick: giveTick }, 'Bought {boughtAmount} {boughtTick} for {paidAmount} {paidTick}')
+            : t('screen.MarketActivity.boughtAsset', { tick }, 'Bought {tick}'));
     const when = timestamp ? <RelativeTime timestamp={timestamp} /> : null;
     return (
         <ListRow
@@ -907,7 +935,7 @@ function SwapRow({ entry, tick, tagged = false }) {
             title={title}
             subtitle={tagged ? (
                 <span className={styles.offerMeta}>
-                    <span className={`${styles.tag} ${styles.tagOrder}`}><Icon.SwapIcon />Swap</span>
+                    <span className={`${styles.tag} ${styles.tagOrder}`}><Icon.SwapIcon />{t('components.placeOrderPanel.swap', {}, 'Swap')}</span>
                     {when}
                 </span>
             ) : (when || undefined)}
@@ -931,13 +959,16 @@ function SaleRow({ entry, tick }) {
             leading={<TickerIcon chainId={chainId} tick={tick} size={32} />}
             title={(
                 <>
-                    {give ? `Sold ${formatDecimal(give)} ${soldTick}` : `Sold ${soldTick}`}
-                    {give && Number(get) > 0 && payAsset ? ` for ${formatDecimal(get)} ${payAsset}` : ''}
+                    {give && Number(get) > 0 && payAsset
+                        ? t('screen.MarketActivity.soldFor', { soldAmount: formatDecimal(give), soldTick, receivedAmount: formatDecimal(get), receivedTick: payAsset }, 'Sold {soldAmount} {soldTick} for {receivedAmount} {receivedTick}')
+                        : give
+                            ? t('screen.MarketActivity.soldAmount', { amount: formatDecimal(give), tick: soldTick }, 'Sold {amount} {tick}')
+                            : t('screen.MarketActivity.soldAsset', { tick: soldTick }, 'Sold {tick}')}
                 </>
             )}
             subtitle={(
                 <span className={styles.offerMeta}>
-                    <span className={`${styles.tag} ${styles.tagDispenser}`}><DispenserGlyph />Dispenser</span>
+                    <span className={`${styles.tag} ${styles.tagDispenser}`}><DispenserGlyph />{t('routes.manageToken.dispenser', {}, 'Dispenser')}</span>
                     {timestamp ? <RelativeTime timestamp={timestamp} /> : null}
                 </span>
             )}
@@ -988,9 +1019,9 @@ function sumTickHoldings(byChain, chains, tick) {
             seen.add(entry.address);
             const b = entry.balances || {};
             const all = [b.native, ...(Array.isArray(b.tokens) ? b.tokens : [])];
-            for (const t of all) {
-                if (!t || String(t.tick || '').toUpperCase() !== tick) continue;
-                const value = decimalFromBaseUnits(t.quantity ?? '0', Number(t.divisibility ?? 0));
+            for (const token of all) {
+                if (!token || String(token.tick || '').toUpperCase() !== tick) continue;
+                const value = decimalFromBaseUnits(token.quantity ?? '0', Number(token.divisibility ?? 0));
                 if (value !== null) amounts.push(value);
             }
         }

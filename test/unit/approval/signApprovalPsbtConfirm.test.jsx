@@ -172,7 +172,7 @@ describe('SignApproval PSBT Confirm Standard', () => {
         expect(screen.getByTestId('confirm-fee-network')).toHaveTextContent('0.0001 BTC');
     });
 
-    it('refuses an action the decoder cannot explain and never shows green', async () => {
+    it('refuses an action the decoder can\'t explain and never shows green', async () => {
         state.parsed = {
             decomposed: transaction([
                 { address: 'bc1qrecipientaddress', value: 1_000_000 },
@@ -186,10 +186,10 @@ describe('SignApproval PSBT Confirm Standard', () => {
 
         const status = await screen.findByTestId('confirm-status');
         expect(status).toHaveAttribute('data-tone', 'danger');
-        expect(status).toHaveTextContent('could not be read');
+        expect(status).toHaveTextContent('couldn\'t be read');
         expect(screen.queryByText('Checked: this will go through.')).toBeNull();
         expect(screen.getByTestId('confirm-approve')).not.toBeDisabled();
         fireEvent.click(screen.getByTestId('confirm-approve'));
-        expect(await screen.findByTestId('confirm-blocked')).toHaveTextContent('will not sign');
+        expect(await screen.findByTestId('confirm-blocked')).toHaveTextContent('won\'t sign');
     });
 });

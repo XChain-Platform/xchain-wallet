@@ -91,21 +91,26 @@ describe('header Back on every setup step', () => {
 
 describe('pair role choices', () => {
     const pair = read(`${routes}PairPartnerWallet.jsx`);
+    const pairCopy = read('packages/core/src/i18n/locales/en/screens/g10d.js');
     const pairCss = read(`${routes}PairPartnerWallet.module.css`);
 
     it('opens with an overview and a step indicator', () => {
         // G01: the step count is the header subtitle; G120 puts the overview in one notice.
         expect(pair).toMatch(/subtitle=\{<StepIndicator \{\.\.\.step\} \/>\}/);
-        expect(pair).toMatch(/if \(stage === 'role'\) \{[\s\S]*?<Notice tone="info" title="How Pairing Works"/);
+        expect(pair).toMatch(/if \(stage === 'role'\) \{[\s\S]*?<Notice tone="info" title=\{t\('screen\.PairPartnerWallet\.howPairingWorks'/);
+        expect(pairCopy).toContain('"screen.PairPartnerWallet.howPairingWorks": "How Pairing Works"');
     });
 
     it('sets each description directly under its own button', () => {
-        const choices = pair.match(/<ActionListItem[\s\S]*?description="This phone stays/g);
+        const choices = pair.match(/<ActionListItem[\s\S]*?description=\{t\('screen\.PairPartnerWallet\.(?:online|offline)PhoneDescription'/g);
         expect(choices).toHaveLength(2);
+        expect(pairCopy).toContain('This phone stays online. It holds no keys that can sign, builds transactions, and shows balances.');
+        expect(pairCopy).toContain('This phone stays offline. It holds the recovery phrase and signs transactions the other phone builds.');
     });
 
     it('spaces the pairs wider than the button-to-text gap', () => {
-        expect(pair).toMatch(/<ActionList label="Phone signer roles">/);
+        expect(pair).toMatch(/<ActionList label=\{t\('screen\.PairPartnerWallet\.phoneSignerRoles'/);
+        expect(pairCopy).toContain('"screen.PairPartnerWallet.phoneSignerRoles": "Phone signer roles"');
         expect(pairCss).not.toMatch(/\.roleChoices|\.roleChoice/);
     });
 });

@@ -36,6 +36,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { surfacesEntry } from '../_action-entries.js';
+import { withEnglishCopy } from '../_localized-source.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -49,7 +50,7 @@ const explorerPath = join(sharedRoutes, 'DispenserExplorer.jsx');
 const detailPath = join(sharedRoutes, 'DispenserDetail.jsx');
 assert.ok(existsSync(explorerPath), 'DispenserExplorer.jsx exists');
 
-const explorerSrc = readFileSync(explorerPath, 'utf8');
+const explorerSrc = withEnglishCopy(readFileSync(explorerPath, 'utf8'));
 const detailSrc = readFileSync(detailPath, 'utf8');
 const actionConfirmSrc = readFileSync(
     join(core, 'src', 'shared', 'components', 'ActionConfirmScreen.jsx'),
@@ -165,15 +166,15 @@ assert.ok(
     'pay-here panel uses the shared clipboard path and names the copied address',
 );
 assert.ok(
-    /Any \$\{getCoin\} wallet can trigger a fill/.test(detailSrc)
-        && /Paying from another \$\{getCoin\} wallet works too/.test(detailSrc),
+    /(?:Any \$\{getCoin\} wallet can trigger a fill|t\('screen\.DispenserDetail\.barePayments(?:FiatPriceAnyWallet|FixedPriceAnyWallet)'[^\n]*"[^\n"]*Any \{getCoin\} wallet can trigger a fill\.[^\n"]*"\))/.test(detailSrc)
+        && /(?:Paying from another \$\{getCoin\} wallet works too|t\('screen\.DispenserDetail\.payingFromAnotherWalletWorksTooSendThe'[^\n]*"Paying from another \{getCoin\} wallet works too: send the amount above to this address\."\))/.test(detailSrc),
     'pay-here panel calls out the bare-coin-payment UX expectation',
 );
 assert.ok(
     // Copy reworded for plain language ("inherent risk of UTXO-chain buys" ->
     // "a normal risk when buying on these chains"). The WARNING is what matters:
     // pin the substance (payment reaches the creator, nothing is released).
-    /extraWarnings=\{\[[\s\S]{0,240}?the payment reaches the creator but no \$\{giveTick\} is released/.test(detailSrc),
+    /(?:extraWarnings=\{\[[\s\S]{0,240}?the payment reaches the creator but no \$\{giveTick\} is released|extraWarnings=\{\[[\s\S]{0,500}?t\('screen\.DispenserDetail\.theDispenserTriggersWhenYourPaymentConfirmsIf'[^\n]*"The dispenser triggers when your payment confirms\. If it closes or runs out first, the payment reaches the creator but no \{giveTick\} is released\."\))/.test(detailSrc),
     'token-paid review sends the UTXO-chain buy race warning to Confirm Standard',
 );
 assert.ok(

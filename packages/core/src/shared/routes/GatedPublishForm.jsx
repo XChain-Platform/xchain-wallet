@@ -77,6 +77,12 @@ import '../../i18n/locales/en/gatedPublish.js';
 import '../../i18n/locales/en/palette.js';
 import '../../i18n/locales/en/publishFile.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/parallelComposer.js';
+import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/screens/g07.js';
+import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/pinned10.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
@@ -268,7 +274,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
         let cancelled = false;
         messaging.getAddressesByChain(walletId)
             .then((byChain) => { if (!cancelled) setAddressesByChain(byChain); })
-            .catch((err) => { if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.')); });
+            .catch((err) => { if (!cancelled) setLoadError(userFacingMessage(err, t('composeMessage.loadFailed', undefined, "Failed to load addresses."))); });
         return () => { cancelled = true; };
     }, [walletId, messaging]);
 
@@ -368,7 +374,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             .catch(() => {
                 if (cancelled) return;
                 setPacks([]);
-                setPacksError('Could not load reusable packs. You can still publish with a new pack.');
+                setPacksError(t('screen.GatedPublishForm.reusablePacksLoadFailed', undefined, "Couldn't load reusable packs. You can still publish with a new pack."));
             });
         return () => { cancelled = true; };
     }, [walletId, selectedChainId, gateTick, messaging]);
@@ -565,41 +571,55 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
         if (!file) return;
         const readId = ++fileReadIdRef.current;
         setFileMeta(null);
-        const fileNameError = actionTextSafetyError(file.name || 'file', 'File name');
+        const fileNameError = actionTextSafetyError(
+            file.name || t('parallelComposer.fileFallbackName', undefined, 'file'),
+            t('screen.publishFileForm.fileName', undefined, 'File name'),
+        );
         if (fileNameError) { setFormError(fileNameError); return; }
         const { type, error: typeError } = publishFileType(file);
         if (typeError) { setFormError(typeError); return; }
         const cap = uploadCapFor(file.name, type);
         if (file.size === 0) {
-            setFormError('That file is empty.');
+            setFormError(t('publishFile.fileEmpty', undefined, 'That file is empty.'));
             return;
         }
         if (file.size > cap) {
             setFileMeta(null);
-            setFormError(`That file is ${formatBytes(file.size)}; this publish lane supports up to ${formatBytes(cap, { limit: true })}.`);
+            setFormError(t('screen.GatedPublishForm.fileTooLarge', {
+                size: formatBytes(file.size),
+                limit: formatBytes(cap, { limit: true }),
+            }, 'That file is {size}; this publish lane supports up to {limit}.'));
             return;
         }
         const reader = new FileReader();
         reader.onload = () => {
             if (readId !== fileReadIdRef.current) return;
             if (!(reader.result instanceof ArrayBuffer)) {
-                setFormError('Could not read that file.');
+                setFormError(t('screen.pinned10.fileReadFailed', undefined, "Couldn't read that file."));
                 return;
             }
             const bytes = new Uint8Array(reader.result);
-            if (bytes.length === 0) { setFormError('That file is empty.'); return; }
+            if (bytes.length === 0) {
+                setFormError(t('publishFile.fileEmpty', undefined, 'That file is empty.'));
+                return;
+            }
             if (bytes.length > cap) {
-                setFormError(`That file is ${formatBytes(bytes.length)}; this publish lane supports up to ${formatBytes(cap, { limit: true })}.`);
+                setFormError(t('screen.GatedPublishForm.fileTooLarge', {
+                    size: formatBytes(bytes.length),
+                    limit: formatBytes(cap, { limit: true }),
+                }, 'That file is {size}; this publish lane supports up to {limit}.'));
                 return;
             }
             setFileMeta({
-                name: file.name || 'file',
+                name: file.name || t('parallelComposer.fileFallbackName', undefined, 'file'),
                 type,
                 bytes,
             });
         };
         reader.onerror = () => {
-            if (readId === fileReadIdRef.current) setFormError('Could not read that file.');
+            if (readId === fileReadIdRef.current) {
+                setFormError(t('screen.pinned10.fileReadFailed', undefined, "Couldn't read that file."));
+            }
         };
         reader.readAsArrayBuffer(file);
     }
@@ -631,21 +651,31 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             // A tick read before it was issued can sit cached as unknown, so
             // the refused tap asks again.
             if (!gateOwnerAddress) invalidateTokenInfo(selectedChainId, gateTick);
-            return ['from', `Wait for the wallet to verify the current owner of ${gateTick}.`];
+            return ['from', t('unbindForm.ownerPending', {
+                tick: gateTick,
+            }, 'Wait for the wallet to verify the current owner of {tick}.')];
         }
         if (issuerEligibility.error) {
             // A failed owner read is asked again, so a later tap can pass.
             if (ownerRecord?.loadError) invalidateTokenInfo(selectedChainId, gateTick);
             return ['from', issuerEligibility.error];
         }
-        if (!fileMeta) return ['file', 'Pick a file first.'];
+        if (!fileMeta) return ['file', t('publishFile.pickFile', undefined, 'Pick a file first.')];
         if (!fromAddress) {
             return ['from', ownerMissing
-                ? `This wallet does not hold the owner address for ${gateTick}; only the token owner can publish gated files.`
-                : 'No signing address available on this network.'];
+                ? t('screen.GatedPublishForm.ownerAddressMissing', {
+                    tick: gateTick,
+                }, "This wallet doesn't hold the owner address for {tick}; only the token owner can publish gated files.")
+                : t(
+                    'publishFile.noSigner',
+                    undefined,
+                    'No signing address available on this network.',
+                )];
         }
-        const unsafeMetadata = actionTextSafetyError(fileMeta.name, 'File name')
-            || actionTextSafetyError(title, 'Title');
+        const unsafeMetadata = actionTextSafetyError(
+            fileMeta.name,
+            t('screen.publishFileForm.fileName', undefined, 'File name'),
+        ) || actionTextSafetyError(title, t('gatedPublish.titleField', undefined, 'Title'));
         if (unsafeMetadata) return ['file', unsafeMetadata];
         const memoError = memoLengthError(memo.trim());
         if (memoError) return ['memo', memoError];
@@ -657,10 +687,10 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
         if (thresholdError) return ['access', thresholdError];
         const reviewCap = uploadCapFor(fileMeta.name, fileMeta.type);
         if (fileMeta.bytes.length > reviewCap) {
-            return ['file',
-                `This publish lane supports up to ${formatBytes(reviewCap, { limit: true })} `
-                + `and the file is ${formatBytes(fileMeta.bytes.length)}.`,
-            ];
+            return ['file', t('screen.GatedPublishForm.reviewFileTooLarge', {
+                limit: formatBytes(reviewCap, { limit: true }),
+                size: formatBytes(fileMeta.bytes.length),
+            }, 'This publish lane supports up to {limit} and the file is {size}.')];
         }
         return null;
     }
@@ -671,13 +701,21 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             try {
                 tokenInfo = await messaging.getTokenInfo({ chainId: selectedChainId, tick: gateTick });
             } catch {
-                return ['from', 'Could not refresh token ownership. Check your connection and try again.'];
+                return ['from', t(
+                    'screen.GatedPublishForm.refreshOwnershipFailed',
+                    undefined,
+                    "Couldn't refresh token ownership. Check your connection and try again.",
+                )];
             }
             if (!tokenInfo?.creator) {
-                return ['file', `Could not verify that ${gateTick} still exists. Reopen this screen and try again.`];
+                return ['file', t('screen.GatedPublishForm.tokenExistenceFailed', {
+                    tick: gateTick,
+                }, "Couldn't verify that {tick} still exists. Reopen this screen and try again.")];
             }
             if (tokenInfo.creator !== fromAddress.address) {
-                return ['from', `This wallet no longer owns ${gateTick}. Reopen this screen to refresh your tokens.`];
+                return ['from', t('screen.GatedPublishForm.noLongerOwns', {
+                    tick: gateTick,
+                }, 'This wallet no longer owns {tick}. Reopen this screen to refresh your tokens.')];
             }
         }
         if (thresholdValue) {
@@ -691,16 +729,24 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             );
             if (divisibilityError) return ['access', divisibilityError];
             if (typeof messaging.getIndexerWatermark !== 'function') {
-                return ['access', 'Could not verify that unlock thresholds are active. Try again later.'];
+                return ['access', t(
+                    'screen.GatedPublishForm.thresholdVerificationFailed',
+                    undefined,
+                    "Couldn't verify that unlock thresholds are active. Try again later.",
+                )];
             }
             try {
                 const current = await messaging.getIndexerWatermark({ chainId: selectedChainId });
                 const height = Number(current?.watermark);
                 if (!Number.isFinite(height) || height < thresholdScheduledHeight) {
-                    return ['access', 'Unlock thresholds are not active on this network right now. Remove the threshold to continue.'];
+                    return ['access', t('screen.GatedPublishForm.thresholdUnavailable', undefined, "Unlock thresholds aren't active on this network right now. Remove the threshold to continue.")];
                 }
             } catch {
-                return ['access', 'Could not verify that unlock thresholds are active. Try again later.'];
+                return ['access', t(
+                    'screen.GatedPublishForm.thresholdVerificationFailed',
+                    undefined,
+                    "Couldn't verify that unlock thresholds are active. Try again later.",
+                )];
             }
         }
         return null;
@@ -763,7 +809,10 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
         try {
             start = multipartStart(singleTransactionCap);
         } catch (error) {
-            setFormError(userFacingMessage(error, 'Could not prepare this upload.'));
+            setFormError(userFacingMessage(
+                error,
+                t('screen.GatedPublishForm.prepareUploadFailed', undefined, "Couldn't prepare this upload."),
+            ));
             return;
         }
         if (start.path === 'single') {
@@ -772,11 +821,17 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             return;
         }
         if (start.path !== 'multipart') {
-            setFormError(`This file cannot use the selected upload method (${start.reason}).`);
+            setFormError(t('screen.GatedPublishForm.uploadMethodUnavailable', {
+                reason: start.reason,
+            }, "This file can't use the selected upload method ({reason})."));
             return;
         }
         if (!multipart.ready) {
-            setFormError('Wait for the multipart fee estimate, then try again.');
+            setFormError(t(
+                'screen.GatedPublishForm.waitForMultipartEstimate',
+                undefined,
+                'Wait for the multipart fee estimate, then try again.',
+            ));
             return;
         }
         setPendingMultipart(true);
@@ -790,14 +845,21 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             const singleCap = plainCapFor(fileMeta.name, fileMeta.type);
             const start = multipartStart(singleCap);
             if (start.path !== 'multipart') {
-                throw new Error('This file no longer needs a multi-part upload.');
+                throw new Error(t(
+                    'screen.GatedPublishForm.multipartNoLongerNeeded',
+                    undefined,
+                    'This file no longer needs a multi-part upload.',
+                ));
             }
             const reply = await multipartUpload.start(start.request, start.match);
             setResult(completedMultipart(reply));
             setStage('done');
         } catch (error) {
             setStage('form');
-            setFormError(userFacingMessage(error, 'Multipart publish failed.'));
+            setFormError(userFacingMessage(
+                error,
+                t('screen.GatedPublishForm.multipartPublishFailed', undefined, 'Multipart publish failed.'),
+            ));
         }
     }
 
@@ -805,7 +867,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
         event.preventDefault();
         if (!pendingMultipart || !fileMeta || !fromAddress || multipartUpload.running) return;
         if (!hw && !signerReady && password.length === 0) {
-            reviewErrors.validate({ 'gated-publish-password': 'Enter your wallet password.' });
+            reviewErrors.validate({ 'gated-publish-password': t('locked.enterYourPassword', undefined, "Enter your wallet password.") });
             return;
         }
         if (hw && hwStatus !== 'available') return;
@@ -881,8 +943,10 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             setStage('form');
             if (isUserRejection(err)) return;
             const bad = err?.name === 'InvalidPasswordError';
-            setFormError(bad ? 'Incorrect password.' : submitFailureMessage(err, {
-                chainId: selectedChainId, coinTicker, fallback: err?.message || 'Publish failed.',
+            setFormError(bad ? t('composeMessage.incorrectPassword', undefined, "Incorrect password.") : submitFailureMessage(err, {
+                chainId: selectedChainId,
+                coinTicker,
+                fallback: err?.message || t('publishFile.failed', undefined, 'Publish failed.'),
             }));
         } finally {
             setPassword('');
@@ -934,7 +998,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title={t('send.fromAddress')}
+                title={t('send.fromAddress', undefined, 'From Address')}
                 walletId={walletId}
                 chainId={selectedChainId}
                 onChainChange={handleNetworkChange}
@@ -954,7 +1018,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                 // The upload method and the permanence fact, as one plain line
                 // on the confirm screen under the cost card's fee.
                 summary={{
-                    verb: 'Publish',
+                    verb: t('screen.publishFileForm.publish', undefined, 'Publish'),
                     chainId: selectedChainId,
                     direction: 'none',
                     address: fromAddress?.address,
@@ -969,7 +1033,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                     ? t('send.networkFeeValue', {
                         amount: upload.fee?.coinAmount || feeEstimate.coinAmount,
                         ticker: coinTicker,
-                    }).trim()
+                    }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 coinTicker={coinTicker}
                 signerReady={signerReady}
@@ -1020,7 +1084,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                 <dl className={styles.detailsList}>
                     {descriptor ? (
                         <>
-                            <dt className={styles.detailsLabel}>{t('send.fields.chain')}</dt>
+                            <dt className={styles.detailsLabel}>{t('send.fields.chain', undefined, 'Network')}</dt>
                             <dd className={styles.detailsValue}><ChainBadge descriptor={descriptor} size="sm" showName={false} /></dd>
                         </>
                     ) : null}
@@ -1034,7 +1098,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                     </dd>
                     <dt className={styles.detailsLabel}>{t('publishFile.review.from')}</dt>
                     <dd className={styles.detailsValue}><AddressText address={fromAddress.address} /></dd>
-                    <dt className={styles.detailsLabel}>{t('send.fields.token')}</dt>
+                    <dt className={styles.detailsLabel}>{t('send.fields.token', undefined, 'Token')}</dt>
                     <dd className={styles.detailsValue}>{gateTick}</dd>
                     <dt className={styles.detailsLabel}>{t('gatedPublish.unlockThreshold')}</dt>
                     <dd className={styles.detailsValue}>{minimum} {gateTick}</dd>
@@ -1086,7 +1150,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                 label={t('gatedPublish.success')}
                 actions={(
                     <Button variant="success" icon={<CheckIcon />} onClick={onBack}>
-                        {t('common.done')}
+                        {t('common.done', undefined, 'Done')}
                     </Button>
                 )}
             >
@@ -1112,10 +1176,20 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
     // Closed-section summaries and reveal keys of the standard frame.
     const sectionErrorKey = (section) => (formError && formErrorSection === section && reviewAttempt > 0 ? reviewAttempt : 0);
     const tokenMissingError = tokenMissing && !gateTick ? t('gatedPublish.tokens.pickToken') : undefined;
-    const fileSummary = joinSummary(gateTick || t('gatedPublish.tokens.noneSummary'), fileMeta ? fileMeta.name : 'no file yet');
-    const packSummary = packChoice === 'new' ? 'New pack' : `Pack ${String(packChoice).slice(0, 8)}...`;
+    const fileSummary = joinSummary(
+        gateTick || t('gatedPublish.tokens.noneSummary', undefined, "Gated"),
+        fileMeta ? fileMeta.name : t('screen.GatedPublishForm.noFileYet', undefined, 'no file yet'),
+    );
+    const packSummary = packChoice === 'new'
+        ? t('screen.GatedPublishForm.newPack', undefined, 'New pack')
+        : t('screen.GatedPublishForm.packSummary', {
+            hash: String(packChoice).slice(0, 8),
+        }, 'Pack {hash}…');
     const accessSummary = joinSummary(
-        thresholdActive ? (gateMinAmount.trim() ? `At least ${gateMinAmount.trim()} ${gateTick}` : t('gatedPublish.noThreshold')) : null,
+        thresholdActive ? (gateMinAmount.trim() ? t('screen.GatedPublishForm.atLeast', {
+            amount: gateMinAmount.trim(),
+            tick: gateTick,
+        }, 'At least {amount} {tick}') : t('gatedPublish.noThreshold', undefined, "No threshold")) : null,
         (packs || []).length > 0 ? packSummary : null,
     );
     // The Access section shows only when it has something to hold.
@@ -1160,10 +1234,10 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                     onNetworkChange={handleNetworkChange}
                     networkHelp={t('gatedPublish.networkHelp')}
                     address={fromAddress?.address || null}
-                    addressLabel={t('send.fields.from')}
+                    addressLabel={t('send.fields.from', undefined, 'From')}
                     addressHelp={t('gatedPublish.fromHelp')}
                     onOpenPicker={() => setFromPickerOpen(true)}
-                    pickerLabel={t('send.fromAddress')}
+                    pickerLabel={t('send.fromAddress', undefined, 'From Address')}
                     revealKey={sectionErrorKey('from')}
                     missing={addressesByChain ? (
                         <FieldNote variant="error">{t('gatedPublish.noAddress', { tick: gateTick })}</FieldNote>
@@ -1195,7 +1269,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             >
             {shared ? shared.modeControl : null}
             <TokenField
-                label={t('send.fields.token')}
+                label={t('send.fields.token', undefined, 'Token')}
                 help={t('gatedPublish.tokenHelp')}
                 error={tokenMissingError}
                 value={gateTick ? { chainId: selectedChainId, tick: gateTick } : null}
@@ -1227,11 +1301,11 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             {/* Title comes before the file, as on Attach artwork. */}
             <Input
                 type="text"
-                label={t('gatedPublish.titleField')}
+                label={t('gatedPublish.titleField', undefined, 'Title')}
                 help={t('gatedPublish.titleHelp')}
                 optional
                 enterKeyHint="next"
-                aria-label={t('gatedPublish.titleField')}
+                aria-label={t('gatedPublish.titleField', undefined, 'Title')}
                 error={titleReservedError}
                 errorKey={title}
                 value={title}

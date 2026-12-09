@@ -93,7 +93,7 @@ describe('AboutSection diagnostics', () => {
             mount();
             fireEvent.click(screen.getByRole('button', { name: /^Copy diagnostics/ }));
 
-            expect(await screen.findByText(/Copy is not available here/)).toBeTruthy();
+            expect(await screen.findByText(/Copy isn't available here/)).toBeTruthy();
             expect(screen.queryByText(/Copied/)).toBeNull();
         } finally {
             if (prior) Object.defineProperty(navigator, 'clipboard', prior);

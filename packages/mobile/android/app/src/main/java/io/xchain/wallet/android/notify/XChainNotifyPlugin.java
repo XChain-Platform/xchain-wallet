@@ -16,9 +16,12 @@ import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -115,6 +118,24 @@ public class XChainNotifyPlugin extends Plugin {
         }
         requestPermissionForAlias(
                 NOTIFICATION_PERMISSION, call, "notificationPermissionCallback");
+    }
+
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        Context context = getContext();
+        Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            context.startActivity(intent);
+        } catch (ActivityNotFoundException error) {
+            context.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.fromParts("package", context.getPackageName(), null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
+        JSObject result = new JSObject();
+        result.put("opened", true);
+        call.resolve(result);
     }
 
     @PermissionCallback

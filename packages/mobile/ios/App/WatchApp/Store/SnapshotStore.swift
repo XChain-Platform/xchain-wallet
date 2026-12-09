@@ -60,8 +60,7 @@ final class SnapshotStore {
         }
         guard snapshot.settings.enabled else {
             WatchEventLog.snapshotRejected(reason: "disabled")
-            latest = nil
-            return file.wipe()
+            return wipe()
         }
         do {
             try writer(data, Self.fileProtection)
@@ -86,6 +85,15 @@ final class SnapshotStore {
     @discardableResult
     func wipe() -> Bool {
         latest = nil
+        widgetSummary.save(
+            showTotal: false,
+            session: "locked",
+            hidden: true,
+            totalText: nil,
+            unreadCount: 0,
+            requestWaiting: false,
+            balancesAt: nil
+        )
         return file.wipe()
     }
 }

@@ -55,7 +55,7 @@ describe('<Button>', () => {
         const imported = readSource('routes/ImportWallet.jsx');
 
         expect(order).toMatch(/loading=\{accountLoading \|\| actionConfirm\.composing\}[\s\S]*?\{t\('components\.placeOrderPanel\.placeOrder', \{ side \}\)\}/);
-        expect(dispenser).toMatch(/loading=\{derivingGetAddress \|\| actionConfirm\.composing\}[\s\S]*?>\s*Create Dispenser\s*<\/(?:Button|FormAction)>/);
+        expect(dispenser).toMatch(/loading=\{derivingGetAddress \|\| actionConfirm\.composing\}[\s\S]*?>\s*(?:Create Dispenser|\{t\('screen\.DispenserForm\.createDispenser', undefined, 'Create Dispenser'\)\})\s*<\/(?:Button|FormAction)>/);
         expect(vote).not.toMatch(/actionConfirm\.composing \? 'Preparing review/);
         expect(create.match(/variant="success"/g)).toHaveLength(4);
         expect(create.match(/icon=\{<Icon\.[A-Za-z]+ \/>\}/g)).toHaveLength(4);

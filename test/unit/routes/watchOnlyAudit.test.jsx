@@ -21,6 +21,7 @@ import { MintForm } from '../../../packages/core/src/shared/routes/MintForm.jsx'
 import { SignMessageForm } from '../../../packages/core/src/shared/routes/SignMessageForm.jsx';
 import { PsbtSignForm } from '../../../packages/core/src/shared/routes/PsbtSignForm.jsx';
 import { TokenWizard } from '../../../packages/core/src/shared/routes/TokenWizard.jsx';
+import { registerLocale, setLocale } from '../../../packages/core/src/i18n/index.js';
 
 const CHAIN = 'bitcoin-mainnet';
 const ADDRESS = {
@@ -87,7 +88,11 @@ function watchOnlyAccountMessaging() {
     });
 }
 
-afterEach(() => { cleanup(); resetWalletModes(); });
+afterEach(async () => {
+    cleanup();
+    resetWalletModes();
+    await setLocale('en');
+});
 
 describe('watch-only mode audit', () => {
     it('shows the wallet badge only in watcher mode', () => {
@@ -100,15 +105,41 @@ describe('watch-only mode audit', () => {
     it('explains that message signing is unavailable without showing a password prompt', async () => {
         mount(<SignMessageForm walletId="wallet-1" onBack={() => {}} />, watcherMessaging());
 
-        expect(await screen.findByText(/watch-only wallet cannot sign messages/i)).toBeTruthy();
+        expect(await screen.findByText(/watch-only wallet can't sign messages/i)).toBeTruthy();
         expect(screen.queryByLabelText('Password')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Sign message' })).toBeNull();
+    });
+
+    it('resolves message-signing failures in the active locale after route import', async () => {
+        registerLocale('sign-message-runtime', {
+            'screen.SignMessageForm.signingUnavailable': 'FIRMA NO DISPONIBLE',
+            'screen.SignMessageForm.watchOnlyCannotSign': 'CARTERA SIN FIRMA',
+        });
+        await setLocale('sign-message-runtime');
+
+        mount(<SignMessageForm walletId="wallet-1" onBack={() => {}} />, watcherMessaging());
+        expect(await screen.findByText('CARTERA SIN FIRMA')).toBeInTheDocument();
+        cleanup();
+        resetWalletModes();
+
+        publishWalletModes({ wallets: [{ id: 'wallet-1', walletMode: 'full' }], activeWalletId: 'wallet-1' });
+        const messaging = {
+            getSettings: vi.fn().mockResolvedValue({}),
+            getAddressesByChain: vi.fn().mockResolvedValue({ [CHAIN]: [ADDRESS] }),
+            getActiveAddresses: vi.fn().mockResolvedValue({ [CHAIN]: ADDRESS }),
+            signerReady: vi.fn().mockResolvedValue({ ready: true }),
+        };
+        mount(<SignMessageForm walletId="wallet-1" onBack={() => {}} />, messaging);
+        await waitFor(() => expect(screen.getByLabelText('Signing address')).toHaveValue(ADDRESS.address));
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Proof' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Sign Message' }));
+        expect(await screen.findByText('FIRMA NO DISPONIBLE')).toBeInTheDocument();
     });
 
     it('explains that transaction signing is unavailable without showing a password prompt', async () => {
         mount(<PsbtSignForm walletId="wallet-1" onBack={() => {}} />, watcherMessaging());
 
-        expect(await screen.findByText(/watch-only wallet cannot sign transactions/i)).toBeTruthy();
+        expect(await screen.findByText(/watch-only wallet can't sign transactions/i)).toBeTruthy();
         expect(screen.queryByLabelText('Password')).toBeNull();
         expect(screen.queryByRole('button', { name: /sign transaction/i })).toBeNull();
     });

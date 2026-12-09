@@ -20,7 +20,8 @@
 // is the caller's: pass a class that positions it (absolutely) on its edge
 // or line.
 
-import { Button, Icon } from '@xchain-wallet/core/ui';
+import { StartupButton as Button } from '../../ui/StartupButton.jsx';
+import { BackIcon } from '../../ui/icons/startup.jsx';
 import styles from './CollapseHandle.module.css';
 
 /**
@@ -40,7 +41,7 @@ export function CollapseHandle({ orientation = 'vertical', collapsed, className,
             className={className ? `${styles.handle} ${className}` : styles.handle}
             data-orientation={orientation}
             data-collapsed={collapsed ? 'true' : 'false'}
-            icon={<span className={styles.chevron}><Icon.BackIcon /></span>}
+            icon={<span className={styles.chevron}><BackIcon /></span>}
             aria-expanded={!collapsed}
         />
     );

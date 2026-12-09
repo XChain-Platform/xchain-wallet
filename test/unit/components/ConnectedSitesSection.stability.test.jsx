@@ -125,7 +125,7 @@ describe('ConnectedSitesSection settings controls', () => {
         await showView('Options');
 
         expect(await screen.findByText(/Requests past the limit are rejected/)).toBeTruthy();
-        expect(screen.queryByText(/Blocked sites cannot connect/)).toBeNull();
+        expect(screen.queryByText(/Blocked sites can't connect/)).toBeNull();
     });
 
     it('ignores a connected-site load from a replaced messaging source', async () => {
@@ -521,7 +521,7 @@ describe('settings async probes', () => {
         render(<BiometricRow />);
 
         expect(await screen.findByText(
-            'Not available. Could not check biometric unlock on this device.',
+            'Not available. Couldn\'t check biometric unlock on this device.',
         )).toBeTruthy();
     });
 });

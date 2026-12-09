@@ -101,7 +101,7 @@ describe('ListForkForm network, from and field help', () => {
         expect(pickerProps.last.lockNetwork).toBe(true);
         fireEvent.click(screen.getByText('pick owner'));
         await waitFor(() => expect(screen.getByLabelText('From')).toHaveValue(OWNER.address));
-        expect(screen.queryByText(/which is not an address in this wallet/)).toBeNull();
+        expect(screen.queryByText(/which isn't an address in this wallet/)).toBeNull();
     });
 
     it('shows the existing ownership blocker when another address is picked and refuses to publish', async () => {
@@ -113,10 +113,10 @@ describe('ListForkForm network, from and field help', () => {
         fireEvent.click(await screen.findByText('pick other'));
         await waitFor(() => expect(screen.getByLabelText('From')).toHaveValue(OTHER.address));
         // G99: the notice wraps, so the owner is named in full.
-        expect(await screen.findByText(`List #2700 is owned by ${OWNER.address}, which is not an address in this wallet. This wallet cannot edit it.`)).toBeTruthy();
+        expect(await screen.findByText(`List #2700 is owned by ${OWNER.address}, which isn't an address in this wallet. This wallet can't edit it.`)).toBeTruthy();
         fireEvent.change(screen.getByLabelText('Tokens'), { target: { value: 'ADD' } });
         fireEvent.click(screen.getByRole('button', { name: /^Publish fork$/i }));
-        expect(screen.getByText(/which is not an address in this wallet/)).toBeTruthy();
+        expect(screen.getByText(/which isn't an address in this wallet/)).toBeTruthy();
         expect(screen.queryByText('Review List Edit')).toBeNull();
     });
 

@@ -45,7 +45,7 @@ beforeAll(() => {
 afterAll(() => { globalThis.ResizeObserver = savedResizeObserver; });
 
 const CHAIN = 'bitcoin-mainnet';
-const NOTICE = /Token details could not be loaded from the explorer/;
+const NOTICE = /Token details couldn't be loaded from the explorer/;
 const NO_HISTORY = /No price history yet/;
 const NO_MARKET_ROW = /No market data for this network|No DEX trades yet/;
 

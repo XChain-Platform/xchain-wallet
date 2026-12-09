@@ -57,8 +57,9 @@ describe('multipart FILE protocol constants', () => {
         expect([2, 3, 4, 5].map((digits) => multipartPartCapacity('TAPROOT', digits)))
             .toEqual([389_920, 389_919, 389_917, 389_916]);
         expect(FILE_MULTIPART_ACTIVATION_TIME).toEqual({
-            mainnet: null, testnet: 1_794_787_200, regtest: 0,
+            mainnet: 0, testnet: 1_794_787_200, regtest: 0,
         });
+        expect(fileMultipartActivationTime('bitcoin-mainnet')).toBe(0);
         expect(fileMultipartActivationTime('bitcoin-testnet')).toBe(1_794_787_200);
         expect(fileMultipartActivationTime('litecoin-regtest')).toBe(0);
         expect(fileMultipartActivationTime('bitcoin-unknown')).toBeUndefined();

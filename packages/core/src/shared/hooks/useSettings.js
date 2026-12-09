@@ -103,7 +103,7 @@ export function useSettings({ reportsOwnError = false } = {}) {
         requestRef.current = request;
         const isCurrent = () => aliveRef.current && requestRef.current === request;
         if (typeof messaging?.getSettings !== 'function') {
-            setError(new Error('useSettings: messaging.getSettings is not available in this shell'));
+            setError(new Error('useSettings: messaging.getSettings is not available in this shell')); // i18n-ignore: developer-only integration error
             setLoading(false);
             return;
         }
@@ -137,7 +137,7 @@ export function useSettings({ reportsOwnError = false } = {}) {
     // sees one.
     const update = useCallback(async (patch) => {
         if (typeof messaging?.updateSettings !== 'function') {
-            throw new Error('messaging.updateSettings is not available in this shell');
+            throw new Error('messaging.updateSettings is not available in this shell'); // i18n-ignore: developer-only integration error
         }
         latestWriteTicket += 1;
         const ticket = latestWriteTicket;

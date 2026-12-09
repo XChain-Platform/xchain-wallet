@@ -9,6 +9,7 @@
 // contact legal@dankest.llc.
 
 import { Fragment, useMemo, useState } from 'react';
+import { t } from '../../i18n/index.js';
 import {
     AddressText,
     Button,
@@ -37,6 +38,12 @@ import {
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
 import styles from './IssueTokenForm.module.css';
 import local from './SharedListDirectory.module.css';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/balances.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/confirmStandard.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/screens/g13.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const PAGE_SIZE = 20;
@@ -86,7 +93,7 @@ export function SharedListDirectory({ walletId, chainId, mode, filterType, onSel
                 tickerForCoin(descriptor?.coin),
                 entry.homeListIndex,
                 entry.bindTarget,
-                entry.type === 'token' ? 'token list' : 'address list',
+                entry.type === 'token' ? t("screen.SharedListDirectory.tokenList", {}, "token list") : t("screen.SharedListDirectory.addressList", {}, "address list"),
                 platformBadgeText(entry),
             ].some((value) => String(value ?? '').toLowerCase().includes(needle));
         });
@@ -117,7 +124,7 @@ export function SharedListDirectory({ walletId, chainId, mode, filterType, onSel
             header={(
                 <PageHeader
                     onBack={onBack}
-                    title={mode === 'pick' ? 'Choose a Shared List' : 'Shared Lists'}
+                    title={mode === 'pick' ? t("screen.SharedListDirectory.chooseASharedList", {}, "Choose a Shared List") : t("screen.SharedListDirectory.sharedLists", {}, "Shared Lists")}
                     trailing={filterMenu}
                 />
             )}
@@ -130,13 +137,13 @@ export function SharedListDirectory({ walletId, chainId, mode, filterType, onSel
         return wrap(
             <StatusMessage
                 variant="error"
-                recovery={{ label: 'Try Again', onAction: reloadDirectory }}
+                recovery={{ label: t("common.tryAgain", {}, "Try Again"), onAction: reloadDirectory }}
             >
                 {loadError}
             </StatusMessage>,
         );
     }
-    if (!directory) return wrap(<p className={styles.hint}>Loading shared lists…</p>);
+    if (!directory) return wrap(<p className={styles.hint}>{t("screen.SharedListDirectory.loadingSharedLists", {}, "Loading shared lists…")}</p>);
 
     const filterMenu = (
         <ListFilterMenu
@@ -145,25 +152,21 @@ export function SharedListDirectory({ walletId, chainId, mode, filterType, onSel
                 setQuery(value);
                 setVisibleLimit(PAGE_SIZE);
             }}
-            label="Filter shared lists"
-            searchPlaceholder="Search"
-            searchLabel="Search shared lists"
+            label={t("screen.SharedListDirectory.filterSharedLists", {}, "Filter shared lists")}
+            searchPlaceholder={t("routes.addressList.search", {}, "Search")}
+            searchLabel={t("screen.SharedListDirectory.searchSharedLists", {}, "Search shared lists")}
         />
     );
 
     // One notice for every chain that did not answer, not one per chain.
     const unavailableNotice = directory.unavailable.length > 0 ? (
-        <StatusMessage variant="error">
-            Unavailable
-            {unavailableDescriptors.length > 0 ? ' from ' : null}
+        <StatusMessage variant="error">{unavailableDescriptors.length > 0 ? t("screen.SharedListDirectory.unavailableFrom", {}, "Unavailable from ") : t("balances.unavailable", {}, "Unavailable")}
             {unavailableDescriptors.map((descriptor, index) => (
                 <Fragment key={descriptor.id || index}>
                     {index === 0 ? null : ' '}
                     <ChainBadge descriptor={descriptor} size="sm" showName={false} />
                 </Fragment>
-            ))}
-            . Try again in a moment.
-        </StatusMessage>
+            ))}{t("screen.SharedListDirectory.tryAgainInAMoment", {}, ". Try again in a moment.")}</StatusMessage>
     ) : null;
     const unavailableOnly = directory.unavailable.length > 0 && visibleLists.length === 0;
 
@@ -175,17 +178,21 @@ export function SharedListDirectory({ walletId, chainId, mode, filterType, onSel
             {matchingLists.length === 0 && directory.unavailable.length > 0 && !query.trim() ? null : matchingLists.length === 0 ? (
                 <EmptyState
                     title={query.trim()
-                        ? "No matching shared lists"
-                        : mode === "pick" ? "No shared lists available" : "No shared lists yet"}
+                        ? t("screen.SharedListDirectory.noMatchingSharedLists", {}, "No matching shared lists")
+                        : mode === "pick" ? t("screen.SharedListDirectory.noSharedListsAvailable", {}, "No shared lists available") : t("screen.SharedListDirectory.noSharedListsYet", {}, "No shared lists yet")}
                     body={query.trim()
-                        ? "Matching shared lists appear here after you change or clear the search."
+                        ? t("screen.SharedListDirectory.matchingSharedListsAppearHereAfterYouChangeOrClearTheSe", {}, "Matching shared lists appear here after you change or clear the search.")
                         : mode === "pick"
-                            ? `Shared ${filteredType ? `${filteredType} ` : ""}lists appear here after you choose a network where one is published.`
-                            : "Published shared lists appear here after you or someone else publishes one."}
+                            ? filteredType === 'token'
+                                ? t("screen.SharedListDirectory.sharedTokenListsAppearHereAfterYouChooseANetworkWhereOn", {}, "Shared token lists appear here after you choose a network where one is published.")
+                                : filteredType === 'address'
+                                    ? t("screen.SharedListDirectory.sharedAddressListsAppearHereAfterYouChooseANetworkWhere", {}, "Shared address lists appear here after you choose a network where one is published.")
+                                    : t("screen.SharedListDirectory.sharedListsAppearHereAfterYouChooseANetworkWhereOneIsPu", {}, "Shared lists appear here after you choose a network where one is published.")
+                            : t("screen.SharedListDirectory.publishedSharedListsAppearHereAfterYouOrSomeoneElsePubl", {}, "Published shared lists appear here after you or someone else publishes one.")}
                 />
             ) : (
                 <>
-                    <div role="list" aria-label="Shared lists">
+                    <div role="list" aria-label={t("screen.SharedListDirectory.sharedLists2", {}, "Shared lists")}>
                         {pagedLists.map((entry) => (
                             <SharedListRow
                                 key={`${entry.homeChain}:${entry.homeListIndex}`}
@@ -204,9 +211,7 @@ export function SharedListDirectory({ walletId, chainId, mode, filterType, onSel
                                 variant="secondary"
                                 icon={<Icon.ChevronDownIcon />}
                                 onClick={() => setVisibleLimit((limit) => limit + PAGE_SIZE)}
-                            >
-                                Load More
-                            </Button>
+                            >{t("screen.SharedListDirectory.loadMore", {}, "Load More")}</Button>
                         </div>
                     ) : null}
                 </>
@@ -220,11 +225,11 @@ export function SharedListDirectory({ walletId, chainId, mode, filterType, onSel
 function SharedListRow({ entry, chainId, pickable, onSelect, onOpenList }) {
     const descriptor = homeDescriptor(entry.homeChain, chainId);
     const badge = platformBadgeText(entry);
-    const typeLabel = entry.type === 'token' ? 'Token list' : 'Address list';
+    const typeLabel = entry.type === 'token' ? t("components.listPickerScreen.typeToken", {}, "Token list") : t("components.listPickerScreen.typeAddress", {}, "Address list");
     const memberCount = Number(entry.memberCount);
     const members = entry.memberCount != null && entry.memberCount !== '' && Number.isFinite(memberCount)
-        ? `${entry.memberCount} member${memberCount === 1 ? '' : 's'}`
-        : 'member count unavailable';
+        ? t("screen.SharedListDirectory.value0MemberValue1", { value0: memberCount }, "{value0, plural, one {# member} other {# members}}")
+        : t("screen.SharedListDirectory.memberCountUnavailable", {}, "member count unavailable");
 
     const choose = () => onSelect({
         actionIndex: entry.bindTarget,
@@ -241,8 +246,8 @@ function SharedListRow({ entry, chainId, pickable, onSelect, onOpenList }) {
         actions.push({
             id: 'choose',
             icon: <Icon.CheckIcon />,
-            title: 'Choose list',
-            description: 'Use this list for the form you came from',
+            title: t("screen.SharedListDirectory.chooseList", {}, "Choose list"),
+            description: t("screen.SharedListDirectory.useThisListForTheFormYouCameFrom", {}, "Use this list for the form you came from"),
             onClick: choose,
         });
     }
@@ -250,8 +255,8 @@ function SharedListRow({ entry, chainId, pickable, onSelect, onOpenList }) {
         actions.push({
             id: 'open',
             icon: <Icon.ListIcon />,
-            title: 'Open list',
-            description: 'See its members and details',
+            title: t("screen.SharedListDirectory.openList", {}, "Open list"),
+            description: t("screen.SharedListDirectory.seeItsMembersAndDetails", {}, "See its members and details"),
             onClick: () => onOpenList(descriptor.id, String(entry.homeListIndex)),
         });
     }
@@ -262,34 +267,34 @@ function SharedListRow({ entry, chainId, pickable, onSelect, onOpenList }) {
             <dl className={styles.detailsList}>
                 {entry.name ? (
                     <>
-                        <dt className={styles.detailsLabel}>Name</dt>
+                        <dt className={styles.detailsLabel}>{t("settings.notifications.soundName", {}, "Name")}</dt>
                         <dd className={styles.detailsValue}>{neutralizeControlText(entry.name, { maxLength: DIRECTORY_NAME_MAX_CHARS })}</dd>
                     </>
                 ) : null}
-                <dt className={styles.detailsLabel}>Home network</dt>
+                <dt className={styles.detailsLabel}>{t("screen.SharedListDirectory.homeNetwork", {}, "Home network")}</dt>
                 <dd className={styles.detailsValue}>
                     {descriptor ? <ChainBadge descriptor={descriptor} size="sm" showName={false} /> : '?'}
                 </dd>
-                <dt className={styles.detailsLabel}>Home list index</dt>
+                <dt className={styles.detailsLabel}>{t("screen.SharedListDirectory.homeListIndex", {}, "Home list index")}</dt>
                 <dd className={styles.detailsValue}>{valueOrUnknown(entry.homeListIndex)}</dd>
-                <dt className={styles.detailsLabel}>Type</dt>
+                <dt className={styles.detailsLabel}>{t("addressList.detail.type", {}, "Type")}</dt>
                 <dd className={styles.detailsValue}>{typeLabel}</dd>
-                <dt className={styles.detailsLabel}>Members</dt>
+                <dt className={styles.detailsLabel}>{t("confirmStandard.fact.members", {}, "Members")}</dt>
                 <dd className={styles.detailsValue}>{members}</dd>
-                <dt className={styles.detailsLabel}>Owner</dt>
+                <dt className={styles.detailsLabel}>{t("screen.SharedListDirectory.owner", {}, "Owner")}</dt>
                 <dd className={styles.detailsValue}>
                     {/* G99: the owner in full when the cell has room. */}
                     {typeof entry.owner === 'string' && entry.owner
                         ? <AddressText address={neutralizeControlText(entry.owner)} />
                         : '?'}
                 </dd>
-                <dt className={styles.detailsLabel}>Share block</dt>
+                <dt className={styles.detailsLabel}>{t("screen.SharedListDirectory.shareBlock", {}, "Share block")}</dt>
                 <dd className={styles.detailsValue}>{valueOrUnknown(entry.shareBlock)}</dd>
-                <dt className={styles.detailsLabel}>On this network</dt>
+                <dt className={styles.detailsLabel}>{t("screen.SharedListDirectory.onThisNetwork", {}, "On this network")}</dt>
                 <dd className={styles.detailsValue}>{bindLabel(entry)}</dd>
                 {badge ? (
                     <>
-                        <dt className={styles.detailsLabel}>Maintainer</dt>
+                        <dt className={styles.detailsLabel}>{t("screen.SharedListDirectory.maintainer", {}, "Maintainer")}</dt>
                         <dd className={styles.detailsValue}>{badge}</dd>
                     </>
                 ) : null}
@@ -297,7 +302,7 @@ function SharedListRow({ entry, chainId, pickable, onSelect, onOpenList }) {
             {actions.length ? (
                 // The entry's actions as the shared action list (G101), at
                 // the end of the pane under its facts.
-                <ActionList label={`${entryLabel} actions`}>
+                <ActionList label={t("screen.SharedListDirectory.value0Actions", { value0: entryLabel }, "{value0} actions")}>
                     {actions.map(({ id, ...action }) => (
                         <ActionListItem key={id} data-action-id={id} {...action} />
                     ))}

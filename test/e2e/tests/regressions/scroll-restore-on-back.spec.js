@@ -50,7 +50,7 @@ async function installLongContactList(page) {
         globalThis.__xchainScrollRestoreE2E = { extra, delayMs };
     }, { extra: EXTRA_CONTACTS, delayMs: CONTACTS_DELAY_MS });
 
-    await page.route('**/src/messaging.js*', async (route) => {
+    await page.route('**/src/messagingTransport.js*', async (route) => {
         const response = await route.fetch();
         const source = await response.text();
         const original = `    const { sendMessage: sendToHost } = await loadHostBridge();

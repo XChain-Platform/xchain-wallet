@@ -43,6 +43,18 @@ const SITE_METHODS = Object.freeze({
 });
 
 const MAX_PASSWORD_ATTEMPTS = 3;
+const TRANSPORT_OWNED_PARAMS = new Set([
+    'origin', 'appName', 'appIcon', 'siteIcon', 'requesterTabId', 'linkOrigin',
+]);
+
+function linkRequestParams(params) {
+    const safe = Object.create(null);
+    if (!params || typeof params !== 'object') return safe;
+    for (const key of Object.keys(params)) {
+        if (!TRANSPORT_OWNED_PARAMS.has(key)) safe[key] = params[key];
+    }
+    return safe;
+}
 
 function requestOrigin(request) {
     try {
@@ -64,19 +76,6 @@ function returnTarget(url, developerMode) {
     return null;
 }
 
-// A link names the chains it wants as chain ids; the sign-in handler narrows
-// its candidates by coin, so each id is turned into its coin.
-function requestParams(params, chainRegistry) {
-    if (!Array.isArray(params?.chains) || !chainRegistry) return params;
-    const coins = [];
-    for (const entry of params.chains) {
-        const descriptor = typeof entry === 'string' ? chainRegistry.descriptorFor(entry) : null;
-        const coin = descriptor ? descriptor.coin : entry;
-        if (!coins.includes(coin)) coins.push(coin);
-    }
-    return { ...params, chains: coins };
-}
-
 function failureOutcome(err) {
     return { ok: false, error: err?.code || err?.name || 'FAILED' };
 }
@@ -89,7 +88,6 @@ function failureOutcome(err) {
 export function createSiteRequestRunner({
     send,
     approvals,
-    chainRegistry,
     deliver = deliverResult,
     navigate = (url) => { window.location.assign(url); },
 }) {
@@ -119,9 +117,10 @@ export function createSiteRequestRunner({
 
             const attempt = async () => {
                 const outcome = await send(method, {
-                    ...requestParams(request.params, chainRegistry),
+                    ...linkRequestParams(request.params),
                     origin,
                     appName: request.app?.name,
+                    linkOrigin: true,
                 }).then(
                     (result) => ({ ok: true, result }),
                     (err) => ({ failure: err }),

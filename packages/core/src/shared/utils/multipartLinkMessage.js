@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025-2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC - https://dankest.llc
 //
@@ -21,36 +23,35 @@ export const LINK_TARGET_REASONS = Object.freeze([
 
 const LINK_TARGET_MESSAGES = Object.freeze({
     not_indexed: Object.freeze([
-        "The file's manifest is not indexed yet. The link review will open once it is indexed.",
+        t("screen.multipartLinkMessage.notIndexed0", {}, "The file's manifest isn't indexed yet. The link review will open once it's indexed."),
         true,
     ]),
     pending: Object.freeze([
-        'Not every part of the file is confirmed yet. The link review will open once the file is complete.',
+        t("screen.multipartLinkMessage.pending0", {}, "Not every part of the file is confirmed yet. The link review will open once the file is complete."),
         true,
     ]),
     unreadable: Object.freeze([
-        "The file's state could not be read from the explorer. Try again in a moment.",
+        t("screen.multipartLinkMessage.unreadable0", {}, "The file's state couldn't be read from the explorer. Try again in a moment."),
         true,
     ]),
     mismatch: Object.freeze([
-        'The uploaded parts do not match the file manifest. '
-            + 'This upload cannot finish, so publish the file again as a new upload.',
+        t('screen.multipartFailureMessage.FILEMULTIPARTMISMATCH0', {}, "The uploaded parts don't match the file manifest. This upload can't finish, so publish the file again as a new upload."),
         false,
     ]),
     not_a_manifest: Object.freeze([
-        'That transaction is not a multi-part file, so it cannot be linked as artwork.',
+        t("screen.multipartLinkMessage.notAManifest0", {}, "That transaction isn't a multi-part file, so it can't be linked as artwork."),
         false,
     ]),
     no_link_target: Object.freeze([
-        'This upload was not started for a token, so there is nothing to link.',
+        t("screen.multipartLinkMessage.noLinkTarget0", {}, "This upload was not started for a token, so there is nothing to link."),
         false,
     ]),
     token_mismatch: Object.freeze([
-        'This upload was started for another token. Open that token to link it.',
+        t("screen.multipartLinkMessage.tokenMismatch0", {}, "This upload was started for another token. Open that token to link it."),
         false,
     ]),
     bad_index: Object.freeze([
-        'The file or token index could not be read, so the link was not built.',
+        t("screen.multipartLinkMessage.badIndex0", {}, "The file or token index couldn't be read, so the link was not built."),
         false,
     ]),
 });

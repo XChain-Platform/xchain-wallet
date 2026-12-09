@@ -28,6 +28,7 @@ import { WalletNotFoundError } from './unlockWallet.js';
 import { clearGatedContentCaches } from './gatedContent.js';
 import { clearPendingGeneratedKeysForWallet } from './gatedPublishAction.js';
 import { withAccountLock } from '../cosigner/accountLock.js';
+import { addressBelongsToWallet, importedAddressIdsOfWallet } from './_importedAddressIds.js';
 
 /**
  * @param {{ vault: import('../storage/Vault.js').Vault, walletId: string }} opts
@@ -98,10 +99,10 @@ async function walletOwnedRecords(vault, walletId) {
 async function collectRemovalState(vault, wallet, walletId) {
     const accounts = await vault.accounts.findBy('walletId', walletId);
     const accountIds = new Set(accounts.map((account) => account.id));
-    const importedIds = new Set(wallet.importedKeys.map((key) => key.addressId));
+    const importedIds = importedAddressIdsOfWallet(wallet);
     const allAddresses = await vault.addresses.list();
     const addresses = allAddresses.filter((address) =>
-        (address.accountId && accountIds.has(address.accountId)) || importedIds.has(address.id));
+        addressBelongsToWallet(address, accountIds, importedIds));
     const pendingTxs = pendingTxsForDeletedAddresses(
         await vault.pendingTxs.list(), allAddresses, addresses);
     const connectedSites = connectedSitePlan(await vault.connectedSites.list(), accountIds);

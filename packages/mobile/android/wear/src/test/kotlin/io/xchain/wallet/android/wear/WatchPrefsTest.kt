@@ -52,4 +52,16 @@ class WatchPrefsTest {
         WatchPrefs(context).hideAmounts = false
         assertFalse(prefs.hideAmounts)
     }
+
+    @Test
+    fun watchEnabledDefaultsOnAndPersists() {
+        val prefs = WatchPrefs(context)
+        assertTrue(prefs.watchEnabled)
+
+        prefs.watchEnabled = false
+        assertFalse(WatchPrefs(context).watchEnabled)
+
+        WatchPrefs(context).watchEnabled = true
+        assertTrue(prefs.watchEnabled)
+    }
 }

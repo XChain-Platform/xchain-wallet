@@ -29,14 +29,27 @@ import { formatDecimalAmount } from '../utils/amountFormat.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/multisig.js';
+import '../../i18n/locales/en/mySwaps.js';
+import '../../i18n/locales/en/screens/g01b.js';
+import '../../i18n/locales/en/walletDetails.js';
 
-const LABEL = {
-    created: 'Created',
-    edits: 'Edited',
-    matches: 'Filled / matched',
-    expires: 'Expired',
-    cancels: 'Cancelled',
-};
+function eventLabel(kind) {
+    switch (kind) {
+        case 'created':
+            return t('walletDetails.created', {}, 'Created');
+        case 'edits':
+            return t('screen.MarketLifecycleTimeline.edited', {}, 'Edited');
+        case 'matches':
+            return t('screen.MarketLifecycleTimeline.filledMatched', {}, 'Filled / matched');
+        case 'expires':
+            return t('mySwaps.status.expired', {}, 'Expired');
+        case 'cancels':
+            return t('multisig.sessions.pillCancelled', {}, 'Cancelled');
+        default:
+            return kind;
+    }
+}
 
 function extractRows(resp) {
     if (!resp) return [];
@@ -74,7 +87,11 @@ export function MarketLifecycleTimeline({ messaging, kind, chainId, address, act
             setState({
                 loading: false,
                 events: [{ kind: 'created', row: { action_index: String(actionIndex), block_index: createdBlock } }],
-                error: 'Timeline is unavailable.',
+                error: t(
+                    'screen.MarketLifecycleTimeline.timelineUnavailable',
+                    {},
+                    'Timeline is unavailable.',
+                ),
             });
             return undefined;
         }
@@ -111,10 +128,22 @@ export function MarketLifecycleTimeline({ messaging, kind, chainId, address, act
             setState({
                 loading: false,
                 events,
-                error: failed ? userFacingMessage(failed.error, 'Failed to load timeline.') : null,
+                error: failed ? userFacingMessage(failed.error, t(
+                    'screen.MarketLifecycleTimeline.loadTimelineFailed',
+                    {},
+                    'Failed to load timeline.',
+                )) : null,
             });
         }).catch((err) => {
-            if (!cancelled) setState({ loading: false, events: [], error: userFacingMessage(err, 'Failed to load timeline.') });
+            if (!cancelled) setState({
+                loading: false,
+                events: [],
+                error: userFacingMessage(err, t(
+                    'screen.MarketLifecycleTimeline.loadTimelineFailed',
+                    {},
+                    'Failed to load timeline.',
+                )),
+            });
         });
 
         return () => { cancelled = true; };
@@ -134,7 +163,7 @@ export function MarketLifecycleTimeline({ messaging, kind, chainId, address, act
         <ul className={S.timeline} aria-label={t('components.marketLifecycleTimeline.tradeLifecycle')}>
             {state.events.slice(0, 40).map((e, i) => (
                 <li key={`${e.kind}-${e.row.action_index ?? 'unknown'}-${i}`} className={S.event}>
-                    <span className={S.label}>{LABEL[e.kind] || e.kind}</span>
+                    <span className={S.label}>{eventLabel(e.kind)}</span>
                     <span className={S.meta}>
                         {e.kind === 'matches' && e.row.give_amount != null
                             ? `${formatDecimalAmount(e.row.give_amount)} ${e.row.give_tick || e.row.give_coin || ''}`.trim()

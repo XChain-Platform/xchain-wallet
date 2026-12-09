@@ -124,7 +124,7 @@ describe('SleepForm token state decides the action', () => {
 
     it('shows the standard error notice and keeps the submit disabled when the read fails', async () => {
         mount(vi.fn().mockRejectedValue(new Error('explorer 500')));
-        const notice = await screen.findByText(/Could not read the token's current state/);
+        const notice = await screen.findByText(/Couldn't read the token's current state/);
         expect(notice.closest('[role="alert"]')).not.toBeNull();
         expect(screen.getByRole('button', { name: /^Pause token$/i })).toBeEnabled();
         expect(screen.queryByText(STATUS_TEXT)).toBeNull();

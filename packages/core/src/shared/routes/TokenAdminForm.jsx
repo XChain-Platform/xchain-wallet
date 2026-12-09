@@ -11,6 +11,22 @@
 import { isDeviceAddressSource } from '../../schemas/constants.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/g07.js';
+import '../../i18n/locales/en/screens/g09.js';
+import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/g14.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/pinned06.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/actionDetail.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/palette.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/unbindForm.js';
 import { titleCase } from '../utils/titleCase.js';
 import { isExactTypedConfirmation } from '../../flows/typedConfirmation.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -112,7 +128,11 @@ const PROTOCOL_COIN_TICKER = {
     dogecoin: 'DOGE',
 };
 
-const COIN_DISPLAY = { bitcoin: 'Bitcoin', litecoin: 'Litecoin', dogecoin: 'Dogecoin' };
+const COIN_DISPLAY = {
+    bitcoin: t('screen.send.bitcoin', {}, 'Bitcoin'),
+    litecoin: t('screen.send.litecoin', {}, 'Litecoin'),
+    dogecoin: t('screen.send.dogecoin', {}, 'Dogecoin'),
+};
 
 // Every chain the protocol runs on, as the tickers ISSUE v7's BRIDGE_CHAINS
 // carries. Derived from the same map above so a new chain lands in both at once.
@@ -143,18 +163,28 @@ function newOwnerAddressError(address, descriptor) {
     // useful than "invalid" when someone pastes an address for another chain.
     const detected = detectAddressCoin(a);
     if (detected && detected !== descriptor.coin) {
-        return `This looks like a ${COIN_DISPLAY[detected] || detected} address, not a ${chainName} address.`;
+        return t('screen.SweepForm.looksLikeWrongChainAddress', { detected: COIN_DISPLAY[detected] || detected, chainName }, 'This looks like a {detected} address, not a {chainName} address.');
     }
-    return `This is not a valid ${chainLabelFor(descriptor)} address. Check it for typos.`;
+    return t('screen.TokenAdminForm.invalidOwnerAddress', {
+        chainName: chainLabelFor(descriptor),
+    }, "This isn't a valid {chainName} address. Check it for typos.");
 }
 
 // The Allow list or Block list field's text: the bound or picked list with its
 // member count, "None after this update" once cleared ('0' detaches), or null
 // while the token has no list there, so the field shows its placeholder.
 function accessListFieldText(idx, label, count) {
-    if (idx === '0') return 'None after this update';
+    if (idx === '0') return t('screen.DispenserDetail.noneAfterThisUpdate', {}, 'None after this update');
     if (!idx) return null;
-    return `${label}${count != null ? ` · ${count} member${count === 1 ? '' : 's'}` : ''}`;
+    return count != null
+        ? t('screen.TokenAdminForm.listMemberCount', {
+            label,
+            count,
+            memberWord: count === 1
+                ? t('screen.TokenAdminForm.memberWord', {}, 'member')
+                : t('screen.TokenAdminForm.membersWord', {}, 'members'),
+        }, '{label} · {count} {memberWord}')
+        : label;
 }
 
 // PC-02's lock matrix and PC-06's create-time lock panel drive the same
@@ -336,7 +366,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 const first = Object.keys(byChain)[0];
                 if (!first) {
                     setLoadError(
-                        'No addresses on any network yet. Use Receive to generate one first.',
+                        t("unbindForm.noAddresses", {}, "No addresses on any network yet. Use Receive to generate one first."),
                     );
                     return;
                 }
@@ -353,7 +383,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 }
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('unbindForm.loadFailed', {}, 'Failed to load addresses.')));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging]);
@@ -433,7 +463,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         ? tokenAmountPrecisionError(callbackAmount.trim(), {
             divisibility: callbackTokenDivisibility,
             tick: callbackTickKey,
-            noun: 'Payout per unit',
+            noun: t('issue.callbackAmount', {}, 'Payout per unit'),
         })
         : null;
     useEffect(() => {
@@ -458,7 +488,9 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
     const ownershipError = ownerEligibility.error;
     const descriptionLocked = mode === 'description' && !!tokenLocks.description;
     const eligibilityError = descriptionLocked
-        ? `Description is permanently locked for ${ticker} and cannot be updated.`
+        ? t('screen.TokenAdminForm.descriptionPermanentlyLocked', {
+            tick: ticker,
+        }, "Description is permanently locked for {tick} and can't be updated.")
         : ownershipError;
     // A non-owner is told at submit (handleReview), never as soon as the token
     // is picked. Only an unconfirmed issuer and a locked description show early.
@@ -835,7 +867,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         }
         setDistribution({ isDistributed: fresh.isDistributed, holderCount: Number(fresh.holderCount) || 0 });
         if (fresh.isDistributed) {
-            return 'Callback settings can only be changed before any supply is distributed. This token already has holders.';
+            return t('screen.TokenAdminForm.callbackSettingsCanOnlyBeChangedBeforeAny', {}, 'Callback settings can only be changed before any supply is distributed. This token already has holders.');
         }
         // A capped or short page is a floor, not the holder set, so an
         // undistributed reading over it proves nothing and Review refuses.
@@ -852,19 +884,21 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         // marked on the field itself and takes the cursor, and nothing else
         // is checked until it is filled.
         const problems = {};
-        if (!ticker.trim()) problems['token-admin-token'] = 'Pick the token.';
+        if (!ticker.trim()) problems['token-admin-token'] = t('screen.TokenAdminForm.pickTheToken', {}, 'Pick the token.');
         if (mode === 'description' && !descriptionLocked && !description.trim()) {
-            problems['token-admin-description'] = 'Enter the new description.';
+            problems['token-admin-description'] = t('screen.TokenAdminForm.enterNewDescription', {}, 'Enter the new description.');
         }
-        if (mode === 'transfer' && !transferTo.trim()) problems['token-admin-transfer-to'] = 'Enter the new owner address.';
+        if (mode === 'transfer' && !transferTo.trim()) {
+            problems['token-admin-transfer-to'] = t('screen.TokenAdminForm.enterNewOwnerAddress', {}, 'Enter the new owner address.');
+        }
         if (mode === 'lock' && singleEncode && !typedConfirmOk) {
-            problems['token-admin-lock-confirm'] = 'Type LOCK to confirm the permanent lock.';
+            problems['token-admin-lock-confirm'] = t('screen.TokenAdminForm.typeLockPermanent', {}, 'Type LOCK to confirm the permanent lock.');
         }
         const firstMissing = Object.keys(problems)[0] || null;
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
         // A custom fee the fee field already refuses has no message of its own.
         if (feeStop) problems['form:fee'] = feeStop.formError;
-        if (!chainId || !fromAddress) problems['form:from'] = 'Pick a source address first.';
+        if (!chainId || !fromAddress) problems['form:from'] = t('screen.CreateOrderForm.sourceAddressRequired', {}, 'Pick a source address first.');
         if (firstMissing || feeStop) {
             form.validate(problems);
             if (firstMissing) setTimeout(() => document.getElementById(firstMissing)?.focus(), 0);
@@ -876,7 +910,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         const setFormError = (message, key = 'form') => { if (!chainProblem) chainProblem = [key, message]; };
         const runChecks = () => {
         if (!ticker.trim()) {
-            setFormError('Ticker is required.');
+            setFormError(t("screen.DestroyForm.tickerIsRequired", {}, "Ticker is required."));
             return;
         }
         const tickerError = tickerReferenceError(ticker);
@@ -885,7 +919,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             return;
         }
         if (tokenInfoPending) {
-            setFormError(`Wait for the wallet to verify the current owner of ${ticker}.`, 'token-admin-token');
+            setFormError(t('unbindForm.ownerPending', { tick: ticker }, 'Wait for the wallet to verify the current owner of {tick}.'), 'token-admin-token');
             return;
         }
         if (eligibilityError) {
@@ -893,11 +927,11 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             return;
         }
         if (mode === 'description' && !description.trim()) {
-            setFormError('Description is required.', 'token-admin-description');
+            setFormError(t("screen.TokenAdminForm.descriptionIsRequired", {}, "Description is required."), 'token-admin-description');
             return;
         }
         if (mode === 'description') {
-            const descriptionError = actionTextSafetyError(description, 'Description')
+            const descriptionError = actionTextSafetyError(description, t('issue.section.description', {}, 'Description'))
                 || issueDescriptionError(description);
             if (descriptionError) {
                 setFormError(descriptionError, 'token-admin-description');
@@ -906,42 +940,42 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         }
         if (mode === 'transfer') {
             if (!transferTo.trim()) {
-                setFormError('New owner address is required.', 'token-admin-transfer-to');
+                setFormError(t("screen.TokenAdminForm.newOwnerAddressIsRequired", {}, "New owner address is required."), 'token-admin-transfer-to');
                 return;
             }
             if (transferToError) {
                 // The field already shows the reason under itself; the banner
                 // names the field once instead of saying it again.
-                setFormError('Fix the New owner address below.', 'token-admin-transfer-to');
+                setFormError(t("screen.TokenAdminForm.fixTheNewOwnerAddressBelow", {}, "Fix the New owner address below."), 'token-admin-transfer-to');
                 return;
             }
         }
         if (mode === 'lock' && !hasAnyNewLock) {
-            setFormError('Select at least one lock to apply.');
+            setFormError(t("screen.TokenAdminForm.selectAtLeastOneLockToApply", {}, "Select at least one lock to apply."));
             return;
         }
         if (mode === 'mint-settings') {
             if (!hasAnyMintField) {
-                setFormError('Enter at least one field to update.');
+                setFormError(t("screen.TokenAdminForm.enterAtLeastOneFieldToUpdate", {}, "Enter at least one field to update."));
                 return;
             }
             if (maxMint && !isPositiveDecimal(maxMint)) {
-                setFormError('Max mint per transaction must be a positive number.', 'token-admin-max-mint');
+                setFormError(t("screen.TokenAdminForm.maxMintPerTransactionMustBeAPositive", {}, "Max mint per transaction must be a positive number."), 'token-admin-max-mint');
                 return;
             }
             if (mintAddressMax && !isPositiveDecimal(mintAddressMax)) {
-                setFormError('Max mint per address must be a positive number.', 'token-admin-mint-address-max');
+                setFormError(t("screen.TokenAdminForm.maxMintPerAddressMustBeAPositive", {}, "Max mint per address must be a positive number."), 'token-admin-mint-address-max');
                 return;
             }
             if (mintSupply && !isPositiveDecimal(mintSupply)) {
-                setFormError('Mint supply must be a positive number.', 'token-admin-mint-supply');
+                setFormError(t("screen.TokenAdminForm.mintSupplyMustBeAPositiveNumber", {}, "Mint supply must be a positive number."), 'token-admin-mint-supply');
                 return;
             }
             // Keep all token quantities within this token's on-chain decimal scale.
             for (const [value, noun, fieldId] of [
-                [maxMint, 'Max mint per transaction', 'token-admin-max-mint'],
-                [mintAddressMax, 'Max mint per address', 'token-admin-mint-address-max'],
-                [mintSupply, 'Mint supply', 'token-admin-mint-supply'],
+                [maxMint, t('screen.TokenAdminForm.maxMintPerTransaction', {}, 'Max mint per transaction'), 'token-admin-max-mint'],
+                [mintAddressMax, t('screen.TokenAdminForm.maxMintPerAddress', {}, 'Max mint per address'), 'token-admin-mint-address-max'],
+                [mintSupply, t('palette.createMint.title', {}, 'Mint supply'), 'token-admin-mint-supply'],
             ]) {
                 if (!value) continue;
                 const precisionError = tokenAmountPrecisionError(value, {
@@ -960,20 +994,20 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 }
             }
             if (mintStartBlock && !/^\d+$/.test(mintStartBlock.trim())) {
-                setFormError('Minting start must be a whole block number.', 'token-admin-mint-start');
+                setFormError(t("screen.TokenAdminForm.mintingStartMustBeAWholeBlockNumber", {}, "Minting start must be a whole block number."), 'token-admin-mint-start');
                 return;
             }
             if (mintStopBlock && !/^\d+$/.test(mintStopBlock.trim())) {
-                setFormError('Minting close must be a whole block number.', 'token-admin-mint-stop');
+                setFormError(t("screen.TokenAdminForm.mintingCloseMustBeAWholeBlockNumber", {}, "Minting close must be a whole block number."), 'token-admin-mint-stop');
                 return;
             }
             if (mintAddressMax && maxMint
                 && compareDecimalStrings(mintAddressMax, maxMint) === -1) {
-                setFormError('Max mint per address must be at least the max mint per transaction.', 'token-admin-mint-address-max');
+                setFormError(t("screen.TokenAdminForm.maxMintPerAddressMustBeAtLeast", {}, "Max mint per address must be at least the max mint per transaction."), 'token-admin-mint-address-max');
                 return;
             }
             if (mintStartBlock && mintStopBlock && Number(mintStopBlock) <= Number(mintStartBlock)) {
-                setFormError('Minting must close after it opens. Check the block numbers.', 'token-admin-mint-stop');
+                setFormError(t("screen.TokenAdminForm.mintingMustCloseAfterItOpensCheckThe", {}, "Minting must close after it opens. Check the block numbers."), 'token-admin-mint-stop');
                 return;
             }
             // Mint supply creates supply in this transaction, so it is bounded by what
@@ -986,39 +1020,44 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 ? mintHeadroom({ maxSupply: capInfo.maxSupply, totalSupply: capInfo.totalSupply })
                 : null;
             if (mintSupply && exceedsHeadroom(mintSupply, supplyRoom)) {
-                setFormError(`Only ${formatWithThousands(supplyRoom)} ${ticker.trim()} can still be minted.`, 'token-admin-mint-supply');
+                setFormError(t('screen.MintForm.onlyAmountCanBeMinted', {
+                    amount: formatWithThousands(supplyRoom),
+                    tick: ticker.trim(),
+                }, 'Only {amount} {tick} can still be minted.'), 'token-admin-mint-supply');
                 return;
             }
             if (transferSupply && !mintSupply) {
-                setFormError('Sending new supply needs a mint supply amount.', 'token-admin-mint-supply');
+                setFormError(t("screen.TokenAdminForm.sendingNewSupplyNeedsAMintSupplyAmount", {}, "Sending new supply needs a mint supply amount."), 'token-admin-mint-supply');
                 return;
             }
             if (transferSupply && !isValidAddressForChain(
                 transferSupply.trim(), descriptor.coin, descriptor.networkKind,
             )) {
-                setFormError(`New supply destination is not valid for ${descriptor.displayName || chainId}.`, 'token-admin-transfer-supply');
+                setFormError(t('screen.TokenAdminForm.invalidNewSupplyDestination', {
+                    network: descriptor.displayName || chainId,
+                }, "New supply destination isn't valid for {network}."), 'token-admin-transfer-supply');
                 return;
             }
         }
         if (mode === 'callback-settings') {
             if (callbackLocked) {
-                setFormError('Callback is permanently locked for this token.');
+                setFormError(t("screen.TokenAdminForm.callbackIsPermanentlyLockedForThisToken", {}, "Callback is permanently locked for this token."));
                 return;
             }
             if (callbackDistributed) {
-                setFormError('Callback settings can only be changed before any supply is distributed. This token already has holders.');
+                setFormError(t("screen.TokenAdminForm.callbackSettingsCanOnlyBeChangedBeforeAny", {}, "Callback settings can only be changed before any supply is distributed. This token already has holders."));
                 return;
             }
             if (!hasAnyCallbackField) {
-                setFormError('Enter at least one callback field to update.');
+                setFormError(t("screen.TokenAdminForm.enterAtLeastOneCallbackFieldToUpdate", {}, "Enter at least one callback field to update."));
                 return;
             }
             if (callbackBlock && (!/^\d+$/.test(String(callbackBlock).trim()) || (currentHeight != null && Number(callbackBlock) < currentHeight))) {
-                setFormError('Callback block must be a whole block height at or after the current block.', 'token-admin-callback-block');
+                setFormError(t("screen.TokenAdminForm.callbackBlockMustBeAWholeBlockHeight", {}, "Callback block must be a whole block height at or after the current block."), 'token-admin-callback-block');
                 return;
             }
             const callbackTickError = callbackTick
-                ? tickerReferenceError(callbackTick, { noun: 'Callback token' })
+                ? tickerReferenceError(callbackTick, { noun: t('issue.callbackTick', {}, 'Callback token') })
                 : null;
             if (callbackTickError) {
                 setFormError(callbackTickError);
@@ -1028,29 +1067,37 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             // chain's own coin or a token that does not exist can never pay, and the terms freeze
             // once supply is distributed.
             if (callbackTickKey && isNativeCoinTick(callbackTickKey, { coinTicker, descriptor })) {
-                setFormError(`${coinTicker} is ${descriptor?.displayName || 'the native coin'} itself, not an XChain token. A callback pays holders in an XChain token, so enter one of those.`);
+                setFormError(t('screen.TokenAdminForm.callbackTokenCannotBeNativeCoin', {
+                    coinTicker,
+                    network: descriptor?.displayName || t('screen.TokenAdminForm.nativeCoinFallback', {}, 'the native coin'),
+                }, '{coinTicker} is {network} itself, not an XChain token. A callback pays holders in an XChain token, so enter one of those.'));
                 return;
             }
             const callbackTickMatches = callbackTokenInfo?.chainId === chainId && callbackTokenInfo?.tick === callbackTickKey;
             if (callbackTickKey && !callbackTickKey.startsWith('^') && callbackTickMatches
                 && tickLookupVerdict(callbackTokenInfo) === 'missing') {
-                setFormError(unknownTickMessage(callbackTickKey, descriptor?.displayName || 'the active network'));
+                setFormError(unknownTickMessage(
+                    callbackTickKey,
+                    descriptor?.displayName || t('screen.DividendForm.activeNetwork', {}, 'the active network'),
+                ));
                 return;
             }
             if (callbackAmount && !isPositiveDecimal(callbackAmount)) {
-                setFormError('Callback amount must be a positive number.', 'token-admin-callback-amount');
+                setFormError(t("screen.TokenAdminForm.callbackAmountMustBeAPositiveNumber", {}, "Callback amount must be a positive number."), 'token-admin-callback-amount');
                 return;
             }
             // Hold fractional payouts until the newly typed token lookup resolves.
             if (callbackAmount.includes('.') && callbackTokenDivisibility == null) {
-                setFormError(`Callback amount must be a whole number until the wallet confirms whether ${callbackTickKey || 'the callback token'} supports decimals.`, 'token-admin-callback-amount');
+                setFormError(t('screen.TokenAdminForm.callbackWholeNumberUntilConfirmed', {
+                    token: callbackTickKey || t('screen.TokenAdminForm.callbackTokenFallback', {}, 'the callback token'),
+                }, 'Callback amount must be a whole number until the wallet confirms whether {token} supports decimals.'), 'token-admin-callback-amount');
                 return;
             }
             // Price callback payouts in the payout token's decimal scale.
             const callbackPrecisionError = tokenAmountPrecisionError(callbackAmount, {
                 divisibility: callbackTokenDivisibility,
                 tick: callbackTick,
-                noun: 'Callback amount',
+                noun: t('screen.TokenAdminForm.callbackAmount', {}, 'Callback amount'),
             });
             if (callbackPrecisionError) {
                 setFormError(callbackPrecisionError, 'token-admin-callback-amount');
@@ -1064,13 +1111,13 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             const effAmount = callbackAmount || assetInfo?.callbackAmount;
             const effBlock = callbackBlock || assetInfo?.callbackBlock;
             if ((effBlock || effTick || effAmount) && !(effBlock && effTick && effAmount)) {
-                setFormError('A working callback needs a block, a payout token, and a payout amount. Fill all three (values you leave blank keep their current setting).');
+                setFormError(t("screen.TokenAdminForm.aWorkingCallbackNeedsABlockAPayout", {}, "A working callback needs a block, a payout token, and a payout amount. Fill all three (values you leave blank keep their current setting)."));
                 return;
             }
         }
         if (mode === 'access-lists') {
             if (!listsChanged) {
-                setFormError('Pick a different allow-list or block-list to apply. Leaving both unchanged does nothing.');
+                setFormError(t("screen.TokenAdminForm.pickADifferentAllowListOrBlockList", {}, "Pick a different allow-list or block-list to apply. Leaving both unchanged does nothing."));
                 return;
             }
             // One list in both slots admits nobody: every address the allow-list
@@ -1082,20 +1129,20 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         }
         if (mode === 'bridge-settings') {
             if (bridgeFrozen) {
-                setFormError('Bridge settings are permanently frozen for this token. Neither the network list nor the depth can change again.');
+                setFormError(t("screen.TokenAdminForm.bridgeSettingsArePermanentlyFrozenForThisToken", {}, "Bridge settings are permanently frozen for this token. Neither the network list nor the depth can change again."));
                 return;
             }
             if (bridgePolicyBound && pickedBridgeChains.length > 0) {
-                setFormError('A token bound to an allow-list or block-list cannot be opened to the bridge: the copy on the other network would carry none of that policy. Detach the policy list first.');
+                setFormError(t("screen.TokenAdminForm.aTokenBoundToAnAllowListOr", {}, "A token bound to an allow-list or block-list can't be opened to the bridge: the copy on the other network would carry none of that policy. Detach the policy list first."));
                 return;
             }
             const depth = String(bridgeMinDepth).trim();
             if (depth && !/^\d+$/.test(depth)) {
-                setFormError('Minimum confirmations must be a whole number of blocks.', 'token-admin-bridge-depth');
+                setFormError(t("screen.TokenAdminForm.minimumConfirmationsMustBeAWholeNumberOf", {}, "Minimum confirmations must be a whole number of blocks."), 'token-admin-bridge-depth');
                 return;
             }
             if (!bridgeChanged) {
-                setFormError('Change a destination network, the minimum confirmations, or the freeze before applying.');
+                setFormError(t("screen.TokenAdminForm.changeADestinationNetworkTheMinimumConfirmationsOr", {}, "Change a destination network, the minimum confirmations, or the freeze before applying."));
                 return;
             }
         }
@@ -1132,7 +1179,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             reviewInFlightRef.current = false;
         }
         if (singleEncode) { openConfirmScreen(); return; }
-        setStage('review');
+        setStage('review' /* i18n-ignore: internal form stage token */);
     }
 
     const isHwSource = isDeviceAddressSource(fromAddress?.source);
@@ -1212,12 +1259,12 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             });
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done' /* i18n-ignore: internal form stage token */);
         } catch (err) {
             if (isUserRejection(err)) return;
             form.fail(submitFailureMessage(err, {
                 chainId,
-                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || 'Update failed.',
+                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || t('screen.TokenAdminForm.updateFailed', {}, 'Update failed.'),
             }));
         }
     }
@@ -1228,7 +1275,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         if (!isWatcherMode && !isHwSource && (!signerReady && password.length === 0)) return;
         if (!isWatcherMode && isHwSource && hwStatus !== 'available') return;
         submitPendingRef.current = true;
-        setStage('submitting');
+        setStage('submitting' /* i18n-ignore: internal form stage token */);
         setSubmitError(null);
         try {
             const base = {
@@ -1264,20 +1311,22 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             }
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done' /* i18n-ignore: internal form stage token */);
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
                 isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', {}, 'Incorrect password.')
                     : submitFailureMessage(err, {
                         chainId,
                         coinTicker,
                         mandatory: nativeFee.mandatory,
-                        fallback: err?.message || `${MODE_LABEL[mode] || 'Action'} failed.`,
+                        fallback: err?.message || t('screen.TokenAdminForm.actionFailed', {
+                            action: MODE_LABEL[mode] || t('actionDetail.title', {}, 'Action'),
+                        }, '{action} failed.'),
                     }),
             );
-            setStage('review');
+            setStage('review' /* i18n-ignore: internal form stage token */);
             if (!isWatcherMode && !isHwSource) {
                 passwordRef.current?.focus();
                 passwordRef.current?.select();
@@ -1291,17 +1340,19 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         setResult(null);
         form.reset(); // a fresh form opens with no marks
         setSubmitError(null);
-        setStage('form');
+        setStage('form' /* i18n-ignore: internal form stage token */);
     }
         const header = (
         <PageHeader
             nested={stage === 'review' || stage === 'submitting'}
             onBack={stage === 'review'
-                ? () => { setSubmitError(null); setTypedConfirm(''); setStage('form'); }
+                ? () => { setSubmitError(null); setTypedConfirm(''); setStage('form' /* i18n-ignore: internal form stage token */); }
                 : onBack}
             backDisabled={stage === 'submitting'}
             title={stage === 'review' || stage === 'submitting'
-                    ? titleCase(`Review ${MODE_LABEL_LOWER[mode]}`)
+                    ? titleCase(t('screen.AdvancedActionsForm.reviewAction', {
+                        action: MODE_LABEL_LOWER[mode],
+                    }, 'Review {action}'))
                     : titleCase(`${MODE_LABEL[mode]}`)}
         />
     );
@@ -1319,7 +1370,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         return wrap(<ListPage notices={<StatusMessage variant="error">{loadError}</StatusMessage>} />);
     }
     if (!addressesByChain || !chainId) {
-        return wrap(<ListPage><p className={styles.hint}>Loading…</p></ListPage>);
+        return wrap(<ListPage><p className={styles.hint}>{t("common.loading", {}, "Loading…")}</p></ListPage>);
     }
 
     if (stage === 'done') {
@@ -1337,21 +1388,21 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         // Signed, not broadcast. The confirm pipeline resolves this
         // case, so the done screen has to tell them apart.
         if (result?.queued) {
-            return wrap(<ResultScreen state="signed-not-broadcast" onDone={onBack} what="update" unsaved={result.unsaved} />);
+            return wrap(<ResultScreen state="signed-not-broadcast" onDone={onBack} what={t('screen.TokenAdminForm.updateLower', {}, 'update')} unsaved={result.unsaved} />);
         }
         return wrap(
             <ListPage>
                 <h2 className={styles.successTitle}>{MODE_DONE_TITLE[mode]}</h2>
                 {txid ? (
                     <>
-                        <p className={styles.successLabel}>Transaction ID</p>
+                        <p className={styles.successLabel}>{t("send.txid", {}, "Transaction ID")}</p>
                         <code className={styles.txid}>{txid}</code>
                     </>
                 ) : (
-                    <p className={styles.hint}>Broadcast complete.</p>
+                    <p className={styles.hint}>{t("issue.broadcastComplete", {}, "Broadcast complete.")}</p>
                 )}
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t("common.done", {}, "Done")}</Button>
                 </div>
             </ListPage>,
         );
@@ -1368,7 +1419,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setSubmitError(null); setTypedConfirm(''); setStage('form'); }}
+                onReject={() => { setSubmitError(null); setTypedConfirm(''); setStage('form' /* i18n-ignore: internal form stage token */); }}
                 decoded={decoded}
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
@@ -1381,7 +1432,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                         <p className={styles.hint}>{t('common.watcherBuildsUnsigned')}</p>
                         {mode === 'lock' ? (
                             <Input
-                                label="Type LOCK to confirm"
+                                label={t("screen.SleepForm.typeLOCKToConfirm", {}, "Type LOCK to confirm")}
                                 help={t('common.typedConfirmationHint', { word: 'LOCK' })}
                                 value={typedConfirm}
                                 onChange={(event) => setTypedConfirm(event.target.value)}
@@ -1428,7 +1479,10 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 chainLabel={descriptor?.displayName || chainId}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', {
+                        amount: feeEstimate.coinAmount,
+                        ticker: coinTicker,
+                    }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -1452,7 +1506,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t("send.fromAddress", {}, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={setChainId}
@@ -1470,7 +1524,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
-                title="Select Token"
+                title={t("airdrop.picker.selectToken", {}, "Select Token")}
                 onSelect={(sel) => {
                     setTicker(String(sel.tick || ''));
                     if (!lockedToken && sel.chainId) setChainId(sel.chainId);
@@ -1489,7 +1543,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 chainIdFilter={chainId}
                 kindFilter="tokens"
                 kindLocked
-                title="Select Callback Token"
+                title={t("screen.TokenAdminForm.selectCallbackToken", {}, "Select Callback Token")}
                 onSelect={(sel) => {
                     setCallbackTick(String(sel.tick || ''));
                     setCallbackTokenPickerOpen(false);
@@ -1523,11 +1577,11 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         return (
             <NetworksPickerScreen
                 variant={variant}
-                title="Destination Networks"
+                title={t("screen.TokenAdminForm.destinationNetworks", {}, "Destination Networks")}
                 options={bridgeNetworkOptions}
                 selected={pickedBridgeChains}
                 disabled={bridgeFrozen || bridgePolicyBound}
-                notice="Turn on each network this token may be bridged to. Turning every network off closes the bridge to new transfers."
+                notice={t('screen.TokenAdminForm.bridgeNetworksNotice', {}, 'Turn on each network this token may be bridged to. Turning every network off closes the bridge to new transfers.')}
                 onToggle={(coin, on) => setBridgeChainPicks((prev) => ({ ...prev, [coin]: on }))}
                 onBack={() => setBridgeNetworksPickerOpen(false)}
             />
@@ -1551,7 +1605,9 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 includeUnions
                 walletId={walletId}
                 initialTab={listPickerTab}
-                title={listPickerFor === 'allow' ? 'Select Allow List' : 'Select Block List'}
+                title={listPickerFor === 'allow'
+                    ? t('issue.chooseAllowListTitle', {}, 'Select Allow List')
+                    : t('issue.chooseBlockListTitle', {}, 'Select Block List')}
                 onSelect={(row) => {
                     const shared = row.shared ? sharedBlockPickState(row) : null;
                     if (row.shared && !shared) return;
@@ -1645,7 +1701,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                     networkHelp={MODE_NETWORK_HELP[mode]}
                     address={fromAddress?.address || null}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t("send.source.choose", {}, "Choose source address")}
                     addressHelp={MODE_FROM_HELP[mode]}
                     missing={sourceMissing ? (
                         <FormNotice variant="error">
@@ -1681,7 +1737,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 ticker); a preset token fills it and its picker stays shut. */}
             {lockedToken ? (
                 <TokenField
-                    label="Token"
+                    label={t("execute.tokenLabel", {}, "Token")}
                     help={MODE_TOKEN_HELP[mode]}
                     value={ticker && chainId ? { chainId, tick: ticker } : null}
                     disabled
@@ -1689,7 +1745,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             ) : (
                 <TokenField
                     id="token-admin-token"
-                    label="Token"
+                    label={t("execute.tokenLabel", {}, "Token")}
                     help={MODE_TOKEN_HELP[mode]}
                     value={ticker && chainId ? { chainId, tick: ticker } : null}
                     onOpenPicker={() => setTokenPickerOpen(true)}
@@ -1699,8 +1755,8 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             {mode === 'description' ? (
                 <Textarea
                     id="token-admin-description"
-                    label="Description"
-                    help={`Stored on-chain and replaces the current description. Up to ${MAX_ISSUE_TEXT_LENGTH} characters.`}
+                    label={t("issue.section.description", {}, "Description")}
+                    help={t('screen.TokenAdminForm.descriptionHelp', { maxLength: MAX_ISSUE_TEXT_LENGTH }, 'Stored on-chain and replaces the current description. Up to {maxLength} characters.')}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     disabled={descriptionLocked}
@@ -1712,9 +1768,12 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
 
             {mode === 'transfer' ? (
                 <AddressField
-                    label="New owner address"
+                    label={t("issue.transferOwnership", {}, "New owner address")}
                     icon="contacts"
-                    help={`The ${chainLabelFor(descriptor) || 'same-network'} address that will receive ownership.`}
+                    help={t('screen.TokenAdminForm.newOwnerAddressHelp', {
+                        chainName: chainLabelFor(descriptor)
+                            || t('screen.TokenAdminForm.sameNetwork', {}, 'same-network'),
+                    }, 'The {chainName} address that will receive ownership.')}
                     id="token-admin-transfer-to"
                     value={transferTo}
                     error={transferToError || undefined}
@@ -1731,7 +1790,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             {mode === 'lock' ? (
                 <>
                     {allLocksSet ? (
-                        <p className={styles.hint}>Everything is already locked.</p>
+                        <p className={styles.hint}>{t("screen.TokenAdminForm.everythingIsAlreadyLocked", {}, "Everything is already locked.")}</p>
                     ) : null}
                     {/* The same lock switches as the Issue form: each row's icon
                         names the thing locked; the switch shows the state. The
@@ -1739,7 +1798,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                         until it is read (or when the read fails) none can move. */}
                     <div
                         role="group"
-                        aria-label="Lock flags"
+                        aria-label={t("screen.TokenAdminForm.lockFlags", {}, "Lock flags")}
                         aria-busy={lockStateLoading ? 'true' : undefined}
                         className={styles.lockFlagList}
                     >
@@ -1756,8 +1815,10 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                                     <Switch
                                         icon={<ItemIcon />}
                                         id={`token-admin-lock-${f.key}`}
-                                        label={`${f.label}${isLocked ? ' (already locked)' : ''}`}
-                                        description={isLocked ? 'Already locked' : f.hint}
+                                        label={isLocked
+                                            ? t('screen.TokenAdminForm.alreadyLockedLabel', { label: f.label }, '{label} (already locked)')
+                                            : f.label}
+                                        description={isLocked ? t('screen.TokenAdminForm.alreadyLocked', {}, 'Already locked') : f.hint}
                                         help={f.help}
                                         checked={checked}
                                         disabled={isLocked || lockStateUnknown}
@@ -1777,27 +1838,27 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 <>
                     {nothingMintEditable ? (
                         <FormNotice variant="warning" role="alert">
-                            {`Every mint setting for ${ticker} is permanently locked. There is nothing left to edit here.`}
+                            {t('screen.TokenAdminForm.everyMintSettingLocked', { ticker }, 'Every mint setting for {ticker} is permanently locked. There is nothing left to edit here.')}
                         </FormNotice>
                     ) : (
                         <>
                             {mintDeadLocked ? (
                                 <FormNotice variant="warning" role="alert">
-                                    {`Minting is permanently locked for ${ticker}. The mint window, max mint per transaction, and per-address cap below can no longer take effect.`}
+                                    {t('screen.TokenAdminForm.mintingPermanentlyLocked', { ticker }, 'Minting is permanently locked for {ticker}. The mint window, max mint per transaction, and per-address cap below can no longer take effect.')}
                                 </FormNotice>
                             ) : maxMintLocked ? (
                                 <FormNotice variant="warning" role="alert">
-                                    {`Max mint per transaction is permanently locked for ${ticker}.`}
+                                    {t('screen.TokenAdminForm.maxMintPermanentlyLocked', { ticker }, 'Max mint per transaction is permanently locked for {ticker}.')}
                                 </FormNotice>
                             ) : null}
                             {mintSupplyLocked ? (
                                 <FormNotice variant="warning" role="alert">
-                                    {`Mint supply is permanently locked for ${ticker}.`}
+                                    {t('screen.TokenAdminForm.mintSupplyPermanentlyLocked', { ticker }, 'Mint supply is permanently locked for {ticker}.')}
                                 </FormNotice>
                             ) : null}
                             {maxSupplyLockedInfo ? (
                                 <FormNotice variant="warning" role="alert">
-                                    {`Max supply is also permanently locked for ${ticker}. That is a separate token setting, not part of Mint settings.`}
+                                    {t('screen.TokenAdminForm.maxSupplyPermanentlyLocked', { ticker }, 'Max supply is also permanently locked for {ticker}. That is a separate token setting, not part of Mint settings.')}
                                 </FormNotice>
                             ) : null}
                         </>
@@ -1805,9 +1866,9 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
 
                     <Input
                         id="token-admin-max-mint"
-                        label="Max mint per transaction"
+                        label={t("screen.TokenAdminForm.maxMintPerTransaction", {}, "Max mint per transaction")}
                         optional
-                        help="Caps how much can be minted in one transaction. Leave blank for no limit."
+                        help={t("screen.TokenAdminForm.capsHowMuchCanBeMintedInOne", {}, "Caps how much can be minted in one transaction. Leave blank for no limit.")}
                         inputMode="decimal"
                         value={maxMint}
                         onChange={(e) => setMaxMint(e.target.value)}
@@ -1816,9 +1877,9 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                     />
                     <Input
                         id="token-admin-mint-address-max"
-                        label="Max mint per address"
+                        label={t("screen.TokenAdminForm.maxMintPerAddress", {}, "Max mint per address")}
                         optional
-                        help="The most this address can ever mint in total, across every MINT transaction. Leave blank for no limit."
+                        help={t("screen.TokenAdminForm.theMostThisAddressCanEverMintIn", {}, "The most this address can ever mint in total, across every MINT transaction. Leave blank for no limit.")}
                         inputMode="decimal"
                         value={mintAddressMax}
                         onChange={(e) => setMintAddressMax(e.target.value)}
@@ -1827,14 +1888,18 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                     />
                     <Input
                         id="token-admin-mint-start"
-                        label="Minting opens at block"
+                        label={t("screen.TokenAdminForm.mintingOpensAtBlock", {}, "Minting opens at block")}
                         optional
-                        help="Block height when public minting starts. Leave blank to open immediately. Dates shown are rough estimates; real block times vary."
+                        help={t("screen.TokenAdminForm.blockHeightWhenPublicMintingStartsLeaveBlank", {}, "Block height when public minting starts. Leave blank to open immediately. Dates shown are rough estimates; real block times vary.")}
                         // Live text only under the field (U57): the estimate
                         // and the current block, never a loose note below.
                         hint={[
-                            mintStartEstimate ? `Est. ${mintStartEstimate}.` : null,
-                            currentHeight != null ? `Current block: ${String(currentHeight)}.` : null,
+                            mintStartEstimate
+                                ? t('issue.callbackBlockEstimate', { estimate: mintStartEstimate }, 'Est. {estimate}.')
+                                : null,
+                            currentHeight != null
+                                ? t('issue.callbackCurrentBlock', { height: String(currentHeight) }, 'Current block: {height}.')
+                                : null,
                         ].filter(Boolean).join(' ') || undefined}
                         inputMode="numeric"
                         value={mintStartBlock}
@@ -1844,10 +1909,12 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                     />
                     <Input
                         id="token-admin-mint-stop"
-                        label="Minting closes at block"
+                        label={t("screen.TokenAdminForm.mintingClosesAtBlock", {}, "Minting closes at block")}
                         optional
-                        help="Block height when public minting ends. Leave blank to keep it open. Dates shown are rough estimates; real block times vary."
-                        hint={mintStopEstimate ? `Est. ${mintStopEstimate}.` : undefined}
+                        help={t("screen.TokenAdminForm.blockHeightWhenPublicMintingEndsLeaveBlank", {}, "Block height when public minting ends. Leave blank to keep it open. Dates shown are rough estimates; real block times vary.")}
+                        hint={mintStopEstimate
+                            ? t('issue.callbackBlockEstimate', { estimate: mintStopEstimate }, 'Est. {estimate}.')
+                            : undefined}
                         inputMode="numeric"
                         value={mintStopBlock}
                         onChange={(e) => setMintStopBlock(e.target.value)}
@@ -1856,9 +1923,9 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                     />
                     <Input
                         id="token-admin-mint-supply"
-                        label="Mint supply now"
+                        label={t("screen.TokenAdminForm.mintSupplyNow", {}, "Mint supply now")}
                         optional
-                        help="Mints this amount immediately, in this same transaction, on top of the settings above."
+                        help={t("screen.TokenAdminForm.mintsThisAmountImmediatelyInThisSameTransaction", {}, "Mints this amount immediately, in this same transaction, on top of the settings above.")}
                         inputMode="decimal"
                         value={mintSupply}
                         onChange={(e) => setMintSupply(e.target.value)}
@@ -1867,10 +1934,10 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                     />
                     <AddressField
                         id="token-admin-transfer-supply"
-                        label="Send that new supply to"
+                        label={t("screen.TokenAdminForm.sendThatNewSupplyTo", {}, "Send that new supply to")}
                         optional
                         icon="contacts"
-                        help="Only used together with Mint supply now. Leave blank to keep it in your own address."
+                        help={t("screen.TokenAdminForm.onlyUsedTogetherWithMintSupplyNowLeave", {}, "Only used together with Mint supply now. Leave blank to keep it in your own address.")}
                         value={transferSupply}
                         onChange={(e) => setTransferSupply(e.target.value)}
                         onIconClick={() => setContactsPickerOpen(true)}
@@ -1883,24 +1950,31 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 <>
                     {callbackLocked ? (
                         <FormNotice variant="warning" role="alert">
-                            {`Callback is permanently locked for ${ticker}. Its settings can no longer be changed.`}
+                            {t('screen.TokenAdminForm.callbackPermanentlyLocked', { ticker }, 'Callback is permanently locked for {ticker}. Its settings can no longer be changed.')}
                         </FormNotice>
                     ) : callbackDistributed ? (
                         <FormNotice variant="warning" role="alert">
-                            {`${ticker} already has holders${distribution?.holderCount ? ` (${distribution.holderCount.toLocaleString('en-US')})` : ''}, so its callback settings are frozen. They can only be set before any supply leaves your address.`}
+                            {t('screen.TokenAdminForm.callbackFrozenAfterDistribution', {
+                                ticker,
+                                holderCount: distribution?.holderCount
+                                    ? ` (${distribution.holderCount.toLocaleString('en-US')})`
+                                    : '',
+                            }, '{ticker} already has holders{holderCount}, so its callback settings are frozen. They can only be set before any supply leaves your address.')}
                         </FormNotice>
                     ) : null}
                     <TokenField
-                        label="Callback token"
-                        help="The token every holder is paid in when the callback runs. Leave it empty to keep the current one."
+                        label={t("issue.callbackTick", {}, "Callback token")}
+                        help={t("screen.TokenAdminForm.theTokenEveryHolderIsPaidInWhen", {}, "The token every holder is paid in when the callback runs. Leave it empty to keep the current one.")}
                         value={callbackTick && chainId ? { chainId, tick: callbackTick } : null}
                         onOpenPicker={() => setCallbackTokenPickerOpen(true)}
                         disabled={callbackFieldsDisabled}
                     />
                     <Input
                         id="token-admin-callback-amount"
-                        label="Payout per unit"
-                        help={`When you run the callback, every holder hands back all of their ${ticker || 'token'} and receives this much of the callback token for each unit. It can only be set before any supply is distributed; leave it blank to keep the current value.`}
+                        label={t("issue.callbackAmount", {}, "Payout per unit")}
+                        help={t('screen.TokenAdminForm.callbackAmountHelp', {
+                            ticker: ticker || t('screen.pollDetail.token', {}, 'token'),
+                        }, 'When you run the callback, every holder hands back all of their {ticker} and receives this much of the callback token for each unit. It can only be set before any supply is distributed; leave it blank to keep the current value.')}
                         inputMode="decimal"
                         value={callbackAmount}
                         error={callbackAmountPrecisionError || undefined}
@@ -1911,13 +1985,17 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                     />
                     <Input
                         id="token-admin-callback-block"
-                        label="Callback allowed from block"
-                        help="The earliest block height you can trigger the callback. Must be a future block. Leave it blank to keep the current value. The date shown is a rough estimate; real block times vary."
+                        label={t("issue.callbackBlock", {}, "Callback allowed from block")}
+                        help={t("screen.TokenAdminForm.theEarliestBlockHeightYouCanTriggerThe", {}, "The earliest block height you can trigger the callback. Must be a future block. Leave it blank to keep the current value. The date shown is a rough estimate; real block times vary.")}
                         // Live text only under the field (U57): the estimate
                         // and the current block, never a loose note below.
                         hint={[
-                            callbackBlockEstimate ? `Est. ${callbackBlockEstimate}.` : null,
-                            currentHeight != null ? `Current block: ${String(currentHeight)}.` : null,
+                            callbackBlockEstimate
+                                ? t('issue.callbackBlockEstimate', { estimate: callbackBlockEstimate }, 'Est. {estimate}.')
+                                : null,
+                            currentHeight != null
+                                ? t('issue.callbackCurrentBlock', { height: String(currentHeight) }, 'Current block: {height}.')
+                                : null,
                         ].filter(Boolean).join(' ') || undefined}
                         inputMode="numeric"
                         value={callbackBlock}
@@ -1926,9 +2004,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                         disabled={callbackFieldsDisabled}
                     />
                     {callbackPartlySet ? (
-                        <FieldNote variant="warning">
-                            A working callback needs all three fields set.
-                        </FieldNote>
+                        <FieldNote variant="warning">{t("screen.TokenAdminForm.aWorkingCallbackNeedsAllThreeFieldsSet", {}, "A working callback needs all three fields set.")}</FieldNote>
                     ) : null}
                 </>
             ) : null}
@@ -1941,26 +2017,34 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 // empty field reads "None set" (G114).
                 <>
                     <ListField
-                        label="Allow list"
-                        help={`Only members of this allow list may interact with the token. Pick one of your address lists or a published one. A field you do not change keeps its current binding.${listDetachActive ? ' Clearing the field detaches a bound list.' : ''}`}
-                        placeholder="None set"
+                        label={t("issue.allowList", {}, "Allow list")}
+                        help={t('screen.TokenAdminForm.allowListGuidance', {
+                            detachHelp: listDetachActive
+                                ? t('screen.TokenAdminForm.detachBoundListHelp', {}, ' Clearing the field detaches a bound list.')
+                                : '',
+                        }, "Only members of this allow list may interact with the token. Pick one of your address lists or a published one. A field you don't change keeps its current binding.{detachHelp}")}
+                        placeholder={t("issue.listNoneSet", {}, "None set")}
                         valueText={accessListFieldText(allowListIdx, sharedAllowListLabel || listLabel(allowListIdx, allowListName), allowListCount)}
-                        onOpenPicker={() => setListPickerFor('allow')}
+                        onOpenPicker={() => setListPickerFor('allow' /* i18n-ignore: internal list picker slot */)}
                         onClear={listDetachActive && allowListIdx && allowListIdx !== '0'
                             ? () => { setAllowListIdx('0'); setAllowListCount(null); setAllowListName(null); setSharedAllowListLabel(null); }
                             : undefined}
-                        clearLabel="Remove allow-list"
+                        clearLabel={t('issue.removeAllowList', {}, 'Remove allow-list')}
                     />
                     <ListField
-                        label="Block list"
-                        help={`Members of this block list are denied interaction with the token. Pick one of your address lists or a published one, such as a shared block list. A field you do not change keeps its current binding.${listDetachActive ? ' Clearing the field detaches a bound list.' : ''}`}
-                        placeholder="None set"
+                        label={t("issue.blockList", {}, "Block list")}
+                        help={t('screen.TokenAdminForm.blockListGuidance', {
+                            detachHelp: listDetachActive
+                                ? t('screen.TokenAdminForm.detachBoundListHelp', {}, ' Clearing the field detaches a bound list.')
+                                : '',
+                        }, "Members of this block list are denied interaction with the token. Pick one of your address lists or a published one, such as a shared block list. A field you don't change keeps its current binding.{detachHelp}")}
+                        placeholder={t("issue.listNoneSet", {}, "None set")}
                         valueText={accessListFieldText(blockListIdx, sharedBlockListLabel || listLabel(blockListIdx, blockListName), blockListCount)}
-                        onOpenPicker={() => setListPickerFor('block')}
+                        onOpenPicker={() => setListPickerFor('block' /* i18n-ignore: internal list picker slot */)}
                         onClear={listDetachActive && blockListIdx && blockListIdx !== '0'
                             ? () => { blockListTouched.current = true; setBlockListIdx('0'); setBlockListCount(null); setBlockListName(null); setSharedBlockListLabel(null); }
                             : undefined}
-                        clearLabel="Remove block-list"
+                        clearLabel={t('issue.removeBlockList', {}, 'Remove block-list')}
                     />
                 </>
             ) : null}
@@ -1968,31 +2052,28 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             {mode === 'bridge-settings' ? (
                 <>
                     {bridgeFrozen ? (
-                        <FormNotice variant="status">
-                            These settings are frozen for good: this token's bridge configuration was locked and can never change again.
-                        </FormNotice>
+                        <FormNotice variant="status">{t("screen.TokenAdminForm.theseSettingsAreFrozenForGoodThisTokens", {}, "These settings are frozen for good: this token's bridge configuration was locked and can never change again.")}</FormNotice>
                     ) : null}
                     {bridgePolicyBound ? (
                         <FormNotice variant="status">
-                            {`${ticker || 'This token'} is bound to an address list, and a bridged copy `
-                                + 'would carry none of that policy on the other network. It cannot be '
-                                + 'opened to the bridge. Detach the policy list first.'}
+                            {t('screen.TokenAdminForm.tokenBoundToAddressList', {
+                                token: ticker || t('screen.TokenAdminForm.thisToken', {}, 'This token'),
+                            }, "{token} is bound to an address list, and a bridged copy would carry none of that policy on the other network. It can't be opened to the bridge. Detach the policy list first.")}
                         </FormNotice>
                     ) : null}
                     {currentBridgeChains === null && assetInfo ? (
                         <p className={styles.hint}>
-                            This venue does not report the token's current bridge setting, so
-                            nothing below is pre-filled. Applying will set it to exactly what
-                            you choose here.
+                            {t('screen.TokenAdminForm.bridgeSettingUnavailable', {}, "This venue doesn't report the token's current bridge setting, so nothing below is pre-filled. Applying will set it to exactly what you choose here.")}
                         </p>
                     ) : null}
                     {currentBridgeChains && reachableBridgeChains.length < currentBridgeChains.length ? (
                         <FormNotice variant="status">
-                            {`The current setting names ${currentBridgeChains.filter((c) => !isReachableBridgeChain(c)).map((c) => `"${c}"`).join(', ')}, `
-                                + 'a spelling the network does not accept, so it opens no network. '
-                                + (bridgeFrozen
-                                    ? 'The settings are frozen, so it cannot be corrected.'
-                                    : 'Choose the networks you mean and apply to correct it.')}
+                            {t('screen.TokenAdminForm.invalidBridgeSetting', {
+                                chains: currentBridgeChains.filter((c) => !isReachableBridgeChain(c)).map((c) => `"${c}"`).join(', '),
+                                remedy: bridgeFrozen
+                                    ? t('screen.TokenAdminForm.invalidBridgeSettingFrozen', {}, "The settings are frozen, so it can't be corrected.")
+                                    : t('screen.TokenAdminForm.invalidBridgeSettingCorrect', {}, 'Choose the networks you mean and apply to correct it.'),
+                            }, "The current setting names {chains}, a spelling the network doesn't accept, so it opens no network. {remedy}")}
                         </FormNotice>
                     ) : null}
                     {/* G117: one picker field that shows the chosen networks and
@@ -2000,19 +2081,19 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                         number of chains. It shows the reachable picks only, never
                         a stored spelling no network accepts. */}
                     <NetworksField
-                        label="Destination networks"
-                        help="Bridging lets holders lock this token here and receive a copy of it on another chain. It is off until you turn it on, and only you can. Holders can always bring a copy back, even after you close a chain again. Turning every network off closes the door to NEW transfers. It never touches copies already out there, and holders can still bring those back."
+                        label={t("screen.TokenAdminForm.destinationNetworks2", {}, "Destination networks")}
+                        help={t("screen.TokenAdminForm.bridgingLetsHoldersLockThisTokenHereAnd", {}, "Bridging lets holders lock this token here and receive a copy of it on another chain. It's off until you turn it on, and only you can. Holders can always bring a copy back, even after you close a chain again. Turning every network off closes the door to NEW transfers. It never touches copies already out there, and holders can still bring those back.")}
                         options={bridgeNetworkOptions}
                         selected={pickedBridgeChains}
-                        placeholder="None set"
+                        placeholder={t("issue.listNoneSet", {}, "None set")}
                         disabled={bridgeFrozen || bridgePolicyBound}
                         onOpenPicker={() => setBridgeNetworksPickerOpen(true)}
                     />
                     <Input
                         id="token-admin-bridge-depth"
-                        label="Minimum confirmations"
+                        label={t("screen.TokenAdminForm.minimumConfirmations", {}, "Minimum confirmations")}
                         optional
-                        help="Blocks to wait before copying a locked transfer to the other network. Longer waits are safer but slower. Values below the platform default have no effect."
+                        help={t("screen.TokenAdminForm.blocksToWaitBeforeCopyingALockedTransfer", {}, "Blocks to wait before copying a locked transfer to the other network. Longer waits are safer but slower. Values below the platform default have no effect.")}
                         value={bridgeMinDepth}
                         onChange={(e) => setBridgeMinDepth(e.target.value)}
                         disabled={bridgeFrozen}
@@ -2027,14 +2108,12 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                         <>
                             <Switch
                                 id="token-admin-bridge-freeze"
-                                label="Freeze settings permanently"
+                                label={t("screen.TokenAdminForm.freezeSettingsPermanently", {}, "Freeze settings permanently")}
                                 help={t('routes.tokenAdmin.freezeHelp')}
                                 checked={bridgeLock}
                                 onChange={(e) => setBridgeLock(e.target.checked)}
                             />
-                            <Notice tone="danger" role="note" flush data-bridge-freeze-warning="">
-                                Freezing is one-way. Neither the destination networks nor the minimum confirmations can ever be changed again, by you or by a future owner. That is the assurance a holder has against both.
-                            </Notice>
+                            <Notice tone="danger" role="note" flush data-bridge-freeze-warning="">{t("screen.TokenAdminForm.freezingIsOneWayNeitherTheDestinationNetworks", {}, "Freezing is one-way. Neither the destination networks nor the minimum confirmations can ever be changed again, by you or by a future owner. That is the assurance a holder has against both.")}</Notice>
                         </>
                     ) : null}
                 </>
@@ -2056,7 +2135,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             {mode === 'lock' && singleEncode && !allLocksSet ? (
                 <Input
                     id="token-admin-lock-confirm"
-                    label="Type LOCK to confirm"
+                    label={t("screen.SleepForm.typeLOCKToConfirm", {}, "Type LOCK to confirm")}
                     help={t('common.typedConfirmationHint', { word: 'LOCK' })}
                     value={typedConfirm}
                     onChange={(e) => setTypedConfirm(e.target.value)}
@@ -2170,46 +2249,46 @@ function composeAdminParams(mode, form) {
 
 /** The Network field's help tip, written for what the chain means in each mode. */
 const MODE_NETWORK_HELP = {
-    lock: "The chain the token lives on. Locks are recorded on this network and your From address pays the fee here.",
-    description: "The chain the token lives on. The new description is recorded on this network.",
-    transfer: "The chain the token lives on. Ownership moves to a new address on this same network.",
-    'mint-settings': "The chain the token lives on. The new mint settings are recorded on this network.",
-    'callback-settings': "The chain the token lives on. The callback is configured on this network.",
-    'access-lists': "The chain the token lives on. The lists restrict who can use it on this network.",
-    'bridge-settings': "The chain the token lives on. Its destination networks are the other chains a copy can be bridged to.",
+    lock: t('screen.TokenAdminForm.lockNetworkHelp', {}, 'The chain the token lives on. Locks are recorded on this network and your From address pays the fee here.'),
+    description: t("screen.TokenAdminForm.theChainTheTokenLivesOnTheNew", {}, "The chain the token lives on. The new description is recorded on this network."),
+    transfer: t('screen.TokenAdminForm.transferNetworkHelp', {}, 'The chain the token lives on. Ownership moves to a new address on this same network.'),
+    'mint-settings': t('screen.TokenAdminForm.mintNetworkHelp', {}, 'The chain the token lives on. The new mint settings are recorded on this network.'),
+    'callback-settings': t('screen.TokenAdminForm.callbackNetworkHelp', {}, 'The chain the token lives on. The callback is configured on this network.'),
+    'access-lists': t('screen.TokenAdminForm.accessListsNetworkHelp', {}, 'The chain the token lives on. The lists restrict who can use it on this network.'),
+    'bridge-settings': t('screen.TokenAdminForm.bridgeNetworkHelp', {}, 'The chain the token lives on. Its destination networks are the other chains a copy can be bridged to.'),
 };
 
 /** The Token field's help tip, written for what the token is in each mode. */
 const MODE_TOKEN_HELP = {
-    lock: "The token you are locking. Only the flags you tick below are locked, and a lock can never be undone.",
-    description: "The token whose description you are replacing. Your From address must be its owner.",
-    transfer: "The token whose ownership you are handing over. Your From address must be its owner.",
-    'mint-settings': "The token whose mint settings you are changing. Your From address must be its owner.",
-    'callback-settings': "The token whose callback you are configuring. Your From address must be its owner.",
-    'access-lists': "The token you are restricting with an allow-list or a block-list. Your From address must be its owner.",
-    'bridge-settings': "The token whose bridging you are opening or closing. Your From address must be its owner.",
+    lock: t('screen.TokenAdminForm.lockTokenHelp', {}, 'The token you are locking. Only the flags you tick below are locked, and a lock can never be undone.'),
+    description: t("screen.TokenAdminForm.theTokenWhoseDescriptionYouAreReplacingYour", {}, "The token whose description you are replacing. Your From address must be its owner."),
+    transfer: t('screen.TokenAdminForm.transferTokenHelp', {}, 'The token whose ownership you are handing over. Your From address must be its owner.'),
+    'mint-settings': t('screen.TokenAdminForm.mintTokenHelp', {}, 'The token whose mint settings you are changing. Your From address must be its owner.'),
+    'callback-settings': t('screen.TokenAdminForm.callbackTokenHelp', {}, 'The token whose callback you are configuring. Your From address must be its owner.'),
+    'access-lists': t('screen.TokenAdminForm.accessListsTokenHelp', {}, 'The token you are restricting with an allow-list or a block-list. Your From address must be its owner.'),
+    'bridge-settings': t('screen.TokenAdminForm.bridgeTokenHelp', {}, 'The token whose bridging you are opening or closing. Your From address must be its owner.'),
 };
 
 const MODE_LABEL = {
-    lock: 'Lock token',
-    description: 'Update description',
-    transfer: 'Transfer ownership',
-    'mint-settings': 'Mint settings',
-    'callback-settings': 'Callback settings',
-    'access-lists': 'Access lists',
-    'bridge-settings': 'Bridge settings',
+    lock: t('screen.TokenAdminForm.lockToken', {}, 'Lock token'),
+    description: t("screen.TokenAdminForm.updateDescription", {}, "Update description"),
+    transfer: t('issue.section.ownership', {}, 'Transfer ownership'),
+    'mint-settings': t('routes.manageToken.mintSettings', {}, 'Mint settings'),
+    'callback-settings': t('routes.manageToken.callbackSettings', {}, 'Callback settings'),
+    'access-lists': t('routes.manageToken.accessLists', {}, 'Access lists'),
+    'bridge-settings': t('palette.createBridgeSettings.title', {}, 'Bridge settings'),
 };
 
 // The title of each mode's main standard section. It
 // names the mode without repeating the action button's own label.
 const MODE_SECTION_TITLE = {
-    lock: 'Locks',
-    description: 'Description',
-    transfer: 'New Owner',
-    'mint-settings': 'Mint Settings',
-    'callback-settings': 'Callback Settings',
-    'access-lists': 'Access Lists',
-    'bridge-settings': 'Bridge Settings',
+    lock: t('issue.section.locks', {}, 'Locks'),
+    description: t("issue.section.description", {}, "Description"),
+    transfer: t('screen.TokenAdminForm.newOwner', {}, 'New Owner'),
+    'mint-settings': t('screen.TokenAdminForm.mintSettingsTitle', {}, 'Mint Settings'),
+    'callback-settings': t('screen.TokenAdminForm.callbackSettingsTitle', {}, 'Callback Settings'),
+    'access-lists': t('screen.TokenAdminForm.accessListsTitle', {}, 'Access Lists'),
+    'bridge-settings': t('screen.TokenAdminForm.bridgeSettingsTitle', {}, 'Bridge Settings'),
 };
 
 // The icon of each mode's main section and action button.
@@ -2224,44 +2303,44 @@ const MODE_ACTION_ICON = {
 };
 
 const MODE_SUBMIT_LABEL = {
-    lock: 'Lock token',
-    description: 'Update description',
-    transfer: 'Transfer ownership',
-    'mint-settings': 'Update mint settings',
-    'callback-settings': 'Update callback settings',
-    'access-lists': 'Update access lists',
-    'bridge-settings': 'Update bridge settings',
+    lock: t('screen.TokenAdminForm.lockToken', {}, 'Lock token'),
+    description: t("screen.TokenAdminForm.updateDescription", {}, "Update description"),
+    transfer: t('issue.section.ownership', {}, 'Transfer ownership'),
+    'mint-settings': t('screen.TokenAdminForm.updateMintSettings', {}, 'Update mint settings'),
+    'callback-settings': t('screen.TokenAdminForm.updateCallbackSettings', {}, 'Update callback settings'),
+    'access-lists': t('screen.TokenAdminForm.updateAccessLists', {}, 'Update access lists'),
+    'bridge-settings': t('screen.TokenAdminForm.updateBridgeSettings', {}, 'Update bridge settings'),
 };
 
 const MODE_LABEL_LOWER = {
-    lock: 'lock',
-    description: 'description update',
-    transfer: 'ownership transfer',
-    'mint-settings': 'mint settings update',
-    'callback-settings': 'callback settings update',
-    'access-lists': 'access lists update',
-    'bridge-settings': 'bridge settings update',
+    lock: t('screen.TokenAdminForm.lock', {}, 'lock'),
+    description: t("screen.TokenAdminForm.descriptionUpdate", {}, "description update"),
+    transfer: t('screen.TokenAdminForm.ownershipTransfer', {}, 'ownership transfer'),
+    'mint-settings': t('screen.TokenAdminForm.mintSettingsUpdate', {}, 'mint settings update'),
+    'callback-settings': t('screen.TokenAdminForm.callbackSettingsUpdate', {}, 'callback settings update'),
+    'access-lists': t('screen.TokenAdminForm.accessListsUpdate', {}, 'access lists update'),
+    'bridge-settings': t('screen.TokenAdminForm.bridgeSettingsUpdate', {}, 'bridge settings update'),
 };
 
 const MODE_DONE_TITLE = {
-    lock: 'Locked',
-    description: 'Description updated',
-    transfer: 'Ownership transferred',
-    'mint-settings': 'Mint settings updated',
-    'callback-settings': 'Callback settings updated',
-    'access-lists': 'Access lists updated',
-    'bridge-settings': 'Bridge settings updated',
+    lock: t('routes.manageToken.locked', {}, 'Locked'),
+    description: t("screen.TokenAdminForm.descriptionUpdated", {}, "Description updated"),
+    transfer: t('screen.TokenAdminForm.ownershipTransferred', {}, 'Ownership transferred'),
+    'mint-settings': t('screen.TokenAdminForm.mintSettingsUpdated', {}, 'Mint settings updated'),
+    'callback-settings': t('screen.TokenAdminForm.callbackSettingsUpdated', {}, 'Callback settings updated'),
+    'access-lists': t('screen.TokenAdminForm.accessListsUpdated', {}, 'Access lists updated'),
+    'bridge-settings': t('screen.TokenAdminForm.bridgeSettingsUpdated', {}, 'Bridge settings updated'),
 };
 
 /** The From field's help tip, written for what the owner's address does in each mode. */
 const MODE_FROM_HELP = {
-    lock: "The token owner's address. It signs this lock and pays the network fee.",
-    description: "The token owner's address. It signs the new description and pays the network fee.",
-    transfer: "The token's current owner. It signs the hand-over and pays the network fee.",
-    'mint-settings': "The token owner's address. It signs the new mint settings and pays the network fee.",
-    'callback-settings': "The token owner's address. It signs the callback settings and pays the network fee.",
-    'access-lists': "The token owner's address. It signs the access-list change and pays the network fee.",
-    'bridge-settings': "The token owner's address. It signs the bridge settings and pays the network fee.",
+    lock: t('screen.TokenAdminForm.lockFromHelp', {}, "The token owner's address. It signs this lock and pays the network fee."),
+    description: t("screen.TokenAdminForm.theTokenOwnersAddressItSignsTheNew", {}, "The token owner's address. It signs the new description and pays the network fee."),
+    transfer: t('screen.TokenAdminForm.transferFromHelp', {}, "The token's current owner. It signs the hand-over and pays the network fee."),
+    'mint-settings': t('screen.TokenAdminForm.mintFromHelp', {}, "The token owner's address. It signs the new mint settings and pays the network fee."),
+    'callback-settings': t('screen.TokenAdminForm.callbackFromHelp', {}, "The token owner's address. It signs the callback settings and pays the network fee."),
+    'access-lists': t('screen.TokenAdminForm.accessListsFromHelp', {}, "The token owner's address. It signs the access-list change and pays the network fee."),
+    'bridge-settings': t('screen.TokenAdminForm.bridgeFromHelp', {}, "The token owner's address. It signs the bridge settings and pays the network fee."),
 };
 
 /**

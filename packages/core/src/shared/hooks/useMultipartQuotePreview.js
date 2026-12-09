@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC - https://dankest.llc
 //
@@ -35,7 +37,7 @@ function previewOptions(result) {
 }
 
 function unavailableRateError() {
-    const error = new Error('Multipart quote fee rate is unavailable.');
+    const error = new Error(t("screen.useMultipartQuotePreview.multipartQuoteFeeRateIsUnavailable", {}, "Multipart quote fee rate is unavailable."));
     error.code = 'MULTIPART_QUOTE_RATE_UNAVAILABLE';
     return error;
 }

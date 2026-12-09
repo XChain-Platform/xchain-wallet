@@ -344,7 +344,7 @@ describe('OracleForm compose failures', () => {
 });
 
 describe('OracleForm wording for a quote still maturing', () => {
-    it('calls a pending-only prior quote pending, and never says it is selling', async () => {
+    it('calls a pending-only prior quote pending, and never says it\'s selling', async () => {
         const { utils } = await mountForm({ feeds: feedWith({ pending: '0.05' }) });
         await fill(utils, { value: '0.055' });
         await step(() => fireEvent.click(utils.getByRole('button', { name: /^Publish price$/i })));
@@ -389,13 +389,13 @@ describe('OracleForm cross-chain COIN', () => {
         expect(calls.find((c) => c.method === 'composeForConfirm').args.actionData.params.COIN).toBe('BTC');
     });
 
-    it('does not show an all-clear it could not check for another network\'s dispensers', async () => {
+    it('doesn\'t show an all-clear it couldn\'t check for another network\'s dispensers', async () => {
         const { utils } = await mountForm(DOGE);
         await fill(utils, { coin: 'BTC' });
         await step(() => fireEvent.click(utils.getByRole('button', { name: /^Publish price$/i })));
         expect(utils.queryByText(/No open dispensers price/)).toBeNull();
-        expect(confirmFactValue(utils, 'Affected dispensers')).toHaveTextContent('Could not check');
-        expect(utils.getByTestId('confirm-warning')).toHaveTextContent(/could not check which dispensers use this oracle/i);
+        expect(confirmFactValue(utils, 'Affected dispensers')).toHaveTextContent('Couldn\'t check');
+        expect(utils.getByTestId('confirm-warning')).toHaveTextContent(/couldn't check which dispensers use this oracle/i);
     });
 });
 

@@ -15,6 +15,8 @@ import {
     isEditableTarget,
     parseBinding,
     formatBinding,
+    resolveBindings,
+    findBindingConflict,
 } from '../../../packages/core/src/shared/keyboard/shortcuts.js';
 
 describe('SHORTCUTS table', () => {
@@ -38,6 +40,16 @@ describe('SHORTCUTS table', () => {
             if (s.action.startsWith('ctx:')) expect(s.dispatch).toBe(false);
             else expect(s.dispatch).toBe(true);
         }
+    });
+
+    it('omits the DEX shortcut when that surface is unavailable', () => {
+        expect(resolveBindings({}).some((shortcut) => shortcut.id === 'go-dex')).toBe(true);
+        const hidden = resolveBindings({}, { hasDexSurface: false });
+        expect(hidden.some((shortcut) => shortcut.id === 'go-dex')).toBe(false);
+        expect(hidden.map((shortcut) => shortcut.id)).toEqual(expect.arrayContaining([
+            'go-balances', 'go-history', 'go-send', 'go-receive', 'go-contacts',
+        ]));
+        expect(findBindingConflict('go-history', 'g d', {}, { hasDexSurface: false })).toBeNull();
     });
 });
 

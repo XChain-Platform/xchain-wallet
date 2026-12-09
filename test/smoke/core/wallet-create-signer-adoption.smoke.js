@@ -54,6 +54,10 @@ function handlerBody(source, type) {
 
 const addImport = handlerBody(host, 'wallet.add.import');
 
+assert.match(addImport, /vaultKeyring\.verifyPassword\(req\.password, vault\)/,
+    'wallet.add.import does not verify the existing vault password before importing');
+assert.ok(addImport.indexOf('vaultKeyring.verifyPassword') < addImport.indexOf('importMnemonic({'),
+    'wallet.add.import writes the wallet before verifying the existing vault password');
 assert.match(addImport, /\{\s*vault,[^}]*signerPool(?:,\s*[^}]*)?\s*\}/,
     'wallet.add.import is not handed the signer pool, so the wallet it adds cannot sign '
     + 'unattended (PC-16 auto-pay never fires for it)');

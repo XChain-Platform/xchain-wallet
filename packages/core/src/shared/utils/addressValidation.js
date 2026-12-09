@@ -1,3 +1,6 @@
+import '../../i18n/locales/en/screens/g16Boot.js';
+import '../../i18n/locales/en/screens/pinned20b.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -27,7 +30,11 @@ const bsc = base58check(sha256);
 // in its input, so a pasted blob well past this length would otherwise freeze the
 // page for minutes before being refused.
 const MAX_ADDRESS_LENGTH = 90;
-const COIN_DISPLAY = { bitcoin: 'Bitcoin', litecoin: 'Litecoin', dogecoin: 'Dogecoin' };
+const COIN_DISPLAY = {
+    bitcoin: () => t('screen.addressValidation.bitcoin', {}, 'Bitcoin'),
+    litecoin: () => t('screen.addressValidation.litecoin', {}, 'Litecoin'),
+    dogecoin: () => t('screen.addressValidation.dogecoin', {}, 'Dogecoin'),
+};
 
 // Address version bytes (P2PKH / P2SH) + segwit prefix (HRP) per coin and
 // network. DOGE has no segwit HRP. Same constants the indexer validates with.
@@ -223,8 +230,8 @@ export function isValidAddressForChain(address, coin, network) {
 }
 
 function chainLabel(coin, network) {
-    const name = COIN_DISPLAY[coin] || coin;
-    return `${name} ${network}`;
+    const name = COIN_DISPLAY[coin]?.() || coin;
+    return t('screen.addressValidation.networkName', { name, network }, '{name} {network}');
 }
 
 // The shape of an address a person could have mistyped: a base58 string of
@@ -262,20 +269,22 @@ export function addressValidationError(address, descriptor) {
 
     // A payment link in an address field is not a typo; say what it is.
     if (PAYMENT_LINK_RE.test(a)) {
-        return 'This is a payment link, not an address. Paste the whole link into this field to fill in the payment.';
+        return t('screen.addressValidation.paymentLink', {}, 'This is a payment link, not an address. Paste the whole link into this field to fill in the payment.');
     }
     const target = chainLabel(coin, network);
     const detected = detectAddressChain(a);
     if (detected?.coin && detected.network) {
-        return `This is a ${chainLabel(detected.coin, detected.network)} address, not a ${target} address.`;
+        return t('screen.addressValidation.wrongChain', {
+            actual: chainLabel(detected.coin, detected.network), target,
+        }, 'This is a {actual} address, not a {target} address.');
     }
     if (detected && detected.network === null) {
-        return `This address belongs to testnet or regtest, not ${target}.`;
+        return t('screen.addressValidation.wrongNetwork', { target }, 'This address belongs to testnet or regtest, not {target}.');
     }
     // A near-miss (address-shaped, bad checksum) is a typo; anything else is
     // not an address.
-    if (looksLikeAddress(a)) return 'This address has a typo. Check it and try again.';
-    return 'This is not a valid address.';
+    if (looksLikeAddress(a)) return t('screen.addressValidation.typo', {}, 'This address has a typo. Check it and try again.');
+    return t('screen.pinned20b.invalidAddress', undefined, "This isn't a valid address.");
 }
 
 /**

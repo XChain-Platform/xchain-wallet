@@ -18,6 +18,9 @@ import '../../i18n/locales/en/balanceList.js';
 import '../../i18n/locales/en/balances.js';
 import '../../i18n/locales/en/pending.js';
 import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/g01a.js';
+import '../../i18n/locales/en/screens/g02b.js';
 import styles from './BalanceList.module.css';
 import { addPlainDecimals } from '../../flows/escrowedTokens.js';
 import {
@@ -287,7 +290,7 @@ const BalanceRowEl = memo(function BalanceRowEl({ row, multisig, onSelect, getAc
     const clickable = typeof onSelect === 'function';
     const actionLabel = clickable && typeof getActionLabel === 'function'
         ? getActionLabel(row)
-        : `Open ${row.displayName || row.tick} details`;
+        : t('screen.BalanceList.openDetails', { name: row.displayName || row.tick }, 'Open {name} details');
     const handleClickCallback = useCallback(() => {
         onSelect({
             chainId: row.chainId,
@@ -319,24 +322,36 @@ const BalanceRowEl = memo(function BalanceRowEl({ row, multisig, onSelect, getAc
     const quantityLabel = formatAmount(row.quantity, row.divisibility, numberFormat);
     const escrowLabel = row.escrowed ? escrowLine(row) : null;
     const fiatLabel = row.unavailable === 'partial'
-        ? `At least ${formatRowFiat(row, fiat, fiatCurrency)}`
+        ? t('screen.TotalBalanceHero.atLeastAmount', { amount: formatRowFiat(row, fiat, fiatCurrency) }, 'At least {amount}')
         : formatRowFiat(row, fiat, fiatCurrency);
     const quantitySpeech = row.unavailable === 'all'
-        ? 'Balance unavailable'
-        : `${row.unavailable === 'partial' ? 'At least ' : ''}${quantityLabel} ${row.tick}${hasPending ? ' confirmed' : ''}`;
+        ? t('send.balance.unknown', {}, 'Balance unavailable')
+        : t('screen.BalanceList.quantitySpeech', {
+            partial: row.unavailable === 'partial',
+            amount: quantityLabel,
+            ticker: row.tick,
+            pending: hasPending,
+        }, '{partial, select, true {At least } other {}}{amount} {ticker}{pending, select, true { confirmed} other {}}');
     const pendingUnknown = row.pendingUnknown === true && row.unavailable !== 'all';
     const pendingUnknownLabel = t('balances.pendingUnknown');
     const pendingSpeech = [
-        hasPending ? `${formatAmount(row.pendingQuantity, row.divisibility, numberFormat)} ${row.tick} pending` : '',
+        hasPending ? t('screen.BalanceList.pendingSpeech', {
+            amount: formatAmount(row.pendingQuantity, row.divisibility, numberFormat),
+            ticker: row.tick,
+        }, '{amount} {ticker} pending') : '',
         pendingUnknown ? pendingUnknownLabel : '',
     ].filter(Boolean).join(', ');
     const fiatSpeechValue = formatFiatAmountForSpeech(fiat, fiatCurrency);
     const fiatSpeech = fiatSpeechValue
-        ? `${row.unavailable === 'partial' ? 'At least ' : ''}${fiatSpeechValue}${!isNative && row.fiatRateSource === 'market' ? ', DEX price' : ''}`
+        ? t('screen.BalanceList.fiatSpeech', {
+            partial: row.unavailable === 'partial',
+            amount: fiatSpeechValue,
+            market: !isNative && row.fiatRateSource === 'market',
+        }, '{partial, select, true {At least } other {}}{amount}{market, select, true {, DEX price} other {}}')
         : '';
     const chainPart = chainSpeech && !actionLabel.includes(row.chainDisplayName) ? chainSpeech : '';
     const rowAccessibleLabel = balancesHidden
-        ? [actionLabel, chainPart, 'balance hidden'].filter(Boolean).join(', ')
+        ? [actionLabel, chainPart, t('screen.BalanceList.balanceHidden', {}, 'balance hidden')].filter(Boolean).join(', ')
         : [
             actionLabel,
             chainPart,
@@ -858,9 +873,16 @@ function addEscrowRows(tokenAcc, escrow, { chainId, descriptor }) {
 export function escrowLine(row) {
     // The sums stay exact decimals for the comparison; only the text groups.
     const escrowed = formatDecimalAmount(row.escrowed) || String(row.escrowed);
-    if (!row.escrowClosing) return `+ ${escrowed} in escrow`;
-    if (row.escrowClosing === row.escrowed) return `+ ${escrowed} in a closing dispenser`;
-    return `+ ${escrowed} in escrow (${formatDecimalAmount(row.escrowClosing) || row.escrowClosing} in a closing dispenser)`;
+    if (!row.escrowClosing) {
+        return t('screen.BalanceList.inEscrow', { amount: escrowed }, '+ {amount} in escrow');
+    }
+    if (row.escrowClosing === row.escrowed) {
+        return t('screen.BalanceList.inClosingDispenser', { amount: escrowed }, '+ {amount} in a closing dispenser');
+    }
+    return t('screen.BalanceList.escrowAndClosing', {
+        amount: escrowed,
+        closingAmount: formatDecimalAmount(row.escrowClosing) || row.escrowClosing,
+    }, '+ {amount} in escrow ({closingAmount} in a closing dispenser)');
 }
 
 function mkRow({ kind, chainId, descriptor, tick, displayName, divisibility, fiatRate, imageUrl }) {
@@ -977,5 +999,5 @@ export function formatFiat(value, currency = 'USD') {
 function formatRowFiat(row, value, currency) {
     const formatted = formatFiat(value, currency);
     if (!formatted || row?.kind === 'native' || row?.fiatRateSource !== 'market') return formatted;
-    return `${formatted} · DEX price`;
+    return t('screen.BalanceList.marketPrice', { amount: formatted }, '{amount} · DEX price');
 }

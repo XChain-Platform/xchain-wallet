@@ -80,7 +80,7 @@ describe('SignApproval co-sign alerts', () => {
 
         await screen.findByTestId('confirm-warning');
         expect(screen.getByText('Cosigner account')).toBeTruthy();
-        expect(alertText()).toContain('The action in this co-sign request could not be read because the action data is malformed.');
+        expect(alertText()).toContain('The action in this co-sign request couldn\'t be read because the action data is malformed.');
         expect(alertText()).not.toMatch(RAW_CODE);
         expect(document.querySelector('details')).toBeNull();
         expect(document.body.textContent).not.toContain('ENVELOPE_SCRIPT_INVALID');
@@ -137,7 +137,7 @@ describe('SignApproval co-sign alerts', () => {
         renderCoSign();
 
         await screen.findByTestId('confirm-warning');
-        expect(alertText()).toContain('This co-sign request could not be read. Only approve it if you trust the source.');
+        expect(alertText()).toContain('This co-sign request couldn\'t be read. Only approve it if you trust the source.');
         expect(alertText()).not.toContain('previewCoSignRequest');
         expect(document.querySelector('details')).toBeNull();
     });
@@ -147,7 +147,7 @@ describe('SignApproval co-sign alerts', () => {
         renderCoSign();
 
         await screen.findByText(/This cosigner account is turned off\./);
-        expect(alertText()).toContain('This co-sign request could not be read. This cosigner account is turned off.');
+        expect(alertText()).toContain('This co-sign request couldn\'t be read. This cosigner account is turned off.');
         expect(screen.queryByTestId('cosign-error-details')).toBeNull();
     });
 });

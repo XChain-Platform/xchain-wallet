@@ -120,7 +120,7 @@ describe('§5.5 PsbtSignForm routes through the PSBT confirm variant', () => {
         });
 
         expect(utils.queryByLabelText(/Password/i)).toBeNull();
-        expect(utils.container.textContent).toContain('This watch-only wallet cannot sign transactions');
+        expect(utils.container.textContent).toContain('This watch-only wallet can\'t sign transactions');
         expect(findButton(utils, /Sign transaction/i)).toBeUndefined();
         expect(calls.some((c) => c.method === 'signPsbtUserInitiated')).toBe(false);
     });
@@ -324,7 +324,7 @@ describe('SignMessageForm signs directly from the wallet form', () => {
         });
 
         expect(utils.queryByLabelText(/Password/i)).toBeNull();
-        expect(utils.container.textContent).toContain('This watch-only wallet cannot sign messages');
+        expect(utils.container.textContent).toContain('This watch-only wallet can\'t sign messages');
         expect(findButton(utils, /Sign message/i)).toBeUndefined();
         expect(calls.some((c) => c.method === 'signMessageRequest')).toBe(false);
     });

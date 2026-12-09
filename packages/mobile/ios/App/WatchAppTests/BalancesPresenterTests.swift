@@ -158,12 +158,19 @@ final class BalancesPresenterTests: XCTestCase {
     private func balanceObject(_ display: BalancesDisplay) -> NSDictionary {
         let header: Any = display.header.map(textObject) ?? NSNull()
         let ageLine: Any = display.ageLine ?? NSNull()
-        return [
+        let a11y = BalancesPresenter.accessibilityLabels(display) {
+            NSLocalizedString($0, comment: "")
+        }
+        var object: [String: Any] = [
             "header": header,
             "lines": display.lines.map(lineObject),
             "banners": display.banners,
             "ageLine": ageLine,
-        ] as NSDictionary
+        ]
+        if !a11y.isEmpty {
+            object["a11y"] = a11y
+        }
+        return object as NSDictionary
     }
 
     private func lineObject(_ line: BalanceLine) -> NSDictionary {

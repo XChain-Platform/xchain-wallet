@@ -36,6 +36,21 @@ import { currentListItems, findListOwner } from '../../flows/listMembership.js';
 import { listShareEligibility } from '../../flows/listShareEligibility.js';
 import { uniqueRows } from '../utils/pagedRows.js';
 import { listItemStatusText, listStatusText, listStatusTitle } from '../utils/listItemStatusText.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g07.js';
+import '../../i18n/locales/en/screens/g09.js';
+import '../../i18n/locales/en/screens/g10a.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/balances.js';
+import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/confirmStandard.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/history.js';
+import '../../i18n/locales/en/mySwaps.js';
+import '../../i18n/locales/en/routes.js';
 import homeTabsStyles from '../components/HomeTabs.module.css';
 import tokenDetailStyles from './TokenDetail.module.css';
 import styles from './ListDetail.module.css';
@@ -128,7 +143,7 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
                 }
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(readFailureMessage(err, 'load this list'));
+                if (!cancelled) setLoadError(readFailureMessage(err, t('screen.AirdropForm.loadListAction', {}, 'load this list')));
             });
         return () => { cancelled = true; };
     }, [chainId, actionIndex, messaging, reload]);
@@ -188,10 +203,10 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
     // malformed or wrong-network ADDRESS); the LIST itself stays valid.
     const rejected = useMemo(() => edits.filter((e) => e?.status && e.status !== 'valid'), [edits]);
     const statusWhy = listStatusText(data?.status);
-    let statusLabel = 'Unavailable';
-    if (statusWhy === 'pending') statusLabel = 'Pending';
-    else if (statusWhy) statusLabel = `Rejected: ${statusWhy}`;
-    else if (data?.status) statusLabel = 'Valid';
+    let statusLabel = t('balances.unavailable', {}, 'Unavailable');
+    if (statusWhy === 'pending') statusLabel = t('history.status.pending', {}, 'Pending');
+    else if (statusWhy) statusLabel = t('screen.ListDetail.rejectedStatus', { status: statusWhy }, 'Rejected: {status}');
+    else if (data?.status) statusLabel = t('screen.MyLists.valid', {}, 'Valid');
     // true / false from the explorer, null when it does not report the flag.
     const state = data?.state && typeof data.state === 'object' ? data.state : null;
     const resolution = state && typeof state.edit_resolution_active === 'boolean'
@@ -205,7 +220,11 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
     const name = typeof data?.name === 'string' && data.name.length > 0 ? neutralizeControlText(data.name) : null;
     const description = typeof data?.description === 'string' && data.description.length > 0
         ? neutralizeControlText(data.description) : null;
-    const typeLabel = isUnion ? 'Union list' : isTick ? 'Token list' : 'Address list';
+    const typeLabel = isUnion
+        ? t('components.listPickerScreen.typeUnion', {}, 'Union list')
+        : isTick
+            ? t('components.listPickerScreen.typeToken', {}, 'Token list')
+            : t('components.listPickerScreen.typeAddress', {}, 'Address list');
 
     const tileId = listTileId(chainId, actionIndex);
     // lookVersion re-reads the stored look after the editor saves it.
@@ -213,7 +232,7 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
     const pipUrl = descriptor ? brandingLib.chainIconSmallUrl(descriptor.id) : null;
 
     const header = (
-        <PageHeader onBack={onBack} title="List" />
+        <PageHeader onBack={onBack} title={t('confirmStandard.fact.list', {}, 'List')} />
     );
     const wrap = (children) => (
         <Screen variant={variant} header={header}>
@@ -225,7 +244,7 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
         return wrap(
             <StatusMessage
                 variant="error"
-                recovery={{ label: 'Try Again', onAction: () => setReload((value) => value + 1) }}
+                recovery={{ label: t('common.tryAgain', {}, 'Try Again'), onAction: () => setReload((value) => value + 1) }}
             >
                 {loadError}
             </StatusMessage>,
@@ -233,13 +252,11 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
     }
     if (data === undefined) {
         return wrap(
-            <div role="status" aria-label="Loading list details" aria-busy="true">
-                Loading list…
-            </div>,
+            <div role="status" aria-label={t('screen.ListDetail.loadingListDetails', {}, 'Loading list details')} aria-busy="true">{t('screen.ListDetail.loadingList', {}, 'Loading list…')}</div>,
         );
     }
     if (data === null) {
-        return wrap(<EmptyState title="List not found" body="It may have been removed or not indexed yet." />);
+        return wrap(<EmptyState title={t('screen.ListDetail.titleListNotFound', {}, 'List not found')} body={t('screen.ContractDetail.notFoundBody', {}, 'It may have been removed or not indexed yet.')} />);
     }
 
     const displayName = name || typeLabel;
@@ -286,22 +303,22 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
             reason: ownReason,
         });
     };
-    ownerAction('edit', 'Edit', 'Change the members, name or description', Icon.PencilIcon, onEdit || onFork, editRef);
-    ownerAction('share', 'Share', 'Share the list with every chain', Icon.ShareIcon, onShare, listRef,
+    ownerAction('edit', t('screen.ContactsList.edit', {}, 'Edit'), t('screen.ListDetail.editDesc', {}, 'Change the members, name or description'), Icon.PencilIcon, onEdit || onFork, editRef);
+    ownerAction('share', t('home.wide.allocation.share', {}, 'Share'), t('screen.ListDetail.shareDesc', {}, 'Share the list with every chain'), Icon.ShareIcon, onShare, listRef,
         isUnion ? listShareEligibility({ type: '3', memberCount: null, isShared: false }).reasons[0]?.text || null : null);
-    ownerAction('transfer', 'Transfer', "Hand the list's ownership to another address", Icon.SendIcon, onTransfer, listRef);
+    ownerAction('transfer', t('routes.manageToken.transfer', {}, 'Transfer'), t('screen.ListDetail.transferDesc', {}, 'Hand the list\'s ownership to another address'), Icon.SendIcon, onTransfer, listRef);
     actions.push({
         id: 'fork',
-        label: 'Fork',
-        description: 'Publish an edit of the members at a new list index',
+        label: t('screen.ListDetail.labelFork', {}, 'Fork'),
+        description: t('screen.ListDetail.descriptionPublishAnEditOfTheMembersAt', {}, 'Publish an edit of the members at a new list index'),
         Icon: Icon.ForkIcon,
         onSelect: () => onFork(editRef()),
         reason: null,
     });
     actions.push({
         id: 'look',
-        label: 'Edit look',
-        description: "Change the list icon's colour, shape and image",
+        label: t('coSigner.detail.editLook', {}, 'Edit look'),
+        description: t('screen.ListDetail.descriptionChangeTheListIconsColourShapeAnd', {}, 'Change the list icon\'s colour, shape and image'),
         Icon: Icon.PaletteIcon,
         onSelect: openLook,
         reason: null,
@@ -315,12 +332,12 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
         <>
             {/* The identity card: the list's own look (tap to change it), its
                 network badge, its name and its type line. */}
-            <section className={styles.identityCard} aria-label="List identity">
+            <section className={styles.identityCard} aria-label={t('screen.ListDetail.listIdentity', {}, 'List identity')}>
                 <button
                     type="button"
                     className={styles.lookButton}
-                    aria-label="Edit look"
-                    title="Edit look"
+                    aria-label={t('coSigner.detail.editLook', {}, 'Edit look')}
+                    title={t('coSigner.detail.editLook', {}, 'Edit look')}
                     onClick={openLook}
                 >
                     <span className={styles.avatar} style={{ '--xc-avatar-shape': tileRadius(look.shape) }}>
@@ -349,18 +366,20 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
                     ) : null}
                 </button>
                 <h2 className={styles.identityName}>{displayName}</h2>
-                <p className={styles.identityLine}>{name ? `${typeLabel} · #${actionIndex}` : `#${actionIndex}`}</p>
+                <p className={styles.identityLine}>{name
+                    ? t('screen.ListDetail.typeAndIndex', { type: typeLabel, index: actionIndex }, '{type} · #{index}')
+                    : t('mySwaps.row.index', { index: actionIndex }, '#{index}')}</p>
                 {description ? <p className={styles.identityLine}>{description}</p> : null}
             </section>
 
             <Tabs
                 id={tabsId}
                 className={tokenDetailStyles.detailTabs}
-                aria-label="List detail view"
+                aria-label={t('screen.ListDetail.listDetailView', {}, 'List detail view')}
                 items={[
-                    { id: 'actions', label: tabLabel(Icon.ZapIcon, 'Actions') },
-                    { id: 'list', label: tabLabel(Icon.ListIcon, 'List') },
-                    { id: 'details', label: tabLabel(Icon.InfoIcon, 'Details') },
+                    { id: 'actions', label: tabLabel(Icon.ZapIcon, t('addressList.detail.actions', {}, 'Actions')) },
+                    { id: 'list', label: tabLabel(Icon.ListIcon, t('confirmStandard.fact.list', {}, 'List')) },
+                    { id: 'details', label: tabLabel(Icon.InfoIcon, t('addressList.detail.details', {}, 'Details')) },
                 ]}
                 value={activeTab}
                 onChange={setActiveTab}
@@ -376,7 +395,7 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
                 {activeTab === 'actions' ? (
                     // The shared action list (G101): a locked owner action is a
                     // disabled row that says why in place of its description.
-                    <ActionList label="List actions">
+                    <ActionList label={t('screen.ListDetail.labelListActions', {}, 'List actions')}>
                         {actions.map((action) => {
                             const ActionIcon = action.Icon;
                             return (
@@ -411,12 +430,12 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
 
                         {!isFork && rejected.length > 0 ? (
                             <>
-                                <p className={styles.groupLabel}>{`Left out by the network (${rejected.length})`}</p>
+                                <p className={styles.groupLabel}>{t('screen.ListDetail.leftOutByNetwork', { count: rejected.length }, 'Left out by the network ({count})')}</p>
                                 <ul className={styles.itemList}>
                                     {/* Say why in plain words; the raw verdict stays in the tooltip. */}
                                     {rejected.map((e, i) => (
                                         <li key={i} title={listStatusTitle(e.status)} className={styles.itemRow}>
-                                            <code>{e.tick ?? e.address}</code>{` (${listItemStatusText(e.status)})`}
+                                            <code>{e.tick ?? e.address}</code>{t('screen.ListDetail.parenthesizedStatus', { status: listItemStatusText(e.status) }, ' ({status})')}
                                         </li>
                                     ))}
                                 </ul>
@@ -425,14 +444,14 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
 
                         {isFork && edits.length > 0 ? (
                             <>
-                                <p className={styles.groupLabel}>This fork&apos;s edit</p>
+                                <p className={styles.groupLabel}>{t('screen.ListDetail.thisForksEdit', {}, 'This fork\'s edit')}</p>
                                 <ul className={styles.itemList}>
                                     {edits.map((e, i) => {
                                         const why = listItemStatusText(e.status);
                                         return (
                                             <li key={i} title={why ? listStatusTitle(e.status) : undefined} className={styles.itemRow}>
                                                 <code>{e.tick ?? e.address}</code>
-                                                {why ? ` (${why})` : ''}
+                                                {why ? t('screen.ListDetail.parenthesizedStatus', { status: why }, ' ({status})') : ''}
                                             </li>
                                         );
                                     })}
@@ -443,34 +462,36 @@ export function ListDetail({ chainId, actionIndex, onBack, onFork, onEdit, onEdi
                 ) : null}
 
                 {activeTab === 'details' ? (
-                    <ul className={styles.itemList} aria-label="List details">
-                        <DetailRow label="Network">
-                            {descriptor ? <ChainBadge descriptor={descriptor} size="sm" /> : 'Selected network'}
+                    <ul className={styles.itemList} aria-label={t('screen.ListDetail.listDetails', {}, 'List details')}>
+                        <DetailRow label={t('addressList.detail.network', {}, 'Network')}>
+                            {descriptor ? <ChainBadge descriptor={descriptor} size="sm" /> : t('screen.ListDetail.selectedNetwork', {}, 'Selected network')}
                         </DetailRow>
-                        <DetailRow label="Type">{typeLabel}</DetailRow>
-                        <DetailRow label="List index">{`#${actionIndex}`}</DetailRow>
+                        <DetailRow label={t('addressList.detail.type', {}, 'Type')}>{typeLabel}</DetailRow>
+                        <DetailRow label={t('screen.ListDetail.labelListIndex', {}, 'List index')}>{`#${actionIndex}`}</DetailRow>
                         {isUnion ? (
-                            <DetailRow label="Built from">
-                                {`${unionIndexes.length} ${unionIndexes.length === 1 ? 'list' : 'lists'}`}
+                            <DetailRow label={t('screen.ListDetail.labelBuiltFrom', {}, 'Built from')}>
+                                {t('screen.ListDetail.listCount', { count: unionIndexes.length }, '{count, plural, one {# list} other {# lists}}')}
                             </DetailRow>
                         ) : null}
-                        <DetailRow label="Published by">
-                            {data.source ? <AddressText address={String(data.source)} /> : 'Unavailable'}
+                        <DetailRow label={t('screen.ContractHero.publishedBy', {}, 'Published by')}>
+                            {data.source ? <AddressText address={String(data.source)} /> : t('balances.unavailable', {}, 'Unavailable')}
                         </DetailRow>
                         {owner !== undefined ? (
-                            <DetailRow label="Current owner">
-                                {owner ? <AddressText address={owner} /> : 'Unavailable'}
+                            <DetailRow label={t('screen.ListDetail.labelCurrentOwner', {}, 'Current owner')}>
+                                {owner ? <AddressText address={owner} /> : t('balances.unavailable', {}, 'Unavailable')}
                             </DetailRow>
                         ) : null}
-                        <DetailRow label="Status" tooltip={statusWhy ? listStatusTitle(data.status) : undefined}>
+                        <DetailRow label={t('governance.statusFilter.label', {}, 'Status')} tooltip={statusWhy ? listStatusTitle(data.status) : undefined}>
                             {statusLabel}
                         </DetailRow>
                         {data.block_index != null ? (
-                            <DetailRow label="Block">{String(data.block_index)}</DetailRow>
+                            <DetailRow label={t('screen.History.block', {}, 'Block')}>{String(data.block_index)}</DetailRow>
                         ) : null}
                         {isFork ? (
-                            <DetailRow label="Forked from">
-                                {`#${data.list_action_index} (${String(data.edit) === '2' ? 'removed items' : 'added items'})`}
+                            <DetailRow label={t('screen.ListDetail.labelForkedFrom', {}, 'Forked from')}>
+                                {String(data.edit) === '2'
+                                    ? t('screen.ListDetail.removedItemsFromIndex', { index: data.list_action_index }, '#{index} (removed items)')
+                                    : t('screen.ListDetail.addedItemsFromIndex', { index: data.list_action_index }, '#{index} (added items)')}
                             </DetailRow>
                         ) : null}
                     </ul>
@@ -497,26 +518,29 @@ function DetailRow({ label, tooltip, children }) {
  */
 function UnionMembers({ sources, messaging, chainId }) {
     if (sources === undefined) {
-        return <div role="status" aria-busy="true">Loading source lists…</div>;
+        return <div role="status" aria-busy="true">{t('screen.ListDetail.loadingSourceLists', {}, 'Loading source lists…')}</div>;
     }
     if (!sources || sources.length === 0) {
         return (
             <EmptyStateAsLineContext.Provider value>
-                <EmptyState titleAs="p" title="No source lists" body="Lists this union combines appear here." />
+                <EmptyState titleAs="p" title={t('screen.ListDetail.titleNoSourceLists', {}, 'No source lists')} body={t('screen.ListDetail.bodyListsThisUnionCombinesAppearHere', {}, 'Lists this union combines appear here.')} />
             </EmptyStateAsLineContext.Provider>
         );
     }
     return sources.map(({ index, row }) => {
         const members = row ? uniqueRows(currentListItems(row) || [], memberIdentity) : [];
         const sourceName = row && typeof row.name === 'string' && row.name.length > 0
-            ? neutralizeControlText(row.name) : `List #${index}`;
-        const count = row ? `${members.length} ${members.length === 1 ? 'member' : 'members'}` : 'members unavailable';
+            ? neutralizeControlText(row.name)
+            : t('mySwaps.detail.listIndex', { index }, 'List #{index}');
+        const count = row
+            ? t('screen.ListDetail.memberCount', { count: members.length }, '{count, plural, one {# member} other {# members}}')
+            : t('screen.ListDetail.membersUnavailable', {}, 'members unavailable');
         return (
             <section key={index} className={styles.unionGroup} aria-label={sourceName}>
                 <p className={styles.groupLabel}>
                     <Icon.TokenListIcon />
                     <strong className={styles.groupName}>{sourceName}</strong>
-                    <span className={styles.groupMeta}>{`#${index} · ${count}`}</span>
+                    <span className={styles.groupMeta}>{t('screen.ListDetail.indexAndCount', { index, count }, '#{index} · {count}')}</span>
                 </p>
                 {row ? (
                     <MemberList
@@ -543,8 +567,8 @@ function MemberList({ items, isTick, messaging, chainId }) {
             <EmptyStateAsLineContext.Provider value>
                 <EmptyState
                     titleAs="p"
-                    title="No list members"
-                    body="Addresses added to this list appear here."
+                    title={t('screen.ListDetail.titleNoListMembers', {}, 'No list members')}
+                    body={t('screen.ListDetail.bodyAddressesAddedToThisListAppearHere', {}, 'Addresses added to this list appear here.')}
                 />
             </EmptyStateAsLineContext.Provider>
         );
@@ -567,9 +591,7 @@ function MemberList({ items, isTick, messaging, chainId }) {
                     variant="secondary"
                     icon={<Icon.ChevronDownIcon />}
                     onClick={() => setVisibleLimit((limit) => limit + MEMBERS_PAGE_SIZE)}
-                >
-                    Load More Members
-                </Button>
+                >{t('screen.ListDetail.loadMoreMembers', {}, 'Load More Members')}</Button>
             ) : null}
         </>
     );

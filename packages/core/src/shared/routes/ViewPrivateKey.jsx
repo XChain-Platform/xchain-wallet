@@ -17,6 +17,15 @@ import { useSettings } from '../hooks/useSettings.js';
 import { configureClipboardAutoClear } from '../clipboard.js';
 import { privateKeyWarning } from '../utils/securityMomentCopy.js';
 import { useBackHandler } from '../../ui/backStack.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/importWallet.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/screens/g15.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/verifySignature.js';
+import '../../i18n/locales/en/screens/pinned23.js';
 import styles from './ViewPrivateKey.module.css';
 // The key page reuses Receive's QR layout.
 import receiveStyles from './Receive.module.css';
@@ -140,7 +149,9 @@ export function ViewPrivateKey({ walletId, address, renderQR, onBack }) {
         if (stage === 'submitting') return;
         // An empty password marks the field rather than disabling the button.
         if (password.length === 0) {
-            formErrors.validate({ 'view-key-password': 'Enter your wallet password.' });
+            formErrors.validate({
+                'view-key-password': t('locked.enterYourPassword', undefined, 'Enter your wallet password.'),
+            });
             passwordRef.current?.focus();
             return;
         }
@@ -165,11 +176,21 @@ export function ViewPrivateKey({ walletId, address, renderQR, onBack }) {
             const name = err?.name;
             if (name === 'WrongPasswordError' || name === 'InvalidPasswordError'
                 || name === 'AeadAuthError') {
-                formErrors.validate({ 'view-key-password': 'The wallet password is not right.' });
+                formErrors.validate({
+                    'view-key-password': t('screen.pinned23.walletPasswordIncorrect', undefined, "The wallet password isn't right."),
+                });
             } else if (name === 'NoKeyForAddressError') {
-                formErrors.fail('This address has no exportable private key.');
+                formErrors.fail(t(
+                    'screen.ViewPrivateKey.noExportableKeyError',
+                    undefined,
+                    'This address has no exportable private key.',
+                ));
             } else {
-                formErrors.fail('Could not confirm the password or load this private key.');
+                formErrors.fail(t(
+                    'screen.ViewPrivateKey.loadKeyFailed',
+                    undefined,
+                    "Couldn't confirm the password or load this private key.",
+                ));
             }
             setStage('warning');
             setTimeout(() => passwordRef.current?.focus(), 0);
@@ -191,7 +212,7 @@ export function ViewPrivateKey({ walletId, address, renderQR, onBack }) {
     const header = (
         <PageHeader
             onBack={leaveScreen}
-            title="Show Private Key"
+            title={t('routes.addressList.showPrivateKey', undefined, 'Show Private Key')}
         />
     );
     const wrap = (children) => (
@@ -204,23 +225,35 @@ export function ViewPrivateKey({ walletId, address, renderQR, onBack }) {
     if (sourceInfo.kind === 'hardware') {
         return wrap(
             <>
-                <SectionHeader title="Private key is on your hardware device" />
+                <SectionHeader title={t(
+                    'screen.ViewPrivateKey.hardwareTitle',
+                    undefined,
+                    'Private key is on your hardware device',
+                )} />
                 <p className={styles.paragraph}>
-                    The private key for this address lives on your {sourceInfo.deviceLabel}.
-                    The wallet never sees or stores it.
+                    {t(
+                        'screen.ViewPrivateKey.hardwareBody',
+                        { device: sourceInfo.deviceLabel },
+                        'The private key for this address lives on your {device}. The wallet never sees or stores it.',
+                    )}
                 </p>
                 <p className={styles.paragraph}>
-                    To recover this key, use your {sourceInfo.deviceLabel}'s own recovery
-                    tools (recovery phrase, recovery card, or vendor recovery app).
+                    {t(
+                        'screen.ViewPrivateKey.hardwareRecoveryBody',
+                        { device: sourceInfo.deviceLabel },
+                        "To recover this key, use your {device}'s own recovery tools (recovery phrase, recovery card, or vendor recovery app).",
+                    )}
                 </p>
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>Address</dt>
+                    <dt className={styles.detailsLabel}>{t('verifySignature.address', undefined, 'Address')}</dt>
                     <dd className={styles.detailsValue}>
                         <AddressText address={address.address} />
                     </dd>
                 </dl>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={leaveScreen}>Close</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={leaveScreen}>
+                        {t('components.gatedFileViewer.close', undefined, 'Close')}
+                    </Button>
                 </div>
             </>,
         );
@@ -228,13 +261,22 @@ export function ViewPrivateKey({ walletId, address, renderQR, onBack }) {
     if (sourceInfo.kind === 'watch-only') {
         return wrap(
             <>
-                <SectionHeader title="No private key for this address" />
+                <SectionHeader title={t(
+                    'screen.ViewPrivateKey.watchOnlyTitle',
+                    undefined,
+                    'No private key for this address',
+                )} />
                 <p className={styles.paragraph}>
-                    This is a watch-only address. The wallet only observes it; no
-                    private key is stored here and nothing can be signed from it.
+                    {t(
+                        'screen.ViewPrivateKey.watchOnlyBody',
+                        undefined,
+                        "This is a watch-only address. The wallet only observes it; no private key is stored here and nothing can be signed from it.",
+                    )}
                 </p>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={leaveScreen}>Close</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={leaveScreen}>
+                        {t('components.gatedFileViewer.close', undefined, 'Close')}
+                    </Button>
                 </div>
             </>,
         );
@@ -244,7 +286,7 @@ export function ViewPrivateKey({ walletId, address, renderQR, onBack }) {
     // private key and its QR have no DOM representation until export succeeds.
     return wrap(
         <FormPage
-            label="Before you continue"
+            label={t('screen.ViewPrivateKey.beforeContinue', undefined, 'Before you continue')}
             onSubmit={handleSubmit}
             errors={formErrors}
             actions={stage !== 'revealed' ? (
@@ -255,7 +297,7 @@ export function ViewPrivateKey({ walletId, address, renderQR, onBack }) {
                     loading={stage === 'submitting'}
                     disabled={stage === 'submitting'}
                 >
-                    I Understand
+                    {t('screen.ViewPrivateKey.understandAction', undefined, 'I Understand')}
                 </Button>
             ) : null}
         >
@@ -267,18 +309,22 @@ export function ViewPrivateKey({ walletId, address, renderQR, onBack }) {
                 {/* A successful export adds the QR directly below the notice. */}
                 {stage === 'revealed' && keyQr ? (
                     <div className={qrStyles.frame} style={{ '--xc-qr-frame-size': '224px', padding: 'var(--xc-space-1)' }}>
-                        <img src={keyQr} alt="Private key QR code" width={512} height={512} style={{ display: 'block', width: '100%', height: 'auto', aspectRatio: '1 / 1' }} />
+                        <img src={keyQr} alt={t('screen.ViewPrivateKey.qrCodeAlt', undefined, 'Private key QR code')} width={512} height={512} style={{ display: 'block', width: '100%', height: 'auto', aspectRatio: '1 / 1' }} />
                     </div>
                 ) : null}
                 {/* The same read-only address field remains in place in both states. */}
-                <Input label="Address" help="The address this key controls. Anyone holding the key can spend what this address holds." value={address.address} readOnly autoComplete="off" onChange={() => {}} fieldAction={<CopyButton value={address.address} label="Copy Address" ariaLabel="Copy Address" iconOnly />} />
+                <Input label={t('verifySignature.address', undefined, 'Address')} help={t('screen.ViewPrivateKey.addressHelp', undefined, 'The address this key controls. Anyone holding the key can spend what this address holds.')} value={address.address} readOnly autoComplete="off" onChange={() => {}} fieldAction={<CopyButton value={address.address} label={t('addressList.detail.copy', undefined, 'Copy Address')} ariaLabel={t('addressList.detail.copy', undefined, 'Copy Address')} iconOnly />} />
                 {stage === 'revealed' ? (
                     <>
-                        <Textarea label="Private key" value={currentWif ?? ''} rows={2} readOnly autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={() => {}} style={{ resize: 'none' }} fieldAction={currentWif ? <CopyButton value={currentWif} label="Copy Private Key" ariaLabel="Copy Private Key" sensitive iconOnly onCopied={() => {}} /> : null} />
+                        <Textarea label={t('importWallet.wif.tab', undefined, 'Private key')} value={currentWif ?? ''} rows={2} readOnly autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={() => {}} style={{ resize: 'none' }} fieldAction={currentWif ? <CopyButton value={currentWif} label={t('screen.ViewPrivateKey.copyPrivateKey', undefined, 'Copy Private Key')} ariaLabel={t('screen.ViewPrivateKey.copyPrivateKey', undefined, 'Copy Private Key')} sensitive iconOnly onCopied={() => {}} /> : null} />
                         <span className={styles.clipboardNote}>
                             {clipboardAutoClearSeconds === 0
-                                ? 'Sensitive clipboard copies remain until replaced.'
-                                : `Sensitive clipboard copies expire after ${clipboardAutoClearSeconds} seconds.`}
+                                ? t('screen.ViewPrivateKey.clipboardNoExpiry', undefined, 'Sensitive clipboard copies remain until replaced.')
+                                : t(
+                                    'screen.ViewPrivateKey.clipboardExpiry',
+                                    { seconds: clipboardAutoClearSeconds },
+                                    'Sensitive clipboard copies expire after {seconds} seconds.',
+                                )}
                         </span>
                     </>
                 ) : (
@@ -286,8 +332,12 @@ export function ViewPrivateKey({ walletId, address, renderQR, onBack }) {
                         id="view-key-password"
                         ref={passwordRef}
                         type="password"
-                        label="Wallet password"
-                        help="The password that unlocks this wallet on this device. The private key shows only after it is confirmed."
+                        label={t('send.gated.passwordLabel', undefined, 'Wallet password')}
+                        help={t(
+                            'screen.ViewPrivateKey.passwordHelp',
+                            undefined,
+                            "The password that unlocks this wallet on this device. The private key shows only after it's confirmed.",
+                        )}
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
                         autoComplete="current-password"
@@ -311,8 +361,8 @@ function classifySource(address) {
     switch (address.source) {
         case 'hd': return { kind: 'hd' };
         case 'imported-wif': return { kind: 'imported' };
-        case 'trezor': return { kind: 'hardware', deviceLabel: 'Trezor' };
-        case 'ledger': return { kind: 'hardware', deviceLabel: 'Ledger' };
+        case 'trezor': return { kind: 'hardware', deviceLabel: t('send.device.trezor', undefined, 'Trezor') };
+        case 'ledger': return { kind: 'hardware', deviceLabel: t('send.device.ledger', undefined, 'Ledger') };
         case 'watch-only': return { kind: 'watch-only' };
         default: return { kind: 'hd' };
     }

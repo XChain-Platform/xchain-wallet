@@ -75,12 +75,26 @@ import { orderGiveParts } from '../utils/confirmSummaryParts.js';
 import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/palette.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/common.js';
+import '../../i18n/locales/en/hardwareConnect.js';
+import '../../i18n/locales/en/market.js';
+import '../../i18n/locales/en/receive.js';
+import '../../i18n/locales/en/tokenMarket.js';
+import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/walletMenu.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned18.js';
 
 // A classified failure (offline, rejected fee) keeps its own copy; an unclassified one gets plain order copy.
 function orderFailureFallback(err) {
     const humanized = humanizeError(err, 'order');
     return humanized.cause === 'unknown'
-        ? 'Could not create the order. Check the details and try again.'
+        ? t('screen.CreateOrderForm.createError', undefined, "Couldn't create the order. Check the details and try again.")
         : humanized.message;
 }
 const chainRegistry = registryLib.defaultRegistry();
@@ -104,7 +118,7 @@ function localInputToUnix(localStr) {
 // invalid, so the native coin is chosen with the Native option, not typed.
 const isNativeCoinName = (tick, coinTicker) => Boolean(coinTicker) && String(tick).trim().toUpperCase() === coinTicker;
 // The Asset picker lists the coin itself, so the copy points there.
-const nativeCoinTickMessage = (coinTicker) => `${coinTicker} is the network coin. Pick ${coinTicker} from the coin list in the Asset picker instead of typing it as a token.`;
+const nativeCoinTickMessage = (coinTicker) => t('screen.CreateOrderForm.nativeCoinTicker', { ticker: coinTicker }, '{ticker} is the network coin. Pick {ticker} from the coin list in the Asset picker instead of typing it as a token.');
 
 // The amount as the order spells it: consensus reads 00012 as 12 and 2.50 as
 // 2.5, so the plain form is what the confirm shows and the chain credits.
@@ -165,7 +179,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         submitMethods: { hw: 'orderActionHw', software: 'orderAction' },
         initialChainId,
         initialFromAddress,
-        noAddressMessage: 'No addresses on any network yet. Use Receive to generate one first.',
+        noAddressMessage: t('unbindForm.noAddresses', {}, 'No addresses on any network yet. Use Receive to generate one first.'),
     });
 
     const coinTicker = descriptor ? (PROTOCOL_COIN_TICKER[descriptor.coin] || '') : '';
@@ -327,7 +341,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         if (giveType === 'coin' && getType === 'coin') return null;
         if (giveType === 'token') {
             if (!giveTick.trim()
-                || tickerReferenceError(giveTick, { noun: 'Give ticker', allowRef: true })
+                || tickerReferenceError(giveTick, { noun: t('screen.CreateOrderForm.giveTicker', {}, 'Give ticker'), allowRef: true })
                 || isNativeCoinName(giveTick, coinTicker)
                 || (!giveOwnership && !isPlainPositive(giveAmount))) return null;
         } else if (!isPlainPositive(giveAmount)) return null;
@@ -335,20 +349,20 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
             if (tokenAmountPrecisionError(wireAmount(giveAmount), {
                 divisibility: giveType === 'coin' ? 8 : giveTokenInfo?.divisibility,
                 tick: giveAssetTick,
-                noun: 'Give amount',
+                noun: t('screen.CreateOrderForm.giveAmount', {}, 'Give amount'),
             })) return null;
             if (giveBalance !== null && compareAmounts(wireAmount(giveAmount), giveBalance) === 1) return null;
         }
         if (getType === 'token') {
             if (!getTick.trim()
-                || tickerReferenceError(getTick, { noun: 'Get ticker', allowRef: true })
+                || tickerReferenceError(getTick, { noun: t('screen.CreateOrderForm.getTicker', {}, 'Get ticker'), allowRef: true })
                 || isNativeCoinName(getTick, coinTicker)
                 || (!getOwnership && !isPlainPositive(getAmount))) return null;
         } else if (!isPlainPositive(getAmount)) return null;
         if (!getOwnership && tokenAmountPrecisionError(wireAmount(getAmount), {
             divisibility: getType === 'coin' ? 8 : getTokenInfo?.divisibility,
             tick: getType === 'coin' ? coinTicker : getTick,
-            noun: 'Get amount',
+            noun: t('screen.CreateOrderForm.getAmount', {}, 'Get amount'),
         })) return null;
         if (giveType === 'token' && getType === 'token'
             && giveTick.trim().toUpperCase() === getTick.trim().toUpperCase()) return null;
@@ -396,58 +410,58 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         protocolFeeKnownFree: quotedProtocolFee.known && quotedProtocolFee.free,
     } : null), [chainId, decoded, protocolFeeQuote, quotedProtocolFee.free, quotedProtocolFee.known]);
     const orderFacts = [{
-        label: 'Expiration',
+        label: t('components.placeOrderPanel.expiration', {}, 'Expiration'),
         value: expMode === 'default'
-            ? '3 months'
+            ? t('components.expiration.threeMonths', {}, '3 months')
             : (localInputToUnix(expInput.trim())
                 ? formatLocalDateTime(localInputToUnix(expInput.trim()))
-                : 'Custom expiry'),
+                : t('screen.CreateOrderForm.customExpiry', {}, 'Custom expiry')),
     }];
 
     function guardBeforeSign() {
-        if (!chainId || !fromAddress) { setFormError('Pick a source address first.'); revealSection('from'); return false; }
+        if (!chainId || !fromAddress) { setFormError(t('screen.CreateOrderForm.sourceAddressRequired', {}, 'Pick a source address first.')); revealSection('from'); return false; }
         if (giveType === 'coin' && getType === 'coin') {
-            setFormError('At least one side must be a token; coin-for-coin is a regular payment, not an order.');
+            setFormError(t('screen.CreateOrderForm.tokenSideRequired', {}, 'At least one side must be a token; coin-for-coin is a regular payment, not an order.'));
             return false;
         }
         // GIVE side.
         if (giveType === 'token') {
-            if (!giveTick.trim()) { setFormError('Enter the ticker to give.'); return false; }
-            const tickError = tickerReferenceError(giveTick, { noun: 'Give ticker', allowRef: true });
+            if (!giveTick.trim()) { setFormError(t('screen.CreateOrderForm.giveTickerRequired', {}, 'Enter the ticker to give.')); return false; }
+            const tickError = tickerReferenceError(giveTick, { noun: t('screen.CreateOrderForm.giveTicker', {}, 'Give ticker'), allowRef: true });
             if (tickError) { setFormError(tickError); return false; }
             if (isNativeCoinName(giveTick, coinTicker)) { setFormError(nativeCoinTickMessage(coinTicker)); return false; }
-            if (!giveOwnership && !isPlainPositive(giveAmount)) { setFormError('Enter a positive amount to give.'); return false; }
+            if (!giveOwnership && !isPlainPositive(giveAmount)) { setFormError(t('screen.CreateOrderForm.giveAmountRequired', {}, 'Enter a positive amount to give.')); return false; }
         } else if (!isPlainPositive(giveAmount)) {
-            setFormError(`Enter a positive amount of ${coinTicker} to give.`); return false;
+            setFormError(t('screen.CreateOrderForm.giveCoinAmountRequired', { ticker: coinTicker }, 'Enter a positive amount of {ticker} to give.')); return false;
         }
         if (!giveOwnership) {
             const precisionError = tokenAmountPrecisionError(wireAmount(giveAmount), {
                 divisibility: giveType === 'coin' ? 8 : giveTokenInfo?.divisibility,
                 tick: giveAssetTick,
-                noun: 'Give amount',
+                noun: t('screen.CreateOrderForm.giveAmount', {}, 'Give amount'),
             });
             if (precisionError) { setFormError(precisionError); return false; }
             if (giveBalance !== null && compareAmounts(wireAmount(giveAmount), giveBalance) === 1) {
-                setFormError(`Give amount exceeds your available ${giveAssetTick.toUpperCase()} balance of ${giveBalance}.`);
+                setFormError(t('screen.CreateOrderForm.giveAmountExceedsBalance', { ticker: giveAssetTick.toUpperCase(), balance: giveBalance }, 'Give amount exceeds your available {ticker} balance of {balance}.'));
                 return false;
             }
         }
         // GET side.
         if (getType === 'token') {
-            if (!getTick.trim()) { setFormError('Enter the ticker to get.'); return false; }
-            const tickError = tickerReferenceError(getTick, { noun: 'Get ticker', allowRef: true });
+            if (!getTick.trim()) { setFormError(t('screen.CreateOrderForm.getTickerRequired', {}, 'Enter the ticker to get.')); return false; }
+            const tickError = tickerReferenceError(getTick, { noun: t('screen.CreateOrderForm.getTicker', {}, 'Get ticker'), allowRef: true });
             if (tickError) { setFormError(tickError); return false; }
             if (isNativeCoinName(getTick, coinTicker)) { setFormError(nativeCoinTickMessage(coinTicker)); return false; }
-            if (!getOwnership && !isPlainPositive(getAmount)) { setFormError('Enter a positive amount to get.'); return false; }
+            if (!getOwnership && !isPlainPositive(getAmount)) { setFormError(t('screen.CreateOrderForm.getAmountRequired', {}, 'Enter a positive amount to get.')); return false; }
         } else if (!isPlainPositive(getAmount)) {
-            setFormError(`Enter a positive amount of ${coinTicker} to get.`); return false;
+            setFormError(t('screen.CreateOrderForm.getCoinAmountRequired', { ticker: coinTicker }, 'Enter a positive amount of {ticker} to get.')); return false;
         }
         if (!getOwnership) {
             const getAssetTick = getType === 'coin' ? coinTicker : getTick;
             const precisionError = tokenAmountPrecisionError(wireAmount(getAmount), {
                 divisibility: getType === 'coin' ? 8 : getTokenInfo?.divisibility,
                 tick: getAssetTick,
-                noun: 'Get amount',
+                noun: t('screen.CreateOrderForm.getAmount', {}, 'Get amount'),
             });
             if (precisionError) { setFormError(precisionError); return false; }
         }
@@ -455,7 +469,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         // other than one the difference goes to whoever matches the order.
         if (giveType === 'token' && getType === 'token'
             && giveTick.trim().toUpperCase() === getTick.trim().toUpperCase()) {
-            setFormError('You give and get the same token. Choose a different token for one side.');
+            setFormError(t('screen.CreateOrderForm.sameToken', {}, 'You give and get the same token. Choose a different token for one side.'));
             return false;
         }
         // Receive at sits in the Order section; reveal it so the field is in sight.
@@ -467,19 +481,19 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         // The order terms below live in Options; a failure there opens it so the field is in sight.
         if (expMode !== 'default') {
             const raw = expInput.trim();
-            if (!raw) { setFormError('Pick an expiration date and time, or choose a common term.'); revealSection('options'); return false; }
+            if (!raw) { setFormError(t('screen.CreateOrderForm.expirationRequired', {}, 'Pick an expiration date and time, or choose a common term.')); revealSection('options'); return false; }
             const unix = localInputToUnix(raw);
-            if (!unix || unix <= Math.floor(Date.now() / 1000)) { setFormError('Expiration must be a future date and time.'); revealSection('options'); return false; }
+            if (!unix || unix <= Math.floor(Date.now() / 1000)) { setFormError(t('screen.CreateOrderForm.expirationInvalid', {}, 'Expiration must be a future date and time.')); revealSection('options'); return false; }
         }
         const m = memo.trim();
-        if (m.includes('|') || m.includes(';')) { setFormError('Memo cannot contain "|" or ";".'); revealSection('memo'); return false; }
+        if (m.includes('|') || m.includes(';')) { setFormError(t('screen.CreateOrderForm.memoSeparatorsError', undefined, "Memo can't contain \"|\" or \";\".")); revealSection('memo'); return false; }
         const memoError = memoLengthError(m) || memoCharacterError(m);
         if (memoError) { setFormError(memoError); revealSection('memo'); return false; }
         if (allowListIdx && !isCanonicalActionIndex(allowListIdx)) {
-            setFormError('Allow-list ID must be a positive whole number.'); revealSection('lists'); return false;
+            setFormError(t('screen.CreateOrderForm.allowListInvalid', {}, 'Allow-list ID must be a positive whole number.')); revealSection('lists'); return false;
         }
         if (blockListIdx && !isCanonicalActionIndex(blockListIdx)) {
-            setFormError('Block-list ID must be a positive whole number.'); revealSection('lists'); return false;
+            setFormError(t('screen.CreateOrderForm.blockListInvalid', {}, 'Block-list ID must be a positive whole number.')); revealSection('lists'); return false;
         }
         return true;
     }
@@ -599,7 +613,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
             setStage('done');
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
-            setSubmitError(isBadPassword ? 'Incorrect password.' : submitFailureMessage(err, {
+            setSubmitError(isBadPassword ? t('composeMessage.incorrectPassword', {}, 'Incorrect password.') : submitFailureMessage(err, {
                 chainId, coinTicker, mandatory: nativeFee.mandatory,
                 fallback: orderFailureFallback(err),
             }));
@@ -692,7 +706,9 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
     const header = (
         <PageHeader
             onBack={onBack}
-            title={stage === 'review' || stage === 'submitting' ? 'Review Order' : 'Create Order'}
+            title={stage === 'review' || stage === 'submitting'
+                ? t('screen.CreateOrderForm.reviewOrder', {}, 'Review Order')
+                : t('screen.CreateOrderForm.createOrder', {}, 'Create Order')}
             /* No My orders button on the form: the standard allows one action,
                and My orders has its own page and nav entry. The broadcast
                panel still links to it. */
@@ -708,15 +724,15 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
     if (loadError) {
         return wrap(
             <FormPage
-                label="Create order"
+                label={t('palette.tradeOrder.title', {}, 'Create order')}
                 status={<StatusMessage variant="error">{loadError}</StatusMessage>}
             />,
         );
     }
     if (!addressesByChain || !chainId) {
         return wrap(
-            <FormPage as="div" label="Create order">
-                <p className={styles.hint}>Loading…</p>
+            <FormPage as="div" label={t('palette.tradeOrder.title', {}, 'Create order')}>
+                <p className={styles.hint}>{t('common.loading', {}, 'Loading…')}</p>
             </FormPage>,
         );
     }
@@ -730,31 +746,31 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         // the auto-pay note below would be describing a thing that is not
         // on the chain.
         if (result?.queued) {
-            return wrap(<ResultScreen state="signed-not-broadcast" onDone={onBack} what="order" unsaved={result.unsaved} />);
+            return wrap(<ResultScreen state="signed-not-broadcast" onDone={onBack} what={t('screen.CreateOrderForm.orderLower', {}, 'order')} unsaved={result.unsaved} />);
         }
         const autopayNote = autopayArm
             ? (result?.autopayArmed === false
-                ? 'Auto pay could not be armed for this order; you will be prompted to pay any match manually.'
-                : 'Auto pay is armed: matches on this order will be paid automatically while a wallet holding it is unlocked.')
+                ? t('screen.CreateOrderForm.autopayArmFailed', {}, "Auto pay couldn't be armed for this order; you'll be prompted to pay any match manually.")
+                : t('screen.CreateOrderForm.autopayArmed', {}, 'Auto pay is armed: matches on this order will be paid automatically while an unlocked wallet holds it.'))
             : null;
         return wrap(
             <FormPage
                 as="div"
-                label="Order broadcast"
+                label={t('screen.CreateOrderForm.orderBroadcast', {}, 'Order broadcast')}
                 actions={(
                     <>
-                        {onManageOrders ? <Button variant="secondary" icon={<Icon.TokenListIcon />} onClick={onManageOrders}>My Orders</Button> : null}
-                        <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                        {onManageOrders ? <Button variant="secondary" icon={<Icon.TokenListIcon />} onClick={onManageOrders}>{t('palette.navMyOrders.title', {}, 'My Orders')}</Button> : null}
+                        <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', undefined, 'Done')}</Button>
                     </>
                 )}
             >
-                <h2 className={styles.successTitle}>Order broadcast</h2>
+                <h2 className={styles.successTitle}>{t('screen.CreateOrderForm.orderBroadcast', undefined, 'Order broadcast')}</h2>
                 {txid ? (
                     <>
-                        <p className={styles.successLabel}>Transaction ID</p>
+                        <p className={styles.successLabel}>{t('send.txid', {}, 'Transaction ID')}</p>
                         <code className={styles.txid}>{txid}</code>
                     </>
-                ) : <p className={styles.hint}>Broadcast complete.</p>}
+                ) : <p className={styles.hint}>{t('issue.broadcastComplete', {}, 'Broadcast complete.')}</p>}
                 {autopayNote ? <p className={styles.hint}>{autopayNote}</p> : null}
             </FormPage>,
         );
@@ -775,7 +791,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
                 screenVariant={variant}
                 chainLabel={descriptor?.displayName || chainId}
                 feeEstimate={feeEstimate}
-                feeText={feeEstimate?.coinAmount ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim() : undefined}
+                feeText={feeEstimate?.coinAmount ? t('send.networkFeeValue', { amount: feeEstimate.coinAmount, ticker: coinTicker }, 'Network fee: {amount} {ticker}').trim() : undefined}
                 signerReady={signerReady}
                 password={password}
                 onPasswordChange={setPassword}
@@ -795,7 +811,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, 'From Address')}
                 walletId={walletId}
                 chainId={chainId}
                 // A picked token holds the order to its network, as on the
@@ -817,7 +833,9 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
                 chainId={chainId}
                 addresses={addressesByChain?.[chainId] || []}
                 filterType="2"
-                title={listPickerFor === 'allow' ? 'Choose Allow-List' : 'Choose Block-List'}
+                title={listPickerFor === 'allow'
+                    ? t('screen.CreateBetFeedForm.chooseAllowList', {}, 'Choose Allow-List')
+                    : t('screen.CreateBetFeedForm.chooseBlockList', {}, 'Choose Block-List')}
                 onSelect={(row) => {
                     const pick = { index: String(row.actionIndex), name: row.name };
                     if (listPickerFor === 'allow') { setAllowListIdx(row.actionIndex); setAllowListCount(row.memberCount); setAllowListPick(pick); }
@@ -843,7 +861,9 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
                 purpose={side === 'give' ? 'send' : 'receive'}
                 coinTicker={coinTicker}
                 walletId={walletId}
-                title={side === 'give' ? 'Select Give Asset' : 'Select Get Asset'}
+                title={side === 'give'
+                    ? t('screen.CreateOrderForm.selectGiveAsset', {}, 'Select Give Asset')
+                    : t('screen.CreateOrderForm.selectGetAsset', {}, 'Select Get Asset')}
                 chainId={chainId}
                 scoped={side === 'get' && giveChosen}
                 onPick={(pick) => {
@@ -861,7 +881,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="Receive At"
+                title={t('screen.CreateOrderForm.receiveAtTitle', {}, 'Receive At')}
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork
@@ -939,7 +959,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         ? () => setGiveAmount(giveBalance)
         : undefined;
     const giveBalanceText = giveType === 'token' && giveBalance != null && giveTick.trim()
-        ? `${formatWithThousands(giveBalance) || giveBalance} ${giveTick.trim().toUpperCase()} available`
+        ? t('screen.CreateOrderForm.balanceAvailable', { balance: formatWithThousands(giveBalance) || giveBalance, ticker: giveTick.trim().toUpperCase() }, '{balance} {ticker} available')
         : null;
 
     const giveAssetValue = chainId && giveTickUpper ? { chainId, tick: giveTickUpper } : null;
@@ -949,33 +969,40 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         && isPlainPositive(giveAmount) && isPlainPositive(getAmount) && giveTickUpper && getTickUpper;
     const rate = amountsPriced ? divideDecimalStrings(wireAmount(getAmount), wireAmount(giveAmount), 8) : null;
     const rateText = rate
-        ? `1 ${giveTickUpper} = ${rate === '0' ? '< 0.00000001' : rate} ${getTickUpper}`
-        : 'Enter both amounts to see the rate';
-    const rateLine = <RateLine text={rateText} help="The price this order asks: how much of the get asset you want for one of the give asset." />;
+        ? t('screen.CreateOrderForm.rate', { giveTicker: giveTickUpper, rate: rate === '0' ? '< 0.00000001' : rate, getTicker: getTickUpper }, '1 {giveTicker} = {rate} {getTicker}')
+        : t('screen.CreateOrderForm.rateMissing', {}, 'Enter both amounts to see the rate');
+    const rateLine = <RateLine text={rateText} help={t('screen.CreateOrderForm.rateHelp', {}, 'The price this order asks: how much of the get asset you want for one of the give asset.')} />;
 
     // Order Terms reads the expiry ("3 months" or "Expires <time>") and
     // auto-pay; Lists names the lists set, else "None".
     const termsParts = [];
-    if (expMode === 'default') termsParts.push('3 months');
+    if (expMode === 'default') termsParts.push(t('components.expiration.threeMonths', {}, '3 months'));
     else {
         const unix = localInputToUnix(expInput.trim());
-        termsParts.push(expInput.trim() && unix ? `Expires ${formatLocalDateTime(unix)}` : 'Custom expiry');
+        termsParts.push(expInput.trim() && unix
+            ? t('screen.CreateOrderForm.expiresAt', { date: formatLocalDateTime(unix) }, 'Expires {date}')
+            : t('screen.CreateOrderForm.customExpiry', {}, 'Custom expiry'));
     }
-    if (giveIsNative) termsParts.push(autopayArm ? 'Auto pay on' : 'Auto pay off');
+    if (giveIsNative) termsParts.push(autopayArm
+        ? t('screen.CreateOrderForm.autopayOn', {}, 'Auto pay on')
+        : t('screen.CreateOrderForm.autopayOff', {}, 'Auto pay off'));
     // The standard's summaries join their parts with ", ".
     const termsSummary = joinSummary(...termsParts);
     const listsParts = [];
-    if (allowListIdx) listsParts.push(`Allow list #${allowListIdx}`);
-    if (blockListIdx) listsParts.push(`Block list #${blockListIdx}`);
-    const listsSummary = listsParts.length ? joinSummary(...listsParts) : 'None';
+    if (allowListIdx) listsParts.push(t('screen.CreateOrderForm.allowListSummary', { number: allowListIdx }, 'Allow list #{number}'));
+    if (blockListIdx) listsParts.push(t('screen.CreateOrderForm.blockListSummary', { number: blockListIdx }, 'Block list #{number}'));
+    const listsSummary = listsParts.length ? joinSummary(...listsParts) : t('send.advanced.none', {}, 'None');
 
     const sideSummary = (type, tickUpper, amount, ownership) => {
-        if (!tickUpper) return 'No asset yet';
-        if (type === 'token' && ownership) return `Ownership of ${tickUpper}`;
-        return amount ? `${formatWithThousands(amount)} ${tickUpper}` : tickUpper;
+        if (!tickUpper) return t('screen.CreateOrderForm.noAssetYet', {}, 'No asset yet');
+        if (type === 'token' && ownership) return t('screen.CreateOrderForm.ownershipOf', { ticker: tickUpper }, 'Ownership of {ticker}');
+        return amount ? t('hardwareConnect.accounts.amount', { amount: formatWithThousands(amount), ticker: tickUpper }, '{amount} {ticker}') : tickUpper;
     };
     // The Order section's closed summary, "100 DANKEST for 0.001 BTC".
-    const orderSummary = `${sideSummary(giveType, giveTickUpper, giveAmount, giveOwnership)} for ${sideSummary(getType, getTickUpper, getAmount, getOwnership)}`;
+    const orderSummary = t('tokenMarket.orderTerms', {
+        give: sideSummary(giveType, giveTickUpper, giveAmount, giveOwnership),
+        get: sideSummary(getType, getTickUpper, getAmount, getOwnership),
+    }, '{give} for {get}');
     // Spread onto a standard section; the open state lives in
     // useGiveGetView above the early returns, so a picker page keeps it.
     // `main` flags Order as the form's main section (data-form-main).
@@ -983,26 +1010,31 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
     // A picked token decides the network; a coin side follows it.
     const assetLocksNetwork = Boolean((giveType === 'token' && giveTick.trim()) || (getType === 'token' && getTick.trim()));
 
+    const networkCoin = coinTicker || t('screen.CreateOrderForm.networkCoin', {}, 'the network coin');
+    const coin = coinTicker || t('screen.CreateOrderForm.coin', {}, 'coin');
     const giveHelp = {
-        asset: `Offer a token this address holds, or ${coinTicker || 'the network coin'}. Native ${coinTicker || 'coin'} is not escrowed: when the order matches you pay it in a follow-up payment. A token is escrowed from this address when the order confirms and returns to you if the order expires or you cancel it.`,
-        amount: 'How much you give in total. A match can fill part of it; the rest stays open until it fills, expires or you cancel.',
+        asset: t('screen.CreateOrderForm.giveAssetHelp', { networkCoin, coin }, "Offer a token this address holds, or {networkCoin}. Native {coin} isn't escrowed: when the order matches you pay it in a follow-up payment. A token is escrowed from this address when the order confirms and returns to you if the order expires or you cancel it."),
+        amount: t('screen.CreateOrderForm.giveAmountHelp', {}, 'How much you give in total. A match can fill part of it; the rest stays open until it fills, expires or you cancel.'),
     };
     const getHelp = {
-        asset: `Ask for a token, or for ${coinTicker || 'the network coin'}. Any holder of the token can match your order; when you ask for native ${coinTicker || 'coin'}, the matcher pays it to you within the expiration window.`,
-        amount: 'How much you want in total for what you give; together with the give amount it sets your price.',
+        asset: t('screen.CreateOrderForm.getAssetHelp', { networkCoin, coin }, 'Ask for a token, or for {networkCoin}. Any holder of the token can match your order; when you ask for native {coin}, the matcher pays it to you within the expiration window.'),
+        amount: t('screen.CreateOrderForm.getAmountHelp', {}, 'How much you want in total for what you give; together with the give amount it sets your price.'),
     };
-    const fromHelp = 'The address that posts this order and escrows what you give. Both sides of the order settle on this network; to get a token on another network, use Cross-Chain Order.';
-    const receiveHelp = 'Address where you receive the get side. Defaults to your source address.';
+    const fromHelp = t('screen.CreateOrderForm.fromHelp', {}, 'The address that posts this order and escrows what you give. Both sides of the order settle on this network; to get a token on another network, use Cross-Chain Order.');
+    const receiveHelp = t('screen.CreateOrderForm.receiveHelp', {}, 'Address where you receive the get side. Defaults to your source address.');
 
     // The ownership switches, built once and shown in whichever view
     // is open. Ownership is a token-side choice; a coin side shows its switch off and disabled.
-    const ownershipHelp = 'Trade control of the whole token instead of a quantity of it. It moves as one piece, with no partial fills.';
+    const ownershipHelp = t('screen.CreateOrderForm.ownershipHelp', {}, 'Trade control of the whole token instead of a quantity of it. It moves as one piece, with no partial fills.');
+    const giveToken = giveTick.trim().toUpperCase() || t('screen.CreateOrderForm.giveToken', {}, 'the give token');
+    const getToken = getTick.trim().toUpperCase() || t('screen.CreateOrderForm.getToken', {}, 'the get token');
+    const thisToken = t('components.giveGet.thisToken', {}, 'this token');
     const giveOwnershipToggle = (
         <OwnershipToggle
             label={giveType === 'token'
-                ? `Trade ownership of ${giveTick.trim().toUpperCase() || 'the give token'} (not a balance)`
-                : `Trade ownership of the give asset (${coinTicker || 'coin'} is a coin, not a token)`}
-            help={`${ownershipHelp} Transfers the entire ownership of ${giveTick.trim().toUpperCase() || 'this token'} (single fill, no partial matches).`}
+                ? t('screen.CreateOrderForm.tradeGetOwnership', { ticker: giveToken }, 'Trade ownership of {ticker} (not a balance)')
+                : t('screen.CreateOrderForm.giveOwnershipUnavailable', { coin }, 'Trade ownership of the give asset ({coin} is a coin, not a token)')}
+            help={t('screen.CreateOrderForm.giveOwnershipHelp', { ownershipHelp, ticker: giveTick.trim().toUpperCase() || thisToken }, '{ownershipHelp} Transfers the entire ownership of {ticker} (single fill, no partial matches).')}
             checked={giveType === 'token' && giveOwnership}
             onChange={changeGiveOwnership}
             disabled={giveType !== 'token'}
@@ -1011,9 +1043,9 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
     const getOwnershipToggle = (
         <OwnershipToggle
             label={getType === 'token'
-                ? `Trade ownership of ${getTick.trim().toUpperCase() || 'the get token'} (not a balance)`
-                : `Trade ownership of the get asset (${coinTicker || 'coin'} is a coin, not a token)`}
-            help={`${ownershipHelp} The matcher must own ${getTick.trim().toUpperCase() || 'this token'}; on match its ownership transfers to you.`}
+                ? t('screen.CreateOrderForm.tradeGetOwnership', { ticker: getToken }, 'Trade ownership of {ticker} (not a balance)')
+                : t('screen.CreateOrderForm.getOwnershipUnavailable', { coin }, 'Trade ownership of the get asset ({coin} is a coin, not a token)')}
+            help={t('screen.CreateOrderForm.getOwnershipHelp', { ownershipHelp, ticker: getTick.trim().toUpperCase() || thisToken }, '{ownershipHelp} The matcher must own {ticker}; on match its ownership transfers to you.')}
             checked={getType === 'token' && getOwnership}
             onChange={changeGetOwnership}
             disabled={getType !== 'token'}
@@ -1022,7 +1054,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
 
     const coinForCoinNotice = giveType === 'coin' && getType === 'coin' ? (
         <FormNotice variant="warning" role="alert">
-            At least one side must be a token. Coin-for-coin is a regular payment, not an order.
+            {t('screen.CreateOrderForm.tokenSideNotice', {}, 'At least one side must be a token. Coin-for-coin is a regular payment, not an order.')}
         </FormNotice>
     ) : null;
 
@@ -1030,13 +1062,13 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
     // prefilled with From. Editing sets a custom address; clearing uses From.
     const receiveField = (
         <AddressField
-            label="Receive at"
+            label={t('screen.CrossChainOrderForm.receiveAt2', {}, 'Receive at')}
             help={receiveHelp}
             value={receiveEdited ? getAddress : (fromAddress?.address || '')}
             onChange={(e) => { setGetAddress(e.target.value); setReceiveEdited(true); setReceiveError(null); }}
             error={receiveError || undefined}
             icon="addresses"
-            iconLabel="Choose receive address"
+            iconLabel={t('receive.chooseReceiveAddress', {}, 'Choose receive address')}
             onIconClick={() => setReceivePickerOpen(true)}
             autoComplete="off"
             autoCorrect="off"
@@ -1049,18 +1081,18 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
     const quickOrder = (
         <GiveGetQuick
             give={{
-                label: 'You give',
+                label: t('components.giveGet.youGive', {}, 'You give'),
                 help: giveHelp.asset,
                 // No network control; the card shows the asset's network read-only.
                 asset: giveAssetValue,
-                assetLabel: 'Give asset', assetPlaceholder: 'Select an asset',
+                assetLabel: t('screen.CreateOrderForm.giveAsset', {}, 'Give asset'), assetPlaceholder: t('send.selectAsset', {}, 'Select an asset'),
                 onOpenAsset: () => setAssetPickerFor('give'),
                 amount: giveAmount,
                 onAmountChange: amountInput(setGiveAmount, giveDivisibility),
-                amountLabel: 'Give amount',
+                amountLabel: t('screen.CreateOrderForm.giveAmount', {}, 'Give amount'),
                 divisibility: giveDivisibility,
                 ownership: giveType === 'token' && giveOwnership,
-                ownershipHint: 'Single fill, no partial matches.',
+                ownershipHint: t('screen.CreateOrderForm.singleFillHint', {}, 'Single fill, no partial matches.'),
                 balanceText: giveBalanceText,
                 onMax: giveMax || null,
                 maxDisabled: !giveMax,
@@ -1069,17 +1101,17 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
                 // No From row in the card; From is the standard's first section.
             }}
             get={{
-                label: 'You get',
+                label: t('components.giveGet.youGet', {}, 'You get'),
                 help: getHelp.asset,
                 asset: getAssetValue,
-                assetLabel: 'Get asset', assetPlaceholder: 'Select an asset',
+                assetLabel: t('market.trade.getAsset', {}, 'Get asset'), assetPlaceholder: t('send.selectAsset', {}, 'Select an asset'),
                 onOpenAsset: () => setAssetPickerFor('get'),
                 amount: getAmount,
                 onAmountChange: amountInput(setGetAmount, getDivisibility),
-                amountLabel: 'Get amount',
+                amountLabel: t('screen.CreateOrderForm.getAmount', {}, 'Get amount'),
                 divisibility: getDivisibility,
                 ownership: getType === 'token' && getOwnership,
-                ownershipHint: 'The matcher hands over this token name.',
+                ownershipHint: t('screen.CreateOrderForm.getOwnershipHint', {}, 'The matcher hands over this token name.'),
                 // The matcher paying native coin is in the You get '?' tip
                 // (getHelp.asset), never a loose line under the card (U57).
             }}
@@ -1096,7 +1128,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         <>
                     <SideFields
                         side="give"
-                        caption="You give"
+                        caption={t('components.giveGet.youGive', {}, 'You give')}
                         type={giveType}
                         assetValue={giveAssetValue}
                         onOpenAsset={() => setAssetPickerFor('give')}
@@ -1112,7 +1144,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
                     />
                         <SideFields
                             side="get"
-                            caption="You get"
+                            caption={t('components.giveGet.youGet', {}, 'You get')}
                             type={getType}
                             assetValue={getAssetValue}
                             onOpenAsset={() => setAssetPickerFor('get')}
@@ -1142,14 +1174,14 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
                             mode={expMode}
                             input={expInput}
                             onChange={(mode, input) => { setExpMode(mode); setExpInput(input); }}
-                            help="How long the order stays open for matching. When it expires, what is still escrowed returns to you."
-                            expiresHelp="The order is valid until this time. Set by the Expiration choice, or pick a time to expire at a specific time."
+                            help={t('screen.CreateOrderForm.expirationHelp', {}, 'How long the order stays open for matching. When it expires, what is still escrowed returns to you.')}
+                            expiresHelp={t('screen.CreateOrderForm.expiresHelp', {}, 'The order is valid until this time. Set by the Expiration choice, or pick a time to expire at a specific time.')}
                         />
                         {giveIsNative ? (
                             <>
                                 <Switch
-                                    label={<strong>Auto pay</strong>}
-                                    help="We watch for matches on this order and pay each one automatically."
+                                    label={<strong>{t('components.placeOrderPanel.enableCoinpayAutoPay', {}, 'Auto pay')}</strong>}
+                                    help={t('screen.CreateOrderForm.autopayHelp', {}, 'We watch for matches on this order and pay each one automatically.')}
                                     checked={autopayArm}
                                     disabled={!autopayEligible}
                                     onChange={(e) => setAutopayEnabled(e.target.checked)}
@@ -1168,8 +1200,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
                                 {exposure && Number.isFinite(Number(exposure.total)) ? (
                                     <WarningCard data-autopay-exposure-note="">
                                         <WarningLine>
-                                            Even if the service that reports matches were fully compromised, auto pay could send
-                                            at most the combined amounts you give across all your orders with auto pay on.
+                                            {t('screen.CreateOrderForm.autopayExposureBody', {}, 'Even if the service that reports matches were fully compromised, auto pay could send at most the combined amounts you give across all your orders with auto pay on.')}
                                         </WarningLine>
                                     </WarningCard>
                                 ) : null}
@@ -1183,22 +1214,28 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         <>
                         {/* Allow and block lists are picker fields like Token, never grey buttons. */}
                         <ListField
-                            label="Allow list"
-                            help="Only addresses on this list can match the order. Pick an address list you published in My Lists."
-                            placeholder="None set"
-                            valueText={allowListIdx ? `${pickedListText(allowListIdx, allowListPick)}${allowListCount != null ? ` · ${allowListCount} member${allowListCount === 1 ? '' : 's'}` : ''}` : null}
+                            label={t('issue.allowList', {}, 'Allow list')}
+                            help={t('screen.CreateOrderForm.allowListHelp', {}, 'Only addresses on this list can match the order. Pick an address list you published in My Lists.')}
+                            placeholder={t('issue.listNoneSet', {}, 'None set')}
+                            valueText={allowListIdx ? t('screen.CreateOrderForm.listValue', {
+                                list: pickedListText(allowListIdx, allowListPick),
+                                count: allowListCount != null ? t('screen.CreateOrderForm.memberCount', { count: allowListCount }, ' · {count, plural, one {# member} other {# members}}') : '',
+                            }, '{list}{count}') : null}
                             onOpenPicker={() => setListPickerFor('allow')}
                             onClear={() => { setAllowListIdx(''); setAllowListCount(null); }}
-                            clearLabel="Clear allow list"
+                            clearLabel={t('screen.CreateBetFeedForm.clearAllowList', {}, 'Clear allow list')}
                         />
                         <ListField
-                            label="Block list"
-                            help="Addresses on this list cannot match the order. Pick an address list you published in My Lists."
-                            placeholder="None set"
-                            valueText={blockListIdx ? `${pickedListText(blockListIdx, blockListPick)}${blockListCount != null ? ` · ${blockListCount} member${blockListCount === 1 ? '' : 's'}` : ''}` : null}
+                            label={t('issue.blockList', {}, 'Block list')}
+                            help={t('screen.CreateOrderForm.blockListHelp', {}, "Addresses on this list can't match the order. Pick an address list you published in My Lists.")}
+                            placeholder={t('issue.listNoneSet', {}, 'None set')}
+                            valueText={blockListIdx ? t('screen.CreateOrderForm.listValue', {
+                                list: pickedListText(blockListIdx, blockListPick),
+                                count: blockListCount != null ? t('screen.CreateOrderForm.memberCount', { count: blockListCount }, ' · {count, plural, one {# member} other {# members}}') : '',
+                            }, '{list}{count}') : null}
                             onOpenPicker={() => setListPickerFor('block')}
                             onClear={() => { setBlockListIdx(''); setBlockListCount(null); }}
-                            clearLabel="Clear block list"
+                            clearLabel={t('screen.CreateBetFeedForm.clearBlockList', {}, 'Clear block list')}
                         />
         </>
     );
@@ -1206,7 +1243,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Create order"
+            label={t('palette.tradeOrder.title', {}, 'Create order')}
             onSubmit={handleReview}
             noValidate
             data-form-standard="create-order"
@@ -1226,15 +1263,15 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
                     chainRegistry={chainRegistry}
                     lockNetwork={assetLocksNetwork}
                     onNetworkChange={handleChainChange}
-                    networkHelp="Both sides of the order settle on this network. A picked token decides it."
+                    networkHelp={t('screen.CreateOrderForm.networkHelp', {}, 'Both sides of the order settle on this network. A picked token decides it.')}
                     address={fromAddress?.address || null}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', {}, 'Choose source address')}
                     addressHelp={fromHelp}
                     // Only when this network has no address at all, so
                     // the first default pick never opens From for good.
                     missing={!(addressesByChain[chainId] || []).length ? (
-                        <FormNotice variant="error">No address on this network. Use Receive to generate one first.</FormNotice>
+                        <FormNotice variant="error">{t('send.source.noAddress', {}, 'No address on this network. Use Receive to generate one first.')}</FormNotice>
                     ) : null}
                 />
             )}
@@ -1264,31 +1301,33 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
                     icon={<Icon.MarketIcon />}
                     loading={confirmAction.composing}
                 >
-                    Place Order
+                    {t('components.confirmSummary.verbPlaceOrder', {}, 'Place Order')}
                 </FormAction>
             )}
         >
             {/* The main section, open, holds both sides in either view. */}
             <FormSection
                 id="order"
-                title="Order"
+                title={t('screen.CreateOrderForm.order', {}, 'Order')}
                 icon={Icon.MarketIcon}
                 {...bind('order')}
                 summary={orderSummary}
             >
                 {/* One form either way (operator 2026-11-13): Quick | Full only
                     restyles this section's give and get inputs. */}
-                <ViewSwitch value={view} onChange={setView} label="Order input style" inSection />
+                <ViewSwitch value={view} onChange={setView} label={t('screen.CreateOrderForm.inputStyle', {}, 'Order input style')} inSection />
                 {view === 'quick' ? quickOrder : fullOrder}
             </FormSection>
             {/* Both ownership switches live in one optional section in both styles. */}
             <FormSection
                 id="ownership"
-                title="Ownership"
+                title={t('components.giveGet.ownership', {}, 'Ownership')}
                 icon={Icon.KeyIcon}
                 optional
                 {...bind('ownership')}
-                summary={giveOwnership || getOwnership ? 'Single fill' : 'Token sides only'}
+                summary={giveOwnership || getOwnership
+                    ? t('screen.CreateOrderForm.singleFill', {}, 'Single fill')
+                    : t('screen.CreateOrderForm.tokenSidesOnly', {}, 'Token sides only')}
             >
                 {/* Ownership is a token-side choice: a coin side carries no switch. */}
                 {giveType === 'token' ? giveOwnershipToggle : null}
@@ -1296,7 +1335,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
             </FormSection>
             <FormSection
                 id="options"
-                title="Order Terms"
+                title={t('screen.CreateOrderForm.orderTerms', {}, 'Order Terms')}
                 icon={Icon.FilterIcon}
                 optional
                 {...bind('options')}
@@ -1306,7 +1345,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
             </FormSection>
             <FormSection
                 id="lists"
-                title="Lists"
+                title={t('walletMenu.row.lists', {}, 'Lists')}
                 icon={Icon.ListIcon}
                 optional
                 {...bind('lists')}
@@ -1340,9 +1379,9 @@ function SideFields({
             <p id={captionId} className={styles.choiceGroupLabel}>{caption}</p>
             <TokenField
                 id={`order-${side}-asset`}
-                label="Asset"
+                label={t('send.asset', {}, 'Asset')}
                 help={help?.asset}
-                placeholder="Select an asset"
+                placeholder={t('send.selectAsset', {}, 'Select an asset')}
                 value={assetValue}
                 onOpenPicker={onOpenAsset}
             />
@@ -1350,7 +1389,7 @@ function SideFields({
                 sides (U61); a side with no sensible maximum shows it disabled. */}
             {!(type === 'token' && ownership) ? (
                 <AmountField
-                    label="Amount"
+                    label={t('send.fields.amount', {}, 'Amount')}
                     help={help?.amount}
                     amount={amount}
                     // The unit joins the label only for the coin side, so the
@@ -1385,7 +1424,7 @@ export function TypedNameListPage({ intro, actions, ...rest }) {
         <ListPage
             {...rest}
             intro={query
-                ? `Not in the list? Use "${query.toUpperCase()}" as typed: a ticker name, or ^ and the token's number.`
+                ? t('screen.CreateOrderForm.typedNameIntro', { query: query.toUpperCase() }, 'Not in the list? Use "{query}" as typed: a ticker name, or ^ and the token\'s number.')
                 : intro}
             actions={query ? (
                 <Button
@@ -1394,7 +1433,7 @@ export function TypedNameListPage({ intro, actions, ...rest }) {
                     icon={<Icon.PencilIcon />}
                     onClick={() => typed.onUse(query)}
                 >
-                    Use Typed Name
+                    {t('screen.CreateOrderForm.useTypedName', {}, 'Use Typed Name')}
                 </Button>
             ) : actions}
         />
@@ -1426,7 +1465,7 @@ function OrderAssetPicker({ purpose, walletId, title, chainId, coinTicker, scope
                 purpose={purpose}
                 walletId={walletId}
                 title={title}
-                backLabel="Back to Create order"
+                backLabel={t('screen.CreateOrderForm.backToCreateOrder', {}, 'Back to Create order')}
                 networkFilter={scoped ? coinFromChainId(chainId) : undefined}
                 chainIdFilter={scoped ? chainId : undefined}
                 tokenQuery={query}

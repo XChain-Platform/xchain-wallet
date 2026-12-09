@@ -131,7 +131,7 @@ describe('IssueTokenForm initial mint', () => {
 
         await submit();
 
-        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent('Description cannot contain zero-width characters.');
+        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent('Description can\'t contain zero-width characters.');
         expect(composeForConfirm).not.toHaveBeenCalled();
     });
 
@@ -318,7 +318,7 @@ describe('IssueTokenForm initial mint', () => {
         fireEvent.change(field(label), { target: { value: 'not-an-address' } });
         await submit();
 
-        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(/not valid for the active network/i);
+        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(/isn't valid for the active network/i);
         expect(composeForConfirm).not.toHaveBeenCalled();
     });
 
@@ -370,7 +370,7 @@ describe('IssueTokenForm initial mint', () => {
         await submit();
 
         expect(await screen.findByRole('alert', { name: 'Form errors' }))
-            .toHaveTextContent('Initial mint cannot be more than the max supply.');
+            .toHaveTextContent('Initial mint can\'t be more than the max supply.');
         expect(composeForConfirm).not.toHaveBeenCalled();
     });
 
@@ -384,7 +384,7 @@ describe('IssueTokenForm initial mint', () => {
         await submit();
 
         expect(await screen.findByRole('alert', { name: 'Form errors' }))
-            .toHaveTextContent('Initial mint cannot be more than the max supply.');
+            .toHaveTextContent('Initial mint can\'t be more than the max supply.');
         expect(composeForConfirm).not.toHaveBeenCalled();
     });
 

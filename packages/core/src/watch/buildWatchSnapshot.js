@@ -47,7 +47,13 @@ export function buildWatchSnapshot(state = {}, {
         capped: empty ? false : Boolean(state.capped || builtRows.capped),
         receive: empty ? [] : buildWatchReceive(state.activeByChain, chainRegistry),
         inbox: empty ? [] : [...(state.inbox ?? [])],
-        request: state.request,
+        request: state.request ?? {
+            id: '',
+            kind: 'request',
+            iconHash: '',
+            sentence: '',
+            amountText: '',
+        },
         settings,
     };
 

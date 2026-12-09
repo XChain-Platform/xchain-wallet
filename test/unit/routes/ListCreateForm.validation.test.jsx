@@ -84,9 +84,9 @@ describe('ListCreateForm validation recovery', () => {
 
         fireEvent.change(screen.getByLabelText('Memo'), { target: { value: 'bad|memo' } });
         fireEvent.click(publish);
-        expect(await screen.findByText('Memo cannot contain | or ; characters.')).toBeTruthy();
+        expect(await screen.findByText('Memo can\'t contain | or ; characters.')).toBeTruthy();
 
         fireEvent.change(members, { target: { value: '' } });
-        await waitFor(() => expect(screen.queryByText('Memo cannot contain | or ; characters.')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('Memo can\'t contain | or ; characters.')).toBeNull());
     });
 });

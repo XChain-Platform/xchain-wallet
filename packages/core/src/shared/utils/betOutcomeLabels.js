@@ -9,6 +9,8 @@
 // contact legal@dankest.llc.
 
 import { neutralizeControlText } from './textHardening.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g16.js';
 
 // (c): name a bet's outcome the way the market names it.
 //
@@ -90,11 +92,13 @@ export function outcomeLabelsOf(feed) {
  */
 export function outcomePhrase(labels, index) {
     const i = Number(index);
-    const bare = `outcome ${index === null || index === undefined ? '?' : String(index)}`;
+    const bare = t('screen.betOutcomeLabels.outcome', {
+        index: index === null || index === undefined ? '?' : String(index),
+    }, 'outcome {index}');
     if (!Array.isArray(labels) || !Number.isInteger(i) || i < 0 || i >= labels.length) return bare;
     const label = safeOutcomeLabel(labels[i]);
     if (!label) return bare;
-    return `"${label}" (${bare})`;
+    return t('screen.betOutcomeLabels.namedOutcome', { label, bare }, '"{label}" ({bare})');
 }
 
 /**
@@ -110,11 +114,12 @@ export function outcomeValue(labels, index) {
     if (!Array.isArray(labels) || !Number.isInteger(i) || i < 0 || i >= labels.length) return bare;
     const label = safeOutcomeLabel(labels[i]);
     if (!label) return bare;
-    return `${bare} ("${label}")`;
+    return t('screen.betOutcomeLabels.outcomeValue', { bare, label }, '{bare} ("{label}")');
 }
 
 // The rows sdk.decoder.describe emits for the two BET formats that carry an
 // outcome: place-bet (v2) and resolve (v3).
+// i18n-ignore: decoded source labels used for matching, not display copy
 const OUTCOME_ROW_LABELS = new Set(['Outcome', 'Winning outcome']);
 
 /**

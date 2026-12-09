@@ -14,6 +14,10 @@ import { neutralizeControlText } from '../utils/textHardening.js';
 import { formatDecimalAmount } from '../utils/amountFormat.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/screens/g01a.js';
+import '../../i18n/locales/en/screens/g10b.js';
+import '../../i18n/locales/en/screens/g10c.js';
 import styles from './BetMarketCard.module.css';
 
 // Segment colours in outcome order; the brand pair first, so Yes and No take
@@ -72,13 +76,22 @@ export function betSlices(market) {
     const count = Math.max(labels.length, ...[...amountByOutcome.keys()].map((i) => i + 1), 0);
     let slices = [];
     for (let i = 0; i < count; i += 1) {
-        slices.push({ index: i, label: safeOutcomeLabel(labels[i]) || `Outcome ${i}`, amount: amountByOutcome.get(i) || 0 });
+        slices.push({
+            index: i,
+            label: safeOutcomeLabel(labels[i])
+                || t('screen.OracleConsole.outcomeNumber', { index: i }, 'Outcome {index}'),
+            amount: amountByOutcome.get(i) || 0,
+        });
     }
     if (slices.length > MAX_LEGEND) {
         const byAmount = [...slices].sort((a, b) => b.amount - a.amount);
         const keep = new Set(byAmount.slice(0, MAX_LEGEND - 1).map((s) => s.index));
         const other = slices.filter((s) => !keep.has(s.index)).reduce((sum, s) => sum + s.amount, 0);
-        slices = [...slices.filter((s) => keep.has(s.index)), { index: -1, label: 'Other', amount: other }];
+        slices = [...slices.filter((s) => keep.has(s.index)), {
+            index: -1,
+            label: t('home.wide.allocation.other', {}, 'Other'),
+            amount: other,
+        }];
     }
     const total = slices.reduce((sum, s) => sum + s.amount, 0);
     // Whole percents by largest remainder, so the legend always adds to 100.
@@ -155,7 +168,8 @@ export function questionCardSlices(labels, percentages) {
     const known = Array.isArray(percentages);
     let slices = (Array.isArray(labels) ? labels : []).map((label, index) => ({
         index,
-        label: neutralizeControlText(label, { maxLength: 256 }) || `Outcome ${index}`,
+        label: neutralizeControlText(label, { maxLength: 256 })
+            || t('screen.OracleConsole.outcomeNumber', { index }, 'Outcome {index}'),
         percent: known && Number.isFinite(Number(percentages[index]))
             ? Math.max(0, Number(percentages[index]))
             : 0,
@@ -167,7 +181,7 @@ export function questionCardSlices(labels, percentages) {
             .reduce((sum, slice) => sum + slice.percent, 0);
         slices = [
             ...slices.filter((slice) => keep.has(slice.index)),
-            { index: -1, label: 'Other', percent: other },
+            { index: -1, label: t('home.wide.allocation.other', {}, 'Other'), percent: other },
         ];
     }
     const total = slices.reduce((sum, slice) => sum + slice.percent, 0);
@@ -268,8 +282,10 @@ export function BetMarketCard({ market, onOpen, yourPosition = null, yours = fal
     // Market text is attacker-authored on-chain data. React escapes markup,
     // and the display pass also exposes bidi controls instead of letting them
     // reorder the card.
-    const question = neutralizeControlText(market?.label, { maxLength: 100 }) || '(untitled market)';
-    const tick = neutralizeControlText(market?.tick, { maxLength: 24 }) || 'n/a';
+    const question = neutralizeControlText(market?.label, { maxLength: 100 })
+        || t('screen.OracleRecord.untitledMarket', {}, '(untitled market)');
+    const tick = neutralizeControlText(market?.tick, { maxLength: 24 })
+        || t('governance.detail.notAvailable', {}, 'n/a');
     const { slices, total, known } = betSlices(market);
     const pool = betPoolTotal(market);
     // Only the question, the odds and the pool line (operator ruling
@@ -300,7 +316,7 @@ export function BetMarketCard({ market, onOpen, yourPosition = null, yours = fal
             )}
             trailingChip={yourPosition ? {
                 text: yourPosition,
-                label: `Your position: ${yourPosition}`,
+                label: t('screen.BetMarketCard.yourPosition', { position: yourPosition }, 'Your position: {position}'),
                 testId: 'bet-market-your-position',
             } : null}
         />

@@ -53,7 +53,7 @@ const ADDRESS = {
     label: 'Daily deposits',
 };
 const MOBILE_ADDRESS = 'bcrt1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq';
-const BROWSER_TEXT = "Failed to execute 'write' on 'Clipboard': Document is not focused.";
+const BROWSER_TEXT = "Failed to execute 'write' on 'Clipboard': Document isn't focused.";
 const PHONE_QR_CARD_PX = 14 * 16;
 const PHONE_QR_SURFACE_PX = PHONE_QR_CARD_PX - 2 * 8 - 2;
 const receiveCss = readFileSync(
@@ -134,7 +134,7 @@ describe('Receive QR copy and share toasts', () => {
         expect(screen.queryByRole('textbox', { name: /^Amount/ })).toBeNull();
     });
 
-    it('does not render fee controls or fee estimates', async () => {
+    it('doesn\'t render fee controls or fee estimates', async () => {
         renderReceive();
 
         expect(await screen.findByRole('textbox', { name: 'Amount (BTC)' })).toBeInTheDocument();
@@ -443,12 +443,12 @@ describe('Receive QR copy and share toasts', () => {
 
         await waitFor(() => expect(showToast).toHaveBeenCalled());
         const messages = showToast.mock.calls.map(([t]) => t.message);
-        expect(messages).toEqual(['Could not copy the QR code. Clipboard access is unavailable.']);
+        expect(messages).toEqual(['Couldn\'t copy the QR code. Clipboard access is unavailable.']);
         expect(showToast).toHaveBeenCalledWith({
-            message: 'Could not copy the QR code. Clipboard access is unavailable.',
+            message: 'Couldn\'t copy the QR code. Clipboard access is unavailable.',
             variant: 'error',
         });
-        expect(messages.join(' ')).not.toContain('Document is not focused');
+        expect(messages.join(' ')).not.toContain('Document isn\'t focused');
         expect(consoleError.mock.calls.some(([, err]) => err?.message === BROWSER_TEXT)).toBe(true);
     });
 
@@ -462,7 +462,7 @@ describe('Receive QR copy and share toasts', () => {
 
         await waitFor(() => expect(writeText).toHaveBeenCalledWith('bitcoin:bcrt1qexample?chain=bitcoin-regtest&label=Daily%20deposits'));
         expect(showToast).toHaveBeenCalledWith({
-            message: 'Could not copy the QR code, so the payment link was copied instead.',
+            message: 'Couldn\'t copy the QR code, so the payment link was copied instead.',
         });
     });
 

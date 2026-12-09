@@ -90,7 +90,7 @@ function mount() {
 afterEach(cleanup);
 
 describe('PsbtSignForm own-address picker', () => {
-    it('keeps a cross-network signing address and disables an address that cannot sign', async () => {
+    it('keeps a cross-network signing address and disables an address that can\'t sign', async () => {
         const messaging = mount();
         // The signing address sits in the closed "Signing with"
         // section (Wallet Form Standard); open it to reach the field and icon.
@@ -102,7 +102,7 @@ describe('PsbtSignForm own-address picker', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Choose signing address' }));
         expect(screen.getByTestId('network-lock')).toHaveTextContent('switchable');
-        expect(screen.getByRole('button', { name: 'This address cannot sign on this network.' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'This address can\'t sign on this network.' })).toBeDisabled();
         fireEvent.click(screen.getByRole('button', { name: 'Pick Litecoin signer' }));
 
         await waitFor(() => expect(screen.getByRole('textbox', { name: 'Signing address' })).toHaveValue(LTC_ADDRESS));

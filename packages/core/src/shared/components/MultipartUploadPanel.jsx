@@ -10,6 +10,7 @@
 
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/g01b.js';
 import { Button } from '../../ui/Button.jsx';
 import cardStyles from '../../ui/Card.module.css';
 
@@ -47,11 +48,26 @@ const actions = {
 function ActiveUpload({ totalParts, transactions, currentPart, stage }) {
     if (stage !== 'sending' && stage !== 'assembling') return null;
     const title = stage === 'sending'
-        ? `Uploading part ${currentPart} of ${totalParts}`
-        : 'Waiting for file assembly';
+        ? t('screen.MultipartUploadPanel.uploadingPart', {
+            currentPart,
+            totalParts,
+        }, 'Uploading part {currentPart} of {totalParts}')
+        : t(
+            'screen.MultipartUploadPanel.waitingForFileAssembly',
+            {},
+            'Waiting for file assembly',
+        );
     const detail = stage === 'assembling'
-        ? `All ${totalParts} parts uploaded. Waiting for the file to finish assembling.`
-        : `${totalParts} parts, ${transactions} transactions`;
+        ? t(
+            'screen.MultipartUploadPanel.allPartsUploaded',
+            { totalParts },
+            'All {totalParts} parts uploaded. Waiting for the file to finish assembling.',
+        )
+        : t(
+            'components.multipartUploadPanel.partsAndTransactions',
+            { parts: totalParts, transactions },
+            '{parts} parts, {transactions} transactions',
+        );
     return (
         <section className={cardStyles.card} style={cardLayout} role="status" aria-live="polite">
             <div style={body}>
@@ -66,7 +82,11 @@ function ActiveUpload({ totalParts, transactions, currentPart, stage }) {
 }
 
 function paidTransactionText(count) {
-    return `${count} ${count === 1 ? 'transaction' : 'transactions'} already paid`;
+    return t(
+        'screen.MultipartUploadPanel.paidTransactions',
+        { count },
+        '{count} {count, plural, one {transaction} other {transactions}} already paid',
+    );
 }
 
 function UnfinishedUpload({ upload, onContinue, onDiscard }) {

@@ -332,7 +332,7 @@ describe('ListForkForm copy follows list-edit resolution', () => {
         mountFork(false, WATCHER);
         await forkToRepoint();
         expect(screen.getByText('Now referenced by')).toBeTruthy();
-        expect(screen.getByText(/stays live everywhere it is referenced/)).toBeTruthy();
+        expect(screen.getByText(/stays live everywhere it's referenced/)).toBeTruthy();
         expect(screen.getByText(/itself is unchanged/)).toBeTruthy();
     });
 });
@@ -361,7 +361,7 @@ describe('ListForkForm signs from the list owner', () => {
         await screen.findByLabelText('Tokens');
         await waitFor(() => expect(screen.getByLabelText('From')).toHaveValue(OWNER.address));
         expect(screen.queryByText(/Signed from/)).toBeNull();
-        expect(screen.queryByText(/which is not an address in this wallet/)).toBeNull();
+        expect(screen.queryByText(/which isn't an address in this wallet/)).toBeNull();
         fireEvent.change(screen.getByLabelText('Tokens'), { target: { value: 'NEWTICK' } });
         fireEvent.click(screen.getByRole('button', { name: 'Publish Fork' }));
         await approveConfirm('Add 1 item to list #3069');
@@ -371,24 +371,24 @@ describe('ListForkForm signs from the list owner', () => {
 
     // Edit stays owner-only; Fork of someone else's list forks it into a new
     // list owned by this wallet (LIST format 0 of the resulting members).
-    it('refuses to edit when the wallet does not hold the list owner', async () => {
+    it('refuses to edit when the wallet doesn\'t hold the list owner', async () => {
         mount(ListEditRoute, { walletId: 'w', listRef: editRef, onBack() {}, onDone() {} },
             messagingWith({
                 ...WATCHER,
                 getAddressesByChain: vi.fn().mockResolvedValue({ ...BY_CHAIN }),
                 getListByActionIndex: vi.fn(({ actionIndex }) => Promise.resolve(rows[actionIndex] || null)),
             }));
-        const warning = await screen.findByText(/not an address in this wallet/);
+        const warning = await screen.findByText(/isn't an address in this wallet/);
         expect(warning.textContent).toContain(OWNER.address.slice(0, 8));
-        expect(warning.textContent).toMatch(/This wallet cannot edit it/);
+        expect(warning.textContent).toMatch(/This wallet can't edit it/);
         expect(screen.queryByRole('button', { name: 'Publish Fork' })).toBeNull();
         expect(screen.queryByLabelText('Tokens')).toBeNull();
     });
 
-    it('forks a list the wallet does not own into a new list of its own', async () => {
+    it('forks a list the wallet doesn\'t own into a new list of its own', async () => {
         const messaging = mountOwnerFork({ ...BY_CHAIN });
         expect(await screen.findByLabelText('Tokens')).toBeTruthy();
-        expect(screen.queryByText(/This wallet cannot edit it/)).toBeNull();
+        expect(screen.queryByText(/This wallet can't edit it/)).toBeNull();
         fireEvent.change(screen.getByLabelText('Tokens'), { target: { value: 'NEWTICK' } });
         fireEvent.click(screen.getByRole('button', { name: 'Publish Fork' }));
         await approveConfirm('Create token list of 2 items');
@@ -431,7 +431,7 @@ describe('owner-only list actions', () => {
             walletId: 'w', listRef: { chainId: BTC, actionIndex: '2700' }, onBack() {},
         }, messaging);
 
-        expect(await screen.findByText(/this wallet cannot share it/i)).toBeTruthy();
+        expect(await screen.findByText(/this wallet can't share it/i)).toBeTruthy();
         const action = screen.getByRole('button', { name: 'Share List' });
         expect(action.disabled).toBe(false);
         fireEvent.click(action);
@@ -445,7 +445,7 @@ describe('owner-only list actions', () => {
             walletId: 'w', listRef: { chainId: BTC, actionIndex: '2700' }, onBack() {},
         }, messaging);
 
-        expect(await screen.findByText(/this wallet cannot transfer it/i)).toBeTruthy();
+        expect(await screen.findByText(/this wallet can't transfer it/i)).toBeTruthy();
         const action = screen.getByRole('button', { name: 'Transfer List' });
         expect(action.disabled).toBe(false);
         fireEvent.click(action);
@@ -551,7 +551,7 @@ describe('ListForkForm repoint targets open their edit screens', () => {
         expect(screen.queryByText(/coming soon/)).toBeNull();
     });
 
-    it('a target the shell cannot route stays disabled rather than a dead link', async () => {
+    it('a target the shell can\'t route stays disabled rather than a dead link', async () => {
         mountFork(false, WATCHER, { 'issue-lists': vi.fn() });
         await forkToRepoint();
         expect(screen.getByRole('button', { name: 'Token allow/block lists' }).disabled).toBe(false);
@@ -587,7 +587,7 @@ describe('List forms send an optional MEMO', () => {
         fireEvent.change(await screen.findByLabelText('Tokens'), { target: { value: 'SWAPTEST' } });
         fireEvent.change(screen.getByLabelText(/Memo/, { selector: 'textarea' }), { target: { value: 'a|b' } });
         fireEvent.click(screen.getByRole('button', { name: 'Create Unsigned Transaction' }));
-        expect(await screen.findByText(/Memo cannot contain \| or ;/)).toBeTruthy();
+        expect(await screen.findByText(/Memo can't contain \| or ;/)).toBeTruthy();
     });
 });
 
@@ -595,7 +595,7 @@ describe('ListCreateForm checks token items before publishing', () => {
     const KNOWN = { creator: 'nowner', totalSupply: '100', canonicalTick: 'SWAPTEST' };
     const UNKNOWN = { creator: null, totalSupply: null, canonicalTick: null };
 
-    it('counts valid, duplicate and malformed names, and flags a tick the network does not know', async () => {
+    it('counts valid, duplicate and malformed names, and flags a tick the network doesn\'t know', async () => {
         const getTokenInfo = vi.fn(({ tick }) => Promise.resolve(tick === 'SWAPTEST' ? KNOWN : UNKNOWN));
         mount(ListCreateForm, { walletId: 'w', chainId: DOGE, initialType: '1', onBack() {} }, messagingWith({ getTokenInfo }));
         const input = await screen.findByLabelText('Tokens');
@@ -631,7 +631,7 @@ describe('ListCreateForm checks token items before publishing', () => {
     });
 });
 
-describe('two-step copy does not ask an unlocked wallet for a password', () => {
+describe('two-step copy doesn\'t ask an unlocked wallet for a password', () => {
     // Fork shares Edit's one Add | Remove toggle over one Tokens field, so a
     // fork is never a two-transaction add plus remove from the form.
     it('ListForkForm carries one direction, never a two-transaction review', async () => {

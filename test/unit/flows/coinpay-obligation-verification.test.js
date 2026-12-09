@@ -146,6 +146,21 @@ describe('coinpayAction: refuses to sign an unverified payment', () => {
         })).rejects.toThrow(/is owed by .* not by/);
     });
 
+    it('rejects an obligation with no payer address', async () => {
+        const { payer_address: _payer, ...withoutPayer } = OBLIGATION;
+        await expect(coinpayAction({
+            ...baseOpts,
+            sdkRegistry: fakeSdkRegistry(withoutPayer),
+        })).rejects.toThrow(/has no payer address/);
+    });
+
+    it('rejects an obligation with an empty payer address', async () => {
+        await expect(coinpayAction({
+            ...baseOpts,
+            sdkRegistry: fakeSdkRegistry({ ...OBLIGATION, payer_address: '' }),
+        })).rejects.toThrow(/has no payer address/);
+    });
+
     it('rejects a malformed payee even when the obligation agrees', async () => {
         // A payee the obligation itself vouches for, but which no chain can pay:
         // the output would be unspendable and the coin lost.

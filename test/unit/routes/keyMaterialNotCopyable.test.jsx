@@ -108,7 +108,7 @@ describe('private-key reveal security', () => {
         expect(onBack).toHaveBeenCalledTimes(1);
     });
 
-    it('warns and asks for the password on one form and does not export early', () => {
+    it('warns and asks for the password on one form and doesn\'t export early', () => {
         const { messaging } = draw();
 
         expect(screen.getByText(/Never share this private key/)).toHaveTextContent(
@@ -121,7 +121,7 @@ describe('private-key reveal security', () => {
         expect(messaging.exportPrivateKey).not.toHaveBeenCalled();
     });
 
-    it('does not export on an empty password and marks the field', async () => {
+    it('doesn\'t export on an empty password and marks the field', async () => {
         const { messaging } = draw();
 
         fireEvent.click(screen.getByRole('button', { name: 'I Understand' }));
@@ -155,7 +155,7 @@ describe('private-key reveal security', () => {
         await confirmPassword();
 
         expect(screen.getByRole('alert', { name: 'Form errors' }))
-            .toHaveTextContent('The wallet password is not right.');
+            .toHaveTextContent('The wallet password isn\'t right.');
         expect(screen.queryByText(/internal decrypt detail/i)).toBeNull();
         expect(screen.getByLabelText('Wallet password')).toBeTruthy();
         expect(shownKey()).toBeNull();
@@ -187,7 +187,7 @@ describe('private-key reveal security', () => {
         expect(atWarningForm()).toBeTruthy();
     });
 
-    it('does not carry a revealed key into another address screen', async () => {
+    it('doesn\'t carry a revealed key into another address screen', async () => {
         const { messaging, rerender } = draw();
         await confirmPassword();
         expect(shownKey()).toBeTruthy();

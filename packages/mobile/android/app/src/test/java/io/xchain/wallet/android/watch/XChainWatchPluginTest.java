@@ -10,16 +10,24 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
 
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PluginCall;
 
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.junit.runner.RunWith;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -64,6 +72,38 @@ public final class XChainWatchPluginTest {
         assertEquals("/xc/state:false:19", backend.states.get(1));
         assertNotNull(backend.file);
         assertTrue(backend.file.getPath().endsWith(hash));
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    public void appInfoReadsInstalledPackageVersionAndBuild() {
+        Context application = RuntimeEnvironment.getApplication();
+        String packageName = "io.xchain.wallet.tests.installed";
+        PackageInfo installed = new PackageInfo();
+        installed.packageName = packageName;
+        installed.versionName = "9.8.7";
+        installed.versionCode = 9876543;
+        installed.applicationInfo = new ApplicationInfo();
+        installed.applicationInfo.packageName = packageName;
+        Shadows.shadowOf(application.getPackageManager()).installPackage(installed);
+        Context installedContext = new ContextWrapper(application) {
+            @Override
+            public String getPackageName() {
+                return packageName;
+            }
+        };
+        XChainWatchPlugin appInfoPlugin = new XChainWatchPlugin(
+                true,
+                new WearTransport(backend),
+                result -> result.accept(new XChainWatchPlugin.LinkState(true, true, true)),
+                temporary.getRoot(),
+                installedContext);
+        TestCall call = new TestCall();
+
+        appInfoPlugin.appInfo(call);
+
+        assertEquals("9.8.7", call.result.getString("version"));
+        assertEquals("9876543", call.result.getString("build"));
     }
 
     @Test
@@ -127,14 +167,58 @@ public final class XChainWatchPluginTest {
         assertEquals("alert-1", plugin.events.get(0).getJSObject("value").getString("id"));
     }
 
+    @Test
+    public void openOnPhonePublishesInForegroundAndPostsInBackground() {
+        byte[] payload = "{\"route\":\"/request/req-01\"}".getBytes(StandardCharsets.UTF_8);
+        plugin.foreground = true;
+        plugin.onIntent("openOnPhone", payload);
+        plugin.foreground = false;
+        plugin.onIntent("openOnPhone", payload);
+
+        assertEquals(1, plugin.launchEvents.size());
+        assertEquals("/request/req-01",
+                plugin.launchEvents.get(0).getJSObject("value").getString("route"));
+        assertEquals("/request/req-01", plugin.postedRoute);
+    }
+
+    @Test
+    public void notificationTapPublishesRouteOnce() {
+        Intent intent = new Intent().putExtra(
+                OpenOnPhoneNotice.EXTRA_ROUTE, "/request/req-01");
+
+        plugin.dispatchOpenOnPhone(intent);
+        plugin.dispatchOpenOnPhone(intent);
+
+        assertEquals(1, plugin.launchEvents.size());
+        assertEquals("openOnPhone", plugin.launchEvents.get(0).getString("kind"));
+        assertEquals("/request/req-01",
+                plugin.launchEvents.get(0).getJSObject("value").getString("route"));
+    }
+
     private static String hex(byte[] bytes) {
         StringBuilder result = new StringBuilder(bytes.length * 2);
         for (byte value : bytes) result.append(String.format("%02x", value & 0xff));
         return result.toString();
     }
 
+    private static final class TestCall extends PluginCall {
+        JSObject result;
+
+        TestCall() {
+            super(null, "XChainWatch", "test", "appInfo", new JSObject());
+        }
+
+        @Override
+        public void resolve(JSObject data) {
+            result = data;
+        }
+    }
+
     private static final class RecordingPlugin extends XChainWatchPlugin {
         final List<JSObject> events = new ArrayList<>();
+        final List<JSObject> launchEvents = new ArrayList<>();
+        boolean foreground = true;
+        String postedRoute;
 
         RecordingPlugin(boolean available, WearTransport transport, LinkProbe probe,
                 java.io.File cache) {
@@ -144,6 +228,21 @@ public final class XChainWatchPluginTest {
         @Override
         void publishIntent(JSObject event) {
             events.add(event);
+        }
+
+        @Override
+        void publishLaunchIntent(JSObject event) {
+            launchEvents.add(event);
+        }
+
+        @Override
+        boolean appInForeground() {
+            return foreground;
+        }
+
+        @Override
+        void postOpenOnPhone(String route) {
+            postedRoute = route;
         }
     }
 

@@ -52,6 +52,8 @@ const formPath = join(sharedRoutes, 'BroadcastForm.jsx');
 assert.ok(existsSync(formPath), 'BroadcastForm.jsx exists');
 
 const src = readFileSync(formPath, 'utf8');
+const routesMessagesSrc = readFileSync(join(core, 'src', 'i18n', 'locales', 'en', 'routes.js'), 'utf8');
+const verifySignatureMessagesSrc = readFileSync(join(core, 'src', 'i18n', 'locales', 'en', 'verifySignature.js'), 'utf8');
 const confirmModalSrc = readFileSync(
     join(core, 'src', 'shared', 'components', 'ConfirmActionModal.jsx'),
     'utf8',
@@ -111,7 +113,8 @@ assert.ok(
 );
 assert.ok(/message\.length > MAX_BROADCAST_MESSAGE_LENGTH/.test(src),
     'BroadcastForm measures the message with String.length');
-assert.ok(/<Textarea[\s\S]*?label="Message"[\s\S]*?required[\s\S]*?rows=\{4\}[\s\S]*?maxLength=\{MAX_BROADCAST_MESSAGE_LENGTH\}/.test(src),
+assert.ok(/<Textarea[\s\S]*?label=\{t\('verifySignature\.message', \{\}, 'Message'\)\}[\s\S]*?required[\s\S]*?rows=\{4\}[\s\S]*?maxLength=\{MAX_BROADCAST_MESSAGE_LENGTH\}/.test(src)
+    && /['"]verifySignature\.message['"]:\s*['"]Message['"]/.test(verifySignatureMessagesSrc),
     'BroadcastForm renders the required multi-line Message field with the shared counter');
 for (const removed of ['What do you want to broadcast?', 'Signed transaction code', 'Prepend UTC timestamp', 'Feed name', 'Feed fee']) {
     assert.ok(!src.includes(removed), `BroadcastForm removes ${removed}`);
@@ -125,7 +128,8 @@ assert.ok(
 );
 assert.ok(!/\.VALUE\s*=|\.FEE\s*=|\.MEMO\s*=|toISOString/.test(src),
     'BroadcastForm does not compose feed, oracle, memo, or timestamp fields');
-assert.ok(/<FormAction\s+icon=\{<Icon\.BroadcastIcon \/>\}[\s\S]*?>\s*Announce\s*<\/FormAction>/.test(src),
+assert.ok(/<FormAction\s+icon=\{<Icon\.BroadcastIcon \/>\}[\s\S]*?>\s*\{t\('routes\.manageToken\.broadcast', \{\}, 'Announce'\)\}\s*<\/FormAction>/.test(src)
+    && /['"]routes\.manageToken\.broadcast['"]:\s*['"]Announce['"]/.test(routesMessagesSrc),
     'BroadcastForm uses the green Announce button and broadcast icon');
 
 // --- 7. Core flow -----------------------------------------------------

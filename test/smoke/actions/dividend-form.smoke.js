@@ -41,7 +41,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { flows, decoder } from '../../../packages/core/src/index.js';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 import { surfacesEntry } from '../_action-entries.js';
+import { withEnglishCopy } from '../_localized-source.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -58,7 +60,8 @@ const confirmModalSrc = readFileSync(
 const formPath = join(sharedRoutes, 'DividendForm.jsx');
 assert.ok(existsSync(formPath), 'DividendForm.jsx exists');
 
-const src = readFileSync(formPath, 'utf8');
+const rawSrc = readFileSync(formPath, 'utf8');
+const src = withEnglishCopy(rawSrc);
 
 // --- 1. Single-component export ---------------------------------------
 
@@ -140,12 +143,13 @@ assert.ok(
 // Both ticker fields go through the shared reference grammar (the chain's full
 // TICK_CHARACTERS plus the ^ID form), not a local A-Z regex.
 assert.ok(
-    /tickerReferenceError\(tick, \{ noun: 'Holder-of ticker', allowRef: true \}\)/.test(src)
-        && /tickerReferenceError\(dividendTick, \{ noun: 'Dividend ticker', allowRef: true \}\)/.test(src),
+    /tickerReferenceError\(tick,\s*\{\s*noun: 'Holder-of ticker',\s*allowRef: true,?\s*\}\)/.test(src)
+        && /tickerReferenceError\(dividendTick,\s*\{\s*noun: 'Dividend ticker',\s*allowRef: true,?\s*\}\)/.test(src),
     'validation: ticker grammar',
 );
 assert.ok(
-    /Memo cannot contain \| or ;/.test(src),
+    rawSrc.includes("'screen.AirdropForm.memoInvalid'")
+        && en['screen.AirdropForm.memoInvalid'] === "Memo can't contain | or ; characters.",
     'validation: memo pipe/semicolon',
 );
 

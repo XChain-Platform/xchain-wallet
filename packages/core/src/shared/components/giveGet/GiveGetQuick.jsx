@@ -19,6 +19,7 @@ import { GiveGetSection, GiveGetStaticSection } from './GiveGetSection.jsx';
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/components.js';
 import '../../../i18n/locales/en/issue.js';
+import '../../../i18n/locales/en/screens/g01b.js';
 import '../../../i18n/locales/en/ui.js';
 import styles from './GiveGet.module.css';
 
@@ -135,9 +136,26 @@ function QuickSideCard({ side, fallbackLabel }) {
     const hasAsset = Boolean(side.asset?.chainId && tick);
     const chainName = hasAsset ? registryLib.defaultRegistry().get(side.asset.chainId)?.displayName : null;
     const assetName = hasAsset
-        ? `${side.assetLabel}: ${tick}${chainName ? ` on ${chainName}` : ''}`
-        : `${side.assetLabel}: ${side.assetPlaceholder || t('components.tokenField.selectAToken')}`; // Per-form placeholder (Asset pickers say Select an asset).
-    const amountName = tick ? `${side.amountLabel} (${tick})` : side.amountLabel;
+        ? chainName
+            ? t('screen.GiveGetQuick.assetOnChain', {
+                label: side.assetLabel,
+                tick,
+                chain: chainName,
+            }, '{label}: {tick} on {chain}')
+            : t('screen.GiveGetQuick.asset', {
+                label: side.assetLabel,
+                tick,
+            }, '{label}: {tick}')
+        : t('screen.GiveGetQuick.assetPlaceholder', {
+            label: side.assetLabel,
+            placeholder: side.assetPlaceholder || t('components.tokenField.selectAToken'),
+        }, '{label}: {placeholder}'); // Per-form placeholder (Asset pickers say Select an asset).
+    const amountName = tick
+        ? t('screen.GiveGetQuick.amountWithTicker', {
+            label: side.amountLabel,
+            tick,
+        }, '{label} ({tick})')
+        : side.amountLabel;
     // The ownership note is static help, so it joins the '?' tip instead of
     // sitting as a loose line under the card (U57).
     const ownershipNote = side.ownership && side.ownershipHint ? side.ownershipHint : null;
@@ -249,14 +267,29 @@ export function QuickAddressRow({ label, help, address, placeholder, onPick, pic
     );
 }
 
-function TermsRow({ title: titleProp, summary, onEdit, editLabel = 'Edit' }) {
+function TermsRow({
+    title: titleProp,
+    summary,
+    onEdit,
+    editLabel = t('screen.GiveGetQuick.edit', {}, 'Edit'),
+}) {
     const title = titleProp ?? t('components.giveGet.termsAndFees');
+    const accessibleLabel = (typeof summary === 'string'
+        ? t('screen.GiveGetQuick.editSummary', {
+            editLabel,
+            title: title.toLowerCase(),
+            summary,
+        }, '{editLabel} {title}: {summary}')
+        : t('screen.GiveGetQuick.editTitle', {
+            editLabel,
+            title: title.toLowerCase(),
+        }, '{editLabel} {title}:')).trim();
     return (
         <button
             type="button"
             className={styles.termsRow}
             onClick={onEdit}
-            aria-label={`${editLabel} ${title.toLowerCase()}: ${typeof summary === 'string' ? summary : ''}`.trim()}
+            aria-label={accessibleLabel}
         >
             <span className={styles.termsIcon} aria-hidden="true"><FilterIcon /></span>
             <span className={styles.termsCopy}>

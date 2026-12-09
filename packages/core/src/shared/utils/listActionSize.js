@@ -13,6 +13,9 @@ import {
     variadicActionString,
     variadicSizeMessage,
 } from '../../flows/variadicActionSize.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g16.js';
+import '../../i18n/locales/en/screens/g06.js';
 
 /**
  * Serialize the LIST create and edit formats authored by the list forms.
@@ -56,10 +59,22 @@ export function listActionSize(params) {
 // What the list's entries are called. An edit does not carry the list's type,
 // so it says "items".
 function wordsFor(params) {
-    if (params?.VERSION === '1') return { subject: 'This change', singular: 'item', plural: 'items' };
+    if (params?.VERSION === '1') return {
+        subject: t('screen.listActionSize.thisChange', {}, 'This change'),
+        singular: t('screen.listActionSize.item', {}, 'item'),
+        plural: t('screen.listActionSize.items', {}, 'items'),
+    };
     return params?.TYPE === '1'
-        ? { subject: 'This list', singular: 'token', plural: 'tokens' }
-        : { subject: 'This list', singular: 'address', plural: 'addresses' };
+        ? {
+            subject: t('screen.listActionSize.thisList', {}, 'This list'),
+            singular: t('screen.listActionSize.token', {}, 'token'),
+            plural: t('screen.DispenserDetail.tokens', {}, 'tokens'),
+        }
+        : {
+            subject: t('screen.listActionSize.thisList', {}, 'This list'),
+            singular: t('screen.listActionSize.address', {}, 'address'),
+            plural: t('screen.listActionSize.addresses', {}, 'addresses'),
+        };
 }
 
 /** @param {ReturnType<typeof listActionSize>} size */

@@ -1,36 +1,27 @@
 package io.xchain.wallet.android.wear.ui;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
+/** The About screen's rows, as the Apple Watch StatusRows: one phone row under the facts. */
 public final class StatusRows {
-    public static final String TITLE_KEY = "state.status";
-
-    public enum Kind {
-        FLAG,
-        AGE,
-        NONE,
-        SESSION,
-        SESSION_UNKNOWN,
-        TOGGLE,
-        TEXT
-    }
+    public static final String TITLE_KEY = "w1.about";
+    public static final String APP_NAME_KEY = "about.appName";
+    public static final String VERSION_KEY = "state.version";
+    public static final String PHONE_KEY = "about.phone";
+    public static final String CONNECTED_KEY = "about.connected";
+    public static final String NOT_CONNECTED_KEY = "about.notConnected";
+    public static final String HIDE_AMOUNTS_KEY = "state.hideAmounts";
 
     public static final class Row {
         public final String labelKey;
-        public final Kind kind;
-        public final boolean on;
-        public final Long balancesAt;
-        public final String text;
+        public final String valueKey;
 
-        private Row(String labelKey, Kind kind, boolean on, Long balancesAt, String text) {
+        public Row(String labelKey, String valueKey) {
             this.labelKey = labelKey;
-            this.kind = kind;
-            this.on = on;
-            this.balancesAt = balancesAt;
-            this.text = text;
+            this.valueKey = valueKey;
         }
 
         @Override
@@ -42,67 +33,33 @@ public final class StatusRows {
                 return false;
             }
             Row row = (Row) other;
-            return on == row.on
-                    && Objects.equals(labelKey, row.labelKey)
-                    && kind == row.kind
-                    && Objects.equals(balancesAt, row.balancesAt)
-                    && Objects.equals(text, row.text);
+            return Objects.equals(labelKey, row.labelKey) && Objects.equals(valueKey, row.valueKey);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(labelKey, kind, on, balancesAt, text);
+            return Objects.hash(labelKey, valueKey);
         }
 
         @Override
         public String toString() {
-            return "Row{"
-                    + "labelKey='" + labelKey + '\''
-                    + ", kind=" + kind
-                    + ", on=" + on
-                    + ", balancesAt=" + balancesAt
-                    + ", text='" + text + '\''
-                    + '}';
+            return "Row{labelKey='" + labelKey + "', valueKey='" + valueKey + "'}";
         }
     }
 
     private StatusRows() {}
 
-    public static List<Row> rows(
-            boolean reachable,
-            Long balancesAt,
-            String session,
-            boolean hideAmounts,
-            String appVersion) {
-        List<Row> rows = new ArrayList<>(5);
-        rows.add(new Row("state.phoneReachable", Kind.FLAG, reachable, null, null));
-        rows.add(
-                balancesAt == null
-                        ? new Row("state.lastSync", Kind.NONE, false, null, null)
-                        : new Row("state.lastSync", Kind.AGE, false, balancesAt, null));
-
-        boolean knownSession = reachable
-                && ("unlocked".equals(session) || "locked".equals(session));
-        rows.add(
-                knownSession
-                        ? new Row(
-                                "state.session",
-                                Kind.SESSION,
-                                "locked".equals(session),
-                                null,
-                                null)
-                        : new Row(
-                                "state.session",
-                                Kind.SESSION_UNKNOWN,
-                                false,
-                                null,
-                                null));
-        rows.add(new Row("state.hideAmounts", Kind.TOGGLE, hideAmounts, null, null));
-        rows.add(new Row("state.version", Kind.TEXT, false, null, appVersion));
-        return Collections.unmodifiableList(rows);
+    public static List<Row> rows(boolean reachable) {
+        return Collections.singletonList(
+                new Row(PHONE_KEY, reachable ? CONNECTED_KEY : NOT_CONNECTED_KEY));
     }
 
-    public static String valueKey(Kind kind) {
-        return kind == Kind.SESSION_UNKNOWN ? "state.sessionUnknown" : null;
+    /** The network line under the wallet name: the snapshot's network kind, capitalised. */
+    public static String networkName(String kind) {
+        if (kind == null || kind.trim().isEmpty()) {
+            return "-";
+        }
+        String trimmed = kind.trim();
+        return trimmed.substring(0, 1).toUpperCase(Locale.ROOT) + trimmed.substring(1).toLowerCase(Locale.ROOT);
     }
 }

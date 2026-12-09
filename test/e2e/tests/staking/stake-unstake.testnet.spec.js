@@ -8,7 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { randomBytes } from 'node:crypto';
+import { newSigningKey } from '../../fixtures/signingKey.js';
 import { createWallet, expect, openFromAddress, test } from '../../fixtures/wallet.js';
 import {
     WALLET_UNLOCK,
@@ -46,8 +46,13 @@ const ACTIVATION_TIMEOUT = INDEXED_WAIT_MS + 60 * 60_000;
 const venue = liveVenue();
 const { explorerUrl } = testnetEndpoints();
 
+// A new-key STAKE is VALID only with a KEY_PROOF signed by that key, so the
+// spec keeps the secret for the form's proof step.
+let signingSeed = '';
 function signingPubkey() {
-    return randomBytes(32).toString('hex');
+    const key = newSigningKey();
+    signingSeed = key.seed;
+    return key.pubkey;
 }
 
 test.describe('STAKE and partial UNSTAKE on Bitcoin testnet', () => {
@@ -122,6 +127,7 @@ test.describe('STAKE and partial UNSTAKE on Bitcoin testnet', () => {
             const main = page.getByRole('main');
             await expect(await openFromAddress(main)).toHaveValue(address);
             await main.getByLabel('Signing public key', { exact: true }).fill(pubkey);
+            await main.getByLabel('Signing key secret', { exact: true }).fill(signingSeed);
             await expect(main.getByText('✓ No existing stake for this public key. New stake is selected.'))
                 .toBeVisible({ timeout: 120_000 });
             await main.getByRole('textbox', { name: /^Amount/ }).fill(STAKE_AMOUNT);

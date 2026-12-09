@@ -46,6 +46,12 @@ import { useRecordRevision } from '../hooks/useRecordRevision.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/coSigner.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/common.js';
+import '../../i18n/locales/en/extension.js';
+import '../../i18n/locales/en/palette.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/walletMenu.js';
+import '../../i18n/locales/en/screens/g05.js';
 import styles from './IssueTokenForm.module.css';
 import listStyles from './CoSignerAccountList.module.css';
 
@@ -149,7 +155,7 @@ export function CoSignerAccountList({
             })
             .catch((err) => {
                 // A failed refresh keeps the rows already shown.
-                if (!cancelled && !refresh) setError(userFacingMessage(err, 'Failed to load agent accounts.'));
+                if (!cancelled && !refresh) setError(userFacingMessage(err, t('screen.CoSignerAccountList.loadFailed', {}, 'Failed to load agent accounts.')));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging, listShown, accountsRevision]);
@@ -172,7 +178,7 @@ export function CoSignerAccountList({
     const header = (
         <PageHeader
             onBack={onBack}
-            title="My Agents"
+            title={t('walletMenu.row.agentAccounts', {}, 'My Agents')}
             trailing={(
                 <>
                     <ListFilterMenu
@@ -187,8 +193,8 @@ export function CoSignerAccountList({
                         size="sm"
                         icon={<Icon.PlusIcon />}
                         onClick={onProvision}
-                        aria-label="New agent account"
-                        title="New agent account"
+                        aria-label={t('screen.CoSignerAccountList.newAgentAccount', {}, 'New agent account')}
+                        title={t('screen.CoSignerAccountList.newAgentAccount', {}, 'New agent account')}
                     />
                 </>
             )}
@@ -225,7 +231,7 @@ export function CoSignerAccountList({
     }
 
     if (error) return wrap(<ListPage><StatusMessage variant="error">{error}</StatusMessage></ListPage>);
-    if (!accounts) return wrap(<ListPage><p className={styles.hint}>Loading…</p></ListPage>);
+    if (!accounts) return wrap(<ListPage><p className={styles.hint}>{t('common.loading', {}, 'Loading…')}</p></ListPage>);
 
     // Search matches the name and the shared address, the text a row shows.
     const q = query.trim().toLowerCase();
@@ -246,15 +252,18 @@ export function CoSignerAccountList({
         <ListPage>
             {accounts.length === 0 ? (
                 <EmptyState
-                    title="No agent accounts yet"
-                    body="Create one to let an agent share a 2-of-2 address with this wallet."
+                    title={t('screen.CoSignerAccountList.emptyTitle', {}, 'No agent accounts yet')}
+                    body={t('screen.CoSignerAccountList.emptyBody', {}, 'Create one to let an agent share a 2-of-2 address with this wallet.')}
                 />
             ) : shown.length === 0 ? (
-                <EmptyState title="No matching agent accounts" body="Try another name or address." />
+                <EmptyState
+                    title={t('screen.CoSignerAccountList.noMatchesTitle', {}, 'No matching agent accounts')}
+                    body={t('screen.CoSignerAccountList.noMatchesBody', {}, 'Try another name or address.')}
+                />
             ) : (
                 // One flush list card with divider lines, rows never boxed apart (U41, U58).
                 /* Safari needs an explicit list role because this class removes list styling. */
-                <ul aria-label="Agent accounts" className={listStyles.list} role="list" data-xc-split-list={twoPanel ? '' : undefined}>
+                <ul aria-label={t('palette.navCoSignerAccounts.title', {}, 'Agent accounts')} className={listStyles.list} role="list" data-xc-split-list={twoPanel ? '' : undefined}>
                     {shown.map((a) => {
                         const descriptor = chainRegistry.get(a.chainId);
                         const tile = readWalletTile(a.id);
@@ -268,7 +277,7 @@ export function CoSignerAccountList({
                                     // The initials tile, or the colour, shape and image Edit look saved.
                                     leading={(
                                         <span aria-hidden="true" data-agent-tile="" style={{ '--xc-avatar-shape': tileRadius(tile.shape), display: 'inline-flex' }}>
-                                            <IdentityAvatar name={a.name || 'Agent'} text={walletTileText(a.name)} seed={a.id} context="list" variant="asset" tone={tile.colour} src={tile.image || null} />
+                                            <IdentityAvatar name={a.name || t('screen.CoSignerAccountList.agent', {}, 'Agent')} text={walletTileText(a.name)} seed={a.id} context="list" variant="asset" tone={tile.colour} src={tile.image || null} />
                                         </span>
                                     )}
                                     title={a.name}
@@ -287,7 +296,9 @@ export function CoSignerAccountList({
                                         <span className={listStyles.rowTrailing}>
                                             {descriptor ? <ChainBadge descriptor={descriptor} size="sm" showName={false} /> : null}
                                             <span className={`${listStyles.statusPill} ${a.enabled ? listStyles.statusActive : ''}`}>
-                                                {a.enabled ? 'Active' : 'Turned off'}
+                                                {a.enabled
+                                                    ? t('settings.developer.active', {}, 'Active')
+                                                    : t('coSigner.status.off', {}, 'Turned off')}
                                             </span>
                                         </span>
                                     )}
@@ -306,13 +317,13 @@ export function CoSignerAccountList({
                 <ListDetailSplit
                     measureRef={layoutRef}
                     storageKey="agents"
-                    resizeLabel="Resize the agents list"
-                    resizeHint="Drag to resize the agents list, or press Enter to reset."
+                    resizeLabel={t('screen.CoSignerAccountList.resizeLabel', {}, 'Resize the agents list')}
+                    resizeHint={t('screen.CoSignerAccountList.resizeHint', {}, 'Drag to resize the agents list, or press Enter to reset.')}
                     layoutName="two-panel"
                     list={list}
-                    listLabel="Agent accounts"
+                    listLabel={t('palette.navCoSignerAccounts.title', {}, 'Agent accounts')}
                     detail={renderAccount(shownAccountId)}
-                    detailLabel={selectedAccount.name || 'Agent account'}
+                    detailLabel={selectedAccount.name || t('extension.sign.agentAccount', {}, 'Agent account')}
                 />
             </Screen>
         );

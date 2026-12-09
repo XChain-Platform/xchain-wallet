@@ -19,12 +19,14 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { withEnglishCopy } from '../_localized-source.js';
+
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
-const src = readFileSync(
+const src = withEnglishCopy(readFileSync(
     join(wsRoot, 'packages', 'core', 'src', 'shared', 'routes', 'DispenserDetail.jsx'),
     'utf8',
-);
+));
 
 // Edit stage machine + handler.
 assert.match(src, /const \[editStage, setEditStage\] = useState\(/, 'editStage state exists');

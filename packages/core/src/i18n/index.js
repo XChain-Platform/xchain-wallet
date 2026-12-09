@@ -12,7 +12,7 @@
 //
 // Small runtime built on formatjs (`intl-messageformat`). API surface:
 //
-//   t(key, vars?)            - lookup + interpolate
+//   t(key, vars?, fallback?) - lookup + interpolate
 //   setLocale(locale)        - switch dictionary at runtime (triggers
 //                              onChange callbacks); async when the target
 //                              locale must be lazily loaded first
@@ -92,16 +92,17 @@ const LOCALE_PATH_RE = /\/locales\/([^/]+)\/index\.js$/;
 
 // A browser remembers a module URL whose dynamic import failed (a 404, an
 // offline fetch), so calling the same importer again rejects at once
-// without a request. A locale whose chunk failed is retried by importing
-// its URL with a fresh query, which the module map treats as a new module.
-// The chunk's own imports keep their URLs, so the shared English store is
-// the same instance either way.
+// without a request. A shell may retry such a chunk by importing its URL
+// under a fresh query, which the module map treats as a new module. The
+// chunk's own imports keep their URLs, so the shared English store is the
+// same instance either way.
 //
-// Core holds no variable import() of its own: a shell whose chunks travel
-// over a network (the web app) opts in through enableLocaleChunkRetry. The
-// packaged extension never does, since its chunks ship inside the package
-// and Manifest V3 forbids loading code from a computed URL. Without an
-// importer a later pick simply calls the bundler's own loader again.
+// Core holds no variable import() of its own and never decides whether a
+// fresh URL is safe to run: a fresh query falls outside any per-URL
+// integrity pin, so only a shell whose chunks carry no pin (the web dev
+// server) registers an importer through enableLocaleChunkRetry. A built web
+// page and the packaged extension never do; without an importer a later
+// pick simply calls the bundler's own loader again.
 let freshImport = null;
 const failedChunkUrls = new Map();
 let retryCounter = 0;
@@ -149,8 +150,9 @@ function importFresh(url) {
 }
 
 /**
- * Let a shell retry a failed locale chunk under a fresh URL. The importer
- * receives only a same-origin .js URL that failedChunkUrl accepted.
+ * Let a shell whose chunks carry no integrity pin retry a failed locale
+ * chunk under a fresh URL. The importer receives only a same-origin .js URL
+ * that failedChunkUrl accepted, and must refuse wherever chunks are pinned.
  *
  * @param {(url: string) => Promise<unknown>} importer
  */
@@ -165,7 +167,7 @@ export function enableLocaleChunkRetry(importer) {
  */
 export function __setLazyLocaleLoadersForTests(loaders, importer) {
     LAZY_LOADERS = loaders || {};
-    if (importer) freshImport = importer;
+    freshImport = importer || null;
     failedChunkUrls.clear();
 }
 
@@ -246,8 +248,11 @@ function applyLocale(locale) {
  * chunk, returns a promise that resolves after the chunk loads and the
  * locale is applied; a chunk-load failure keeps the current locale
  * (falling back to English's always-present dictionary) rather than
- * rejecting, and a later pick of that locale retries the chunk under a
- * fresh URL. Only the latest request applies, so a slower chunk cannot
+ * rejecting. A later pick retries the chunk under a fresh URL where a shell
+ * registered an importer (the web dev server), and otherwise calls the
+ * bundler loader again; a built web page recovers through its page-level
+ * preload handler, which checks the pinned chunk before reloading. Only the
+ * latest request applies, so a slower chunk cannot
  * overwrite a newer picker choice. Throws synchronously only when the
  * locale is neither registered nor lazily discoverable.
  *
@@ -271,7 +276,8 @@ export function setLocale(locale) {
     }
     const requestId = ++localeRequestId;
     // After a failed load the original importer only replays the cached
-    // failure, so the retry imports the chunk under a fresh URL.
+    // failure, so a shell that registered an importer retries the chunk
+    // under a fresh URL.
     const retryUrl = failedChunkUrls.get(locale);
     const pending = retryUrl && freshImport ? importFresh(retryUrl) : loader.load();
     return pending
@@ -314,9 +320,10 @@ export function onLocaleChange(fn) {
  *
  * @param {string} key
  * @param {Record<string, string | number>} [vars]
+ * @param {string} [_fallback] source-visible English copy; lookup ignores it
  * @returns {string}
  */
-export function t(key, vars) {
+export function t(key, vars, _fallback) {
     const dict = DICTIONARIES[currentLocale] ?? DICTIONARIES.en;
     const localized = dict[key];
     const raw = localized ?? DICTIONARIES.en[key] ?? key;

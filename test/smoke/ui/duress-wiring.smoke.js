@@ -32,6 +32,10 @@ const rowSrc = readFileSync(
     join(wsRoot, 'packages', 'core', 'src', 'shared', 'components', 'settings', 'DuressPassphraseRow.jsx'),
     'utf8',
 );
+const rowEnglishSrc = readFileSync(
+    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'screens', 'g02a.js'),
+    'utf8',
+);
 const flowsIndex = readFileSync(
     join(wsRoot, 'packages', 'core', 'src', 'flows', 'index.js'),
     'utf8',
@@ -69,9 +73,12 @@ assert.equal(
 );
 // Lockout still increments after a duress trip; observer must not
 // see any difference.
+// The bad-password branch now records the failure before it checks the duress
+// passphrase, so nothing the trip does can skip the increment. Both calls must
+// sit inside that branch, before its `} else {`.
 assert.match(
     lockedSrc,
-    /tripDuressIfMatch\(password\)[\s\S]{0,200}recordLockoutFailure\(\)/,
+    /if \(isBadPassword\) \{(?:(?!\} else \{)[\s\S])*recordLockoutFailure\(\)(?:(?!\} else \{)[\s\S])*tripDuressIfMatch\(password\)/,
     'duress trip does not skip lockout increment',
 );
 
@@ -93,8 +100,13 @@ assert.match(rowSrc, /clearDuressPassphrase/, 'row imports clear');
 assert.match(rowSrc, /pass !== confirm/, 'set form requires matching confirm');
 assert.match(
     rowSrc,
-    /Passphrases do not match/,
-    'mismatch error copy present',
+    /t\('screen\.DuressPassphraseRow\.passphrasesDontMatch'/,
+    'mismatch error uses its translation key',
+);
+assert.match(
+    rowEnglishSrc,
+    /"screen\.DuressPassphraseRow\.passphrasesDontMatch": "Passphrases don't match\."/,
+    'mismatch error English copy is present',
 );
 // Errors surface through SettingsInlineForm, which draws the error
 // StatusMessage (role="alert" at runtime) above the form card. The storage-write failure records a "Try again" retry; the

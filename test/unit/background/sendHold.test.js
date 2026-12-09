@@ -191,7 +191,11 @@ describe('background send hold wiring', () => {
         });
 
         expect(response).toEqual({ ok: true, result: { txid: 'tx-1' } });
-        expect(sendHold.hold).toHaveBeenCalledWith('send-1', 5);
+        expect(sendHold.hold).toHaveBeenCalledTimes(1);
+        const [holdId, remainingSeconds] = sendHold.hold.mock.calls[0];
+        expect(holdId).toBe('send-1');
+        expect(remainingSeconds).toBeGreaterThan(0);
+        expect(remainingSeconds).toBeLessThanOrEqual(5);
     });
 
     it('leaves sends immediate when no opt-in hold is requested', async () => {

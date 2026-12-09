@@ -29,6 +29,8 @@ import { readWalletTile, tileRadius, WALLET_TILE_EVENT, walletTileText } from '.
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/balances.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/g02b.js';
 
 /**
  * Hero block at the top of Home: total fiat value across every
@@ -155,7 +157,7 @@ export function TotalBalanceHero({ walletName = '', rangeChange = null, rows, wa
     // and beside priced rows it is a floor, the way the row itself says.
     const unreadRows = (rows || []).filter((row) => row?.unavailable === 'all' || row?.unavailable === 'partial');
     const balanceUnread = unreadRows.length > 0 && Number(total) === 0;
-    const balanceFloor = unreadRows.length > 0 && !balanceUnread ? 'At least ' : '';
+    const balanceIsFloor = unreadRows.length > 0 && !balanceUnread;
     // The swap row shows the total in a coin instead of fiat: the filtered
     // network's coin, or BTC across every network, priced from the same
     // native price map as the change line. Without that price it stays off.
@@ -176,20 +178,26 @@ export function TotalBalanceHero({ walletName = '', rangeChange = null, rows, wa
     const coinAmount = showInCoin
         ? new Intl.NumberFormat(fiatLocale, { maximumFractionDigits: 8 }).format(Number(total) / unitPrice)
         : null;
-    const balanceDisplay = showInCoin
-        ? `${balanceFloor}${coinAmount}`
+    const balanceAmount = showInCoin
+        ? coinAmount
         : testCoinsOnly
-        ? 'Test coins have no value'
+        ? t('screen.TotalBalanceHero.testCoinsHaveNoValue', undefined, 'Test coins have no value')
         : balanceUnread
-            ? 'Balance unavailable'
-            : `${balanceFloor}${formatFiatAmount(total, fiatCurrency, fiatLocale, true)}`;
-    const balanceSpeech = showInCoin
-        ? `${balanceFloor}${coinAmount} ${unitTick}`
+            ? t('send.balance.unknown', undefined, 'Balance unavailable')
+            : formatFiatAmount(total, fiatCurrency, fiatLocale, true);
+    const balanceDisplay = balanceIsFloor && !testCoinsOnly && !balanceUnread
+        ? t('screen.TotalBalanceHero.atLeastAmount', { amount: balanceAmount }, 'At least {amount}')
+        : balanceAmount;
+    const speechAmount = showInCoin
+        ? `${coinAmount} ${unitTick}`
         : testCoinsOnly
-        ? 'Test coins have no value'
+        ? t('screen.TotalBalanceHero.testCoinsHaveNoValue', undefined, 'Test coins have no value')
         : balanceUnread
-            ? 'Balance unavailable'
-            : `${balanceFloor}${formatFiatAmountForSpeech(total, fiatCurrency, fiatLocale)}`;
+            ? t('send.balance.unknown', undefined, 'Balance unavailable')
+            : formatFiatAmountForSpeech(total, fiatCurrency, fiatLocale);
+    const balanceSpeech = balanceIsFloor && !testCoinsOnly && !balanceUnread
+        ? t('screen.TotalBalanceHero.atLeastAmount', { amount: speechAmount }, 'At least {amount}')
+        : speechAmount;
     const balanceIsMessage = testCoinsOnly || balanceUnread;
     // The hero's own toggles, the same rows a token's balance hero offers;
     // a checked row means the chart or the balance is on screen.

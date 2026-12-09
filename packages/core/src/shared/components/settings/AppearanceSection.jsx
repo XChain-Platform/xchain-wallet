@@ -32,20 +32,22 @@ import {
 } from './_settingsPrimitives.jsx';
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/settings.js';
+import '../../../i18n/locales/en/screens/g01d.js';
+import '../../../i18n/locales/en/screens/pinned18.js';
 
 export const THEME_OPTIONS = /** @type {const} */ ([
-    { value: 'system', label: 'System default' },
-    { value: 'light', label: 'Light' },
-    { value: 'dark', label: 'Dark' },
+    { value: 'system', label: t('screen.AppearanceSection.systemDefault', {}, 'System default') },
+    { value: 'light', label: t('screen.AppearanceSection.light', {}, 'Light') },
+    { value: 'dark', label: t('screen.AppearanceSection.dark', {}, 'Dark') },
 ]);
 
 // Short names under the "Reduce motion" title (On reduces always, Off never,
 // System follows the device), so the row's dropdown fits beside its title on
 // a 360px phone and at large text (2026-11-15 wall check).
 export const REDUCED_MOTION_OPTIONS = /** @type {const} */ ([
-    { value: 'auto', label: 'System' },
-    { value: 'always', label: 'On' },
-    { value: 'never', label: 'Off' },
+    { value: 'auto', label: t('screen.AppearanceSection.system', {}, 'System') },
+    { value: 'always', label: t('settings.page.on', {}, 'On') },
+    { value: 'never', label: t('settings.privacy.off', {}, 'Off') },
 ]);
 
 /** The Theme row's current value as its option reads. */
@@ -74,7 +76,11 @@ export function AppearanceSection({ only = null } = {}) {
         try {
             await update({ theme: next });
         } catch (err) {
-            setSaveError(userFacingMessage(err, 'Could not save appearance settings. Try again.'));
+            setSaveError(userFacingMessage(err, t(
+                'screen.AppearanceSection.saveFailed',
+                undefined,
+                "Couldn't save appearance settings. Try again.",
+            )));
             // eslint-disable-next-line no-console
             console.error('appearance.theme update failed:', err);
         }
@@ -84,7 +90,11 @@ export function AppearanceSection({ only = null } = {}) {
         try {
             await update({ reducedMotion: next });
         } catch (err) {
-            setSaveError(userFacingMessage(err, 'Could not save appearance settings. Try again.'));
+            setSaveError(userFacingMessage(err, t(
+                'screen.AppearanceSection.saveFailed',
+                undefined,
+                "Couldn't save appearance settings. Try again.",
+            )));
             // eslint-disable-next-line no-console
             console.error('appearance.reducedMotion update failed:', err);
         }

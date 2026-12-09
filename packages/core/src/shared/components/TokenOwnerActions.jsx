@@ -29,6 +29,7 @@ import { ActionList, ActionListItem } from './ActionList.jsx';
 import { formatTokenQuantity } from '../utils/amountFormat.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/gatedPublish.js';
+import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/history.js';
 import '../../i18n/locales/en/palette.js';
 import '../../i18n/locales/en/routes.js';
@@ -36,6 +37,7 @@ import '../../i18n/locales/en/settings.js';
 import '../../i18n/locales/en/tokenDetail.js';
 import '../../i18n/locales/en/ui.js';
 import '../../i18n/locales/en/walletDetails.js';
+import '../../i18n/locales/en/screens/g02b.js';
 
 // The seven independent ISSUE v3 lock flags mirror TokenAdminForm.
 export const LOCK_FLAG_KEYS = ['max_supply', 'max_mint', 'mint', 'mint_supply', 'description', 'sleep', 'callback'];
@@ -270,7 +272,7 @@ const MANAGE_ACTION_DESCRIPTION_KEYS = {
     dispenser: 'routes.manageToken.descriptions.dispenser',
     dividend: 'routes.manageToken.descriptions.dividend',
     artwork: 'routes.manageToken.descriptions.artwork',
-    description: 'routes.manageToken.descriptions.description',
+    description: 'routes.manageToken.descriptions.description', // i18n-ignore: translation key
     'gated-content': 'routes.manageToken.descriptions.gatedContent',
     'official-list': 'routes.manageToken.descriptions.officialList',
     controller: 'routes.manageToken.descriptions.controller',
@@ -297,11 +299,11 @@ function manageActionDescription(id, paused) {
 // The issuer's action groups, in page order. Any action not named here
 // lands in a last "More" group so nothing is ever dropped.
 const MANAGE_ACTION_GROUPS = [
-    { id: 'supply', title: 'Supply', ids: ['destroy', 'issue-subtoken', 'lock-settings', 'mint', 'mint-settings'] },
-    { id: 'distribute', title: 'Distribute', ids: ['airdrop', 'broadcast', 'dispenser', 'dividend', 'oracle'] },
-    { id: 'page', title: 'Token page', ids: ['artwork', 'description', 'gated-content', 'official-list'] },
-    { id: 'ownership', title: 'Ownership', ids: ['controller', 'controller-unbind', 'sell-name', 'transfer'] },
-    { id: 'rules', title: 'Rules and automation', ids: ['access-lists', 'bridge', 'callback-settings', 'execute-callback', 'pause-token', 'shared-block-list'] },
+    { id: 'supply', title: t('screen.TokenOwnerActions.supply', undefined, 'Supply'), ids: ['destroy', 'issue-subtoken', 'lock-settings', 'mint', 'mint-settings'] },
+    { id: 'distribute', title: t('screen.TokenOwnerActions.distribute', undefined, 'Distribute'), ids: ['airdrop', 'broadcast', 'dispenser', 'dividend', 'oracle'] },
+    { id: 'page', title: t('screen.TokenOwnerActions.tokenPage', undefined, 'Token page'), ids: ['artwork', 'description', 'gated-content', 'official-list'] },
+    { id: 'ownership', title: t('components.giveGet.ownership', undefined, 'Ownership'), ids: ['controller', 'controller-unbind', 'sell-name', 'transfer'] },
+    { id: 'rules', title: t('screen.TokenOwnerActions.rulesAndAutomation', undefined, 'Rules and automation'), ids: ['access-lists', 'bridge', 'callback-settings', 'execute-callback', 'pause-token', 'shared-block-list'] },
 ];
 
 /** Every action id the issuer's groups carry, for the page to leave out of its main list. */
@@ -313,7 +315,7 @@ function groupManageActions(actions) {
     const groups = MANAGE_ACTION_GROUPS
         .map((group) => ({ ...group, actions: actions.filter((action) => group.ids.includes(action.id)).sort(byLabel) }));
     const rest = actions.filter((action) => !named.has(action.id)).sort(byLabel);
-    if (rest.length) groups.push({ id: 'more', title: 'More', actions: rest });
+    if (rest.length) groups.push({ id: 'more', title: t('screen.TokenOwnerActions.more', undefined, 'More'), actions: rest });
     return groups.filter((group) => group.actions.length > 0);
 }
 

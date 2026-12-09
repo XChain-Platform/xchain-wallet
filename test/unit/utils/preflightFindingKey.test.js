@@ -29,21 +29,21 @@ describe('consensusRefusalMessage', () => {
         const raw = 'invalid: future internal consensus wording';
         const finding = refusal(raw);
         expect(consensusRefusalMessage(finding))
-            .toBe('This action would be refused for a reason the wallet could not explain.');
+            .toBe('This action would be refused for a reason the wallet couldn\'t explain.');
         expect(consensusRefusalDetail(finding)).toBe('future internal consensus wording');
     });
 
     it('hides the encoder service\'s uninformative internal error', () => {
         const finding = refusal('invalid: Internal encoder error');
         expect(consensusRefusalMessage(finding))
-            .toBe('This action would be refused for a reason the wallet could not explain.');
+            .toBe('This action would be refused for a reason the wallet couldn\'t explain.');
         expect(consensusRefusalDetail(finding)).toBe('Internal encoder error');
     });
 
     it('keeps addresses and access-list numbers in a specific refusal', () => {
-        const reason = 'address tb1qexample is not on allow-list #42';
+        const reason = 'address tb1qexample isn\'t on allow-list #42';
         expect(consensusRefusalMessage(refusal(`invalid: ${reason}`)))
-            .toBe('This action would be refused because address tb1qexample is not on allow-list #42.');
+            .toBe('This action would be refused because address tb1qexample isn\'t on allow-list #42.');
     });
 
     it('describes every refusal as a pre-send result', () => {

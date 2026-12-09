@@ -16,7 +16,10 @@ import { assertBuiltActionMatchesIntent } from '../../../packages/core/src/flows
 const SOURCE = 'bcrt1qsource';
 const DEST = 'bcrt1qdest';
 const ACTION = `SEND|0|JDOG|1|${DEST}|a long memo`;
-const P2SH_CARRIER = { address: '2Ncarrier', scriptPubKeyHex: 'a914cc', scriptType: 'p2sh', value: 6000 };
+// The P2SH commitment of the returned carrier script 51 (OP_HASH160 hash160(51) OP_EQUAL).
+const P2SH_CARRIER = {
+    address: '2Ncarrier', scriptPubKeyHex: 'a914da1745e9b549bd0bfa1a569971c77eba30cd5a4b87', scriptType: 'p2sh', value: 6000,
+};
 const CHANGE = { address: SOURCE, scriptPubKeyHex: '0014aa', scriptType: 'p2wpkh', value: 90000 };
 
 function sdkWith(outputs, { carrierOk = true } = {}) {

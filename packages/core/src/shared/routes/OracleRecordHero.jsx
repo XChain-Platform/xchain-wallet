@@ -16,6 +16,8 @@
 import { useId, useState } from 'react';
 import { Icon } from '@xchain-wallet/core/ui';
 import { branding as brandingLib, registry as registryLib } from '@xchain-wallet/core';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g10c.js';
 import { AddressText } from '../../ui/AddressText.jsx';
 import { neutralizeControlText } from '../utils/textHardening.js';
 import { sinceMonthText } from './oracleRecordSeries.js';
@@ -47,8 +49,13 @@ export function OracleRecordHero({ chainId, address, name, record, markets }) {
     // G99: an unnamed oracle is titled by its address, whole when it fits,
     // and then needs no second address line.
     const safeName = neutralizeControlText(name, { maxLength: 80 });
-    const kind = descriptor?.displayName ? `Prediction market oracle on ${descriptor.displayName}` : 'Prediction market oracle';
-    const count = `${total} market${total === 1 ? '' : 's'}${since ? ` since ${since}` : ''}`;
+    const identityLine = descriptor?.displayName
+        ? since
+            ? t('screen.OracleRecordHero.identityOnNetworkSince', { network: descriptor.displayName, count: total, since }, 'Prediction market oracle on {network} · {count, plural, one {# market} other {# markets}} since {since}')
+            : t('screen.OracleRecordHero.identityOnNetwork', { network: descriptor.displayName, count: total }, 'Prediction market oracle on {network} · {count, plural, one {# market} other {# markets}}')
+        : since
+            ? t('screen.OracleRecordHero.identitySince', { count: total, since }, 'Prediction market oracle · {count, plural, one {# market} other {# markets}} since {since}')
+            : t('screen.OracleRecordHero.identity', { count: total }, 'Prediction market oracle · {count, plural, one {# market} other {# markets}}');
 
     return (
         <section className={local.identityCard} aria-labelledby={titleId} data-oracle-identity="">
@@ -72,7 +79,7 @@ export function OracleRecordHero({ chainId, address, name, record, markets }) {
             {safeName ? (
                 <p className={local.identityAddress}><AddressText address={String(address || '')} size="sm" /></p>
             ) : null}
-            <p className={local.identityLine}>{kind} · {count}</p>
+            <p className={local.identityLine}>{identityLine}</p>
         </section>
     );
 }

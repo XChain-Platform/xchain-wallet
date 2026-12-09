@@ -255,4 +255,27 @@ describe('removeWallet', () => {
         ]);
         expect(result.removed.pendingTxs).toBe(1);
     });
+
+    it('preserves an imported-key id attached to another wallet account', async () => {
+        const { records, storedWallets, vault } = makeVault();
+        records.accounts.push(
+            { id: 'account-target', walletId: 'target' },
+            { id: 'account-other', walletId: 'other' },
+        );
+        records.addresses.push({
+            id: 'smuggled',
+            accountId: 'account-other',
+            address: 'other-owned',
+        });
+        storedWallets.get('target').importedKeys.push({ addressId: 'smuggled' });
+
+        const result = await removeWallet({ vault, walletId: 'target' });
+
+        expect(records.addresses).toEqual([{
+            id: 'smuggled',
+            accountId: 'account-other',
+            address: 'other-owned',
+        }]);
+        expect(result.removed.addresses).toBe(0);
+    });
 });

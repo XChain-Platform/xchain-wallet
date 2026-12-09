@@ -200,7 +200,7 @@ describe('list first-load states', () => {
         expect(await screen.findByRole('status', { name: 'Loading prediction markets' })).toBeInTheDocument();
         await waitFor(() => expect(bets).toHaveBeenCalledOnce());
         await act(async () => firstLoad.reject(new Error('private transport detail')));
-        expect(await screen.findByText('Could not load positions for any of your addresses.')).toBeInTheDocument();
+        expect(await screen.findByText("Couldn't load positions for any of your addresses.")).toBeInTheDocument();
         expect(document.body).not.toHaveTextContent('private transport detail');
 
         fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));

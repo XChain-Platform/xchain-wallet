@@ -27,10 +27,12 @@ let approvalAdapter = null;
 
 export function injectApprovalAdapter(adapter) {
     if (!adapter || typeof adapter !== 'object') {
+        // i18n-ignore: developer-only diagnostic
         throw new TypeError('Approval adapter must be an object.');
     }
     for (const method of ADAPTER_METHODS) {
         if (typeof adapter[method] !== 'function') {
+            // i18n-ignore: developer-only diagnostic
             throw new TypeError(`Approval adapter is missing ${method}().`);
         }
     }
@@ -39,7 +41,7 @@ export function injectApprovalAdapter(adapter) {
 
 function invoke(method, args) {
     if (!approvalAdapter) {
-        throw new Error('Approval adapter has not been injected.');
+        throw new Error(/* i18n-ignore: developer-only diagnostic */ 'Approval adapter has not been injected.');
     }
     return approvalAdapter[method](...args);
 }

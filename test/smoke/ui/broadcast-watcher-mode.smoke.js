@@ -21,6 +21,10 @@ const formSrc = readFileSync(
     join(wsRoot, 'packages', 'core', 'src', 'shared', 'routes', 'BroadcastForm.jsx'),
     'utf8',
 );
+const routesMessagesSrc = readFileSync(
+    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'routes.js'),
+    'utf8',
+);
 
 assert.match(formSrc, /import \{ useWalletMode \} from '\.\.\/hooks\/useWalletMode\.js';/);
 assert.match(formSrc, /import \{ ResultScreen \} from '\.\.\/components\/ResultScreen\.jsx';/);
@@ -33,7 +37,8 @@ assert.match(formSrc, /if \(!isWatcherMode && !isHwSource && \(!signerReady && p
 assert.match(formSrc, /if \(result\?\.psbtHex && !txid\) \{[\s\S]+?<ResultScreen/);
 assert.match(formSrc, /singleEncode = !isWatcherMode/);
 assert.match(formSrc, /<ConfirmActionModal[\s\S]+?credentials=\{<p[^>]*>\{t\('common\.watcherBuildsUnsigned'\)\}<\/p>\}/);
-assert.match(formSrc, /<FormAction[\s\S]+?<Icon\.BroadcastIcon \/>[\s\S]+?>\s*Announce\s*<\/FormAction>/);
+assert.match(formSrc, /<FormAction[\s\S]+?<Icon\.BroadcastIcon \/>[\s\S]+?>\s*\{t\('routes\.manageToken\.broadcast', \{\}, 'Announce'\)\}\s*<\/FormAction>/);
+assert.match(routesMessagesSrc, /['"]routes\.manageToken\.broadcast['"]:\s*['"]Announce['"]/);
 assert.match(formSrc, /\{ VERSION: '0', MESSAGE: message \}/);
 assert.doesNotMatch(formSrc, /broadcastSignedTxRequest|Signed transaction code/);
 console.log('broadcast-watcher-mode smoke OK');

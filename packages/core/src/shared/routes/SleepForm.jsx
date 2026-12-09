@@ -10,8 +10,17 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/issue.js';
 import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/ui.js';
+import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/pinned14.js';
 // Network, From and the fee selector come from the standard
 // FromSection and FeeSection.
 import { Button, FormNotice, FormPage, Icon, IconSelect, Input, PageHeader, Screen, StatusMessage, useFormErrors } from '@xchain-wallet/core/ui';
@@ -77,6 +86,9 @@ import {
     TOKEN_RECORD_GATE_KEYS, tokenRecordChangedMessage, tokenRecordChangedSince,
 } from '../utils/tokenRecordDrift.js';
 import { invalidateTokenInfo } from '../utils/tokenInfoCache.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned14c.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const NO_ACKNOWLEDGMENTS = new Set();
@@ -146,7 +158,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
         initialFromAddress,
         lockedToken,
         noAddressMessage:
-            'No addresses on any network yet. Use Receive to generate one first.',
+            t("unbindForm.noAddresses", {}, "No addresses on any network yet. Use Receive to generate one first."),
     });
 
     const [ticker, setTicker] = useState(isTick ? (initialTick || '') : '');
@@ -320,14 +332,14 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
         ? reviewedResumeBlock
         : calculatedResumeBlock;
     const wakeCondition = effectiveResumeMode === 'resume'
-        ? 'Immediately.'
+        ? t("screen.SleepForm.immediately", {}, "Immediately.")
         : effectiveResumeMode === 'indefinite'
-            ? 'Only when the token owner resumes it.'
+            ? t("screen.SleepForm.onlyWhenTheTokenOwnerResumesIt", {}, "Only when the token owner resumes it.")
             : displayedResumeBlock == null
-                ? 'Enter a valid duration to calculate the wake block.'
+                ? t("screen.SleepForm.enterAValidDurationToCalculateTheWakeBlock", {}, "Enter a valid duration to calculate the wake block.")
                 : isTick
-                    ? `At block ${String(displayedResumeBlock)}, or earlier if the token owner resumes it.`
-                    : `Automatically at block ${String(displayedResumeBlock)}. The address cannot wake itself early.`;
+                    ? t("screen.SleepForm.atBlockValue0OrEarlierIfTheTokenOwnerResumesIt", { value0: String(displayedResumeBlock) }, "At block {value0}, or earlier if the token owner resumes it.")
+                    : t('screen.SleepForm.addressWakeBlock', { block: String(displayedResumeBlock) }, "Automatically at block {block}. The address can't wake itself early.");
 
     const actionParams = useMemo(() => {
         /** @type {Record<string, string>} */
@@ -366,32 +378,36 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
     } : null), [chainId, decoded, reviewWarningIds]);
 
     function validationError(height, { requireHeight = true } = {}) {
-        if (!chainId || !fromAddress) return 'Pick a source address first.';
+        if (!chainId || !fromAddress) return t('screen.CreateOrderForm.sourceAddressRequired', undefined, 'Pick a source address first.');
         if (isTick) {
-            const tickerError = tickerReferenceError(ticker, { noun: 'Token', allowRef: true });
+            const tickerError = tickerReferenceError(ticker, { noun: t("execute.tokenLabel", {}, "Token"), allowRef: true });
             if (tickerError) return tickerError;
         }
         if (descriptor?.coin && descriptor?.networkKind && !isValidAddressForChain(
             fromAddress.address,
             descriptor.coin,
             descriptor.networkKind,
-        )) return `The selected source address is not valid for ${descriptor.displayName || 'this network'}.`;
-        if (!fromAddress.derivationPath && !fromAddress.id) return 'The selected source address is missing its wallet identifier.';
-        if (isTick && sleepLocked) return `Pause and resume are permanently locked for ${ticker}.`;
+        )) return t(
+            'screen.SleepForm.invalidSourceForChain',
+            { chain: descriptor.displayName || t("send.rbf.thisChain", {}, "this network") },
+            "The selected source address isn't valid for {chain}.",
+        );
+        if (!fromAddress.derivationPath && !fromAddress.id) return t("screen.SleepForm.theSelectedSourceAddressIsMissingItsWalletIdentifier", {}, "The selected source address is missing its wallet identifier.");
+        if (isTick && sleepLocked) return t("screen.SleepForm.pauseAndResumeArePermanentlyLockedForValue0", { value0: ticker }, "Pause and resume are permanently locked for {value0}.");
         if (effectiveResumeMode === 'until') {
-            if (!durationBlocks) return 'Enter a duration in blocks.';
-            if (!/^\d+$/.test(durationBlocks)) return 'Duration must be a whole number of blocks.';
-            if (durationBlockCount === 0) return 'Duration must be at least 1 block.';
-            if (!Number.isSafeInteger(durationBlockCount)) return 'Duration is too large. Enter fewer blocks.';
+            if (!durationBlocks) return t("screen.SleepForm.enterADurationInBlocks", {}, "Enter a duration in blocks.");
+            if (!/^\d+$/.test(durationBlocks)) return t("screen.SleepForm.durationMustBeAWholeNumberOfBlocks", {}, "Duration must be a whole number of blocks.");
+            if (durationBlockCount === 0) return t("screen.SleepForm.durationMustBeAtLeast1Block", {}, "Duration must be at least 1 block.");
+            if (!Number.isSafeInteger(durationBlockCount)) return t("screen.SleepForm.durationIsTooLargeEnterFewerBlocks", {}, "Duration is too large. Enter fewer blocks.");
             if (requireHeight && resumeBlockFor(height, durationBlockCount) == null) {
                 if (!Number.isSafeInteger(height) || height < 0) {
-                    return 'The current block is unavailable, so the wake block cannot be calculated. Try again when the network is available.';
+                    return t("screen.SleepForm.currentBlockUnavailable", {}, "The current block is unavailable, so the wake block can't be calculated. Try again when the network is available.");
                 }
-                return 'Duration is too large. Enter fewer blocks.';
+                return t("screen.SleepForm.durationIsTooLargeEnterFewerBlocks", {}, "Duration is too large. Enter fewer blocks.");
             }
         }
         const m = memo.trim();
-        if (m.includes('|') || m.includes(';')) return 'Memo cannot contain "|" or ";".';
+        if (m.includes('|') || m.includes(';')) return t('screen.CrossChainOrderForm.memoCanTContainOr', undefined, 'Memo can\'t contain "|" or ";".');
         const tooLong = memoLengthError(m);
         if (tooLong) return tooLong;
         return null;
@@ -399,7 +415,11 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
 
     async function refreshHeight({ fresh = false } = {}) {
         if (flowsLib.isDemoWallet(walletId) || typeof messaging?.getIndexerWatermark !== 'function') {
-            throw new Error('The current block could not be refreshed. Check your connection and try again.');
+            throw new Error(t(
+                'screen.SleepForm.currentBlockRefreshFailed',
+                undefined,
+                "The current block couldn't be refreshed. Check your connection and try again.",
+            ));
         }
         const requestedChainId = chainId;
         try {
@@ -409,12 +429,16 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
             });
             const value = response?.watermark;
             const height = value == null ? null : Number(value);
-            if (!Number.isSafeInteger(height) || height < 0) throw new Error('invalid height');
-            if (chainIdRef.current !== requestedChainId) throw new Error('network changed');
+            if (!Number.isSafeInteger(height) || height < 0) throw new Error('invalid height'); // i18n-ignore: internal rejection reason, never rendered
+            if (chainIdRef.current !== requestedChainId) throw new Error('network changed'); // i18n-ignore: internal rejection reason, never rendered
             setCurrentHeight(height);
             return height;
         } catch {
-            throw new Error('The current block could not be refreshed. Check your connection and try again.');
+            throw new Error(t(
+                'screen.SleepForm.currentBlockRefreshFailed',
+                undefined,
+                "The current block couldn't be refreshed. Check your connection and try again.",
+            ));
         }
     }
 
@@ -429,7 +453,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
             return err.message;
         }
         if (height >= wakeBlock) {
-            return `Wake block ${String(wakeBlock)} has passed. Go back and choose a new duration.`;
+            return t("screen.SleepForm.wakeBlockValue0HasPassedGoBackAndChooseANewDuration", { value0: String(wakeBlock) }, "Wake block {value0} has passed. Go back and choose a new duration.");
         }
         return null;
     }
@@ -554,13 +578,13 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
         // G22: an empty Token (Pause token) is marked on the field and takes the cursor.
         if (isTick && !ticker.trim()) {
             setFormError(null);
-            formErrors.validate({ 'sleep-token': 'Pick the token to pause or resume.' });
+            formErrors.validate({ 'sleep-token': t("screen.SleepForm.pickTheTokenToPauseOrResume", {}, "Pick the token to pause or resume.") });
             setTimeout(() => document.getElementById('sleep-token')?.focus(), 0);
             return;
         }
         // The token's state picks pause or resume: no review until it is read.
         if (isTick && sleepRead !== 'ready') {
-            formErrors.fail(tokenReadError || 'Wait for the wallet to finish reading the token state.');
+            formErrors.fail(tokenReadError || t("screen.SleepForm.waitForTheWalletToFinishReadingTheTokenState", {}, "Wait for the wallet to finish reading the token state."));
             return;
         }
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
@@ -581,7 +605,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
                 // A tick read before it was issued can sit cached as unknown, so
                 // the refused tap asks again.
                 invalidateTokenInfo(chainId, ticker);
-                setFormError(`Wait for the wallet to verify the current owner of ${ticker}.`);
+                setFormError(t("screen.SleepForm.waitForTheWalletToVerifyTheCurrentOwnerOfValue0", { value0: ticker }, "Wait for the wallet to verify the current owner of {value0}."));
                 return;
             }
             if (isTick && issuerEligibility.error) {
@@ -662,7 +686,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
                 setStage('done');
             } catch (err) {
                 const isBadPassword = err?.name === 'InvalidPasswordError';
-                setSubmitError(isBadPassword ? 'Incorrect password.' : submitFailureMessage(err, {
+                setSubmitError(isBadPassword ? t("composeMessage.incorrectPassword", {}, "Incorrect password.") : submitFailureMessage(err, {
                     chainId,
                     coinTicker,
                     mandatory: nativeFee.mandatory,
@@ -678,11 +702,15 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
 
     function handleBuildAnother() { setResult(null); setAttempted(false); setSubmitError(null); setReviewedParams(null); setStage('form'); }
 
-    const titleNoun = isTick ? (effectiveResumeMode === 'resume' ? 'Resume token' : 'Pause token') : 'Lock address';
+    const titleNoun = isTick ? (effectiveResumeMode === 'resume' ? t("routes.manageToken.resumeToken", {}, "Resume token") : t("routes.manageToken.pauseToken", {}, "Pause token")) : t("screen.SleepForm.lockAddress", {}, "Lock address");
     // A picked token's state decides the action: the read must have answered.
     const tokenReadLoading = isTick && !!ticker.trim() && sleepRead === 'loading';
     const tokenReadError = isTick && !!ticker.trim() && sleepRead === 'failed'
-        ? 'Could not read the token\'s current state. Try again in a moment.'
+        ? t(
+            'screen.SleepForm.tokenStateReadFailed',
+            undefined,
+            "Couldn't read the token's current state. Try again in a moment.",
+        )
         : null;
     const header = (
         <PageHeader
@@ -691,7 +719,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
                 ? () => { setSubmitError(null); setReviewedParams(null); setStage('form'); }
                 : onBack}
             backDisabled={stage === 'submitting'}
-            title={titleCase(stage === 'review' || stage === 'submitting' ? `Review ${titleNoun.toLowerCase()}` : titleNoun)}
+            title={titleCase(stage === 'review' || stage === 'submitting' ? t("screen.SleepForm.reviewValue0", { value0: titleNoun.toLowerCase() }, "Review {value0}") : titleNoun)}
         />
     );
     const wrap = (children) => (
@@ -715,14 +743,14 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
         );
     }
     if (!addressesByChain || !chainId) {
-        return wrap(<FormPage as="div" label={titleNoun}><p className={styles.hint}>Loading…</p></FormPage>);
+        return wrap(<FormPage as="div" label={titleNoun}><p className={styles.hint}>{t('screen.SleepForm.loading', undefined, 'Loading…')}</p></FormPage>);
     }
 
     if (stage === 'done') {
         const txid = result?.txid || result?.broadcast?.txid;
         if (result?.psbtHex && !txid) {
             return wrap(
-                <FormPage as="div" label={`Unsigned ${titleNoun.toLowerCase()} transaction`}>
+                <FormPage as="div" label={t("screen.SleepForm.unsignedValue0Transaction", { value0: titleNoun.toLowerCase() }, "Unsigned {value0} transaction")}>
                     <ResultScreen state="unsigned" result={result} onBuildAnother={handleBuildAnother} onDone={onBack} />
                 </FormPage>,
             );
@@ -731,7 +759,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
         // what "<noun> broadcast" claims.
         if (result?.queued) {
             return wrap(
-                <FormPage as="div" label={`Queued ${titleNoun.toLowerCase()} transaction`}>
+                <FormPage as="div" label={t("screen.SleepForm.queuedValue0Transaction", { value0: titleNoun.toLowerCase() }, "Queued {value0} transaction")}>
                     <ResultScreen
                         state="signed-not-broadcast"
                         onDone={onBack}
@@ -744,16 +772,16 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
         return wrap(
             <FormPage
                 as="div"
-                label={`${titleNoun} result`}
-                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>}
+                label={t("screen.SleepForm.value0Result", { value0: titleNoun }, "{value0} result")}
+                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t("common.done", {}, "Done")}</Button>}
             >
-                <h2 className={styles.successTitle}>{titleNoun} broadcast</h2>
+                <h2 className={styles.successTitle}>{t('screen.SleepForm.broadcastTitle', { titleNoun }, '{titleNoun} broadcast')}</h2>
                 {txid ? (
                     <>
-                        <p className={styles.successLabel}>Transaction ID</p>
+                        <p className={styles.successLabel}>{t("send.txid", {}, "Transaction ID")}</p>
                         <code className={styles.txid}>{txid}</code>
                     </>
-                ) : <p className={styles.hint}>Broadcast complete.</p>}
+                ) : <p className={styles.hint}>{t("issue.broadcastComplete", {}, "Broadcast complete.")}</p>}
             </FormPage>,
         );
     }
@@ -808,7 +836,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
                         )}
                         {!isTick ? (
                             <Input
-                                label="Type LOCK to confirm"
+                                label={t("screen.SleepForm.typeLOCKToConfirm", {}, "Type LOCK to confirm")}
                                 help={typedConfirmationCopy.hint('LOCK')}
                                 value={typedConfirm}
                                 onChange={(event) => setTypedConfirm(event.target.value)}
@@ -828,9 +856,9 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
                     chainId,
                     address: fromAddress?.address,
                     facts: [
-                        { label: 'Wake condition', value: wakeCondition },
+                        { label: t("screen.SleepForm.wakeCondition", {}, "Wake condition"), value: wakeCondition },
                         ...(effectiveResumeMode === 'until'
-                            ? [{ label: 'Duration', value: `${Number(durationBlocks).toLocaleString('en-US')} blocks` }]
+                            ? [{ label: t("components.durationSlider.duration", {}, "Duration"), value: t("screen.SleepForm.value0Blocks", { value0: Number(durationBlocks).toLocaleString('en-US') }, "{value0} blocks") }]
                             : []),
                     ],
                 }}
@@ -861,7 +889,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
                 screenVariant={variant}
                 chainLabel={descriptor?.displayName || chainId}
                 feeEstimate={feeEstimate}
-                feeText={feeEstimate?.coinAmount ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim() : undefined}
+                feeText={feeEstimate?.coinAmount ? t("screen.SleepForm.networkFeeValue0Value1", { value0: feeEstimate.coinAmount, value1: coinTicker }, "Network fee: {value0} {value1}") : undefined}
                 signerReady={signerReady}
                 password={password}
                 onPasswordChange={setPassword}
@@ -870,11 +898,11 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
                 extraCredentials={(
                     <>
                         <p className={styles.hint}>
-                            <strong>Wake condition:</strong> {wakeCondition}
+                            <strong>{t("screen.SleepForm.wakeCondition2", {}, "Wake condition:")}</strong> {wakeCondition}
                         </p>
                         {reviewedParams?.MEMO ? (
                             <p className={styles.hint}>
-                                <strong>Memo:</strong> {reviewedParams.MEMO}
+                                <strong>{t("screen.SleepForm.memo", {}, "Memo:")}</strong> {reviewedParams.MEMO}
                             </p>
                         ) : null}
                     </>
@@ -893,7 +921,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t("send.fromAddress", {}, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={handleChainChange}
@@ -911,7 +939,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
                 // SLEEP pauses a token its owner issued; the network coin has no owner to pause it.
                 kindFilter="tokens"
                 kindLocked
-                title="Select Token"
+                title={t("airdrop.picker.selectToken", {}, "Select Token")}
                 onSelect={(selection) => {
                     if (selection.chainId) setChainId(selection.chainId);
                     setTicker(String(selection.tick || ''));
@@ -930,12 +958,12 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
                 : /source address/i.test(formError) ? 'from'
                     : 'main';
     // G22 mark: shown once the main action was pressed, cleared once picked.
-    const tokenMark = attempted && isTick && !ticker.trim() ? 'Pick the token to pause or resume.' : undefined;
+    const tokenMark = attempted && isTick && !ticker.trim() ? t("screen.SleepForm.pickTheTokenToPauseOrResume", {}, "Pick the token to pause or resume.") : undefined;
     const revealFor = (id) => (errorSection === id || (id === 'main' && tokenMark) ? reviewAttempt : 0);
     // Closed-section summaries.
-    const durationSummary = effectiveResumeMode === 'resume' ? 'Resume now'
-        : effectiveResumeMode === 'indefinite' ? 'Indefinitely'
-            : durationBlockCount ? `${durationBlockCount.toLocaleString('en-US')} blocks` : null;
+    const durationSummary = effectiveResumeMode === 'resume' ? t("screen.SleepForm.resumeNow", {}, "Resume now")
+        : effectiveResumeMode === 'indefinite' ? t("screen.SleepForm.indefinitely", {}, "Indefinitely")
+            : durationBlockCount ? t("screen.SleepForm.value0Blocks", { value0: durationBlockCount.toLocaleString('en-US') }, "{value0} blocks") : null;
     const mainSummary = joinSummary(isTick ? ticker.trim().toUpperCase() : null, durationSummary) || null;
     const noSourceOnChain = !((addressesByChain?.[chainId]) || []).length;
     const actionUnavailable = (isTick && sleepLocked) || !!tokenReadError || !!addressLockError;
@@ -973,17 +1001,17 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
                     // A picked token decides the network; picking a
                     // token on another network moves the form there.
                     lockNetwork={isTick && !!ticker}
-                    networkHelp={isTick ? "The chain the token lives on. The pause or resume is recorded here, and your From address and the network fee are on this network." : "The chain where this address lock is recorded. The address and network fee are on this network."}
+                    networkHelp={isTick ? t("screen.SleepForm.theChainTheTokenLivesOnThePauseOrResumeIsRecordedHereAn", {}, "The chain the token lives on. The pause or resume is recorded here, and your From address and the network fee are on this network.") : t("screen.SleepForm.theChainWhereThisAddressLockIsRecordedTheAddressAndNetw", {}, "The chain where this address lock is recorded. The address and network fee are on this network.")}
                     address={fromAddress?.address || null}
-                    addressLabel={isTick ? 'From (token owner)' : 'Address to lock'}
+                    addressLabel={isTick ? t("screen.SleepForm.fromTokenOwner", {}, "From (token owner)") : t("screen.SleepForm.addressToLock", {}, "Address to lock")}
                     addressHelp={isTick
-                        ? "The token owner's address. Only the owner can pause or resume a token."
-                        : 'The wallet address to lock. It cannot submit XChain actions until the chosen duration ends.'}
+                        ? t("screen.SleepForm.theTokenOwnerSAddressOnlyTheOwnerCanPauseOrResumeAToken", {}, "The token owner's address. Only the owner can pause or resume a token.")
+                        : t("screen.SleepForm.addressLockHelp", {}, "The wallet address to lock. It can't submit XChain actions until the chosen duration ends.")}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t("send.source.choose", {}, "Choose source address")}
                     revealKey={revealFor('from')}
                     missing={noSourceOnChain ? (
-                        <FormNotice variant="error">No address on this network. Use Receive to generate one first.</FormNotice>
+                        <FormNotice variant="error">{t("send.source.noAddress", {}, "No address on this network. Use Receive to generate one first.")}</FormNotice>
                     ) : null}
                 />
             )}
@@ -1002,7 +1030,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
         >
             <FormSection
                 id={isTick ? 'pause' : 'lock'}
-                title={isTick ? 'Pause' : 'Lock'}
+                title={isTick ? t("ui.animatedQrFrames.pause", {}, "Pause") : t("screen.SleepForm.lock", {}, "Lock")}
                 icon={isTick ? Icon.PauseIcon : Icon.LockIcon}
                 {...formSections.bind('main')}
                 revealKey={revealFor('main')}
@@ -1012,8 +1040,8 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
                 <TokenField
                     id="sleep-token"
                     error={tokenMark}
-                    label="Token"
-                    help="The token to pause or resume. Only its owner can pause it, and the pause covers every XChain action that involves it."
+                    label={t("execute.tokenLabel", {}, "Token")}
+                    help={t("screen.SleepForm.theTokenToPauseOrResumeOnlyItsOwnerCanPauseItAndThePaus", {}, "The token to pause or resume. Only its owner can pause it, and the pause covers every XChain action that involves it.")}
                     value={ticker && chainId ? { chainId, tick: ticker } : null}
                     onOpenPicker={() => setTokenPickerOpen(true)}
                 />
@@ -1021,7 +1049,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
 
             {isTick && sleepLocked ? (
                 <FormNotice variant="warning" role="alert">
-                    {`Pause and resume are permanently locked for ${ticker}.`}
+                    {t("screen.SleepForm.pauseAndResumeArePermanentlyLockedForValue0", { value0: ticker }, "Pause and resume are permanently locked for {value0}.")}
                 </FormNotice>
             ) : null}
 
@@ -1031,19 +1059,19 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
                 (a duration or indefinite) shows only while pausing. */}
             {isTick && effectiveResumeMode !== 'resume' ? (
                 <IconSelect
-                    label="Pause setting"
-                    help="Pausing a token rejects new XChain actions involving it. Already-open orders, swaps, and dispensers can still settle. The token owner can resume it early."
+                    label={t("screen.SleepForm.pauseSetting", {}, "Pause setting")}
+                    help={t("screen.SleepForm.pausingATokenRejectsNewXChainActionsInvolvingItAlreadyO", {}, "Pausing a token rejects new XChain actions involving it. Already-open orders, swaps, and dispensers can still settle. The token owner can resume it early.")}
                     value={resumeMode}
                     onChange={(nextValue) => setResumeMode(nextValue)}
                     disabled={sleepLocked}
                     options={[{
                         value: 'until',
-                        label: 'Pause for a duration',
+                        label: t("screen.SleepForm.pauseForADuration", {}, "Pause for a duration"),
                         icon: <Icon.ClockIcon />,
                         disabled: sleepLocked,
                     }, {
                         value: 'indefinite',
-                        label: 'Pause indefinitely',
+                        label: t("screen.SleepForm.pauseIndefinitely", {}, "Pause indefinitely"),
                         icon: <Icon.PauseIcon />,
                         disabled: sleepLocked,
                     }]}

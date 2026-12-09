@@ -37,9 +37,13 @@ function isMac() {
  * @param {boolean} props.open
  * @param {() => void} props.onClose
  * @param {Record<string, string>} [props.overrides]  settings.keyboard.bindings (§34.1)
+ * @param {boolean} [props.hasDexSurface]
  */
-export function ShortcutHelp({ open, onClose, overrides }) {
-    const shortcuts = useMemo(() => resolveBindings(overrides), [overrides]);
+export function ShortcutHelp({ open, onClose, overrides, hasDexSurface }) {
+    const shortcuts = useMemo(
+        () => resolveBindings(overrides, { hasDexSurface }),
+        [overrides, hasDexSurface],
+    );
     const [extensionCommands, setExtensionCommands] = useState([]);
     // The system Back gesture closes this before it leaves the screen.
     useBackHandler(open ? onClose : undefined);

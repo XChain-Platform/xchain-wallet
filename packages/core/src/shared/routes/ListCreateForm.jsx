@@ -28,6 +28,7 @@ import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { groupDecodedAmounts } from '../utils/amountFormat.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { ActionConfirmScreen, ActionWarningsCard } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
 import { SignCredentials, isHwSource } from '../components/SignCredentials.jsx';
@@ -91,6 +92,29 @@ import {
     listActionUnavailableMessage,
 } from '../utils/listActionAvailability.js';
 import { formatBytes, reachedEightyPercent } from '../utils/formatBytes.js';
+import '../../i18n/locales/en/actionDetail.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/palette.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g08.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g09.js';
+import '../../i18n/locales/en/screens/g10a.js';
+import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/pinned03.js';
 // The form sits in the Wallet Form Standard frame: From, the List section,
 // optional Details and Memo sections, the Network fee row, the status slot
 // and the action.
@@ -102,8 +126,7 @@ import {
     FromSection,
     joinSummary,
     MemoSection,
-    SummaryAddress,
-    joinSummaryParts,
+    summaryLineWithAddress,
     useFormSections,
 } from '../components/formStandard/index.js';
 
@@ -112,11 +135,11 @@ const TICKER_BY_COIN = { bitcoin: 'BTC', litecoin: 'LTC', dogecoin: 'DOGE' };
 const NO_ACKNOWLEDGMENTS = new Set();
 
 const META_ERROR_TEXT = {
-    pipe: 'Cannot contain the | character.',
-    semicolon: 'Cannot contain the ; character.',
-    unsafe: 'Cannot contain control, text-direction, or zero-width characters.',
-    length: 'Too long.',
-    format: 'A single - is not allowed.',
+    pipe: t('projectRoster.metaError.pipe', undefined, "Can't contain the | character."),
+    semicolon: t('screen.pinned03.semicolonNotAllowed', undefined, "Can't contain the ; character."),
+    unsafe: t('projectRoster.metaError.unsafe', undefined, "Can't contain control, text-direction, or zero-width characters."),
+    length: t('projectRoster.metaError.length', undefined, 'Too long.'),
+    format: t('screen.pinned03.singleHyphenNotAllowed', undefined, "A single - isn't allowed."),
 };
 
 function metaFieldError(field, value) {
@@ -147,82 +170,83 @@ function metaFieldError(field, value) {
  */
 const LIST_ACTIONS = {
     create: {
-        label: 'Create',
+        label: t('palette.category.create', undefined, 'Create'),
         icon: Icon.PlusIcon,
-        help: 'Create a new address, token or union list.',
+        help: t('screen.listCreateForm.createHelp', undefined, 'Create a new address, token or union list.'),
         body: 'create',
         listRef: false,
         version: '0',
-        title: 'Create List',
-        formLabel: 'Create list',
-        actionLabel: 'Publish List',
-        failText: 'Create list failed.',
+        title: t('components.confirmSummary.verbCreateList', undefined, 'Create List'),
+        formLabel: t('screen.MyLists.createList', undefined, 'Create list'),
+        actionLabel: t('screen.projectRosterForm.publishList', undefined, 'Publish List'),
+        failText: t('screen.listCreateForm.createListFailed', undefined, 'Create list failed.'),
     },
     edit: {
-        label: 'Edit',
+        label: t('screen.ContactsList.edit', undefined, 'Edit'),
         icon: Icon.PencilIcon,
-        help: "Change the list's members, or its name and description. Each is its own transaction.",
+        help: t('screen.listCreateForm.editHelp', undefined, "Change the list's members, or its name and description. Each is its own transaction."),
         body: 'members',
         listRef: true,
         version: '1',
         metaVersion: '5',
-        title: 'Edit List',
-        formLabel: 'Edit list',
-        actionLabel: 'Publish Edit',
+        title: t('components.confirmSummary.verbEditList', undefined, 'Edit List'),
+        formLabel: t('screen.listCreateForm.editList', undefined, 'Edit list'),
+        actionLabel: t('screen.pinned03.publishEdit', undefined, 'Publish Edit'),
         sdkReason: listActionUnavailableMessage('rename'),
         sdkCheckFailedReason: listActionCheckFailedMessage('rename'),
-        failText: 'List fork broadcast failed.',
-        metaFailText: 'List rename failed.',
-        resultWhat: 'list fork',
-        metaResultWhat: 'list rename',
+        failText: t('screen.listCreateForm.listForkBroadcastFailed', undefined, 'List fork broadcast failed.'),
+        metaFailText: t('screen.listCreateForm.listRenameFailed', undefined, 'List rename failed.'),
+        resultWhat: t('screen.listCreateForm.listFork', undefined, 'list fork'),
+        metaResultWhat: t('screen.listCreateForm.listRename', undefined, 'list rename'),
     },
     share: {
-        label: 'Share',
+        label: t('home.wide.allocation.share', undefined, 'Share'),
         icon: Icon.UsersIcon,
-        help: 'Share the list with every chain.',
+        help: t('screen.listCreateForm.shareHelp', undefined, 'Share the list with every chain.'),
         body: 'share',
         listRef: true,
         version: '2',
-        title: 'Share List',
-        formLabel: 'Share list',
-        actionLabel: 'Share List',
+        title: t('components.confirmSummary.verbShareList', undefined, 'Share List'),
+        formLabel: t('screen.listCreateForm.shareList', undefined, 'Share list'),
+        actionLabel: t('components.confirmSummary.verbShareList', undefined, 'Share List'),
         sdkReason: listActionUnavailableMessage('share'),
         sdkCheckFailedReason: listActionCheckFailedMessage('share'),
-        failText: 'List share failed.',
-        resultWhat: 'list share',
+        failText: t('screen.listCreateForm.listShareFailed', undefined, 'List share failed.'),
+        resultWhat: t('screen.listCreateForm.listShare', undefined, 'list share'),
     },
     transfer: {
-        label: 'Transfer',
+        label: t('routes.manageToken.transfer', undefined, 'Transfer'),
         icon: Icon.HandshakeIcon,
-        help: "Hand the list's ownership to another address.",
+        help: t('screen.listCreateForm.transferHelp', undefined, "Hand the list's ownership to another address."),
         body: 'transfer',
         listRef: true,
         version: '3',
-        title: 'Transfer List',
-        formLabel: 'Transfer list',
-        actionLabel: 'Transfer List',
+        title: t('components.confirmSummary.verbTransferList', undefined, 'Transfer List'),
+        formLabel: t('screen.listCreateForm.transferList', undefined, 'Transfer list'),
+        actionLabel: t('components.confirmSummary.verbTransferList', undefined, 'Transfer List'),
         sdkReason: listActionUnavailableMessage('transfer'),
         sdkCheckFailedReason: listActionCheckFailedMessage('transfer'),
-        failText: 'List transfer failed.',
-        resultWhat: 'list transfer',
+        failText: t('screen.listCreateForm.listTransferFailed', undefined, 'List transfer failed.'),
+        resultWhat: t('screen.listCreateForm.listTransfer', undefined, 'list transfer'),
     },
     fork: {
-        label: 'Fork',
+        label: t('screen.ListDetail.labelFork', undefined, 'Fork'),
         icon: Icon.ForkIcon,
-        help: 'Publish an edit of the members at a new list index.',
+        help: t('screen.listCreateForm.forkHelp', undefined, 'Publish an edit of the members at a new list index.'),
         body: 'members',
         listRef: true,
         version: '1',
-        title: 'Fork List',
-        formLabel: 'Fork list',
-        actionLabel: 'Publish Fork',
-        failText: 'List fork broadcast failed.',
-        resultWhat: 'list fork',
+        title: t('components.confirmSummary.verbForkList', undefined, 'Fork List'),
+        formLabel: t('screen.listCreateForm.forkList', undefined, 'Fork list'),
+        actionLabel: t('screen.listCreateForm.publishFork', undefined, 'Publish Fork'),
+        failText: t('screen.listCreateForm.listForkBroadcastFailed', undefined, 'List fork broadcast failed.'),
+        resultWhat: t('screen.listCreateForm.listFork', undefined, 'list fork'),
     },
 };
 
 const LIST_ACTION_ORDER = ['create', 'edit', 'share', 'transfer', 'fork'];
-const NO_LIST_HELP = 'Open a list from My Lists to edit, share, transfer or fork it.';
+
+const NO_LIST_HELP = t('screen.listCreateForm.noListHelp', undefined, 'Open a list from My Lists to edit, share, transfer or fork it.');
 
 /** The route names a rename; renaming is part of Edit now. */
 function normalizeListAction(value) {
@@ -304,12 +328,12 @@ export function ListCreateForm({
     const changeAction = useCallback((next) => {
         if (!Object.prototype.hasOwnProperty.call(LIST_ACTIONS, next) || next === action) return;
         if (LIST_ACTIONS[next].listRef && !listRefReady) return;
-        setFocusField('action');
+        setFocusField('action' /* i18n-ignore: internal state identifier */);
         setAction(next);
     }, [action, listRefReady]);
     const changeType = useCallback((next) => {
         if (next !== '1' && next !== '2' && next !== '3') return;
-        if ((listType === '3') !== (next === '3')) setFocusField('type');
+        if ((listType === '3') !== (next === '3')) setFocusField('type' /* i18n-ignore: internal state identifier */);
         setListType(next);
     }, [listType]);
     // Cleared once taken, so a later picker or review return never steals focus.
@@ -332,7 +356,11 @@ export function ListCreateForm({
         <ListActionField
             value={action}
             options={actionOptions}
-            help={listRefReady ? LIST_ACTIONS[action].help : `${LIST_ACTIONS[action].help} ${NO_LIST_HELP}`}
+            help={listRefReady ? LIST_ACTIONS[action].help : t(
+                'screen.listCreateForm.actionUnavailableCopy',
+                { actionHelp: LIST_ACTIONS[action].help, noListHelp: NO_LIST_HELP },
+                '{actionHelp} {noListHelp}',
+            )}
             onChange={changeAction}
             autoFocus={focusField === 'action'}
             onFocused={onFieldFocused}
@@ -451,7 +479,7 @@ function ListActionField({ value, options, help, onChange, autoFocus = false, on
     return (
         <div ref={wrapRef} data-list-action-field>
             <IconSelect
-                label="Action"
+                label={t('actionDetail.title', undefined, "Action")}
                 help={help}
                 value={value}
                 onChange={onChange}
@@ -462,15 +490,15 @@ function ListActionField({ value, options, help, onChange, autoFocus = false, on
 }
 
 const LIST_TYPE_HELP = {
-    2: 'A reusable list of addresses. Used by airdrops, allow/block gates, dispensers, and orders.',
-    1: 'A reusable list of tokens. Used for project rosters and allow/block gates.',
-    3: 'A list built from up to 16 of your other lists of one type; its members are theirs. Used wherever an address or token list is.',
+    2: t('screen.listCreateForm.aReusableListOfAddressesUsedByAirdropsAllow', undefined, "A reusable list of addresses. Used by airdrops, allow/block gates, dispensers, and orders."),
+    1: t('screen.listCreateForm.aReusableListOfTokensUsedForProjectRosters', undefined, "A reusable list of tokens. Used for project rosters and allow/block gates."),
+    3: t('screen.listCreateForm.aListBuiltFromUpTo16OfYour', undefined, "A list built from up to 16 of your other lists of one type; its members are theirs. Used wherever an address or token list is."),
 };
 
 const LIST_TYPE_OPTIONS = [
-    { value: '2', label: 'Addresses', icon: <Icon.AddressIcon /> },
-    { value: '1', label: 'Tokens', icon: <Icon.TokenIcon /> },
-    { value: '3', label: 'Union', icon: <Icon.LinkIcon /> },
+    { value: '2', label: t('home.addresses', undefined, 'Addresses'), icon: <Icon.AddressIcon /> },
+    { value: '1', label: t('home.tabs.tokens', undefined, 'Tokens'), icon: <Icon.TokenIcon /> },
+    { value: '3', label: t('screen.listCreateForm.union', undefined, 'Union'), icon: <Icon.LinkIcon /> },
 ];
 
 /**
@@ -492,7 +520,7 @@ function ListTypeField({ value, onChange, autoFocus = false, onFocused }) {
     return (
         <div ref={wrapRef} data-list-type-field>
             <IconSelect
-                label="List type"
+                label={t('screen.listCreateForm.listType', undefined, "List type")}
                 help={LIST_TYPE_HELP[value]}
                 value={value}
                 onChange={onChange}
@@ -606,9 +634,18 @@ function StandardListBody({
                 // creation order, so its first key is the wallet's OLDEST chain.
                 const picked = pickDefaultChainId(byChain, { explicitChainId: chainId, settings });
                 if (!chainId && picked) setChainId(picked);
-                if (Object.keys(byChain || {}).length === 0) setLoadError('No addresses on any network yet. Use Receive to generate one first.');
+                if (Object.keys(byChain || {}).length === 0) setLoadError(t(
+                    'unbindForm.noAddresses',
+                    undefined,
+                    'No addresses on any network yet. Use Receive to generate one first.',
+                ));
             })
-            .catch((err) => { if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.')); });
+            .catch((err) => {
+                if (!cancelled) setLoadError(userFacingMessage(
+                    err,
+                    t('composeMessage.loadFailed', undefined, 'Failed to load addresses.'),
+                ));
+            });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [walletId, messaging]);
@@ -738,7 +775,7 @@ function StandardListBody({
     const invalidTicks = tickItems.invalid;
 
     const missingTicks = useMemo(
-        () => memberTicks.filter((t) => tickStatus[t] === 'missing'),
+        () => memberTicks.filter((ticker) => tickStatus[ticker] === 'missing'),
         [memberTicks, tickStatus],
     );
 
@@ -795,7 +832,11 @@ function StandardListBody({
             const joined = airdropLib.parseCsv(text).join('\n');
             const next = pasteText.trim() ? `${pasteText}\n${joined}` : joined;
             setPasteText(next);
-            setRecipientsFile({ name: file?.name || 'Addresses file', before: pasteText, after: next });
+            setRecipientsFile({
+                name: file?.name || t('screen.listCreateForm.addressesFile', undefined, 'Addresses file'),
+                before: pasteText,
+                after: next,
+            });
             setFormError(null);
         },
     });
@@ -822,7 +863,11 @@ function StandardListBody({
             const text = (typeof content === 'string' ? content : '').replace(/^﻿/, '').trim();
             const next = ticksText.trim() ? `${ticksText}\n${text}` : text;
             setTicksText(next);
-            setTicksFile({ name: file?.name || 'Tickers file', before: ticksText, after: next });
+            setTicksFile({
+                name: file?.name || t('screen.projectRosterForm.tickersFile', undefined, 'Tickers file'),
+                before: ticksText,
+                after: next,
+            });
             setFormError(null);
         },
     });
@@ -896,12 +941,18 @@ function StandardListBody({
             });
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done' /* i18n-ignore: internal state identifier */);
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(submitFailureMessage(err, {
                 chainId,
-                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || 'Create list failed.',
+                coinTicker,
+                mandatory: nativeFee.mandatory,
+                fallback: err?.message || t(
+                    'screen.listCreateForm.createListFailed',
+                    undefined,
+                    'Create list failed.',
+                ),
             }));
         } finally {
             submitInFlightRef.current = false;
@@ -920,26 +971,57 @@ function StandardListBody({
     }
 
     function validate() {
-        if (!fromAddress) { setFormError('No signing address available on this network.'); return false; }
+        if (!fromAddress) {
+            setFormError(t(
+                'publishFile.noSigner',
+                undefined,
+                'No signing address available on this network.',
+            ));
+            return false;
+        }
         // Verify no pipe or semicolon in MEMO (both are protocol delimiters)
-        if (/[|;]/.test(memo)) { setFormError('Memo cannot contain | or ; characters.'); return false; }
+        if (/[|;]/.test(memo)) {
+            setFormError(t('screen.pinned03.invalidMemoCharacters', undefined, "Memo can't contain | or ; characters."));
+            return false;
+        }
         // Verify MEMO fits the chain's length limit, measured as sent (trimmed)
         const memoTooLong = memoLengthError(trimmedMemo);
         if (memoTooLong) { setFormError(memoTooLong); return false; }
-        if (nameError || descriptionError) { setFormError('Fix the list name and description first.'); return false; }
+        if (nameError || descriptionError) {
+            setFormError(t(
+                'projectRoster.fixDetails',
+                undefined,
+                'Fix the list name and description first.',
+            ));
+            return false;
+        }
         if (listType === '2') {
             if (recipients.invalid.length > 0) {
-                setFormError(`Remove ${recipients.invalid.length} invalid address${recipients.invalid.length === 1 ? '' : 'es'} before reviewing.`);
+                setFormError(t(
+                    'screen.listCreateForm.removeInvalidAddresses',
+                    { count: recipients.invalid.length },
+                    '{count, plural, one {Remove # invalid address} other {Remove # invalid addresses}} before reviewing.',
+                ));
                 return false;
             }
-            if (recipients.valid.length === 0) { setFormError('Add at least one valid address.'); return false; }
+            if (recipients.valid.length === 0) {
+                setFormError(t('screen.listCreateForm.addValidAddress', undefined, 'Add at least one valid address.'));
+                return false;
+            }
         } else {
             // Verify every token name is well formed before counting them
             if (invalidTicks.length > 0) {
-                setFormError(`These don't look like token names: ${invalidTicks.join(', ')}`);
+                setFormError(t(
+                    'screen.listCreateForm.invalidTokenNames',
+                    { tickers: invalidTicks.join(', ') },
+                    "These don't look like token names: {tickers}",
+                ));
                 return false;
             }
-            if (memberTicks.length === 0) { setFormError('Add at least one token.'); return false; }
+            if (memberTicks.length === 0) {
+                setFormError(t('screen.AirdropForm.addToken', undefined, 'Add at least one token.'));
+                return false;
+            }
         }
         const sizeError = listActionSizeError(actionSize);
         if (sizeError) { setFormError(sizeError); return false; }
@@ -958,7 +1040,7 @@ function StandardListBody({
         if (!validate()) return;
         setFormError(null);
         if (singleEncode) { openConfirmScreen(); return; }
-        setStage('review');
+        setStage('review' /* i18n-ignore: internal state identifier */);
     }
 
     async function handleSubmit(event) {
@@ -967,7 +1049,7 @@ function StandardListBody({
         if (!isWatcherMode && !hw && (!signerReady && password.length === 0)) return;
         if (!isWatcherMode && hw && hwStatus !== 'available') return;
         submitInFlightRef.current = true;
-        setStage('submitting');
+        setStage('submitting' /* i18n-ignore: internal state identifier */);
         setSubmitError(null);
         try {
             const from = sourceDescriptor();
@@ -997,14 +1079,20 @@ function StandardListBody({
             }
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done' /* i18n-ignore: internal state identifier */);
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
-            setSubmitError(isBadPassword ? 'Incorrect password.' : submitFailureMessage(err, {
+            setSubmitError(isBadPassword ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.') : submitFailureMessage(err, {
                 chainId,
-                coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || 'Create list failed.',
+                coinTicker,
+                mandatory: nativeFee.mandatory,
+                fallback: err?.message || t(
+                    'screen.listCreateForm.createListFailed',
+                    undefined,
+                    'Create list failed.',
+                ),
             }));
-            setStage('review');
+            setStage('review' /* i18n-ignore: internal state identifier */);
             if (!isWatcherMode && !hw) { passwordRef.current?.focus(); passwordRef.current?.select(); }
         } finally {
             submitInFlightRef.current = false;
@@ -1014,7 +1102,7 @@ function StandardListBody({
     const header = (
         <PageHeader
             onBack={onBack}
-            title={stage === 'review' || stage === 'submitting' ? 'Review List' : 'Create List'}
+            title={stage === 'review' || stage === 'submitting' ? t('screen.listCreateForm.reviewList', undefined, "Review List") : t('components.confirmSummary.verbCreateList', undefined, "Create List")}
         />
     );
     const wrap = (children) => (
@@ -1030,7 +1118,7 @@ function StandardListBody({
         return wrap(<ListPage notices={<StatusMessage variant="error">{loadError}</StatusMessage>} />);
     }
     if (!addressesByChain || !chainId) {
-        return wrap(<ListPage><p className={styles.hint}>Loading…</p></ListPage>);
+        return wrap(<ListPage><p className={styles.hint}>{t('addressList.detail.loading', undefined, "Loading…")}</p></ListPage>);
     }
 
     if (stage === 'done') {
@@ -1038,7 +1126,7 @@ function StandardListBody({
         if (result?.psbtHex && !txid) {
             return wrap(
                 <ListPage>
-                    <ResultScreen state="unsigned" result={result} onBuildAnother={() => { setResult(null); setStage('form'); }} onDone={onBack} />
+                    <ResultScreen state="unsigned" result={result} onBuildAnother={() => { setResult(null); setStage('form' /* i18n-ignore: internal state identifier */); }} onDone={onBack} />
                 </ListPage>,
             );
         }
@@ -1047,30 +1135,33 @@ function StandardListBody({
         if (result?.queued) {
             return wrap(
                 <ListPage>
-                    <ResultScreen state="signed-not-broadcast" onDone={onBack} what="list" unsaved={result.unsaved} />
+                    <ResultScreen state="signed-not-broadcast" onDone={onBack} what={t('components.tileLook.nounList', undefined, "list")} unsaved={result.unsaved} />
                 </ListPage>,
             );
         }
         return wrap(
             <ListPage>
-                <h2 className={styles.successTitle}>List published</h2>
+                <h2 className={styles.successTitle}>{t('screen.listCreateForm.listPublished', undefined, "List published")}</h2>
                 <p className={styles.summary}>
-                    {listType === '2' ? 'Address' : 'Token'} list with {items.length} item{items.length === 1 ? '' : 's'} is on its way.
-                    Once it's indexed you can view it from My Lists and reference it from an airdrop, gate, dispenser, or order.
+                    {t('screen.listCreateForm.listPublishedSummary', {
+                        listKindState: listType === '2' ? 'address' : 'token',
+                        count: items.length,
+                    }, "{listKindState, select, address {Address} other {Token}} list with {count, plural, one {# item} other {# items}} is on its way. Once it's indexed you can view it from My Lists and reference it from an airdrop, gate, dispenser, or order.")}
                 </p>
                 {listType === '1' && missingTicks.length > 0 ? (
                     <p className={styles.hint}>
-                        {missingTicks.length} of these ({missingTicks.join(', ')}) {missingTicks.length === 1 ? 'was' : 'were'} not
-                        found on the selected network; unknown tokens are left out of the list.
-                        Check the members in My Lists once it's indexed.
+                        {t('screen.listCreateForm.missingTokensSummary', {
+                            count: missingTicks.length,
+                            tickers: missingTicks.join(', '),
+                        }, "{count, plural, one {# of these ({tickers}) was} other {# of these ({tickers}) were}} not found on the selected network; unknown tokens are left out of the list. Check the members in My Lists once it's indexed.")}
                     </p>
                 ) : null}
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>Transaction ID</dt>
-                    <dd className={styles.detailsValue}><code className={styles.txid}>{String(txid || 'n/a')}</code></dd>
+                    <dt className={styles.detailsLabel}>{t('send.txid', undefined, "Transaction ID")}</dt>
+                    <dd className={styles.detailsValue}><code className={styles.txid}>{String(txid || t('governance.detail.notAvailable', undefined, 'n/a'))}</code></dd>
                 </dl>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', undefined, 'Done')}</Button>
                 </div>
             </ListPage>,
         );
@@ -1092,7 +1183,7 @@ function StandardListBody({
                 chainLabel={null}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('screen.DelegateVoteForm.networkFee', { coinAmount: feeEstimate.coinAmount, coinTicker: coinTicker }, "Network fee: {coinAmount} {coinTicker}").trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -1120,7 +1211,7 @@ function StandardListBody({
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setSubmitError(null); setStage('form'); }}
+                onReject={() => { setSubmitError(null); setStage('form' /* i18n-ignore: internal state identifier */); }}
                 decoded={decoded}
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
@@ -1136,9 +1227,20 @@ function StandardListBody({
                     chainId,
                     address: fromAddress?.address,
                     facts: [
-                        { label: 'Type', value: listType === '2' ? 'Address list' : 'Token list' },
-                        { label: 'Items', value: String(items.length) },
-                        { label: 'Action size', value: `${actionSize.compiledBytes.toLocaleString('en-US')} / ${actionSize.maxBytes.toLocaleString('en-US')} bytes` },
+                        {
+                            label: t('addressList.detail.type', undefined, 'Type'),
+                            value: listType === '2'
+                                ? t('components.listPickerScreen.typeAddress', undefined, 'Address list')
+                                : t('components.listPickerScreen.typeToken', undefined, 'Token list'),
+                        },
+                        { label: t('screen.pinned03.items', undefined, 'Items'), value: String(items.length) },
+                        {
+                            label: t('screen.listCreateForm.actionSize', undefined, 'Action size'),
+                            value: t('screen.listCreateForm.actionSizeBytes', {
+                                used: actionSize.compiledBytes.toLocaleString('en-US'),
+                                maximum: actionSize.maxBytes.toLocaleString('en-US'),
+                            }, '{used} / {maximum} bytes'),
+                        },
                     ],
                     ...(!nativeFee.flag && quotedProtocolFee.known ? {
                         protocolFee: {
@@ -1158,7 +1260,7 @@ function StandardListBody({
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', undefined, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={(cid) => { setChainId(cid); setFromAddressId(null); setFormError(null); }}
@@ -1173,14 +1275,16 @@ function StandardListBody({
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
-                title="Add a Token"
+                title={t('airdrop.picker.addToken', undefined, "Add a Token")}
                 onSelect={(sel) => {
-                    const t = String(sel.tick || '');
+                    const selectedTicker = String(sel.tick || '');
                     const selectedDescriptor = sel.chainId ? chainRegistry.get(sel.chainId) : null;
                     const selectedCoin = selectedDescriptor
                         ? { bitcoin: 'BTC', litecoin: 'LTC', dogecoin: 'DOGE' }[selectedDescriptor.coin]
                         : coinTicker;
-                    const item = tickCoinSupported ? qualifyTickItem(selectedCoin, t, coinTicker) : t;
+                    const item = tickCoinSupported
+                        ? qualifyTickItem(selectedCoin, selectedTicker, coinTicker)
+                        : selectedTicker;
                     if (item) setTicksText((prev) => (prev.trim() ? `${prev}\n${item}` : item));
                     setFormError(null);
                     setTokenPickerOpen(false);
@@ -1218,13 +1322,19 @@ function StandardListBody({
                         : 'list';
     const sectionErrorKey = (id) => (errorSection === id ? reviewAttempt + 1 : 0);
     const listSummary = joinSummary(
-        listType === '2' ? 'Address list' : 'Token list',
-        `${items.length} item${items.length === 1 ? '' : 's'}`,
+        listType === '2'
+            ? t('components.listPickerScreen.typeAddress', undefined, 'Address list')
+            : t('components.listPickerScreen.typeToken', undefined, 'Token list'),
+        t(
+            'screen.listCreateForm.itemCount',
+            { count: items.length },
+            '{count, plural, one {# item} other {# items}}',
+        ),
     );
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Create list"
+            label={t('screen.MyLists.createList', undefined, "Create list")}
             onSubmit={handleReview}
             onChangeCapture={() => { if (formError) setFormError(null); }}
             status={[formError ? <StatusMessage key="error" variant="error">{formError}</StatusMessage> : null]}
@@ -1234,7 +1344,7 @@ function StandardListBody({
                     loading={actionConfirm.composing}
                     disabled={actionConfirm.composing}
                 >
-                    {actionConfirm.composing ? 'Preparing Review…' : singleEncode ? 'Publish List' : 'Create Unsigned Transaction'}
+                    {actionConfirm.composing ? t('screen.CreateBetFeedForm.preparingReview', undefined, "Preparing Review…") : singleEncode ? t('screen.projectRosterForm.publishList', undefined, "Publish List") : t('publishFile.review.createUnsigned', undefined, "Create Unsigned Transaction")}
                 </FormAction>
             )}
             /* From (closed) holds Network and the From address. With
@@ -1246,17 +1356,17 @@ function StandardListBody({
                     chainIds={addressesByChain ? Object.keys(addressesByChain) : [chainId]}
                     chainRegistry={chainRegistry}
                     onNetworkChange={(cid) => { setChainId(cid); setFromAddressId(null); setFormError(null); }}
-                    networkHelp="The chain the list is published on. Your From address and the fee are on this network, and the list holds addresses or tokens of this chain."
+                    networkHelp={t('screen.listCreateForm.theChainTheListIsPublishedOnYourFrom', undefined, "The chain the list is published on. Your From address and the fee are on this network, and the list holds addresses or tokens of this chain.")}
                     address={fromAddress?.address || null}
-                    addressLabel="From"
+                    addressLabel={t('execute.caller', undefined, "From")}
                     addressHelp={t('routes.listCreate.fromHelp')}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', undefined, "Choose source address")}
                     revealKey={sectionErrorKey('from')}
                     // Only when the network truly has no address; the
                     // default pick lands one render after the list loads.
                     missing={(addressesByChain?.[chainId] || []).length === 0
-                        ? <FormNotice variant="error">No address on this network. Use Receive to generate one first.</FormNotice>
+                        ? <FormNotice variant="error">{t('send.source.noAddress', undefined, "No address on this network. Use Receive to generate one first.")}</FormNotice>
                         : null}
                 />
             )}
@@ -1286,7 +1396,7 @@ function StandardListBody({
         >
             <FormSection
                 id="list"
-                title="List"
+                title={t('confirmStandard.fact.list', undefined, "List")}
                 icon={Icon.TokenListIcon}
                 {...formSections.bind('list')}
                 revealKey={sectionErrorKey('list')}
@@ -1311,17 +1421,17 @@ function StandardListBody({
                     >
                         <Textarea
                             id="list-addresses"
-                            label="Addresses"
-                            help={`These addresses become permanent public on-chain data once the list is published.${editResolutionActive === true
-                                ? ' You can change who is on the list later with Fork & edit, and everything that references this list then uses the edited membership, but the addresses published here stay in the network\'s history.'
-                                : editResolutionActive === false
-                                    ? ' There\'s no way to edit or delete an address out of a list later; forking (Fork & edit) only creates a new list at a new index.'
-                                    : ' Fork & edit can change who is on the list later: where list-edit resolution is active, everything that references this list follows your newest edit; before that, a fork is a separate list at a new index. Either way, the addresses published here stay in the network\'s history.'} If you later point a token's allow-list or block-list at this list, that token can never be bridged to another network, and the binding itself can never be cleared once set. Each address adds to the transaction size and increases the network fee; the exact fee is set when you broadcast.`}
+                            label={t('home.addresses', undefined, "Addresses")}
+                            help={t('screen.listCreateForm.addressesHelp', {
+                                resolutionState: editResolutionActive === true
+                                    ? 'active'
+                                    : editResolutionActive === false ? 'inactive' : 'unknown',
+                            }, "These addresses become permanent public on-chain data once the list is published. {resolutionState, select, active {You can change who is on the list later with Fork & edit, and everything that references this list then uses the edited membership, but the addresses published here stay in the network's history.} inactive {There's no way to edit or delete an address out of a list later; forking (Fork & edit) only creates a new list at a new index.} other {Fork & edit can change who is on the list later: where list-edit resolution is active, everything that references this list follows your newest edit; before that, a fork is a separate list at a new index. Either way, the addresses published here stay in the network's history.}} If you later point a token's allow-list or block-list at this list, that token can never be bridged to another network, and the binding itself can never be cleared once set. Each address adds to the transaction size and increases the network fee; the exact fee is set when you broadcast.")}
                             value={pasteText}
                             onChange={(e) => { setPasteText(e.target.value); setFormError(null); }}
                             placeholder={recipientsDrop.isDragOver
-                                ? 'Drop the CSV / TXT file here'
-                                : 'Paste addresses, one per line or comma-separated.'}
+                                ? t('screen.AirdropForm.dropFileHere', undefined, "Drop the CSV / TXT file here")
+                                : t('screen.listCreateForm.pasteAddressesOnePerLineOrCommaSeparated', undefined, "Paste addresses, one per line or comma-separated.")}
                             rows={8}
                             spellCheck={false}
                             autoCapitalize="off"
@@ -1342,21 +1452,24 @@ function StandardListBody({
                         onClear={clearRecipientsFile}
                     />
                     <div className={styles.importActions}>
-                        <Button type="button" variant="ghost" onClick={() => setContactPickerOpen(true)}>
-                            Add from Contacts
-                        </Button>
+                        <Button type="button" variant="ghost" onClick={() => setContactPickerOpen(true)}>{t('screen.listCreateForm.addFromContacts', undefined, "Add from Contacts")}</Button>
                     </div>
                     {pasteText.trim() ? (
                         <p className={styles.hint}>
-                            {recipients.valid.length} valid address{recipients.valid.length === 1 ? '' : 'es'}
-                            {recipients.duplicates > 0 ? ` · ${recipients.duplicates} duplicate${recipients.duplicates === 1 ? '' : 's'} removed` : ''}
-                            {recipients.invalid.length > 0 ? ` · ${recipients.invalid.length} invalid` : ''}
+                            {t('screen.listCreateForm.addressCounts', {
+                                validCount: recipients.valid.length,
+                                duplicateCount: recipients.duplicates,
+                                invalidCount: recipients.invalid.length,
+                            }, '{validCount, plural, one {# valid address} other {# valid addresses}}{duplicateCount, plural, =0 {} one { · # duplicate removed} other { · # duplicates removed}}{invalidCount, plural, =0 {} other { · # invalid}}')}
                         </p>
                     ) : null}
                     {recipients.invalid.length > 0 ? (
                         <div className={styles.hint}>
                             <Button type="button" className={styles.back} icon={showInvalid ? <Icon.EyeOffIcon /> : <Icon.EyeIcon />} onClick={() => setShowInvalid((s) => !s)}>
-                                {showInvalid ? 'Hide' : 'Show'} {recipients.invalid.length} Invalid
+                                {t('screen.listCreateForm.invalidAddressesToggle', {
+                                    actionState: showInvalid ? 'hide' : 'show',
+                                    count: recipients.invalid.length,
+                                }, '{actionState, select, hide {Hide} other {Show}} {count} Invalid')}
                             </Button>
                             {showInvalid ? (
                                 <ul>{recipients.invalid.map((a, i) => (<li key={i}><code>{a}</code></li>))}</ul>
@@ -1368,17 +1481,20 @@ function StandardListBody({
                     {recipients.wrongNetwork.length > 0 ? (
                         <FieldNote variant="warning" role="alert">
                             <p>
-                                {recipients.wrongNetwork.length} address
-                                {recipients.wrongNetwork.length === 1 ? ' is' : 'es are'} for another
-                                network. This list is published on the selected network, so remove
-                                {recipients.wrongNetwork.length === 1 ? ' it' : ' them'} to continue.
+                                {t('screen.listCreateForm.wrongNetworkAddresses', {
+                                    count: recipients.wrongNetwork.length,
+                                }, '{count, plural, one {# address is} other {# addresses are}} for another network. This list is published on the selected network, so remove {count, plural, one {it} other {them}} to continue.')}
                             </p>
                             <DiagnosticDetails
-                                summary={`Skipped addresses (${recipients.wrongNetwork.length})`}
+                                summary={t('screen.listCreateForm.skippedAddresses', { length: recipients.wrongNetwork.length }, "Skipped addresses ({length})")}
                                 keepAddresses
                                 items={recipients.wrongNetwork.map((address) => ({
                                     subject: address,
-                                    message: 'Does not belong to the selected network.',
+                                    message: t(
+                                        'screen.pinned03.notSelectedNetwork',
+                                        undefined,
+                                        "Doesn't belong to the selected network.",
+                                    ),
                                 }))}
                             />
                         </FieldNote>
@@ -1389,7 +1505,7 @@ function StandardListBody({
                         <FieldNote variant="warning" role="alert">
                             <p>{addressReferenceNote(recipients.addressRefs.length)}</p>
                             <DiagnosticDetails
-                                summary={`Address references (${recipients.addressRefs.length})`}
+                                summary={t('screen.listCreateForm.addressReferences', { length: recipients.addressRefs.length }, "Address references ({length})")}
                                 keepAddresses
                                 items={recipients.addressRefs.map((ref) => ({
                                     subject: ref,
@@ -1405,7 +1521,7 @@ function StandardListBody({
                     onChange={(value) => { setTicksText(value); setFormError(null); }}
                     items={tickItems}
                     chainId={chainId}
-                    chainLabel="the selected network"
+                    chainLabel={t('screen.listCreateForm.theSelectedNetwork', undefined, "the selected network")}
                     listCoin={coinTicker}
                     coinQualified={tickCoinSupported}
                     messaging={messaging}
@@ -1428,7 +1544,10 @@ function StandardListBody({
             {/* The action size describes the list, so it closes the List section. */}
             {reachedEightyPercent(actionSize.compiledBytes, actionSize.maxBytes) ? (
                 <p className={styles.hint}>
-                    Action size: {formatBytes(actionSize.compiledBytes)} of {formatBytes(actionSize.maxBytes)}.
+                    {t('screen.listCreateForm.actionSizeSummary', {
+                        used: formatBytes(actionSize.compiledBytes),
+                        maximum: formatBytes(actionSize.maxBytes),
+                    }, 'Action size: {used} of {maximum}.')}
                 </p>
             ) : null}
             </FormSection>
@@ -1438,16 +1557,16 @@ function StandardListBody({
             {metaSupported ? (
                 <FormSection
                     id="details"
-                    title="Details"
+                    title={t('addressList.detail.details', undefined, "Details")}
                     icon={Icon.DocumentIcon}
                     optional
                     {...formSections.bind('details')}
                     revealKey={sectionErrorKey('details')}
-                    summary={joinSummary(trimmedName, trimmedDescription ? 'description' : null) || 'None'}
+                    summary={joinSummary(trimmedName, trimmedDescription ? 'description' : null) || t('send.advanced.none', undefined, "None")}
                 >
                     <Input
-                        label="Name"
-                        help={`A public on-chain name for this list, up to ${LIST_META_NAME_MAX_BYTES} characters. Accented letters and emoji count as more than one.`}
+                        label={t('settings.notifications.soundName', undefined, "Name")}
+                        help={t('screen.listCreateForm.aPublicOnChainNameForThisListUp', { LIST_META_NAME_MAX_BYTES: LIST_META_NAME_MAX_BYTES }, "A public on-chain name for this list, up to {LIST_META_NAME_MAX_BYTES} characters. Accented letters and emoji count as more than one.")}
                         hint={`${utf8ByteLength(trimmedName)} / ${LIST_META_NAME_MAX_BYTES}`}
                         error={nameError || undefined}
                         value={listName}
@@ -1455,8 +1574,8 @@ function StandardListBody({
                         autoComplete="off"
                     />
                     <Input
-                        label="Description"
-                        help={`A public on-chain description of this list, up to ${LIST_META_DESCRIPTION_MAX_BYTES} characters. Accented letters and emoji count as more than one.`}
+                        label={t('issue.section.description', undefined, "Description")}
+                        help={t('screen.listCreateForm.aPublicOnChainDescriptionOfThisListUp', { LIST_META_DESCRIPTION_MAX_BYTES: LIST_META_DESCRIPTION_MAX_BYTES }, "A public on-chain description of this list, up to {LIST_META_DESCRIPTION_MAX_BYTES} characters. Accented letters and emoji count as more than one.")}
                         hint={`${utf8ByteLength(trimmedDescription)} / ${LIST_META_DESCRIPTION_MAX_BYTES}`}
                         error={descriptionError || undefined}
                         value={listDescription}
@@ -1470,7 +1589,7 @@ function StandardListBody({
             <MemoSection
                 {...formSections.bind('memo')}
                 revealKey={sectionErrorKey('memo')}
-                summary={trimmedMemo || 'None'}
+                summary={trimmedMemo || t('send.advanced.none', undefined, "None")}
                 maxLength={MAX_MEMO_LENGTH}
                 value={memo}
                 onChange={(e) => { setMemo(e.target.value); setFormError(null); }}
@@ -1505,7 +1624,12 @@ function ContactAddressPickerScreen({ variant, messaging, chainCoin, addedAddres
         let cancelled = false;
         messaging.listContacts()
             .then((rows) => { if (!cancelled) setContacts(Array.isArray(rows) ? rows : []); })
-            .catch((err) => { if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load contacts.')); });
+            .catch((err) => {
+                if (!cancelled) setLoadError(userFacingMessage(
+                    err,
+                    t('screen.ContactsList.loadFailed', undefined, 'Failed to load contacts.'),
+                ));
+            });
         return () => { cancelled = true; };
     }, [messaging]);
 
@@ -1532,14 +1656,14 @@ function ContactAddressPickerScreen({ variant, messaging, chainCoin, addedAddres
             // A picker inside the list form: Back closes it in place.
             nested
             onBack={onBack}
-            title="Add from Contacts"
+            title={t('screen.listCreateForm.addFromContacts', undefined, "Add from Contacts")}
             trailing={contacts && !loadError ? (
                 <ListFilterMenu
                     query={query}
                     onQueryChange={setQuery}
-                    label="Filter contacts"
-                    searchPlaceholder="Search"
-                    searchLabel="Search contacts"
+                    label={t('screen.ContactsList.filterContacts', undefined, "Filter contacts")}
+                    searchPlaceholder={t('routes.addressList.search', undefined, "Search")}
+                    searchLabel={t('components.contactsPickerScreen.searchContacts', undefined, "Search contacts")}
                 />
             ) : null}
         />
@@ -1555,17 +1679,17 @@ function ContactAddressPickerScreen({ variant, messaging, chainCoin, addedAddres
         : rows;
 
     if (loadError) return wrap(<StatusMessage variant="error">{loadError}</StatusMessage>);
-    if (!contacts) return wrap(<p className={styles.hint}>Loading contacts…</p>);
+    if (!contacts) return wrap(<p className={styles.hint}>{t('screen.listCreateForm.loadingContacts', undefined, "Loading contacts…")}</p>);
     if (rows.length === 0) {
-        return wrap(<EmptyState title="No matching contact addresses" body="Matching contact addresses on this network appear here." />);
+        return wrap(<EmptyState title={t('screen.listCreateForm.noMatchingContactAddresses', undefined, "No matching contact addresses")} body={t('screen.listCreateForm.matchingContactAddressesOnThisNetworkAppearHere', undefined, "Matching contact addresses on this network appear here.")} />);
     }
 
     return wrap(
         <>
             {shown.length === 0 ? (
-                <EmptyState title="No results" body="No contact address matches this search." />
+                <EmptyState title={t('screen.listCreateForm.noResults', undefined, "No results")} body={t('screen.listCreateForm.noContactAddressMatchesThisSearch', undefined, "No contact address matches this search.")} />
             ) : (
-                <ul className={contactsStyles.list} aria-label="Contacts">
+                <ul className={contactsStyles.list} aria-label={t('components.contactsPickerScreen.contacts', undefined, "Contacts")}>
                     {shown.map((r, index) => {
                         const isAdded = added.has(r.address);
                         return (
@@ -1578,7 +1702,7 @@ function ContactAddressPickerScreen({ variant, messaging, chainCoin, addedAddres
                                 <ListRow
                                     className={contactsStyles.row}
                                     {...(isAdded
-                                        ? { style: { opacity: 0.6 }, trailing: <span>Added</span> }
+                                        ? { style: { opacity: 0.6 }, trailing: <span>{t('issue.summary.descriptionAdded', undefined, "Added")}</span> }
                                         : { onClick: () => onAdd(r.address), chevron: true, 'aria-label': r.name })}
                                     leading={<ContactAvatar contact={{ id: r.contactId, name: r.name, avatarSeed: r.avatarSeed, look: r.look }} context="list" />}
                                     title={<span className={contactsStyles.rowName}>{r.name}</span>}
@@ -1600,7 +1724,11 @@ function ContactAddressPickerScreen({ variant, messaging, chainCoin, addedAddres
 // panels differ from the address and token lists.
 // ---------------------------------------------------------------------------
 
-const UNION_FROM_HELP = 'The address that publishes the union list and pays its network fee. It becomes the list\'s owner.';
+const UNION_FROM_HELP = t(
+    'screen.listCreateForm.unionFromHelp',
+    undefined,
+    "The address that publishes the union list and pays its network fee. It becomes the list's owner.",
+);
 const UNION_SDK_REASON = listActionUnavailableMessage('union');
 const UNION_CHECK_FAILED_REASON = listActionCheckFailedMessage('union');
 
@@ -1657,18 +1785,37 @@ function mergeUnionCandidates(localRows, sharedRows) {
 }
 
 function unionCandidateLabel(candidate) {
-    const kind = candidate.type === '1' ? 'Token' : 'Address';
-    if (!candidate.shared) return `${kind} list #${candidate.actionIndex}`;
-    const origin = candidate.homeChain && candidate.homeListIndex
-        ? ` from ${candidate.homeChain} list #${candidate.homeListIndex}`
-        : '';
-    return `Shared ${kind.toLowerCase()} list #${candidate.actionIndex}${origin}`;
+    const kindState = candidate.type === '1' ? 'token' : 'address';
+    if (!candidate.shared) return t(
+        'screen.listCreateForm.unionCandidateLocal',
+        { kindState, actionIndex: candidate.actionIndex },
+        '{kindState, select, token {Token} other {Address}} list #{actionIndex}',
+    );
+    if (candidate.homeChain && candidate.homeListIndex) {
+        return t(
+            'screen.listCreateForm.unionCandidateSharedOrigin',
+            {
+                kindState,
+                actionIndex: candidate.actionIndex,
+                homeChain: candidate.homeChain,
+                homeListIndex: candidate.homeListIndex,
+            },
+            'Shared {kindState, select, token {token} other {address}} list #{actionIndex} from {homeChain} list #{homeListIndex}',
+        );
+    }
+    return t(
+        'screen.listCreateForm.unionCandidateShared',
+        { kindState, actionIndex: candidate.actionIndex },
+        'Shared {kindState, select, token {token} other {address}} list #{actionIndex}',
+    );
 }
 
 function unionCandidateName(candidate) {
     const label = unionCandidateLabel(candidate);
     const name = candidate.name ? neutralizeControlText(candidate.name) : '';
-    return name ? `${name} (${label})` : label;
+    return name
+        ? t('screen.listCreateForm.namedUnionCandidate', { name, label }, '{name} ({label})')
+        : label;
 }
 
 async function readUnionCandidates({ messaging, chainId, addresses }) {
@@ -1762,7 +1909,10 @@ function UnionListBody({
                 settings,
             }));
         }).catch((error) => {
-            if (!cancelled) setLoadError(userFacingMessage(error, 'Failed to load addresses.'));
+            if (!cancelled) setLoadError(userFacingMessage(
+                error,
+                t('composeMessage.loadFailed', undefined, 'Failed to load addresses.'),
+            ));
         });
         return () => { cancelled = true; };
     }, [walletId, activeAccountId, initialChainId, messaging]);
@@ -1776,7 +1926,10 @@ function UnionListBody({
         readUnionCandidates({ messaging, chainId, addresses: addressesByChain[chainId] || [] })
             .then((rows) => { if (!cancelled) setCandidates(rows); })
             .catch((error) => {
-                if (!cancelled) setLoadError(userFacingMessage(error, 'Failed to load lists.'));
+                if (!cancelled) setLoadError(userFacingMessage(
+                    error,
+                    t('screen.MyLists.loadListsFailed', undefined, 'Failed to load lists.'),
+                ));
             });
         return () => { cancelled = true; };
     }, [addressesByChain, chainId, messaging]);
@@ -1792,7 +1945,7 @@ function UnionListBody({
         };
         Promise.resolve().then(() => listFormatSupport({ sdkRegistry, chainId }))
             .then((support) => { if (!cancelled) setSdkSupported(support?.union === true); })
-            .catch(() => { if (!cancelled) setSdkSupported('error'); });
+            .catch(() => { if (!cancelled) setSdkSupported('error' /* i18n-ignore: internal state identifier */); });
         return () => { cancelled = true; };
     }, [chainId, messaging]);
 
@@ -1849,13 +2002,25 @@ function UnionListBody({
         const problems = {
             'form:sdk': sdkSupported !== true
                 ? (sdkSupported === 'error' ? UNION_CHECK_FAILED_REASON : UNION_SDK_REASON) : null,
-            'list-union-from': !fromAddress ? 'No signing address available on this network.' : null,
+            'list-union-from': !fromAddress ? t(
+                'publishFile.noSigner',
+                undefined,
+                'No signing address available on this network.',
+            ) : null,
             'list-union-members': !pickState.canReview
                 ? (pickState.overLimit
-                ? 'The estimated merged membership is over 10,000.'
-                    : 'Choose at least one member list.') : null,
+                    ? t(
+                        'screen.listCreateForm.mergedMembershipTooLarge',
+                        undefined,
+                        'The estimated merged membership is over 10,000.',
+                    )
+                    : t(
+                        'screen.listCreateForm.chooseMemberList',
+                        undefined,
+                        'Choose at least one member list.',
+                    )) : null,
             'list-union-memo': /[|;]/.test(memo)
-                ? 'Memo cannot contain | or ; characters.' : memoTooLong,
+                ? t('screen.pinned03.invalidMemoCharacters', undefined, "Memo can't contain | or ; characters.") : memoTooLong,
         };
         if (!formErrors.validate(problems)) {
             setFormError(null);
@@ -1873,12 +2038,16 @@ function UnionListBody({
             if (isUserRejection(error)) return;
             setFormError(submitFailureMessage(error, {
                 chainId,
-                fallback: error?.message || 'Create union list failed.',
+                fallback: error?.message || t(
+                    'screen.listCreateForm.createUnionListFailed',
+                    undefined,
+                    'Create union list failed.',
+                ),
             }));
         }
     }
 
-    const header = <PageHeader onBack={onBack} title="Create List" />;
+    const header = <PageHeader onBack={onBack} title={t('components.confirmSummary.verbCreateList', undefined, "Create List")} />;
     const buildAnother = () => {
         setResult(null);
         setPicked([]);
@@ -1917,26 +2086,26 @@ function UnionListBody({
     // aside: one message per page.
     if (loadError) {
         return wrap(
-            <FormPage as="div" label="Create list">
+            <FormPage as="div" label={t('screen.MyLists.createList', undefined, "Create list")}>
                 <StatusMessage variant="error">{loadError}</StatusMessage>
             </FormPage>,
         );
     }
     if (!addressesByChain || !chainId || candidates === null || sdkSupported === null) {
-        return wrap(<FormPage as="div" label="Create list"><p className={styles.hint}>Loading...</p></FormPage>);
+        return wrap(<FormPage as="div" label={t('screen.MyLists.createList', undefined, "Create list")}><p className={styles.hint}>{t('addressList.detail.loading', undefined, "Loading…")}</p></FormPage>);
     }
     if (result) {
         // Signed but held in the broadcast queue: nothing is on the network yet.
         if (result.queued) {
             return wrap(
-                <FormPage as="div" label="Queued union list">
-                    <ResultScreen state="signed-not-broadcast" onDone={onDone} what="union list" unsaved={result.unsaved} />
+                <FormPage as="div" label={t('screen.listCreateForm.queuedUnionList', undefined, "Queued union list")}>
+                    <ResultScreen state="signed-not-broadcast" onDone={onDone} what={t('screen.listCreateForm.unionList', undefined, "union list")} unsaved={result.unsaved} />
                 </FormPage>,
             );
         }
         if (result.psbtHex && !result.txid) {
             return wrap(
-                <FormPage as="div" label="Unsigned union list">
+                <FormPage as="div" label={t('screen.listCreateForm.unsignedUnionList', undefined, "Unsigned union list")}>
                     <ResultScreen
                         state="unsigned"
                         result={result}
@@ -1949,10 +2118,10 @@ function UnionListBody({
         return wrap(
             <FormPage
                 as="div"
-                label="Union list submitted"
-                title="Union list submitted"
+                label={t('screen.listCreateForm.unionListSubmitted', undefined, "Union list submitted")}
+                title={t('screen.listCreateForm.unionListSubmitted', undefined, "Union list submitted")}
                 headingAs="h2"
-                actions={<Button type="button" variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>Done</Button>}
+                actions={<Button type="button" variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>{t('common.done', undefined, 'Done')}</Button>}
             />,
         );
     }
@@ -1961,7 +2130,7 @@ function UnionListBody({
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', undefined, "From Address")}
                 walletId={walletId}
                 accountId={activeAccountId}
                 chainId={chainId}
@@ -1983,7 +2152,7 @@ function UnionListBody({
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Create list"
+            label={t('screen.MyLists.createList', undefined, "Create list")}
             onSubmit={handleReview}
             errors={formErrors}
             status={[
@@ -1997,7 +2166,7 @@ function UnionListBody({
                     loading={lane.composing}
                     disabled={sdkSupported !== true}
                 >
-                    {lane.isWatcherMode ? 'Create Unsigned Transaction' : 'Create Union List'}
+                    {lane.isWatcherMode ? t('publishFile.review.createUnsigned', undefined, "Create Unsigned Transaction") : t('components.confirmSummary.verbCreateUnionList', undefined, "Create Union List")}
                 </FormAction>
             )}
             /* From (closed) holds Network (locked while the SDK cannot build a
@@ -2012,20 +2181,20 @@ function UnionListBody({
                     onNetworkChange={sdkSupported === true
                         ? (value) => { setChainId(value); setFromAddressId(null); }
                         : undefined}
-                    networkHelp="The chain the union list is published on. Only your lists on this network can be combined."
+                    networkHelp={t('screen.listCreateForm.theChainTheUnionListIsPublishedOnOnly', undefined, "The chain the union list is published on. Only your lists on this network can be combined.")}
                     address={fromAddress?.address || null}
                     addressId="list-union-from"
-                    addressLabel="From"
+                    addressLabel={t('execute.caller', undefined, "From")}
                     addressHelp={UNION_FROM_HELP}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', undefined, "Choose source address")}
                     revealKey={sectionErrorKey('from')}
                     formErrorKey="list-union-from"
                     // Only when the network truly has no address; the
                     // default pick lands one render after the list loads, and
                     // that gap must not open From for good.
                     missing={(addressesByChain[chainId] || []).length === 0
-                        ? <FormNotice variant="error">No address on this network. Use Receive to generate one first.</FormNotice>
+                        ? <FormNotice variant="error">{t('send.source.noAddress', undefined, "No address on this network. Use Receive to generate one first.")}</FormNotice>
                         : null}
                 />
             )}
@@ -2037,7 +2206,7 @@ function UnionListBody({
                     coinTicker={coinTicker}
                     fixedFee={feeEstimate.coinAmount}
                 >
-                    <p className={styles.hint}>An estimate. The exact fee is set when the union list is built for review.</p>
+                    <p className={styles.hint}>{t('screen.listCreateForm.anEstimateTheExactFeeIsSetWhenThe', undefined, "An estimate. The exact fee is set when the union list is built for review.")}</p>
                 </FeeSection>
             ) : null}
         >
@@ -2045,14 +2214,26 @@ function UnionListBody({
                 member lists; the estimate sits under the picks. */}
             <FormSection
                 id="union"
-                title="List"
+                title={t('confirmStandard.fact.list', undefined, "List")}
                 icon={Icon.TokenListIcon}
                 {...formSections.bind('union')}
                 revealKey={sectionErrorKey('union')}
                 summary={joinSummary(
-                    'Union',
-                    picked.length ? `${picked.length} member list${picked.length === 1 ? '' : 's'}` : 'No member lists',
-                    picked.length && pickState.mergedCount !== null ? `about ${pickState.mergedCount.toLocaleString()} members` : null,
+                    t('screen.listCreateForm.union', undefined, 'Union'),
+                    picked.length
+                        ? t(
+                            'screen.listCreateForm.memberListCount',
+                            { count: picked.length },
+                            '{count, plural, one {# member list} other {# member lists}}',
+                        )
+                        : t('screen.listCreateForm.noMemberLists', undefined, 'No member lists'),
+                    picked.length && pickState.mergedCount !== null
+                        ? t(
+                            'screen.listCreateForm.aboutMemberCount',
+                            { count: pickState.mergedCount.toLocaleString() },
+                            'about {count} members',
+                        )
+                        : null,
                 )}
             >
             {actionField}
@@ -2072,8 +2253,8 @@ function UnionListBody({
                 </legend>
                 {candidates.length === 0 ? (
                     <EmptyState
-                        title="No usable lists"
-                        body="Local and shared lists available on this network appear here."
+                        title={t('screen.listCreateForm.noUsableLists', undefined, "No usable lists")}
+                        body={t('screen.listCreateForm.localAndSharedListsAvailableOnThisNetworkAppear', undefined, "Local and shared lists available on this network appear here.")}
                         titleAs="p"
                     />
                 ) : null}
@@ -2100,8 +2281,8 @@ function UnionListBody({
                 <div>
                     <p>
                         {pickState.mergedCount === null
-                            ? 'Estimated merged membership: unavailable'
-                            : `Estimated merged membership: ${pickState.mergedCount.toLocaleString()}`}
+                            ? t('screen.listCreateForm.estimatedMergedMembershipUnavailable', undefined, "Estimated merged membership: unavailable")
+                            : t('screen.listCreateForm.estimatedMergedMembership', { value1: pickState.mergedCount.toLocaleString() }, "Estimated merged membership: {value1}")}
                     </p>
                 </div>
             ) : null}
@@ -2112,7 +2293,7 @@ function UnionListBody({
             <MemoSection
                 {...formSections.bind('memo')}
                 revealKey={sectionErrorKey('memo')}
-                summary={trimmedMemoText || 'None'}
+                summary={trimmedMemoText || t('send.advanced.none', undefined, "None")}
                 inputId="list-union-memo"
                 maxLength={MAX_MEMO_LENGTH}
                 value={memo}
@@ -2131,11 +2312,11 @@ function UnionListBody({
 const EMPTY_ITEMS = Object.freeze(/** @type {string[]} */ ([]));
 
 const EDIT_META_ERROR_TEXT = {
-    pipe: 'Cannot contain the | character.',
-    semicolon: 'Cannot contain the ; character.',
-    unsafe: 'Cannot contain control, text-direction, or zero-width characters.',
-    length: 'Too long.',
-    format: 'Invalid format.',
+    pipe: t('projectRoster.metaError.pipe', undefined, "Can't contain the | character."),
+    semicolon: t('screen.pinned03.semicolonNotAllowed', undefined, "Can't contain the ; character."),
+    unsafe: t('projectRoster.metaError.unsafe', undefined, "Can't contain control, text-direction, or zero-width characters."),
+    length: t('projectRoster.metaError.length', undefined, 'Too long.'),
+    format: t('screen.listCreateForm.invalidFormat', undefined, 'Invalid format.'),
 };
 
 /** An existing list's name or description; '-' is the clear sentinel there. */
@@ -2183,9 +2364,9 @@ const POLL_INTERVAL_MS = 30_000;
 // when it was signed, so there's nothing on an already-broadcast airdrop to
 // repoint. Each row opens its screen through the shell's `repointHandlers`.
 const REPOINT_TARGETS = [
-    { id: 'issue-lists', label: 'Token allow/block lists', pcItem: 'PC-04', built: true },
-    { id: 'dispenser-lists', label: 'Dispenser allow/block lists', pcItem: 'PC-19', built: true },
-    { id: 'order-lists', label: 'Order allow/block lists', pcItem: 'PC-17', built: true },
+    { id: 'issue-lists', label: t('screen.listCreateForm.tokenAllowBlockLists', undefined, 'Token allow/block lists'), pcItem: 'PC-04', built: true },
+    { id: 'dispenser-lists', label: t('screen.listCreateForm.dispenserAllowBlockLists', undefined, 'Dispenser allow/block lists'), pcItem: 'PC-19', built: true },
+    { id: 'order-lists', label: t('screen.listCreateForm.orderAllowBlockLists', undefined, 'Order allow/block lists'), pcItem: 'PC-17', built: true },
 ];
 
 /**
@@ -2367,6 +2548,7 @@ function ListMembersBody({
         // that ListDetail supplied.
         const readList = (idx) => (typeof messaging.getListByActionIndex === 'function'
             ? messaging.getListByActionIndex({ chainId, actionIndex: idx })
+            // i18n-ignore: internal rejection reason, never rendered
             : Promise.reject(new Error('list read unavailable')));
         const supplied = { source: listRef.source, list_action_index: listRef.parentIndex };
         const canRead = typeof messaging.getListByActionIndex === 'function';
@@ -2377,7 +2559,11 @@ function ListMembersBody({
             .then((detail) => {
                 if (cancelled) return detail;
                 if (!detail) {
-                    setLoadError(`List #${oldIndex} could not be read.`);
+                    setLoadError(t(
+                        'screen.listCreateForm.listCouldntBeRead',
+                        { oldIndex },
+                        "List #{oldIndex} couldn't be read.",
+                    ));
                     return detail;
                 }
                 setListName(typeof detail?.name === 'string' && detail.name.length > 0 ? detail.name : null);
@@ -2399,8 +2585,15 @@ function ListMembersBody({
             .catch((err) => {
                 if (!cancelled) {
                     setLoadError(
-                        explorerReadFailure(err, `load list #${oldIndex}`)?.message
-                        || `Couldn't load list #${oldIndex}. Try again.`,
+                        explorerReadFailure(
+                            err,
+                            t('screen.listCreateForm.loadList', { oldIndex }, 'load list #{oldIndex}'),
+                        )?.message
+                        || t(
+                            'screen.listCreateForm.couldntLoadList',
+                            { oldIndex },
+                            "Couldn't load list #{oldIndex}. Try again.",
+                        ),
                     );
                 }
             });
@@ -2421,7 +2614,7 @@ function ListMembersBody({
         };
         Promise.resolve().then(() => listMetaSupported({ sdkRegistry, chainId }))
             .then((supported) => { if (!cancelled) setMetaSupported(supported === true); })
-            .catch(() => { if (!cancelled) setMetaSupported('error'); });
+            .catch(() => { if (!cancelled) setMetaSupported('error' /* i18n-ignore: internal state identifier */); });
         return () => { cancelled = true; };
     }, [isEdit, chainId, messaging]);
     useEffect(() => {
@@ -2448,10 +2641,20 @@ function ListMembersBody({
                 setAddressesByChain(byChain || {});
                 setActiveByChain(active || {});
                 if (!(byChain?.[chainId] || []).length) {
-                    setLoadError('No address on this network yet. Use Receive to generate one first.');
+                    setLoadError(t(
+                        'screen.projectRosterForm.noAddressYet',
+                        undefined,
+                        'No address on this network yet. Use Receive to generate one first.',
+                    ));
                 }
             })
-            .catch(() => { if (!cancelled) setLoadError('Failed to load addresses.'); });
+            .catch(() => {
+                if (!cancelled) setLoadError(t(
+                    'composeMessage.loadFailed',
+                    undefined,
+                    'Failed to load addresses.',
+                ));
+            });
         return () => { cancelled = true; };
     }, [walletId, chainId, messaging]);
 
@@ -2475,22 +2678,21 @@ function ListMembersBody({
         const tick = async () => {
             if (cancelled) return;
             setWaitElapsed(Math.floor((Date.now() - started) / 1000));
-            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
             try {
                 const resp = await messaging.getActionByTxid({ chainId, txid: tx1Txid });
                 if (cancelled) return;
                 const idx = extractActionIndex(resp);
                 if (idx) {
                     setIntermediateIndex(idx);
-                    setStage('review-2');
+                    setStage('review-2' /* i18n-ignore: internal state identifier */);
                 }
             } catch (err) {
                 // Keep polling through transient network errors.
             }
         };
         tick();
-        const handle = setInterval(tick, POLL_INTERVAL_MS);
-        return () => { cancelled = true; clearInterval(handle); };
+        const stopPoll = startVisibleInterval(tick, POLL_INTERVAL_MS);
+        return () => { cancelled = true; stopPoll(); };
     }, [stage, tx1Txid, chainId, messaging]);
 
     const descriptor = chainId ? chainRegistry.get(chainId) : null;
@@ -2558,7 +2760,11 @@ function ListMembersBody({
         if (stage === 'compose' && ownerRecord) setFromAddressId(ownerRecord.id);
     }, [ownerRecord, stage]);
     const ownershipText = owner
-        ? `List #${oldIndex} is owned by ${ownerText(owner)}, which is not an address in this wallet. This wallet cannot edit it.`
+        ? t(
+            'screen.pinned03.cannotEditOutsideOwner',
+            { oldIndex, owner: ownerText(owner) },
+            "List #{oldIndex} is owned by {owner}, which isn't an address in this wallet. This wallet can't edit it.",
+        )
         : null;
     // Fork of a list this wallet does not own: no edit of it is valid from
     // here, so the fork is a new list (LIST format 0) of the resulting members,
@@ -2667,16 +2873,31 @@ function ListMembersBody({
     }, [currentItems, removals.valid, itemIdentity]);
     const removeFieldError = useMemo(() => {
         if (removals.invalid.length > 0) {
-            return `Not a valid ${isUnion ? 'list index' : isTick ? 'token name' : 'address'}: ${removals.invalid.join(', ')}.`;
+            return t(
+                'screen.listCreateForm.invalidRemovalEntries',
+                {
+                    itemKindState: isUnion ? 'list' : isTick ? 'token' : 'address',
+                    items: removals.invalid.join(', '),
+                },
+                '{itemKindState, select, list {Not a valid list index} token {Not a valid token name} other {Not a valid address}}: {items}.',
+            );
         }
         const notOnList = removals.valid.filter((v) => !currentItemKeys.has(itemIdentity(v)));
         if (notOnList.length > 0) {
-            return `Not on list #${oldIndex}, so it cannot be removed: ${notOnList.join(', ')}.`;
+            return t(
+                'screen.pinned03.notOnList',
+                { oldIndex, items: notOnList.join(', ') },
+                "Not on list #{oldIndex}, so it can't be removed: {items}.",
+            );
         }
         const addKeys = new Set(additions.valid.map(itemIdentity));
         const both = removals.valid.filter((v) => addKeys.has(itemIdentity(v)));
         if (both.length > 0) {
-            return `Also entered under Add: ${both.join(', ')}. Enter each only once.`;
+            return t(
+                'screen.listCreateForm.itemsAlsoAdded',
+                { items: both.join(', ') },
+                'Also entered under Add: {items}. Enter each only once.',
+            );
         }
         return null;
     }, [removals, currentItemKeys, additions.valid, itemIdentity, isUnion, isTick, oldIndex]);
@@ -2704,8 +2925,23 @@ function ListMembersBody({
     // With a new name or description the memo rides that change instead.
     const memoOnly = !needsAdd && !needsRemove && memo.trim() !== '' && !detailsChanged;
     const firstTransactionLabel = twoPhase
-        ? 'First transaction (add)'
-        : needsRemove ? 'Fork transaction (remove)' : 'Fork transaction';
+        ? t('screen.listCreateForm.firstTransactionAdd', undefined, 'First transaction (add)')
+        : needsRemove
+            ? t('screen.listCreateForm.forkTransactionRemove', undefined, 'Fork transaction (remove)')
+            : t('screen.listCreateForm.forkTransaction', undefined, 'Fork transaction');
+    const itemCountText = (count) => t(
+        'screen.listCreateForm.itemCount',
+        { count },
+        '{count, plural, one {# item} other {# items}}',
+    );
+    const actionSizeText = (size) => t(
+        'screen.listCreateForm.actionSizeBytes',
+        {
+            used: size.compiledBytes.toLocaleString('en-US'),
+            maximum: size.maxBytes.toLocaleString('en-US'),
+        },
+        '{used} / {maximum} bytes',
+    );
 
     // MEMO is optional and rides both legs; it sits before the ITEM tail.
     const trimmedMemo = memo.trim();
@@ -2841,7 +3077,11 @@ function ListMembersBody({
         ...firstDecoded,
         warnings: [
             ...(firstDecoded.warnings || []),
-            ...(twoPhase ? ['This edit uses two transactions. Approve this add first, then approve the remove after the add is indexed.'] : []),
+            ...(twoPhase ? [t(
+                'screen.listCreateForm.twoTransactionEditWarning',
+                undefined,
+                'This edit uses two transactions. Approve this add first, then approve the remove after the add is indexed.',
+            )] : []),
         ],
     } : null), [firstDecoded, twoPhase]);
     const memberQuotedProtocolFee = normalizeProtocolFee(membersFees.quote);
@@ -2951,14 +3191,23 @@ function ListMembersBody({
                 chainId, actionIndex: String(oldIndex), fresh: true,
             }));
         } catch (err) {
-            return explorerReadFailure(err, `check list #${oldIndex}`)?.message
-                || `Couldn't check list #${oldIndex}. Try again.`;
+            return explorerReadFailure(
+                err,
+                t('screen.listCreateForm.checkList', { oldIndex }, 'check list #{oldIndex}'),
+            )?.message || t(
+                'screen.listCreateForm.couldntCheckList',
+                { oldIndex },
+                "Couldn't check list #{oldIndex}. Try again.",
+            );
         }
         if (!Array.isArray(fresh)) return null;
         const asKey = (xs) => xs.map(String).sort().join('\n');
         if (asKey(fresh) === asKey(currentItems)) return null;
-        return `List #${oldIndex} changed since this screen loaded: it now has ${fresh.length} member${fresh.length === 1 ? '' : 's'}, not ${currentItems.length}. `
-            + 'Go back and open the list again so this edit starts from its current members.';
+        return t(
+            'screen.listCreateForm.listChangedSinceLoad',
+            { oldIndex, freshCount: fresh.length, previousCount: currentItems.length },
+            'List #{oldIndex} changed since this screen loaded: it now has {freshCount, plural, one {# member} other {# members}}, not {previousCount}. Go back and open the list again so this edit starts from its current members.',
+        );
     }
 
     /**
@@ -2970,8 +3219,14 @@ function ListMembersBody({
             setFormError(metaSupported === 'error' ? cfg.sdkCheckFailedReason : cfg.sdkReason);
             return;
         }
-        if (nameError || descriptionError) { setFormError('Fix the list name and description first.'); return; }
-        if (/[|;]/.test(memo)) { setFormError('Memo cannot contain | or ; characters.'); return; }
+        if (nameError || descriptionError) {
+            setFormError(t('projectRoster.fixDetails', undefined, 'Fix the list name and description first.'));
+            return;
+        }
+        if (/[|;]/.test(memo)) {
+            setFormError(t('screen.pinned03.invalidMemoCharacters', undefined, "Memo can't contain | or ; characters."));
+            return;
+        }
         const memoTooLong = memoLengthError(trimmedMemo);
         if (memoTooLong) { setFormError(memoTooLong); return; }
         if (metaInFlightRef.current) return;
@@ -3017,42 +3272,73 @@ function ListMembersBody({
         // shows the error itself.
         setReviewAttempt((n) => n + 1);
         setFeeStopped(false);
-        if (!listActionIndexValid) { setFormError('List reference must be a positive whole number.'); return; }
+        if (!listActionIndexValid) {
+            setFormError(t(
+                'screen.listCreateForm.listReferencePositiveWholeNumber',
+                undefined,
+                'List reference must be a positive whole number.',
+            ));
+            return;
+        }
         if (ownershipReason) { setFormError(ownershipReason); return; }
         if (notOwnerPick) { setFormError(notOwnerPick); return; }
-        if (!fromAddress) { setFormError('No signing address available on this network.'); return; }
+        if (!fromAddress) {
+            setFormError(t('publishFile.noSigner', undefined, 'No signing address available on this network.'));
+            return;
+        }
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
         setFeeStopped(Boolean(feeStop));
         if (feeStop) { setFormError(feeStop.formError); return; }
         if (removeFieldError) { setFormError(removeFieldError); return; }
         if (additions.invalid.length > 0) {
-            const noun = isUnion
-                ? (additions.invalid.length === 1 ? 'list index' : 'list indexes')
-                : isTick
-                ? (additions.invalid.length === 1 ? 'token name' : 'token names')
-                : (additions.invalid.length === 1 ? 'address' : 'addresses');
-            setFormError(`Remove ${additions.invalid.length} invalid ${noun} before reviewing.`);
+            setFormError(t(
+                'screen.listCreateForm.removeInvalidItems',
+                {
+                    count: additions.invalid.length,
+                    itemKindState: isUnion ? 'list' : isTick ? 'token' : 'address',
+                },
+                '{itemKindState, select, list {{count, plural, one {Remove # invalid list index} other {Remove # invalid list indexes}}} token {{count, plural, one {Remove # invalid token name} other {Remove # invalid token names}}} other {{count, plural, one {Remove # invalid address} other {Remove # invalid addresses}}}} before reviewing.',
+            ));
             return;
         }
         // No invented combined transaction: the members and the name or
         // description are two transactions, published one at a time.
         if (detailsChanged && membersChanged) {
-            setFormError('Publish one change at a time: change the members, or the name and description, then publish the other as a second edit.');
+            setFormError(t(
+                'screen.listCreateForm.publishOneChangeAtATime',
+                undefined,
+                'Publish one change at a time: change the members, or the name and description, then publish the other as a second edit.',
+            ));
             return;
         }
         if (detailsOnly) { await publishDetails(); return; }
         if (forkCopy && copyMembers.length === 0) {
-            setFormError('Nothing to fork: keep or add at least one member.');
+            setFormError(t(
+                'screen.listCreateForm.nothingToFork',
+                undefined,
+                'Nothing to fork: keep or add at least one member.',
+            ));
             return;
         }
         if (!forkCopy && !needsAdd && !needsRemove && !memoOnly) {
             setFormError(isEdit
-                ? 'No change entered. Add or remove a member, change the name or description, or write a memo.'
-                : 'Nothing changed: add or remove an item, or write a memo.');
+                ? t(
+                    'screen.listCreateForm.noEditChangeEntered',
+                    undefined,
+                    'No change entered. Add or remove a member, change the name or description, or write a memo.',
+                )
+                : t(
+                    'screen.listCreateForm.nothingChanged',
+                    undefined,
+                    'Nothing changed: add or remove an item, or write a memo.',
+                ));
             return;
         }
         // Verify no pipe or semicolon in MEMO (both are protocol delimiters)
-        if (/[|;]/.test(memo)) { setFormError('Memo cannot contain | or ; characters.'); return; }
+        if (/[|;]/.test(memo)) {
+            setFormError(t('screen.pinned03.invalidMemoCharacters', undefined, "Memo can't contain | or ; characters."));
+            return;
+        }
         // Verify MEMO fits the chain's length limit, measured as sent (trimmed)
         const memoTooLong = memoLengthError(trimmedMemo);
         if (memoTooLong) { setFormError(memoTooLong); return; }
@@ -3067,7 +3353,7 @@ function ListMembersBody({
             await signFirst();
             return;
         }
-        setStage('review-1');
+        setStage('review-1' /* i18n-ignore: internal state identifier */);
     }
 
     async function signFirst(sharedApproved = false) {
@@ -3077,7 +3363,11 @@ function ListMembersBody({
         if (singleEncode && !sharedApproved) {
             await runLegThroughConfirm(firstParams, (res) => {
                 const txid = res?.txid || res?.broadcast?.txid;
-                if (!txid) throw new Error('List fork broadcast did not return a txid.');
+                if (!txid) throw new Error(t(
+                    'screen.listCreateForm.listForkMissingTransactionId',
+                    undefined,
+                    "List fork broadcast didn't return a transaction ID.",
+                ));
                 setTx1Txid(txid);
                 setPassword('');
                 setStage(twoPhase ? 'wait-index' : 'repoint');
@@ -3110,17 +3400,21 @@ function ListMembersBody({
                 // finish, same limitation as Airdrop/ProjectRoster.
                 setSubmitError(null);
                 setTx1Txid(null);
-                setStage('repoint');
+                setStage('repoint' /* i18n-ignore: internal state identifier */);
                 setPassword('');
                 return;
             }
-            if (!txid) throw new Error('List fork broadcast did not return a txid.');
+            if (!txid) throw new Error(t(
+                'screen.listCreateForm.listForkMissingTransactionId',
+                undefined,
+                "List fork broadcast didn't return a transaction ID.",
+            ));
             setTx1Txid(txid);
             setPassword('');
             setStage(twoPhase ? 'wait-index' : 'repoint');
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
-            setSubmitError(isBadPassword ? 'Incorrect password.' : submitFailureMessage(err, {
+            setSubmitError(isBadPassword ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.') : submitFailureMessage(err, {
                 chainId,
                 coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || cfg.failText,
             }));
@@ -3158,10 +3452,14 @@ function ListMembersBody({
             if (singleEncode && !sharedApproved) {
                 await runLegThroughConfirm(secondParams, (res) => {
                     const txid = res?.txid || res?.broadcast?.txid;
-                    if (!txid) throw new Error('List fork broadcast did not return a txid.');
+                    if (!txid) throw new Error(t(
+                        'screen.listCreateForm.listForkMissingTransactionId',
+                        undefined,
+                        "List fork broadcast didn't return a transaction ID.",
+                    ));
                     setTx2Txid(txid);
                     setPassword('');
-                    setStage('repoint');
+                    setStage('repoint' /* i18n-ignore: internal state identifier */);
                 });
                 return;
             }
@@ -3171,13 +3469,17 @@ function ListMembersBody({
                 ? await messaging.createListHw({ ...base, signerId: fromAddress.signerId })
                 : await messaging.createList({ ...base, password });
             const txid = res?.txid || res?.broadcast?.txid;
-            if (!txid) throw new Error('List fork broadcast did not return a txid.');
+            if (!txid) throw new Error(t(
+                'screen.listCreateForm.listForkMissingTransactionId',
+                undefined,
+                "List fork broadcast didn't return a transaction ID.",
+            ));
             setTx2Txid(txid);
             setPassword('');
-            setStage('repoint');
+            setStage('repoint' /* i18n-ignore: internal state identifier */);
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
-            setSubmitError(isBadPassword ? 'Incorrect password.' : submitFailureMessage(err, {
+            setSubmitError(isBadPassword ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.') : submitFailureMessage(err, {
                 chainId,
                 coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || cfg.failText,
             }));
@@ -3188,16 +3490,14 @@ function ListMembersBody({
         }
     }
 
-    const header = (
-        <PageHeader
-            onBack={onBack}
-            title={stage === 'review-1' ? 'Review List Edit'
-                : stage === 'wait-index' ? 'Waiting for Fork to Be Indexed'
-                    : stage === 'review-2' ? 'Review Remove'
-                        : stage === 'repoint' ? 'Edit Published'
-                            : cfg.title}
-        />
-    );
+    const headerTitle = stage === 'review-1' ? t('screen.pinned03.reviewListEdit', undefined, 'Review List Edit')
+        : stage === 'wait-index' ? t('screen.pinned03.waitingForFork', undefined, 'Waiting for Fork to Be Indexed')
+            : stage === 'review-2' ? t('screen.pinned03.reviewRemove', undefined, 'Review Remove')
+                : stage === 'repoint' ? t('screen.pinned03.editPublished', undefined, 'Edit Published')
+                    : mode === 'fork'
+                        ? t('components.confirmSummary.verbForkList', undefined, 'Fork List')
+                        : t('components.confirmSummary.verbEditList', undefined, 'Edit List');
+    const header = <PageHeader onBack={onBack} title={headerTitle} />;
     const wrap = (children) => (
         <Screen variant={variant} header={header} restoreScroll={stage !== 'review-1' && stage !== 'review-2'}>{children}</Screen>
     );
@@ -3244,7 +3544,7 @@ function ListMembersBody({
     }
     if (!addressesByChain || owner === undefined || (!itemsSupplied && !loadedList)
         || (isEdit && (metaSupported === null || sharedRows === null))) {
-        return wrap(<FormPage as="div" label={cfg.formLabel}><p className={styles.hint}>Loading…</p></FormPage>);
+        return wrap(<FormPage as="div" label={cfg.formLabel}><p className={styles.hint}>{t('addressList.detail.loading', undefined, "Loading…")}</p></FormPage>);
     }
     if (ownershipReason) {
         return wrap(
@@ -3274,14 +3574,14 @@ function ListMembersBody({
             <FormPage
                 as="div"
                 label={cfg.formLabel}
-                title="List rename submitted"
+                title={t('screen.listCreateForm.listRenameSubmitted', undefined, "List rename submitted")}
                 headingAs="h2"
-                actions={<Button type="button" variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>Done</Button>}
+                actions={<Button type="button" variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>{t('common.done', undefined, 'Done')}</Button>}
             >
-                <p className={styles.hint}>The new list details appear when this transaction confirms.</p>
+                <p className={styles.hint}>{t('screen.listCreateForm.theNewListDetailsAppearWhenThisTransactionConfirms', undefined, "The new list details appear when this transaction confirms.")}</p>
                 {metaResult.txid ? (
                     <dl className={styles.detailsList}>
-                        <dt className={styles.detailsLabel}>Transaction ID</dt>
+                        <dt className={styles.detailsLabel}>{t('send.txid', undefined, "Transaction ID")}</dt>
                         <dd className={styles.detailsValue}><code className={styles.txid}>{String(metaResult.txid)}</code></dd>
                     </dl>
                 ) : null}
@@ -3313,24 +3613,24 @@ function ListMembersBody({
                     chainId,
                     address: fromAddress?.address,
                     facts: stage === 'review-2' ? [
-                        ...(listName ? [{ label: 'List', value: listLabel(intermediateIndex, listName) }] : []),
-                        { label: 'Removing', value: `${toRemove.length} item${toRemove.length === 1 ? '' : 's'}` },
-                        { label: 'Members after edit', value: String(resultingCount) },
-                        { label: 'Action size', value: `${secondActionSize.compiledBytes.toLocaleString('en-US')} / ${secondActionSize.maxBytes.toLocaleString('en-US')} bytes` },
+                        ...(listName ? [{ label: t('confirmStandard.fact.list', undefined, 'List'), value: listLabel(intermediateIndex, listName) }] : []),
+                        { label: t('screen.listCreateForm.removing', undefined, 'Removing'), value: itemCountText(toRemove.length) },
+                        { label: t('screen.listCreateForm.membersAfterEdit', undefined, 'Members after edit'), value: String(resultingCount) },
+                        { label: t('screen.listCreateForm.actionSize', undefined, 'Action size'), value: actionSizeText(secondActionSize) },
                     ] : [
-                        ...(listName ? [{ label: 'List', value: listLabel(oldIndex, listName) }] : []),
-                        ...(memoOnly ? [{ label: 'Members', value: `Unchanged (${currentItems.length})` }] : []),
-                        ...(needsAdd ? [{ label: 'Adding', value: `${toAdd.length} item${toAdd.length === 1 ? '' : 's'}` }] : []),
-                        ...(needsRemove ? [{ label: 'Removing', value: `${toRemove.length} item${toRemove.length === 1 ? '' : 's'}` }] : []),
-                        ...(!memoOnly ? [{ label: 'Members after edit', value: String(resultingCount) }] : []),
-                        { label: 'Action size', value: `${firstActionSize.compiledBytes.toLocaleString('en-US')} / ${firstActionSize.maxBytes.toLocaleString('en-US')} bytes` },
+                        ...(listName ? [{ label: t('confirmStandard.fact.list', undefined, 'List'), value: listLabel(oldIndex, listName) }] : []),
+                        ...(memoOnly ? [{ label: t('confirmStandard.fact.members', undefined, 'Members'), value: t('screen.listCreateForm.unchangedCount', { count: currentItems.length }, 'Unchanged ({count})') }] : []),
+                        ...(needsAdd ? [{ label: t('screen.listCreateForm.adding', undefined, 'Adding'), value: itemCountText(toAdd.length) }] : []),
+                        ...(needsRemove ? [{ label: t('screen.listCreateForm.removing', undefined, 'Removing'), value: itemCountText(toRemove.length) }] : []),
+                        ...(!memoOnly ? [{ label: t('screen.listCreateForm.membersAfterEdit', undefined, 'Members after edit'), value: String(resultingCount) }] : []),
+                        { label: t('screen.listCreateForm.actionSize', undefined, 'Action size'), value: actionSizeText(firstActionSize) },
                     ],
                 }}
                 screenVariant={variant}
                 chainLabel={null}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('screen.DelegateVoteForm.networkFee', { coinAmount: feeEstimate.coinAmount, coinTicker: coinTicker }, "Network fee: {coinAmount} {coinTicker}").trim()
                     : undefined}
                 coinTicker={coinTicker || ''}
                 signerReady={signerReady}
@@ -3347,13 +3647,24 @@ function ListMembersBody({
     }
 
     if (stage === 'repoint') {
+        const resolutionWarning = resolution === false
+            ? t(
+                'screen.pinned03.repointInactiveWarning',
+                { oldIndex },
+                "List #{oldIndex} stays live everywhere it's referenced until you repoint each consumer by hand. The wallet has no way to confirm whether that has happened, so this warning shows regardless of what you do next.",
+            )
+            : t(
+                'screen.pinned03.repointUnknownWarning',
+                { oldIndex },
+                "Unless list-edit resolution is active on this network, list #{oldIndex} stays live everywhere it's referenced until you repoint each consumer by hand.",
+            );
         return wrap(
             <FormPage
                 as="div"
-                label="Edit published"
-                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>Done</Button>}
+                label={t('screen.listCreateForm.editPublished2', undefined, "Edit published")}
+                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>{t('common.done', undefined, 'Done')}</Button>}
             >
-                <h2 className={styles.successTitle}>Fork submitted</h2>
+                <h2 className={styles.successTitle}>{t('screen.listCreateForm.forkSubmitted', undefined, "Fork submitted")}</h2>
                 {tx1Txid ? (
                     <>
                         <p className={styles.successLabel}>{firstTransactionLabel}</p>
@@ -3362,47 +3673,24 @@ function ListMembersBody({
                 ) : null}
                 {tx2Txid ? (
                     <>
-                        <p className={styles.successLabel}>Second transaction (remove)</p>
+                        <p className={styles.successLabel}>{t('screen.listCreateForm.secondTransactionRemove', undefined, "Second transaction (remove)")}</p>
                         <code className={styles.txid}>{tx2Txid}</code>
                     </>
                 ) : null}
                 {forkCopy ? (
-                    <p className={styles.hint}>
-                        Your fork is a new list owned by your From address. It gets its
-                        own index once indexed (check My Lists to find it); list
-                        #{oldIndex} itself is unchanged.
-                    </p>
+                    <p className={styles.hint}>{t('screen.listCreateForm.forkResultBody', { oldIndex }, 'Your fork is a new list owned by your From address. It gets its own index once indexed (check My Lists to find it); list #{oldIndex} itself is unchanged.')}</p>
                 ) : resolution === true ? (
-                    <p className={styles.hint}>
-                        Once indexed, this edit is list #{oldIndex}&apos;s current
-                        membership: every gate, dispenser, order, airdrop and
-                        callback that references #{oldIndex} uses it. The edit
-                        also has its own index, shown in My Lists.
-                    </p>
+                    <p className={styles.hint}>{t('screen.listCreateForm.editResolutionResultBody', { oldIndex }, "Once indexed, this edit is list #{oldIndex}'s current membership: every gate, dispenser, order, airdrop and callback that references #{oldIndex} uses it. The edit also has its own index, shown in My Lists.")}</p>
                 ) : resolution === false ? (
-                    <p className={styles.hint}>
-                        This fork gets a brand-new list index once indexed (check My
-                        Lists to find it). List #{oldIndex} itself is unchanged and
-                        keeps working exactly as before.
-                    </p>
+                    <p className={styles.hint}>{t('screen.listCreateForm.newForkIndexResultBody', { oldIndex }, 'This fork gets a brand-new list index once indexed (check My Lists to find it). List #{oldIndex} itself is unchanged and keeps working exactly as before.')}</p>
                 ) : (
-                    <p className={styles.hint}>
-                        This edit gets its own index once indexed (check My Lists
-                        to find it). Where list-edit resolution is active, everything
-                        that references #{oldIndex} uses the edited membership;
-                        before that, #{oldIndex} keeps its old membership until each
-                        consumer is repointed.
-                    </p>
+                    <p className={styles.hint}>{t('screen.listCreateForm.unknownResolutionResultBody', { oldIndex }, 'This edit gets its own index once indexed (check My Lists to find it). Where list-edit resolution is active, everything that references #{oldIndex} uses the edited membership; before that, #{oldIndex} keeps its old membership until each consumer is repointed.')}</p>
                 )}
 
                 {resolution === true || forkCopy ? null : (
                     <>
-                        <h3 className={styles.successLabel}>Now referenced by</h3>
-                        <p className={styles.hint}>
-                            Every gate, dispenser, and order that references list #{oldIndex} keeps using its
-                            membership until someone repoints it at the new fork. Repoint from each consumer&apos;s
-                            own edit screen:
-                        </p>
+                        <h3 className={styles.successLabel}>{t('screen.listCreateForm.nowReferencedBy', undefined, "Now referenced by")}</h3>
+                        <p className={styles.hint}>{t('screen.listCreateForm.repointConsumersInstructions', { oldIndex }, "Every gate, dispenser, and order that references list #{oldIndex} keeps using its membership until someone repoints it at the new fork. Repoint from each consumer's own edit screen:")}</p>
                         <ul className={styles.detailsList} style={{ display: 'block', listStyle: 'none' }}>
                             {REPOINT_TARGETS.map((target) => {
                                 const open = target.built ? repoint[target.id] : undefined;
@@ -3416,11 +3704,7 @@ function ListMembersBody({
                             })}
                         </ul>
                         <StatusMessage variant="warning" role="alert">
-                            <p>
-                                {resolution === false
-                                    ? `List #${oldIndex} stays live everywhere it is referenced until you repoint each consumer by hand. The wallet has no way to confirm whether that has happened, so this warning shows regardless of what you do next.`
-                                    : `Unless list-edit resolution is active on this network, list #${oldIndex} stays live everywhere it is referenced until you repoint each consumer by hand.`}
-                            </p>
+                            <p>{resolutionWarning}</p>
                         </StatusMessage>
                     </>
                 )}
@@ -3434,24 +3718,19 @@ function ListMembersBody({
         return wrap(
             <FormPage
                 as="div"
-                label="Waiting for fork to be indexed"
-                actions={<Button variant="ghost" icon={<Icon.XIcon />} onClick={onBack}>Close (Keep Waiting)</Button>}
+                label={t('screen.listCreateForm.waitingForForkToBeIndexed2', undefined, "Waiting for fork to be indexed")}
+                actions={<Button variant="ghost" icon={<Icon.XIcon />} onClick={onBack}>{t('screen.projectRosterForm.closeKeepWaiting', undefined, "Close (Keep Waiting)")}</Button>}
             >
                 <p className={styles.summary}>{firstDecoded?.summary}</p>
                 <dl className={styles.detailsList}>
                     <dt className={styles.detailsLabel}>{firstTransactionLabel}</dt>
                     <dd className={styles.detailsValue}><code className={styles.txid}>{tx1Txid}</code></dd>
-                    <dt className={styles.detailsLabel}>Elapsed</dt>
-                    <dd className={styles.detailsValue}>{minutes > 0 ? `${minutes} min ${waitElapsed % 60}s` : `${waitElapsed}s`}</dd>
+                    <dt className={styles.detailsLabel}>{t('screen.AirdropForm.elapsed', undefined, "Elapsed")}</dt>
+                    <dd className={styles.detailsValue}>{minutes > 0 ? t('screen.listCreateForm.minS', { minutes: minutes, value2: waitElapsed % 60 }, "{minutes} min {value2}s") : t('screen.listCreateForm.s', { waitElapsed: waitElapsed }, "{waitElapsed}s")}</dd>
                 </dl>
-                <p className={styles.hint}>
-                    Waiting for the add-transaction to be indexed so the
-                    remove-transaction can reference its new list index. Safe to
-                    close the wallet; the add is already on-chain, and you can
-                    finish the remove step later from My Lists.
-                </p>
+                <p className={styles.hint}>{t('screen.listCreateForm.waitingForTheAddTransactionToBeIndexedSo', undefined, "Waiting for the add-transaction to be indexed so the remove-transaction can reference its new list index. Safe to close the wallet; the add is already on-chain, and you can finish the remove step later from My Lists.")}</p>
                 {slow ? (
-                    <p className={styles.hint}>This is taking longer than usual. Typical wait is 1-2 block confirmations.</p>
+                    <p className={styles.hint}>{t('screen.listCreateForm.thisIsTakingLongerThanUsualTypicalWaitIs', undefined, "This is taking longer than usual. Typical wait is 1-2 block confirmations.")}</p>
                 ) : null}
             </FormPage>,
         );
@@ -3491,14 +3770,18 @@ function ListMembersBody({
                 )}
                 summary={{
                     verb: t('components.confirmSummary.verbEditList'),
-                    target: listName ? listLabel(intermediateIndex, listName) : `List #${intermediateIndex}`,
+                    target: listName ? listLabel(intermediateIndex, listName) : t(
+                        'screen.listCreateForm.listNumber',
+                        { listActionIndex: intermediateIndex },
+                        'List #{listActionIndex}',
+                    ),
                     direction: 'none',
                     chainId,
                     address: fromAddress.address,
                     facts: [
-                        { label: 'Removing', value: `${toRemove.length} item${toRemove.length === 1 ? '' : 's'}` },
-                        { label: 'Members after edit', value: String(resultingCount) },
-                        { label: 'Action size', value: `${secondActionSize.compiledBytes.toLocaleString('en-US')} / ${secondActionSize.maxBytes.toLocaleString('en-US')} bytes` },
+                        { label: t('screen.listCreateForm.removing', undefined, 'Removing'), value: itemCountText(toRemove.length) },
+                        { label: t('screen.listCreateForm.membersAfterEdit', undefined, 'Members after edit'), value: String(resultingCount) },
+                        { label: t('screen.listCreateForm.actionSize', undefined, 'Action size'), value: actionSizeText(secondActionSize) },
                     ],
                 }}
                 networkFee={feeEstimate?.coinAmount ? {
@@ -3513,22 +3796,12 @@ function ListMembersBody({
             return wrap(
                 <FormPage
                     as="div"
-                    label="Not available when another phone signs"
-                    actions={<Button variant="ghost" icon={<Icon.BackIcon />} onClick={() => setStage('compose')}>Back</Button>}
+                    label={t('screen.AirdropForm.watcherUnavailable', undefined, "Not available when another phone signs")}
+                    actions={<Button variant="ghost" icon={<Icon.BackIcon />} onClick={() => setStage('compose' /* i18n-ignore: internal state identifier */)}>{t('common.back', undefined, "Back")}</Button>}
                 >
-                    <h2 className={styles.successTitle}>Not available when another phone signs</h2>
-                    <p className={styles.hint}>
-                        Adding and removing in the same fork is two chained
-                        transactions: the wallet has to see the add land on-chain
-                        before it can build the remove. Another phone signs for
-                        this wallet, so it can't see that, and this combination
-                        can't be split across two phones today.
-                    </p>
-                    <p className={styles.hint}>
-                        Use a wallet that signs on this device, or fork with only
-                        an add or only a remove (each of those is a single
-                        transaction and works when another phone signs).
-                    </p>
+                    <h2 className={styles.successTitle}>{t('screen.AirdropForm.watcherUnavailable', undefined, "Not available when another phone signs")}</h2>
+                    <p className={styles.hint}>{t('screen.listCreateForm.addingAndRemovingInTheSameForkIsTwo', undefined, "Adding and removing in the same fork is two chained transactions: the wallet has to see the add land on-chain before it can build the remove. Another phone signs for this wallet, so it can't see that, and this combination can't be split across two phones today.")}</p>
+                    <p className={styles.hint}>{t('screen.listCreateForm.useAWalletThatSignsOnThisDeviceOr', undefined, "Use a wallet that signs on this device, or fork with only an add or only a remove (each of those is a single transaction and works when another phone signs).")}</p>
                 </FormPage>,
             );
         }
@@ -3542,7 +3815,7 @@ function ListMembersBody({
                 onAcknowledge={() => {}}
                 canApprove={!submitting}
                 onApprove={() => handleSignFirst({ preventDefault() {} }, true)}
-                onReject={() => { setSubmitError(null); setStage('compose'); }}
+                onReject={() => { setSubmitError(null); setStage('compose' /* i18n-ignore: internal state identifier */); }}
                 decoded={firstLegacyDecoded}
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
@@ -3574,12 +3847,12 @@ function ListMembersBody({
                     chainId,
                     address: fromAddress.address,
                     facts: [
-                        ...(listName ? [{ label: 'List', value: listLabel(oldIndex, listName) }] : []),
-                        ...(memoOnly ? [{ label: 'Members', value: `Unchanged (${currentItems.length})` }] : []),
-                        ...(needsAdd ? [{ label: 'Adding', value: `${toAdd.length} item${toAdd.length === 1 ? '' : 's'}` }] : []),
-                        ...(needsRemove ? [{ label: 'Removing', value: `${toRemove.length} item${toRemove.length === 1 ? '' : 's'}` }] : []),
-                        ...(!memoOnly ? [{ label: 'Members after edit', value: String(resultingCount) }] : []),
-                        { label: 'Action size', value: `${firstActionSize.compiledBytes.toLocaleString('en-US')} / ${firstActionSize.maxBytes.toLocaleString('en-US')} bytes` },
+                        ...(listName ? [{ label: t('confirmStandard.fact.list', undefined, 'List'), value: listLabel(oldIndex, listName) }] : []),
+                        ...(memoOnly ? [{ label: t('confirmStandard.fact.members', undefined, 'Members'), value: t('screen.listCreateForm.unchangedCount', { count: currentItems.length }, 'Unchanged ({count})') }] : []),
+                        ...(needsAdd ? [{ label: t('screen.listCreateForm.adding', undefined, 'Adding'), value: itemCountText(toAdd.length) }] : []),
+                        ...(needsRemove ? [{ label: t('screen.listCreateForm.removing', undefined, 'Removing'), value: itemCountText(toRemove.length) }] : []),
+                        ...(!memoOnly ? [{ label: t('screen.listCreateForm.membersAfterEdit', undefined, 'Members after edit'), value: String(resultingCount) }] : []),
+                        { label: t('screen.listCreateForm.actionSize', undefined, 'Action size'), value: actionSizeText(firstActionSize) },
                     ],
                     ...(!nativeFee.flag && memberQuotedProtocolFee.known ? {
                         protocolFee: {
@@ -3600,7 +3873,7 @@ function ListMembersBody({
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', undefined, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork
@@ -3610,18 +3883,31 @@ function ListMembersBody({
         );
     }
 
-    const itemNoun = isUnion ? 'source list index' : isTick ? 'token' : 'address';
-    const resolutionHelp = forkCopy
-        ? `You do not own list #${oldIndex}, so the fork is a new list of these members, owned by your From address; #${oldIndex} itself never changes.`
-        : resolution === true
-        ? `This edit becomes list #${oldIndex}'s current membership: everything that references #${oldIndex} will use it once it is indexed.`
-        : resolution === false
-            ? `This publishes a new list at a new index; #${oldIndex} itself never changes.`
-            : `This publishes an edit at a new index. Where list-edit resolution is active, everything that references #${oldIndex} follows it; before that, #${oldIndex} keeps its old membership.`;
-    const addHelp = `Enter one ${itemNoun} per line. ${resolutionHelp}`
-        + (isTick || isUnion ? '' : ' Added addresses become permanent public on-chain data once the fork is published, the same as creating a new list.');
-    const entriesLabel = isUnion ? 'Source lists' : isTick ? 'Tokens' : 'Addresses';
-    const removeHelp = `Enter one ${itemNoun} per line, or separate them with commas. Each must already be on list #${oldIndex}; it is removed when you publish the edit.`;
+    const itemKindState = isUnion ? 'list' : isTick ? 'token' : 'address';
+    const resolutionState = forkCopy
+        ? 'copy'
+        : resolution === true ? 'active' : resolution === false ? 'inactive' : 'unknown';
+    const addHelp = forkCopy
+        ? t(
+            'screen.pinned03.forkCopyHelp',
+            { itemKindState, oldIndex, addressNotice: isTick || isUnion ? 'no' : 'yes' },
+            "Enter one {itemKindState, select, list {source list index} token {token} other {address}} per line. You don't own list #{oldIndex}, so the fork is a new list of these members, owned by your From address; #{oldIndex} itself never changes.{addressNotice, select, yes { Added addresses become permanent public on-chain data once the fork is published, the same as creating a new list.} other {}}.",
+        )
+        : t(
+            'screen.listCreateForm.addItemsInstructions',
+            { itemKindState, resolutionState, oldIndex },
+            "Enter one {itemKindState, select, list {source list index} token {token} other {address}} per line. {resolutionState, select, copy {You don't own list #{oldIndex}, so the fork is a new list of these members, owned by your From address; #{oldIndex} itself never changes.} active {This edit becomes list #{oldIndex}'s current membership: everything that references #{oldIndex} will use it once it's indexed.} inactive {This publishes a new list at a new index; #{oldIndex} itself never changes.} other {This publishes an edit at a new index. Where list-edit resolution is active, everything that references #{oldIndex} follows it; before that, #{oldIndex} keeps its old membership.}} {itemKindState, select, address {Added addresses become permanent public on-chain data once the fork is published, the same as creating a new list.} other {}}",
+        );
+    const entriesLabel = t(
+        'screen.listCreateForm.entriesLabel',
+        { itemKindState },
+        '{itemKindState, select, list {Source lists} token {Tokens} other {Addresses}}',
+    );
+    const removeHelp = t(
+        'screen.listCreateForm.removeItemsHelp',
+        { itemKindState, oldIndex },
+        "Enter one {itemKindState, select, list {source list index} token {token} other {address}} per line, or separate them with commas. Each must already be on list #{oldIndex}; it's removed when you publish the edit.",
+    );
 
     // Which section holds the form error, so that section reopens on
     // every Publish attempt even after the user closed it.
@@ -3653,9 +3939,9 @@ function ListMembersBody({
                     {/* Edit names what a watcher wallet makes, as Rename did;
                         Fork keeps its label and names it on its review page. */}
                     {isEdit && isWatcherMode
-                        ? 'Create Unsigned Transaction'
+                        ? t('publishFile.review.createUnsigned', undefined, "Create Unsigned Transaction")
                         : isEdit && !detailsChanged
-                            ? (direction === 'remove' ? 'Remove from List' : 'Add to List')
+                            ? (direction === 'remove' ? t('screen.listCreateForm.removeFromList', undefined, "Remove from List") : t('screen.listCreateForm.addToList', undefined, "Add to List"))
                             : cfg.actionLabel}
                 </FormAction>
             )}
@@ -3669,12 +3955,12 @@ function ListMembersBody({
                     lockNetwork
                     networkHelp={t('routes.listFork.networkHelp')}
                     address={fromAddress?.address || null}
-                    addressLabel="From"
+                    addressLabel={t('execute.caller', undefined, "From")}
                     addressHelp={forkCopy
-                        ? 'The address that publishes your fork and pays its fee. It becomes the owner of the new list.'
-                        : "Only the list's owner can edit it, and the network refuses an edit signed from any other address. This starts as the owner's address."}
+                        ? t('screen.listCreateForm.theAddressThatPublishesYourForkAndPaysIts', undefined, "The address that publishes your fork and pays its fee. It becomes the owner of the new list.")
+                        : t('screen.listCreateForm.onlyTheListSOwnerCanEditItAnd', undefined, "Only the list's owner can edit it, and the network refuses an edit signed from any other address. This starts as the owner's address.")}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', undefined, "Choose source address")}
                     revealKey={sectionErrorKey('from')}
                 />
             )}
@@ -3702,22 +3988,26 @@ function ListMembersBody({
         >
             <FormSection
                 id="edit"
-                title="List Edit"
+                title={t('screen.listCreateForm.listEdit', undefined, "List Edit")}
                 icon={Icon.TokenListIcon}
                 {...formSections.bind('edit')}
                 revealKey={sectionErrorKey('edit')}
-                summary={joinSummary(`List #${oldIndex}`, `${toAdd.length} to add`, `${toRemove.length} to remove`)}
+                summary={joinSummary(
+                    t('screen.listCreateForm.listNumber', { listActionIndex: oldIndex }, 'List #{listActionIndex}'),
+                    t('screen.listCreateForm.toAddCount', { count: toAdd.length }, '{count} to add'),
+                    t('screen.listCreateForm.toRemoveCount', { count: toRemove.length }, '{count} to remove'),
+                )}
             >
             {actionField}
             {/* Edit and Fork share one entries control: one direction per
                 press, Add or Remove, over one field of entries. */}
             <SegmentedControl
-                aria-label="Change type"
+                aria-label={t('screen.listCreateForm.changeType', undefined, "Change type")}
                 value={direction}
                 onChange={changeDirection}
                 items={[
-                    { id: 'add', label: <><Icon.PlusIcon aria-hidden="true" /><span>Add</span></> },
-                    { id: 'remove', label: <><Icon.TrashIcon aria-hidden="true" /><span>Remove</span></> },
+                    { id: 'add', label: <><Icon.PlusIcon aria-hidden="true" /><span>{t('send.multi.add', undefined, "Add")}</span></> },
+                    { id: 'remove', label: <><Icon.TrashIcon aria-hidden="true" /><span>{t('send.recipient.remove', undefined, "Remove")}</span></> },
                 ]}
             />
             <Textarea
@@ -3735,16 +4025,19 @@ function ListMembersBody({
                 error={direction === 'remove' ? removeFieldError : undefined}
             />
             <p className={styles.hint}>
-                {direction === 'remove' ? `${toRemove.length} to remove` : `${toAdd.length} to add`}
-                {removals.duplicates > 0 ? ` · ${removals.duplicates} duplicate${removals.duplicates === 1 ? '' : 's'} removed` : ''}
-                {additions.duplicates > 0 ? ` · ${additions.duplicates} duplicate${additions.duplicates === 1 ? '' : 's'} removed` : ''}
-                {alreadyPresent > 0 ? ` · ${alreadyPresent} already on the list` : ''}
-                {additions.invalid.length > 0 ? ` · ${additions.invalid.length} invalid` : ''}
-                {toRemove.length + toAdd.length === 0 ? ' (no changes yet)' : ''}
+                {direction === 'remove' ? t('screen.listCreateForm.toRemove', { length: toRemove.length }, "{length} to remove") : t('screen.listCreateForm.toAdd', { length: toAdd.length }, "{length} to add")}
+                {removals.duplicates > 0 ? t('screen.listCreateForm.duplicateRemoved', { duplicates: removals.duplicates, value2: removals.duplicates === 1 ? '' : 's' }, " · {duplicates} duplicate{value2} removed") : ''}
+                {additions.duplicates > 0 ? t('screen.listCreateForm.duplicateRemoved', { duplicates: additions.duplicates, value2: additions.duplicates === 1 ? '' : 's' }, " · {duplicates} duplicate{value2} removed") : ''}
+                {alreadyPresent > 0 ? t('screen.listCreateForm.alreadyOnTheList', { alreadyPresent: alreadyPresent }, " · {alreadyPresent} already on the list") : ''}
+                {additions.invalid.length > 0 ? t('components.tickItemsEditor.invalid', { length: additions.invalid.length }, " · {length} invalid") : ''}
+                {toRemove.length + toAdd.length === 0 ? t('screen.listCreateForm.noChangesYet', undefined, " (no changes yet)") : ''}
             </p>
             {additions.invalid.length > 0 ? (
                 <FieldNote variant="warning" role="alert">
-                    Invalid {isUnion ? 'list indexes' : isTick ? 'token names' : 'addresses'}: {additions.invalid.join(', ')}
+                    {t('screen.listCreateForm.invalidItems', {
+                        itemKindState: isUnion ? 'lists' : isTick ? 'tokens' : 'addresses',
+                        items: additions.invalid.join(', '),
+                    }, '{itemKindState, select, lists {Invalid list indexes} tokens {Invalid token names} other {Invalid addresses}}: {items}')}
                     {/* Say why a ^<index> address reference is in that list: it is not a typo. */}
                     {!isTick && additions.addressRefs?.length > 0
                         ? ` ${addressReferenceNote(additions.addressRefs.length)}`
@@ -3754,7 +4047,10 @@ function ListMembersBody({
             {/* The action size describes the edit, so it closes the Edit section. */}
             {reachedEightyPercent(firstActionSize.compiledBytes, firstActionSize.maxBytes) ? (
                 <p className={styles.hint}>
-                    Action size: {formatBytes(firstActionSize.compiledBytes)} of {formatBytes(firstActionSize.maxBytes)}.
+                    {t('screen.listCreateForm.actionSizeSummary', {
+                        used: formatBytes(firstActionSize.compiledBytes),
+                        maximum: formatBytes(firstActionSize.maxBytes),
+                    }, 'Action size: {used} of {maximum}.')}
                 </p>
             ) : null}
             </FormSection>
@@ -3764,24 +4060,35 @@ function ListMembersBody({
             {isEdit ? (
                 <FormSection
                     id="details"
-                    title="Details"
+                    title={t('addressList.detail.details', undefined, "Details")}
                     icon={Icon.DocumentIcon}
                     optional
                     {...formSections.bind('details')}
                     revealKey={sectionErrorKey('details')}
                     summary={joinSummary(
-                        trimmedName ? `name ${trimmedName === '-' ? 'cleared' : trimmedName}` : null,
-                        trimmedDescription ? `description ${trimmedDescription === '-' ? 'cleared' : 'changed'}` : null,
-                    ) || 'Unchanged'}
+                        trimmedName ? t(
+                            'screen.listCreateForm.nameSummary',
+                            {
+                                nameState: trimmedName === '-' ? 'cleared' : 'value',
+                                name: trimmedName,
+                            },
+                            '{nameState, select, cleared {name cleared} other {name {name}}}',
+                        ) : null,
+                        trimmedDescription ? t(
+                            'screen.listCreateForm.descriptionSummary',
+                            { descriptionState: trimmedDescription === '-' ? 'cleared' : 'changed' },
+                            '{descriptionState, select, cleared {description cleared} other {description changed}}',
+                        ) : null,
+                    ) || t('screen.listCreateForm.unchanged', undefined, "Unchanged")}
                 >
                     <dl className={styles.detailsList}>
-                        <dt className={styles.detailsLabel}>Current name</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.listCreateForm.currentName', undefined, "Current name")}</dt>
                         <dd className={styles.detailsValue}>
-                            {listDetail?.name ? neutralizeControlText(listDetail.name) : 'Not set'}
+                            {listDetail?.name ? neutralizeControlText(listDetail.name) : t('addressPreferences.notSet', undefined, "Not set")}
                         </dd>
-                        <dt className={styles.detailsLabel}>Current description</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.listCreateForm.currentDescription', undefined, "Current description")}</dt>
                         <dd className={styles.detailsValue}>
-                            {listDetail?.description ? neutralizeControlText(listDetail.description) : 'Not set'}
+                            {listDetail?.description ? neutralizeControlText(listDetail.description) : t('addressPreferences.notSet', undefined, "Not set")}
                         </dd>
                     </dl>
                     {metaSupported === false ? (
@@ -3791,11 +4098,11 @@ function ListMembersBody({
                         <FieldNote variant="warning">{cfg.sdkCheckFailedReason}</FieldNote>
                     ) : null}
                     {alreadyShared ? (
-                        <p className={styles.hint}>Renaming this shared list pays the shared-list edit fee.</p>
+                        <p className={styles.hint}>{t('screen.listCreateForm.renamingThisSharedListPaysTheSharedListEdit', undefined, "Renaming this shared list pays the shared-list edit fee.")}</p>
                     ) : null}
                     <Input
-                        label="Name"
-                        help={`Leave this empty to keep the current name. The X sets the name to nothing on the chain. The name is public and can be at most ${LIST_META_NAME_MAX_BYTES} characters; accented letters and emoji count as more than one. A new name is its own transaction, published apart from a member change.`}
+                        label={t('settings.notifications.soundName', undefined, "Name")}
+                        help={t('screen.listCreateForm.leaveThisEmptyToKeepTheCurrentNameThe', { LIST_META_NAME_MAX_BYTES: LIST_META_NAME_MAX_BYTES }, "Leave this empty to keep the current name. The X sets the name to nothing on the chain. The name is public and can be at most {LIST_META_NAME_MAX_BYTES} characters; accented letters and emoji count as more than one. A new name is its own transaction, published apart from a member change.")}
                         counter={t('projectRoster.byteCount', { used: utf8ByteLength(trimmedName), max: LIST_META_NAME_MAX_BYTES })}
                         error={nameError || undefined}
                         value={name}
@@ -3806,8 +4113,8 @@ function ListMembersBody({
                         disabled={detailsDisabled}
                     />
                     <Textarea
-                        label="Description"
-                        help={`Leave this empty to keep the current description. The X sets the description to nothing on the chain. The description is public and can be at most ${LIST_META_DESCRIPTION_MAX_BYTES} characters; accented letters and emoji count as more than one.`}
+                        label={t('issue.section.description', undefined, "Description")}
+                        help={t('screen.listCreateForm.leaveThisEmptyToKeepTheCurrentDescriptionThe', { LIST_META_DESCRIPTION_MAX_BYTES: LIST_META_DESCRIPTION_MAX_BYTES }, "Leave this empty to keep the current description. The X sets the description to nothing on the chain. The description is public and can be at most {LIST_META_DESCRIPTION_MAX_BYTES} characters; accented letters and emoji count as more than one.")}
                         counter={t('projectRoster.byteCount', { used: utf8ByteLength(trimmedDescription), max: LIST_META_DESCRIPTION_MAX_BYTES })}
                         error={descriptionError || undefined}
                         value={description}
@@ -3827,7 +4134,7 @@ function ListMembersBody({
             <MemoSection
                 {...formSections.bind('memo')}
                 revealKey={sectionErrorKey('memo')}
-                summary={trimmedMemo || 'None'}
+                summary={trimmedMemo || t('send.advanced.none', undefined, "None")}
                 maxLength={MAX_MEMO_LENGTH}
                 value={memo}
                 onChange={(e) => setMemo(e.target.value)}
@@ -3926,10 +4233,13 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
             if (cancelled) return;
             setAddressesByChain(byChain || {});
             if (!(byChain?.[chainId] || []).length) {
-                setLoadError('No address on this network yet. Use Receive to generate one first.');
+                setLoadError(t('screen.projectRosterForm.noAddressYet', undefined, 'No address on this network yet. Use Receive to generate one first.'));
             }
         }).catch((err) => {
-            if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+            if (!cancelled) setLoadError(userFacingMessage(
+                err,
+                t('composeMessage.loadFailed', undefined, 'Failed to load addresses.'),
+            ));
         });
         return () => { cancelled = true; };
     }, [walletId, chainId, messaging]);
@@ -3944,7 +4254,11 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
             const nextOwner = await findListOwner({ detail: nextDetail, readList });
             if (cancelled) return;
             if (!nextDetail) {
-                setLoadError(`List #${listActionIndex} could not be read.`);
+                setLoadError(t(
+                    'screen.listCreateForm.listCouldntBeRead',
+                    { oldIndex: listActionIndex },
+                    "List #{oldIndex} couldn't be read.",
+                ));
                 return;
             }
             setDetail(nextDetail);
@@ -3952,8 +4266,14 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
             setOwner(nextOwner);
         }).catch((err) => {
             if (!cancelled) setLoadError(
-                explorerReadFailure(err, `load list #${listActionIndex}`)?.message
-                || `Couldn't load list #${listActionIndex}. Try again.`,
+                explorerReadFailure(
+                    err,
+                    t('screen.listCreateForm.loadList', { oldIndex: listActionIndex }, 'load list #{oldIndex}'),
+                )?.message || t(
+                    'screen.listCreateForm.couldntLoadList',
+                    { oldIndex: listActionIndex },
+                    "Couldn't load list #{oldIndex}. Try again.",
+                ),
             );
         });
         return () => { cancelled = true; };
@@ -3970,7 +4290,7 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
             .then((support) => {
                 if (!cancelled) setSdkSupported(support?.share === true);
             })
-            .catch(() => { if (!cancelled) setSdkSupported('error'); });
+            .catch(() => { if (!cancelled) setSdkSupported('error' /* i18n-ignore: internal state identifier */); });
         return () => { cancelled = true; };
     }, [chainId, messaging]);
 
@@ -4044,16 +4364,28 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
         setFeeStopped(Boolean(feeStop));
         const memoTooLong = memoLengthError(trimmedMemo);
         const problems = {
-            'form:list': !listActionIndexValid ? 'List reference must be a positive whole number.' : null,
+            'form:list': !listActionIndexValid ? t(
+                'screen.listCreateForm.listReferencePositiveWholeNumber',
+                undefined,
+                'List reference must be a positive whole number.',
+            ) : null,
             'form:sdk': sdkSupported !== true
                 ? (sdkSupported === 'error' ? cfg.sdkCheckFailedReason : cfg.sdkReason) : null,
             'form:fee': feeStop?.formError || null,
             'form:eligibility': !eligibility.ok ? eligibility.reasons[0].text : null,
             'list-share-from': !selectedOwner ? (owner
-                ? 'This list is owned by an address that is not in this wallet, so this wallet cannot share it.'
-                : 'The current owner could not be verified, so this wallet cannot share this list.') : null,
+                ? t(
+                    'screen.pinned03.cannotShareOutsideOwner',
+                    undefined,
+                    "This list is owned by an address that isn't in this wallet, so this wallet can't share it.",
+                )
+                : t(
+                    'screen.listCreateForm.ownerUnverifiedShare',
+                    undefined,
+                    "The current owner couldn't be verified, so this wallet can't share this list.",
+                )) : null,
             'list-share-memo': /[|;]/.test(memo)
-                ? 'Memo cannot contain | or ; characters.' : memoTooLong,
+                ? t('screen.pinned03.invalidMemoCharacters', undefined, "Memo can't contain | or ; characters.") : memoTooLong,
         };
         const valid = formErrors.validate(problems) && !feeStop;
         if (!valid) setFormError(null);
@@ -4133,7 +4465,7 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', undefined, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork
@@ -4157,7 +4489,7 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
     if (!addressesByChain || !detail || owner === undefined || !sharedRows || sdkSupported === null) {
         return wrap(
             <ListPage>
-                <p className={styles.hint}>Loading...</p>
+                <p className={styles.hint}>{t('screen.pinned03.loading', undefined, 'Loading…')}</p>
             </ListPage>,
         );
     }
@@ -4186,20 +4518,28 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
         return wrap(
             <ListPage>
                 <StatusMessage variant="success">
-                    {result.psbtHex && !result.txid ? 'Unsigned list share created.' : 'List share submitted.'}
+                    {result.psbtHex && !result.txid ? t('screen.listCreateForm.unsignedListShareCreated', undefined, "Unsigned list share created.") : t('screen.listCreateForm.listShareSubmitted', undefined, "List share submitted.")}
                 </StatusMessage>
-                <p className={styles.hint}>The list becomes shared when this transaction confirms.</p>
+                <p className={styles.hint}>{t('screen.listCreateForm.theListBecomesSharedWhenThisTransactionConfirms', undefined, "The list becomes shared when this transaction confirms.")}</p>
                 <div className={styles.actions}>
-                    <Button type="button" variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>Done</Button>
+                    <Button type="button" variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>{t('common.done', undefined, 'Done')}</Button>
                 </div>
             </ListPage>,
         );
     }
 
     const ownershipReason = !owner
-        ? 'The current owner could not be verified, so this wallet cannot share this list.'
+        ? t(
+            'screen.listCreateForm.ownerUnverifiedShare',
+            undefined,
+            "The current owner couldn't be verified, so this wallet can't share this list.",
+        )
         : !selectedOwner
-            ? `The current owner, ${ownerText(owner)}, is not an address in this wallet. A share signed by another address will be refused by the network, so this wallet cannot share it.`
+            ? t(
+                'screen.pinned03.shareOutsideOwner',
+                { owner: ownerText(owner) },
+                "The current owner, {owner}, isn't an address in this wallet. A share signed by another address will be refused by the network, so this wallet can't share it.",
+            )
             : null;
     // Why the form cannot be submitted, in one notice: the owner first, then the list itself.
     const blockers = [ownershipReason, ...eligibility.reasons.map((reason) => reason.text)].filter(Boolean);
@@ -4212,7 +4552,11 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
                 : /owned by|owner could not be verified/i.test(formError) ? 'from'
                     : null;
     const sectionErrorKey = (id) => (errorSection === id ? reviewAttempt + 1 : 0);
-    const fromHelp = "Only this list's owner can share it. The network refuses a share signed by any other address.";
+    const fromHelp = t(
+        'screen.listCreateForm.shareFromHelp',
+        undefined,
+        "Only this list's owner can share it. The network refuses a share signed by any other address.",
+    );
     const shareFeeText = shareFeeRowText({
         quote: shareFeeQuote,
         pending: shareFeePending,
@@ -4220,19 +4564,19 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
     });
     const shareIntro = (
         <p className={styles.hint}>
-            {`This list now lives only on ${descriptor?.displayName || chainId}. Sharing makes it a shared list that lives on every network, so other chains can use it, and sharing is permanent. The share fee pays the hubs and validators that carry and store the list on every chain.`}
+            {t('screen.listCreateForm.thisListNowLivesOnlyOnSharingMakesIt', { value1: descriptor?.displayName || chainId }, "This list now lives only on {value1}. Sharing makes it a shared list that lives on every network, so other chains can use it, and sharing is permanent. The share fee pays the hubs and validators that carry and store the list on every chain.")}
         </p>
     );
     const listName = typeof detail.name === 'string' && detail.name ? neutralizeControlText(detail.name) : null;
     const shareFacts = (
-        <dl className={styles.detailsList} aria-label="List to share">
-            <dt className={styles.detailsLabel}>List</dt>
-            <dd className={styles.detailsValue}>{listName ? `${listName} (List #${listActionIndex})` : `List #${listActionIndex}`}</dd>
-            <dt className={styles.detailsLabel}>Type</dt>
-            <dd className={styles.detailsValue}>{String(detail.type) === '2' ? 'Address list' : String(detail.type) === '1' ? 'Token list' : 'Other list'}</dd>
-            <dt className={styles.detailsLabel}>Members</dt>
-            <dd className={styles.detailsValue}>{typeof memberCount === 'number' ? memberCount.toLocaleString('en-US') : 'Unknown'}</dd>
-            <dt className={styles.detailsLabel}>Share fee</dt>
+        <dl className={styles.detailsList} aria-label={t('screen.listCreateForm.listToShare', undefined, "List to share")}>
+            <dt className={styles.detailsLabel}>{t('confirmStandard.fact.list', undefined, "List")}</dt>
+            <dd className={styles.detailsValue}>{listName ? t('screen.listCreateForm.list', { listName: listName, listActionIndex: listActionIndex }, "{listName} (List #{listActionIndex})") : t('screen.listCreateForm.listNumber', { listActionIndex: listActionIndex }, "List #{listActionIndex}")}</dd>
+            <dt className={styles.detailsLabel}>{t('addressList.detail.type', undefined, "Type")}</dt>
+            <dd className={styles.detailsValue}>{String(detail.type) === '2' ? t('components.listPickerScreen.typeAddress', undefined, "Address list") : String(detail.type) === '1' ? t('components.listPickerScreen.typeToken', undefined, "Token list") : t('screen.listCreateForm.otherList', undefined, "Other list")}</dd>
+            <dt className={styles.detailsLabel}>{t('confirmStandard.fact.members', undefined, "Members")}</dt>
+            <dd className={styles.detailsValue}>{typeof memberCount === 'number' ? memberCount.toLocaleString('en-US') : t('screen.StakingList.unknown', undefined, "Unknown")}</dd>
+            <dt className={styles.detailsLabel}>{t('screen.listCreateForm.shareFee', undefined, "Share fee")}</dt>
             <dd className={styles.detailsValue} data-share-fee="">{shareFeeText}</dd>
         </dl>
     );
@@ -4241,18 +4585,31 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
             <ListPage>
                 <FormSection
                     id="share"
-                    title="Share"
+                    title={t('home.wide.allocation.share', undefined, "Share")}
                     icon={Icon.UsersIcon}
                     {...formSections.bind('share')}
-                    summary={joinSummary(`List #${listActionIndex}`, listName)}
+                    summary={joinSummary(
+                        t('screen.listCreateForm.listNumber', { listActionIndex }, 'List #{listActionIndex}'),
+                        listName,
+                    )}
                 >
                     {actionField}
                     {shareFacts}
-                    <StatusMessage variant="success">This list is already shared to every network. It cannot be shared again.</StatusMessage>
+                    <StatusMessage variant="success">{t('screen.listCreateForm.thisListIsAlreadySharedToEveryNetworkIt', undefined, "This list is already shared to every network. It can't be shared again.")}</StatusMessage>
                 </FormSection>
             </ListPage>,
         );
     }
+    const formAction = (
+        <FormAction
+            icon={lane.isWatcherMode ? <Icon.SignIcon /> : <Icon.UsersIcon />}
+            loading={lane.composing}
+        >
+            {lane.isWatcherMode
+                ? t('publishFile.review.createUnsigned', undefined, 'Create Unsigned Transaction')
+                : t('components.confirmSummary.verbShareList', undefined, 'Share List')}
+        </FormAction>
+    );
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
@@ -4264,15 +4621,7 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
                 sdkSupported === 'error' ? <StatusMessage key="sdk-check" variant="error">{cfg.sdkCheckFailedReason}</StatusMessage> : null,
                 formError ? <StatusMessage key="error" variant="error">{formError}</StatusMessage> : null,
             ]}
-            action={(
-                <FormAction
-                    // The action always carries an icon, watcher mode included.
-                    icon={lane.isWatcherMode ? <Icon.SignIcon /> : <Icon.UsersIcon />}
-                    loading={lane.composing}
-                >
-                    {lane.isWatcherMode ? 'Create Unsigned Transaction' : cfg.actionLabel}
-                </FormAction>
-            )}
+            action={formAction}
             /* From (closed) holds the list's locked network and the
                owner address; with no wallet-held owner it opens and keeps the
                empty field and its picker. */
@@ -4285,23 +4634,23 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
                     networkHelp={t('routes.listShare.networkHelp')}
                     address={fromRecord?.address || null}
                     addressId="list-share-from"
-                    addressLabel="From"
+                    addressLabel={t('execute.caller', undefined, "From")}
                     addressHelp={fromHelp}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', undefined, "Choose source address")}
                     revealKey={sectionErrorKey('from')}
                     formErrorKey="list-share-from"
                     missing={(
                         <AddressField
                             id="list-share-from"
-                            label="From"
+                            label={t('execute.caller', undefined, "From")}
                             icon="addresses"
                             help={fromHelp}
                             value=""
                             readOnly
                             onChange={() => {}}
                             onIconClick={() => setSourcePickerOpen(true)}
-                            iconLabel="Choose source address"
+                            iconLabel={t('send.source.choose', undefined, "Choose source address")}
                         />
                     )}
                 />
@@ -4332,10 +4681,13 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
         >
             <FormSection
                 id="share"
-                title="Share"
+                title={t('home.wide.allocation.share', undefined, "Share")}
                 icon={Icon.UsersIcon}
                 {...formSections.bind('share')}
-                summary={joinSummary(`List #${listActionIndex}`, listName)}
+                summary={joinSummary(
+                    t('screen.listCreateForm.listNumber', { listActionIndex }, 'List #{listActionIndex}'),
+                    listName,
+                )}
             >
                 {actionField}
                 {shareIntro}
@@ -4353,7 +4705,7 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
             <MemoSection
                 {...formSections.bind('memo')}
                 revealKey={sectionErrorKey('memo')}
-                summary={trimmedMemo || 'None'}
+                summary={trimmedMemo || t('send.advanced.none', undefined, "None")}
                 inputId="list-share-memo"
                 maxLength={MAX_MEMO_LENGTH}
                 value={memo}
@@ -4429,6 +4781,7 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
     const formErrors = useFormErrors();
     const [result, setResult] = useState(/** @type {any | null} */ (null));
     const submitInFlightRef = useRef(false);
+    const transferConfirmSnapshotRef = useRef(/** @type {{ destination: string } | null} */ (null));
     // The standard sections' open state, held above the picker
     // early returns so it survives them; a counter of Transfer attempts
     // reopens the section that holds the error on every attempt.
@@ -4442,10 +4795,17 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
             if (cancelled) return;
             setAddressesByChain(byChain || {});
             if (!(byChain?.[chainId] || []).length) {
-                setLoadError('No address on this network yet. Use Receive to generate one first.');
+                setLoadError(t(
+                    'screen.projectRosterForm.noAddressYet',
+                    undefined,
+                    'No address on this network yet. Use Receive to generate one first.',
+                ));
             }
         }).catch((err) => {
-            if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+            if (!cancelled) setLoadError(userFacingMessage(
+                err,
+                t('composeMessage.loadFailed', undefined, 'Failed to load addresses.'),
+            ));
         });
         return () => { cancelled = true; };
     }, [walletId, chainId, messaging]);
@@ -4471,8 +4831,14 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
             .then((value) => { if (!cancelled) setOwner(value); })
             .catch((err) => {
                 if (!cancelled) setLoadError(
-                    explorerReadFailure(err, `load list #${listActionIndex}`)?.message
-                    || `Couldn't load list #${listActionIndex}. Try again.`,
+                    explorerReadFailure(
+                        err,
+                        t('screen.listCreateForm.loadList', { oldIndex: listActionIndex }, 'load list #{oldIndex}'),
+                    )?.message || t(
+                        'screen.listCreateForm.couldntLoadList',
+                        { oldIndex: listActionIndex },
+                        "Couldn't load list #{oldIndex}. Try again.",
+                    ),
                 );
             });
         return () => { cancelled = true; };
@@ -4489,7 +4855,7 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
             .then((support) => {
                 if (!cancelled) setSdkSupported(support?.transfer === true);
             })
-            .catch(() => { if (!cancelled) setSdkSupported('error'); });
+            .catch(() => { if (!cancelled) setSdkSupported('error' /* i18n-ignore: internal state identifier */); });
         return () => { cancelled = true; };
     }, [chainId, messaging]);
 
@@ -4528,20 +4894,40 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
 
     function validate() {
         const destinationError = newOwner === null
-            ? 'Destination must be one valid address for the selected network.'
+            ? t(
+                'screen.listCreateForm.destinationMustBeValid',
+                undefined,
+                'Destination must be one valid address for the selected network.',
+            )
             : owner && newOwner.toLowerCase() === owner.toLowerCase()
-                ? 'Destination must be different from the current owner.' : null;
+                ? t(
+                    'screen.listCreateForm.destinationMustDifferFromOwner',
+                    undefined,
+                    'Destination must be different from the current owner.',
+                ) : null;
         const memoTooLong = memoLengthError(trimmedMemo);
         const problems = {
-            'form:list': !listActionIndexValid ? 'List reference must be a positive whole number.' : null,
+            'form:list': !listActionIndexValid ? t(
+                'screen.listCreateForm.listReferencePositiveWholeNumber',
+                undefined,
+                'List reference must be a positive whole number.',
+            ) : null,
             'form:sdk': sdkSupported !== true
                 ? (sdkSupported === 'error' ? cfg.sdkCheckFailedReason : cfg.sdkReason) : null,
             'list-transfer-from': !selectedOwner ? (owner
-                ? 'This list is owned by an address that is not in this wallet, so this wallet cannot transfer it.'
-                : 'The current owner could not be verified, so this wallet cannot transfer this list.') : null,
+                ? t(
+                    'screen.listCreateForm.listOwnerOutsideWalletTransfer',
+                    undefined,
+                    "This list is owned by an address that isn't in this wallet, so this wallet can't transfer it.",
+                )
+                : t(
+                    'screen.listCreateForm.ownerUnverifiedTransfer',
+                    undefined,
+                    "The current owner couldn't be verified, so this wallet can't transfer this list.",
+                )) : null,
             'list-transfer-destination': destinationError,
             'list-transfer-memo': /[|;]/.test(memo)
-                ? 'Memo cannot contain | or ; characters.' : memoTooLong,
+                ? t('screen.pinned03.invalidMemoCharacters', undefined, "Memo can't contain | or ; characters.") : memoTooLong,
         };
         const valid = formErrors.validate(problems);
         if (!valid) setFormError(null);
@@ -4561,6 +4947,7 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
             DESTINATION: newOwner,
             MEMO: trimmedMemo,
         };
+        transferConfirmSnapshotRef.current = { destination: params.DESTINATION };
         try {
             if (typeof messaging.getListByActionIndex === 'function') {
                 const ownerCheck = await recheckListOwner({
@@ -4611,13 +4998,14 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
     );
 
     if (lane.open) {
+        const snapshot = transferConfirmSnapshotRef.current;
         return (
             <ActionConfirmScreen
                 {...lane.confirmProps}
                 summary={{
                     // The kind is named so the page reads "Transfer list
                     // <name> to the new owner" over the new owner's address
-                    // whatever the host decoded; the list's name and member
+                    // frozen at submit; the list's name and member
                     // count are the facts, and the id shows only when the
                     // list has no name.
                     kind: 'listTransfer',
@@ -4628,7 +5016,7 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
                     direction: 'none',
                     chainId: listRef.chainId,
                     address: fromRecord?.address,
-                    ...(newOwner ? { recipient: newOwner } : {}),
+                    ...(snapshot?.destination ? { recipient: snapshot.destination } : {}),
                     // Only sharing or editing a shared list pays a protocol
                     // fee (listFeeSchedule.js), so a transfer's is known: none.
                     protocolFee: { amount: '0', ticker: 'XCHAIN' },
@@ -4656,7 +5044,7 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', undefined, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork
@@ -4699,7 +5087,7 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
         );
     }
     if (!addressesByChain || owner === undefined || sdkSupported === null) {
-        return wrap(<FormPage as="div" label={cfg.formLabel}><p className={styles.hint}>Loading...</p></FormPage>);
+        return wrap(<FormPage as="div" label={cfg.formLabel}><p className={styles.hint}>{t('addressList.detail.loading', undefined, "Loading…")}</p></FormPage>);
     }
 
     if (result) {
@@ -4718,15 +5106,15 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
         return wrap(
             <FormPage
                 as="div"
-                label="List transfer submitted"
-                title="List transfer submitted"
+                label={t('screen.listCreateForm.listTransferSubmitted', undefined, "List transfer submitted")}
+                title={t('screen.listCreateForm.listTransferSubmitted', undefined, "List transfer submitted")}
                 headingAs="h2"
-                actions={<Button type="button" variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>Done</Button>}
+                actions={<Button type="button" variant="success" icon={<Icon.CheckIcon />} onClick={onDone}>{t('common.done', undefined, 'Done')}</Button>}
             >
-                <p className={styles.hint}>The new owner takes control when the transfer confirms.</p>
+                <p className={styles.hint}>{t('screen.listCreateForm.theNewOwnerTakesControlWhenTheTransferConfirms', undefined, "The new owner takes control when the transfer confirms.")}</p>
                 {result.txid ? (
                     <dl className={styles.detailsList}>
-                        <dt className={styles.detailsLabel}>Transaction ID</dt>
+                        <dt className={styles.detailsLabel}>{t('send.txid', undefined, "Transaction ID")}</dt>
                         <dd className={styles.detailsValue}><code className={styles.txid}>{String(result.txid)}</code></dd>
                     </dl>
                 ) : null}
@@ -4735,9 +5123,17 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
     }
 
     const ownershipReason = !owner
-        ? 'The current owner could not be verified, so this wallet cannot transfer this list.'
+        ? t(
+            'screen.listCreateForm.ownerUnverifiedTransfer',
+            undefined,
+            "The current owner couldn't be verified, so this wallet can't transfer this list.",
+        )
         : !selectedOwner
-            ? `The current owner, ${ownerText(owner)}, is not an address in this wallet. A transfer signed by another address will be refused by the network, so this wallet cannot transfer it.`
+            ? t(
+                'screen.pinned03.transferOutsideOwner',
+                { owner: ownerText(owner) },
+                "The current owner, {owner}, isn't an address in this wallet. A transfer signed by another address will be refused by the network, so this wallet can't transfer it.",
+            )
             : null;
     // Which section holds the form error, so that section reopens on
     // every Transfer attempt even after the user closed it.
@@ -4746,7 +5142,11 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
             : /owned by|owner could not be verified/i.test(formError) ? 'from'
                 : 'transfer';
     const sectionErrorKey = (id) => (errorSection === id ? reviewAttempt + 1 : 0);
-    const fromHelp = "Only this list's owner can transfer it. The network refuses a transfer signed by any other address.";
+    const fromHelp = t(
+        'screen.listCreateForm.transferFromHelp',
+        undefined,
+        "Only this list's owner can transfer it. The network refuses a transfer signed by any other address.",
+    );
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
@@ -4765,7 +5165,9 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
                     loading={lane.composing}
                     disabled={sdkSupported !== true}
                 >
-                    {lane.isWatcherMode ? 'Create Unsigned Transaction' : cfg.actionLabel}
+                    {lane.isWatcherMode
+                        ? t('publishFile.review.createUnsigned', undefined, 'Create Unsigned Transaction')
+                        : t('components.confirmSummary.verbTransferList', undefined, 'Transfer List')}
                 </FormAction>
             )}
             /* From (closed) holds the list's locked network and the
@@ -4780,23 +5182,23 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
                     networkHelp={t('routes.listTransfer.networkHelp')}
                     address={fromRecord?.address || null}
                     addressId="list-transfer-from"
-                    addressLabel="From"
+                    addressLabel={t('execute.caller', undefined, "From")}
                     addressHelp={fromHelp}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', undefined, "Choose source address")}
                     revealKey={sectionErrorKey('from')}
                     formErrorKey="list-transfer-from"
                     missing={(
                         <AddressField
                             id="list-transfer-from"
-                            label="From"
+                            label={t('execute.caller', undefined, "From")}
                             icon="addresses"
                             help={fromHelp}
                             value=""
                             readOnly
                             onChange={() => {}}
                             onIconClick={() => setSourcePickerOpen(true)}
-                            iconLabel="Choose source address"
+                            iconLabel={t('send.source.choose', undefined, "Choose source address")}
                         />
                     )}
                 />
@@ -4809,17 +5211,32 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
                     coinTicker={coinTicker}
                     fixedFee={feeEstimate.coinAmount}
                 >
-                    <p className={styles.hint}>An estimate. The exact fee is set when the transfer is built for review.</p>
+                    <p className={styles.hint}>{t('screen.listCreateForm.anEstimateTheExactFeeIsSetWhenThe2', undefined, "An estimate. The exact fee is set when the transfer is built for review.")}</p>
                 </FeeSection>
             ) : null}
         >
             <FormSection
                 id="transfer"
-                title="Transfer"
+                title={t('routes.manageToken.transfer', undefined, "Transfer")}
                 icon={Icon.HandshakeIcon}
                 {...formSections.bind('transfer')}
                 revealKey={sectionErrorKey('transfer')}
-                summary={joinSummaryParts([`List #${listActionIndex}`, trimmedDestination ? <>to <SummaryAddress address={trimmedDestination} /></> : null])}
+                summary={trimmedDestination
+                    ? summaryLineWithAddress(
+                        (_key, vars) => t(
+                            'screen.listCreateForm.listTransferSummary',
+                            { listActionIndex, destination: vars.destination },
+                            'List #{listActionIndex} to {destination}',
+                        ),
+                        'screen.listCreateForm.listTransferSummary',
+                        'destination',
+                        trimmedDestination,
+                    )
+                    : t(
+                        'screen.listCreateForm.listNumber',
+                        { listActionIndex },
+                        'List #{listActionIndex}',
+                    )}
             >
             {actionField}
             {ownershipReason ? (
@@ -4828,15 +5245,15 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
 
             <AddressField
                 id="list-transfer-destination"
-                label="New owner"
+                label={t('confirmStandard.newOwner', undefined, "New owner")}
                 icon="contacts"
                 // The explanation the confirm page no longer carries (its
                 // notice is a title and two short lines, 2026-11-16).
-                help="The address that becomes this list's owner, valid on the list's network. Only it can edit, share or transfer the list once the transfer confirms. A shared list keeps working on every chain, because its versions carry members, never the owner."
+                help={t('screen.listCreateForm.theAddressThatBecomesThisListSOwnerValid', undefined, "The address that becomes this list's owner, valid on the list's network. Only it can edit, share or transfer the list once the transfer confirms. A shared list keeps working on every chain, because its versions carry members, never the owner.")}
                 value={destination}
                 onChange={(event) => { setDestination(event.target.value); setFormError(null); }}
                 onIconClick={openContactsPicker}
-                iconLabel="Choose new owner from contacts"
+                iconLabel={t('screen.listCreateForm.chooseNewOwnerFromContacts', undefined, "Choose new owner from contacts")}
                 autoComplete="off"
                 autoCapitalize="off"
                 autoCorrect="off"
@@ -4851,7 +5268,7 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
             <MemoSection
                 {...formSections.bind('memo')}
                 revealKey={sectionErrorKey('memo')}
-                summary={trimmedMemo || 'None'}
+                summary={trimmedMemo || t('send.advanced.none', undefined, "None")}
                 inputId="list-transfer-memo"
                 maxLength={MAX_MEMO_LENGTH}
                 value={memo}

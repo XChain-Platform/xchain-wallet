@@ -8,7 +8,8 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { Button, Icon } from '@xchain-wallet/core/ui';
+import { StartupButton as Button } from '../../ui/StartupButton.jsx';
+import { MenuIcon } from '../../ui/icons/startup.jsx';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/walletMenu.js';
 
@@ -23,7 +24,7 @@ export function HeaderActionMenu({ onMenuToggle, menuOpen = false }) {
     return (
         <Button
             variant={menuOpen ? 'primary' : 'secondary'}
-            icon={<Icon.MenuIcon />}
+            icon={<MenuIcon />}
             onClick={onMenuToggle}
             aria-label={t('walletMenu.openMenu')}
             aria-haspopup="dialog"

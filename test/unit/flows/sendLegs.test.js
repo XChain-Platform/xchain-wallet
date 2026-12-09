@@ -27,7 +27,6 @@ import { createRequire } from 'node:module';
 
 import { clearGatedGroupsCache } from '../../../packages/core/src/flows/gatedSendGuard.js';
 import {
-    MAX_SEND_LEGS,
     MultiSendUnsupportedError,
     normalizeSendLegs,
     buildSendParams,
@@ -101,14 +100,26 @@ describe('normalizeSendLegs', () => {
         expect(() => normalizeSendLegs({ legs: [] })).toThrow(MultiSendUnsupportedError);
     });
 
-    it('caps the recipient count and names the airdrop path', () => {
-        const legs = Array.from({ length: MAX_SEND_LEGS + 1 }, () => ({ to: A, tick: 'PEPE', amount: '1' }));
-        expect(() => normalizeSendLegs({ legs })).toThrow(/at most 10 recipients/);
+    it('accepts eleven recipients when their SEND fits one transaction', () => {
+        const legs = Array.from({ length: 11 }, () => ({ to: A, tick: 'PEPE', amount: '1' }));
+        expect(normalizeSendLegs({ legs }).legs).toHaveLength(11);
     });
 
-    it('accepts exactly the cap', () => {
-        const legs = Array.from({ length: MAX_SEND_LEGS }, () => ({ to: A, tick: 'PEPE', amount: '1' }));
-        expect(normalizeSendLegs({ legs }).legs).toHaveLength(MAX_SEND_LEGS);
+    it('refuses a SEND that cannot fit one transaction and names large-list mode', () => {
+        const legs = Array.from({ length: 11 }, () => ({ to: A, tick: 'PEPE', amount: '1' }));
+        let caught;
+        try {
+            normalizeSendLegs({
+                legs,
+                memo: 'm'.repeat(8192),
+                sendCapacity: { carrier: 'data', maxBytes: 8192 },
+            });
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).toBeInstanceOf(MultiSendUnsupportedError);
+        expect(caught.code).toBe('SEND_TOO_LARGE_FOR_ONE_TRANSACTION');
+        expect(caught.message).toMatch(/large-list mode/);
     });
 });
 

@@ -226,7 +226,7 @@ assert.ok(/export function clampThreshold\b/.test(route),
     'MultisigCreate exports its threshold clamp');
 assert.ok(/<Select[\s\S]*?id="multisig-type"[\s\S]*?<Select\.Option/.test(route),
     'MultisigCreate offers its schemes through the Type dropdown');
-assert.ok(/<IconSelect[\s\S]*?label="Signatures required"[\s\S]*?options=\{thresholdOptions\}/.test(route),
+assert.ok(/<IconSelect[\s\S]*?label=\{t\('screen\.MultisigCreate\.signaturesRequired', \{\}, 'Signatures required'\)\}[\s\S]*?options=\{thresholdOptions\}/.test(route),
     'MultisigCreate picks signatures required from an IconSelect of "N of M" options');
 assert.ok(/<FormSection[\s\S]*?id=\{`cosigner-\$\{row\.id\}`\}/.test(route),
     'MultisigCreate shows each cosigner as a collapsible Form Standard section');
@@ -236,7 +236,7 @@ assert.doesNotMatch(route, /How multisig setup works/,
     'MultisigCreate omits the old setup disclosure');
 assert.ok(/Create Multisig/.test(route),
     'MultisigCreate names the primary action Create Multisig');
-assert.ok(/aria-label="Share Wallet as Cosigner"/.test(route),
+assert.ok(/aria-label=\{t\('multisig\.share\.title', \{\}, 'Share Wallet as Cosigner'\)\}/.test(route),
     'MultisigCreate opens the dedicated share page from its header');
 assert.doesNotMatch(route, /Joining someone else's multisig|<MultisigCosignerShare/,
     'MultisigCreate has no embedded cosigner-share disclosure');

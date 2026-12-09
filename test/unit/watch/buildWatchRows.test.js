@@ -79,6 +79,33 @@ describe('buildWatchRows', () => {
         }).rows[0].hasDetail).toBe(true);
     });
 
+    it('adds the phone-formatted 24 hour change from token and native price data', () => {
+        const token = row('TOK', { change24hPct: 4.75 });
+        const native = row('BTC', { kind: 'native', change24hPct: 99 });
+        const result = buildWatchRows([token, native], {
+            nativePriceMap: {
+                'bitcoin-mainnet': { change24hPct: -8.1, sparkline: [2, 1] },
+            },
+        });
+
+        expect(result.rows[0]).toMatchObject({ changeText: '+4.75%', up: true });
+        expect(result.rows[1]).toMatchObject({ changeText: '-8.10%', up: false });
+    });
+
+    it('omits change fields without a price and on test networks', () => {
+        const unpriced = buildWatchRows([
+            row('NOPRICE', { fiatRate: null, change24hPct: 7 }),
+        ]).rows[0];
+        const testnet = buildWatchRows([
+            row('TEST', { change24hPct: 7 }),
+        ], { settings: { activeNetwork: 'testnet' } }).rows[0];
+
+        expect(unpriced).not.toHaveProperty('changeText');
+        expect(unpriced).not.toHaveProperty('up');
+        expect(testnet).not.toHaveProperty('changeText');
+        expect(testnet).not.toHaveProperty('up');
+    });
+
     it('applies pinned-only, the small-balance rule, and the fixed 50-row cap', () => {
         const pinned = row('PIN', { quantity: '1', pendingQuantity: '0' });
         const small = row('SMALL', { quantity: '1', pendingQuantity: '0' });

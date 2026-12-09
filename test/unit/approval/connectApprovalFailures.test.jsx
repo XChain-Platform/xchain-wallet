@@ -103,7 +103,7 @@ describe('ConnectApproval failure handling', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Could not connect this site.',
+            'Couldn\'t connect this site.',
         );
     });
 });

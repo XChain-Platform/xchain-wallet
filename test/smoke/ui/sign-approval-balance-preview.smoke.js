@@ -105,7 +105,7 @@ assert.match(signSrc, /balances: decoderLib\.balancesFromSdk\(previewBalances\.s
 assert.match(signSrc, /feeEstimate:\s*'0'/);
 assert.match(
     signSrc,
-    /projectedBalanceFacts[\s\S]{0,1200}?label: `Balance after \(\$\{String\(delta\.tick\)\.toUpperCase\(\)\}\)`/,
+    /projectedBalanceFacts[\s\S]{0,1200}?label: t\('screen\.SignApproval\.balanceAfter', \{\s*ticker: String\(delta\.tick\)\.toUpperCase\(\),\s*\}, 'Balance after \(\{ticker\}\)'\)/,
     'projected post-action balances become facts',
 );
 

@@ -43,6 +43,11 @@ describe('collectBalanceJobs', () => {
         expect(collectBalanceJobs({ 'x': [{ address: 'a', balances: {} }] })).toEqual([]);
         expect(collectBalanceJobs({ 'x': [{ address: 'a', balances: { tokens: [{}] } }] })).toEqual([]);
     });
+
+    it('deduplicates repeated records for the same address and token', () => {
+        const duplicate = { address: 'addrA', balances: { tokens: [{ tick: 'FOO', quantity: '10' }] } };
+        expect(collectBalanceJobs({ 'bitcoin-regtest': [duplicate, structuredClone(duplicate)] })).toHaveLength(1);
+    });
 });
 
 describe('reduceBalanceVerdict', () => {
@@ -100,6 +105,12 @@ describe('proofJobsSignature', () => {
             'bitcoin-regtest': [{ address: 'addrA', balances: { tokens: [{ tick: 'FOO' }] } }],
         };
         expect(proofJobsSignature(before)).not.toBe(proofJobsSignature(after));
+    });
+
+    it('does not change when only a token quantity changes', () => {
+        const before = { 'bitcoin-regtest': [{ address: 'addrA', balances: { tokens: [{ tick: 'FOO', quantity: '10' }] } }] };
+        const after = { 'bitcoin-regtest': [{ address: 'addrA', balances: { tokens: [{ tick: 'FOO', quantity: '11' }] } }] };
+        expect(proofJobsSignature(before)).toBe(proofJobsSignature(after));
     });
 
     it('excludes native coins, so a native-only balances shape signs the same as no jobs', () => {

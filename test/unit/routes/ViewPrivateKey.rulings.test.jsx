@@ -188,7 +188,7 @@ describe('ViewPrivateKey rulings', () => {
 
         const summary = await screen.findByRole('alert', { name: 'Form errors' });
         const passwordField = screen.getByLabelText('Wallet password');
-        expect(summary).toHaveTextContent('The wallet password is not right.');
+        expect(summary).toHaveTextContent('The wallet password isn\'t right.');
         expect(passwordField).toHaveAttribute('aria-invalid', 'true');
         expect(screen.queryByRole('textbox', { name: 'Private key' })).toBeNull();
         expect(screen.queryByAltText('Private key QR code')).toBeNull();

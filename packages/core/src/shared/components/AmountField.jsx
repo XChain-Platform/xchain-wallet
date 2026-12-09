@@ -28,12 +28,13 @@ import styles from './AmountField.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/g01a.js';
 
 // No edit in progress; any decimal limit (a number or null) differs from it.
 const NOT_EDITING = Symbol('not-editing');
 
 function decimalPlacesMessage(limit) {
-    return `Amount can have at most ${limit} decimal places.`;
+    return t('screen.AmountField.decimalPlaces', { limit }, 'Amount can have at most {limit} decimal places.');
 }
 
 function fractionDigits(amount) {
@@ -190,7 +191,7 @@ export function AmountField({
             : null;
 
         if (normalized === null) {
-            const message = 'Enter a valid decimal amount, such as 1,234.56 or 1.234,56.';
+            const message = t('screen.AmountField.invalidDecimal', {}, 'Enter a valid decimal amount, such as 1,234.56 or 1.234,56.');
             setInputError(message);
             onValidationError?.(message);
             return;
@@ -209,18 +210,18 @@ export function AmountField({
     };
     const showSwap = Boolean(fiatRate && toggleAmountInputMode);
     const hasFooter = showSwap || hasBalanceText;
-    const priceSourceLabel = fiatRate?.source === 'market' ? ' · DEX price' : '';
-
     let derivedText = '';
     if (isFiat) {
-        derivedText = amount
-            ? `≈ ${formatWithThousands(amount)} ${otherUnit}${priceSourceLabel}`.trim()
-            : `≈ 0 ${otherUnit}${priceSourceLabel}`.trim();
+        const shownAmount = amount ? formatWithThousands(amount) : '0';
+        derivedText = (fiatRate?.source === 'market'
+            ? t('screen.AmountField.approximateDexAmount', { amount: shownAmount, unit: otherUnit }, '≈ {amount} {unit} · DEX price')
+            : t('screen.AmountField.approximateAmount', { amount: shownAmount, unit: otherUnit }, '≈ {amount} {unit}')).trim();
     } else if (fiatRate) {
         const fiatValue = amount ? coinToFiatExact(amount, fiatRate) : null;
-        derivedText = fiatValue != null
-            ? `≈ ${formatFiat(fiatValue, fiatCcy)} ${otherUnit}${priceSourceLabel}`
-            : `≈ ${formatFiat('0', fiatCcy)} ${otherUnit}${priceSourceLabel}`;
+        const shownAmount = formatFiat(fiatValue != null ? fiatValue : '0', fiatCcy);
+        derivedText = fiatRate?.source === 'market'
+            ? t('screen.AmountField.approximateDexAmount', { amount: shownAmount, unit: otherUnit }, '≈ {amount} {unit} · DEX price')
+            : t('screen.AmountField.approximateAmount', { amount: shownAmount, unit: otherUnit }, '≈ {amount} {unit}');
     }
 
     return (

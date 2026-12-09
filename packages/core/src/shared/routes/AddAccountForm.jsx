@@ -26,6 +26,10 @@ import '../../i18n/locales/en/accountPicker.js';
 import '../../i18n/locales/en/common.js';
 import '../../i18n/locales/en/hardwareManage.js';
 import '../../i18n/locales/en/renameAccount.js';
+import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/pinned22.js';
 import { NAME_MAX_LENGTH, hasVisibleText, nameKey, nameLength } from '../../util/display_name.js';
 // Add Account carries the same tile look controls as Edit Account.
 import { IdentityAvatar } from '../components/WalletIdentity.jsx';
@@ -62,7 +66,7 @@ export function AddAccountForm({ walletId, onBack, onCreated }) {
     const { messaging, shell } = useMessaging();
     const variant = screenVariantFor(shell);
 
-    const [name, setName] = useState('Account');
+    const [name, setName] = useState(t('settings.thisWallet.account', undefined, 'Account'));
     const [tileColour, setTileColour] = useState(TILE_COLOURS[0]);
     const [tileImage, setTileImage] = useState(/** @type {string | null} */ (null));
     const [tileShape, setTileShape] = useState('circle');
@@ -133,7 +137,7 @@ export function AddAccountForm({ walletId, onBack, onCreated }) {
                     (highest, account) => Math.max(highest, Number.isInteger(account?.index) ? account.index : -1),
                     -1,
                 ) + 2;
-                setName(`Account ${next}`);
+                setName(t('accountPicker.defaultName', { number: next }, 'Account {number}'));
             })
             .catch(() => { /* keep default name */ });
         return () => { cancelled = true; };
@@ -144,15 +148,15 @@ export function AddAccountForm({ walletId, onBack, onCreated }) {
         if (busy) return;
         const trimmed = name.trim();
         const nameError = !hasVisibleText(trimmed)
-            ? 'Account name is required.'
+            ? t('coSigner.look.nameRequired', undefined, 'Account name is required.')
             : nameLength(trimmed) > NAME_MAX_LENGTH
-                ? `Account name must be ${NAME_MAX_LENGTH} characters or fewer.`
+                ? t('screen.AddAccountForm.nameTooLong', { maxLength: NAME_MAX_LENGTH }, 'Account name must be {maxLength} characters or fewer.')
                 : accounts.some((account) => nameKey(account?.name) === nameKey(trimmed))
-                    ? `An account named "${trimmed}" already exists.`
+                    ? t('screen.AddAccountForm.nameAlreadyExists', { name: trimmed }, 'An account named "{name}" already exists.')
                     : null;
         if (!formErrors.validate({ 'account-name': nameError })) return;
         if (typeof messaging.createAccount !== 'function') {
-            formErrors.fail('Adding accounts is not available in this shell.');
+            formErrors.fail(t('screen.pinned22.addAccountUnavailable', undefined, "Adding accounts isn't available in this shell."));
             return;
         }
         setBusy(true);
@@ -176,7 +180,7 @@ export function AddAccountForm({ walletId, onBack, onCreated }) {
             onCreated(result?.account);
         } catch (err) {
             // Show flow copy as is; developer text becomes lock-and-unlock advice (a stale signer pool is the usual cause)
-            formErrors.fail(userFacingMessage(err, 'Couldn\'t add the account. Lock and unlock your wallet, then try again.'));
+            formErrors.fail(userFacingMessage(err, t('screen.AddAccountForm.addFailed', undefined, 'Couldn\'t add the account. Lock and unlock your wallet, then try again.')));
             setBusy(false);
         }
     }
@@ -255,7 +259,7 @@ export function AddAccountForm({ walletId, onBack, onCreated }) {
                     {/* The current look tile, centred at the top. */}
                     <div style={{ display: 'flex', justifyContent: 'center' }}>
                         <span style={{ '--xc-avatar-shape': tileRadius(tileShape), display: 'inline-flex' }}>
-                            <IdentityAvatar name={name || 'Account'} text={walletTileText(name)} seed="new-account" context="hero" variant="asset" tone={tileColour} src={tileImage} />
+                            <IdentityAvatar name={name || t('settings.thisWallet.account', undefined, 'Account')} text={walletTileText(name)} seed="new-account" context="hero" variant="asset" tone={tileColour} src={tileImage} />
                         </span>
                     </div>
                     {hardwareSignerId ? null : (

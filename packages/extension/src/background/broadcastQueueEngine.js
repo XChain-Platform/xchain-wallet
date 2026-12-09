@@ -690,7 +690,10 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
         for (const addr of Array.isArray(all) ? all : []) {
             const scope = addressScopeKey(addr?.chain, addr?.network, addr?.address);
             if (!scope) continue;
-            if ((addr.accountId && accountIds.has(addr.accountId)) || importedIds.has(addr.id)) {
+            const belongs = addr.accountId != null
+                ? accountIds.has(addr.accountId)
+                : importedIds.has(addr.id);
+            if (belongs) {
                 owned.add(scope);
             }
         }

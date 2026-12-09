@@ -1,3 +1,6 @@
+// Copyright © 2025-2026 Dankest, LLC
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 package io.xchain.wallet.android.wear
 
 import androidx.activity.ComponentActivity
@@ -19,8 +22,9 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+/** The About screen, which replaced Status in the menu. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "w227dp-h227dp-round-watch-xhdpi")
 class StatusScreenTest {
     @get:Rule
     val compose = createEmptyComposeRule()
@@ -33,54 +37,62 @@ class StatusScreenTest {
     }
 
     @Test
-    fun rendersFixedStatusRowsAndTogglesHideAmounts() {
+    fun aboutShowsAppWalletNetworkAndTogglesHideAmounts() {
         var hideAmounts = false
-        val now = 1_800_000_000_000L
         activity.setContent {
             StatusScreen(
-                rows = StatusRows.rows(true, now - 12 * 60_000L, "unlocked", false, "1.2.3"),
+                reachable = true,
+                hideAmounts = false,
+                appVersion = "1.2.3",
+                walletName = "Daily wallet",
+                networkName = "Mainnet",
                 onHideAmountsChange = { hideAmounts = it },
-                now = now,
                 text = ::text,
             )
         }
 
-        compose.onNodeWithText("Status").assertIsDisplayed()
-        compose.onNodeWithText("Phone reachable").assertIsDisplayed()
-        compose.onNodeWithText("Updated 12 min ago").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("XChain Wallet").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Version 1.2.3").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Daily wallet").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Mainnet").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Connected").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Hide amounts").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(true, hideAmounts) }
-        compose.onNodeWithText("1.2.3").performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun rendersUnreachableAndUnknownSessionStates() {
+    fun aboutShowsPhoneNotConnected() {
         activity.setContent {
             StatusScreen(
-                rows = StatusRows.rows(false, null, "locked", true, "2.0"),
+                reachable = false,
+                hideAmounts = true,
+                appVersion = "2.0",
+                walletName = "Daily wallet",
+                networkName = "Testnet",
                 onHideAmountsChange = {},
                 text = ::text,
             )
         }
 
-        compose.onNodeWithText("Phone not in range").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Session unknown").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Not connected").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun aboutRulesNameThePhoneRowAndNetwork() {
+        assertEquals(listOf(StatusRows.Row("about.phone", "about.connected")), StatusRows.rows(true))
+        assertEquals(listOf(StatusRows.Row("about.phone", "about.notConnected")), StatusRows.rows(false))
+        assertEquals("Mainnet", StatusRows.networkName("mainnet"))
+        assertEquals("-", StatusRows.networkName(null))
+        assertEquals("w1.about", StatusRows.TITLE_KEY)
     }
 
     @Composable
     private fun text(key: String): String = mapOf(
-        "state.status" to "Status",
-        "state.phoneReachable" to "Phone reachable",
-        "state.lastSync" to "Last sync",
-        "state.session" to "Session",
+        "about.appName" to "XChain Wallet",
+        "about.phone" to "Phone",
+        "about.connected" to "Connected",
+        "about.notConnected" to "Not connected",
         "state.hideAmounts" to "Hide amounts",
         "state.version" to "Version",
-        "state.sessionUnknown" to "Session unknown",
-        "state.locked" to "Wallet locked on phone",
-        "state.unreachable" to "Phone not in range",
-        "state.ageJustNow" to "Updated just now",
-        "state.ageMinutes" to "Updated {n} min ago",
-        "state.ageHours" to "Updated {n} h ago",
-        "state.stale24h" to "Open XChain Wallet on your phone to refresh",
     ).getValue(key)
 }

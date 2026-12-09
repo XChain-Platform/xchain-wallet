@@ -18,8 +18,8 @@ import { useCommandPalette } from '../../../packages/core/src/shared/commandPale
 
 afterEach(() => cleanup());
 
-function Harness({ enabled = true, handlers, overrides }) {
-    useKeyboardShortcuts({ enabled, handlers, overrides });
+function Harness({ enabled = true, handlers, overrides, hasDexSurface }) {
+    useKeyboardShortcuts({ enabled, handlers, overrides, hasDexSurface });
     // An input to exercise the editable-focus guard.
     return <input aria-label="field" />;
 }
@@ -122,6 +122,17 @@ describe('useKeyboardShortcuts', () => {
             expect(h.navigate).toHaveBeenLastCalledWith(view);
         }
         expect(h.navigate).toHaveBeenCalledTimes(6);
+    });
+
+    it('does not dispatch the DEX shortcut when that surface is unavailable', () => {
+        const handlers = { navigate: vi.fn(), lock: vi.fn(), openHelp: vi.fn() };
+        render(<Harness handlers={handlers} hasDexSurface={false} />);
+        press({ key: 'g' });
+        press({ key: 'd' });
+        expect(handlers.navigate).not.toHaveBeenCalled();
+        press({ key: 'g' });
+        press({ key: 'b' });
+        expect(handlers.navigate).toHaveBeenCalledWith('home');
     });
 
     it('does not create unlisted shortcuts from Alt or Shift modifiers', () => {

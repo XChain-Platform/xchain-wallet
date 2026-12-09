@@ -73,13 +73,17 @@ import { restoreFailureKind } from '../../flows/restorePasswordCopy.js';
 import styles from './ImportWallet.module.css';
 import { formatOrList, getFormatLocale, t } from '../../i18n/index.js';
 import '../../i18n/locales/en/adsNotice.js';
+import '../../i18n/locales/en/createWallet.js';
 import '../../i18n/locales/en/importWallet.js';
 import '../../i18n/locales/en/renameWallet.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/verifySignature.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/onboarding.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/pinned23.js';
 
 const MIN_PASSWORD_LENGTH = 8;
-const CONFIRM_PASSWORD_MESSAGE = 'Confirm your password.';
 const ACCEPTED_WORD_COUNTS = [12, 15, 18, 21, 24];
 const BIP39_WORDS = new Set(englishWordlist);
 const COUNTERWALLET_WORDS = new Set(COUNTERWALLET_WORDLIST);
@@ -165,10 +169,11 @@ function labelSyncRestoredMessage(labelSync) {
     const contacts = Number(labelSync.contactsAdded || 0) + Number(labelSync.contactsUpdated || 0);
     const labels = Number(labelSync.addressesUpdated || 0);
     if (contacts === 0 && labels === 0) return null;
-    const parts = [];
-    if (contacts > 0) parts.push(contacts === 1 ? '1 contact' : `${contacts} contacts`);
-    if (labels > 0) parts.push(labels === 1 ? '1 address label' : `${labels} address labels`);
-    return `Restored ${parts.join(' and ')} from your published labels.`;
+    return t('onboarding.importWalletRestoredPublishedLabels', {
+        contacts,
+        labels,
+        labelState: contacts > 0 && labels > 0 ? 'both' : contacts > 0 ? 'contacts' : 'labels',
+    }, '{labelState, select, both {Restored {contacts, plural, one {# contact} other {# contacts}} and {labels, plural, one {# address label} other {# address labels}}} contacts {Restored {contacts, plural, one {# contact} other {# contacts}}} other {Restored {labels, plural, one {# address label} other {# address labels}}}} from your published labels.');
 }
 
 /**
@@ -223,7 +228,7 @@ export function ImportWallet({
                 : 'mnemonic'
         ),
     );
-    const defaultWalletName = 'Imported Wallet';
+    const defaultWalletName = t('onboarding.importWalletImportedWallet', undefined, 'Imported Wallet');
     const [name, setName] = useState(defaultWalletName);
     // A cleared or blank name field names the wallet by its default; the vault refuses an empty name.
     const walletName = name.trim() || defaultWalletName;
@@ -734,7 +739,11 @@ export function ImportWallet({
             || /\.(png|jpe?g)$/i.test(file.name);
         if (isImage) {
             if (typeof globalThis.BarcodeDetector !== 'function') {
-                setError('Image-QR decoding requires a browser with BarcodeDetector support. Try Chrome or Edge, or use the Scan QR button instead.');
+                setError(t(
+                    'onboarding.importWalletImageQrRequiresBarcodeDetector',
+                    undefined,
+                    'Image-QR decoding requires a browser with BarcodeDetector support. Try Chrome or Edge, or use the Scan QR button instead.',
+                ));
                 return;
             }
             decodeImageQrFile(file)
@@ -742,14 +751,21 @@ export function ImportWallet({
                     if (typeof text === 'string' && text.length > 0) {
                         handleQrFrame(text);
                     } else {
-                        setError('No QR code found in the dropped image.'
-                            + ' Choose another image or use Scan QR.');
+                        setError(t(
+                            'onboarding.importWalletNoQrCodeInDroppedImage',
+                            undefined,
+                            'No QR code found in the dropped image. Choose another image or use Scan QR.',
+                        ));
                     }
                 })
                 .catch(() => {
                     if (inputGeneration !== inputGenerationRef.current || activeLaneRef.current !== 'mnemonic') return;
                     setError(
-                        'Could not read a QR code from that image. Choose another image or use Scan QR.',
+                        t(
+                            'onboarding.importWalletCouldntReadQrCode',
+                            undefined,
+                            "Couldn't read a QR code from that image. Choose another image or use Scan QR.",
+                        ),
                     );
                 });
             return;
@@ -758,7 +774,11 @@ export function ImportWallet({
         // Plain-text path. PDFs and unknown MIME types fall through here
         // and surface an explicit rejection rather than a silent miss.
         if (file.type && !file.type.startsWith('text/') && !/\.(txt|asc)$/i.test(file.name)) {
-            setError('Only plain-text files (.txt / .asc) or QR images (.png / .jpg) can be dropped here.');
+            setError(t(
+                'onboarding.importWalletUnsupportedDroppedFile',
+                undefined,
+                'Only plain-text files (.txt / .asc) or QR images (.png / .jpg) can be dropped here.',
+            ));
             return;
         }
         const reader = new FileReader();
@@ -778,7 +798,11 @@ export function ImportWallet({
         };
         reader.onerror = () => {
             if (inputGeneration !== inputGenerationRef.current || activeLaneRef.current !== 'mnemonic') return;
-            setError('Could not read that file. Choose another file and try again.');
+            setError(t(
+                'onboarding.importWalletCouldntReadFile',
+                undefined,
+                "Couldn't read that file. Choose another file and try again.",
+            ));
         };
         reader.readAsText(file);
     }
@@ -788,10 +812,14 @@ export function ImportWallet({
     function walletNameError() {
         const trimmedName = name.trim();
         if (trimmedName.length > 0 && !hasVisibleText(trimmedName)) {
-            return 'Wallet name must include a visible character.';
+            return t('screen.CreateWallet.visibleNameRequired', undefined, 'Wallet name must include a visible character.');
         }
         if (nameLength(trimmedName) > NAME_MAX_LENGTH) {
-            return `Wallet name must be ${NAME_MAX_LENGTH} characters or fewer.`;
+            return t(
+                'onboarding.importWalletWalletNameMaximumLength',
+                { maximum: NAME_MAX_LENGTH },
+                'Wallet name must be {maximum} characters or fewer.',
+            );
         }
         return null;
     }
@@ -809,7 +837,11 @@ export function ImportWallet({
             : importPhraseFormat(trimmed, isLegacyType);
         let phraseProblem = null;
         if (trimmed.length === 0) {
-            phraseProblem = 'Enter a recovery phrase.';
+            phraseProblem = t(
+                'onboarding.importWalletEnterRecoveryPhrase',
+                undefined,
+                'Enter a recovery phrase.',
+            );
         } else if (!acceptedWordCounts.includes(wordCount)) {
             phraseProblem = t('importWallet.phrase.wrongWordCount', {
                 expected: formatOrList(acceptedWordCounts),
@@ -819,16 +851,28 @@ export function ImportWallet({
             phraseProblem = importPhraseRefusal(trimmed, isLegacyType);
         }
         let passwordProblem = null;
-        if (password.length < MIN_PASSWORD_LENGTH) {
-            passwordProblem = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
-        } else if (walletPasswordCollidesWithDuress(password)) {
+        if (mode === 'add' && password.length === 0) {
+            passwordProblem = t('createWallet.vaultPasswordRequired');
+        } else if (mode !== 'add' && password.length < MIN_PASSWORD_LENGTH) {
+            passwordProblem = t(
+                'onboarding.importWalletPasswordMinimumLength',
+                { minimum: MIN_PASSWORD_LENGTH },
+                'Password must be at least {minimum} characters.',
+            );
+        } else if (mode !== 'add' && walletPasswordCollidesWithDuress(password)) {
             passwordProblem = DURESS_PASSWORD_COLLISION_MESSAGE;
         }
         let confirmProblem = null;
-        if (confirm.length === 0) {
-            confirmProblem = CONFIRM_PASSWORD_MESSAGE;
-        } else if (password !== confirm) {
-            confirmProblem = 'Passwords do not match.';
+        if (mode !== 'add') {
+            if (confirm.length === 0) {
+                confirmProblem = t('screen.CreateWallet.confirmPassword', undefined, 'Confirm your password.');
+            } else if (password !== confirm) {
+                confirmProblem = t(
+                    'settings.thisWallet.passwordsDoNotMatch',
+                    undefined,
+                    "Passwords don't match.",
+                );
+            }
         }
         // A checked box with an empty field used to collapse to "no
         // passphrase" and silently derive the passphrase-less wallet, the
@@ -858,7 +902,7 @@ export function ImportWallet({
             let result;
             if (mode === 'add') {
                 if (typeof messaging.addImportedWallet !== 'function') {
-                    throw new Error('messaging.addImportedWallet is not available in this shell.');
+                    throw new Error(t('screen.CreateWallet.addWalletUnavailable', undefined, "messaging.addImportedWallet isn't available in this shell."));
                 }
                 result = await messaging.addImportedWallet({ password, mnemonic: trimmed, name: walletName, bip39Passphrase: passphraseArg, walletMode: 'full',...formatArg });
             } else {
@@ -885,7 +929,7 @@ export function ImportWallet({
             if (takeWalletElsewhere(err)) return;
             setError(userFacingMessage(
                 err,
-                'Could not import the wallet. Check the recovery phrase and try again.',
+                t('screen.pinned23.walletImportFailed', undefined, "Couldn't import the wallet. Check the recovery phrase and try again."),
             ));
             endBusy();
         }
@@ -931,15 +975,23 @@ export function ImportWallet({
         const trimmedWif = wif.trim();
         let passwordProblem = null;
         if (password.length < MIN_PASSWORD_LENGTH) {
-            passwordProblem = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
+            passwordProblem = t(
+                'onboarding.importWalletPasswordMinimumLength',
+                { minimum: MIN_PASSWORD_LENGTH },
+                'Password must be at least {minimum} characters.',
+            );
         } else if (walletPasswordCollidesWithDuress(password)) {
             passwordProblem = DURESS_PASSWORD_COLLISION_MESSAGE;
         }
         let confirmProblem = null;
         if (confirm.length === 0) {
-            confirmProblem = CONFIRM_PASSWORD_MESSAGE;
+            confirmProblem = t('screen.CreateWallet.confirmPassword', undefined, 'Confirm your password.');
         } else if (password !== confirm) {
-            confirmProblem = 'Passwords do not match.';
+            confirmProblem = t(
+                'settings.thisWallet.passwordsDoNotMatch',
+                undefined,
+                "Passwords don't match.",
+            );
         }
         const versionByte = wifImportVersionByte(trimmedWif);
         const networkProblem = Number.isInteger(versionByte)
@@ -952,14 +1004,26 @@ export function ImportWallet({
             'import-wif-network': effectiveWifChainId
                 ? networkProblem
                 : t('importWallet.wif.networkRequired'),
-            'import-wif': trimmedWif.length === 0 ? 'WIF private key is required.' : null,
+            'import-wif': trimmedWif.length === 0
+                ? t('onboarding.importWalletWifPrivateKeyRequired', undefined, 'WIF private key is required.')
+                : null,
             'import-name': walletNameError(),
             'import-password': passwordProblem,
             'import-confirm': confirmProblem,
-            'import-wif-ack': wifWarningAck ? null : 'Acknowledge the backup warning before importing this private key.',
+            'import-wif-ack': wifWarningAck
+                ? null
+                : t(
+                    'onboarding.importWalletAcknowledgeBackupWarning',
+                    undefined,
+                    'Acknowledge the backup warning before importing this private key.',
+                ),
             ...(typeof messaging.importMnemonic === 'function'
                 ? {}
-                : { form: 'Private-key import is not available in this shell.' }),
+                : { form: t(
+                    'onboarding.importWalletPrivateKeyImportUnavailable',
+                    undefined,
+                    "Private-key import isn't available in this shell.",
+                ) }),
         })) return;
         if (!beginBusy()) return;
         try {
@@ -976,7 +1040,11 @@ export function ImportWallet({
             if (takeWalletElsewhere(err)) return;
             setError(userFacingMessage(
                 err,
-                'Could not import that private key. Check the key and the network, then try again.',
+                t(
+                    'onboarding.importWalletCouldntImportPrivateKey',
+                    { tryAgain: t('onboarding.importWalletTryAgainLower', undefined, 'try again') },
+                    "Couldn't import that private key. Check the key and the network, then {tryAgain}.",
+                ),
             ));
             endBusy();
         }
@@ -1370,30 +1438,32 @@ export function ImportWallet({
             <Input
                 id="import-password"
                 type="password"
-                label={t('common.password')}
+                label={mode === 'add' ? t('createWallet.vaultPassword') : t('common.password')}
                 // U57: the length rule is static help, so it lives in the tip.
-                help={passwordHelp}
+                help={mode === 'add' ? t('createWallet.vaultPasswordHelp') : passwordHelp}
                 value={password}
                 onChange={(e) => {
                     setPassword(e.target.value);
                     if (error) setError(null);
                 }}
-                autoComplete="new-password"
+                autoComplete={mode === 'add' ? 'current-password' : 'new-password'}
                 disabled={busy}
             />
-            <Input
-                id="import-confirm"
-                type="password"
-                label={isFull ? t('importWallet.confirmPassword') : t('common.confirm')}
-                help={t('importWallet.confirmPasswordHelp')}
-                value={confirm}
-                onChange={(e) => {
-                    setConfirm(e.target.value);
-                    if (error) setError(null);
-                }}
-                autoComplete="new-password"
-                disabled={busy}
-            />
+            {mode !== 'add' ? (
+                <Input
+                    id="import-confirm"
+                    type="password"
+                    label={isFull ? t('importWallet.confirmPassword') : t('common.confirm')}
+                    help={t('importWallet.confirmPasswordHelp')}
+                    value={confirm}
+                    onChange={(e) => {
+                        setConfirm(e.target.value);
+                        if (error) setError(null);
+                    }}
+                    autoComplete="new-password"
+                    disabled={busy}
+                />
+            ) : null}
             {!isLegacyType ? (
                 <div className={styles.advancedRow}>
                     <Switch
@@ -1617,7 +1687,11 @@ export function ImportWallet({
             if (mountedRef.current) {
                 setNoticeError(userFacingMessage(
                     err,
-                    'The wallet was imported, but the app could not continue. Try again.',
+                    t(
+                        'onboarding.importWalletWalletImportedButCouldntContinue',
+                        undefined,
+                        "The wallet was imported, but the app couldn't continue. Try again.",
+                    ),
                 ));
             }
         }
@@ -1666,10 +1740,18 @@ async function decodeImageQrFile(file) {
         canvas.width = img.naturalWidth || img.width;
         canvas.height = img.naturalHeight || img.height;
         if (canvas.width === 0 || canvas.height === 0) {
-            throw new Error('Dropped image has no decodable dimensions.');
+            throw new Error(t(
+                'onboarding.importWalletDroppedImageHasNoDimensions',
+                undefined,
+                'Dropped image has no decodable dimensions.',
+            ));
         }
         const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Could not allocate a 2D drawing context.');
+        if (!ctx) throw new Error(t(
+            'onboarding.importWalletCouldntAllocateDrawingContext',
+            undefined,
+            "Couldn't allocate a 2D drawing context.",
+        ));
         ctx.drawImage(img, 0, 0);
         const detector = new globalThis.BarcodeDetector({ formats: ['qr_code'] });
         const codes = await detector.detect(canvas);
@@ -1691,7 +1773,11 @@ function loadImageFromUrl(url) {
     return new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => resolve(img);
-        img.onerror = () => reject(new Error('Could not load the dropped image.'));
+        img.onerror = () => reject(new Error(t(
+            'onboarding.importWalletCouldntLoadDroppedImage',
+            undefined,
+            "Couldn't load the dropped image.",
+        )));
         img.src = url;
     });
 }

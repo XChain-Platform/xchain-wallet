@@ -26,7 +26,7 @@ import {
     completeRecoveryPhraseChallenge, dismissIntroCarousel, gotoSection, nav, openSettings,
     readRecoveryPhrase, unlockedShell,
 } from '../fixtures/wallet.js';
-import { measureButtonSizes } from './button-outlines.js';
+import { buttonSizeProblems, measureButtonSizes } from './button-outlines.js';
 
 /** Names never clicked: they lock, delete, reset, or leave the wallet. */
 const DESTRUCTIVE = /lock|remove|delete|reset|wipe|erase|sign ?out|log ?out|forget|revoke|uninstall|export|backup|reveal|show (seed|recovery)|recovery phrase|private key|clear (all|data)|factory/i;
@@ -757,6 +757,7 @@ export function pageGutterForWidth(_width) {
  * rulings allowlist by tests/layout/rulings-gate.spec.js.
  */
 export const GUTTER_CONTRACT_KEYS = Object.freeze(['rootFont', 'gutter', 'topGap']);
+export const LAYOUT_CONTRACT_KEYS = Object.freeze([...GUTTER_CONTRACT_KEYS, 'buttonSize']);
 
 /**
  * Every layout finding of a completed sweep, keyed:
@@ -767,6 +768,7 @@ export const GUTTER_CONTRACT_KEYS = Object.freeze(['rootFont', 'gutter', 'topGap
  *                       the page scrolled (measured with `rulings: true`)
  *   contentEdge         a list, card or table stops short of the usable
  *                       content width, so it does not reach the scrollbar
+ *   buttonSize          a shared action button is shorter than its size token
  * Each finding is { key, screen, detail }; `screen` is null for a finding
  * about the whole sweep.
  */
@@ -780,6 +782,9 @@ export function layoutSweepFindings(screens) {
     for (const screen of screens) {
         const rootFailure = rootFontFailure(screen);
         if (rootFailure) add('rootFont', screen.label, rootFailure);
+        for (const problem of screen.buttonSizeProblems || []) {
+            add('buttonSize', screen.label, `${screen.label}: ${problem}`);
+        }
     }
     for (const { label, layout, vw } of screens) {
         if (!layout) {
@@ -860,6 +865,7 @@ export async function recordMeasuredScreen(page, {
     // surfaces on every screen instead of relying on the web-only audit.
     try {
         result.buttons = await page.evaluate(measureButtonSizes);
+        result.buttonSizeProblems = buttonSizeProblems(result.buttons);
     } catch (err) {
         result.buttonsError = String(err?.message || err);
     }

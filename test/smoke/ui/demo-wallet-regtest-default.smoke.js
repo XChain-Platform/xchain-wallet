@@ -48,9 +48,6 @@ assert.ok(!/activeNetwork: 'regtest'/.test(onboardingSrc),
 assert.ok(/activeChainIds: \[\s*'bitcoin-mainnet'/.test(onboardingSrc),
     'handleEnterDemo lists a mainnet chain first');
 
-// 3. The same call still passes name: 'Demo Wallet' so the rest of
-//    the demo wiring (DemoBanner detection via name, markDemoWallet
-//    via id) keeps working.
 assert.ok(/name: 'Demo Wallet'/.test(onboardingSrc),
     'handleEnterDemo still names the wallet "Demo Wallet"');
 

@@ -42,9 +42,13 @@ public final class WatchAcceptanceDriverTest {
     @Test
     public void balances() throws Exception {
         XChainWatchPlugin plugin = watchPlugin();
-        assertTrue(plugin.sendSnapshotJson(fixture("snapshot-rows50.json")));
+        JSONObject snapshot = new JSONObject(fixture("snapshot-rows50.json"));
+        snapshot.put("receive", new JSONArray(fixture("receive-chains.json")));
+        assertTrue(plugin.sendSnapshotJson(snapshot.toString()));
         settle();
-        assertTrue(plugin.sendDetailJson(fixture("detail-native.json")));
+        JSONObject detail = new JSONObject(fixture("detail-native.json"));
+        detail.put("tokenId", snapshot.getJSONArray("rows").getJSONObject(0).getString("id"));
+        assertTrue(plugin.sendDetailJson(detail.toString()));
         settle();
         assertTrue(plugin.sendDetailJson(fixture("detail-cached.json")));
         settle();
@@ -115,6 +119,11 @@ public final class WatchAcceptanceDriverTest {
         XChainWatchPlugin plugin = watchPlugin();
         assertTrue(plugin.sendSnapshotJson(fixture("snapshot-hidden.json")));
         settle();
+    }
+
+    @Test
+    public void privacyDisabled() throws Exception {
+        XChainWatchPlugin plugin = watchPlugin();
         assertTrue(plugin.sendSnapshotJson(fixture("snapshot-disabled.json")));
         settle();
     }

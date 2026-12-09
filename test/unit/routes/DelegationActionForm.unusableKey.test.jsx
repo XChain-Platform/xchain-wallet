@@ -81,9 +81,12 @@ describe('DelegationActionForm refuses a key that cannot sign', () => {
 
     it('composes a usable key', async () => {
         const { composeForConfirm } = mount('delegate');
+        fireEvent.change(await screen.findByLabelText('Signing key secret'), { target: { value: '03'.repeat(32) } });
         await submitKey('New signing pubkey', GOOD);
         await waitFor(() => expect(composeForConfirm).toHaveBeenCalledTimes(1));
-        expect(composeForConfirm.mock.calls[0][0].actionData.params).toEqual({ VERSION: '0', NEW_SIGNING_PUBKEY: GOOD });
+        expect(composeForConfirm.mock.calls[0][0].actionData.params).toEqual({
+            VERSION: '0', NEW_SIGNING_PUBKEY: GOOD, KEY_PROOF: expect.stringMatching(/^[0-9a-f]{128}$/),
+        });
     });
 
     it('still composes a revoke of an off-curve key, which is how such a delegation is removed', async () => {

@@ -31,7 +31,11 @@ import { importedAddressIdsFor } from './_importedAddressIds.js';
 import { completeBalancePages } from './balancePages.js';
 import { synthesizeDemoBalances } from './demoFixtures.js';
 import { UNCONFIRMED_COMMITTED_STATUSES } from './pendingDeltas.js';
-import { explorerFreshScope, explorerReadFresh } from '../sdk/explorerRateLimit.js';
+import {
+    explorerFreshScope,
+    explorerReadFresh,
+    explorerReadOnce,
+} from '../sdk/explorerRateLimit.js';
 import { probeTxInclusion } from './txInclusionProbe.js';
 import { markPendingTxIndexed } from '../notifications/pendingTxBridge.js';
 import { BALANCE_MAX_AGE_MS, BALANCE_CHECK_INTERVAL_MS } from '../shared/utils/walletDataFreshness.js';
@@ -151,8 +155,8 @@ export const PENDING_POLL_INTERVAL_MS = 60_000;
 
 // `/address/` returns confirmed and pending as separate decimal strings.
 // Preserve that distinction while converting both to base-unit integer strings
-// at 8-decimal native scale, BigInt-exact. `quantity` remains confirmed and is
-// the only amount spendability and fiat calculations consume.
+// at 8-decimal native scale, BigInt-exact. `quantity` is confirmed minus immature
+// coinbase and remains the only amount spendability and fiat calculations consume.
 function nativeFromAddress(addrResp, nativeTicker) {
     const balances = addrResp && addrResp.balances;
     const confirmed = atomicFromHumanAmount(balances?.confirmed, 8);
@@ -160,12 +164,18 @@ function nativeFromAddress(addrResp, nativeTicker) {
     const pending = balances?.pending == null || !isExactNonnegativeDecimal(balances.pending)
         ? null
         : atomicFromHumanAmount(balances.pending, 8);
+    const parsedImmature = balances?.immature == null || !isExactNonnegativeDecimal(balances.immature)
+        ? null
+        : atomicFromHumanAmount(balances.immature, 8);
+    const immature = parsedImmature == null ? 0n : BigInt(parsedImmature);
+    const spendable = BigInt(confirmed) > immature ? BigInt(confirmed) - immature : 0n;
     const outgoing = pendingOutgoingAtomic(balances?.pending);
     return {
         tick: nativeTicker,
-        quantity: confirmed,
+        quantity: spendable.toString(),
         divisibility: 8,
         ...(pending == null ? {} : { pendingQuantity: pending }),
+        ...(immature === 0n ? {} : { immatureQuantity: immature.toString() }),
         ...(outgoing == null ? {} : { pendingOutgoingQuantity: outgoing }),
     };
 }
@@ -854,10 +864,11 @@ export async function addressMempool({ sdkRegistry, chainId, address, opts }) {
  * has passed) passes `fresh`, so the status read goes past the explorer
  * wrapper's read reuse and the HTTP cache.
  *
- * @param {{ sdkRegistry: import('../sdk/SDKRegistry.js').SDKRegistry, chainId: string, fresh?: boolean }} params
+ * @param {{ sdkRegistry: import('../sdk/SDKRegistry.js').SDKRegistry, chainId: string,
+ *           fresh?: boolean, opts?: object }} params
  * @returns {Promise<IndexerWatermarkResult>}
  */
-export async function indexerWatermark({ sdkRegistry, chainId, fresh = false }) {
+export async function indexerWatermark({ sdkRegistry, chainId, fresh = false, opts }) {
     if (!sdkRegistry) throw new Error('indexerWatermark: sdkRegistry is required');
     if (!chainId) throw new Error('indexerWatermark: chainId is required');
     let sdk;
@@ -872,7 +883,13 @@ export async function indexerWatermark({ sdkRegistry, chainId, fresh = false }) 
     let status;
     try {
         // getStatus() takes no options, so a fresh read names the same path.
-        status = fresh ? await explorerReadFresh(sdk, '/status', () => sdk.getStatus()) : await sdk.getStatus();
+        if (fresh) {
+            status = await explorerReadFresh(sdk, '/status', () => sdk.getStatus());
+        } else if (opts) {
+            status = await explorerReadOnce(sdk, '/status', () => sdk.getStatus(), opts);
+        } else {
+            status = await sdk.getStatus();
+        }
     } catch {
         return { chainId, watermark: null };
     }

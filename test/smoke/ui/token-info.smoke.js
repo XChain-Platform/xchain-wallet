@@ -25,6 +25,7 @@ import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -153,11 +154,16 @@ assert.ok(/useTokenInfo\(\s*\{[^}]*chainId,\s*tick/m.test(td),
     'TokenDetail invokes useTokenInfo with chainId + tick');
 assert.ok(/skip:\s*isNative/.test(td),
     'TokenDetail skips useTokenInfo for native coins');
-for (const label of ['Creator', 'Total supply', 'Status']) {
+for (const [label, key] of [
+    ['Creator', 'governance.detail.creator'],
+    ['Total supply', 'components.confirmSummary.totalSupply'],
+    ['Status', 'governance.statusFilter.label'],
+]) {
     assert.ok(
-        new RegExp(`>${label}<`).test(td),
+        new RegExp(`t\\(["']${key.replaceAll('.', '\\.')}["'], \\{\\}, ["']${label}["']\\)`).test(td),
         `TokenDetail renders the "${label}" row/card`,
     );
+    assert.equal(en[key], label, `${label} remains in the English dictionary`);
 }
 // The description stays on the primary Details profile as escaped React text.
 assert.ok(/className=\{styles\.profileDescription\}>\{assetInfo\.description\}/.test(td),

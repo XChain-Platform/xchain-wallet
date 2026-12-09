@@ -1,0 +1,77 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC – https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of XChain Platform. Licensed under the GNU Affero
+// General Public License v3.0 or later; see LICENSE.md. A commercial
+// license (without AGPL source-disclosure terms) is available -
+// contact legal@dankest.llc.
+
+const messages = {
+    'screen.ConnectApproval.invalidRequest': '此连接请求缺失或无效。',
+    'screen.ConnectApproval.expiredRequest': '此连接请求已过期。',
+    'screen.ConnectApproval.accountMissing': '请至少选择一个要共享的账户。',
+    'screen.ConnectApproval.networkMissing': '请至少选择一个网络。',
+    'screen.ConnectApproval.permissionAccounts': '查看您共享账户的地址和余额',
+    'screen.ConnectApproval.permissionSignatures': '每次需要签名时都询问您',
+    'screen.ConnectApproval.networksFieldLabel': '此网站可查看的网络',
+    'screen.ConnectApproval.accountsFieldLabel': '此网站可查看的账户',
+    'screen.ConnectApproval.networksFieldHelp': '此网站可查看的币种。开启某个币种后，将共享该币种在每个网络上的地址。',
+    'screen.ConnectApproval.accountsFieldHelp': '此网站可查看其地址和余额的账户。未经您确认，它绝不能签名或支出。',
+    'screen.ConnectApproval.networksPickerTitle': '选择网络',
+    'screen.ConnectApproval.accountsPickerTitle': '选择账户',
+    'screen.ConnectApproval.networksPlaceholder': '选择网络',
+    'screen.ConnectApproval.accountsPlaceholder': '选择账户',
+    'screen.ConnectApproval.primaryAccountPlaceholder': '主要账户',
+    'screen.ConnectApproval.pickerSelected': '已选择 {count} 个',
+    'screen.ConnectApproval.fixThingsToContinue': '{count, plural, one {请修正 # 项后继续} other {请修正 # 项后继续}}',
+    'screen.SignApproval.coSignTransaction': '共同签名交易',
+    'screen.SignApproval.noSigningWallet': '没有可用于签名的钱包。',
+    'screen.SignApproval.failedToLoadWallets': '加载钱包失败。',
+    'screen.SignApproval.noSigningAddress': '没有签名地址',
+    'screen.SignApproval.couldNotCheckBalance': '无法检查您的余额。',
+    'screen.SignApproval.balanceAfter': '操作后余额（{ticker}）',
+    'screen.SignApproval.failedToDecodeTransaction': '无法解码交易。',
+    'screen.SignApproval.missingCoSignDetails': '缺少共同签名请求的详细信息。',
+    'screen.SignApproval.failedToDecodeCoSign': '无法解码共同签名请求。',
+    'screen.SignApproval.approveRequest': '批准请求',
+    'screen.SignApproval.signingInputMissing': '交易中不存在第 {number} 个签名输入。',
+    'screen.SignApproval.conflictingSignatureFlags': '第 {number} 个输入要求使用相互冲突的签名标志。',
+    'screen.SignApproval.signatureLeavesTransactionOpen': '第 {number} 个输入要求的签名会使部分交易内容在您签名后仍可更改。',
+    'screen.SignApproval.actionNotExplained': '无法安全地说明此交易中的操作。',
+    'screen.SignApproval.paymentAddressUnexplained': '此交易向一个地址付款，但解码后的操作未说明该地址。',
+    'screen.SignApproval.watcherTransaction': '此钱包由另一部手机负责签名，因此本设备不会签名，也不会要求输入密码。请拒绝此请求，并将未签名的交易带到负责签名的手机上。',
+    'screen.SignApproval.watcherOther': '此钱包由另一部手机负责签名，因此本设备不会签名，也不会要求输入密码。请拒绝此请求，或使用可在本设备上签名的钱包。',
+    'screen.SignApproval.approvalFailed': '批准失败。',
+    'screen.SignApproval.appLabel': '应用',
+    'screen.SignApproval.confirmation': '确认',
+    'screen.SignApproval.balancePreviewUnavailable': '无法预览余额。',
+    'screen.SignApproval.notChecked': '未检查',
+    'screen.SignApproval.addressBelowForSite': '{sentence}以下地址，供 {site} 使用',
+    'screen.SignApproval.forSite': '{sentence}，供 {site} 使用',
+    'screen.SignApproval.outsideAccountPolicy': '此请求不符合账户策略。',
+    'screen.SignApproval.outsideAccountPolicyBecause': '此请求因{reason}而不符合账户策略。',
+    'screen.AmountField.decimalPlaces': '金额最多可有 {limit} 位小数。',
+    'screen.AmountField.invalidDecimal': '请输入有效的小数金额，例如 1,234.56 或 1.234,56。',
+    'screen.AmountField.approximateAmount': '≈ {amount} {unit}',
+    'screen.AmountField.approximateDexAmount': '≈ {amount} {unit} · DEX 价格',
+    'screen.BalanceList.openDetails': '打开{name}的详细信息',
+    'screen.BalanceList.quantitySpeech': '{partial, select, true {至少 } other {}}{amount} {ticker}{pending, select, true { 已确认} other {}}',
+    'screen.BalanceList.pendingSpeech': '{amount} {ticker} 待处理',
+    'screen.BalanceList.fiatSpeech': '{partial, select, true {至少 } other {}}{amount}{market, select, true {，DEX 价格} other {}}',
+    'screen.BalanceList.balanceHidden': '余额已隐藏',
+    'screen.BalanceList.inEscrow': '+ {amount} 在托管中',
+    'screen.BalanceList.inClosingDispenser': '+ {amount} 位于正在关闭的自动售卖器中',
+    'screen.BalanceList.escrowAndClosing': '+ {amount} 在托管中（其中 {closingAmount} 位于正在关闭的自动售卖器中）',
+    'screen.BalanceList.marketPrice': '{amount} · DEX 价格',
+    'screen.BetMarketCard.yourPosition': '您的头寸：{position}',
+    'screen.BetMyBetsPanel.noAddressPositions': '无法加载您任何地址的头寸。',
+    'screen.BetMyBetsPanel.someAddressPositions': '无法加载您的 {count} 个地址所对应的头寸。列表可能不完整。',
+    'screen.BetMyBetsPanel.olderPositions': '无法加载部分较早的头寸。列表可能不完整。',
+    'screen.BetMyBetsPanel.loadPositionsFailed': '无法加载您的头寸。请重试。',
+    'screen.ConfirmActionModal.walletServiceNoExplanation': '请求已停止，因为钱包服务未返回任何说明。',
+    'screen.DemoExitConfirm.message': '这会从此设备永久删除演示钱包及其所有示例账户、地址、余额和历史记录。真实钱包及其数据不会受到影响。如果有其他钱包可用，应用将打开它；否则，应用将清除本地演示钱包数据并返回钱包设置。此操作无法撤销。',
+};
+
+export default messages;

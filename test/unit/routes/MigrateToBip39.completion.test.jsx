@@ -348,7 +348,7 @@ describe('MigrateToBip39 safety and completion', () => {
         answerQuiz({ wrongFirst: true });
         fireEvent.click(screen.getByRole('button', { name: 'Create New Wallet' }));
 
-        expect(await screen.findByText(/does not match your recovery phrase/)).toBeTruthy();
+        expect(await screen.findByText(/doesn't match your recovery phrase/)).toBeTruthy();
         expect(context.messaging.addImportedWallet).not.toHaveBeenCalled();
         expect(getBackupVerifiedAt('wallet-new')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Back to previous screen' }));
@@ -401,7 +401,7 @@ describe('MigrateToBip39 safety and completion', () => {
         expect(document.body.textContent).not.toMatch(/wallet\.addImported/);
     });
 
-    it('explains a shell that cannot add a second wallet in plain words', async () => {
+    it('explains a shell that can\'t add a second wallet in plain words', async () => {
         const context = renderMigration();
         await reachVerify(context);
         answerQuiz();
@@ -409,7 +409,7 @@ describe('MigrateToBip39 safety and completion', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Create New Wallet' }));
         const alert = await screen.findByRole('alert');
-        expect(alert).toHaveTextContent(/not supported in this version of the app/);
+        expect(alert).toHaveTextContent(/isn't supported in this version of the app/);
         expect(alert.textContent).not.toMatch(/messaging\.|shell/);
     });
 

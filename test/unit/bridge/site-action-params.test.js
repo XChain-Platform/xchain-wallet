@@ -39,6 +39,14 @@ describe('screenSiteActionParams', () => {
         });
     });
 
+    it.each(['LEGS', 'Legs', 'PREBUILT_PSBT', 'CustomOutputs', 'Encoding'])(
+        'refuses SDK-normalized field spelling %s',
+        (field) => {
+            const result = screenSiteActionParams({ [field]: [] });
+            expect(result).toMatchObject({ ok: false, code: 'INVALID_PARAMS', fields: [field] });
+        },
+    );
+
     it('refuses a forbidden field inherited from the prototype', () => {
         const params = Object.create({ utxos: [] });
         params.action = 'SEND';

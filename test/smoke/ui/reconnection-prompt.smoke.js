@@ -28,9 +28,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
 const core = join(wsRoot, 'packages', 'core');
 const banner = join(core, 'src', 'shared', 'components', 'QueuedBroadcastBanner.jsx');
+const english = join(core, 'src', 'i18n', 'locales', 'en', 'shell.js');
 
 assert.ok(existsSync(banner), 'QueuedBroadcastBanner.jsx exists');
 const src = readFileSync(banner, 'utf8');
+const englishSrc = readFileSync(english, 'utf8');
 
 // --- 1. Imports the prerequisite hooks ---------------------------------
 
@@ -105,15 +107,18 @@ assert.ok(
 // --- 4. Toast payload --------------------------------------------------
 
 assert.ok(
-    /1 transaction is ready to send\./.test(effectBody),
+    /t\('shell\.queuedBroadcastBanner\.transactionsReady'/.test(effectBody)
+        && /one \{1 transaction is ready to send\.\}/.test(englishSrc),
     'singular form of the prompt copy',
 );
 assert.ok(
-    /\$\{queue\.length\} transactions are ready to send\./.test(effectBody),
+    /t\('shell\.queuedBroadcastBanner\.transactionsReady'/.test(effectBody)
+        && /other \{\{count\} transactions are ready to send\.\}/.test(englishSrc),
     'plural form of the prompt copy',
 );
 assert.ok(
-    /actionLabel: 'Review'/.test(effectBody),
+    /actionLabel: t\('shell\.queuedBroadcastBanner\.review', \{\}, 'Review'\)/.test(effectBody)
+        && /'shell\.queuedBroadcastBanner\.review': 'Review'/.test(englishSrc),
     'toast surfaces a "Review" action',
 );
 assert.ok(

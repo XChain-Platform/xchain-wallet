@@ -10,13 +10,22 @@
 
 import { isDeviceAddressSource } from '../../schemas/constants.js';
 import { t } from '../../i18n/index.js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cloneElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // Network, From and the fee selector render inside the standard
 // FromSection and FeeSection.
 import { Button, ChainBadge, FieldIconButton, FieldNote, FormNotice, FormPage, Icon, InfoTip, Input, ListPage, NoticeList, PageHeader, Screen, StatusMessage, Textarea } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/batch.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/createWallet.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/walletDetails.js';
+import '../../i18n/locales/en/walletMenu.js';
 import { normalizeConstructorParams } from '../../flows/deployChunked.js';
 import { DEPLOY_ARGUMENT_WORDS, deployActionFit, variadicSizeMessage } from '../../flows/variadicActionSize.js';
 import { indexerWaitMessage } from '../../flows/deployLegWait.js';
@@ -45,6 +54,7 @@ import { useSupportedChains } from '../hooks/useSupportedChains.js';
 import { ResultScreen } from '../components/ResultScreen.jsx';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { preferredSourceId } from '../addressSelection.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
 import {
     estimateNativeSendFee,
@@ -72,12 +82,13 @@ import {
     joinSummary,
     useFormSections,
 } from '../components/formStandard/index.js';
+import '../../i18n/locales/en/screens/g06.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const NO_ACKNOWLEDGMENTS = new Set();
 
 /** Why a resumed publish's gas, constructor and staking fields cannot be edited. */
-const RESUME_FIELD_HINT = 'Fixed when this publish started. Discard it to change this.';
+const RESUME_FIELD_HINT = t('screen.DeployContractForm.fixedWhenThisPublishStartedDiscardItTo', {}, "Fixed when this publish started. Discard it to change this.");
 
 /** How often a running chunked deploy's record is re-read for an indexer wait. */
 const INDEXER_WAIT_POLL_MS = 5000;
@@ -108,7 +119,7 @@ const utf8 = new TextEncoder();
 
 /** Coin ids read as 'bitcoin'; users read "Bitcoin". */
 function coinLabel(c) {
-    return String(c).charAt(0).toUpperCase() + String(c).slice(1);
+    return t('screen.DeployContractForm.copy', { toUpperCase: String(c).charAt(0).toUpperCase(), slice: String(c).slice(1) }, "{toUpperCase}{slice}");
 }
 
 function positiveInteger(value) {
@@ -142,7 +153,7 @@ function normalizeValidationDiagnostics(value) {
         const message = humanizeDeployDiagnostic(entry).message;
         const { line, column } = diagnosticLocation(entry, message);
         const identifier = object.ruleId || object.rule || object.code || null;
-        const identifierLabel = object.ruleId || object.rule ? 'Rule' : (object.code ? 'Code' : null);
+        const identifierLabel = object.ruleId || object.rule ? t('screen.DeployContractForm.rule', {}, "Rule") : (object.code ? t('screen.DeployContractForm.code', {}, "Code") : null);
         return { message, line, column, identifier, identifierLabel };
     }).filter((entry) => entry.message);
 }
@@ -154,10 +165,6 @@ function normalizeValidationDiagnostics(value) {
  */
 function sentChunkCount(record) {
     return (record.chunks || []).filter((c) => c.actionIndex || c.txid).length;
-}
-
-function countLabel(count, noun) {
-    return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 /**
@@ -360,17 +367,16 @@ export function DeployContractForm({ walletId, onBack }) {
                 if (!firstDeployable) {
                     // Names the chains the registry actually allows, so the
                     // sentence stays true the day that list grows.
-                    const where = deployChainCoins.join(' or ');
+                    const where = deployChainCoins.join(t('screen.DeployContractForm.or', {}, " or "));
                     setLoadError(
-                        `Contracts can only be published on ${where}. Use Receive on one of those `
-                        + 'networks to generate an address before publishing.',
+                        t('screen.DeployContractForm.contractsCanOnlyBePublishedOnUseReceive', { where: where }, "Contracts can only be published on {where}. Use Receive on one of those networks to generate an address before publishing."),
                     );
                     return;
                 }
                 setChainId(firstDeployable);
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('composeMessage.loadFailed', {}, "Failed to load addresses.")));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging, deployChainIds, deployChainCoins]);
@@ -528,7 +534,7 @@ export function DeployContractForm({ walletId, onBack }) {
         if (!chainId) return undefined;
         if (typeof messaging.listContractTemplates === 'function') {
             messaging.listContractTemplates({ chainId })
-                .then((t) => { if (!cancelled) setTemplates(t); })
+                .then((templateData) => { if (!cancelled) setTemplates(templateData); })
                 .catch(() => { if (!cancelled) setTemplates(null); });
         }
         if (typeof messaging.listPendingDeploys === 'function') {
@@ -563,8 +569,8 @@ export function DeployContractForm({ walletId, onBack }) {
                 .catch(() => {});
         };
         read();
-        const timer = setInterval(read, INDEXER_WAIT_POLL_MS);
-        return () => { cancelled = true; clearInterval(timer); };
+        const stopPoll = startVisibleInterval(read, INDEXER_WAIT_POLL_MS);
+        return () => { cancelled = true; stopPoll(); };
     }, [chunkRunActive, messaging, walletId, chainId, resumeId, planHash]);
 
     // PC-38: re-plan whenever the source or the fields that share the action's
@@ -589,7 +595,7 @@ export function DeployContractForm({ walletId, onBack }) {
             // The planner reports an over-budget contract as
             // "…exceeds MAX_DEPLOY_CHUNKS (16)"; deployDiagnostic restates the
             // SDK constant as a limit the author can act on.
-            .catch((e) => { if (!cancelled) setPlanError(humanizeDeployDiagnostic(e).message || 'Could not size this contract.'); });
+            .catch((e) => { if (!cancelled) setPlanError(humanizeDeployDiagnostic(e).message || t('screen.DeployContractForm.couldnTSizeThisContract', {}, "Couldn't size this contract.")); });
         return () => { cancelled = true; };
     }, [messaging, chainId, code, effectiveGasLimit, constructorParams, actionParams]);
 
@@ -649,7 +655,7 @@ export function DeployContractForm({ walletId, onBack }) {
             setValidation(null);
             setSizeInfo(null);
         } catch (e) {
-            setFormError(userFacingMessage(e, `Could not load the "${templateName}" template.`));
+            setFormError(userFacingMessage(e, t('screen.DeployContractForm.couldnTLoadTheTemplate', { templateName: templateName }, "Couldn't load the \"{templateName}\" template.")));
         } finally {
             setToolBusy(null);
         }
@@ -686,7 +692,7 @@ export function DeployContractForm({ walletId, onBack }) {
                     : res?.error;
                 setValidation({
                     ok: false,
-                    msg: 'Validation failed.',
+                    msg: t('screen.DeployContractForm.validationFailed', {}, "Validation failed."),
                     warnings,
                     errors: normalizeValidationDiagnostics(rawErrors),
                 });
@@ -696,7 +702,7 @@ export function DeployContractForm({ walletId, onBack }) {
             if (validationRequestRef.current !== request || latestCodeRef.current !== source) return false;
             setValidation({
                 ok: false,
-                msg: 'Validation failed.',
+                msg: t('screen.DeployContractForm.validationFailed', {}, "Validation failed."),
                 warnings: [],
                 errors: normalizeValidationDiagnostics(e),
             });
@@ -723,20 +729,35 @@ export function DeployContractForm({ walletId, onBack }) {
     // or the checks have not run yet.
     function renderCodeStatus() {
         if (!code.trim() || (!validation && !sizeInfo)) return null;
-        const size = `${formatBytes(codeBytes)} of ${formatBytes(codeSizeLimit, { limit: true })}`;
+        const size = t('screen.DeployContractForm.of', { formatBytes: formatBytes(codeBytes), formatBytes2: formatBytes(codeSizeLimit, { limit: true }) }, "{formatBytes} of {formatBytes2}");
         /** @type {{ tone: 'success' | 'error', text: string, line?: number | null } | null} */
         let status = null;
         if (codeOverLimit) {
-            status = { tone: 'error', text: `Too large, ${size}` };
+            status = { tone: 'error', text: t('screen.DeployContractForm.tooLarge', { size: size }, "Too large, {size}") };
         } else if (validation && !validation.ok) {
             const first = validation.errors[0];
-            const more = validation.errors.length > 1 ? ` (${countLabel(validation.errors.length - 1, 'more error')})` : '';
+            const moreCount = validation.errors.length - 1;
             status = first
-                ? { tone: 'error', text: `${first.line ? `Line ${first.line}: ` : ''}${first.message}${more}`, line: first.line }
+                ? {
+                    tone: 'error',
+                    text: first.line
+                        ? moreCount > 0
+                            ? t('screen.DeployContractForm.validationErrorAtLineWithMore', { line: first.line, message: first.message, moreCount }, "Line {line}: {message} ({moreCount, plural, one {# more error} other {# more errors}})")
+                            : t('screen.DeployContractForm.validationErrorAtLine', { line: first.line, message: first.message }, "Line {line}: {message}")
+                        : moreCount > 0
+                            ? t('screen.DeployContractForm.validationErrorWithMore', { message: first.message, moreCount }, "{message} ({moreCount, plural, one {# more error} other {# more errors}})")
+                            : first.message,
+                    line: first.line,
+                }
                 : { tone: 'error', text: validation.msg };
         } else if (validation && validation.ok) {
-            const warned = validation.warnings.length > 0 ? ` (${countLabel(validation.warnings.length, 'warning')})` : '';
-            status = { tone: 'success', text: `Valid, ${size}${warned}` };
+            const warningCount = validation.warnings.length;
+            status = {
+                tone: 'success',
+                text: warningCount > 0
+                    ? t('screen.DeployContractForm.validWithWarnings', { size, warningCount }, "Valid, {size} ({warningCount, plural, one {# warning} other {# warnings}})")
+                    : t('screen.DeployContractForm.valid', { size }, "Valid, {size}"),
+            };
         }
         if (!status) return null;
         return (
@@ -762,11 +783,11 @@ export function DeployContractForm({ walletId, onBack }) {
     function renderDiagnosticList(entries, kind) {
         return (
             <NoticeList
-                label={`Validation ${kind}s`}
+                label={t('screen.DeployContractForm.validationS', { kind: kind }, "Validation {kind}s")}
                 items={entries.map((entry, index) => {
                     const meta = [
-                        entry.line ? `Line ${entry.line}` : null,
-                        entry.column !== null ? `Column ${entry.column}` : null,
+                        entry.line ? t('screen.DeployContractForm.lineNumber', { line: entry.line }, "Line {line}") : null,
+                        entry.column !== null ? t('screen.DeployContractForm.columnNumber', { column: entry.column }, "Column {column}") : null,
                         entry.identifier ? `${entry.identifierLabel} ${entry.identifier}` : null,
                     ].filter(Boolean).join(', ');
                     const content = (
@@ -820,7 +841,7 @@ export function DeployContractForm({ walletId, onBack }) {
             if (res && Number.isFinite(res.bytes)) setSizeInfo(res);
         } catch (e) {
             if (sizeRequestRef.current !== request || latestCodeRef.current !== source) return;
-            setFormError(userFacingMessage(e, 'Size check failed.'));
+            setFormError(userFacingMessage(e, t('screen.DeployContractForm.sizeCheckFailed', {}, "Size check failed.")));
         }
     }
 
@@ -842,7 +863,7 @@ export function DeployContractForm({ walletId, onBack }) {
             if (!gasTypedRef.current && !assembleLockedRef.current) setGasLimit(String(suggested));
         } catch (e) {
             if (gasRequestRef.current !== request || latestCodeRef.current !== source) return;
-            setFormError(userFacingMessage(e, 'Gas suggestion failed.'));
+            setFormError(userFacingMessage(e, t('screen.DeployContractForm.gasSuggestionFailed', {}, "Gas suggestion failed.")));
         }
     }
 
@@ -862,10 +883,9 @@ export function DeployContractForm({ walletId, onBack }) {
         const sent = record ? sentChunkCount(record) : 0;
         if (sent > 0) {
             const confirmed = await confirmDialog.confirm({
-                title: 'Discard this unfinished publish?',
-                message: `${sent} of ${record.totalChunks} chunk transactions are already sent and paid for. `
-                    + 'Discarding forgets them, and publishing this contract again pays for every chunk again.',
-                confirmLabel: 'Discard',
+                title: t('screen.DeployContractForm.discardThisUnfinishedPublish', {}, "Discard this unfinished publish?"),
+                message: t('screen.DeployContractForm.ofChunkTransactionsAreAlreadySentAndPaid', { sent: sent, totalChunks: record.totalChunks }, "{sent} of {totalChunks} chunk transactions are already sent and paid for. Discarding forgets them, and publishing this contract again pays for every chunk again."),
+                confirmLabel: t('screen.DeployContractForm.discard', {}, "Discard"),
                 danger: true,
             });
             if (!confirmed) return;
@@ -876,7 +896,7 @@ export function DeployContractForm({ walletId, onBack }) {
             setResumable((rows) => rows.filter((x) => x.id !== id));
             if (resumeId === id) setResumeId(null);
         } catch (e) {
-            setFormError(userFacingMessage(e, 'Could not discard the pending publish.'));
+            setFormError(userFacingMessage(e, t('screen.DeployContractForm.couldnTDiscardThePendingPublish', {}, "Couldn't discard the pending publish.")));
         } finally {
             setToolBusy(null);
         }
@@ -890,31 +910,28 @@ export function DeployContractForm({ walletId, onBack }) {
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
         if (feeStop) { failIn('fee', feeStop.formError); return; }
         if (!chainId || !fromAddress) {
-            failIn('from', 'No address available to publish from on this network.');
+            failIn('from', t('screen.DeployContractForm.noAddressAvailableToPublishFromOnThis', {}, "No address available to publish from on this network."));
             return;
         }
         if (!code.trim()) {
-            failIn('contract', 'Contract source is required.');
+            failIn('contract', t('screen.DeployContractForm.contractSourceIsRequired', {}, "Contract source is required."));
             return;
         }
         if (codeOverLimit) {
-            failIn('contract', `Contract source is ${formatBytes(codeBytes)}, over the ${formatBytes(codeSizeLimit, { limit: true })} limit. `
-                + 'Shorten it before publishing.');
+            failIn('contract', t('screen.DeployContractForm.contractSourceIsOverTheLimitShortenIt', { formatBytes: formatBytes(codeBytes), formatBytes2: formatBytes(codeSizeLimit, { limit: true }) }, "Contract source is {formatBytes}, over the {formatBytes2} limit. Shorten it before publishing."));
             return;
         }
         const gas = effectiveGasLimit;
         if (!/^\d+$/.test(gas) || !/[1-9]/.test(gas)) {
-            failIn('contract', 'Gas limit must be a positive whole number. Tap "Use Suggested Gas" in the field for an estimate.');
+            failIn('contract', t('screen.DeployContractForm.gasLimitMustBeAPositiveWholeNumber', {}, "Gas limit must be a positive whole number. Tap \"Use Suggested Gas\" in the field for an estimate."));
             return;
         }
         if (validation?.ok === false) {
-            failIn('contract', 'Fix the code error shown under Code source before publishing.');
+            failIn('contract', t('screen.DeployContractForm.fixTheCodeErrorShownUnderCodeSource', {}, "Fix the code error shown under Code source before publishing."));
             return;
         }
         if (metaAbsent) {
-            failIn('contract', 'This contract exports no meta.name and meta.description, so the network '
-                + `would reject the publication (${CONTRACT_META_REQUIRED}) after you paid for it. `
-                + 'Add a meta block to the source and try again.');
+            failIn('contract', t('screen.DeployContractForm.thisContractExportsNoMetaNameAndMeta', { CONTRACT_META_REQUIRED: CONTRACT_META_REQUIRED }, "This contract exports no meta.name and meta.description, so the network would reject the publication ({CONTRACT_META_REQUIRED}) after you paid for it. Add a meta block to the source and try again."));
             return;
         }
         if (cooldownBlocks.trim() !== '') {
@@ -923,11 +940,11 @@ export function DeployContractForm({ walletId, onBack }) {
             // Digits only: Number() also reads "1e3", "1.0" and "0x10" as whole
             // numbers, and the encoder is handed the text as typed.
             if (!/^\d+$/.test(cooldownText) || !Number.isInteger(cb) || cb < 1 || cb > 100000) {
-                failIn('staking', 'Cooldown blocks must be an integer between 1 and 100000.');
+                failIn('staking', t('screen.DeployContractForm.cooldownBlocksMustBeAnIntegerBetween1', {}, "Cooldown blocks must be an integer between 1 and 100000."));
                 return;
             }
         } else if (slashDestination.trim() !== '') {
-            failIn('staking', 'Slash destination requires a cooldown duration (otherwise the contract is not stakeable).');
+            failIn('staking', t('screen.DeployContractForm.slashDestinationRequiresACooldownDurationOtherwiseThe', {}, "Slash destination requires a cooldown duration (otherwise the contract isn't stakeable)."));
             return;
         }
         const slashTo = slashDestination.trim();
@@ -936,20 +953,20 @@ export function DeployContractForm({ walletId, onBack }) {
             descriptor.coin,
             descriptor.networkKind,
         )) {
-            failIn('staking', `Slash destination must be BURN or a valid address for ${descriptor.displayName || 'this network'}.`);
+            failIn('staking', t('screen.DeployContractForm.slashDestinationMustBeBurnOrAValid', { network: descriptor.displayName || t('send.rbf.thisChain', {}, "this network") }, "Slash destination must be BURN or a valid address for {network}."));
             return;
         }
         const constructorParts = String(constructorParams).split('|').map((part) => part.trim());
         if (constructorParams.trim() && constructorParts.some((part) => part === '')) {
-            failIn('constructor', 'Constructor arguments cannot be blank between "|" separators.');
+            failIn('constructor', t('screen.DeployContractForm.constructorArgumentsCanTBeBlankBetweenSeparators', {}, "Constructor arguments can't be blank between \"|\" separators."));
             return;
         }
         if (constructorParts.some((part) => part.includes(';'))) {
-            failIn('constructor', 'Constructor arguments cannot contain ";".');
+            failIn('constructor', t('screen.DeployContractForm.constructorArgumentsCanTContain', {}, "Constructor arguments can't contain \";\"."));
             return;
         }
         if (cooldownBlocks.trim() !== '' && constructorParts.filter(Boolean).length > 1) {
-            failIn('constructor', 'A stake-enabled contract accepts one constructor argument. Pack multiple values into one argument or remove the staking settings.');
+            failIn('constructor', t('screen.DeployContractForm.aStakeEnabledContractAcceptsOneConstructorArgument', {}, "A stake-enabled contract accepts one constructor argument. Pack multiple values into one argument or remove the staking settings."));
             return;
         }
         // The deploy's action ends in a repeating constructor-argument field, which
@@ -977,7 +994,7 @@ export function DeployContractForm({ walletId, onBack }) {
         // The review stage is the chunked lane's entry point and already renders
         // SignCredentials in full mode, so a chunked plan goes there instead.
         if (singleEncode && plan?.single !== false) { openConfirmScreen(); return; }
-        setStage('review');
+        setStage('review'); // i18n-ignore: internal state identifier
     }
 
     const { isWatcherMode } = useWalletMode();
@@ -1039,14 +1056,14 @@ export function DeployContractForm({ walletId, onBack }) {
             });
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(submitFailureMessage(err, {
                 chainId,
                 coinTicker,
                 mandatory: nativeFee.mandatory,
-                fallback: userFacingMessage(err, 'Publish failed.'),
+                fallback: userFacingMessage(err, t('publishFile.failed', {}, "Publish failed.")),
             }));
         }
     }
@@ -1057,7 +1074,7 @@ export function DeployContractForm({ walletId, onBack }) {
         if (!isWatcherMode && !isHwSource && (!signerReady && password.length === 0)) return;
         if (!isWatcherMode && isHwSource && hwStatus !== 'available') return;
         submitInFlightRef.current = true;
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: internal state identifier
         setSubmitError(null);
         try {
             const base = {
@@ -1084,9 +1101,7 @@ export function DeployContractForm({ walletId, onBack }) {
             if (plan && plan.single === false) {
                 if (isWatcherMode) {
                     throw new Error(
-                        `This contract needs ${plan.totalChunks} chunk transactions plus an assembling one, `
-                        + 'each signed only after the previous is confirmed. A wallet that signs on another '
-                        + 'phone cannot complete that sequence; publish it from the wallet holding the key.',
+                        t('screen.DeployContractForm.thisContractNeedsChunkTransactionsPlusAnAssembling', { totalChunks: plan.totalChunks }, "This contract needs {totalChunks} chunk transactions plus an assembling one, each signed only after the previous is confirmed. A wallet that signs on another phone can't complete that sequence; publish it from the wallet holding the key."),
                     );
                 }
                 const chunkedBase = {
@@ -1131,7 +1146,7 @@ export function DeployContractForm({ walletId, onBack }) {
             }
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             // Back on the hardware sign page returns to this review with no
             // error. Chunks signed before it stay paid for, so the resume
@@ -1139,12 +1154,12 @@ export function DeployContractForm({ walletId, onBack }) {
             const signBack = isHwSignBack(err);
             const isBadPassword = err?.name === 'InvalidPasswordError';
             const failure = isBadPassword
-                ? 'Incorrect password.'
+                ? t('composeMessage.incorrectPassword', {}, "Incorrect password.")
                 : submitFailureMessage(err, {
                     chainId,
                     coinTicker,
                     mandatory: nativeFee.mandatory,
-                    fallback: userFacingMessage(err, 'Publish failed.'),
+                    fallback: userFacingMessage(err, t('publishFile.failed', {}, "Publish failed.")),
                 });
             setSubmitError(signBack ? null : failure);
             setChunkProgress(null);
@@ -1156,7 +1171,7 @@ export function DeployContractForm({ walletId, onBack }) {
                     .then((rows) => setResumable((rows || []).filter((r) => r.stage !== 'done' && r.chainId === chainId)))
                     .catch(() => {});
             }
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal state identifier
             if (!isWatcherMode && !isHwSource) {
                 passwordRef.current?.focus();
                 passwordRef.current?.select();
@@ -1197,19 +1212,19 @@ export function DeployContractForm({ walletId, onBack }) {
     function handleBuildAnother() {
         setResult(null);
         setSubmitError(null);
-        setStage('form');
+        setStage('form'); // i18n-ignore: internal state identifier
     }
 
     const header = (
         <PageHeader
             nested={stage === 'review' || stage === 'submitting'}
             onBack={stage === 'review'
-                ? () => { setSubmitError(null); setStage('form'); }
+                ? () => { setSubmitError(null); setStage('form'); } // i18n-ignore: internal state identifier
                 : onBack}
             backDisabled={stage === 'submitting'}
             title={stage === 'review' || stage === 'submitting'
-                    ? 'Review Publish'
-                    : 'Publish Contract'}
+                    ? t('publishFile.titleReview', {}, "Review Publish")
+                    : t('screen.DeployContractForm.publishContract', {}, "Publish Contract")}
         />
     );
     // The review always opens at its top instead of inheriting how far the
@@ -1228,7 +1243,7 @@ export function DeployContractForm({ walletId, onBack }) {
         );
     }
     if (!addressesByChain) {
-        return wrap(<ListPage><p>Loading addresses…</p></ListPage>);
+        return wrap(<ListPage><p>{t('execute.loadingAddresses', {}, "Loading addresses…")}</p></ListPage>);
     }
 
     if (stage === 'done' && result) {
@@ -1251,23 +1266,21 @@ export function DeployContractForm({ walletId, onBack }) {
         }
         return wrap(
             <ListPage>
-                <p className={styles.summary}>
-                    Contract published. The transaction was broadcast; the network will record it shortly.
-                </p>
+                <p className={styles.summary}>{t('screen.DeployContractForm.contractPublishedTheTransactionWasBroadcastTheNetwork', {}, "Contract published. The transaction was broadcast; the network will record it shortly.")}</p>
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>Transaction ID</dt>
-                    <dd className={styles.detailsValue}>{String(txid || 'N/A')}</dd>
+                    <dt className={styles.detailsLabel}>{t('send.txid', {}, "Transaction ID")}</dt>
+                    <dd className={styles.detailsValue}>{String(txid || t('screen.DeployContractForm.nA', {}, "N/A"))}</dd>
                     {metaName ? (
                         <>
-                            <dt className={styles.detailsLabel}>Contract</dt>
+                            <dt className={styles.detailsLabel}>{t('execute.contract', {}, "Contract")}</dt>
                             <dd className={styles.detailsValue}>
-                                {metaName}{metaVersion ? ` v${metaVersion}` : ''}
+                                {metaName}{metaVersion ? t('screen.DeployContractForm.v', { metaVersion: metaVersion }, " v{metaVersion}") : ''}
                             </dd>
                         </>
                     ) : null}
                 </dl>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', undefined, 'Done')}</Button>
                 </div>
             </ListPage>,
         );
@@ -1289,7 +1302,7 @@ export function DeployContractForm({ walletId, onBack }) {
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setStage('form'); setSubmitError(null); }}
+                onReject={() => { setStage('form'); setSubmitError(null); }} // i18n-ignore: internal state identifier
                 decoded={legacyDecoded}
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
@@ -1318,11 +1331,7 @@ export function DeployContractForm({ walletId, onBack }) {
                             />
                         )}
                         {chunkProgress ? (
-                            <p className={styles.summary} role="status">
-                                Publishing {chunkProgress.total} chunk transactions, then the assembling one.
-                                Each waits for confirmation before the next is signed. Leave the wallet open;
-                                if interrupted, you can resume without paying again for chunks already sent.
-                            </p>
+                            <p className={styles.summary} role="status">{t('screen.DeployContractForm.publishing', {}, "Publishing")} {chunkProgress.total} {t('screen.DeployContractForm.chunkTransactionsThenTheAssemblingOneEachWaits', {}, "chunk transactions, then the assembling one. Each waits for confirmation before the next is signed. Leave the wallet open; if interrupted, you can resume without paying again for chunks already sent.")}</p>
                         ) : null}
                         {chunkProgress && indexerWaitMessage(indexerWait) ? (
                             <p className={styles.summary} role="status" data-testid="deploy-indexer-wait">
@@ -1337,18 +1346,18 @@ export function DeployContractForm({ walletId, onBack }) {
                     chainId,
                     address: fromAddress?.address,
                     facts: [
-                        { label: 'Name', value: metaName || 'Unnamed contract' },
-                        ...(metaVersion ? [{ label: 'Version', value: metaVersion }] : []),
-                        { label: 'Code', value: formatBytes(sizeInfo ? sizeInfo.bytes : new Blob([code]).size) },
-                        { label: 'Gas limit', value: actionParams.GAS_LIMIT },
-                        ...(constructorValue ? [{ label: 'Constructor', value: constructorValue }] : []),
+                        { label: t('walletDetails.name', {}, "Name"), value: metaName || t('screen.DeployContractForm.unnamedContract', {}, "Unnamed contract") },
+                        ...(metaVersion ? [{ label: t('settings.about.version', {}, "Version"), value: metaVersion }] : []),
+                        { label: t('screen.DeployContractForm.code', {}, "Code"), value: formatBytes(sizeInfo ? sizeInfo.bytes : new Blob([code]).size) },
+                        { label: t('screen.DeployContractForm.gasLimit', {}, "Gas limit"), value: actionParams.GAS_LIMIT },
+                        ...(constructorValue ? [{ label: t('screen.DeployContractForm.constructor', {}, "Constructor"), value: constructorValue }] : []),
                         ...(actionParams.COOLDOWN_BLOCKS ? [
-                            { label: 'Cooldown', value: `${actionParams.COOLDOWN_BLOCKS} blocks` },
-                            { label: 'Slash to', value: actionParams.SLASH_DESTINATION },
+                            { label: t('screen.DeployContractForm.cooldown', {}, "Cooldown"), value: t('screen.DeployContractForm.blockCount', { count: actionParams.COOLDOWN_BLOCKS }, "{count} blocks") },
+                            { label: t('screen.DeployContractForm.slashToLabel', {}, "Slash to"), value: actionParams.SLASH_DESTINATION },
                         ] : []),
                         ...(plan && plan.single === false ? [{
-                            label: 'Transactions',
-                            value: `${plan.totalChunks} chunks and 1 assembling transaction`,
+                            label: t('batch.transactionsLabel', {}, "Transactions"),
+                            value: t('screen.DeployContractForm.chunkTransactionCount', { totalChunks: plan.totalChunks }, "{totalChunks} chunks and 1 assembling transaction"),
                         }] : []),
                     ],
                     ...(!nativeFee.flag && quotedProtocolFee.known ? {
@@ -1381,7 +1390,7 @@ export function DeployContractForm({ walletId, onBack }) {
                 chainLabel={descriptor ? <ChainBadge descriptor={descriptor} size="sm" /> : null}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('screen.DelegateVoteForm.networkFee', { coinAmount: feeEstimate.coinAmount, coinTicker: coinTicker }, "Network fee: {coinAmount} {coinTicker}").trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -1402,7 +1411,7 @@ export function DeployContractForm({ walletId, onBack }) {
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={setChainId}
@@ -1415,19 +1424,19 @@ export function DeployContractForm({ walletId, onBack }) {
     // Reveal keys and closed summaries of the standard sections.
     const sectionErrorKey = (section) => (formError && formErrorSection === section && reviewAttempt > 0 ? reviewAttempt : 0);
     const contractSummary = joinSummary(
-        metaName || (code.trim() ? 'Custom source' : 'No source yet'),
-        effectiveGasLimit ? `gas ${effectiveGasLimit}` : null,
+        metaName || (code.trim() ? t('screen.DeployContractForm.customSource', {}, "Custom source") : t('screen.DeployContractForm.noSourceYet', {}, "No source yet")),
+        effectiveGasLimit ? t('screen.DeployContractForm.gas', { effectiveGasLimit: effectiveGasLimit }, "gas {effectiveGasLimit}") : null,
     );
     const stakingSummary = cooldownBlocks.trim()
-        ? joinSummary(`${cooldownBlocks.trim()} blocks cooldown`, `slash to ${slashDestination.trim() || 'BURN'}`)
-        : 'Off';
+        ? joinSummary(t('screen.DeployContractForm.blocksCooldown', { trim: cooldownBlocks.trim() }, "{trim} blocks cooldown"), t('screen.DeployContractForm.slashTo', { bURN: slashDestination.trim() || 'BURN' }, "slash to {bURN}"))
+        : t('createWallet.extraPassphraseOff', {}, "Off");
     const chainRecords = addressesByChain && chainId ? (addressesByChain[chainId] || []) : null;
 
     return wrap(
         <>
         <FormFrame
             demoGuard={demoGuard}
-            label="Publish contract"
+            label={t('walletMenu.row.publishContract', {}, "Publish contract")}
             onSubmit={handleReview}
             status={[
                 formError ? <StatusMessage key="form" variant="error">{formError}</StatusMessage> : null,
@@ -1450,10 +1459,9 @@ export function DeployContractForm({ walletId, onBack }) {
                             const done = sentChunkCount(r);
                             return (
                                 <div key={r.id}>
-                                    <p>
-                                        Unfinished publish{r.name ? ` of "${r.name}"` : ''}: {done} of{' '}
-                                        {r.totalChunks} chunk transactions have already been sent. Finishing
-                                        costs only the remaining ones; starting over pays for all of them again.
+                                    <p>{r.name
+                                        ? t('screen.DeployContractForm.unfinishedNamedPublishProgress', { name: r.name, done, totalChunks: r.totalChunks }, "Unfinished publish of \"{name}\": {done} of {totalChunks} chunk transactions have already been sent. Finishing costs only the remaining ones; starting over pays for all of them again.")
+                                        : t('screen.DeployContractForm.unfinishedPublishProgress', { done, totalChunks: r.totalChunks }, "Unfinished publish: {done} of {totalChunks} chunk transactions have already been sent. Finishing costs only the remaining ones; starting over pays for all of them again.")}
                                     </p>
                                     <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                                         <Button
@@ -1474,18 +1482,14 @@ export function DeployContractForm({ walletId, onBack }) {
                                                 restoreAssembleFields(r.assembleParams);
                                                 setResumeFieldsFrom(r.assembleParams && typeof r.assembleParams === 'object' ? r.id : null);
                                             }}
-                                        >
-                                            Resume Publishing
-                                        </Button>
+                                        >{t('screen.DeployContractForm.resumePublishing', {}, 'Resume Publishing')}</Button>
                                         <Button
                                             type="button"
                                             variant="danger"
                                             onClick={() => handleDiscardPending(r.id)}
                                             loading={toolBusy === `discard:${r.id}`}
                                             disabled={toolBusy !== null}
-                                        >
-                                            Discard
-                                        </Button>
+                                        >{t('screen.DeployContractForm.discard', {}, 'Discard')}</Button>
                                     </div>
                                 </div>
                             );
@@ -1498,9 +1502,7 @@ export function DeployContractForm({ walletId, onBack }) {
                     icon={<Icon.UploadIcon />}
                     loading={actionConfirm.composing}
                     disabled={actionConfirm.composing}
-                >
-                    Publish Contract
-                </FormAction>
+                >{t('screen.DeployContractForm.publishContract', {}, 'Publish Contract')}</FormAction>
             )}
             from={(
                 <FromSection
@@ -1509,12 +1511,12 @@ export function DeployContractForm({ walletId, onBack }) {
                     chainIds={deployChainsWithAddresses.length ? deployChainsWithAddresses : (chainId ? [chainId] : [])}
                     chainRegistry={chainRegistry}
                     onNetworkChange={setChainId}
-                    networkHelp="The chain the contract is published on. The From address, the publishing fee and the network fee are on this network."
+                    networkHelp={t('screen.DeployContractForm.theChainTheContractIsPublishedOnThe', {}, "The chain the contract is published on. The From address, the publishing fee and the network fee are on this network.")}
                     address={fromAddress?.address || null}
-                    addressLabel="From"
-                    addressHelp="The address that publishes the contract, pays the network and publishing fees, and becomes its owner."
+                    addressLabel={t('execute.caller', {}, "From")}
+                    addressHelp={t('screen.DeployContractForm.theAddressThatPublishesTheContractPaysThe', {}, "The address that publishes the contract, pays the network and publishing fees, and becomes its owner.")}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', {}, "Choose source address")}
                     revealKey={sectionErrorKey('from')}
                     // Only once this network's addresses are known to be
                     // empty, so the moment before the source resolves does not
@@ -1549,7 +1551,7 @@ export function DeployContractForm({ walletId, onBack }) {
                 results, and the gas limit. */}
             <FormSection
                 id="contract"
-                title="Contract"
+                title={t('execute.contract', {}, "Contract")}
                 icon={Icon.ContractIcon}
                 {...formSections.bind('contract')}
                 revealKey={sectionErrorKey('contract')}
@@ -1561,18 +1563,18 @@ export function DeployContractForm({ walletId, onBack }) {
                 showing an empty "Name" row would read as "this contract has no
                 name", which is a different and possibly false claim. */}
             {metaRead && metaRead.status === 'present' ? (
-                <dl className={styles.detailsList} aria-label="Contract identity">
-                    <dt className={styles.detailsLabel}>Name</dt>
-                    <dd className={styles.detailsValue}>{metaName || '(not a string literal)'}</dd>
+                <dl className={styles.detailsList} aria-label={t('screen.DeployContractForm.contractIdentity', {}, "Contract identity")}>
+                    <dt className={styles.detailsLabel}>{t('settings.notifications.soundName', {}, "Name")}</dt>
+                    <dd className={styles.detailsValue}>{metaName || t('screen.DeployContractForm.notAStringLiteral', {}, "(not a string literal)")}</dd>
                     {metaVersion ? (
                         <>
-                            <dt className={styles.detailsLabel}>Version</dt>
+                            <dt className={styles.detailsLabel}>{t('settings.about.version', {}, "Version")}</dt>
                             <dd className={styles.detailsValue}>{metaVersion}</dd>
                         </>
                     ) : null}
                     {metaDescription ? (
                         <>
-                            <dt className={styles.detailsLabel}>Description</dt>
+                            <dt className={styles.detailsLabel}>{t('issue.section.description', {}, "Description")}</dt>
                             <dd className={styles.detailsValue}>{metaDescription}</dd>
                         </>
                     ) : null}
@@ -1582,50 +1584,45 @@ export function DeployContractForm({ walletId, onBack }) {
                 and the chain evaluates it at deploy, so this advises rather
                 than refusing: the wallet cannot show a value it cannot read. */}
             {metaRead && metaRead.status === 'undecidable' ? (
-                <p className={styles.hint}>
-                    This contract&apos;s name is computed rather than written out, so it can only be
-                    read once the network evaluates it during publishing.
-                </p>
+                <p className={styles.hint}>{t('screen.DeployContractForm.thisContractSNameIsComputedRatherThan', {}, "This contract's name is computed rather than written out, so it can only be read once the network evaluates it during publishing.")}</p>
             ) : null}
             {metaAbsent ? (
-                <FieldNote variant="error">
-                    This contract exports no name or description. The network rejects publication
-                    without them, so add a meta block to the source before publishing.
-                </FieldNote>
+                <FieldNote variant="error">{t('screen.DeployContractForm.thisContractExportsNoNameOrDescriptionThe', {}, "This contract exports no name or description. The network rejects publication without them, so add a meta block to the source before publishing.")}</FieldNote>
             ) : null}
 
 
             {/* PC-38: the SDK ships audited scaffolds; the wallet had no path to them. */}
             {templates && (templates.templates?.length || templates.patterns?.length) ? (
                 <div style={{ marginBottom: '0.75rem' }}>
-                    <p className={styles.detailsLabel}>
-                        Start from an audited template{' '}
-                        <InfoTip aria="About templates" label="Loading a template replaces the code source below. Review and customize it before publishing." />
+                    <p className={styles.detailsLabel}>{t('screen.DeployContractForm.startFromAnAuditedTemplate', {}, "Start from an audited template")}{' '}
+                        <InfoTip aria={t('screen.DeployContractForm.aboutTemplates', {}, "About templates")} label={t('screen.DeployContractForm.loadingATemplateReplacesTheCodeSourceBelow', {}, "Loading a template replaces the code source below. Review and customize it before publishing.")} />
                     </p>
                     <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                        {[...(templates.templates || []), ...(templates.patterns || [])].map((t) => (
+                        {/* i18n-ignore: template names are SDK-provided data */}
+                        {[...(templates.templates || []), ...(templates.patterns || [])].map((templateName) => cloneElement(
                             <Button
-                                key={t}
+                                key={templateName}
                                 type="button"
                                 variant="ghost"
                                 // A template name is data; the label lookup would
                                 // give "validation" a check icon as if it were chosen,
                                 // so every template carries the contract icon.
                                 icon={<Icon.ContractIcon />}
-                                onClick={() => handleUseTemplate(t)}
-                                loading={toolBusy === `template:${t}`}
+                                onClick={() => handleUseTemplate(templateName)}
+                                loading={toolBusy === `template:${templateName}`}
                                 disabled={toolBusy !== null}
                             >
                                 {t}
-                            </Button>
+                            </Button>,
+                            { children: templateName },
                         ))}
                     </div>
                 </div>
             ) : null}
 
             <Textarea
-                label="Code source"
-                help="The contract's JavaScript source. It must export a name and description, and is published exactly as written."
+                label={t('screen.DeployContractForm.codeSource', {}, "Code source")}
+                help={t('screen.DeployContractForm.theContractSJavascriptSourceItMustExport', {}, "The contract's JavaScript source. It must export a name and description, and is published exactly as written.")}
                 ref={codeRef}
                 value={code}
                 onChange={(e) => {
@@ -1646,25 +1643,21 @@ export function DeployContractForm({ walletId, onBack }) {
                 autoCorrect="off"
                 autoComplete="off"
                 wrap="off"
-                placeholder="// JavaScript contract source…"
+                placeholder={t('screen.DeployContractForm.javascriptContractSource', {}, "// JavaScript contract source…")}
                 className={contractStyles.codeSource}
             />
 
             {renderCodeStatus()}
-            {validation ? renderDiagnostics(validation.warnings, 'warning') : null}
+            {validation ? renderDiagnostics(validation.warnings, t('screen.DeployContractForm.warning', {}, "warning")) : null}
 
             {/* PC-38: how many transactions this deploy actually costs. */}
             {planError ? (
                 <FieldNote variant="error">{planError}</FieldNote>
             ) : plan && plan.single ? (
-                <p className={styles.summary}>Fits in a single transaction.</p>
+                <p className={styles.summary}>{t('screen.DeployContractForm.fitsInASingleTransaction', {}, "Fits in a single transaction.")}</p>
             ) : plan ? (
                 <FieldNote variant="warning" role={null}>
-                    {`Too large for one transaction: publishing requires ${plan.totalChunks} chunk `
-                        + `transactions plus 1 assembling transaction (${plan.totalChunks + 1} total, `
-                        + 'each paying its own network fee). They are signed one at a time, and each '
-                        + 'must confirm before the next is built, so keep the wallet open until it finishes. '
-                        + 'If it is interrupted you can resume without re-paying for the chunks already sent.'}
+                    {t('screen.DeployContractForm.tooLargeForOneTransactionPublishingRequiresChunk', { totalChunks: plan.totalChunks, totalChunks2: plan.totalChunks + 1 }, "Too large for one transaction: publishing requires {totalChunks} chunk transactions plus 1 assembling transaction ({totalChunks2} total, each paying its own network fee). They are signed one at a time, and each must confirm before the next is built, so keep the wallet open until it finishes. If it's interrupted you can resume without re-paying for the chunks already sent.")}
                 </FieldNote>
             ) : null}
 
@@ -1674,23 +1667,22 @@ export function DeployContractForm({ walletId, onBack }) {
                 stall). Per-leg progress is recorded in the pendingDeploy
                 record, which is what the resume banner reads. */}
             {suggestedGas !== null ? (
-                <p className={styles.summary}>
-                    Suggested gas limit: {suggestedGas}
+                <p className={styles.summary}>{t('screen.DeployContractForm.suggestedGasLimit', {}, "Suggested gas limit:")} {suggestedGas}
                     {/* Compare what submit will send (trimmed field, else the
                         suggestion), the same fallback handleReview uses. */}
                     {(String(gasLimit).trim() || String(suggestedGas)) === String(suggestedGas)
-                        ? ' (applied)'
-                        : ' (not applied: your gas limit is used)'}
+                        ? t('screen.DeployContractForm.applied', {}, " (applied)")
+                        : t('screen.DeployContractForm.notAppliedYourGasLimitIsUsed', {}, " (not applied: your gas limit is used)")}
                     {/* The SDK's rationale is a raw count dump ("… 1 indexed
                         for, charged 2x/iteration …"); restate it in plain
                         counts, keeping the raw string when the shape moves
                         upstream. */}
-                    {suggestedRationale ? ` (${humanizeGasRationale(suggestedRationale) || suggestedRationale})` : ''}
+                    {suggestedRationale ? t('screen.DeployContractForm.copy4', { suggestedRationale: humanizeGasRationale(suggestedRationale) || suggestedRationale }, " ({suggestedRationale})") : ''}
                 </p>
             ) : null}
 
             <Input
-                label="Gas limit"
+                label={t('screen.DeployContractForm.gasLimit', {}, "Gas limit")}
                 help={t('components.deployContractForm.gasLimitHelp')}
                 hint={assembleLocked ? RESUME_FIELD_HINT : undefined}
                 disabled={assembleLocked}
@@ -1704,7 +1696,7 @@ export function DeployContractForm({ walletId, onBack }) {
                 fieldAction={(
                     <FieldIconButton
                         icon={<Icon.RefreshIcon />}
-                        label="Use Suggested Gas"
+                        label={t('screen.DeployContractForm.useSuggestedGas', {}, "Use Suggested Gas")}
                         onClick={handleUseSuggestedGas}
                         disabled={suggestedGas === null}
                         lockedReason={assembleLocked ? RESUME_FIELD_HINT : undefined}
@@ -1718,16 +1710,16 @@ export function DeployContractForm({ walletId, onBack }) {
                 closed sections; the sections carry the Optional tags. */}
             <FormSection
                 id="constructor"
-                title="Constructor"
+                title={t('screen.DeployContractForm.constructor', {}, "Constructor")}
                 icon={Icon.PencilIcon}
                 optional
                 {...formSections.bind('constructor')}
                 revealKey={sectionErrorKey('constructor')}
-                summary={constructorParams.trim() || 'None'}
+                summary={constructorParams.trim() || t('send.advanced.none', {}, "None")}
             >
             <Input
-                label="Constructor params"
-                help="Values passed to the contract when it is created. Separate them with |."
+                label={t('screen.DeployContractForm.constructorParams', {}, "Constructor params")}
+                help={t('screen.DeployContractForm.valuesPassedToTheContractWhenItS', {}, "Values passed to the contract when it's created. Separate them with |.")}
                 hint={assembleLocked ? RESUME_FIELD_HINT : undefined}
                 disabled={assembleLocked}
                 value={constructorParams}
@@ -1739,7 +1731,7 @@ export function DeployContractForm({ walletId, onBack }) {
 
             <FormSection
                 id="staking"
-                title="Staking"
+                title={t('walletMenu.row.staking', {}, "Staking")}
                 icon={Icon.StakeIcon}
                 optional
                 {...formSections.bind('staking')}
@@ -1747,9 +1739,9 @@ export function DeployContractForm({ walletId, onBack }) {
                 summary={stakingSummary}
             >
             <Input
-                label="Cooldown blocks"
-                help="Enables contract staking and sets the blocks between unstaking and token release. Leave blank to disable staking."
-                hint={assembleLocked ? RESUME_FIELD_HINT : '1–100000 blocks.'}
+                label={t('screen.DeployContractForm.cooldownBlocks', {}, "Cooldown blocks")}
+                help={t('screen.DeployContractForm.enablesContractStakingAndSetsTheBlocksBetween', {}, "Enables contract staking and sets the blocks between unstaking and token release. Leave blank to disable staking.")}
+                hint={assembleLocked ? RESUME_FIELD_HINT : t('screen.DeployContractForm.cooldownBlockRange', {}, "1–100000 blocks.")}
                 disabled={assembleLocked}
                 inputMode="numeric"
                 value={cooldownBlocks}
@@ -1758,8 +1750,8 @@ export function DeployContractForm({ walletId, onBack }) {
             />
 
             <Input
-                label="Slash destination"
-                help="Address that receives slashed tokens. Enter BURN or leave blank to destroy them. Cannot change after deployment."
+                label={t('screen.DeployContractForm.slashDestination', {}, "Slash destination")}
+                help={t('screen.DeployContractForm.addressThatReceivesSlashedTokensEnterBurnOr', {}, "Address that receives slashed tokens. Enter BURN or leave blank to destroy them. Can't change after deployment.")}
                 hint={assembleLocked ? RESUME_FIELD_HINT : undefined}
                 disabled={assembleLocked}
                 value={slashDestination}

@@ -37,7 +37,7 @@ describe('drill-in list rows carry the trailing chevron', () => {
     it.each([
         ['ContactsList.jsx', /aria-label=\{c\.name\}[\s\S]{0,160}\bchevron/],
         ['MyLists.jsx', /aria-label=\{ariaLabel\}\s+chevron/],
-        ['DispensersList.jsx', /Open \$\{row\.give_tick[^\n]*\n\s+chevron/],
+        ['DispensersList.jsx', /aria-label=\{t\('screen\.DispensersList\.openDispenser',[\s\S]{0,220}\n\s+chevron/],
         ['MarketsList.jsx', /data-market-result="true"\s+chevron/],
         ['MessagingInbox.jsx', /rowChevron\} data-row-chevron/],
         ['StakingList.jsx', /rowChevron\} data-row-chevron/],

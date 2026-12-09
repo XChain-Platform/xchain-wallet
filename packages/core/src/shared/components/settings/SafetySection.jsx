@@ -45,21 +45,33 @@ import { UndoSendRow } from './UndoSendRow.jsx';
 import { DuressPassphraseRow } from './DuressPassphraseRow.jsx';
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/settings.js';
+import '../../../i18n/locales/en/screens/g12.js';
+import '../../../i18n/locales/en/screens/remainder.js';
 
 export const AUTOLOCK_OPTIONS = /** @type {const} */ ([
-    { value: 1, label: '1 minute' },
-    { value: 5, label: '5 minutes' },
-    { value: 15, label: '15 minutes' },
-    { value: 30, label: '30 minutes' },
-    { value: 60, label: '1 hour' },
-    { value: 240, label: '4 hours' },
-    { value: 0, label: 'Never' },
+    { value: 1, label: '1 minute' }, // i18n-ignore: translated by autolockOptionLabel
+    { value: 5, label: '5 minutes' }, // i18n-ignore: translated by autolockOptionLabel
+    { value: 15, label: '15 minutes' }, // i18n-ignore: translated by autolockOptionLabel
+    { value: 30, label: '30 minutes' }, // i18n-ignore: translated by autolockOptionLabel
+    { value: 60, label: '1 hour' }, // i18n-ignore: translated by autolockOptionLabel
+    { value: 240, label: '4 hours' }, // i18n-ignore: translated by autolockOptionLabel
+    { value: 0, label: 'Never' }, // i18n-ignore: translated by autolockOptionLabel
 ]);
 
 export function autolockOptionLabel(option, shell) {
-    return option.value === 0 && (shell === 'desktop' || isNativeShell())
-        ? t('settings.safety.neverUntilAppCloses')
-        : option.label;
+    if (option.value === 0 && (shell === 'desktop' || isNativeShell())) {
+        return t('settings.safety.neverUntilAppCloses');
+    }
+    if (option.value === 1) return t('screen.Settings.oneMinute', {}, '1 minute');
+    if (option.value === 5) return t('settings.developer.5Minutes', {}, '5 minutes');
+    if (option.value === 15) return t('screen.SafetySection.fifteenMinutes', {}, '15 minutes');
+    if (option.value === 30) return t('screen.SafetySection.thirtyMinutes', {}, '30 minutes');
+    if (option.value === 60) return t('settings.developer.1Hour', {}, '1 hour');
+    if (option.value === 240) return t('screen.SafetySection.fourHours', {}, '4 hours');
+    if (option.value === 0) {
+        return t('settings.safety.never', {}, 'Never');
+    }
+    return option.label;
 }
 
 // `only` renders one part (autolock, testSend, lookalike, undoSend,

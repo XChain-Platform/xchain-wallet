@@ -1,0 +1,88 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC – https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of XChain Platform. Licensed under the GNU Affero
+// General Public License v3.0 or later; see LICENSE.md. A commercial
+// license (without AGPL source-disclosure terms) is available -
+// contact legal@dankest.llc.
+
+const messages = {
+
+    'walletMenu.group.wallet': "지갑",
+    'walletMenu.group.trade': "거래",
+    'walletMenu.group.assets': "자산",
+    'walletMenu.group.earn': "수익",
+    'walletMenu.group.actions': "작업",
+    'walletMenu.group.people': "사람",
+    'walletMenu.group.governance': "거버넌스",
+    'walletMenu.group.wallets': "지갑 목록",
+    'walletMenu.row.broadcast': "브로드캐스트",
+    'walletMenu.row.linkActions': "링크 작업",
+    'walletMenu.row.myOrders': "내 주문",
+    'walletMenu.row.mySwaps': "내 스왑",
+    'walletMenu.row.createDispenser': "디스펜서 만들기",
+    'walletMenu.row.publishContract': "계약 게시",
+    'walletMenu.row.governancePolls': "거버넌스 투표",
+    'walletMenu.row.myDelegations': "내 위임",
+    'walletMenu.row.multisigSigning': "멀티시그 세션",
+    'walletMenu.row.agentAccounts': "내 에이전트",
+    'walletMenu.row.pairHardware': "하드웨어 페어링",
+    'walletMenu.row.verifySignature': "서명 확인",
+    'walletMenu.row.signTransaction': "거래 서명",
+    'walletMenu.row.myWallets': "내 지갑",
+    'walletMenu.row.myAccounts': "내 계정",
+    'walletMenu.row.addWallet': "지갑 추가",
+    'walletMenu.row.connectedSites': "연결된 사이트",
+    'walletMenu.row.actionQueue': "작업 대기열",
+    'walletMenu.row.advancedAction': "고급 작업",
+    'walletMenu.row.swapTokens': "토큰 스왑",
+    'walletMenu.row.createOrder': "주문 만들기",
+    'walletMenu.row.crossChainSwap': "크로스체인 스왑",
+    'walletMenu.row.crossChainOrder': "크로스체인 주문",
+    'walletMenu.row.batch': "일괄 처리",
+    'walletMenu.row.payOrder': "주문 결제",
+    'walletMenu.row.myOracle': "내 오라클",
+    'walletMenu.row.moveAcrossChains': "체인 간 이동",
+    'walletMenu.row.addAccount': "계정 추가",
+    'walletMenu.row.home': "홈",
+    'walletMenu.row.send': "보내기",
+    'walletMenu.row.receive': "받기",
+    'walletMenu.row.history': "내역",
+    'walletMenu.row.scan': "스캔",
+    'walletMenu.row.myTokens': "내 토큰",
+    'walletMenu.row.addresses': "주소",
+    'walletMenu.row.dex': "DEX",
+    'walletMenu.row.marketplace': "마켓플레이스",
+    'walletMenu.row.dispensers': "디스펜서",
+    'walletMenu.row.browseDispensers': "디스펜서 둘러보기",
+    'walletMenu.row.paymentsDue': "결제 필요",
+    'walletMenu.row.contracts': "계약",
+    'walletMenu.row.staking': "스테이킹",
+    'walletMenu.row.multisig': "멀티시그",
+    'walletMenu.row.lists': "목록",
+    'walletMenu.row.betting': "예측 시장",
+    'walletMenu.row.createToken': "토큰 만들기",
+    'walletMenu.row.publishFile': "파일 게시",
+    'walletMenu.row.signMessage': "메시지 서명",
+    'walletMenu.row.allActions': "모든 작업",
+    'walletMenu.row.messaging': "메시지",
+    'walletMenu.row.contacts': "연락처",
+    'walletMenu.row.alerts': "알림",
+    'walletMenu.row.settings': "설정",
+    'walletMenu.row.lock': "지갑 잠금",
+    'walletMenu.row.airdrop': "에어드랍",
+    'walletMenu.row.createPoll': "투표 만들기",
+    'walletMenu.row.newMessage': "새 메시지",
+    'walletMenu.search': "지갑 검색",
+    'walletMenu.openMenu': "메뉴 열기",
+    'walletMenu.closeMenu': "메뉴 닫기",
+    'walletMenu.openPopup': "팝업으로 열기",
+    'walletMenu.openSidebar': "사이드바에서 열기",
+    'walletMenu.openFullScreen': "전체 화면으로 열기",
+    'walletMenu.menu': "지갑 메뉴",
+
+};
+
+export default messages;

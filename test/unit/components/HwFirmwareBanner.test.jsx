@@ -100,7 +100,7 @@ describe('HwFirmwareBanner verdicts', () => {
         const link = screen.getByRole('link', { name: /Open vendor update tool/ });
         expect(detail?.textContent).toBe('This firmware has a known signing vulnerability.');
         expect(banner).toHaveTextContent(
-            'Do not sign yet. Install version 2.2.3 or newer with the vendor update tool, then reconnect and unlock the device.',
+            'Don\'t sign yet. Install version 2.2.3 or newer with the vendor update tool, then reconnect and unlock the device.',
         );
         expect(link).toHaveTextContent('Open vendor update tool');
         expect(link).toHaveAttribute('href', 'https://vendor.example/update');
@@ -109,7 +109,7 @@ describe('HwFirmwareBanner verdicts', () => {
     });
 
     it.each(['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>'])(
-        'does not link an unsafe vendor update URL: %s',
+        'doesn\'t link an unsafe vendor update URL: %s',
         (updateUrl) => {
             setVerdict('vulnerable', { updateUrl });
             renderBanner(SIGNER_INFO);

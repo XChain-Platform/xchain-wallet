@@ -21,6 +21,17 @@
 
 import { AddressText, ChainBadge, Icon, SectionHeader } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/actionDetail.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/market.js';
+import '../../i18n/locales/en/mySwaps.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g10d.js';
+import '../../i18n/locales/en/screens/g13Staking.js';
 import { boundListIndex } from '../../flows/accessListSlots.js';
 import { TradeHeader } from '../components/TradeHeader.jsx';
 import { formatActivityTime } from '../utils/dateTime.js';
@@ -51,7 +62,9 @@ function Fact({ label, children, testId }) {
 }
 
 // A bound list as Swap Details words it: "List #2701" or "None".
-const listText = (index) => (index ? `List #${index}` : 'None');
+const listText = (index) => (index
+    ? t('mySwaps.detail.listIndex', { index }, 'List #{index}')
+    : t('send.advanced.none', {}, 'None'));
 
 const grouped = (value) => formatDecimalAmount(trimAmountTail(String(value))) || String(value);
 
@@ -64,7 +77,10 @@ function priceEach(row, terms) {
         ? divideDecimalStrings(row.give_amount, row.get_amount, 8)
         : divideDecimalStrings(row.get_amount, row.give_amount, 8);
     if (ratio == null) return null;
-    return `${grouped(ratio)} ${terms.quote} each`;
+    return t('screen.OrderDetailBody.priceEach', {
+        amount: grouped(ratio),
+        quote: terms.quote,
+    }, '{amount} {quote} each');
 }
 
 /**
@@ -77,11 +93,13 @@ export function OrderHeader({ item, status }) {
     const terms = orderTerms(item.row, nativeTickFor(item.chainId));
     return (
         <TradeHeader
-            label="Order"
+            label={t('screen.CreateOrderForm.order', {}, 'Order')}
             ring={<OrderFillRing item={item} status={status} size="lg" />}
-            verb={terms.side === 'buy' ? 'Buying' : 'Selling'}
+            verb={terms.side === 'buy'
+                ? t('market.trade.buying', {}, 'Buying')
+                : t('market.trade.selling', {}, 'Selling')}
             amount={terms.main}
-            counter={`for ${terms.counter}`}
+            counter={t('screen.OrderDetailBody.forCounter', { counter: terms.counter }, 'for {counter}')}
             chip={<OrderStatusChip status={orderDisplayStatus(item, status)} />}
         />
     );
@@ -115,28 +133,48 @@ export function OrderDetailBody({ item, status, explorerUrl = null, setting = nu
     return (
         <div className={D.details}>
             {setting ? <div className={D.setting}>{setting}</div> : null}
-            <dl className={V.facts} aria-label="Order details">
-                {price ? <Fact label="Price">{price}</Fact> : null}
+            <dl className={V.facts} aria-label={t('screen.OrderDetailBody.orderDetails', {}, 'Order details')}>
+                {price ? <Fact label={t('components.placeOrderPanel.price', {}, 'Price')}>{price}</Fact> : null}
                 {filled != null ? (
-                    <Fact label="Filled">{giveWhole ? `${grouped(filled)} of ${giveWhole} ${giveUnit}` : `${grouped(filled)} ${giveUnit}`}</Fact>
+                    <Fact label={t('components.openOrdersPanel.filled', {}, 'Filled')}>
+                        {giveWhole
+                            ? t('screen.OrderDetailBody.filledOf', {
+                                filled: grouped(filled),
+                                whole: giveWhole,
+                                unit: giveUnit,
+                            }, '{filled} of {whole} {unit}')
+                            : t('screen.StakeDetail.durationPart', {
+                                amount: grouped(filled),
+                                unit: giveUnit,
+                            }, '{amount} {unit}')}
+                    </Fact>
                 ) : null}
-                {remaining != null ? <Fact label="Remaining">{`${grouped(remaining)} ${giveUnit}`}</Fact> : null}
-                <Fact label="Expires">{expires || 'No expiration'}</Fact>
-                {placed ? <Fact label="Placed">{formatActivityTime(placed)}</Fact> : null}
-                <Fact label="Network" testId="order-detail-network">
+                {remaining != null ? (
+                    <Fact label={t('screen.OrderDetailBody.remaining', {}, 'Remaining')}>
+                        {t('screen.StakeDetail.durationPart', {
+                            amount: grouped(remaining),
+                            unit: giveUnit,
+                        }, '{amount} {unit}')}
+                    </Fact>
+                ) : null}
+                <Fact label={t('components.expiration.expires', {}, 'Expires')}>
+                    {expires || t('screen.OrderDetailBody.noExpiration', {}, 'No expiration')}
+                </Fact>
+                {placed ? <Fact label={t('mySwaps.detail.placed', {}, 'Placed')}>{formatActivityTime(placed)}</Fact> : null}
+                <Fact label={t('settings.network.label', {}, 'Network')} testId="order-detail-network">
                     {descriptor ? <ChainBadge descriptor={descriptor} size="sm" showName /> : detailText(item.chainId)}
                 </Fact>
-                <Fact label="Order">#{detailText(row.action_index)}</Fact>
+                <Fact label={t('screen.CreateOrderForm.order', {}, 'Order')}>#{detailText(row.action_index)}</Fact>
                 {source ? (
-                    <Fact label="From" testId="order-detail-from">
+                    <Fact label={t('send.fields.from', {}, 'From')} testId="order-detail-from">
                         <span className={V.addressBox}><AddressText address={source} fit /></span>
                     </Fact>
                 ) : null}
-                <Fact label="Allow list">{listText(allowList)}</Fact>
-                <Fact label="Block list">{listText(blockList)}</Fact>
-                {row.memo ? <Fact label="Memo">{String(row.memo)}</Fact> : null}
+                <Fact label={t('issue.allowList', {}, 'Allow list')}>{listText(allowList)}</Fact>
+                <Fact label={t('issue.blockList', {}, 'Block list')}>{listText(blockList)}</Fact>
+                {row.memo ? <Fact label={t('send.memo', {}, 'Memo')}>{String(row.memo)}</Fact> : null}
                 {txHash ? (
-                    <Fact label="Transaction" testId="order-detail-transaction">
+                    <Fact label={t('publishFile.done.transaction', {}, 'Transaction')} testId="order-detail-transaction">
                         <code className={V.mono} title={txHash}>{shortHash(txHash)}</code>
                         {explorerUrl ? (
                             /* The kit has no link-button primitive for an external explorer destination. */
@@ -145,8 +183,8 @@ export function OrderDetailBody({ item, status, explorerUrl = null, setting = nu
                                 href={explorerUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                aria-label="View on the explorer"
-                                title="View on the explorer"
+                                aria-label={t('actionDetail.actions.viewOnExplorer', {}, 'View on the explorer')}
+                                title={t('actionDetail.actions.viewOnExplorer', {}, 'View on the explorer')}
                             >
                                 <Icon.ExternalLinkIcon />
                             </a>
@@ -166,8 +204,8 @@ export function OrderDetailBody({ item, status, explorerUrl = null, setting = nu
  */
 export function OrderMatches({ children }) {
     return (
-        <section className={D.matches} aria-label="Matches">
-            <SectionHeader title="Matches" />
+        <section className={D.matches} aria-label={t('mySwaps.detail.matches', {}, 'Matches')}>
+            <SectionHeader title={t('mySwaps.detail.matches', {}, 'Matches')} />
             {children}
         </section>
     );

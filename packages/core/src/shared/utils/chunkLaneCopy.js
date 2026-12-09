@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -30,16 +32,18 @@ export const CHUNK_LANE_OPENER_RE = /too large for one transaction: it has to go
  */
 export function chunkLaneOpener(action) {
     const label = actionDisplayLabel(action || '');
-    return `This ${label ? `${label} action` : 'action'} is too large for one transaction: `
-        + 'it has to go out as two linked transactions';
+    const subject = label
+        ? t('screen.chunkLaneCopy.namedAction', { label }, '{label} action')
+        : t('screen.chunkLaneCopy.action', {}, 'action');
+    return t('screen.chunkLaneCopy.opener', { subject }, 'This {subject} is too large for one transaction: it has to go out as two linked transactions');
 }
 
 /** Sentence subject for each signer kind, as the user knows the device. */
 const SIGNER_SUBJECT = Object.freeze({
-    ledger: 'A Ledger',
-    trezor: 'A Trezor',
-    multisig: 'A multisig signer',
-    airgap: 'A wallet that signs on another phone',
+    ledger: t("screen.chunkLaneCopy.ledger", {}, "A Ledger"),
+    trezor: t("screen.chunkLaneCopy.trezor", {}, "A Trezor"),
+    multisig: t("screen.chunkLaneCopy.multisig", {}, "A multisig signer"),
+    airgap: t("screen.chunkLaneCopy.airgap", {}, "A wallet that signs on another phone"),
 });
 
 /**
@@ -50,5 +54,7 @@ const SIGNER_SUBJECT = Object.freeze({
  */
 export function signerSubject(kind) {
     const key = String(kind || '').toLowerCase();
-    return Object.prototype.hasOwnProperty.call(SIGNER_SUBJECT, key) ? SIGNER_SUBJECT[key] : 'This signer';
+    return Object.prototype.hasOwnProperty.call(SIGNER_SUBJECT, key)
+        ? SIGNER_SUBJECT[key]
+        : t('screen.chunkLaneCopy.thisSigner', {}, 'This signer');
 }

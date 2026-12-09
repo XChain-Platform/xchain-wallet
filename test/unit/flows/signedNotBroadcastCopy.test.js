@@ -184,7 +184,7 @@ describe('submitFailureMessage says what actually happened', () => {
         expect(msg).toBe(SIGNED_NOT_BROADCAST_MESSAGE);
         expect(msg).toMatch(/signed/i);
         expect(msg).toMatch(/queued/i);
-        expect(msg).toMatch(/not submit this again/i);
+        expect(msg).toMatch(/don't submit this again/i);
     });
 
     // A PERMANENT failure is the opposite case: nothing is queued, the user must re-compose,

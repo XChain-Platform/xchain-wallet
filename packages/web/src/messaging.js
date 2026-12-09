@@ -14,25 +14,16 @@
 // layouts (once extracted) swap-compatible across shells.
 
 import { getRecentShellErrors } from './errorCapture.js';
-import { memoizeRetryablePromise } from './retryablePromise.js';
-import { installWebApprovalAdapter } from './approvalAdapter.js';
+import { loadHostBridge, sendMessage } from './messagingTransport.js';
 
 // The web host installs createWebNotifyAdapter for delivered sounds and sound
 // previews. This capability follows the platform, not the viewport layout.
 export const supportsNotificationSoundPlayback = true;
 
-const loadHostBridge = memoizeRetryablePromise(() => import('./hostBridge.js'));
-
 // An arrow binding exported by name: the host route-table test reads a
 // declared parameter list as a computed send type, and the shell parity
 // smoke reads exports from declarations or an export list.
-const sendMessage = async (type, request) => {
-    const { sendMessage: sendToHost } = await loadHostBridge();
-    return sendToHost(type, request);
-};
 export { sendMessage };
-
-installWebApprovalAdapter(sendMessage);
 
 export async function getSessionStatus() {
     const { getSessionStatus: getStatus } = await loadHostBridge();
@@ -1061,6 +1052,26 @@ export function listPendingDeploys(req) {
 /** Multi-part file upload or resume. */
 export function fileMultipart(opts) {
     return /** @type {any} */ (sendMessage('action.fileMultipart', opts));
+}
+
+/** Start a large multi-send job. */
+export function largeMultiSendStart(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.start', req));
+}
+
+/** Get a large multi-send job's status. */
+export function largeMultiSendStatus(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.status', req));
+}
+
+/** Resume a large multi-send job. */
+export function largeMultiSendResume(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.resume', req));
+}
+
+/** List large multi-send jobs for a wallet. */
+export function largeMultiSendList(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.list', req));
 }
 
 /** In-flight multi-part file uploads for a wallet. */

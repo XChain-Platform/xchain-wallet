@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import Capacitor
+import UIKit
+import UserNotifications
 import WatchConnectivity
 
 @objc(XChainWatchPlugin)
@@ -9,6 +11,7 @@ public class XChainWatchPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "XChainWatchPlugin"
     public let jsName = "XChainWatch"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "appInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "isAvailable", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sendSnapshot", returnType: CAPPluginReturnPromise),
@@ -21,11 +24,57 @@ public class XChainWatchPlugin: CAPPlugin, CAPBridgedPlugin {
     lazy var sender = WatchSessionSend()
     var lastSyncAt: Int64?
     var intentPublisher: ((String, [String: Any]) -> Void)?
+    private lazy var noticeRouter = WatchOpenOnPhoneNotificationRouter { [weak self] route in
+        self?.publishNoticeRoute(route)
+    }
+    var appIsActive: () -> Bool = {
+        UIApplication.shared.applicationState == .active
+    }
+    var storedOpenOnPhoneTitle: () -> String? = {
+        guard let store = try? ActivityCheckStore(),
+              let json = ActivityCheckFiles(directory: store.directory).readConfig(),
+              let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        return object["openOnPhoneTitle"] as? String
+    }
+    var postNotice: (WatchOpenOnPhoneNotice.Notice) -> Void = { notice in
+        let content = UNMutableNotificationContent()
+        content.title = notice.title
+        content.sound = .default
+        content.userInfo = WatchOpenOnPhoneNotice.userInfo(for: notice)
+        let request = UNNotificationRequest(
+            identifier: notice.id,
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request) { _ in }
+    }
+    var appInfoBundle = Bundle.main
+
+    static func readAppInfo(bundle: Bundle) -> [String: Any]? {
+        guard let version = bundle.object(
+            forInfoDictionaryKey: "CFBundleShortVersionString"
+        ) as? String,
+        let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        else { return nil }
+        return ["version": version, "build": build]
+    }
 
     override public func load() {
         host.onIntent = { [weak self] kind, value in
             self?.publishIntent(kind: kind, value: value)
         }
+        DispatchQueue.main.async { [weak self] in
+            self?.noticeRouter.install()
+        }
+    }
+
+    @objc func appInfo(_ call: CAPPluginCall) {
+        guard let info = Self.readAppInfo(bundle: appInfoBundle) else {
+            return call.reject("app info is unavailable")
+        }
+        call.resolve(info)
     }
 
     @objc func isAvailable(_ call: CAPPluginCall) {
@@ -81,6 +130,21 @@ public class XChainWatchPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     func publishIntent(kind: String, value: [String: Any]) {
+        if let route = WatchOpenOnPhoneNotice.route(from: value) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self,
+                      WatchOpenOnPhoneNotice.shouldPostNotice(
+                          kind: kind,
+                          appIsActive: appIsActive()
+                      )
+                else { return }
+                noticeRouter.install()
+                postNotice(WatchOpenOnPhoneNotice.notice(
+                    route: route,
+                    storedTitle: storedOpenOnPhoneTitle()
+                ))
+            }
+        }
         if let intentPublisher {
             intentPublisher(kind, value)
             return
@@ -89,6 +153,19 @@ public class XChainWatchPlugin: CAPPlugin, CAPBridgedPlugin {
             "intent",
             data: ["kind": kind, "value": value],
             retainUntilConsumed: false
+        )
+    }
+
+    private func publishNoticeRoute(_ route: String) {
+        let value: [String: Any] = ["route": route]
+        if let intentPublisher {
+            intentPublisher("openOnPhone", value)
+            return
+        }
+        notifyListeners(
+            "intent",
+            data: ["kind": "openOnPhone", "value": value],
+            retainUntilConsumed: true
         )
     }
 
@@ -111,6 +188,10 @@ public class XChainWatchPlugin: CAPPlugin, CAPBridgedPlugin {
             "fiatCode": "USD", "hidden": false, "unitDefault": "fiat", "walletName": "",
             "totals": ["fiatText": "", "unitsText": "Balances"], "rows": [],
             "capped": false, "receive": [], "inbox": [],
+            "request": [
+                "id": "", "kind": "request", "iconHash": "",
+                "sentence": "", "amountText": "",
+            ],
             "settings": ["showTotal": false, "enabled": false],
         ]
     }

@@ -3,15 +3,17 @@
 
 package io.xchain.wallet.android.wear.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Text
 import io.xchain.wallet.android.wear.R
 import io.xchain.wallet.android.wear.data.MarkReadIntent
@@ -32,14 +34,24 @@ internal fun AlertsScreen(
     onOpen: (String) -> Unit,
     text: @Composable (String) -> String,
 ) {
-    TransformingLazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item { Text(text("w3.title")) }
+    val state = rememberTransformingLazyColumnState()
+    MenuColumn(state) {
+        item {
+            Text(
+                text("w3.title"),
+                style = d5Style(17.sp, FontWeight.Bold),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = TITLE_INSET),
+            )
+        }
         display.emptyTextKey?.let { key ->
-            item { Text(text(key)) }
+            item {
+                Text(
+                    text(key),
+                    style = d5Style(15.sp, FontWeight.Bold),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                )
+            }
         } ?: items(display.rows.take(MAX_ALERT_ROWS), key = { it.id }) { alert ->
             AlertRow(
                 alert = alert,

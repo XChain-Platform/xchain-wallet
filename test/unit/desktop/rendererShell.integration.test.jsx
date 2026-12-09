@@ -488,7 +488,7 @@ describe('desktop renderer shell', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Unlock Wallet' }));
 
         // The failure is reported in plain copy; the raw IPC text stays off screen.
-        expect(await screen.findByText('Could not unlock the wallet. Close and reopen the app, then try again.')).toBeInTheDocument();
+        expect(await screen.findByText("Couldn't unlock the wallet. Close and reopen the app, then try again.")).toBeInTheDocument();
         expect(screen.queryByText('IPC channel unavailable')).toBeNull();
         expect(screen.getByRole('form', { name: 'Unlock wallet' })).toBeInTheDocument();
         // The failed attempt clears the typed password; typing again re-enables submit.
@@ -517,7 +517,7 @@ describe('desktop renderer shell', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Unlock Wallet' }));
 
         expect(await screen.findByRole('heading', { name: "Your wallet couldn't be opened" })).toBeInTheDocument();
-        expect(screen.queryByText('Could not unlock the wallet. Close and reopen the app, then try again.')).toBeNull();
+        expect(screen.queryByText("Couldn't unlock the wallet. Close and reopen the app, then try again.")).toBeNull();
         expect(screen.queryByRole('form', { name: 'Unlock wallet' })).toBeNull();
     });
 

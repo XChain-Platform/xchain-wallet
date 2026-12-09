@@ -40,7 +40,7 @@ describe.each(SHELLS)('%s shell hardware wallet wiring', (_name, rel) => {
     });
 
     it('opens the two-phone pairing from Settings and returns from Unlink', () => {
-        expect(src).toContain("onPairAnotherPhone={() => setUnlockedView('pair-partner')}");
+        expect(src).toMatch(/onPairAnotherPhone=\{\(\) => \{\s*setSettingsInitialSection\('g-advanced'\);\s*setUnlockedView\('pair-partner'\);\s*\}\}/);
         expect(src).toContain("unlockedView === 'pair-partner'");
         expect(src).toContain('onUnlinked={handleWalletUnlinked}');
     });

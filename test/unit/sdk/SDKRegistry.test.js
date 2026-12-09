@@ -10,7 +10,7 @@
 
 // Unit tests for SDKRegistry: the per-chain SDK instance cache.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
     SDKRegistry,
     UnknownChainError,
@@ -73,6 +73,7 @@ describe('sdk/SDKRegistry', () => {
             expect(calls).toHaveLength(1);
             expect(calls[0].timeout).toBe(DEFAULT_SDK_NETWORK_OPTIONS.timeout);
             expect(calls[0].retry).toEqual(DEFAULT_SDK_NETWORK_OPTIONS.retry);
+            expect(calls[0].exactQuoteUrl).toBe(calls[0].explorerUrl);
         });
 
         it('defaults stay interactive-grade: worst case under 30s per call', () => {
@@ -115,6 +116,50 @@ describe('sdk/SDKRegistry', () => {
         });
     });
 
+    describe('exact native fee quotes', () => {
+        it('retries the metered EXECUTE refusal through the exact explorer route', async () => {
+            const exact = { supported: true, valid: true, requiredFeeSats: 1250 };
+            const get = vi.fn(async () => exact);
+            const quoteNativeFee = vi.fn(async () => ({
+                supported: false,
+                denied: true,
+                valid: false,
+                error: 'use /feequoteexact for an exact quote',
+                actionString: 'EXECUTE|0|contract|method',
+            }));
+            const factory = vi.fn((opts) => ({ explorer: { get }, quoteNativeFee, options: opts }));
+            const reg = new SDKRegistry({ chainRegistry, sdkFactory: factory, rateLimiter: null });
+
+            const result = await reg.get('litecoin-regtest').quoteNativeFee(
+                'EXECUTE|0|contract|method',
+                { source: 'source', feeOutputSats: 900 },
+            );
+
+            expect(result).toEqual({ ...exact, actionString: 'EXECUTE|0|contract|method' });
+            expect(get).toHaveBeenCalledWith(
+                '/feequoteexact?action=EXECUTE&params=0%7Ccontract%7Cmethod&source=source&feeOutputSats=900',
+            );
+        });
+
+        it('leaves ordinary and unrelated refused quotes on the public route', async () => {
+            const get = vi.fn();
+            const ordinary = { supported: true, valid: true, requiredFeeSats: 20 };
+            const unrelated = {
+                supported: false, denied: true, valid: false, error: 'action is not supported',
+            };
+            const quoteNativeFee = vi.fn()
+                .mockResolvedValueOnce(ordinary)
+                .mockResolvedValueOnce(unrelated);
+            const factory = (opts) => ({ explorer: { get }, quoteNativeFee, options: opts });
+            const sdk = new SDKRegistry({ chainRegistry, sdkFactory: factory, rateLimiter: null })
+                .get('dogecoin-regtest');
+
+            await expect(sdk.quoteNativeFee('SEND|asset|1')).resolves.toBe(ordinary);
+            await expect(sdk.quoteNativeFee('EXECUTE|0|contract|method')).resolves.toBe(unrelated);
+            expect(get).not.toHaveBeenCalled();
+        });
+    });
+
     // Settings -> Network & Endpoints persisted an override that
     // nothing ever consumed - `setEndpointOverrides` had no callers, so
     // `_endpointOverrides` stayed `{}` for the process lifetime and an
@@ -154,6 +199,7 @@ describe('sdk/SDKRegistry', () => {
             reg.get('litecoin-regtest');
             expect(calls).toHaveLength(2);
             expect(calls[1].explorerUrl).toBe('https://explorer.my-node.example:8443');
+            expect(calls[1].exactQuoteUrl).toBe(calls[1].explorerUrl);
             // Untouched siblings keep their ports.
             expect(calls[1].encoderUrl).toBe(joinEndpoint(regtest.encoder));
             expect(calls[1].hubUrl).toBe(joinEndpoint(regtest.hub));

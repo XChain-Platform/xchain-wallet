@@ -46,6 +46,7 @@ import {
 import { BackupSection } from '../components/settings/BackupSection.jsx';
 import { ConnectedSitesSection } from '../components/settings/ConnectedSitesSection.jsx';
 import { ContactsExportPage, ContactsSection } from '../components/settings/ContactsSection.jsx';
+import { ContactImportPreview } from '../components/contactProfile/ContactImportPreview.jsx';
 import { DeveloperLogsPage, DeveloperModeSection } from '../components/settings/DeveloperModeSection.jsx';
 import { FAUCET_PAGE_ID, FaucetPage, TEST_NETWORKS_PAGE_ID, TestNetworksPage, testNetworkSectionFor } from '../components/settings/TestNetworksPages.jsx';
 import { DisplaySection } from '../components/settings/DisplaySection.jsx';
@@ -61,11 +62,30 @@ import { NetworkSection } from '../components/settings/NetworkSection.jsx';
 import { activeNetworkLabel, normalizeActiveNetwork } from '../utils/activeNetworkSwitch.js';
 import { titleCase } from '../utils/titleCase.js';
 import { readBalanceCache } from '../utils/balanceCache.js';
+import '../../i18n/locales/en/accountPicker.js';
+import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/alerts.js';
+import '../../i18n/locales/en/balances.js';
+import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/commandPalette.js';
+import '../../i18n/locales/en/screens/pinned18.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/contacts.js';
+import '../../i18n/locales/en/extension.js';
+import '../../i18n/locales/en/history.js';
+import '../../i18n/locales/en/home.js';
 import '../../i18n/locales/en/importWallet.js';
+import '../../i18n/locales/en/keyboard.js';
+import '../../i18n/locales/en/locked.js';
+import '../../i18n/locales/en/palette.js';
+import '../../i18n/locales/en/renameAccount.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/walletDetails.js';
+import '../../i18n/locales/en/walletPicker.js';
 import '../../i18n/locales/en/watch.js';
 import '../../i18n/locales/en/pwaInstall.js';
+import '../../i18n/locales/en/screens/g12.js';
 
 import { NotificationsSection, soundPickerSectionFor } from '../components/settings/NotificationsSection.jsx';
 import { WatchSection } from '../components/settings/WatchSection.jsx';
@@ -74,6 +94,7 @@ import * as WatchStatusRowsModule from '../components/settings/WatchStatusRows.j
 import { PrivacySection } from '../components/settings/PrivacySection.jsx';
 import { ResetPrivacyPage } from '../components/settings/ResetPrivacyPage.jsx';
 import { SettingsInlineRow, SettingsLoadError } from '../components/settings/SettingsInlineRow.jsx';
+import { SettingsGroupRow, SettingsRowGroup, SettingsRowGroups, SettingsRowIcon } from '../components/settings/SettingsRowGroup.jsx';
 import {
     BiometricInlineRow,
     ContactsImportInlineRow,
@@ -93,8 +114,9 @@ import { NOTIFICATION_FLAGS } from '../components/settings/NotificationsSection.
 import { autoSignOptions } from '../components/settings/DeveloperModeSection.jsx';
 import { AUTO_SIGN_LOCALHOST_OPTIONS } from '../../schemas/settings.js';
 import { AUTOLOCK_OPTIONS, autolockOptionLabel } from '../components/settings/SafetySection.jsx';
-import { isNativeShell } from '../nativeShell.js';
+import { isNativeShell, nativePlatformName } from '../nativeShell.js';
 import { useWatchAvailable } from '../hooks/useWatchAvailable.js';
+import { resolveAppInfoVersion } from '../../watch/watchBridge.js';
 import { SafetySection } from '../components/settings/SafetySection.jsx';
 import { ThisWalletSection } from '../components/settings/ThisWalletSection.jsx';
 import {
@@ -113,25 +135,53 @@ import { isDuressConfigured } from '../../flows/duressPassphrase.js';
 import { isHardwareWallet } from '../../flows/hardwareWallet.js';
 import { handOverAfterActiveWalletRemoved } from '../utils/activeWalletRemoval.js';
 import { writeLastView } from '../utils/lastViewMemory.js';
+import { clearImportPlan, takeImportPlan } from '../utils/contactImportSession.js';
 import actionStyles from './ActionsMenu.module.css';
 import settingsStyles from './Settings.module.css';
 import { getLocale, t } from '../../i18n/index.js';
 import cardStyles from '../../ui/Card.module.css';
 
 const row = (title, terms = '', target = title) => ({ title, terms, target });
+const notificationPermissionTitle = () => (
+    nativePlatformName()
+        ? t('alerts.notificationsTitle', undefined, 'Notifications')
+        : t('settings.notifications.desktopNotifications', undefined, 'Desktop notifications')
+);
+
+function ContactsImportReviewPage({ onDone }) {
+    const { messaging } = useMessaging();
+    const [handoff] = useState(takeImportPlan);
+    useEffect(() => clearImportPlan, []);
+    const finish = () => {
+        clearImportPlan();
+        onDone?.();
+    };
+    return (
+        <ContactImportPreview
+            plan={handoff?.plan ?? []}
+            refused={handoff?.refused ?? 0}
+            onImport={({ records, expectedUpdatedAt }) => (
+                messaging.saveContacts({ records, expectedUpdatedAt })
+            )}
+            onDone={finish}
+        />
+    );
+}
 // Sizes the icon in each settings group row; CSS, not user-facing copy.
 const GROUP_ICON_CSS = '[data-settings-group-icon] svg { width: 24px; height: 24px; }';
 
 const WatchAlertsRows = WatchAlertsRowsModule.WatchAlertsRows;
 const WatchStatusRows = WatchStatusRowsModule.WatchStatusRows;
 
-function WatchSettingsPage() {
+// Watch is a group page like its siblings: its watch display, background
+// check and status cards, each a labelled list of rows.
+function WatchSettingsPage({ settings }) {
     return (
-        <>
+        <SettingsRowGroups label={t('watch.title')}>
             <WatchSection />
             {WatchAlertsRows ? <WatchAlertsRows /> : null}
-            {WatchStatusRows ? <WatchStatusRows /> : null}
-        </>
+            {WatchStatusRows ? <WatchStatusRows settings={settings} /> : null}
+        </SettingsRowGroups>
     );
 }
 
@@ -142,145 +192,161 @@ let settingsVisits = 0;
 
 export const SETTINGS_SEARCH_ROWS = Object.freeze({
     'this-wallet': [
-        row('Wallet', 'switch rename name vault'),
-        row('Account', 'switch choose active'),
-        row('Upgrade recovery phrase', 'migrate legacy seed mnemonic'),
-        row('Extended public keys', 'xpub export public keys view balances'),
-        row('Change wallet password', 'password security'),
-        row('Remove wallet', 'delete destroy'),
+        row(t('settings.thisWallet.wallet', undefined, 'Wallet'), 'switch rename name vault'),
+        row(t('settings.thisWallet.account', undefined, 'Account'), 'switch choose active'),
+        row(t('walletDetails.upgradeRecovery', undefined, 'Upgrade recovery phrase'), 'migrate legacy seed mnemonic'),
+        row(t('settings.thisWallet.extendedPublicKeys', undefined, 'Extended public keys'), 'xpub export public keys view balances'),
+        row(t('settings.thisWallet.changeWalletPassword', undefined, 'Change wallet password'), 'password security'),
+        row(t('settings.thisWallet.removeWallet', undefined, 'Remove wallet'), 'delete destroy'),
     ],
     // The Security page's Wallet password row.
-    'wallet-password': [row('Change wallet password', 'password unlock security')],
-    appearance: [row('Theme', 'dark light system'), row('Reduce motion', 'reduced animation accessibility')],
+    'wallet-password': [row(t('settings.thisWallet.changeWalletPassword', undefined, 'Change wallet password'), 'password unlock security')],
+    appearance: [
+        row(t('settings.appearance.theme', undefined, 'Theme'), 'dark light system'),
+        row(t('screen.Settings.reduceMotion', undefined, 'Reduce motion'), 'reduced animation accessibility'),
+    ],
     display: [
-        row('Hide small balances', 'dust threshold'),
-        row('Small-balance threshold', 'dust balance minimum'),
-        row('Balance number format', 'decimal digits grouping'),
-        row('Show pin button on rows', 'star favorite affordance'),
-        row('Show hide button on rows', 'conceal affordance'),
-        row('Watched tokens', 'watch token ticker'),
-        row('Pinned tokens', 'pin star favorite reorder'),
-        row('Hidden tokens', 'hide unhide concealed'),
-        row('Clear remembered network filters', 'saved network filters list preferences reset'),
-        row('Reset display settings', 'defaults clear'),
+        row(t('settings.display.hideSmallBalances', undefined, 'Hide small balances'), 'dust threshold'),
+        row(t('settings.display.smallBalanceThreshold', undefined, 'Small-balance threshold'), 'dust balance minimum'),
+        row(t('settings.display.balanceNumberFormat', undefined, 'Balance number format'), 'decimal digits grouping'),
+        row(t('settings.display.showPinButtonOnRows', undefined, 'Show pin button on rows'), 'star favorite affordance'),
+        row(t('settings.display.showHideButtonOnRows', undefined, 'Show hide button on rows'), 'conceal affordance'),
+        row(t('screen.Settings.watchedTokens', undefined, 'Watched tokens'), 'watch token ticker'),
+        row(t('screen.Settings.pinnedTokens', undefined, 'Pinned tokens'), 'pin star favorite reorder'),
+        row(t('screen.Settings.hiddenTokens', undefined, 'Hidden tokens'), 'hide unhide concealed'),
+        row(t('screen.Settings.clearRememberedNetworkFilters', undefined, 'Clear remembered network filters'), 'saved network filters list preferences reset'),
+        row(t('settings.display.resetDisplaySettings', undefined, 'Reset display settings'), 'defaults clear'),
     ],
     keyboard: [
         ...resolveBindings({}).map((shortcut) => row(shortcut.label, `${shortcut.group} shortcut hotkey keys`)),
-        row('Reset all shortcuts', 'restore defaults bindings'),
+        row(t('screen.Settings.resetAllShortcuts', undefined, 'Reset all shortcuts'), 'restore defaults bindings'),
     ],
-    'language-region': [row('Language', 'locale translation'), row('Fiat currency', 'money usd eur local currency')],
+    'language-region': [
+        row(t('settings.languageRegion.language', undefined, 'Language'), 'locale translation'),
+        row(t('settings.languageRegion.fiatCurrency', undefined, 'Fiat currency'), 'money usd eur local currency'),
+    ],
     privacy: [
-        row('Tor routing', 'proxy onion network privacy'),
-        row('Change-address rotation', 'change address privacy'),
-        row('Blur sensitive data on blur', 'hide conceal window focus'),
-        row('Labels survive restore', 'backup recovery metadata'),
-        row('Haptic feedback', 'vibration touch'),
-        row('Native coin price data', 'prices market third party'),
-        row('Fetch token metadata', 'token information third party'),
-        row('Always require hardware cross-check confirm', 'hardware wallet verify address path'),
-        row('Clipboard auto-clear', 'copy clear timeout seconds'),
-        row('Form draft retention', 'saved forms persistence timeout'),
+        row(t('settings.privacy.torRouting', undefined, 'Tor routing'), 'proxy onion network privacy'),
+        row(t('settings.privacy.changeAddressRotation', undefined, 'Change-address rotation'), 'change address privacy'),
+        row(t('settings.privacy.blurSensitiveDataOnBlur', undefined, 'Blur sensitive data on blur'), 'hide conceal window focus'),
+        row(t('settings.privacy.labelsSurviveRestore', undefined, 'Labels survive restore'), 'backup recovery metadata'),
+        row(t('settings.privacy.hapticFeedback', undefined, 'Haptic feedback'), 'vibration touch'),
+        row(t('settings.notifications.nativeCoinPriceData', undefined, 'Native coin price data'), 'prices market third party'),
+        row(t('settings.privacy.fetchTokenMetadata', undefined, 'Fetch token metadata'), 'token information third party'),
+        row(t('settings.privacy.alwaysRequireHardwareCrossCheck', undefined, 'Always require hardware cross-check confirm'), 'hardware wallet verify address path'),
+        row(t('settings.privacy.clipboardAutoClear', undefined, 'Clipboard auto-clear'), 'copy clear timeout seconds'),
+        row(t('settings.privacy.formDraftRetention', undefined, 'Form draft retention'), 'saved forms persistence timeout'),
     ],
     safety: [
-        row('Auto-lock timeout', 'lock idle minutes'),
-        row('New-recipient test send', 'test send warning threshold new address amount currency'),
-        row('Lookalike address warnings', 'similar address scam'),
-        row('Hold signed sends before broadcast', 'undo cancel delay transaction'),
-        row('Hold duration in seconds (0 disables)', 'undo send delay timeout'),
-        row('Biometric unlock', 'fingerprint face id touch id'),
-        row('Panic mode', 'freeze signing emergency'),
-        row('Duress passphrase', 'decoy emergency password'),
+        row(t('settings.safety.autoLockTimeout', undefined, 'Auto-lock timeout'), 'lock idle minutes'),
+        row(t('settings.safety.newRecipientTestSendWarning', undefined, 'New-recipient test send'), 'test send warning threshold new address amount currency'),
+        row(t('settings.safety.lookalikeAddressWarnings', undefined, 'Lookalike address warnings'), 'similar address scam'),
+        row(t('settings.undoSend.label', undefined, 'Hold signed sends before broadcast'), 'undo cancel delay transaction'),
+        row(t('screen.Settings.holdDurationInSeconds', undefined, 'Hold duration in seconds (0 disables)'), 'undo send delay timeout'),
+        row(t('settings.biometric.biometricUnlock', undefined, 'Biometric unlock'), 'fingerprint face id touch id'),
+        row(t('settings.panic.panicMode', undefined, 'Panic mode'), 'freeze signing emergency'),
+        row(t('settings.duress.duressPassphrase', undefined, 'Duress passphrase'), 'decoy emergency password'),
     ],
     backup: [
-        row('Export encrypted backup', 'backup file password'),
-        row('Back up recovery phrase', 'seed mnemonic words reveal'),
-        row('Test backup (dry-run restore)', 'verify seed recovery phrase'),
-        row('Publish labels on-chain', 'backup metadata contacts blockchain'),
-        row('Restore contacts', 'check network chain backed up labels address book'),
+        row(t('settings.backup.exportEncryptedBackup', undefined, 'Export encrypted backup'), 'backup file password'),
+        row(t('settings.backup.backUpRecoveryPhrase', undefined, 'Back up recovery phrase'), 'seed mnemonic words reveal'),
+        row(t('settings.backup.testBackupDryRunRestore', undefined, 'Test backup (dry-run restore)'), 'verify seed recovery phrase'),
+        row(t('settings.backup.publishLabelsOnChain', undefined, 'Publish labels on-chain'), 'backup metadata contacts blockchain'),
+        row(t('screen.Settings.restoreContacts', undefined, 'Restore contacts'), 'check network chain backed up labels address book'),
     ],
     fees: [
-        row('Fee strategy', 'fee fees network fee rate priority'),
-        row('Custom fee rate', 'fee fees network fee sats per byte', 'Fee strategy'),
-        row('Allow fee bump (Replace-by-Fee)', 'fee fees rbf speed up transaction'),
+        row(t('settings.fees.feeStrategy', undefined, 'Fee strategy'), 'fee fees network fee rate priority'),
+        row(t('settings.fees.customFeeRate', undefined, 'Custom fee rate'), 'fee fees network fee sats per byte', t('settings.fees.feeStrategy', undefined, 'Fee strategy')),
+        row(t('settings.fees.allowFeeBumpReplaceBy', undefined, 'Allow fee bump (Replace-by-Fee)'), 'fee fees rbf speed up transaction'),
     ],
-    network: [row('Active network', 'mainnet testnet regtest switch network')],
+    network: [row(t('settings.network.activeLabel', undefined, 'Active network'), 'mainnet testnet regtest switch network')],
     'network-endpoints': [
-        row('Network registry refresh', 'networks update registry'),
-        row('Explorer URL', 'endpoint block explorer'),
-        row('Encoder URL', 'endpoint transaction encoder'),
-        row('Hub URL', 'endpoint node api'),
+        row(t('settings.endpoints.chainRegistryRefresh', undefined, 'Network registry refresh'), 'networks update registry'),
+        row(t('settings.endpoints.explorerUrl', undefined, 'Explorer URL'), 'endpoint block explorer'),
+        row(t('settings.endpoints.encoderUrl', undefined, 'Encoder URL'), 'endpoint transaction encoder'),
+        row(t('settings.endpoints.hubUrl', undefined, 'Hub URL'), 'endpoint node api'),
     ],
     notifications: [
-        row('Desktop notifications', 'browser os permission alerts'),
-        row('Transaction confirmations', 'confirmed sent transaction alert'),
-        row('Incoming receipts', 'received payment alert'),
-        row('Incoming pending payments', 'mempool unconfirmed payment alert'),
-        row('Incoming messages', 'message alert'),
-        row('Governance polls', 'vote proposal alert'),
-        row('Deadlines', 'expiry expiration alert'),
-        row('Dispenser running low', 'escrow stock alert'),
-        row('Dispenser fills', 'sale purchase alert'),
-        row('Order fills', 'dex trade matched alert'),
-        row('Price alerts', 'market price target'),
-        row('Quiet hours', 'do not disturb dnd schedule'),
-        row('Notification sounds', 'audio noise alert'),
+        row(notificationPermissionTitle(), 'desktop notifications browser phone os permission alerts'),
+        row(t('settings.notifications.transactionConfirmations', undefined, 'Transaction confirmations'), 'confirmed sent transaction alert'),
+        row(t('settings.notifications.incomingReceipts', undefined, 'Incoming receipts'), 'received payment alert'),
+        row(t('settings.notifications.incomingPendingPayments', undefined, 'Incoming pending payments'), 'mempool unconfirmed payment alert'),
+        row(t('settings.notifications.incomingMessages', undefined, 'Incoming messages'), 'message alert'),
+        row(t('settings.notifications.governancePolls', undefined, 'Governance polls'), 'vote proposal alert'),
+        row(t('settings.notifications.deadlines', undefined, 'Deadlines'), 'expiry expiration alert'),
+        row(t('settings.notifications.dispenserRunningLow', undefined, 'Dispenser running low'), 'escrow stock alert'),
+        row(t('settings.notifications.dispenserFills', undefined, 'Dispenser fills'), 'sale purchase alert'),
+        row(t('settings.notifications.orderFills', undefined, 'Order fills'), 'dex trade matched alert'),
+        row(t('settings.notifications.priceAlerts', undefined, 'Price alerts'), 'market price target'),
+        row(t('screen.Settings.quietHours', undefined, 'Quiet hours'), 'do not disturb dnd schedule'),
+        row(t('screen.Settings.notificationSounds', undefined, 'Notification sounds'), 'audio noise alert'),
     ],
     'connected-sites': [
-        row('Sign-request throttle', 'dapp request rate limit abuse'),
-        row('Requests per site', 'sign throttle burst maximum requests'),
-        row('Window', 'sign throttle duration seconds rate limit'),
-        row('Blocked sites', 'dapp website origin denylist'),
-        row('Networks', 'dapp permission networks'),
-        row('Accounts', 'dapp permission addresses'),
-        row('Sign messages', 'dapp permission signature'),
-        row('Sign actions', 'dapp permission transaction'),
+        row(t('settings.connectedSites.signRequestThrottle', undefined, 'Sign-request throttle'), 'dapp request rate limit abuse'),
+        row(t('settings.connectedSites.throttleRequestsTitle', undefined, 'Requests per site'), 'sign throttle burst maximum requests'),
+        row(t('settings.connectedSites.throttleWindowTitle', undefined, 'Window'), 'sign throttle duration seconds rate limit'),
+        row(t('settings.connectedSites.blockedSites', undefined, 'Blocked sites'), 'dapp website origin denylist'),
+        row(t('extension.connect.chains', undefined, 'Networks'), 'dapp permission networks'),
+        row(t('accountPicker.title', undefined, 'Accounts'), 'dapp permission addresses'),
+        row(t('settings.connectedSites.signMessages', undefined, 'Sign messages'), 'dapp permission signature'),
+        row(t('settings.connectedSites.signActions', undefined, 'Sign actions'), 'dapp permission transaction'),
     ],
     contacts: [
-        row('Contacts in this wallet', 'address book count'),
-        row('Export', 'contacts address book json csv download'),
-        row('Import', 'contacts address book json csv upload'),
+        row(t('settings.contacts.contactsInThisWallet', undefined, 'Contacts in this wallet'), 'address book count'),
+        row(t('history.export.confirm', undefined, 'Export'), 'contacts address book json csv download'),
+        row(t('importWallet.import', undefined, 'Import'), 'contacts address book json csv upload'),
     ],
     ads: [
-        row('Automatic Donations', 'ads donations automatic donation system enable disable none off'),
-        row('Per transaction', 'donation amount each transaction none off custom'),
-        row('Send at', 'donation queue total threshold custom'),
-        row('Donate to', 'donation recipient protocol community explorer'),
-        row('Queued', 'queued donation total'),
-        row('Donated so far', 'donation total history donated'),
+        row(t('settings.page.automaticDonations', undefined, 'Automatic Donations'), 'ads donations automatic donation system enable disable none off'),
+        row(t('settings.ads.perTransaction', undefined, 'Per transaction'), 'donation amount each transaction none off custom'),
+        row(t('settings.ads.sendAt', undefined, 'Send at'), 'donation queue total threshold custom'),
+        row(t('settings.ads.donateTo', undefined, 'Donate to'), 'donation recipient protocol community explorer'),
+        row(t('settings.ads.queued', undefined, 'Queued'), 'queued donation total'),
+        row(t('settings.ads.donatedSoFar', undefined, 'Donated so far'), 'donation total history donated'),
     ],
     developer: [
-        row('Advanced action', 'raw fields action authoring'),
-        row('Action queue', 'parallel compose cross chain actions'),
-        row('Developer Mode', 'development advanced regtest'),
-        row('Learn Mode', 'education explain'),
-        row('Show variant popover', 'layout preview'),
-        row('Auto-approve localhost dApps', 'local dapp connect permission'),
-        row('Localhost auto-sign', 'cache password local dapp signing timeout'),
-        row('Logs and diagnostics console', 'debug log console'),
-        row('Test networks', 'regtest local custom network development activate add'),
-        row('Regtest faucet', 'mint test coins miner history'),
-        row('Miner URL', 'faucet endpoint'),
-        row('Amount', 'faucet mint test coins'),
-        row('Add Custom Network', 'custom network fork descriptor endpoints'),
-        row('Descriptor JSON', 'add network paste custom'),
+        row(t('settings.developer.advancedAction', undefined, 'Advanced action'), 'raw fields action authoring'),
+        row(t('settings.developer.actionQueue', undefined, 'Action queue'), 'parallel compose cross chain actions'),
+        row(t('screen.Settings.developerModeTitleCase', undefined, 'Developer Mode'), 'development advanced regtest'),
+        row(t('settings.developer.learnMode', undefined, 'Learn Mode'), 'education explain'),
+        row(t('settings.developer.showVariantPopover', undefined, 'Show variant popover'), 'layout preview'),
+        row(t('settings.developer.autoApproveLocalhostDapps', undefined, 'Auto-approve localhost dApps'), 'local dapp connect permission'),
+        row(t('settings.developer.cachePasswordForLocalhostAuto', undefined, 'Localhost auto-sign'), 'cache password local dapp signing timeout'),
+        row(t('settings.developer.logsAndDiagnosticsConsole', undefined, 'Logs and diagnostics console'), 'debug log console'),
+        row(t('screen.Settings.testNetworks', undefined, 'Test networks'), 'regtest local custom network development activate add'),
+        row(t('screen.Settings.regtestFaucet', undefined, 'Regtest faucet'), 'mint test coins miner history'),
+        row(t('settings.developer.minerUrl', undefined, 'Miner URL'), 'faucet endpoint'),
+        row(t('send.fields.amount', undefined, 'Amount'), 'faucet mint test coins'),
+        row(t('settings.testNetworks.form.addTitle', undefined, 'Add Custom Network'), 'custom network fork descriptor endpoints'),
+        row(t('settings.testNetworks.form.json', undefined, 'Descriptor JSON'), 'add network paste custom'),
     ],
     about: [
-        row('Version', 'app release'),
-        row('Balances updated', 'balance refresh sync time'),
-        row('Build identifier', 'build commit revision'),
-        row('Platform', 'shell operating system'),
-        row('Update channel', 'release channel'),
-        row('Check for new versions', 'updates upgrade latest release'),
-        row('License', 'agpl legal'),
-        row('Notice', 'legal attribution'),
-        row('Reproducible build', 'verify build'),
-        row('Verify a release', 'signature verification'),
-        row('Release signatures', 'gpg fingerprint'),
-        row('Disclosure policy', 'security vulnerability'),
-        row('Diagnostics', 'debug report copy'),
-        row('Feedback', 'contact report issue'),
+        row(t('settings.about.version', undefined, 'Version'), 'app release'),
+        row(t('settings.about.balancesUpdated', undefined, 'Balances updated'), 'balance refresh sync time'),
+        row(t('settings.about.buildIdentifier', undefined, 'Build identifier'), 'build commit revision'),
+        row(t('settings.about.platform', undefined, 'Platform'), 'shell operating system'),
+        row(t('settings.about.updateChannel', undefined, 'Update channel'), 'release channel'),
+        row(t('settings.about.checkForNewVersions', undefined, 'Check for new versions'), 'updates upgrade latest release'),
+        row(t('settings.about.license', undefined, 'License'), 'agpl legal'),
+        row(t('settings.about.notice', undefined, 'Notice'), 'legal attribution'),
+        row(t('settings.about.reproducibleBuild', undefined, 'Reproducible build'), 'verify build'),
+        row(t('settings.about.verifyARelease', undefined, 'Verify a release'), 'signature verification'),
+        row(t('settings.about.releaseSignatures', undefined, 'Release signatures'), 'gpg fingerprint'),
+        row(t('settings.about.disclosurePolicy', undefined, 'Disclosure policy'), 'security vulnerability'),
+        row(t('settings.about.diagnostics', undefined, 'Diagnostics'), 'debug report copy'),
+        row(t('screen.Settings.feedback', undefined, 'Feedback'), 'contact report issue'),
     ],
 });
+
+function settingsSearchRows(sectionId, hasDexSurface) {
+    if (sectionId !== 'keyboard') return SETTINGS_SEARCH_ROWS[sectionId] || [];
+    return [
+        ...resolveBindings({}, { hasDexSurface }).map((shortcut) => (
+            row(shortcut.label, `${shortcut.group} shortcut hotkey keys`)
+        )),
+        row(t('screen.Settings.resetAllShortcuts', undefined, 'Reset all shortcuts'), 'restore defaults bindings'),
+    ];
+}
 
 // A search target of this form names a row on a row-list group page by id.
 const ROW_TARGET = 'row:';
@@ -320,51 +386,57 @@ const RETIRED_PAGES = Object.freeze({
  */
 export const SEARCH_ROW_PAGES = Object.freeze({
     'wallet-password': 'security-password',
-    appearance: { Theme: 'appearance-theme', 'Reduce motion': 'appearance-motion' },
-    'language-region': { Language: 'appearance-language', 'Fiat currency': 'appearance-currency' },
+    appearance: {
+        [t('settings.appearance.theme', undefined, 'Theme')]: 'appearance-theme',
+        [t('screen.Settings.reduceMotion', undefined, 'Reduce motion')]: 'appearance-motion',
+    },
+    'language-region': {
+        [t('settings.languageRegion.language', undefined, 'Language')]: 'appearance-language',
+        [t('settings.languageRegion.fiatCurrency', undefined, 'Fiat currency')]: 'appearance-currency',
+    },
     display: {
-        'Hide small balances': 'display-balances',
-        'Small-balance threshold': 'display-balances',
-        'Balance number format': 'display-number-format',
-        'Show pin button on rows': 'display-pin',
-        'Show hide button on rows': 'display-hide',
-        'Watched tokens': 'display-tokens',
-        'Pinned tokens': 'display-tokens',
-        'Hidden tokens': 'display-tokens',
-        'Clear remembered network filters': 'display-lists',
-        'Reset display settings': 'display-reset',
+        [t('settings.display.hideSmallBalances', undefined, 'Hide small balances')]: 'display-balances',
+        [t('settings.display.smallBalanceThreshold', undefined, 'Small-balance threshold')]: 'display-balances',
+        [t('settings.display.balanceNumberFormat', undefined, 'Balance number format')]: 'display-number-format',
+        [t('settings.display.showPinButtonOnRows', undefined, 'Show pin button on rows')]: 'display-pin',
+        [t('settings.display.showHideButtonOnRows', undefined, 'Show hide button on rows')]: 'display-hide',
+        [t('screen.Settings.watchedTokens', undefined, 'Watched tokens')]: 'display-tokens',
+        [t('screen.Settings.pinnedTokens', undefined, 'Pinned tokens')]: 'display-tokens',
+        [t('screen.Settings.hiddenTokens', undefined, 'Hidden tokens')]: 'display-tokens',
+        [t('screen.Settings.clearRememberedNetworkFilters', undefined, 'Clear remembered network filters')]: 'display-lists',
+        [t('settings.display.resetDisplaySettings', undefined, 'Reset display settings')]: 'display-reset',
     },
     keyboard: 'keyboard',
     privacy: {
-        'Tor routing': 'privacy-tor',
-        'Change-address rotation': 'privacy-change-address',
-        'Blur sensitive data on blur': 'privacy-blur',
-        'Labels survive restore': 'privacy-labels',
-        'Haptic feedback': 'privacy-haptics',
-        'Native coin price data': 'privacy-price-data',
-        'Fetch token metadata': 'privacy-metadata',
-        'Always require hardware cross-check confirm': 'privacy-hardware',
-        'Clipboard auto-clear': 'privacy-clipboard',
-        'Form draft retention': 'privacy-form-drafts',
+        [t('settings.privacy.torRouting', undefined, 'Tor routing')]: 'privacy-tor',
+        [t('settings.privacy.changeAddressRotation', undefined, 'Change-address rotation')]: 'privacy-change-address',
+        [t('settings.privacy.blurSensitiveDataOnBlur', undefined, 'Blur sensitive data on blur')]: 'privacy-blur',
+        [t('settings.privacy.labelsSurviveRestore', undefined, 'Labels survive restore')]: 'privacy-labels',
+        [t('settings.privacy.hapticFeedback', undefined, 'Haptic feedback')]: 'privacy-haptics',
+        [t('settings.notifications.nativeCoinPriceData', undefined, 'Native coin price data')]: 'privacy-price-data',
+        [t('settings.privacy.fetchTokenMetadata', undefined, 'Fetch token metadata')]: 'privacy-metadata',
+        [t('settings.privacy.alwaysRequireHardwareCrossCheck', undefined, 'Always require hardware cross-check confirm')]: 'privacy-hardware',
+        [t('settings.privacy.clipboardAutoClear', undefined, 'Clipboard auto-clear')]: 'privacy-clipboard',
+        [t('settings.privacy.formDraftRetention', undefined, 'Form draft retention')]: 'privacy-form-drafts',
     },
     safety: {
-        'Auto-lock timeout': 'security-autolock',
-        'New-recipient test send': 'security-test-send',
-        'Lookalike address warnings': 'security-lookalike',
-        'Hold signed sends before broadcast': 'security-hold',
-        'Hold duration in seconds (0 disables)': 'security-hold',
-        'Biometric unlock': 'security-biometric',
-        'Panic mode': 'security-panic',
-        'Duress passphrase': 'security-duress',
+        [t('settings.safety.autoLockTimeout', undefined, 'Auto-lock timeout')]: 'security-autolock',
+        [t('settings.safety.newRecipientTestSendWarning', undefined, 'New-recipient test send')]: 'security-test-send',
+        [t('settings.safety.lookalikeAddressWarnings', undefined, 'Lookalike address warnings')]: 'security-lookalike',
+        [t('settings.undoSend.label', undefined, 'Hold signed sends before broadcast')]: 'security-hold',
+        [t('screen.Settings.holdDurationInSeconds', undefined, 'Hold duration in seconds (0 disables)')]: 'security-hold',
+        [t('settings.biometric.biometricUnlock', undefined, 'Biometric unlock')]: 'security-biometric',
+        [t('settings.panic.panicMode', undefined, 'Panic mode')]: 'security-panic',
+        [t('settings.duress.duressPassphrase', undefined, 'Duress passphrase')]: 'security-duress',
     },
     backup: {
-        'Export encrypted backup': 'backup-export',
-        'Back up recovery phrase': 'backup-phrase',
-        'Test backup (dry-run restore)': 'backup-test',
-        'Publish labels on-chain': 'backup-publish',
-        'Restore contacts': 'backup-restore',
+        [t('settings.backup.exportEncryptedBackup', undefined, 'Export encrypted backup')]: 'backup-export',
+        [t('settings.backup.backUpRecoveryPhrase', undefined, 'Back up recovery phrase')]: 'backup-phrase',
+        [t('settings.backup.testBackupDryRunRestore', undefined, 'Test backup (dry-run restore)')]: 'backup-test',
+        [t('settings.backup.publishLabelsOnChain', undefined, 'Publish labels on-chain')]: 'backup-publish',
+        [t('screen.Settings.restoreContacts', undefined, 'Restore contacts')]: 'backup-restore',
     },
-    contacts: { Import: 'backup-contacts-import', '*': 'backup-contacts-export' },
+    contacts: { [t('importWallet.import', undefined, 'Import')]: 'backup-contacts-import', '*': 'backup-contacts-export' },
     // Connected sites is a row on Privacy and Sites, Donations a row on
     // Network and Fees; each row opens the section's own page.
     'connected-sites': 'connected-sites',
@@ -373,26 +445,27 @@ export const SEARCH_ROW_PAGES = Object.freeze({
     network: 'network-active',
     'network-endpoints': 'network-endpoints',
     developer: {
-        'Advanced action': 'advanced-action',
-        'Action queue': 'advanced-queue',
-        'Developer Mode': 'advanced-developer',
-        'Learn Mode': 'appearance-learn',
+        [t('settings.developer.advancedAction', undefined, 'Advanced action')]: 'advanced-action',
+        [t('settings.developer.actionQueue', undefined, 'Action queue')]: 'advanced-queue',
+        [t('screen.Settings.developerModeTitleCase', undefined, 'Developer Mode')]: 'advanced-developer',
+        [t('settings.developer.learnMode', undefined, 'Learn Mode')]: 'appearance-learn',
         '*': 'advanced-developer-options',
     },
     notifications: {
-        'Desktop notifications': 'notifications-permission',
-        'Transaction confirmations': 'notifications-txConfirmations',
-        'Incoming receipts': 'notifications-incomingReceipts',
-        'Incoming pending payments': 'notifications-incomingPending',
-        'Incoming messages': 'notifications-messages',
-        'Governance polls': 'notifications-governancePolls',
-        Deadlines: 'notifications-deadlines',
-        'Dispenser running low': 'notifications-dispenserEscrow',
-        'Dispenser fills': 'notifications-dispenserFills',
-        'Order fills': 'notifications-orderFills',
-        'Price alerts': 'notifications-price-alerts',
-        'Quiet hours': 'notifications-quiet',
-        'Notification sounds': 'notifications-sounds',
+        [t('settings.notifications.desktopNotifications', undefined, 'Desktop notifications')]: 'notifications-permission',
+        [t('alerts.notificationsTitle', undefined, 'Notifications')]: 'notifications-permission',
+        [t('settings.notifications.transactionConfirmations', undefined, 'Transaction confirmations')]: 'notifications-txConfirmations',
+        [t('settings.notifications.incomingReceipts', undefined, 'Incoming receipts')]: 'notifications-incomingReceipts',
+        [t('settings.notifications.incomingPendingPayments', undefined, 'Incoming pending payments')]: 'notifications-incomingPending',
+        [t('settings.notifications.incomingMessages', undefined, 'Incoming messages')]: 'notifications-messages',
+        [t('settings.notifications.governancePolls', undefined, 'Governance polls')]: 'notifications-governancePolls',
+        [t('settings.notifications.deadlines', undefined, 'Deadlines')]: 'notifications-deadlines',
+        [t('settings.notifications.dispenserRunningLow', undefined, 'Dispenser running low')]: 'notifications-dispenserEscrow',
+        [t('settings.notifications.dispenserFills', undefined, 'Dispenser fills')]: 'notifications-dispenserFills',
+        [t('settings.notifications.orderFills', undefined, 'Order fills')]: 'notifications-orderFills',
+        [t('settings.notifications.priceAlerts', undefined, 'Price alerts')]: 'notifications-price-alerts',
+        [t('screen.Settings.quietHours', undefined, 'Quiet hours')]: 'notifications-quiet',
+        [t('screen.Settings.notificationSounds', undefined, 'Notification sounds')]: 'notifications-sounds',
     },
     // About is the first Settings section (g-about), not a row on a group
     // page, so its hits open that page directly with no row to highlight.
@@ -438,6 +511,7 @@ function searchRowPage(sectionId, title) {
  * @param {() => void} [props.onNavigateToActionQueue]
  * @param {() => void} [props.onOpenBackupInTab]
  * @param {() => void} [props.onPairAnotherPhone]   Advanced's "Use another phone as a signer" row: opens the two-phone pairing page
+ * @param {boolean} [props.hasDexSurface]
  * @param {{ standalone?: boolean, install?: () => void | Promise<void>, iosBrowser?: 'safari'|'chrome'|null }} [props.pwaInstall]
  * @param {() => void} [props.reload]
  */
@@ -457,6 +531,7 @@ export function Settings({
     onNavigateToActionQueue,
     onOpenBackupInTab,
     onPairAnotherPhone,
+    hasDexSurface,
     pwaInstall,
     reload = reloadPage,
 }) {
@@ -481,6 +556,14 @@ export function Settings({
 
     const { settings } = useSettings();
     const watchAvailable = useWatchAvailable();
+    const [appVersion, setAppVersion] = useState(WALLET_VERSION);
+    useEffect(() => {
+        let active = true;
+        resolveAppInfoVersion(WALLET_VERSION).then((version) => {
+            if (active) setAppVersion(version);
+        });
+        return () => { active = false; };
+    }, []);
     const balancesFetchedAt = readBalanceCache(
         activeWallet?.id,
         activeAccount?.id,
@@ -620,9 +703,10 @@ export function Settings({
             id: 'keyboard',
             title: t('settings.page.keyboard'),
             description: t('settings.page.viewAndRebindShortcuts'),
-            keywords: 'keyboard shortcuts rebind reset keys hotkeys bindings open command palette lock wallet settings new send go balances history receive dex contacts filter export pin hide focused token submit form',
+            keywords: `keyboard shortcuts rebind reset keys hotkeys bindings open command palette lock wallet settings new send go balances history receive ${hasDexSurface !== false ? 'dex ' : ''}contacts filter export pin hide focused token submit form`,
             kind: 'internal-drill',
             Component: KeyboardSection,
+            props: { hasDexSurface },
             summary: keyboardSummary(settings),
             visible: variant !== 'small',
         },
@@ -731,6 +815,7 @@ export function Settings({
             keywords: 'watch wearable alerts status sync',
             kind: 'internal-drill',
             Component: WatchSettingsPage,
+            props: { settings },
             visible: watchAvailable,
         },
         {
@@ -787,10 +872,10 @@ export function Settings({
             keywords: 'about version balances updated refresh sync time update channel check new versions license notice repro reproducible build verify verification release signatures gpg fingerprint disclosure policy security diagnostics copy preview',
             kind: 'internal-drill',
             Component: AboutSection,
-            props: { balancesFetchedAt },
-            summary: WALLET_VERSION,
+            props: { balancesFetchedAt, appVersion },
+            summary: appVersion,
         },
-    ]), [openChildPage, openLogsPage, walletLabel, onOpenWalletPicker, onOpenAccountPicker, onActiveNetworkChange, activeWallet, activeAccount, settings, balancesFetchedAt, siteCount, siteSearchTerms, onNavigateToMint, onNavigateToAdvanced, onNavigateToActionQueue, handleWalletRemoved, reload, variant, watchAvailable, getLocale()]);
+    ]), [openChildPage, openLogsPage, walletLabel, onOpenWalletPicker, onOpenAccountPicker, onActiveNetworkChange, activeWallet, activeAccount, settings, balancesFetchedAt, appVersion, siteCount, siteSearchTerms, onNavigateToMint, onNavigateToAdvanced, onNavigateToActionQueue, handleWalletRemoved, reload, variant, watchAvailable, hasDexSurface, getLocale()]);
 
     // The Settings groups under two headings (2026-11-13), each a page
     // built from one or more sections: Connected Sites joined Privacy, and
@@ -799,32 +884,32 @@ export function Settings({
         const byId = new Map(sections.filter((x) => x.visible !== false && x.Component).map((x) => [x.id, x]));
         // Wallet password is the password part of the This wallet section.
         const thisWalletProps = sections.find((x) => x.id === 'this-wallet')?.props || {};
-        byId.set('wallet-password', { id: 'wallet-password', title: 'Wallet password', Component: ThisWalletSection, props: { ...thisWalletProps, only: 'password' } });
+        byId.set('wallet-password', { id: 'wallet-password', title: t('importWallet.backup.walletPassword', undefined, 'Wallet password'), Component: ThisWalletSection, props: { ...thisWalletProps, only: 'password' } });
         const g = (id, title, icon, summary, parts) => ({ id, title, icon, summary, parts: parts.map((pid) => byId.get(pid)).filter(Boolean) });
         return [
             // About leads the page (operator ruling 2026-11-14): one row, the
             // product logo and the version, opening the About page.
-            { label: 'About', items: [
-                g('g-about', t('settings.about.pageTitle'), XChainLogoIcon, WALLET_VERSION, ['about']),
+            { label: t('settings.about.pageTitle', undefined, 'About'), items: [
+                g('g-about', t('settings.about.pageTitle'), XChainLogoIcon, appVersion, ['about']),
             ] },
-            { label: 'Account', items: [
+            { label: t('settings.thisWallet.account', undefined, 'Account'), items: [
                 // Wallets is a page of its own (WalletsSettingsPage) with no
                 // sections; wallet mode belongs to each wallet (§20), shown
                 // on Wallet Details, not here.
-                g('g-wallets', 'Wallets', Icon.WalletIcon, 'My Wallets, My Accounts, My Addresses', []),
-                g('g-security', 'Security', Icon.LockIcon, 'Wallet password, auto-lock, biometrics, send checks', ['wallet-password', 'safety']),
-                g('g-backup', 'Backup and Recovery', Icon.SaveIcon, 'Encrypted backup, test restore, reminders, contacts', ['backup', 'contacts']),
-                g('g-privacy', 'Privacy and Sites', Icon.EyeOffIcon, 'Tor, connected sites, clipboard, data', ['privacy', 'connected-sites']),
+                g('g-wallets', t('settings.page.walletsList', undefined, 'Wallets'), Icon.WalletIcon, t('screen.Settings.walletsSummary', undefined, 'My Wallets, My Accounts, My Addresses'), []),
+                g('g-security', t('alerts.type.security', undefined, 'Security'), Icon.LockIcon, t('screen.Settings.securitySummary', undefined, 'Wallet password, auto-lock, biometrics, send checks'), ['wallet-password', 'safety']),
+                g('g-backup', t('screen.Settings.backupAndRecovery', undefined, 'Backup and Recovery'), Icon.SaveIcon, t('screen.Settings.backupSummary', undefined, 'Encrypted backup, test restore, reminders, contacts'), ['backup', 'contacts']),
+                g('g-privacy', t('screen.Settings.privacyAndSites', undefined, 'Privacy and Sites'), Icon.EyeOffIcon, t('screen.Settings.privacySummary', undefined, 'Tor, connected sites, clipboard, data'), ['privacy', 'connected-sites']),
             ] },
-            { label: 'Preferences', items: [
-                g('g-appearance', 'Appearance', Icon.PaletteIcon, 'Theme, language, currency, balances', ['appearance', 'display', 'language-region']),
-                g('g-notifications', 'Notifications', Icon.BellIcon, 'Events, sounds, quiet hours, price alerts', ['notifications']),
-                g('g-watch', t('watch.title'), Icon.ClockIcon, 'Settings, alerts, and connection status', ['watch']),
-                g('g-network', 'Network and Fees', Icon.BroadcastIcon, 'Network, fee strategy, donations', ['network', 'network-endpoints', 'fees', 'ads']),
-                g('g-advanced', 'Advanced', Icon.GearIcon, 'Developer mode and tools', ['developer', 'keyboard']),
+            { label: t('screen.Settings.preferences', undefined, 'Preferences'), items: [
+                g('g-appearance', t('settings.page.appearance', undefined, 'Appearance'), Icon.PaletteIcon, t('screen.Settings.appearanceSummary', undefined, 'Theme, language, currency, balances'), ['appearance', 'display', 'language-region']),
+                g('g-notifications', t('alerts.notificationsTitle', undefined, 'Notifications'), Icon.BellIcon, t('screen.Settings.notificationsSummary', undefined, 'Events, sounds, quiet hours, price alerts'), ['notifications']),
+                g('g-watch', t('watch.title'), Icon.ClockIcon, t('screen.Settings.watchSummary', undefined, 'Settings, alerts, and connection status'), ['watch']),
+                g('g-network', t('screen.Settings.networkAndFees', undefined, 'Network and Fees'), Icon.BroadcastIcon, t('screen.Settings.networkSummary', undefined, 'Network, fee strategy, donations'), ['network', 'network-endpoints', 'fees', 'ads']),
+                g('g-advanced', t('send.advanced', undefined, 'Advanced'), Icon.GearIcon, t('screen.Settings.advancedSummary', undefined, 'Developer mode and tools'), ['developer', 'keyboard']),
             ] },
         ].map((grp) => ({ ...grp, items: grp.items.filter((it) => it.parts.length || it.id === 'g-wallets') }));
-    }, [sections]);
+    }, [sections, appVersion]);
     // Every group page with more than one setting is a labelled list of rows
     // (G08); each row opens a page holding just that setting's controls.
     const rowGroups = useMemo(() => {
@@ -846,10 +931,11 @@ export function Settings({
             onReturnTo: returnToPage,
             onOpenToken,
             pwaInstall,
+            hasDexSurface,
             // Hide Small Balances previews this wallet and account's balances.
             balancesScope: { walletId: activeWallet?.id || null, accountId: activeAccount?.id || null },
         });
-    }, [sections, activeWallet, activeAccount, reload, onOpenBackupInTab, onNavigateToAdvanced, onNavigateToActionQueue, onPairAnotherPhone, siteCount, blockedCount, shell, messaging, openChildPage, closeSubpage, returnToPage, onOpenToken, pwaInstall]);
+    }, [sections, activeWallet, activeAccount, reload, onOpenBackupInTab, onNavigateToAdvanced, onNavigateToActionQueue, onPairAnotherPhone, siteCount, blockedCount, shell, messaging, openChildPage, closeSubpage, returnToPage, onOpenToken, pwaInstall, hasDexSurface]);
     // Every row anywhere on a group page, including the rows of a page a row
     // opens (Developer options).
     const allRows = useMemo(() => {
@@ -917,14 +1003,14 @@ export function Settings({
         const thisWalletProps = sections.find((x) => x.id === 'this-wallet')?.props || {};
         const removeSection = {
             id: 'wallet-remove',
-            title: 'Remove wallet',
+            title: t('settings.thisWallet.removeWallet', undefined, 'Remove wallet'),
             kind: 'internal-drill',
             Component: ThisWalletSection,
             props: { ...thisWalletProps, only: 'remove' },
         };
         const xpubSection = {
             id: 'wallet-xpub',
-            title: 'Extended public keys',
+            title: t('settings.thisWallet.extendedPublicKeys', undefined, 'Extended public keys'),
             kind: 'internal-drill',
             Component: ThisWalletSection,
             props: { ...thisWalletProps, only: 'xpub' },
@@ -961,7 +1047,14 @@ export function Settings({
             Component: NumberFormatPickerPage,
             props: { onDone: () => returnToPage('display-number-format') },
         };
-        return [...sections.filter((x) => x.id !== 'this-wallet'), ...groupSections, ...rowSections, removeSection, xpubSection, logsSection, addWatchedTokenSection, biometricEnableSection, numberFormatPickerSection];
+        const contactsImportReviewSection = {
+            id: 'backup-contacts-import-review',
+            title: t('contacts.import.title'),
+            kind: 'internal-drill',
+            Component: ContactsImportReviewPage,
+            props: { onDone: () => returnToPage('g-backup') },
+        };
+        return [...sections.filter((x) => x.id !== 'this-wallet'), ...groupSections, ...rowSections, removeSection, xpubSection, logsSection, addWatchedTokenSection, biometricEnableSection, numberFormatPickerSection, contactsImportReviewSection];
     }, [sections, groupSections, rowSections, returnToPage]);
     // The Test Networks pages opened from inside Test Networks (Add Network,
     // Add Custom Network, a network's page, its edit form, the faucet for one
@@ -1019,7 +1112,7 @@ export function Settings({
             for (const it of grp.items) {
                 if (matches(`${it.title} ${it.summary}`)) groupsHit.push({ ...it, key: it.id, match: { title: it.title, target: null }, sub: grp.label });
                 for (const part of it.parts) {
-                    for (const item of (SETTINGS_SEARCH_ROWS[part.id] || [])) {
+                    for (const item of settingsSearchRows(part.id, hasDexSurface)) {
                         if (searchItemMatches(item, terms)) pushHit(it, { ...item, partId: part.id });
                     }
                 }
@@ -1059,7 +1152,7 @@ export function Settings({
             const terms = q.split(' ');
             const sectionWords = searchable.split(' ');
             return terms.every((term) => sectionWords.some((word) => searchWordMatches(word, term)))
-                || SETTINGS_SEARCH_ROWS[s.id]?.some((item) => searchItemMatches(item, terms));
+                || settingsSearchRows(s.id, hasDexSurface).some((item) => searchItemMatches(item, terms));
         });
     }, [sections, query]);
 
@@ -1246,7 +1339,7 @@ export function Settings({
                     </ul>
                 ) : null}
                 {true ? null : filtered.map((section) => {
-                    const matchedRow = findMatchingSearchRow(section.id, query);
+                    const matchedRow = findMatchingSearchRow(section.id, query, { hasDexSurface });
                     if (section.kind === 'external-drill') {
                         if (section.visible === false) return null;
                         return (
@@ -1369,10 +1462,10 @@ function searchWordMatches(word, term) {
     return word.startsWith(term) || `${word}s` === term;
 }
 
-export function findMatchingSearchRow(sectionId, query) {
+export function findMatchingSearchRow(sectionId, query, { hasDexSurface } = {}) {
     const terms = normalizeSearchText(query).split(' ').filter(Boolean);
     if (terms.length === 0) return null;
-    const rows = SETTINGS_SEARCH_ROWS[sectionId] || [];
+    const rows = settingsSearchRows(sectionId, hasDexSurface);
     const normalizedQuery = terms.join(' ');
     return rows.find((item) => normalizeSearchText(item.title) === normalizedQuery)
         || rows.find((item) => searchItemMatches(item, terms))
@@ -1619,9 +1712,14 @@ function developerSummary(settings) {
 /** The Connected sites row's line: "None connected, none blocked". */
 function sitesRowSummary(siteCount, blockedCount) {
     if (siteCount === null) return '-';
-    const sites = siteCount === 0 ? 'None connected' : `${formatWithThousands(String(siteCount))} connected`;
+    const sites = siteCount === 0
+        ? t('screen.Settings.noneConnected', undefined, 'None connected')
+        : t('screen.Settings.connectedCount', { count: formatWithThousands(String(siteCount)) }, '{count} connected');
     if (blockedCount === null) return sites;
-    return `${sites}, ${blockedCount === 0 ? 'none' : formatWithThousands(String(blockedCount))} blocked`;
+    const blocked = blockedCount === 0
+        ? t('components.confirmSummary.none', undefined, 'none')
+        : formatWithThousands(String(blockedCount));
+    return t('screen.Settings.sitesAndBlockedSummary', { sites, blocked }, '{sites}, {blocked} blocked');
 }
 
 /**
@@ -1713,9 +1811,35 @@ function WalletsSettingsPage({ walletLabel, walletId, onOpenAddresses, accountLa
         return () => { cancelled = true; };
     }, [messaging, walletId]);
     const rows = [
-        { id: 'wallets', title: 'My Wallets', summary: walletCount === null ? walletLabel : `${walletCount} ${walletCount === 1 ? 'wallet' : 'wallets'} · ${walletLabel} active`, icon: Icon.WalletIcon, onClick: onOpenWalletPicker },
-        { id: 'account', title: 'My Accounts', summary: accountCount === null ? (accountLabel || 'None') : `${accountCount} ${accountCount === 1 ? 'account' : 'accounts'}${accountLabel ? ` · ${accountLabel} active` : ''}`, icon: Icon.UserIcon, onClick: onOpenAccountPicker },
-        { id: 'addresses', title: 'My Addresses', summary: addressCount === null ? '' : `${addressCount} ${addressCount === 1 ? 'address' : 'addresses'}`, icon: Icon.ReceiveIcon, onClick: onOpenAddresses },
+        {
+            id: 'wallets',
+            title: t('walletPicker.title', undefined, 'My Wallets'),
+            summary: walletCount === null
+                ? walletLabel
+                : t('screen.Settings.walletCountActive', { count: walletCount, walletLabel }, '{count, plural, one {# wallet} other {# wallets}} · {walletLabel} active'),
+            icon: Icon.WalletIcon,
+            onClick: onOpenWalletPicker,
+        },
+        {
+            id: 'account',
+            title: t('accountPicker.pageTitle', undefined, 'My Accounts'),
+            summary: accountCount === null
+                ? (accountLabel || t('send.advanced.none', undefined, 'None'))
+                : accountLabel
+                    ? t('screen.Settings.accountCountActive', { count: accountCount, accountLabel }, '{count, plural, one {# account} other {# accounts}} · {accountLabel} active')
+                    : t('walletPicker.accountCount', { count: accountCount }, '{count, plural, one {# account} other {# accounts}}'),
+            icon: Icon.UserIcon,
+            onClick: onOpenAccountPicker,
+        },
+        {
+            id: 'addresses',
+            title: t('screen.Settings.myAddresses', undefined, 'My Addresses'),
+            summary: addressCount === null
+                ? ''
+                : t('coSigner.detail.recipientCount', { count: addressCount }, '{count, plural, one {# address} other {# addresses}}'),
+            icon: Icon.ReceiveIcon,
+            onClick: onOpenAddresses,
+        },
         // Wallet mode is not a Settings switch; it belongs to each wallet.
     ].filter((r) => typeof r.onClick === 'function');
     return (
@@ -1744,7 +1868,7 @@ function WalletsSettingsPage({ walletLabel, walletId, onOpenAddresses, accountLa
 }
 
 // Group pages that are lists draw their own cards, so no outer card.
-const FLAT_GROUP_PAGES = new Set(['g-wallets', 'g-security', 'g-backup', 'g-privacy', 'g-appearance', 'g-notifications', 'g-network', 'g-advanced', 'advanced-developer-options',
+const FLAT_GROUP_PAGES = new Set(['g-wallets', 'g-security', 'g-backup', 'g-privacy', 'g-appearance', 'g-notifications', 'g-watch', 'g-network', 'g-advanced', 'advanced-developer-options',
     // The Appearance pages whose rows sit in their own card.
     'appearance-theme', 'appearance-language', 'appearance-currency', NUMBER_FORMAT_PICKER_PAGE_ID,
     // The per-network lists draw their own labelled card (G117), never a card in a card.
@@ -1762,7 +1886,7 @@ const FLAT_GROUP_PAGES = new Set(['g-wallets', 'g-security', 'g-backup', 'g-priv
 // one card sits at the standard form column width, centred (G126 revision
 // 2026-11-15): Quiet Hours, Notification Sounds and Panic mode joined then.
 const FORM_FRAME_PAGES = new Set([
-    'backup-export', 'backup-phrase', 'backup-test', 'backup-publish', 'backup-restore', 'backup-contacts-export',
+    'backup-export', 'backup-phrase', 'backup-test', 'backup-publish', 'backup-restore', 'backup-contacts-export', 'backup-contacts-import-review',
     'ads',
     'notifications-quiet', 'notifications-sounds',
     'security-panic', 'security-password', 'security-duress', BIOMETRIC_ENABLE_PAGE_ID,
@@ -1782,7 +1906,7 @@ const safeRead = (read) => { try { return read(); } catch { return null; } };
  * page renders, and a summary read from settings when the list renders. A row
  * with `navigate` opens a page outside Settings instead of a Settings page.
  */
-function settingsRowGroups({ password, backup, sections = new Map(), onNavigateToAdvanced, onNavigateToActionQueue, onPairAnotherPhone, pwaInstall, sitesSummary = '-', shell = 'web', holdAvailable = false, onOpen = () => {}, onClosePage = () => {}, onReturnTo = () => {}, onOpenToken, balancesScope = null }) {
+function settingsRowGroups({ password, backup, sections = new Map(), onNavigateToAdvanced, onNavigateToActionQueue, onPairAnotherPhone, pwaInstall, sitesSummary = '-', shell = 'web', holdAvailable = false, onOpen = () => {}, onClosePage = () => {}, onReturnTo = () => {}, onOpenToken, balancesScope = null, hasDexSurface }) {
     const row = (id, title, icon, Component, props, summary) => ({ id, title, icon, Component, props, summary });
     const navRow = (id, title, icon, navigate, summary) => ({ id, title, icon, navigate, summary: () => summary });
     const sectionProps = (id) => sections.get(id)?.props || {};
@@ -1795,13 +1919,13 @@ function settingsRowGroups({ password, backup, sections = new Map(), onNavigateT
                 // A chevron row opening the Network page (Mainnet, Testnet,
                 // Regtest as the shared network rows); a pick keeps its
                 // confirm and comes back here (operator ruling 2026-11-14).
-                ...(sections.has('network') ? [row('network-active', 'Network', Icon.BroadcastIcon, NetworkEnvironmentPage, { ...sectionProps('network'), onDone: onClosePage }, networkSummary)] : []),
+                ...(sections.has('network') ? [row('network-active', t('settings.network.label', undefined, 'Network'), Icon.BroadcastIcon, NetworkEnvironmentPage, { ...sectionProps('network'), onDone: onClosePage }, networkSummary)] : []),
                 // With Developer mode on, as before.
-                ...(sections.has('network-endpoints') ? [row('network-endpoints', 'Network endpoints', Icon.LinkIcon, NetworkEndpointsSection, sectionProps('network-endpoints'), endpointsSummary)] : []),
-                row('fees', 'Fee strategy', Icon.ClockIcon, FeesSection, {}, feesSummary),
+                ...(sections.has('network-endpoints') ? [row('network-endpoints', t('screen.Settings.networkEndpoints', undefined, 'Network endpoints'), Icon.LinkIcon, NetworkEndpointsSection, sectionProps('network-endpoints'), endpointsSummary)] : []),
+                row('fees', t('settings.fees.feeStrategy', undefined, 'Fee strategy'), Icon.ClockIcon, FeesSection, {}, feesSummary),
                 // The Donations group folded in here; the row reuses the ads
                 // section id, so it opens that section's page.
-                ...(sections.has('ads') ? [row('ads', 'Automatic Donations', Icon.HandshakeIcon, AdsSection, {}, adsSummary)] : []),
+                ...(sections.has('ads') ? [row('ads', t('settings.page.automaticDonations', undefined, 'Automatic Donations'), Icon.HandshakeIcon, AdsSection, {}, adsSummary)] : []),
             ] },
         ],
         'g-notifications': notificationRowGroups({ row, notificationProps: sectionProps('notifications'), onOpen }),
@@ -1810,15 +1934,21 @@ function settingsRowGroups({ password, backup, sections = new Map(), onNavigateT
         // The two-phone pairing moved here from the welcome screen (operator
         // ruling 2026-11-15); its page adds the shared phrase as a new wallet.
         'g-advanced': [
-            ...(typeof onPairAnotherPhone === 'function' ? [{ label: 'Signing', rows: [
-                navRow('advanced-pair-phone', 'Use another phone as a signer', Icon.SignIcon, onPairAnotherPhone, 'Keep the keys on a second, offline phone'),
+            ...(typeof onPairAnotherPhone === 'function' ? [{ label: t('screen.Settings.signing', undefined, 'Signing'), rows: [
+                navRow(
+                    'advanced-pair-phone',
+                    t('screen.Settings.useAnotherPhoneAsSigner', undefined, 'Use another phone as a signer'),
+                    Icon.SignIcon,
+                    onPairAnotherPhone,
+                    t('screen.Settings.keepKeysOnSecondPhone', undefined, 'Keep the keys on a second, offline phone'),
+                ),
             ] }] : []),
-            { label: 'Developer', rows: [
+            { label: t('palette.settings.developer', undefined, 'Developer'), rows: [
                 ...(sections.has('developer') ? [{
                     id: 'advanced-developer',
-                    title: 'Developer mode',
+                    title: t('settings.page.developerMode', undefined, 'Developer mode'),
                     icon: Icon.GearIcon,
-                    line: 'Regtest, endpoints, preview tools',
+                    line: t('screen.Settings.developerModeLine', undefined, 'Regtest, endpoints, preview tools'),
                     help: t('settings.developer.unlocksTestNetworksEndpointOverrides'),
                     control: {
                         kind: 'switch',
@@ -1836,18 +1966,18 @@ function settingsRowGroups({ password, backup, sections = new Map(), onNavigateT
                     },
                 }, {
                     id: 'advanced-developer-options',
-                    title: 'Developer options',
+                    title: t('settings.developer.developerOptions', undefined, 'Developer options'),
                     icon: Icon.ContractIcon,
                     Component: SettingsRowGroupsPage,
-                    props: { label: 'Developer options', groups: developerOptionGroups({ row, developerProps: sectionProps('developer'), onOpen, onClosePage, onReturnTo }), onOpen },
-                    summary: () => 'Test networks, faucet, logs',
+                    props: { label: t('settings.developer.developerOptions', undefined, 'Developer options'), groups: developerOptionGroups({ row, developerProps: sectionProps('developer'), onOpen, onClosePage, onReturnTo }), onOpen },
+                    summary: () => t('screen.Settings.developerOptionsSummary', undefined, 'Test networks, faucet, logs'),
                     // Dimmed, no chevron and not clickable until Developer mode is on (2026-11-14).
                     disabledWhen: (st) => st?.developerMode !== true,
                 }] : []),
-                ...(typeof onNavigateToAdvanced === 'function' ? [navRow('advanced-action', t('settings.developer.advancedAction'), Icon.DocumentIcon, onNavigateToAdvanced, 'Any action from raw fields')] : []),
-                ...(typeof onNavigateToActionQueue === 'function' ? [navRow('advanced-queue', t('settings.developer.actionQueue'), Icon.ListIcon, onNavigateToActionQueue, 'Compose actions across networks')] : []),
+                ...(typeof onNavigateToAdvanced === 'function' ? [navRow('advanced-action', t('settings.developer.advancedAction'), Icon.DocumentIcon, onNavigateToAdvanced, t('screen.Settings.anyActionFromRawFields', undefined, 'Any action from raw fields'))] : []),
+                ...(typeof onNavigateToActionQueue === 'function' ? [navRow('advanced-queue', t('settings.developer.actionQueue'), Icon.ListIcon, onNavigateToActionQueue, t('commandPalette.actionQueue.subtitle', undefined, 'Compose actions across networks'))] : []),
             ] },
-            { label: 'App', rows: [
+            { label: t('screen.Settings.appSection', undefined, 'App'), rows: [
                 ...(pwaInstall && pwaInstall.standalone !== true ? [(
                     typeof pwaInstall.install === 'function'
                         ? navRow(
@@ -1866,11 +1996,11 @@ function settingsRowGroups({ password, backup, sections = new Map(), onNavigateT
                             () => t('pwaInstall.manualStepsSummary'),
                         )
                 )] : []),
-                ...(sections.has('keyboard') ? [row('keyboard', 'Keyboard shortcuts', Icon.GridIcon, KeyboardSection, {}, keyboardSummary)] : []),
+                ...(sections.has('keyboard') ? [row('keyboard', t('keyboard.shortcutHelp.keyboardShortcuts', undefined, 'Keyboard shortcuts'), Icon.GridIcon, KeyboardSection, { hasDexSurface }, keyboardSummary)] : []),
             ] },
         ].filter((grp) => grp.rows.length > 0),
         'g-security': securityRowGroups({ password, row, shell, holdAvailable, onOpen, onReturnTo }),
-        'g-backup': backupRowGroups({ backup, row }),
+        'g-backup': backupRowGroups({ backup, row, onOpen }),
         'g-privacy': privacyRowGroups({ sections, sitesSummary, onClosePage }),
     };
 }
@@ -1889,18 +2019,38 @@ function AddToHomeScreenInstructions({ browser }) {
 // The nine wallet-event switches, each with its short line and icon; the
 // help tip is the flag's own hint, or the text here where it has none.
 const EVENT_ROWS = [
-    ['txConfirmations', Icon.SendIcon, 'First confirmation of a sent transaction.'],
-    ['incomingReceipts', Icon.DownloadIcon, 'Received by watched addresses.'],
-    ['incomingPending', Icon.ClockIcon, 'Seen before confirmation.'],
-    ['messages', Icon.MessageIcon, 'New messages to this wallet.', 'Notify when a message arrives for one of this wallet\'s addresses.'],
-    ['governancePolls', Icon.ListIcon, 'Held-token polls; binding ones flagged.'],
-    ['deadlines', Icon.BellIcon, 'Before trades, dispensers or polls close.'],
-    ['dispenserEscrow', Icon.CoinsIcon, 'Escrow near empty.', 'Notify when one of your dispensers is close to running out of escrow.'],
-    ['dispenserFills', Icon.TokenIcon, 'Someone bought from a dispenser.', 'Notify when someone buys from one of your dispensers.'],
-    ['orderFills', Icon.LineChartIcon, 'An order matched.', 'Notify when one of your open orders is matched on the exchange.'],
+    ['txConfirmations', Icon.SendIcon, t('settings.notifications.notifyOnTheFirstConfirmation', undefined, 'First confirmation of a sent transaction.')],
+    ['incomingReceipts', Icon.DownloadIcon, t('screen.Settings.receivedByWatchedAddresses', undefined, 'Received by watched addresses.')],
+    ['incomingPending', Icon.ClockIcon, t('screen.Settings.seenBeforeConfirmation', undefined, 'Seen before confirmation.')],
+    [
+        'messages',
+        Icon.MessageIcon,
+        t('screen.Settings.newMessagesToWallet', undefined, 'New messages to this wallet.'),
+        t('screen.Settings.messageNotificationHelp', undefined, "Notify when a message arrives for one of this wallet's addresses."),
+    ],
+    ['governancePolls', Icon.ListIcon, t('screen.Settings.heldTokenPolls', undefined, 'Held-token polls; binding ones flagged.')],
+    ['deadlines', Icon.BellIcon, t('screen.Settings.beforeDeadlinesClose', undefined, 'Before trades, dispensers or polls close.')],
+    [
+        'dispenserEscrow',
+        Icon.CoinsIcon,
+        t('screen.Settings.escrowNearEmpty', undefined, 'Escrow near empty.'),
+        t('screen.Settings.dispenserEscrowNotificationHelp', undefined, 'Notify when one of your dispensers is close to running out of escrow.'),
+    ],
+    [
+        'dispenserFills',
+        Icon.TokenIcon,
+        t('screen.Settings.someoneBoughtFromDispenser', undefined, 'Someone bought from a dispenser.'),
+        t('screen.Settings.dispenserFillNotificationHelp', undefined, 'Notify when someone buys from one of your dispensers.'),
+    ],
+    [
+        'orderFills',
+        Icon.LineChartIcon,
+        t('screen.Settings.orderMatched', undefined, 'An order matched.'),
+        t('screen.Settings.orderFillNotificationHelp', undefined, 'Notify when one of your open orders is matched on the exchange.'),
+    ],
     // The price-alert master (G08): it stays on this page; the Price Alerts
     // page below it never depends on it.
-    ['priceAlerts', Icon.BellIcon, 'A coin or token reaches a price you set.'],
+    ['priceAlerts', Icon.BellIcon, t('screen.Settings.priceAlertReached', undefined, 'A coin or token reaches a price you set.')],
 ];
 
 /**
@@ -1910,16 +2060,21 @@ const EVENT_ROWS = [
  */
 function notificationRowGroups({ row, notificationProps, onOpen = () => {} }) {
     const flagLabel = (key) => NOTIFICATION_FLAGS.find((f) => f.key === key)?.label || key;
+    const nativePhone = nativePlatformName() !== null;
     return [
         ...(notificationPermissionAvailable() ? [{ label: '', rows: [{
             id: 'notifications-permission',
-            title: 'Desktop notifications',
+            title: notificationPermissionTitle(),
             icon: Icon.BellIcon,
-            line: 'Needed before any alert below',
-            help: 'The browser or system asks once whether XChain Wallet may show notifications; the alerts below need it.',
+            line: nativePhone
+                ? t('screen.Settings.phoneAlertsNeeded', undefined, 'Needed for alerts on this phone and on your watch.')
+                : t('screen.Settings.alertPermissionNeeded', undefined, 'Needed before any alert below'),
+            help: nativePhone
+                ? t('screen.Settings.phoneNotificationAccessHelp', undefined, 'Notification access lets XChain Wallet show the alerts below on this phone and on your watch.')
+                : t('screen.Settings.browserNotificationAccessHelp', undefined, 'The browser or system asks once whether XChain Wallet may show notifications; the alerts below need it.'),
             control: { kind: 'custom', Component: NotificationsPermissionInlineRow },
         }] }] : []),
-        { label: 'Events', rows: EVENT_ROWS.map(([key, icon, line, help]) => ({
+        { label: t('screen.Settings.events', undefined, 'Events'), rows: EVENT_ROWS.map(([key, icon, line, help]) => ({
             id: `notifications-${key}`,
             title: flagLabel(key),
             icon,
@@ -1928,17 +2083,23 @@ function notificationRowGroups({ row, notificationProps, onOpen = () => {} }) {
             flagKey: key,
             control: { kind: 'custom', Component: NotificationEventInlineRow },
         })) },
-        { label: 'Schedule, sound and prices', rows: [
-            row('notifications-quiet', 'Quiet hours', Icon.ClockIcon, NotificationsSection, { ...notificationProps, only: 'quiet' }, (st) => {
+        { label: t('screen.Settings.scheduleSoundAndPrices', undefined, 'Schedule, sound and prices'), rows: [
+            row('notifications-quiet', t('screen.Settings.quietHours', undefined, 'Quiet hours'), Icon.ClockIcon, NotificationsSection, { ...notificationProps, only: 'quiet' }, (st) => {
                 const qh = st?.quietHours;
-                return qh?.enabled ? `${qh.start} to ${qh.end}` : 'Off';
+                return qh?.enabled
+                    ? t('screen.Settings.timeRange', { start: qh.start, end: qh.end }, '{start} to {end}')
+                    : t('settings.privacy.off', undefined, 'Off');
             }),
-            row('notifications-sounds', 'Notification sounds', Icon.PlayIcon, NotificationsSection, { ...notificationProps, only: 'sounds', onOpenPage: onOpen }, (st) => (st?.sounds?.enabled === true ? 'On' : 'Off')),
+            row('notifications-sounds', t('screen.Settings.notificationSounds', undefined, 'Notification sounds'), Icon.PlayIcon, NotificationsSection, { ...notificationProps, only: 'sounds', onOpenPage: onOpen }, (st) => (
+                st?.sounds?.enabled === true
+                    ? t('settings.page.on', undefined, 'On')
+                    : t('settings.privacy.off', undefined, 'Off')
+            )),
             // The alert list is its own page (list, alert, add and edit pages
             // under it); the on/off master is the Price alerts switch above.
             {
                 id: 'notifications-price-alerts',
-                title: 'Your price alerts',
+                title: t('screen.Settings.yourPriceAlerts', undefined, 'Your price alerts'),
                 icon: Icon.LineChartIcon,
                 Component: PriceAlertsSection,
                 ownsScreen: true,
@@ -1958,17 +2119,17 @@ function developerOptionGroups({ row, developerProps, onOpen, onClosePage, onRet
     // Test Networks and its pages open more pages and return in one step.
     const pageProps = { ...developerProps, onOpen, onClosePage, onReturnTo };
     return [{ label: '', rows: [
-        switchRow('developer-variant', 'Show variant popover', Icon.EyeIcon, 'showVariantBadge', {
-            line: 'Preview each wallet layout',
+        switchRow('developer-variant', t('settings.developer.showVariantPopover', undefined, 'Show variant popover'), Icon.EyeIcon, 'showVariantBadge', {
+            line: t('screen.Settings.previewEachWalletLayout', undefined, 'Preview each wallet layout'),
             help: t('settings.developer.inTheWebAppDisplay'),
         }),
         // Regtest networks and Custom networks are one page (operator picks
         // 2026-11-14): the networks this wallet uses, and Add Network.
-        row(TEST_NETWORKS_PAGE_ID, 'Test networks', Icon.BroadcastIcon, TestNetworksPage, pageProps, () => 'Active regtest and custom networks'),
+        row(TEST_NETWORKS_PAGE_ID, t('screen.Settings.testNetworks', undefined, 'Test networks'), Icon.BroadcastIcon, TestNetworksPage, pageProps, () => t('screen.Settings.activeTestNetworks', undefined, 'Active regtest and custom networks')),
         // The faucet draws its own header, whose filter searches its History.
-        { ...row(FAUCET_PAGE_ID, 'Regtest faucet', Icon.CoinsIcon, FaucetPage, pageProps, () => 'Get test coins, history'), ownsScreen: true },
-        switchRow('developer-localhost', 'Auto-approve localhost dApps', Icon.CheckIcon, 'autoApproveLocalhost', {
-            line: 'Local apps connect without asking',
+        { ...row(FAUCET_PAGE_ID, t('screen.Settings.regtestFaucet', undefined, 'Regtest faucet'), Icon.CoinsIcon, FaucetPage, pageProps, () => t('screen.Settings.regtestFaucetSummary', undefined, 'Get test coins, history')), ownsScreen: true },
+        switchRow('developer-localhost', t('settings.developer.autoApproveLocalhostDapps', undefined, 'Auto-approve localhost dApps'), Icon.CheckIcon, 'autoApproveLocalhost', {
+            line: t('screen.Settings.localAppsConnect', undefined, 'Local apps connect without asking'),
             help: t('settings.developer.letLocalDevelopmentAppsConnect'),
         }),
         {
@@ -1988,7 +2149,7 @@ function developerOptionGroups({ row, developerProps, onOpen, onClosePage, onRet
             id: 'developer-logs',
             title: t('settings.developer.logsAndDiagnosticsConsole'),
             icon: Icon.DocumentIcon,
-            summary: () => 'Recent console output',
+            summary: () => t('screen.Settings.recentConsoleOutput', undefined, 'Recent console output'),
         },
     ] }];
 }
@@ -2023,8 +2184,8 @@ function holdValue(st) {
 }
 
 function holdOptions(st) {
-    const seconds = (n) => `${n} s`;
-    const options = [{ value: 'off', label: 'Off' }, ...HOLD_PRESETS.map((n) => ({ value: String(n), label: seconds(n) }))];
+    const seconds = (n) => t('screen.Settings.secondsShort', { seconds: n }, '{seconds} s');
+    const options = [{ value: 'off', label: t('settings.privacy.off', undefined, 'Off') }, ...HOLD_PRESETS.map((n) => ({ value: String(n), label: seconds(n) }))];
     const current = holdValue(st);
     if (current !== 'off' && !HOLD_PRESETS.includes(Number(current))) options.push({ value: current, label: seconds(Number(current)) });
     return options;
@@ -2048,13 +2209,13 @@ function autolockOptions(st, shell) {
  */
 function securityRowGroups({ password, row, shell, holdAvailable, onOpen = () => {}, onReturnTo = () => {} }) {
     return [
-        { label: 'Unlocking', rows: [
-            row('security-password', 'Wallet password', Icon.KeyIcon, ThisWalletSection, password, () => 'Current, new and confirm'),
+        { label: t('screen.Settings.unlocking', undefined, 'Unlocking'), rows: [
+            row('security-password', t('importWallet.backup.walletPassword', undefined, 'Wallet password'), Icon.KeyIcon, ThisWalletSection, password, () => t('screen.Settings.passwordFieldsSummary', undefined, 'Current, new and confirm')),
             {
                 id: 'security-autolock',
-                title: 'Auto-lock',
+                title: t('screen.Settings.autoLock', undefined, 'Auto-lock'),
                 icon: Icon.ClockIcon,
-                line: 'Lock after no activity for',
+                line: t('screen.Settings.lockAfterNoActivity', undefined, 'Lock after no activity for'),
                 help: t('settings.help.safety.autoLock'),
                 control: {
                     kind: 'select',
@@ -2065,35 +2226,35 @@ function securityRowGroups({ password, row, shell, holdAvailable, onOpen = () =>
             },
             {
                 id: 'security-biometric',
-                title: 'Biometric unlock',
+                title: t('settings.biometric.biometricUnlock', undefined, 'Biometric unlock'),
                 icon: Icon.UnlockIcon,
-                line: 'Unlock without typing your password',
-                help: 'Turning it on asks for your wallet password once, then the device unlocks the wallet with its own check. Turning it off removes the stored credential from this device.',
+                line: t('screen.Settings.biometricUnlockLine', undefined, 'Unlock without typing your password'),
+                help: t('screen.Settings.biometricUnlockHelp', undefined, 'Turning it on asks for your wallet password once, then the device unlocks the wallet with its own check. Turning it off removes the stored credential from this device.'),
                 // Turning the switch on opens Enable Biometric Unlock.
                 onEnrol: () => onOpen(BIOMETRIC_ENABLE_PAGE_ID),
                 control: { kind: 'custom', Component: BiometricInlineRow },
             },
         ] },
-        { label: 'Sending', rows: [
+        { label: t('screen.Settings.sending', undefined, 'Sending'), rows: [
             {
                 id: 'security-test-send',
-                title: 'New-recipient test send',
+                title: t('settings.safety.newRecipientTestSendWarning', undefined, 'New-recipient test send'),
                 icon: Icon.SendIcon,
                 line: t('settings.security.testSendLine'),
                 help: t('settings.help.safety.testSend'),
                 // In the display currency: Off, four amounts and Custom.
                 control: { kind: 'custom', Component: TestSendThresholdInlineRow },
             },
-            switchRow('security-lookalike', 'Lookalike address warnings', Icon.EyeIcon, ['grace', 'lookalikeWarnings'], {
+            switchRow('security-lookalike', t('settings.safety.lookalikeAddressWarnings', undefined, 'Lookalike address warnings'), Icon.EyeIcon, ['grace', 'lookalikeWarnings'], {
                 line: t('settings.security.lookalikeLine'),
                 help: t('settings.security.lookalikeHelp'),
                 defaultOn: true,
             }),
             {
                 id: 'security-hold',
-                title: 'Hold sends before broadcast',
+                title: t('screen.Settings.holdSendsBeforeBroadcast', undefined, 'Hold sends before broadcast'),
                 icon: Icon.PauseIcon,
-                line: 'Time to cancel a signed send',
+                line: t('screen.Settings.cancelSignedSendTime', undefined, 'Time to cancel a signed send'),
                 // Until the host can hold a send, the choice is saved but not applied, and the tip says so.
                 help: holdAvailable ? t('settings.help.undoSend') : `${t('settings.help.undoSend')} ${t('settings.undoSend.hintUnavailable')}`,
                 control: {
@@ -2106,19 +2267,23 @@ function securityRowGroups({ password, row, shell, holdAvailable, onOpen = () =>
                 },
             },
             // A signing check, moved here from Privacy and Sites (2026-11-13).
-            switchRow('privacy-hardware', 'Hardware cross-check', Icon.UsbIcon, ['privacy', 'alwaysRequireHwExplicitConfirm'], {
-                line: 'Confirm path and address every sign',
+            switchRow('privacy-hardware', t('screen.Settings.hardwareCrossCheck', undefined, 'Hardware cross-check'), Icon.UsbIcon, ['privacy', 'alwaysRequireHwExplicitConfirm'], {
+                line: t('screen.Settings.confirmEverySign', undefined, 'Confirm path and address every sign'),
                 help: t('settings.privacy.requireTheIVeVerified'),
                 saveError: t('settings.privacy.couldNotSaveThisPrivacy'),
             }),
         ] },
-        { label: 'Emergency', rows: [
+        { label: t('screen.Settings.emergency', undefined, 'Emergency'), rows: [
             // A chevron row opening the Panic Mode page (confirm, or the
             // status and Deactivate while a freeze runs).
-            row('security-panic', 'Panic mode', Icon.ZapIcon, PanicModePage, { onDone: () => onReturnTo('g-security') }, panicRowSummary),
-            row('security-duress', 'Duress passphrase', Icon.LockIcon, SafetySection, { only: 'duress' }, () => {
+            row('security-panic', t('settings.panic.panicMode', undefined, 'Panic mode'), Icon.ZapIcon, PanicModePage, { onDone: () => onReturnTo('g-security') }, panicRowSummary),
+            row('security-duress', t('settings.duress.duressPassphrase', undefined, 'Duress passphrase'), Icon.LockIcon, SafetySection, { only: 'duress' }, () => {
                 const set = safeRead(isDuressConfigured);
-                return set === null ? '-' : (set ? 'Set' : 'Not set');
+                return set === null
+                    ? '-'
+                    : (set
+                        ? t('settings.duress.set', undefined, 'Set')
+                        : t('addressPreferences.notSet', undefined, 'Not set'));
             }),
         ] },
     ];
@@ -2135,37 +2300,37 @@ function securityRowGroups({ password, row, shell, holdAvailable, onOpen = () =>
  * on-chain labels under, so those rows never show for it (their pages
  * would be blank or refused).
  */
-function backupRowGroups({ backup, row }) {
+function backupRowGroups({ backup, row, onOpen = () => {} }) {
     const seedless = isHardwareWallet(backup?.activeWallet);
     return [
-        { label: 'Wallet backup', rows: seedless ? [] : [
+        { label: t('settings.backup.walletBackupFileType', undefined, 'Wallet backup'), rows: seedless ? [] : [
             // Each action page lands straight on its form, its one step
             // before the result (no intro row with a second button).
-            row('backup-export', 'Encrypted backup file', Icon.SaveIcon, BackupSection, { ...backup, only: 'export', direct: true }, () => 'Password-protected file'),
-            row('backup-phrase', 'Recovery phrase', Icon.KeyIcon, BackupSection, { ...backup, only: 'phrase', direct: true }, () => 'Show the words with your password'),
-            row('backup-test', 'Test backup', Icon.VerifyIcon, BackupSection, { ...backup, only: 'test', direct: true }, () => 'Check a phrase against this wallet'),
+            row('backup-export', t('screen.Settings.encryptedBackupFile', undefined, 'Encrypted backup file'), Icon.SaveIcon, BackupSection, { ...backup, only: 'export', direct: true }, () => t('screen.Settings.passwordProtectedFile', undefined, 'Password-protected file')),
+            row('backup-phrase', t('importWallet.recoveryPhrase', undefined, 'Recovery phrase'), Icon.KeyIcon, BackupSection, { ...backup, only: 'phrase', direct: true }, () => t('screen.Settings.showWordsWithPassword', undefined, 'Show the words with your password')),
+            row('backup-test', t('settings.backup.testBackup', undefined, 'Test backup'), Icon.VerifyIcon, BackupSection, { ...backup, only: 'test', direct: true }, () => t('screen.Settings.checkPhraseAgainstWallet', undefined, 'Check a phrase against this wallet')),
         ] },
-        { label: 'Labels and contacts', rows: [
+        { label: t('screen.Settings.labelsAndContacts', undefined, 'Labels and contacts'), rows: [
             // Moved here from Privacy and Sites, beside Publish labels (2026-11-13).
-            switchRow('privacy-labels', 'Labels survive restore', Icon.BookIcon, ['privacy', 'labelsSurviveRestore'], {
-                line: 'Back up label edits on-chain',
+            switchRow('privacy-labels', t('settings.privacy.labelsSurviveRestore', undefined, 'Labels survive restore'), Icon.BookIcon, ['privacy', 'labelsSurviveRestore'], {
+                line: t('screen.Settings.backUpLabelEdits', undefined, 'Back up label edits on-chain'),
                 help: t('settings.privacy.inTheBrowserExtensionBatch'),
                 saveError: t('settings.privacy.couldNotSaveThisPrivacy'),
             }),
             ...(seedless ? [] : [
-                row('backup-publish', 'Publish labels on-chain', Icon.UploadIcon, BackupSection, { ...backup, only: 'publish', direct: true }, () => 'Encrypted, readable only by this wallet'),
+                row('backup-publish', t('settings.backup.publishLabelsOnChain', undefined, 'Publish labels on-chain'), Icon.UploadIcon, BackupSection, { ...backup, only: 'publish', direct: true }, () => t('screen.Settings.encryptedForThisWallet', undefined, 'Encrypted, readable only by this wallet')),
                 // A short title for the header (G01, operator walk 2026-11-15);
                 // the page's top notice carries the full explanation.
-                row('backup-restore', 'Restore contacts', Icon.DownloadIcon, BackupSection, { ...backup, only: 'restore', direct: true }, () => 'Find labels and contacts saved on-chain'),
+                row('backup-restore', t('screen.Settings.restoreContacts', undefined, 'Restore contacts'), Icon.DownloadIcon, BackupSection, { ...backup, only: 'restore', direct: true }, () => t('screen.Settings.findSavedLabelsAndContacts', undefined, 'Find labels and contacts saved on-chain')),
             ]),
-            // A chevron row that opens the Export contacts page (JSON or CSV).
-            row('backup-contacts-export', 'Export contacts', Icon.UsersIcon, ContactsExportPage, {}, () => 'As JSON or CSV'),
+            row('backup-contacts-export', t('settings.contacts.exportContactsPage', undefined, 'Export contacts'), Icon.UsersIcon, ContactsExportPage, {}, () => t('contacts.settings.exportRowLine', undefined, t('screen.Settings.asJsonOrCsv', undefined, 'As JSON or CSV'))),
             // A chevron row that opens the file picker on this page.
             {
                 id: 'backup-contacts-import',
-                title: 'Import contacts',
+                title: t('screen.Settings.importContacts', undefined, 'Import contacts'),
                 icon: Icon.UsersIcon,
-                line: 'JSON or CSV file, up to 2 MB',
+                line: t('contacts.settings.importRowLine', undefined, t('screen.Settings.contactFileLimit', undefined, 'JSON or CSV file, up to 2 MB')),
+                onOpenReview: () => onOpen('backup-contacts-import-review'),
                 control: { kind: 'custom', Component: ContactsImportInlineRow },
             },
         ] },
@@ -2185,21 +2350,21 @@ const REDUCED_MOTION_ICONS = { auto: Icon.GearIcon, always: Icon.PauseIcon, neve
  */
 function appearanceRowGroups({ onOpen = () => {}, onOpenToken, onClosePage = () => {}, balancesScope = null } = {}) {
     return [
-        { label: 'Look', rows: [
+        { label: t('renameAccount.look', undefined, 'Look'), rows: [
             {
                 id: 'appearance-theme',
-                title: 'Theme',
+                title: t('settings.appearance.theme', undefined, 'Theme'),
                 icon: Icon.PaletteIcon,
                 Component: ThemePage,
                 summary: themeRowSummary,
             },
             {
                 id: 'appearance-motion',
-                title: 'Reduce motion',
+                title: t('screen.Settings.reduceMotion', undefined, 'Reduce motion'),
                 icon: Icon.PauseIcon,
-                line: 'Turns off sliding and fading animations',
+                line: t('screen.Settings.reduceMotionLine', undefined, 'Turns off sliding and fading animations'),
                 help: t('settings.help.appearance.reducedMotion'),
-                saveError: 'Could not save appearance settings. Try again.',
+                saveError: t('screen.AppearanceSection.saveFailed', undefined, "Couldn't save appearance settings. Try again."),
                 control: {
                     kind: 'select',
                     value: (st) => st.reducedMotion || 'auto',
@@ -2210,24 +2375,24 @@ function appearanceRowGroups({ onOpen = () => {}, onOpenToken, onClosePage = () 
                     patch: (value) => ({ reducedMotion: value }),
                 },
             },
-            switchRow('privacy-haptics', 'Haptic feedback', Icon.ZapIcon, ['privacy', 'hapticsEnabled'], {
-                line: 'Vibrate on taps and alerts',
+            switchRow('privacy-haptics', t('settings.privacy.hapticFeedback', undefined, 'Haptic feedback'), Icon.ZapIcon, ['privacy', 'hapticsEnabled'], {
+                line: t('screen.Settings.hapticFeedbackLine', undefined, 'Vibrate on taps and alerts'),
                 help: t('settings.privacy.allowVibrationForTapSuccess'),
                 defaultOn: true,
                 saveError: t('settings.privacy.couldNotSaveThisPrivacy'),
             }),
-            switchRow('appearance-learn', 'Learn mode', Icon.InfoIcon, 'learnMode', {
-                line: 'Plain-language notes on confirm screens',
+            switchRow('appearance-learn', t('screen.Settings.learnMode', undefined, 'Learn mode'), Icon.InfoIcon, 'learnMode', {
+                line: t('screen.Settings.learnModeLine', undefined, 'Plain-language notes on confirm screens'),
                 help: t('settings.developer.addsPlainLanguageExplanationsTo'),
             }),
         ] },
-        { label: 'Language and region', rows: [
+        { label: t('screen.Settings.languageAndRegion', undefined, 'Language and region'), rows: [
             // A pick on the Language or Fiat Currency page returns here. Both
             // draw their own screen so the search sits behind the title-bar
             // filter button (G04, G95); Fiat Currency is FiatCurrencyPicker.
             {
                 id: 'appearance-language',
-                title: 'Language',
+                title: t('settings.languageRegion.language', undefined, 'Language'),
                 icon: Icon.MessageIcon,
                 Component: LanguagePage,
                 ownsScreen: true,
@@ -2236,7 +2401,7 @@ function appearanceRowGroups({ onOpen = () => {}, onOpenToken, onClosePage = () 
             },
             {
                 id: 'appearance-currency',
-                title: 'Fiat currency',
+                title: t('settings.languageRegion.fiatCurrency', undefined, 'Fiat currency'),
                 icon: Icon.DollarIcon,
                 Component: CurrencyPage,
                 ownsScreen: true,
@@ -2244,22 +2409,22 @@ function appearanceRowGroups({ onOpen = () => {}, onOpenToken, onClosePage = () 
                 summary: currencyRowSummary,
             },
         ] },
-        { label: 'Balances', rows: [
+        { label: t('balances.balances', undefined, 'Balances'), rows: [
             {
                 id: 'display-balances',
-                title: 'Hide small balances',
+                title: t('settings.display.hideSmallBalances', undefined, 'Hide small balances'),
                 icon: Icon.CoinsIcon,
                 Component: HideSmallBalancesPage,
                 props: { walletId: balancesScope?.walletId || null, accountId: balancesScope?.accountId || null },
                 summary: smallBalancesSummary,
             },
-            switchRow('display-unknown', 'Hide unknown tokens', Icon.EyeOffIcon, 'hideUnknownTokens', {
-                line: 'No name or image, never touched',
+            switchRow('display-unknown', t('settings.display.hideUnknownTokens', undefined, 'Hide unknown tokens'), Icon.EyeOffIcon, 'hideUnknownTokens', {
+                line: t('screen.Settings.unknownTokensLine', undefined, 'No name or image, never touched'),
                 help: t('settings.display.collapseUnpricedTokensWithoutA'),
             }),
             {
                 id: 'display-number-format',
-                title: 'Number format',
+                title: t('screen.Settings.numberFormat', undefined, 'Number format'),
                 icon: Icon.GridIcon,
                 Component: NumberFormatPage,
                 // Its Display format field opens the Display Format picker page.
@@ -2267,46 +2432,46 @@ function appearanceRowGroups({ onOpen = () => {}, onOpenToken, onClosePage = () 
                 summary: numberFormatSummary,
             },
         ] },
-        { label: 'Tokens and lists', rows: [
+        { label: t('screen.Settings.tokensAndLists', undefined, 'Tokens and lists'), rows: [
             // The star and the hide button show on Home's coin, token and
             // collectible rows (BalanceList, CollectiblesView); pickers list
             // pinned tokens first and fold hidden ones, but carry no buttons.
-            switchRow('display-pin', 'Pin button on rows', Icon.EyeIcon, 'showPinAffordance', {
-                line: 'Shows a star on token rows to pin a token to the top of Home',
-                help: 'The star shows on the coin, token and collectible rows on Home. A pinned token stays at the top of Home and of the token pickers, and never folds into small balances.',
+            switchRow('display-pin', t('screen.Settings.pinButtonOnRows', undefined, 'Pin button on rows'), Icon.EyeIcon, 'showPinAffordance', {
+                line: t('screen.Settings.pinButtonLine', undefined, 'Shows a star on token rows to pin a token to the top of Home'),
+                help: t('screen.Settings.pinButtonHelp', undefined, 'The star shows on the coin, token and collectible rows on Home. A pinned token stays at the top of Home and of the token pickers, and never folds into small balances.'),
             }),
-            switchRow('display-hide', 'Hide button on rows', Icon.EyeOffIcon, 'showHideAffordance', {
-                line: 'Shows a hide button on token rows; hidden tokens move to the Hidden list in Tokens and fold to the end of Home and pickers',
-                help: 'The button shows on the coin, token and collectible rows on Home. A hidden token is listed under Hidden on the Tokens page below, where you can unhide it. On Home and in the token pickers it moves into the closed "Show hidden tokens" group at the end of the list.',
+            switchRow('display-hide', t('screen.Settings.hideButtonOnRows', undefined, 'Hide button on rows'), Icon.EyeOffIcon, 'showHideAffordance', {
+                line: t('screen.Settings.hideButtonLine', undefined, 'Shows a hide button on token rows; hidden tokens move to the Hidden list in Tokens and fold to the end of Home and pickers'),
+                help: t('screen.Settings.hideButtonHelp', undefined, 'The button shows on the coin, token and collectible rows on Home. A hidden token is listed under Hidden on the Tokens page below, where you can unhide it. On Home and in the token pickers it moves into the closed "Show hidden tokens" group at the end of the list.'),
             }),
             {
                 id: 'display-tokens',
-                title: 'Tokens',
+                title: t('home.tabs.tokens', undefined, 'Tokens'),
                 icon: Icon.TokenListIcon,
                 Component: TokenListsSection,
                 // The page draws its own header (filter and plus) and opens
                 // the token pages and Add Watched Token itself.
                 ownsScreen: true,
                 props: { onOpenToken, onOpenPage: onOpen },
-                summary: () => 'Watched, pinned and hidden',
+                summary: () => t('screen.Settings.tokensSummary', undefined, 'Watched, pinned and hidden'),
             },
             // Each opens a confirm page that says what changes, with one button
             // (G104: no modal); its Done returns here.
             {
                 id: 'display-lists',
-                title: 'Clear remembered network filters',
+                title: t('screen.Settings.clearRememberedNetworkFilters', undefined, 'Clear remembered network filters'),
                 icon: Icon.FilterIcon,
                 Component: ClearNetworkFiltersPage,
                 props: { onDone: onClosePage },
-                summary: () => 'Each list forgets the network you last picked and shows all networks again',
+                summary: () => t('screen.Settings.clearFiltersSummary', undefined, 'Each list forgets the network you last picked and shows all networks again'),
             },
             {
                 id: 'display-reset',
-                title: 'Reset display settings',
+                title: t('settings.display.resetDisplaySettings', undefined, 'Reset display settings'),
                 icon: Icon.RefreshIcon,
                 Component: ResetDisplayPage,
                 props: { onDone: onClosePage },
-                summary: () => 'Puts theme, language, currency, number format and the options on this page back to their defaults',
+                summary: () => t('screen.Settings.resetDisplaySummary', undefined, 'Puts theme, language, currency, number format and the options on this page back to their defaults'),
             },
         ] },
     ];
@@ -2315,12 +2480,12 @@ function appearanceRowGroups({ onOpen = () => {}, onOpenToken, onClosePage = () 
 // Clipboard auto-clear presets (2026-11-13 CALL), in seconds, replacing the
 // free number; a stored value off the list stays listed as its own choice.
 const CLIPBOARD_PRESETS = [
-    { value: 0, label: 'Off' },
-    { value: 30, label: '30 seconds' },
-    { value: 60, label: '1 minute' },
-    { value: 120, label: '2 minutes' },
-    { value: 300, label: '5 minutes' },
-    { value: 600, label: '10 minutes' },
+    { value: 0, label: t('settings.privacy.off', undefined, 'Off') },
+    { value: 30, label: t('screen.Settings.thirtySeconds', undefined, '30 seconds') },
+    { value: 60, label: t('screen.Settings.oneMinute', undefined, '1 minute') },
+    { value: 120, label: t('screen.Settings.twoMinutes', undefined, '2 minutes') },
+    { value: 300, label: t('settings.developer.5Minutes', undefined, '5 minutes') },
+    { value: 600, label: t('settings.developer.10Minutes', undefined, '10 minutes') },
 ];
 
 function clipboardSeconds(st) {
@@ -2332,16 +2497,19 @@ function clipboardOptions(st) {
     const seconds = clipboardSeconds(st);
     const options = CLIPBOARD_PRESETS.map((o) => ({ value: String(o.value), label: o.label }));
     if (!CLIPBOARD_PRESETS.some((o) => o.value === seconds)) {
-        options.push({ value: String(seconds), label: `${seconds} ${seconds === 1 ? 'second' : 'seconds'}` });
+        options.push({
+            value: String(seconds),
+            label: t('locked.countdown.seconds', { count: seconds }, '{count, plural, one {# second} other {# seconds}}'),
+        });
     }
     return options;
 }
 
 const FORM_DRAFT_PRESETS = [
-    { value: FORM_DRAFT_TTL_OFF, label: 'Off' },
-    { value: FORM_DRAFT_TTL_1H, label: '1 hour' },
-    { value: FORM_DRAFT_TTL_24H, label: '24 hours' },
-    { value: FORM_DRAFT_TTL_7D, label: '7 days' },
+    { value: FORM_DRAFT_TTL_OFF, label: t('settings.privacy.off', undefined, 'Off') },
+    { value: FORM_DRAFT_TTL_1H, label: t('settings.developer.1Hour', undefined, '1 hour') },
+    { value: FORM_DRAFT_TTL_24H, label: t('settings.privacy.24Hours', undefined, '24 hours') },
+    { value: FORM_DRAFT_TTL_7D, label: t('history.filters.last7Days', undefined, '7 days') },
 ];
 
 function formDraftMs(st) {
@@ -2354,7 +2522,10 @@ function formDraftOptions(st) {
     const options = FORM_DRAFT_PRESETS.map((o) => ({ value: String(o.value), label: o.label }));
     if (!FORM_DRAFT_PRESETS.some((o) => o.value === ms)) {
         const hours = Math.round(ms / 3_600_000);
-        options.push({ value: String(ms), label: `${hours} ${hours === 1 ? 'hour' : 'hours'}` });
+        options.push({
+            value: String(ms),
+            label: t('locked.countdown.hours', { count: hours }, '{count, plural, one {# hour} other {# hours}}'),
+        });
     }
     return options;
 }
@@ -2382,29 +2553,31 @@ function privacyRowGroups({ sections, sitesSummary, onClosePage = () => {} }) {
     });
     const torLive = shellCapabilities().socksProxy;
     const tor = torLive
-        ? sw('privacy-tor', 'Tor routing', Icon.BroadcastIcon, 'torRouting', {
-            line: 'Send wallet traffic through Tor',
+        ? sw('privacy-tor', t('settings.privacy.torRouting', undefined, 'Tor routing'), Icon.BroadcastIcon, 'torRouting', {
+            line: t('screen.Settings.torRoutingLine', undefined, 'Send wallet traffic through Tor'),
             help: t('settings.privacy.desktopOnlySendWalletTraffic'),
         })
         // A shell that cannot proxy shows the switch off and disabled: its
         // stored desktop preference cannot affect traffic here.
         : {
-            ...sw('privacy-tor', 'Tor routing', Icon.BroadcastIcon, 'torRouting', {
-                line: isNativeShell() ? t('settings.privacy.notAvailableInNativeApp') : 'Desktop app only, not available here',
+            ...sw('privacy-tor', t('settings.privacy.torRouting', undefined, 'Tor routing'), Icon.BroadcastIcon, 'torRouting', {
+                line: isNativeShell()
+                    ? t('settings.privacy.notAvailableInNativeApp')
+                    : t('screen.Settings.desktopOnlyUnavailable', undefined, 'Desktop app only, not available here'),
                 help: t('settings.help.privacy.tor'),
             }),
             control: { kind: 'switch', checked: () => false, patch: () => ({}), disabled: () => true },
         };
     return [
-        { label: 'Network and sites', rows: [
+        { label: t('screen.Settings.networkAndSites', undefined, 'Network and sites'), rows: [
             tor,
-            sw('privacy-price-data', 'Coin price data', Icon.LineChartIcon, 'priceDataEnabled', {
-                line: 'Prices and charts from CoinGecko',
+            sw('privacy-price-data', t('screen.Settings.coinPriceData', undefined, 'Coin price data'), Icon.LineChartIcon, 'priceDataEnabled', {
+                line: t('screen.Settings.coinPriceDataLine', undefined, 'Prices and charts from CoinGecko'),
                 help: t('settings.privacy.allowCoingeckoRequestsForNative'),
                 defaultOn: true,
             }),
-            sw('privacy-metadata', 'Token metadata', Icon.TokenIcon, 'metadataFetchEnabled', {
-                line: 'Token details from issuer sites',
+            sw('privacy-metadata', t('screen.Settings.tokenMetadata', undefined, 'Token metadata'), Icon.TokenIcon, 'metadataFetchEnabled', {
+                line: t('screen.Settings.tokenMetadataLine', undefined, 'Token details from issuer sites'),
                 help: t('settings.privacy.fetchTokenInformationStandardTis'),
                 defaultOn: true,
             }),
@@ -2412,7 +2585,7 @@ function privacyRowGroups({ sections, sitesSummary, onClosePage = () => {} }) {
             // It reuses the connected-sites section id, so it opens that page.
             ...(sections.has('connected-sites') ? [{
                 id: 'connected-sites',
-                title: 'Connected sites',
+                title: t('settings.connectedSites.connectedSites', undefined, 'Connected sites'),
                 icon: Icon.LinkIcon,
                 Component: ConnectedSitesSection,
                 props: {},
@@ -2422,20 +2595,20 @@ function privacyRowGroups({ sections, sitesSummary, onClosePage = () => {} }) {
         // Labels survive restore moved to Backup and Recovery and Hardware
         // cross-check to Security (2026-11-13), which left Change-address
         // rotation alone under its heading, so it joins the device card.
-        { label: 'Addresses and device', rows: [
-            sw('privacy-change-address', 'Change-address rotation', Icon.AddressIcon, 'changeAddressRotation', {
-                line: 'A new change address on each send',
+        { label: t('screen.Settings.addressesAndDevice', undefined, 'Addresses and device'), rows: [
+            sw('privacy-change-address', t('settings.privacy.changeAddressRotation', undefined, 'Change-address rotation'), Icon.AddressIcon, 'changeAddressRotation', {
+                line: t('screen.Settings.changeAddressLine', undefined, 'A new change address on each send'),
                 help: t('settings.privacy.importedKeyAndWatchOnly'),
             }),
-            sw('privacy-blur', 'Blur when the window loses focus', Icon.EyeOffIcon, 'blurOnBlur', {
-                line: 'Hide the wallet while you are away',
+            sw('privacy-blur', t('screen.Settings.blurWhenWindowLosesFocus', undefined, 'Blur when the window loses focus'), Icon.EyeOffIcon, 'blurOnBlur', {
+                line: t('screen.Settings.blurWalletLine', undefined, 'Hide the wallet while you are away'),
                 help: t('settings.privacy.blurTheEntireWalletDisplay'),
             }),
             {
                 id: 'privacy-clipboard',
-                title: 'Clipboard auto-clear',
+                title: t('settings.privacy.clipboardAutoClear', undefined, 'Clipboard auto-clear'),
                 icon: Icon.PasteIcon,
-                line: 'Clear copied values after',
+                line: t('screen.Settings.clearCopiedValuesAfter', undefined, 'Clear copied values after'),
                 help: t('settings.help.privacy.clipboardAutoClear'),
                 saveError: t('settings.privacy.couldNotSaveThisPrivacy'),
                 control: {
@@ -2447,9 +2620,9 @@ function privacyRowGroups({ sections, sitesSummary, onClosePage = () => {} }) {
             },
             {
                 id: 'privacy-form-drafts',
-                title: 'Form drafts',
+                title: t('screen.Settings.formDrafts', undefined, 'Form drafts'),
                 icon: Icon.DocumentIcon,
-                line: 'Keep half-filled forms for',
+                line: t('screen.Settings.keepFormDraftsFor', undefined, 'Keep half-filled forms for'),
                 help: t('settings.help.privacy.formDraftRetention'),
                 saveError: t('settings.privacy.couldNotSaveThisPrivacy'),
                 control: {
@@ -2462,13 +2635,13 @@ function privacyRowGroups({ sections, sitesSummary, onClosePage = () => {} }) {
             // Haptic feedback moved to Appearance (2026-11-13).
             {
                 id: 'privacy-reset',
-                title: 'Reset privacy settings',
+                title: t('settings.privacy.resetPrivacySettings', undefined, 'Reset privacy settings'),
                 icon: Icon.RefreshIcon,
                 // A confirm page of its own with the chevron, as display-reset
                 // is (G104): no inline button, no reset without a confirm.
                 Component: ResetPrivacyPage,
                 props: { onDone: onClosePage },
-                summary: () => 'Restore every privacy default',
+                summary: () => t('screen.Settings.restorePrivacyDefaults', undefined, 'Restore every privacy default'),
             },
         ] },
     ];
@@ -2486,47 +2659,37 @@ function SettingsRowGroupsPage({ label, groups, onOpen }) {
     // A failed load says so instead of leaving greyed controls.
     if (error) return <SettingsLoadError error={error} />;
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--xc-space-2)' }} aria-label={label}>
-            <style>{GROUP_ICON_CSS}</style>
+        <SettingsRowGroups label={label}>
             {groups.map((grp, index) => (
-                <div key={grp.label || `card-${index}`} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--xc-space-1)', border: 0, borderTop: 0, boxShadow: 'none', padding: 0, margin: 0 }}>
-                    {/* A page of one card shows no heading over it (2026-11-13); its list takes the page name. */}
-                    {grp.label ? (
-                        <div style={{ fontSize: 'var(--xc-text-xs)', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--xc-text-muted)', margin: 'var(--xc-space-2) var(--xc-space-1) 0' }}>{grp.label}</div>
-                    ) : null}
-                    {/* A card holding an inline control lets a dropdown open past the card edge. */}
-                    {/* Safari needs an explicit list role because this class removes list styling. */}
-                    <ul className={groupListStyles.list} role="list" aria-label={grp.label || label} style={{ border: '1px solid var(--xc-border)', borderRadius: 'var(--xc-radius-md)', background: 'var(--xc-surface)', overflow: grp.rows.some((r) => r.control) ? 'visible' : 'hidden' }}>
-                        {grp.rows.map((r) => {
-                            const RowIcon = r.icon;
-                            const leading = <span className={groupListStyles.rowIcon} aria-hidden="true" data-settings-group-icon="" style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}><RowIcon /></span>;
-                            if (r.control) {
-                                return (
-                                    <li key={r.id} data-settings-row-id={r.id}>
-                                        <SettingsInlineRow row={r} leading={leading} settings={settings} update={update} />
-                                    </li>
-                                );
-                            }
+                // A card holding an inline control lets a dropdown open past the card edge.
+                <SettingsRowGroup key={grp.label || `card-${index}`} label={grp.label} pageLabel={label} hasControls={grp.rows.some((r) => r.control)}>
+                    {grp.rows.map((r) => {
+                        const leading = <SettingsRowIcon icon={r.icon} />;
+                        if (r.control) {
                             return (
-                                // The id lets a search hit highlight this row.
-                                <li key={r.id} data-settings-row-id={r.id}>
-                                    <ListRow
-                                        type="button"
-                                        onClick={() => (r.navigate ? r.navigate() : onOpen(r.id))}
-                                        leading={leading}
-                                        title={r.title}
-                                        subtitle={r.summary(settings)}
-                                        // A row that needs another setting first stays listed,
-                                        // dimmed, with no chevron and no badge.
-                                        disabled={Boolean(r.disabledWhen?.(settings))}
-                                        chevron={!r.disabledWhen?.(settings)}
-                                    />
-                                </li>
+                                <SettingsGroupRow key={r.id} id={r.id}>
+                                    <SettingsInlineRow row={r} leading={leading} settings={settings} update={update} />
+                                </SettingsGroupRow>
                             );
-                        })}
-                    </ul>
-                </div>
+                        }
+                        return (
+                            <SettingsGroupRow key={r.id} id={r.id}>
+                                <ListRow
+                                    type="button"
+                                    onClick={() => (r.navigate ? r.navigate() : onOpen(r.id))}
+                                    leading={leading}
+                                    title={r.title}
+                                    subtitle={r.summary(settings)}
+                                    // A row that needs another setting first stays listed,
+                                    // dimmed, with no chevron and no badge.
+                                    disabled={Boolean(r.disabledWhen?.(settings))}
+                                    chevron={!r.disabledWhen?.(settings)}
+                                />
+                            </SettingsGroupRow>
+                        );
+                    })}
+                </SettingsRowGroup>
             ))}
-        </div>
+        </SettingsRowGroups>
     );
 }

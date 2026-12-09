@@ -36,7 +36,10 @@ function opts(extra = {}) {
         password: 'pw',
         chainRegistry: { get: () => ({ coin: 'bitcoin' }) },
         // advancedAction resolves a chain-gated action's version before its gate (XBRIDGE v4 is open everywhere).
-        sdkRegistry: { get: () => ({ actions: { composeActionString: () => ({ version: 4 }) } }) },
+        sdkRegistry: { get: () => ({ actions: { composeActionString: ({ action }) => ({
+            version: 4,
+            actionString: action === 'BATCH' ? 'BATCH|0|SEND|0|BTC|1|bcrt1qdest' : `${action}|4`,
+        }) } }) },
         chainId: 'bitcoin-regtest',
         from: FROM,
         to: DISPENSER,

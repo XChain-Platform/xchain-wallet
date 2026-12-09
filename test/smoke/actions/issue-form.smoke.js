@@ -193,7 +193,7 @@ assert.ok(
     'composer sets MINT_SUPPLY from the initial-mint field, defaulting to supply',
 );
 assert.ok(
-    /Initial mint cannot be more than the max supply/.test(src),
+    /Initial mint can't be more than the max supply/.test(src),
     'IssueTokenForm rejects an initial mint above the cap before it costs a fee',
 );
 assert.ok(

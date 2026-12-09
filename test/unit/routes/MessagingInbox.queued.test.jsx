@@ -141,6 +141,6 @@ describe('inbox key share with a signed-but-queued result', () => {
         });
         expect(utils.queryByRole('button', { name: 'Share My Key' })).toBeNull();
         expect(utils.queryByText(/Key shared/)).toBeNull();
-        expect(utils.getByText(/Do not submit this again/)).toBeTruthy();
+        expect(utils.getByText(/Don't submit this again/)).toBeTruthy();
     });
 });

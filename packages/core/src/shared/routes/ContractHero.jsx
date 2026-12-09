@@ -21,6 +21,9 @@ import { branding as brandingLib, registry as registryLib } from '@xchain-wallet
 import { AddressText } from '../../ui/AddressText.jsx';
 import { formatWithThousands, trimAmountTail } from '../utils/amountFormat.js';
 import { protocolCoinTickerFor } from '../../registry/nativeFee.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g13Staking.js';
 // The identity card's frame, mark, badge and lines are the oracle record's,
 // so the two G16 cards match.
 import identity from './OracleRecord.module.css';
@@ -47,13 +50,17 @@ function blockText(block) {
  * @param {string} coin
  */
 function holdingsLine(rows, coin) {
-    if (rows.length === 0) return 'Holds no tokens';
+    if (rows.length === 0) return t('screen.ContractHero.holdsNoTokens', {}, "Holds no tokens");
     const lead = rows.find((r) => String(r.tick).toUpperCase() === coin) || rows[0];
     const ordered = [lead, ...rows.filter((r) => r !== lead)];
     const parts = ordered.map((r) => `${amountText(r.quantity)} ${r.tick}`);
-    if (parts.length === 1) return `Holds ${parts[0]}`;
-    if (parts.length === 2) return `Holds ${parts[0]} and ${parts[1]}`;
-    return `Holds ${parts[0]}, ${parts[1]} and ${parts.length - 2} more`;
+    if (parts.length === 1) return t('screen.ContractHero.holdsOne', { first: parts[0] }, "Holds {first}");
+    if (parts.length === 2) return t('screen.ContractHero.holdsTwo', { first: parts[0], second: parts[1] }, "Holds {first} and {second}");
+    return t('screen.ContractHero.holdsMore', {
+        first: parts[0],
+        second: parts[1],
+        count: parts.length - 2,
+    }, "Holds {first}, {second} and {count} more");
 }
 
 /**
@@ -90,11 +97,13 @@ export function ContractHero({
 
     const coin = protocolCoinTickerFor(chainId);
     const holdingsText = holdingsError
-        ? 'Holdings unavailable'
-        : holdings == null ? 'Loading holdings…' : holdingsLine(holdings, coin);
+        ? t('screen.ContractHero.holdingsUnavailable', {}, "Holdings unavailable")
+        : holdings == null ? t('screen.ContractHero.loadingHoldings', {}, "Loading holdings…") : holdingsLine(holdings, coin);
     const callsText = callsTotal == null
         ? null
-        : `${formatWithThousands(String(callsTotal))} call${callsTotal === 1 ? '' : 's'}`;
+        : callsTotal === 1
+            ? t('screen.ContractHero.callCountOne', { count: formatWithThousands(String(callsTotal)) }, "{count} call")
+            : t('screen.ContractHero.callCountOther', { count: formatWithThousands(String(callsTotal)) }, "{count} calls");
 
     return (
         <section className={identity.identityCard} aria-labelledby={titleId} data-contract-identity="">
@@ -120,7 +129,7 @@ export function ContractHero({
                 <p className={`${identity.identityAddress} ${local.identityAddressRow}`}>
                     <AddressText address={contractAddress} size="sm" className={local.identityMono} />
                     <span className={local.heroCopy}>
-                        <CopyButton value={contractAddress} label="Copy Contract Address" iconOnly />
+                        <CopyButton value={contractAddress} label={t('screen.ContractHero.copyContractAddress', {}, "Copy Contract Address")} iconOnly />
                     </span>
                 </p>
             ) : null}
@@ -130,13 +139,13 @@ export function ContractHero({
                 <p className={`${identity.identityLine} ${local.identityPublished}`}>
                     {owner ? (
                         <>
-                            <span>Published by</span>
+                            <span>{t('screen.ContractHero.publishedBy', {}, "Published by")}</span>
                             {isOwner
-                                ? <span>you,</span>
+                                ? <span>{t('screen.ContractHero.youComma', {}, "you,")}</span>
                                 : <><AddressText address={String(owner)} size="sm" className={local.identityOwner} /><span aria-hidden="true">,</span></>}
                         </>
-                    ) : <span>Publisher unknown,</span>}
-                    <span>block {blockText(deployBlock)}</span>
+                    ) : <span>{t('screen.ContractHero.publisherUnknownComma', {}, "Publisher unknown,")}</span>}
+                    <span>{t('screen.StakeDetail.blockNumber', { block: blockText(deployBlock) }, "block {block}")}</span>
                     {callsText ? (
                         <>
                             <span aria-hidden="true">·</span>

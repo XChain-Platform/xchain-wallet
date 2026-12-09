@@ -192,8 +192,14 @@ assert.ok(
         && /shell = shellForVariant\(variant\)/.test(webApp),
     'web App.jsx wraps in <MessagingProvider shell={shellForVariant(variant)}>',
 );
+// App imports the small startup client's namespace and wraps it in a facade
+// that loads the complete messaging client on first use of any other method
+// (parity pinned by test/unit/web/startupMessagingFacade.test.js), and that
+// facade is what the provider receives.
 assert.ok(
-    /import\s+\*\s+as\s+messaging/.test(webApp),
+    /import\s+\*\s+as\s+startupMessaging from '\.\/startupMessaging\.js';/.test(webApp)
+        && /const messaging = startupMessaging\.createMessagingFacade\(startupMessaging\);/.test(webApp)
+        && /<MessagingProvider\s+shell=\{shell\}\s+messaging=\{messaging\}>/.test(webApp),
     'web App.jsx imports the messaging module namespace',
 );
 for (const route of [

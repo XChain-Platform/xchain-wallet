@@ -21,14 +21,16 @@ import { FormErrorSummary } from './FormErrorSummary.jsx';
 import { FormErrorsContext } from './formErrors.js';
 import { PageNoticeHostContext } from './PageNotice.jsx';
 import { submitOnlyFromLastField } from './formEnter.js';
-import { Button } from './Button.jsx';
+import { StartupButton } from './StartupButton.jsx';
+
+const isButtonType = (type) => type === StartupButton || type?.__xchainButton === true;
 import styles from './FormPage.module.css';
 
 /** Give the main submit action the success treatment while preserving explicit alternatives. */
 function successSubmits(node) {
     return Children.map(node, (child) => {
         if (!isValidElement(child)) return child;
-        if (child.type === Button) {
+        if (isButtonType(child.type)) {
             if (child.props?.type === 'submit'
                 && (child.props.variant == null || child.props.variant === 'primary')) {
                 return cloneElement(child, { variant: 'success' });
@@ -47,7 +49,7 @@ function hasSubmitButton(node) {
     let found = false;
     const visit = (current) => Children.forEach(current, (child) => {
         if (found || !isValidElement(child)) return;
-        if (child.type === Button) {
+        if (isButtonType(child.type)) {
             if (child.props?.type === 'submit') found = true;
             return;
         }
@@ -69,7 +71,7 @@ function successLastPrimary(node) {
     let hasSuccess = false;
     const find = (current) => Children.forEach(current, (child) => {
         if (!isValidElement(child)) return;
-        if (child.type === Button) {
+        if (isButtonType(child.type)) {
             if (child.props.variant === 'success') hasSuccess = true;
             if (child.props.variant == null || child.props.variant === 'primary') last = child;
             return;
@@ -83,7 +85,7 @@ function successLastPrimary(node) {
     const visit = (current) => Children.map(current, (child) => {
         if (!isValidElement(child)) return child;
         if (child === last) return cloneElement(child, { variant: 'success' });
-        if (child.type === Button) return child;
+        if (isButtonType(child.type)) return child;
         if (child.props?.children != null) {
             return cloneElement(child, undefined, visit(child.props.children));
         }

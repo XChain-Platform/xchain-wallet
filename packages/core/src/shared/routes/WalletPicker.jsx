@@ -16,6 +16,8 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/walletPicker.js';
 import '../../i18n/locales/en/settings.js';
 import '../../i18n/locales/en/walletDetails.js';
+import '../../i18n/locales/en/screens/g15.js';
+import '../../i18n/locales/en/screens/pinned22.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import styles from './ActionsMenu.module.css';
 import pickerStyles from './WalletPicker.module.css';
@@ -74,7 +76,7 @@ export function WalletPicker({
     useEffect(() => {
         let cancelled = false;
         if (typeof messaging.listWallets !== 'function') {
-            setError('Wallet switching is not available here.');
+            setError(t('screen.pinned22.walletSwitchUnavailable', undefined, "Wallet switching isn't available here."));
             return undefined;
         }
         Promise.resolve()
@@ -82,7 +84,7 @@ export function WalletPicker({
             .then((list) => { if (!cancelled) setWallets(Array.isArray(list) ? list : []); })
             .catch((err) => {
                 if (!cancelled) {
-                    setError(userFacingMessage(err, 'Could not load your wallets. Try again.'));
+                    setError(userFacingMessage(err, t('screen.pinned22.walletLoadFailed', undefined, "Couldn't load your wallets. Try again.")));
                 }
             });
         return () => { cancelled = true; };
@@ -101,7 +103,11 @@ export function WalletPicker({
             await onSwitch(walletId);
             onBack();
         } catch (err) {
-            setSwitchError(userFacingMessage(err, 'Could not switch wallets. Try again.'));
+            setSwitchError(userFacingMessage(err, t(
+                'screen.WalletPicker.switchFailed',
+                undefined,
+                "Couldn't switch wallets. Try again.",
+            )));
         } finally {
             switchingRef.current = false;
             setSwitchingWalletId(null);
@@ -214,7 +220,7 @@ export function WalletPicker({
                                 onClick={() => (onShowDetails ? onShowDetails(w.id) : handleSelect(w.id, active))}
                                 disabled={switching}
                                 aria-current={active ? 'true' : undefined}
-                                leading={<span aria-hidden="true" style={{ '--xc-avatar-shape': tileRadius(readWalletTile(w.id).shape), display: 'inline-flex' }}><IdentityAvatar name={w.name || 'Wallet'} text={walletTileText(w.name)} seed={w.id} context="list" variant="asset" tone={readWalletTile(w.id).colour} src={readWalletTile(w.id).image || null} /></span>}
+                                leading={<span aria-hidden="true" style={{ '--xc-avatar-shape': tileRadius(readWalletTile(w.id).shape), display: 'inline-flex' }}><IdentityAvatar name={w.name || t('settings.backup.walletFallback', undefined, 'Wallet')} text={walletTileText(w.name)} seed={w.id} context="list" variant="asset" tone={readWalletTile(w.id).colour} src={readWalletTile(w.id).image || null} /></span>}
                                 title={w.name || t('walletPicker.unnamed')}
                                 // The full name stays readable when a long one is cut short.
                                 tooltip={w.name || undefined}

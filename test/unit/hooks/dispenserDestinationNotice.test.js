@@ -48,14 +48,14 @@ describe('dispenserDestinationNotice', () => {
         // 0.035 buys 3 fills at 0.01 each; the network keeps the other 0.005.
         const n = dispenserDestinationNotice({ dispensers: [entry()], payer: PAYER, amount: '0.035' });
         expect(n.summary).toBe('This pays dispenser #9001: you would receive 15 DOGI; '
-            + 'the other 0.005 BTC buys no whole fill and is not refunded.');
+            + 'the other 0.005 BTC buys no whole fill and isn\'t refunded.');
     });
 
     it('names the payment token in the kept remainder of a token-paid fill', () => {
         const n = dispenserDestinationNotice({
             dispensers: [entry({ get_tick: 'XCHAIN', get_amount: '5' })], payer: PAYER, amount: '12',
         });
-        expect(n.summary).toMatch(/you would receive 10 DOGI; the other 2 XCHAIN buys no whole fill and is not refunded/);
+        expect(n.summary).toMatch(/you would receive 10 DOGI; the other 2 XCHAIN buys no whole fill and isn't refunded/);
     });
 
     it('says an ownership dispenser keeps a payment past its single fill', () => {
@@ -64,14 +64,14 @@ describe('dispenserDestinationNotice', () => {
             payer: PAYER,
             amount: '0.03',
         });
-        expect(n.summary).toMatch(/you would receive ownership of DOGI; the other 0\.02 BTC buys nothing and is not refunded/);
+        expect(n.summary).toMatch(/you would receive ownership of DOGI; the other 0\.02 BTC buys nothing and isn't refunded/);
     });
 
-    it('caps at the escrow left and says the rest is not refunded', () => {
+    it('caps at the escrow left and says the rest isn\'t refunded', () => {
         const n = dispenserDestinationNotice({
             dispensers: [entry({ escrow_remaining: '10' })], payer: PAYER, amount: '0.05',
         });
-        expect(n.summary).toMatch(/you would receive 10 DOGI, all it has left; the rest of this payment is not refunded/);
+        expect(n.summary).toMatch(/you would receive 10 DOGI, all it has left; the rest of this payment isn't refunded/);
     });
 
     it('names the payment token when the amount buys no whole fill', () => {
@@ -86,7 +86,7 @@ describe('dispenserDestinationNotice', () => {
         expect(n.summary).toMatch(/below its price of 0\.01 BTC a fill and would buy nothing/);
     });
 
-    it('does not size a fiat-priced purchase', () => {
+    it('doesn\'t size a fiat-priced purchase', () => {
         const n = dispenserDestinationNotice({
             dispensers: [entry({ get_amount: '0', fiat_code: 'USD' }, { oracle: 'live' })],
             payer: PAYER,
@@ -125,7 +125,7 @@ describe('dispenserDestinationNotice', () => {
         )]);
     });
 
-    it('does not warn when the current estimate reaches one fiat-priced fill', () => {
+    it('doesn\'t warn when the current estimate reaches one fiat-priced fill', () => {
         const n = dispenserDestinationNotice({
             dispensers: [entry({
                 get_amount: '0', fiat_code: 'USD', fiat_amount: '0.2', oracle_address: null,
@@ -146,7 +146,7 @@ describe('dispenserDestinationNotice', () => {
             amount: '1',
         });
         expect(n.warnings).toHaveLength(2);
-        expect(n.warnings[0]).toMatch(/address you are sending from is not allowed to buy/);
+        expect(n.warnings[0]).toMatch(/address you are sending from isn't allowed to buy/);
         expect(n.warnings[1]).toMatch(/oracle has no current price/);
     });
 

@@ -19,6 +19,8 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/governance.js';
 import '../../i18n/locales/en/walletMenu.js';
+import '../../i18n/locales/en/screens/g07.js';
+import '../../i18n/locales/en/screens/g11.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { formatDecimalAmount } from '../utils/amountFormat.js';
 import { latestBallotRows, pollResultSummary, pollRowForDisplay } from './pollDisplay.js';
@@ -49,14 +51,26 @@ function whenText(row) {
     const now = Date.now() / 1000;
     const span = (secs) => {
         const a = Math.abs(secs);
-        if (a < 3600) return `${Math.max(1, Math.round(a / 60))} min`;
-        if (a < 86400) return `${Math.round(a / 3600)} h`;
+        if (a < 3600) return t('screen.GovernancePolls.minutes', {
+            count: Math.max(1, Math.round(a / 60)),
+        }, '{count} min');
+        if (a < 86400) return t('screen.GovernancePolls.hours', {
+            count: Math.round(a / 3600),
+        }, '{count} h');
         const d = Math.round(a / 86400);
-        return `${d} day${d === 1 ? '' : 's'}`;
+        return d === 1
+            ? t('components.durationSlider.oneDay', undefined, '1 day')
+            : t('screen.GovernancePolls.days', { count: d }, '{count} days');
     };
-    if (row.poll_status === 'pending' && row.start_time) return `Starts in ${span(row.start_time - now)}`;
-    if (row.end_time && row.end_time > now) return `Closing in ${span(row.end_time - now)}`;
-    if (row.end_time) return `Closed ${span(now - row.end_time)} ago`;
+    if (row.poll_status === 'pending' && row.start_time) return t('screen.GovernancePolls.startsIn', {
+        time: span(row.start_time - now),
+    }, 'Starts in {time}');
+    if (row.end_time && row.end_time > now) return t('screen.GovernancePolls.closingIn', {
+        time: span(row.end_time - now),
+    }, 'Closing in {time}');
+    if (row.end_time) return t('screen.pollDetail.closedAgo', {
+        time: span(now - row.end_time),
+    }, 'Closed {time} ago');
     return t('governance.closesAtBlock', { block: String(row.end_block ?? t('common.notAvailable')) });
 }
 
@@ -72,14 +86,14 @@ function voteWeightText(rows, tick) {
             .find((weight) => /^\d+(?:\.\d+)?$/.test(String(weight ?? '').trim()));
         return value === undefined ? [] : [String(value).trim()];
     });
-    if (weights.length !== addresses.length) return 'Counted at close';
+    if (weights.length !== addresses.length) return t('governance.detail.countedAtCloseShort', undefined, "Counted at close");
     return `${formatDecimalAmount(addDecimals(weights))} ${String(tick || '').trim()}`.trim();
 }
 
 function listStatus(row) {
-    if (row?.poll_status === 'pending') return 'Not started';
-    if (row?.poll_status === 'open' || !row?.poll_status) return 'Open';
-    return 'Closed';
+    if (row?.poll_status === 'pending') return t('governance.statusFilter.pending', undefined, "Not started");
+    if (row?.poll_status === 'open' || !row?.poll_status) return t('governance.statusFilter.open', undefined, "Open");
+    return t('governance.statusFilter.closed', undefined, "Closed");
 }
 
 function extractRows(resp) {
@@ -293,9 +307,9 @@ export function GovernancePolls({ walletId, onOpenPoll, onCreate, onDelegate, on
                             onChange={(event) => setStatusFilter(event.target.value)}
                         >
                             <Select.Option value="all" icon={<Icon.ListIcon />}>{t('governance.statusFilter.all')}</Select.Option>
-                            <Select.Option value="open" icon={<Icon.PlayIcon />}>{t('governance.statusFilter.open')}</Select.Option>
-                            <Select.Option value="pending" icon={<Icon.ClockIcon />}>{t('governance.statusFilter.pending')}</Select.Option>
-                            <Select.Option value="closed" icon={<Icon.LockIcon />}>{t('governance.statusFilter.closed')}</Select.Option>
+                            <Select.Option value="open" icon={<Icon.PlayIcon />}>{t('governance.statusFilter.open', undefined, 'Open')}</Select.Option>
+                            <Select.Option value="pending" icon={<Icon.ClockIcon />}>{t('governance.statusFilter.pending', undefined, 'Not started')}</Select.Option>
+                            <Select.Option value="closed" icon={<Icon.LockIcon />}>{t('governance.statusFilter.closed', undefined, 'Closed')}</Select.Option>
                         </Select>
                     </ListFilterMenu>
                     <div className={addMenuStyles.addMenuWrap} ref={addRef}>
@@ -344,7 +358,7 @@ export function GovernancePolls({ walletId, onOpenPoll, onCreate, onDelegate, on
             <Tabs
                 aria-label={t('governance.views.label')}
                 items={[
-                    { id: 'all', label: <span className={local.tabLabel}><Icon.GridIcon />{t('components.listPickerScreen.tabAll')}</span> },
+                    { id: 'all', label: <span className={local.tabLabel}><Icon.GridIcon />{t('components.listPickerScreen.tabAll', undefined, 'All')}</span> },
                     { id: 'votes', label: <span className={local.tabLabel}><Icon.UserIcon />{t('governance.views.myVotes')}</span> },
                     { id: 'polls', label: <span className={local.tabLabel}><Icon.HandshakeIcon />{t('governance.views.myPolls')}</span> },
                 ]}
@@ -413,7 +427,7 @@ export function GovernancePolls({ walletId, onOpenPoll, onCreate, onDelegate, on
             <ListPage>
                 <StatusMessage
                     variant="error"
-                    recovery={{ label: t('common.tryAgain'), onAction: () => setAddressesReload((value) => value + 1) }}
+                    recovery={{ label: t('common.tryAgain', undefined, 'Try Again'), onAction: () => setAddressesReload((value) => value + 1) }}
                 >
                     {error}
                 </StatusMessage>
@@ -424,10 +438,16 @@ export function GovernancePolls({ walletId, onOpenPoll, onCreate, onDelegate, on
     let empty = null;
     if (rows && rows.length === 0) {
         const copy = view === 'votes'
-            ? { title: 'No votes yet', body: 'Polls this wallet has voted in appear here.' }
+            ? {
+                title: t('screen.pollDetail.noVotesYet', undefined, 'No votes yet'),
+                body: t('screen.GovernancePolls.noVotesBody', undefined, 'Polls this wallet has voted in appear here.'),
+            }
             : view === 'polls'
-                ? { title: 'No polls yet', body: 'Polls created by this wallet appear here.' }
-                : { title: t('governance.empty.title'), body: t('governance.empty.body') };
+                ? {
+                    title: t('governance.empty.title', undefined, "No polls yet"),
+                    body: t('screen.GovernancePolls.noPollsBody', undefined, 'Polls created by this wallet appear here.'),
+                }
+                : { title: t('governance.empty.title', undefined, 'No polls yet'), body: t('governance.empty.body') };
         empty = <EmptyState title={copy.title} body={copy.body} />;
     }
     const questionList = rows && rows.length > 0 ? (
@@ -474,7 +494,7 @@ export function GovernancePolls({ walletId, onOpenPoll, onCreate, onDelegate, on
                             known={gauge.known}
                             emptyText={sharesKnown
                                 ? t('governance.card.noVotingWeight')
-                                : t('governance.detail.countedAtCloseShort')}
+                                : t('governance.detail.countedAtCloseShort', undefined, 'Counted at close')}
                             footer={(
                                 <span className={cardStyles.pool} data-governance-card-weight="">
                                     <span className={cardStyles.poolIcon} aria-hidden="true"><Icon.CoinsIcon /></span>
@@ -488,7 +508,7 @@ export function GovernancePolls({ walletId, onOpenPoll, onCreate, onDelegate, on
                             )}
                             trailingChip={yourVote ? {
                                 text: yourVote,
-                                label: `Your vote: ${yourVote}`,
+                                label: t('screen.GovernancePolls.yourVote', { vote: yourVote }, 'Your vote: {vote}'),
                                 testId: 'governance-poll-your-vote',
                             } : null}
                             onOpen={() => {
@@ -513,7 +533,7 @@ export function GovernancePolls({ walletId, onOpenPoll, onCreate, onDelegate, on
             notices={pollError ? (
                 <StatusMessage
                     variant="error"
-                    recovery={{ label: t('common.tryAgain'), onAction: () => setPollsReload((value) => value + 1) }}
+                    recovery={{ label: t('common.tryAgain', undefined, 'Try Again'), onAction: () => setPollsReload((value) => value + 1) }}
                 >
                     {pollError}
                 </StatusMessage>

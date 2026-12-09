@@ -83,8 +83,7 @@ assert.match(legs, /params\.LEGS = legs\.map\(/, 'two or more legs emit a LEGS a
 
 assert.match(legs, /NATIVE_MULTI_SEND/, 'native-coin multi-send has a typed refusal');
 assert.match(legs, /GATED_MULTI_SEND/, 'gated-tick multi-send has a typed refusal');
-assert.match(legs, /TOO_MANY_LEGS/, 'the recipient cap has a typed refusal');
-assert.match(legs, /export const MAX_SEND_LEGS = \d+/, 'the recipient cap is a named constant');
+assert.match(legs, /SEND_TOO_LARGE_FOR_ONE_TRANSACTION/, 'an oversized SEND has a typed refusal');
 for (const [name, src] of [['sendToken', sendFlow], ['buildSendPsbt', psbtFlow], ['host composeForConfirm', host]]) {
     assert.match(src, /assertMultiSendSupported\(\{/, `${name} refuses a native multi-send`);
     assert.match(src, /assertNoGatedLegs\(\{/, `${name} refuses a gated multi-send`);
@@ -94,7 +93,7 @@ for (const [name, src] of [['sendToken', sendFlow], ['buildSendPsbt', psbtFlow],
 
 const form = read('packages', 'core', 'src', 'shared', 'routes', 'Send.jsx');
 assert.match(form, /const isMultiSend = extraLegs\.length > 0;/, 'Send tracks extra recipients');
-const legsPayloads = form.match(/\.\.\.\(isMultiSend \? \{ legs: sendLegs \} : \{\}\)/g) || [];
+const legsPayloads = form.match(/\.\.\.\(isMultiSend \? \{ legs: sendLegs, sendCapacity: multiSendCapacity \} : \{\}\)/g) || [];
 assert.equal(legsPayloads.length, 2,
     'both submit paths (confirm-modal and the legacy review/watcher path) send legs, and only when multi');
 // The recipient list lives in the Payment section's Multi and Advanced tabs.
@@ -141,7 +140,7 @@ assert.match(live, /senderBefore - TOTAL_SENT/,
 console.log(
     'OK: send multi-recipient smoke (PC-52: flows/sendLegs owns the recipient list and all 3 '
     + 'SEND-composing paths use it; one leg still emits flat v0 params; native-coin, gated-tick '
-    + 'and leg-cap refusals present on every path; Send.jsx sends `legs` only for a real '
+    + 'and one-transaction size refusals present on every path; Send.jsx sends `legs` only for a real '
     + 'multi-recipient send, on both the confirm-modal and watcher paths; the regtest '
     + 'Playwright round trip drives the rows and reads every leg back off the chain)',
 );

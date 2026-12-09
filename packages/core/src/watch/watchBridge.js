@@ -3,6 +3,24 @@
 
 import { getNativePlugin } from '../shared/nativeShell.js';
 
+export async function resolveAppInfoVersion(
+    fallback,
+    { getPlugin = getNativePlugin } = {},
+) {
+    try {
+        const plugin = getPlugin('XChainWatch', { method: 'appInfo' });
+        if (typeof plugin?.appInfo !== 'function') return fallback;
+        const answer = await plugin.appInfo();
+        const version = typeof answer?.version === 'string' ? answer.version.trim() : '';
+        const build = typeof answer?.build === 'string' || typeof answer?.build === 'number'
+            ? String(answer.build).trim()
+            : '';
+        return version && build ? `${version} (${build})` : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
 export function createWatchBridge({ getPlugin = getNativePlugin } = {}) {
     async function invoke(method, payload) {
         try {

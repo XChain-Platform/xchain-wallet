@@ -432,7 +432,7 @@ afterEach(() => {
 });
 
 describe('Send flow with mocked messaging', () => {
-    it('does not show SDK text when loading send or receive addresses fails', async () => {
+    it('doesn\'t show SDK text when loading send or receive addresses fails', async () => {
         const sdkFailure = Object.assign(
             new Error('SDKHubError: request failed with status code 503\n    at load.js:4:2'),
             { name: 'SDKHubError', code: 'HUB_UNAVAILABLE' },
@@ -872,7 +872,7 @@ describe('Send flow with mocked messaging', () => {
 
         expect(freshToField).toHaveValue('');
         expect(await screen.findByText(
-            'This payment request requires a feature this wallet does not support.',
+            'This payment request requires a feature this wallet doesn\'t support.',
         )).toBeInTheDocument();
     });
 
@@ -886,11 +886,11 @@ describe('Send flow with mocked messaging', () => {
         fireEvent.blur(toField);
 
         expect(await screen.findByText(
-            'This payment request requires a feature this wallet does not support.',
+            'This payment request requires a feature this wallet doesn\'t support.',
         )).toBeInTheDocument();
     });
 
-    it('does not say the amount was cleared when the pasted link supplies one', async () => {
+    it('doesn\'t say the amount was cleared when the pasted link supplies one', async () => {
         mount();
         const toField = await screen.findByLabelText(/^To$/);
 
@@ -941,7 +941,7 @@ describe('Send flow with mocked messaging', () => {
 
         expect(toField).toHaveValue('');
         expect(await screen.findByText(
-            'This payment request names a network this wallet cannot use.',
+            'This payment request names a network this wallet can\'t use.',
         )).toBeInTheDocument();
     });
 
@@ -953,7 +953,7 @@ describe('Send flow with mocked messaging', () => {
         expect(screen.queryByText(/This address has a typo/i)).toBeNull();
 
         fireEvent.blur(toField);
-        expect(await screen.findByText(/This is not a valid address/i)).toBeInTheDocument();
+        expect(await screen.findByText(/This isn't a valid address/i)).toBeInTheDocument();
 
         fireEvent.change(toField, { target: { value: TO } });
         expect(screen.queryByText(/This address has a typo/i)).toBeNull();
@@ -968,7 +968,7 @@ describe('Send flow with mocked messaging', () => {
         });
 
         expect(toField).toHaveValue('abc');
-        expect(await screen.findByText(/This is not a valid address/i)).toBeInTheDocument();
+        expect(await screen.findByText(/This isn't a valid address/i)).toBeInTheDocument();
     });
 
     it('keeps a checksum typo on the form with the shared address copy', async () => {
@@ -1051,7 +1051,7 @@ describe('Send flow with mocked messaging', () => {
         expect(await screen.findByRole('combobox', { name: /^To/ })).toHaveValue(TO);
     });
 
-    it('warns when contacts cannot be refreshed before picking', async () => {
+    it('warns when contacts can\'t be refreshed before picking', async () => {
         const messaging = mount();
         await screen.findByLabelText(/^To$/);
         await waitFor(() => expect(messaging.listContacts).toHaveBeenCalledTimes(1));
@@ -1283,7 +1283,7 @@ describe('Send flow with mocked messaging', () => {
         });
     });
 
-    it('keeps a timed-out signed transaction retryable and does not sign it again', async () => {
+    it('keeps a timed-out signed transaction retryable and doesn\'t sign it again', async () => {
         const sdk = sdkBroadcastHarness(new Error('ETIMEDOUT after signing'));
         const messaging = mount({ sendResult: sdk.send, encoding: 'OP_RETURN' });
         await openPasswordConfirm(messaging);
@@ -1430,7 +1430,7 @@ describe('Send flow with mocked messaging', () => {
         ));
     });
 
-    it('does not fire completion UI effects after an in-flight send unmounts', async () => {
+    it('doesn\'t fire completion UI effects after an in-flight send unmounts', async () => {
         const build = deferred();
         const vibrate = vi.fn();
         vi.stubGlobal('navigator', { ...navigator, vibrate });
@@ -1450,7 +1450,7 @@ describe('Send flow with mocked messaging', () => {
         expect(vibrate).not.toHaveBeenCalled();
     });
 
-    it('drops the form draft when Approve dispatches so a lock mid-send cannot offer the payment again', async () => {
+    it('drops the form draft when Approve dispatches so a lock mid-send can\'t offer the payment again', async () => {
         const broadcast = deferred();
         const draftKey = `xc:formdraft:send:${WALLET_ID}`;
         const messaging = mount({

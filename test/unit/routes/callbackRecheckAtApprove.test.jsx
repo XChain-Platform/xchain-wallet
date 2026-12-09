@@ -144,7 +144,7 @@ describe('Execute callback reads the token again at Approve', () => {
         target.getIndexerWatermark.mockRejectedValue(new Error('fetch failed'));
         await approve();
         expect(await screen.findByText(
-            'Could not refresh callback terms, block height, and payout. Try again. Nothing was signed.',
+            'Couldn\'t refresh callback terms, block height, and payout. Try again. Nothing was signed.',
         )).toBeInTheDocument();
         expect(target.callbackAction).not.toHaveBeenCalled();
     });
@@ -161,7 +161,7 @@ describe('Execute callback reads the token again at Approve', () => {
         expect(await screen.findByText(
             "The token's issuer could not be confirmed, so this action is not available. Try again when the explorer answers. Nothing was signed.",
         )).toBeInTheDocument();
-        expect(screen.queryByText(/does not have a complete callback configuration/)).toBeNull();
+        expect(screen.queryByText(/doesn't have a complete callback configuration/)).toBeNull();
         expect(target.callbackAction).not.toHaveBeenCalled();
     });
 

@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TAB_BAR_DESTINATIONS } from '../../../packages/core/src/shared/routeRegistry.js';
-import { WALLET_TAB_BAR_IDS } from '../../../packages/core/src/shared/walletMenu.js';
+import { WALLET_TAB_BAR_IDS, walletMenuRow } from '../../../packages/core/src/shared/walletMenu.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -28,9 +28,15 @@ assert.deepEqual(TAB_BAR_DESTINATIONS, ['home', 'send', 'receive', 'history', 's
     'the compact bar has the approved five destinations');
 assert.ok(/TAB_BAR_DESTINATIONS\s*\.map\(tabRow\)/.test(barSrc),
     'tabs resolve through the catalogue row adapter');
+// Icons come from the startup icon set (ui/icons/startup.jsx) rather than the
+// full Icon barrel, to keep the barrel out of first load; the lookup is still
+// keyed by the catalogue row, and every tab's icon must be in the set.
+const tabIconKeys = (/const TAB_ICONS = \{([^}]*)\}/.exec(barSrc)?.[1] || '')
+    .split(',').map((s) => s.trim()).filter(Boolean);
 assert.ok(/walletMenuRow\(id\)/.test(barSrc)
     && /label:\s*t\(row\.labelKey\)/.test(barSrc)
-    && /Icon:\s*Icon\[row\.icon\]/.test(barSrc),
+    && /Icon:\s*TAB_ICONS\[row\.icon\]/.test(barSrc)
+    && TAB_BAR_DESTINATIONS.every((id) => tabIconKeys.includes(walletMenuRow(id).icon)),
     'tab labels resolve at render and icons come from walletMenuRow');
 assert.ok(/walletMenuRowVisible\(tab, \{ isSignerMode \}\)/.test(barSrc),
     'signer mode applies the catalogue spendable gate');

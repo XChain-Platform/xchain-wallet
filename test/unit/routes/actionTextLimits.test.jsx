@@ -150,12 +150,12 @@ describe('BroadcastForm text limits', () => {
 
         fireEvent.change(message, { target: { value: 'safe\u202eunsafe' } });
 
-        expect(screen.getAllByText('Message cannot contain text-direction control characters.').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Message can\'t contain text-direction control characters.').length).toBeGreaterThan(0);
         // G22: Announce stays enabled; the press is refused before compose.
         const submit = screen.getByRole('button', { name: 'Announce' });
         expect(submit.disabled).toBe(false);
         fireEvent.click(submit);
-        await waitFor(() => expect(screen.getAllByText('Message cannot contain text-direction control characters.').length).toBeGreaterThan(0));
+        await waitFor(() => expect(screen.getAllByText('Message can\'t contain text-direction control characters.').length).toBeGreaterThan(0));
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });
 });
@@ -249,7 +249,7 @@ describe('ComposeMessage text limit', () => {
         expect(messaging.composeMessageForConfirm).not.toHaveBeenCalled();
     });
 
-    it('does not look up a key or offer a session request for an invalid recipient', async () => {
+    it('doesn\'t look up a key or offer a session request for an invalid recipient', async () => {
         const messaging = mount(ComposeMessage, { chainId: BTC });
         const address = await screen.findByLabelText('Address');
 
@@ -329,12 +329,12 @@ describe('CallbackForm memo limit', () => {
 
         fireEvent.change(memo, { target: { value: 'safe\u0000unsafe' } });
 
-        expect(screen.getAllByText('Memo cannot contain control characters.').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Memo can\'t contain control characters.').length).toBeGreaterThan(0);
         // G22: the button stays enabled; the press is refused before compose.
         const submit = screen.getByRole('button', { name: 'Recall Tokens' });
         expect(submit.disabled).toBe(false);
         fireEvent.click(submit);
-        await waitFor(() => expect(screen.getAllByText('Memo cannot contain control characters.').length).toBeGreaterThan(0));
+        await waitFor(() => expect(screen.getAllByText('Memo can\'t contain control characters.').length).toBeGreaterThan(0));
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });
 });

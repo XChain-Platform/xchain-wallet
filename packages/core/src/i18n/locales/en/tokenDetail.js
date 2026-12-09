@@ -16,7 +16,6 @@ import { addEnglish } from '../../store.js';
 const messages = {
     'tokenDetail.rangeChange': '{range} change. {change}',
     'tokenDetail.tabs.label': 'Coin or token view',
-    'tokenDetail.tabs.actions': 'Actions',
     'tokenDetail.tabs.details': 'Details',
     'tokenDetail.tabs.files': 'Files',
     'tokenDetail.tabs.history': 'History',

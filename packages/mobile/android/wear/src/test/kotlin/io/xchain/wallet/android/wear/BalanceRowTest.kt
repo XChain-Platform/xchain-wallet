@@ -3,6 +3,8 @@
 
 package io.xchain.wallet.android.wear
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertCountEquals
@@ -10,10 +12,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.DpRect
 import io.xchain.wallet.android.wear.ui.BalanceRow
 import io.xchain.wallet.android.wear.ui.BalanceRowRules
+import io.xchain.wallet.android.wear.ui.COIN_GLYPH_TAG
+import io.xchain.wallet.android.wear.ui.COIN_IMAGE_TAG
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -53,6 +61,56 @@ class BalanceRowTest {
     @Config(qualifiers = "w227dp-h227dp-round-watch-xhdpi")
     fun largeRoundRendersFiatAmountBesideName() = assertRow(fiatMode = true, noPrice = true, stacked = false)
 
+    @Test
+    fun usesDecodedImageForStoredIconHash() {
+        setIconContent("bitcoin-icon") { png() }
+
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag(COIN_IMAGE_TAG, useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag(COIN_IMAGE_TAG, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(COIN_GLYPH_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun emptyIconHashUsesGlyphWithoutReadingImageStore() {
+        val reads = AtomicInteger()
+        setIconContent("") {
+            reads.incrementAndGet()
+            png()
+        }
+
+        compose.onNodeWithTag(COIN_GLYPH_TAG, useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, reads.get()) }
+    }
+
+    @Test
+    fun missingStoredImageUsesGlyph() {
+        val reads = AtomicInteger()
+        setIconContent("missing-icon") {
+            reads.incrementAndGet()
+            null
+        }
+
+        compose.waitUntil(5_000) { reads.get() == 1 }
+        compose.onNodeWithTag(COIN_GLYPH_TAG, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(COIN_IMAGE_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun undecodableStoredImageUsesGlyph() {
+        val reads = AtomicInteger()
+        setIconContent("broken-icon") {
+            reads.incrementAndGet()
+            byteArrayOf(0x01, 0x02, 0x03)
+        }
+
+        compose.waitUntil(5_000) { reads.get() == 1 }
+        compose.onNodeWithTag(COIN_GLYPH_TAG, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(COIN_IMAGE_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
     private fun assertRow(fiatMode: Boolean, noPrice: Boolean, stacked: Boolean) {
         val name = "Bitcoin"
         val amount = "0.5 BTC"
@@ -72,8 +130,35 @@ class BalanceRowTest {
         if (stacked) {
             assertTrue(nameBounds.bottom <= primaryBounds.top)
         } else {
-            assertEquals(centerY(nameBounds), cellCenterY(primaryBounds, secondaryBounds), 1f)
+            // Design 5 sets the ticker under the name; the amount centres on that pair.
+            val tickBounds = bounds("BTC")
+            assertTrue(nameBounds.bottom <= tickBounds.top)
+            val identityCenter = (nameBounds.top.value + tickBounds.bottom.value) / 2f
+            assertEquals(identityCenter, cellCenterY(primaryBounds, secondaryBounds), 1f)
         }
+    }
+
+    private fun setIconContent(iconHash: String, image: (String) -> ByteArray?) {
+        activity.setContent {
+            BalanceRow(
+                name = "Bitcoin",
+                tick = "BTC",
+                tickerColor = "#F7931A",
+                amountText = "0.5 BTC",
+                fiatText = "\$32,000.00",
+                fiatMode = false,
+                noPrice = false,
+                iconHash = iconHash,
+                image = image,
+            )
+        }
+    }
+
+    private fun png(): ByteArray = ByteArrayOutputStream().use { output ->
+        val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.rgb(247, 147, 26))
+        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+        output.toByteArray()
     }
 
     private fun bounds(text: String): DpRect = compose.onNodeWithText(text)

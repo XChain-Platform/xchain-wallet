@@ -6,9 +6,14 @@ import WatchConnectivity
 
 protocol PhoneSession: AnyObject {
     var isReachable: Bool { get }
+    var receivedApplicationContext: [String: Any] { get }
     func setDelegate(_ delegate: WCSessionDelegate)
     func activate()
     func send(_ message: [String: Any])
+}
+
+extension PhoneSession {
+    var receivedApplicationContext: [String: Any] { [:] }
 }
 
 extension WCSession: PhoneSession {
@@ -68,6 +73,10 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     ) {
         isReachable = self.session.isReachable
         guard activationState == .activated, error == nil else { return }
+        let context = self.session.receivedApplicationContext
+        if !context.isEmpty {
+            receiveSnapshot(context)
+        }
         send("watchState", WatchStateIntent(appVersion: appVersion))
     }
 

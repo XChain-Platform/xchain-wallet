@@ -40,6 +40,7 @@ import { fileURLToPath } from 'node:url';
 
 import { flows, decoder } from '../../../packages/core/src/index.js';
 import { surfacesEntry } from '../_action-entries.js';
+import { withEnglishCopy } from '../_localized-source.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -52,7 +53,7 @@ const sharedRoutes = join(core, 'src', 'shared', 'routes');
 const formPath = join(sharedRoutes, 'DispenserForm.jsx');
 assert.ok(existsSync(formPath), 'DispenserForm.jsx exists');
 
-const src = readFileSync(formPath, 'utf8');
+const src = withEnglishCopy(readFileSync(formPath, 'utf8'));
 
 // --- 1. Public surface + CSS reuse ------------------------------------
 

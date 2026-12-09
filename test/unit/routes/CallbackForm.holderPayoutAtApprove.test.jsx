@@ -117,8 +117,8 @@ describe('Execute callback with more holders than one summary page', () => {
     // 2.5 PAY, the owner holds 10 PAY, and the full 5,000-holder payout is 25
     // PAY. The indexer refuses this CALLBACK for insufficient funds.
     const PARTIAL = Object.freeze({ recipientCount: 500, holderCount: 5000, totalPayout: '2.5', partial: true });
-    const FLOOR_REFUSAL = 'The callback payout is at least 2.5 PAY, and this wallet cannot read every holder, '
-        + 'so it cannot confirm this address holds enough PAY to cover it.';
+    const FLOOR_REFUSAL = 'The callback payout is at least 2.5 PAY, and this wallet can\'t read every holder, '
+        + 'so it can\'t confirm this address holds enough PAY to cover it.';
 
     it('refuses Approve when the re-read payout is only a floor over a capped holder page', async () => {
         const { messaging, target } = confirmMessaging();
@@ -147,7 +147,7 @@ describe('Execute callback with more holders than one summary page', () => {
         await openConfirm();
         await approve();
         await waitFor(() => expect(target.callbackAction).toHaveBeenCalledTimes(1));
-        expect(screen.queryByText(/cannot read every holder/)).toBeNull();
+        expect(screen.queryByText(/can't read every holder/)).toBeNull();
     });
 });
 

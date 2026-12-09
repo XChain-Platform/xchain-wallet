@@ -76,7 +76,7 @@ describe('oracle dashboard audit', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Refresh Markets' }));
         await waitFor(() => expect(betFeeds).toHaveBeenCalledTimes(2));
-        expect(await screen.findByText('Could not refresh your markets. The last known markets are still shown.')).toBeTruthy();
+        expect(await screen.findByText('Couldn\'t refresh your markets. The last known markets are still shown.')).toBeTruthy();
         expect(screen.getByText(/Market number: #42; Rain tomorrow/)).toBeTruthy();
     });
 
@@ -90,7 +90,7 @@ describe('oracle dashboard audit', () => {
         const failed = oracleMessaging([]);
         failed.messaging.betFeeds = vi.fn().mockRejectedValue(new Error('offline'));
         mount(OracleConsole, failed.messaging);
-        expect(await screen.findByText('Could not load your markets. Check your connection and try again.')).toBeTruthy();
+        expect(await screen.findByText('Couldn\'t load your markets. Check your connection and try again.')).toBeTruthy();
         expect(screen.queryByText('No markets yet')).toBeNull();
         expect(screen.getByRole('button', { name: 'Refresh Markets' })).toBeTruthy();
     });

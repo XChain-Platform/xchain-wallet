@@ -73,6 +73,8 @@ import { t } from '../../../i18n/index.js';
 import { userFacingMessage } from '../../utils/userFacingMessage.js';
 import '../../../i18n/locales/en/settings.js';
 import '../../../i18n/locales/en/alerts.js';
+import '../../../i18n/locales/en/screens/g02a.js';
+import '../../../i18n/locales/en/screens/pinned13.js';
 
 const LazyCustomSoundIconField = lazy(() => import('./CustomSoundIconField.jsx').then((module) => ({
     default: module.CustomSoundIconField,
@@ -133,7 +135,11 @@ export function useNotificationPermissionAccess(permission, setPermission) {
                         }
                     })
                     .catch(() => {
-                        if (active) setRequestError('Could not check notification permission. Try again.');
+                        if (active) setRequestError(t(
+                            'screen.NotificationsSection.permissionCheckFailed',
+                            {},
+                            "Couldn't check notification permission. Try again.",
+                        ));
                     });
             } else if (extensionSupported) {
                 chromePermissions.contains({ permissions: ['notifications'] })
@@ -144,7 +150,11 @@ export function useNotificationPermissionAccess(permission, setPermission) {
                         }
                     })
                     .catch(() => {
-                        if (active) setRequestError('Could not check notification permission. Try again.');
+                        if (active) setRequestError(t(
+                            'screen.NotificationsSection.permissionCheckFailed',
+                            {},
+                            "Couldn't check notification permission. Try again.",
+                        ));
                     });
             } else if (webSupported) {
                 setPermission(Notification.permission);
@@ -188,7 +198,11 @@ export function useNotificationPermissionAccess(permission, setPermission) {
             setPermission(result);
             return result;
         } catch {
-            setRequestError('Could not request notification permission. Check this app in your browser or system settings.');
+            setRequestError(t(
+                'screen.NotificationsSection.permissionRequestFailed',
+                undefined,
+                "Couldn't request notification permission. Check this app in your browser or system settings.",
+            ));
             return null;
         } finally {
             requestInFlight.current = false;
@@ -204,10 +218,18 @@ export function useNotificationPermissionAccess(permission, setPermission) {
         try {
             const removed = await chromePermissions.remove({ permissions: ['notifications'] });
             if (removed) setPermission('default');
-            else setRequestError('Could not revoke notification permission. Try again.');
+            else setRequestError(t(
+                'screen.NotificationsSection.permissionRevokeFailed',
+                {},
+                "Couldn't revoke notification permission. Try again.",
+            ));
             return Boolean(removed);
         } catch {
-            setRequestError('Could not revoke notification permission. Try again.');
+            setRequestError(t(
+                'screen.NotificationsSection.permissionRevokeFailed',
+                {},
+                "Couldn't revoke notification permission. Try again.",
+            ));
             return false;
         } finally {
             requestInFlight.current = false;
@@ -235,13 +257,25 @@ function PermissionRow({ access }) {
     if (!supported) return null;
 
     let hint = extensionSupported
-        ? 'Optional. Allows XChain Wallet to show the transaction, payment, market, and governance alerts you select. You can revoke access here at any time.'
-        : 'Not enabled';
+        ? t(
+            'screen.NotificationsSection.optionalPermissionHint',
+            {},
+            'Optional. Allows XChain Wallet to show the transaction, payment, market, and governance alerts you select. You can revoke access here at any time.',
+        )
+        : t('screen.NotificationsSection.notEnabled', {}, 'Not enabled');
     let action = null;
     if (permission === 'granted') {
         hint = extensionSupported
-            ? 'Allowed. XChain Wallet can show the alert categories you select below.'
-            : 'Allowed. Use the categories below to choose which notifications you receive.';
+            ? t(
+                'screen.NotificationsSection.allowedExtensionHint',
+                {},
+                'Allowed. XChain Wallet can show the alert categories you select below.',
+            )
+            : t(
+                'screen.NotificationsSection.allowedHint',
+                {},
+                'Allowed. Use the categories below to choose which notifications you receive.',
+            );
         if (extensionSupported) {
             action = (
                 <Button type="button" size="sm" icon={<Icon.LockIcon />} onClick={revoke} disabled={requesting} aria-busy={requesting}>
@@ -358,7 +392,14 @@ export function NotificationsSection({ only = null, onOpenPage = null } = {}) {
         try {
             await update({ notifications: { [key]: next } });
         } catch (err) {
-            setToggleError({ key, message: `Could not update ${label.toLowerCase()}. Try again.` });
+            setToggleError({
+                key,
+                message: t(
+                    'screen.NotificationsSection.updateFailed',
+                    { title: label.toLowerCase() },
+                    "Couldn't update {title}. Try again.",
+                ),
+            });
             // eslint-disable-next-line no-console
             console.error(`notifications.${key} update failed:`, err);
         } finally {
@@ -428,7 +469,7 @@ export function soundPickerSectionFor(pageId, navigation = {}) {
         return {
             id: pageId,
             kind: 'internal-drill',
-            title: 'Add Sound',
+            title: t('settings.notifications.addSound', {}, 'Add Sound'),
             flat: true,
             Component: AddSoundPage,
             props: {
@@ -483,7 +524,11 @@ export function soundChoices(customSounds = [], onDelete = null) {
                 leading: <RowIcon icon={SoundIcon || Icon.MusicIcon} />,
                 ...(onDelete ? {
                     onDelete: () => onDelete(sound),
-                    deleteLabel: `Delete ${sound.name}`,
+                    deleteLabel: t(
+                        'screen.NotificationsSection.deleteSound',
+                        { name: sound.name },
+                        'Delete {name}',
+                    ),
                 } : {}),
             };
         }),
@@ -518,7 +563,11 @@ function useCustomSounds() {
             setCustomSoundsError(null);
         } catch (error) {
             setCustomSounds([]);
-            setCustomSoundsError(userFacingMessage(error, 'Could not load custom sounds.'));
+            setCustomSoundsError(userFacingMessage(error, t(
+                'screen.NotificationsSection.customSoundsLoadFailed',
+                {},
+                "Couldn't load custom sounds.",
+            )));
         }
     };
     useEffect(() => { void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -621,7 +670,11 @@ export function SoundPickerPage({ familyKey }) {
     );
 }
 
-const CUSTOM_SOUND_FILE_HELP = 'Choose a WAV, MP3, OGG, M4A or AAC audio file, up to 30 seconds.';
+const CUSTOM_SOUND_FILE_HELP = t(
+    'screen.NotificationsSection.customSoundFileHelp',
+    {},
+    'Choose a WAV, MP3, OGG, M4A or AAC audio file, up to 30 seconds.',
+);
 
 export function AddSoundPage({
     onAdded = null,
@@ -654,7 +707,11 @@ export function AddSoundPage({
         try {
             setAudio(await validateCustomSoundFile(file));
         } catch (error) {
-            setFileError(userFacingMessage(error, 'Could not read this audio file.'));
+            setFileError(userFacingMessage(error, t(
+                'screen.NotificationsSection.audioReadFailed',
+                {},
+                "Couldn't read this audio file.",
+            )));
         } finally {
             setChecking(false);
         }
@@ -668,7 +725,11 @@ export function AddSoundPage({
 
     const onPreview = async () => {
         if (!audio) {
-            setFileError((current) => current || 'Choose a valid sound file before previewing.');
+            setFileError((current) => current || t(
+                'screen.NotificationsSection.chooseFileBeforePreview',
+                {},
+                'Choose a valid sound file before previewing.',
+            ));
             return;
         }
         const url = globalThis.URL?.createObjectURL?.(new Blob([audio.bytes], { type: audio.mimeType }));
@@ -688,12 +749,20 @@ export function AddSoundPage({
         const cleanName = name.trim();
         const duplicate = knownSounds.some((sound) => sound.name.toLowerCase() === cleanName.toLowerCase());
         const otherFieldsValid = errors.validate({
-            soundName: !cleanName ? 'Enter a name.'
-                : cleanName.length > 32 ? 'Name must be 32 characters or fewer.'
-                    : duplicate ? 'A sound with this name already exists.' : null,
-            soundIcon: icon ? null : 'Choose an icon.',
+            soundName: !cleanName
+                ? t('screen.NotificationsSection.enterName', {}, 'Enter a name.')
+                : cleanName.length > 32
+                    ? t('screen.NotificationsSection.nameTooLong', {}, 'Name must be 32 characters or fewer.')
+                    : duplicate
+                        ? t('screen.NotificationsSection.duplicateName', {}, 'A sound with this name already exists.')
+                        : null,
+            soundIcon: icon ? null : t('screen.NotificationsSection.chooseIcon', {}, 'Choose an icon.'),
         });
-        if (!audio) setFileError((current) => current || 'Choose a valid sound file.');
+        if (!audio) setFileError((current) => current || t(
+            'screen.NotificationsSection.chooseValidSoundFile',
+            {},
+            'Choose a valid sound file.',
+        ));
         if (!audio || !otherFieldsValid) return;
         setSaving(true);
         try {
@@ -701,8 +770,12 @@ export function AddSoundPage({
             onAdded?.(saved);
         } catch (error) {
             errors.fail(error?.code === 'duplicate-name'
-                ? 'A sound with this name already exists.'
-                : (error?.message || 'Could not save this sound.'), error?.code === 'duplicate-name' ? 'soundName' : 'form');
+                ? t('screen.NotificationsSection.duplicateName', {}, 'A sound with this name already exists.')
+                : (error?.message || t(
+                    'screen.NotificationsSection.soundSaveFailed',
+                    {},
+                    "Couldn't save this sound.",
+                )), error?.code === 'duplicate-name' ? 'soundName' : 'form');
         } finally {
             setSaving(false);
         }
@@ -826,7 +899,9 @@ function SoundsBlock({ settings, update, onOpenPage = null }) {
         ? t('settings.notifications.noSound')
         : SOUND_PALETTE.find((s) => s.id === soundId)?.label
             ?? customSounds.find((s) => s.id === soundId)?.name
-            ?? (isCustomSoundId(soundId) ? 'Custom sound' : soundId));
+            ?? (isCustomSoundId(soundId)
+                ? t('screen.NotificationsSection.customSound', {}, 'Custom sound')
+                : soundId));
 
     // The notice, the master switch, then the titled groups of sound fields,
     // with no divider lines (operator 2026-11-15).

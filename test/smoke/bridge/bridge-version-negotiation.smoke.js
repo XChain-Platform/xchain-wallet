@@ -108,10 +108,17 @@ assert.doesNotMatch(
 // cannot diverge between them by construction. Both still report
 // the WALLET's version: requiredBridgeVersion is a range, so echoing the
 // request back would report a range where a version is declared.
-const connectReturns = handlersSrc.match(/return connectSuccess\(/g) || [];
+// The existing and concurrent paths answer from a stored grant through
+// connectSuccessForSite, which itself returns through connectSuccess.
+const connectReturns = handlersSrc.match(/return connectSuccess(?:ForSite)?\(/g) || [];
 assert.equal(
-    connectReturns.length, 3,
+    connectReturns.length, 4,
     'every connect return path (existing, concurrent, new) builds the ConnectSuccess',
+);
+assert.match(
+    handlersSrc,
+    /async function connectSuccessForSite\([\s\S]+?return connectSuccess\(/,
+    'the stored-grant answer is built by the one ConnectSuccess builder',
 );
 assert.match(
     handlersSrc,

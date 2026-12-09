@@ -35,6 +35,17 @@ import {
     validateSettings,
 } from '../schemas/settings.js';
 import { defaultRegistry } from '../registry/index.js';
+import { DEFAULT_COLOR_THEME_ID } from '../theme/applyTheme.js';
+
+export { DEFAULT_COLOR_THEME_ID };
+
+export function withThemeDefaults(settings) {
+    return {
+        ...settings,
+        colorTheme: settings.colorTheme ?? DEFAULT_COLOR_THEME_ID,
+        importedThemes: settings.importedThemes ?? [],
+    };
+}
 
 /**
  * Return the persisted Settings record, falling back to the default
@@ -46,7 +57,7 @@ import { defaultRegistry } from '../registry/index.js';
 export async function getSettings(vault) {
     if (!vault) throw new Error('getSettings: vault is required');
     const current = await vault.settings.get();
-    return current ?? createDefaultSettings();
+    return current ? withThemeDefaults(current) : createDefaultSettings();
 }
 
 /**

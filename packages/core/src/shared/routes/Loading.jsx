@@ -8,7 +8,10 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { FormPage, Icon, Screen, StatusMessage } from '@xchain-wallet/core/ui';
+import { FormPage } from '../../ui/FormPage.jsx';
+import { Screen } from '../../ui/Screen.jsx';
+import { StatusMessage } from '../../ui/StatusMessage.jsx';
+import { RefreshIcon } from '../../ui/icons/startup.jsx';
 import { t } from '../../i18n/index.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
@@ -50,7 +53,7 @@ export function Loading({ error, onRetry }) {
                             </StatusMessage>
                             <ActionList label={t('vaultUnavailable.actions.label')}>
                                 <ActionListItem
-                                    icon={<Icon.RefreshIcon />}
+                                    icon={<RefreshIcon />}
                                     onClick={handleRetry}
                                     title={t('common.tryAgain')}
                                 />

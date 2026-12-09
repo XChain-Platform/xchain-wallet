@@ -52,7 +52,21 @@ import { useTickFiatRate } from '../hooks/useFiatRate.js';
 import { readFailureMessage } from '../utils/readFailureMessage.js';
 import { neutralizeControlText } from '../utils/textHardening.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/balances.js';
+import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/history.js';
+import '../../i18n/locales/en/multisig.js';
 import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/stakeNew.js';
+import '../../i18n/locales/en/tokenDetail.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g13Staking.js';
+import '../../i18n/locales/en/screens/pinned23.js';
 import tokenDetailStyles from './TokenDetail.module.css';
 import local from './StakeDetail.module.css';
 
@@ -269,7 +283,7 @@ export function StakeDetail({
                 setLoading(false);
             } catch (err) {
                 if (!cancelled) {
-                    setLoadError(readFailureMessage(err, 'load this staking position'));
+                    setLoadError(readFailureMessage(err, t('screen.StakeDetail.loadThisStakingPosition', undefined, 'load this staking position')));
                     setLoading(false);
                 }
             }
@@ -411,17 +425,19 @@ export function StakeDetail({
         if (!shareUrl) return;
         const nav = typeof navigator !== 'undefined' ? navigator : null;
         if (typeof nav?.share === 'function') {
-            nav.share({ title: 'Stake', url: shareUrl }).catch(() => { /* the share sheet was closed */ });
+            nav.share({ title: t('components.confirmSummary.verbStake', undefined, 'Stake'), url: shareUrl }).catch(() => { /* the share sheet was closed */ });
         } else if (typeof nav?.clipboard?.writeText === 'function') {
             nav.clipboard.writeText(shareUrl).catch(() => { /* clipboard refused */ });
         }
     };
 
-    const title = isValidator ? 'Validator Stake' : `Contract #${contractActionIndex} Stake`;
+    const title = isValidator
+        ? t('screen.StakeDetail.validatorStake', undefined, 'Validator Stake')
+        : t('screen.StakeDetail.contractStake', { contractActionIndex }, 'Contract #{contractActionIndex} Stake');
     const header = (
         <PageHeader
             onBack={onBack}
-            backLabel="Back to staking"
+            backLabel={t('stakeNew.backToStaking', undefined, 'Back to staking')}
             title={title}
             trailing={shareUrl ? (
                 <Button
@@ -431,8 +447,8 @@ export function StakeDetail({
                     className={tokenDetailStyles.explorerButton}
                     icon={<Icon.UploadIcon />}
                     onClick={share}
-                    aria-label="Share this stake"
-                    title="Share this stake"
+                    aria-label={t('screen.StakeDetail.shareThisStake', undefined, 'Share this stake')}
+                    title={t('screen.StakeDetail.shareThisStake', undefined, 'Share this stake')}
                 >
                     {null}
                 </Button>
@@ -455,7 +471,7 @@ export function StakeDetail({
         );
     };
 
-    if (loading) return wrap(<StatusMessage variant="status">Loading staking position…</StatusMessage>);
+    if (loading) return wrap(<StatusMessage variant="status">{t('screen.StakeDetail.loadingStakingPosition', undefined, 'Loading staking position…')}</StatusMessage>);
     if (loadError) return wrap(<StatusMessage variant="error">{loadError}</StatusMessage>);
 
     const change = rangeChangeLine(series.stakedWithRewards || series.staked, { tick, fiatRate, fiatCurrency, locale });
@@ -469,17 +485,17 @@ export function StakeDetail({
     );
     const tabs = isValidator
         ? [
-            { id: 'actions', label: tabLabel(Icon.ZapIcon, 'Actions') },
-            { id: 'rewards', label: tabLabel(Icon.CoinsIcon, 'Rewards') },
-            { id: 'details', label: tabLabel(Icon.InfoIcon, 'Details') },
+            { id: 'actions', label: tabLabel(Icon.ZapIcon, t('tokenDetail.tabs.actions', undefined, 'Actions')) },
+            { id: 'rewards', label: tabLabel(Icon.CoinsIcon, t('screen.StakeDetail.rewards', undefined, 'Rewards')) },
+            { id: 'details', label: tabLabel(Icon.InfoIcon, t('tokenDetail.tabs.details', undefined, 'Details')) },
             // Only an address with its own roster row is a validator.
-            ...(ownValidator ? [{ id: 'validator', label: tabLabel(Icon.VerifyIcon, 'Validator') }] : []),
+            ...(ownValidator ? [{ id: 'validator', label: tabLabel(Icon.VerifyIcon, t('screen.StakeDetail.validator', undefined, 'Validator')) }] : []),
         ]
         : [
-            { id: 'actions', label: tabLabel(Icon.ZapIcon, 'Actions') },
-            { id: 'positions', label: tabLabel(Icon.StakeIcon, 'Positions') },
-            { id: 'slashes', label: tabLabel(Icon.ThumbsDownIcon, 'Penalties') },
-            { id: 'details', label: tabLabel(Icon.InfoIcon, 'Details') },
+            { id: 'actions', label: tabLabel(Icon.ZapIcon, t('tokenDetail.tabs.actions', undefined, 'Actions')) },
+            { id: 'positions', label: tabLabel(Icon.StakeIcon, t('screen.StakeDetail.positions', undefined, 'Positions')) },
+            { id: 'slashes', label: tabLabel(Icon.ThumbsDownIcon, t('screen.StakeDetail.penalties', undefined, 'Penalties')) },
+            { id: 'details', label: tabLabel(Icon.InfoIcon, t('tokenDetail.tabs.details', undefined, 'Details')) },
         ];
 
     const tiles = [...(isValidator
@@ -492,8 +508,8 @@ export function StakeDetail({
             activeContractStakes, ended,
         })), ...(shareUrl ? [{
             id: 'share',
-            label: 'Share',
-            description: "Share this stake's explorer link",
+            label: t('multisig.share.button', undefined, 'Share'),
+            description: t('screen.StakeDetail.shareThisStakeExplorerLink', undefined, "Share this stake's explorer link"),
             Icon: Icon.ShareIcon,
             onSelect: share,
             reason: null,
@@ -503,7 +519,7 @@ export function StakeDetail({
         <>
             {isValidator && !claimsKnown ? (
                 <StatusMessage variant="error">
-                    Couldn't load your claimed rewards, so the amount you can claim is unknown. Try again later.
+                    {t('screen.StakeDetail.couldNotLoadClaimedRewards', undefined, "Couldn't load your claimed rewards, so the amount you can claim is unknown. Try again later.")}
                 </StatusMessage>
             ) : null}
 
@@ -515,14 +531,14 @@ export function StakeDetail({
                     <span id={captionId} className={`${heroStyles.label} ${local.heroTitle}`} data-stake-hero-line="title">
                         {t('routes.stakeDetail.stakedWithRewards')}
                     </span>
-                    <div className={heroStyles.meta} role="group" aria-label="Stake summary" data-stake-hero-line="change">
+                    <div className={heroStyles.meta} role="group" aria-label={t('screen.StakeDetail.stakeSummary', undefined, 'Stake summary')} data-stake-hero-line="change">
                         <span className={heroStyles.metaLeft}>
                             {balanceHidden ? (
-                                <span className={`${heroStyles.hidden} ${heroStyles.hiddenChange}`} aria-label="Balance hidden">••••</span>
+                                <span className={`${heroStyles.hidden} ${heroStyles.hiddenChange}`} aria-label={t('balances.balanceHidden', undefined, 'Balance hidden')}>••••</span>
                             ) : change ? (
                                 <span
                                     className={change.direction === 'positive' ? heroStyles.changePositive : change.direction === 'negative' ? heroStyles.changeNegative : heroStyles.changeNeutral}
-                                    aria-label={`${range.label} change ${change.text}`}
+                                    aria-label={t('screen.StakeDetail.rangeChange', { range: range.label, change: change.text }, '{range} change {change}')}
                                 >
                                     {change.text}
                                 </span>
@@ -534,7 +550,9 @@ export function StakeDetail({
                     </div>
                     <div
                         className={heroStyles.amount}
-                        aria-label={balanceHidden ? 'Balance hidden' : `${stakedText} ${tick} staked`.replace(/\s+/g, ' ')}
+                        aria-label={balanceHidden
+                            ? t('balances.balanceHidden', undefined, 'Balance hidden')
+                            : t('screen.StakeDetail.amountStaked', { amount: stakedText, tick }, '{amount} {tick} staked').replace(/\s+/g, ' ')}
                         data-stake-hero-line="total"
                     >
                         {balanceHidden ? (
@@ -542,7 +560,9 @@ export function StakeDetail({
                         ) : (
                             <>
                                 <span className={heroStyles.amountValue}>{stakedText}</span>
-                                <span className={heroStyles.amountCode}>{tick ? `${tick} staked` : 'staked'}</span>
+                                <span className={heroStyles.amountCode}>{tick
+                                    ? t('screen.StakeDetail.tickStaked', { tick }, '{tick} staked')
+                                    : t('screen.StakeDetail.staked', undefined, 'staked')}</span>
                             </>
                         )}
                     </div>
@@ -550,7 +570,7 @@ export function StakeDetail({
                 <section
                     className={`${portfolioChartStyles.wrap} ${portfolioChartStyles.behind}${balanceHidden ? ` ${portfolioChartStyles.behindHidden}` : ''}`}
                     data-chart-behind="true"
-                    aria-label="Staked balance chart"
+                    aria-label={t('screen.StakeDetail.stakedBalanceChart', undefined, 'Staked balance chart')}
                 >
                     <div id={chartPanelId} role="tabpanel" aria-labelledby={`${chartPanelId}-tab-${range.id}`}>
                         <div className={portfolioChartStyles.slot}>
@@ -568,7 +588,7 @@ export function StakeDetail({
                                         edgeToEdge
                                         heroScale
                                         showScale
-                                        label="Staked"
+                                        label={t('screen.StakeDetail.stakedLabel', undefined, 'Staked')}
                                         rangeLabel={range.label}
                                         formatValue={formatChartAmount}
                                         formatScaleValue={formatChartAmount}
@@ -589,15 +609,15 @@ export function StakeDetail({
             </div>
 
             {isValidator ? (
-                <div className={local.bubbles} role="group" aria-label="Rewards summary">
+                <div className={local.bubbles} role="group" aria-label={t('screen.StakeDetail.rewardsSummary', undefined, 'Rewards summary')}>
                     <RewardBubble
-                        label="Claimable"
+                        label={t('screen.StakeDetail.claimable', undefined, 'Claimable')}
                         amount={claimsKnown ? pending : null}
                         fiat={claimsKnown ? fiatOf(pending) : null}
                         hidden={balanceHidden}
                     />
                     <RewardBubble
-                        label="Earned"
+                        label={t('screen.StakeDetail.earned', undefined, 'Earned')}
                         amount={lifetime}
                         fiat={fiatOf(lifetime)}
                         hidden={balanceHidden}
@@ -608,7 +628,7 @@ export function StakeDetail({
             <Tabs
                 id={tabsId}
                 className={tokenDetailStyles.detailTabs}
-                aria-label="Stake detail view"
+                aria-label={t('screen.StakeDetail.stakeDetailView', undefined, 'Stake detail view')}
                 items={tabs}
                 value={activeTab}
                 onChange={setActiveTab}
@@ -637,17 +657,20 @@ export function StakeDetail({
 
                 {activeTab === 'positions' ? (
                     activeContractStakes.length === 0 && pendingContractUnstakes.length === 0 ? (
-                        <EmptyState title="No contract positions" body="Staking positions for this contract appear here." />
+                        <EmptyState
+                            title={t('screen.StakeDetail.noContractPositions', undefined, 'No contract positions')}
+                            body={t('screen.StakeDetail.stakingPositionsAppearHere', undefined, 'Staking positions for this contract appear here.')}
+                        />
                     ) : (
-                        <ul className={local.eventList} aria-label="Contract positions">
+                        <ul className={local.eventList} aria-label={t('screen.StakeDetail.contractPositions', undefined, 'Contract positions')}>
                             {activeContractStakes.map((s, i) => (
                                 <li key={`s:${String(s.action_index ?? i)}:${i}`}>
                                     <ListRow
                                         title={<span className={local.eventAmount}>{fmt(s.amount)} {detailText(s.tick)}</span>}
                                         subtitle={<span className={local.eventMeta}>
-                                            key <code>{s.signing_pubkey || 'None'}</code>
+                                            {t('screen.StakeDetail.key', undefined, 'key')} <code>{s.signing_pubkey || t('send.advanced.none', undefined, 'None')}</code>
                                         </span>}
-                                        trailing={<span className={local.eventWhen}>staked</span>}
+                                        trailing={<span className={local.eventWhen}>{t('screen.StakeDetail.staked', undefined, 'staked')}</span>}
                                     />
                                 </li>
                             ))}
@@ -656,9 +679,9 @@ export function StakeDetail({
                                     <ListRow
                                         title={<span className={local.eventAmount}>{fmt(u.amount)} {detailText(u.tick)}</span>}
                                         subtitle={<span className={local.eventMeta}>
-                                            releasing, can still be penalized until block {rawNumber(u.cooldown_end_block)}
+                                            {t('screen.StakeDetail.releasingUntilBlock', { block: rawNumber(u.cooldown_end_block) }, 'releasing, can still be penalized until block {block}')}
                                         </span>}
-                                        trailing={<span className={local.eventWhen}>cooldown</span>}
+                                        trailing={<span className={local.eventWhen}>{t('screen.StakeDetail.cooldown', undefined, 'cooldown')}</span>}
                                     />
                                 </li>
                             ))}
@@ -668,18 +691,21 @@ export function StakeDetail({
 
                 {activeTab === 'slashes' ? (
                     slashEvents.length === 0 ? (
-                        <EmptyState title="No penalties" body="Any penalty taken from this position appears here." />
+                        <EmptyState
+                            title={t('screen.StakeDetail.noPenalties', undefined, 'No penalties')}
+                            body={t('screen.StakeDetail.penaltiesAppearHere', undefined, 'Any penalty taken from this position appears here.')}
+                        />
                     ) : (
-                        <ul className={local.eventList} aria-label="Penalties">
+                        <ul className={local.eventList} aria-label={t('screen.StakeDetail.penalties', undefined, 'Penalties')}>
                             {slashEvents.slice(0, REWARD_ROWS_SHOWN).map((ev, i) => (
                                 <li key={`sl:${i}`}>
                                     <ListRow
                                         title={<span className={local.slashAmount}>{ev.amount == null || ev.amount === '' ? '-' : `-${fmt(ev.amount)}`} {detailText(ev.tick)}</span>}
                                         subtitle={<span className={local.eventMeta}>
-                                            to <AddressText address={detailText(ev.destination_address || ev.destination)} truncate={false} />
+                                            {t('screen.DelegateVoteForm.to', undefined, 'to')} <AddressText address={detailText(ev.destination_address || ev.destination)} truncate={false} />
                                         </span>}
                                         trailing={<span className={local.eventWhen}>
-                                            {ev.block_index ? `block ${rawNumber(ev.block_index)}` : '-'}
+                                            {ev.block_index ? t('screen.StakeDetail.blockNumber', { block: rawNumber(ev.block_index) }, 'block {block}') : '-'}
                                         </span>}
                                     />
                                 </li>
@@ -693,7 +719,7 @@ export function StakeDetail({
                 ) : null}
 
                 {activeTab === 'details' ? (
-                    <ul className={local.eventList} aria-label="Stake details">
+                    <ul className={local.eventList} aria-label={t('screen.StakeDetail.stakeDetails', undefined, 'Stake details')}>
                         {isValidator ? (
                             <ValidatorDetailRows
                                 shownStake={shownStake}
@@ -742,7 +768,7 @@ function RewardBubble({ label, amount, fiat, hidden }) {
  */
 function StakeActionsPanel({ tiles }) {
     return (
-        <ActionList label="Stake actions">
+        <ActionList label={t('screen.StakeDetail.stakeActions', undefined, 'Stake actions')}>
             {tiles.map((tile) => {
                 const TileIcon = tile.Icon;
                 return (
@@ -768,7 +794,7 @@ function sentenceStart(text) {
     return text ? `${text.charAt(0).toUpperCase()}${text.slice(1)}` : text;
 }
 
-const NOT_WIRED = 'not available in this wallet yet.';
+const NOT_WIRED = t('screen.StakeDetail.notAvailableYet', undefined, 'not available in this wallet yet.');
 
 function validatorTiles({
     onStakeMore, onUnstake, onClaimRewards, onDelegate, onRevokeDelegation, onWithdraw, onStakeAgain,
@@ -779,13 +805,23 @@ function validatorTiles({
     const deactivation = Number(primaryStake?.deactivation_block ?? primaryStake?.DEACTIVATION_BLOCK);
     const unstaking = Number.isFinite(deactivation) && deactivation > 0 && height != null && deactivation > height;
     const cooldownReason = unstaking
-        ? `locked while the stake's cooldown runs${leftText(deactivation - height, blockSeconds)}.`
+        ? t(
+            'screen.StakeDetail.lockedDuringCooldown',
+            { timeLeft: leftText(deactivation - height, blockSeconds) },
+            "locked while the stake's cooldown runs{timeLeft}.",
+        )
         : null;
     const activation = Number(lockedStakes[0]?.activation_block ?? lockedStakes[0]?.ACTIVATION_BLOCK);
     const activationReason = !primaryStake && lockedStakes.length > 0 && Number.isFinite(activation) && height != null
-        ? `the stake is locked until it activates at block ${rawNumber(activation)}${leftText(activation - height, blockSeconds)}.`
+        ? t(
+            'screen.StakeDetail.lockedUntilActivation',
+            { block: rawNumber(activation), timeLeft: leftText(activation - height, blockSeconds) },
+            'the stake is locked until it activates at block {block}{timeLeft}.',
+        )
         : null;
-    const noStakeReason = activationReason || (ended ? 'the stake has ended.' : 'nothing is staked.');
+    const noStakeReason = activationReason || (ended
+        ? t('screen.StakeDetail.stakeEnded', undefined, 'the stake has ended.')
+        : t('screen.StakeDetail.nothingStaked', undefined, 'nothing is staked.'));
     const tile = (id, label, description, IconGlyph, onSelect, stateReason) => ({
         id,
         label,
@@ -795,27 +831,29 @@ function validatorTiles({
         reason: typeof onSelect !== 'function' ? NOT_WIRED : stateReason,
     });
     const claimReason = !claimsKnown
-        ? 'claimed rewards could not be loaded.'
-        : compareDecimalStrings(pending, '0') !== 1 ? 'no rewards to claim yet.' : null;
+        ? t('screen.pinned23.claimsLoadFailed', undefined, "claimed rewards couldn't be loaded.")
+        : compareDecimalStrings(pending, '0') !== 1
+            ? t('screen.StakeDetail.noRewardsToClaim', undefined, 'no rewards to claim yet.')
+            : null;
     const tiles = [
-        tile('add-stake', 'Add stake', 'Put more tokens into this stake', Icon.PlusIcon, onStakeMore ? () => onStakeMore() : undefined,
-            ended ? 'the stake has ended.' : cooldownReason),
-        tile('unstake', 'Unstake', 'Start the cooldown that returns your stake', Icon.UnlockIcon, onUnstake ? () => onUnstake() : undefined,
+        tile('add-stake', t('screen.StakeDetail.addStake', undefined, 'Add stake'), t('screen.StakeDetail.putMoreTokensIntoStake', undefined, 'Put more tokens into this stake'), Icon.PlusIcon, onStakeMore ? () => onStakeMore() : undefined,
+            ended ? t('screen.StakeDetail.stakeEnded', undefined, 'the stake has ended.') : cooldownReason),
+        tile('unstake', t('components.confirmSummary.verbUnstake', undefined, 'Unstake'), t('screen.StakeDetail.startCooldownReturnsStake', undefined, 'Start the cooldown that returns your stake'), Icon.UnlockIcon, onUnstake ? () => onUnstake() : undefined,
             cooldownReason || (primaryStake ? null : noStakeReason)),
-        tile('claim', 'Claim', 'Collect the rewards this stake has earned', Icon.CoinsIcon, onClaimRewards, claimReason),
-        tile('delegate', 'Delegate', 'Name the signing key that validates for this stake', Icon.KeyIcon, onDelegate ? () => onDelegate() : undefined,
+        tile('claim', t('screen.StakeDetail.claim', undefined, 'Claim'), t('screen.StakeDetail.collectRewards', undefined, 'Collect the rewards this stake has earned'), Icon.CoinsIcon, onClaimRewards, claimReason),
+        tile('delegate', t('components.confirmSummary.verbDelegate', undefined, 'Delegate'), t('screen.StakeDetail.nameSigningKeyForStake', undefined, 'Name the signing key that validates for this stake'), Icon.KeyIcon, onDelegate ? () => onDelegate() : undefined,
             primaryStake ? null : noStakeReason),
-        tile('revoke', 'Revoke', 'Take back the delegated signing key', Icon.UnlinkIcon, onRevokeDelegation,
-            primaryDelegation ? null : 'no delegated key to revoke.'),
+        tile('revoke', t('screen.StakeDetail.revoke', undefined, 'Revoke'), t('screen.StakeDetail.takeBackDelegatedKey', undefined, 'Take back the delegated signing key'), Icon.UnlinkIcon, onRevokeDelegation,
+            primaryDelegation ? null : t('screen.StakeDetail.noDelegatedKey', undefined, 'no delegated key to revoke.')),
     ];
     if (ended) {
         const again = onStakeAgain || onStakeMore;
         // StakingForm has no withdraw action for a network stake (the chain
         // returns it on its own), so the tile shows only when a shell wires one.
         if (typeof onWithdraw === 'function') {
-            tiles.push(tile('withdraw', 'Withdraw', 'Return the ended stake to your address', Icon.DownloadIcon, onWithdraw, null));
+            tiles.push(tile('withdraw', t('coSigner.detail.withdraw', undefined, 'Withdraw'), t('screen.StakeDetail.returnEndedStake', undefined, 'Return the ended stake to your address'), Icon.DownloadIcon, onWithdraw, null));
         }
-        tiles.push(tile('stake-again', 'Stake again', 'Start a new stake from this address', Icon.StakeIcon, again ? () => again() : undefined, null));
+        tiles.push(tile('stake-again', t('screen.StakeDetail.stakeAgain', undefined, 'Stake again'), t('screen.StakeDetail.startNewStakeFromAddress', undefined, 'Start a new stake from this address'), Icon.StakeIcon, again ? () => again() : undefined, null));
     }
     return tiles;
 }
@@ -829,16 +867,18 @@ function contractTiles({ onStakeMore, onUnstake, onDelegate, onOpenContract, onS
         onSelect: typeof handler === 'function' ? () => (withSeed ? handler(seed) : handler()) : undefined,
         reason: typeof handler !== 'function' ? NOT_WIRED : stateReason,
     });
-    const noStake = activeContractStakes.length === 0 ? (ended ? 'the stake has ended.' : 'nothing is staked.') : null;
+    const noStake = activeContractStakes.length === 0 ? (ended
+        ? t('screen.StakeDetail.stakeEnded', undefined, 'the stake has ended.')
+        : t('screen.StakeDetail.nothingStaked', undefined, 'nothing is staked.')) : null;
     // A contract stake has no withdraw step: the chain returns it when the
     // cooldown ends, so an ended contract position offers only Stake Again.
     const tiles = [
-        tile('add-stake', 'Add stake', 'Put more tokens into this contract', Icon.PlusIcon, onStakeMore, ended ? 'the stake has ended.' : null),
-        tile('unstake', 'Unstake', 'Start the cooldown that releases your tokens', Icon.UnlockIcon, onUnstake, noStake),
-        tile('delegate', 'Delegate', 'Name the signing key for this position', Icon.KeyIcon, onDelegate, noStake),
-        tile('view-contract', 'View contract', 'Open the contract this stake is in', Icon.ContractIcon, onOpenContract, null, false),
+        tile('add-stake', t('screen.StakeDetail.addStake', undefined, 'Add stake'), t('screen.StakeDetail.putMoreTokensIntoContract', undefined, 'Put more tokens into this contract'), Icon.PlusIcon, onStakeMore, ended ? t('screen.StakeDetail.stakeEnded', undefined, 'the stake has ended.') : null),
+        tile('unstake', t('components.confirmSummary.verbUnstake', undefined, 'Unstake'), t('screen.StakeDetail.startCooldownReleasesTokens', undefined, 'Start the cooldown that releases your tokens'), Icon.UnlockIcon, onUnstake, noStake),
+        tile('delegate', t('components.confirmSummary.verbDelegate', undefined, 'Delegate'), t('screen.StakeDetail.nameSigningKeyForPosition', undefined, 'Name the signing key for this position'), Icon.KeyIcon, onDelegate, noStake),
+        tile('view-contract', t('screen.StakeDetail.viewContract', undefined, 'View contract'), t('screen.StakeDetail.openStakeContract', undefined, 'Open the contract this stake is in'), Icon.ContractIcon, onOpenContract, null, false),
     ];
-    if (ended) tiles.push(tile('stake-again', 'Stake again', 'Start a new stake in this contract', Icon.StakeIcon, onStakeAgain || onStakeMore, null));
+    if (ended) tiles.push(tile('stake-again', t('screen.StakeDetail.stakeAgain', undefined, 'Stake again'), t('screen.StakeDetail.startNewStakeInContract', undefined, 'Start a new stake in this contract'), Icon.StakeIcon, onStakeAgain || onStakeMore, null));
     return tiles;
 }
 
@@ -855,12 +895,15 @@ function RewardsPanel({ rewards, claims, tick, height, blockSeconds, fiatOf, hid
         return [...earned, ...claimed].sort((a, b) => blockOf(b.row) - blockOf(a.row));
     }, [rewards, claims]);
     if (rows.length === 0) {
-        return <EmptyState title="No rewards yet" body="Rewards this stake earns and claims you make appear here." />;
+        return <EmptyState
+            title={t('screen.StakeDetail.noRewardsYet', undefined, 'No rewards yet')}
+            body={t('screen.StakeDetail.rewardsAppearHere', undefined, 'Rewards this stake earns and claims you make appear here.')}
+        />;
     }
     const now = Date.now();
     return (
         <>
-            <ul className={local.eventList} aria-label="Reward events">
+            <ul className={local.eventList} aria-label={t('screen.StakeDetail.rewardEvents', undefined, 'Reward events')}>
                 {rows.slice(0, REWARD_ROWS_SHOWN).map(({ key, type, row }) => {
                     const amount = row.amount ?? row.reward;
                     const amountText = fmt(amount);
@@ -868,7 +911,9 @@ function RewardsPanel({ rewards, claims, tick, height, blockSeconds, fiatOf, hid
                     return (
                         <li key={key}>
                             <ListRow
-                                title={type === 'earned' ? 'Earned' : 'Claimed'}
+                                title={type === 'earned'
+                                    ? t('screen.StakeDetail.earned', undefined, 'Earned')
+                                    : t('screen.StakeDetail.claimed', undefined, 'Claimed')}
                                 subtitle={<span className={local.eventMeta}>{whenText(row, height, blockSeconds, now)}</span>}
                                 trailing={(
                                     <span className={local.rewardValue}>
@@ -884,7 +929,13 @@ function RewardsPanel({ rewards, claims, tick, height, blockSeconds, fiatOf, hid
                 })}
             </ul>
             {rows.length > REWARD_ROWS_SHOWN ? (
-                <p className={local.eventMeta}>Showing the latest {REWARD_ROWS_SHOWN} of {fmt(rows.length)} reward events.</p>
+                <p className={local.eventMeta}>
+                    {t(
+                        'screen.StakeDetail.showingLatestRewardEvents',
+                        { shown: REWARD_ROWS_SHOWN, total: fmt(rows.length) },
+                        'Showing the latest {shown} of {total} reward events.',
+                    )}
+                </p>
             ) : null}
         </>
     );
@@ -901,23 +952,25 @@ function ValidatorPanel({ row, signingKey }) {
     if (!VALIDATOR_METRICS.some(has)) {
         return (
             <EmptyState
-                title="Validator not active yet"
-                body="Uptime, score and votes appear once this validator takes part in a round."
+                title={t('screen.StakeDetail.validatorNotActiveYet', undefined, 'Validator not active yet')}
+                body={t('screen.StakeDetail.validatorMetricsAppearAfterRound', undefined, 'Uptime, score and votes appear once this validator takes part in a round.')}
             />
         );
     }
     const status = String(row.status ?? row.STATUS ?? '').trim().toLowerCase();
     const active = status ? ['active', 'valid', 'open'].includes(status) : true;
     return (
-        <ul className={local.eventList} aria-label="Validator performance">
-            <DetailRow label="Status">{active ? 'Active' : 'Not active yet'}</DetailRow>
-            {has('uptime') ? <DetailRow label="Uptime">{metricAmountText(row.uptime)}</DetailRow> : null}
-            {has('score') ? <DetailRow label="Score">{metricAmountText(row.score)}</DetailRow> : null}
-            {has('votes') ? <DetailRow label="Votes recorded">{metricAmountText(row.votes)}</DetailRow> : null}
-            {has('missed') ? <DetailRow label="Missed">{metricAmountText(row.missed)}</DetailRow> : null}
-            {has('last_seen_block') ? <DetailRow label="Last seen block">{metricText(row.last_seen_block)}</DetailRow> : null}
+        <ul className={local.eventList} aria-label={t('screen.StakeDetail.validatorPerformance', undefined, 'Validator performance')}>
+            <DetailRow label={t('governance.statusFilter.label', undefined, 'Status')}>
+                {active ? t('settings.developer.active', undefined, 'Active') : t('screen.StakeDetail.notActiveYet', undefined, 'Not active yet')}
+            </DetailRow>
+            {has('uptime') ? <DetailRow label={t('screen.StakeDetail.uptime', undefined, 'Uptime')}>{metricAmountText(row.uptime)}</DetailRow> : null}
+            {has('score') ? <DetailRow label={t('screen.StakeDetail.score', undefined, 'Score')}>{metricAmountText(row.score)}</DetailRow> : null}
+            {has('votes') ? <DetailRow label={t('screen.StakeDetail.votesRecorded', undefined, 'Votes recorded')}>{metricAmountText(row.votes)}</DetailRow> : null}
+            {has('missed') ? <DetailRow label={t('screen.StakeDetail.missed', undefined, 'Missed')}>{metricAmountText(row.missed)}</DetailRow> : null}
+            {has('last_seen_block') ? <DetailRow label={t('screen.StakeDetail.lastSeenBlock', undefined, 'Last seen block')}>{metricText(row.last_seen_block)}</DetailRow> : null}
             {signingKey ? (
-                <DetailRow label="Signing key">
+                <DetailRow label={t('screen.StakeDetail.signingKey', undefined, 'Signing key')}>
                     <AddressText address={signingKey} />
                 </DetailRow>
             ) : null}
@@ -959,18 +1012,18 @@ function ValidatorDetailRows({ shownStake, primaryStake, primaryDelegation, dele
     const unstaking = Number.isFinite(deactivation) && deactivation > 0 && height != null && deactivation > height;
     return (
         <>
-            {role ? <DetailRow label="Validator">{role}</DetailRow> : null}
+            {role ? <DetailRow label={t('screen.StakeDetail.validator', undefined, 'Validator')}>{role}</DetailRow> : null}
             {delegatedKey ? (
-                <DetailRow label="Delegated to"><AddressText address={delegatedKey} /></DetailRow>
+                <DetailRow label={t('screen.StakeDetail.delegatedTo', undefined, 'Delegated to')}><AddressText address={delegatedKey} /></DetailRow>
             ) : null}
-            {delegatedAt ? <DetailRow label="Since">{approxDate(delegatedAt)}</DetailRow> : null}
-            {stakedAt ? <DetailRow label="Staked on">{approxDate(stakedAt)}</DetailRow> : null}
-            {activeDays != null ? <DetailRow label="Active days">{`about ${fmt(activeDays)}`}</DetailRow> : null}
-            {valueNow ? <DetailRow label="Value now">{hidden ? '••••' : ltr(valueNow)}</DetailRow> : null}
-            {pendingActivation ? <DetailRow label="Lock terms">{`Locked until block ${rawNumber(activation)}`}</DetailRow> : null}
-            {unstaking ? <DetailRow label="Lock terms">{`Cooldown until block ${rawNumber(deactivation)}`}</DetailRow> : null}
+            {delegatedAt ? <DetailRow label={t('screen.StakeDetail.since', undefined, 'Since')}>{approxDate(delegatedAt)}</DetailRow> : null}
+            {stakedAt ? <DetailRow label={t('screen.StakeDetail.stakedOn', undefined, 'Staked on')}>{approxDate(stakedAt)}</DetailRow> : null}
+            {activeDays != null ? <DetailRow label={t('screen.StakeDetail.activeDays', undefined, 'Active days')}>{t('screen.StakeDetail.aboutDays', { days: fmt(activeDays) }, 'about {days}')}</DetailRow> : null}
+            {valueNow ? <DetailRow label={t('screen.StakeDetail.valueNow', undefined, 'Value now')}>{hidden ? '••••' : ltr(valueNow)}</DetailRow> : null}
+            {pendingActivation ? <DetailRow label={t('screen.StakeDetail.lockTerms', undefined, 'Lock terms')}>{t('screen.StakeDetail.lockedUntilBlock', { block: rawNumber(activation) }, 'Locked until block {block}')}</DetailRow> : null}
+            {unstaking ? <DetailRow label={t('screen.StakeDetail.lockTerms', undefined, 'Lock terms')}>{t('screen.StakeDetail.cooldownUntilBlock', { block: rawNumber(deactivation) }, 'Cooldown until block {block}')}</DetailRow> : null}
             {unstaking ? (
-                <DetailRow label="Cooldown left">{cooldownLeft(deactivation - height, blockSeconds)}</DetailRow>
+                <DetailRow label={t('screen.StakeDetail.cooldownLeft', undefined, 'Cooldown left')}>{cooldownLeft(deactivation - height, blockSeconds)}</DetailRow>
             ) : null}
         </>
     );
@@ -987,18 +1040,22 @@ function ContractDetailRows({ contractActionIndex, contract, firstStake, pending
     const cooling = releaseBlock > 0 && height != null && releaseBlock > height;
     return (
         <>
-            <DetailRow label="Contract">#{contractActionIndex}</DetailRow>
-            {contract?.tick ? <DetailRow label="Contract token">{contract.tick}</DetailRow> : null}
-            {stakedAt ? <DetailRow label="Staked on">{approxDate(stakedAt)}</DetailRow> : null}
-            {valueNow ? <DetailRow label="Value now">{hidden ? '••••' : ltr(valueNow)}</DetailRow> : null}
+            <DetailRow label={t('execute.contract', undefined, 'Contract')}>#{contractActionIndex}</DetailRow>
+            {contract?.tick ? <DetailRow label={t('screen.StakeDetail.contractToken', undefined, 'Contract token')}>{contract.tick}</DetailRow> : null}
+            {stakedAt ? <DetailRow label={t('screen.StakeDetail.stakedOn', undefined, 'Staked on')}>{approxDate(stakedAt)}</DetailRow> : null}
+            {valueNow ? <DetailRow label={t('screen.StakeDetail.valueNow', undefined, 'Value now')}>{hidden ? '••••' : ltr(valueNow)}</DetailRow> : null}
             {Number.isFinite(cooldownBlocks) && contract?.cooldown_blocks != null ? (
-                <DetailRow label="Lock terms">
-                    {`${fmt(cooldownBlocks)} block cooldown to unstake${leftText(cooldownBlocks, blockSeconds, '')}`}
+                <DetailRow label={t('screen.StakeDetail.lockTerms', undefined, 'Lock terms')}>
+                    {t(
+                        'screen.StakeDetail.blockCooldownToUnstake',
+                        { blocks: fmt(cooldownBlocks), duration: leftText(cooldownBlocks, blockSeconds, '') },
+                        '{blocks} block cooldown to unstake{duration}',
+                    )}
                 </DetailRow>
             ) : null}
-            {cooling ? <DetailRow label="Cooldown left">{cooldownLeft(releaseBlock - height, blockSeconds)}</DetailRow> : null}
+            {cooling ? <DetailRow label={t('screen.StakeDetail.cooldownLeft', undefined, 'Cooldown left')}>{cooldownLeft(releaseBlock - height, blockSeconds)}</DetailRow> : null}
             {contract?.slash_destination ? (
-                <DetailRow label="Penalty destination">
+                <DetailRow label={t('screen.StakeDetail.penaltyDestination', undefined, 'Penalty destination')}>
                     <AddressText address={String(contract.slash_destination)} truncate={false} />
                 </DetailRow>
             ) : null}
@@ -1096,7 +1153,9 @@ function whenText(row, height, blockSeconds, now) {
     }
     const date = blockDate(row?.block_index, height, blockSeconds, now);
     if (date) return approxDate(date);
-    return row?.block_index ? `Block ${rawNumber(row.block_index)}` : '-';
+    return row?.block_index
+        ? t('history.row.block', { block: rawNumber(row.block_index) }, 'Block {block}')
+        : '-';
 }
 
 // "about 1 day 6 hours" for a block count at the chain's target interval.
@@ -1106,21 +1165,39 @@ function durationText(blocks, blockSeconds) {
     const days = Math.floor(minutes / 1440);
     const hours = Math.floor((minutes % 1440) / 60);
     const mins = minutes % 60;
-    const part = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
-    if (days > 0) return `about ${part(days, 'day')}${hours > 0 ? ` ${part(hours, 'hour')}` : ''}`;
-    if (hours > 0) return `about ${part(hours, 'hour')}`;
-    return `about ${part(mins, 'minute')}`;
+    const part = (n, singular, plural) => t(
+        'screen.StakeDetail.durationPart',
+        { amount: n, unit: n === 1 ? singular : plural },
+        '{amount} {unit}',
+    );
+    const day = t('screen.StakeDetail.day', undefined, 'day');
+    const daysLabel = t('screen.StakeDetail.days', undefined, 'days');
+    const hour = t('screen.StakeDetail.hour', undefined, 'hour');
+    const hoursLabel = t('screen.StakeDetail.hours', undefined, 'hours');
+    const minute = t('settings.connectedSites.throttleUnitMinute', undefined, 'minute');
+    const minutesLabel = t('screen.StakeDetail.minutes', undefined, 'minutes');
+    if (days > 0) return t(
+        'screen.StakeDetail.aboutDuration',
+        { duration: `${part(days, day, daysLabel)}${hours > 0 ? ` ${part(hours, hour, hoursLabel)}` : ''}` },
+        'about {duration}',
+    );
+    if (hours > 0) return t('screen.StakeDetail.aboutDuration', { duration: part(hours, hour, hoursLabel) }, 'about {duration}');
+    return t('screen.StakeDetail.aboutDuration', { duration: part(mins, minute, minutesLabel) }, 'about {duration}');
 }
 
-function leftText(blocks, blockSeconds, suffix = ' left') {
+function leftText(blocks, blockSeconds, suffix = t('screen.StakeDetail.leftSuffix', undefined, ' left')) {
     const text = durationText(blocks, blockSeconds);
     return text ? `, ${text}${suffix}` : '';
 }
 
 function cooldownLeft(blocks, blockSeconds) {
-    const plural = blocks === 1 ? 'block' : 'blocks';
+    const plural = blocks === 1
+        ? t('screen.StakeDetail.block', undefined, 'block')
+        : t('screen.StakeDetail.blocks', undefined, 'blocks');
     const text = durationText(blocks, blockSeconds);
-    return text ? `${fmt(blocks)} ${plural} (${text})` : `${fmt(blocks)} ${plural}`;
+    return text
+        ? t('screen.StakeDetail.blocksWithDuration', { blocks: fmt(blocks), unit: plural, duration: text }, '{blocks} {unit} ({duration})')
+        : t('screen.StakeDetail.blocksCount', { blocks: fmt(blocks), unit: plural }, '{blocks} {unit}');
 }
 
 /**

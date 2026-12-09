@@ -27,7 +27,8 @@ function makeHarness({ adsEnabled = false, adsCanSubmit = false } = {}) {
     };
     const sdkRegistry = { get: () => sdk };
     // Mainnet: only a mainnet send carries the automatic donation.
-    const chainRegistry = { get: () => ({ coin: 'BTC', networkKind: 'mainnet', adsDonationAddress: adsCanSubmit ? 'donateHere' : 'PLACEHOLDER_REPLACE_BEFORE_MAINNET' }) };
+    // Use the canonical descriptor coin id so the release-pinned price floor applies.
+    const chainRegistry = { get: () => ({ coin: 'bitcoin', networkKind: 'mainnet', adsDonationAddress: adsCanSubmit ? 'donateHere' : 'PLACEHOLDER_REPLACE_BEFORE_MAINNET' }) };
     const defaults = createDefaultSettings();
     // Due: the queue has reached its send-at total; otherwise donations are off.
     const settings = adsEnabled

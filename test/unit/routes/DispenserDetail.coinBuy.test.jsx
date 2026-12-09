@@ -304,7 +304,7 @@ describe('coin-paid dispenser: Buy from this wallet', () => {
         expect(screen.queryByText(/Buy submitted/)).toBeNull();
     });
 
-    it('blocks a fill count the native balance cannot cover', async () => {
+    it('blocks a fill count the native balance can\'t cover', async () => {
         // 10 DOGE buys 5 fills, not 6.
         await mount(COIN_PAID);
         await screen.findByText(/10 DOGE available/);
@@ -333,9 +333,9 @@ describe('coin-paid dispenser: Buy from this wallet', () => {
     });
 
     it.each([
-        ['closed', { current_status: 'cancelled', escrow_remaining: '1000' }, 'Closed', 'This dispenser is not open, so it does not sell right now.'],
+        ['closed', { current_status: 'cancelled', escrow_remaining: '1000' }, 'Closed', 'This dispenser isn\'t open, so it doesn\'t sell right now.'],
         ['empty', { current_status: 'open', escrow_remaining: '0' }, 'Open', 'Nothing is left to buy from this dispenser.'],
-    ])('does not offer payment controls for a %s dispenser', async (_name, state, statusText, buyNote) => {
+    ])('doesn\'t offer payment controls for a %s dispenser', async (_name, state, statusText, buyNote) => {
         await mount({ ...COIN_PAID, ...state });
         // The Buy tab says why there is nothing to buy; the status is on Details.
         expect(await screen.findByText(buyNote)).toBeInTheDocument();
@@ -356,7 +356,7 @@ describe('coin-paid dispenser: Buy from this wallet', () => {
         expect(alerts.join(' ')).toMatch(/not returned/);
     });
 
-    it('offers no Buy control when the row names a coin this chain does not pay in', async () => {
+    it('offers no Buy control when the row names a coin this chain doesn\'t pay in', async () => {
         // The send flow recognises a native payment by the CHAIN's ticker, so a
         // row asking for another coin is one this wallet must not try to pay.
         await mount({ ...COIN_PAID, get_coin: 'LTC' });

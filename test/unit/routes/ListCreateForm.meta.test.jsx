@@ -145,7 +145,7 @@ describe('ListCreateForm name and description', () => {
         const messaging = mount(vi.fn().mockResolvedValue(WITH_META));
         await ready(messaging);
         fireEvent.change(await screen.findByLabelText('Name'), { target: { value: '-' } });
-        expect(await screen.findByText('A single - is not allowed.')).toBeInTheDocument();
+        expect(await screen.findByText('A single - isn\'t allowed.')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /^Publish List$/ }));
         await screen.findByText('Fix the list name and description first.');
         expect(runConfirm).not.toHaveBeenCalled();

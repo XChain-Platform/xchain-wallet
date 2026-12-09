@@ -278,7 +278,7 @@ describe('MyOrdersView: cancel rows', () => {
         fireEvent.click(utils.getByRole('button', { name: 'Cancel Order' }));
 
         await waitFor(() => expect(utils.getByRole('alert')).toHaveTextContent(
-            'Could not cancel the order. Try again.',
+            'Couldn\'t cancel the order. Try again.',
         ));
         expect(utils.container).not.toHaveTextContent('/internal/order/700');
     });
@@ -305,7 +305,7 @@ describe('MyOrdersView: cancel rows', () => {
         fireEvent.click(utils.getByRole('button', { name: 'Cancel Order' }));
 
         expect(await utils.findByRole('alert')).toHaveTextContent(
-            'This order is not open. Refresh My orders and try again.',
+            'This order isn\'t open. Refresh My orders and try again.',
         );
         expect(freshDetail).toHaveBeenCalledTimes(3);
         expect(freshDetail.mock.calls[2][0]).toMatchObject({ actionIndex: '740', fresh: true });
@@ -331,7 +331,7 @@ describe('MyOrdersView: cancel rows', () => {
         fireEvent.click(utils.getByRole('button', { name: 'Cancel Order' }));
 
         expect(await utils.findByRole('alert')).toHaveTextContent(
-            'This order is not open. Refresh My orders and try again.',
+            'This order isn\'t open. Refresh My orders and try again.',
         );
         expect(cancelReader).toHaveBeenCalledTimes(3);
         expect(composeForConfirm).not.toHaveBeenCalled();
@@ -345,7 +345,7 @@ describe('MyOrdersView: cancel rows', () => {
         });
         const utils = await open(messaging);
 
-        expect(utils.queryByText('Could not load your orders. Try again.')).toBeNull();
+        expect(utils.queryByText('Couldn\'t load your orders. Try again.')).toBeNull();
         const list = orderList(utils);
         expect(list).not.toBeNull();
         expect(list.querySelectorAll(`[data-order-row="${CHAIN}:750"]`)).toHaveLength(1);
@@ -362,11 +362,11 @@ describe('MyOrdersView: fills', () => {
 
         expect(utils.getByText('No orders yet')).toBeTruthy();
         expect(utils.queryByText('Order explorer unavailable')).toBeNull();
-        expect(utils.queryByText('Could not load your orders. Try again.')).toBeNull();
+        expect(utils.queryByText('Couldn\'t load your orders. Try again.')).toBeNull();
         expect(utils.queryByRole('button', { name: 'Try Again' })).toBeNull();
     });
 
-    it('does not offer cancel when the cancellation status feed fails', async () => {
+    it('doesn\'t offer cancel when the cancellation status feed fails', async () => {
         const { messaging } = harness({
             orders: [orderRow(702)],
             cancelsError: new Error('Cancel status unavailable'),
@@ -463,7 +463,7 @@ describe('MyOrdersView: fills', () => {
         expect(within(rowFor(list, 721)).getByText('Open')).toBeTruthy();
     });
 
-    it('does not render a millisecond value as an expiration thousands of years away', async () => {
+    it('doesn\'t render a millisecond value as an expiration thousands of years away', async () => {
         const msExpiry = Date.now();
         const { messaging } = harness({
             orders: [orderRow(730)],

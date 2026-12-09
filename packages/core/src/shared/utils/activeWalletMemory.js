@@ -28,6 +28,8 @@
 // stored id against the live wallet list before honoring it so a stale id
 // (wallet removed, different device) falls back to the default.
 
+import { clearAddressHistoryStore } from './addressHistoryStore.js';
+
 const KEY = 'xc:activeWallet';
 
 function safeGet() {
@@ -95,6 +97,7 @@ export function writeActiveWallet(walletId, walletName) {
     try {
         if (typeof localStorage === 'undefined') return;
         const previous = storedSelection();
+        if (previous?.id && previous.id !== walletId) clearAddressHistoryStore();
         const name = typeof walletName === 'string' && walletName.trim()
             ? walletName.trim()
             : (previous?.id === walletId ? previous.name : '');
@@ -104,6 +107,7 @@ export function writeActiveWallet(walletId, walletName) {
 
 /** Drop the saved active-wallet id (e.g. on remove-wallet). */
 export function clearActiveWallet() {
+    clearAddressHistoryStore();
     try {
         if (typeof localStorage === 'undefined') return;
         localStorage.removeItem(KEY);

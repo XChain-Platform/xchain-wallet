@@ -1,0 +1,77 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC – https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of XChain Platform. Licensed under the GNU Affero
+// General Public License v3.0 or later; see LICENSE.md. A commercial
+// license (without AGPL source-disclosure terms) is available -
+// contact legal@dankest.llc.
+
+const messages = {
+    'screen.ConnectApproval.invalidRequest': 'Запрос на подключение отсутствует или недействителен.',
+    'screen.ConnectApproval.expiredRequest': 'Срок действия запроса на подключение истёк.',
+    'screen.ConnectApproval.accountMissing': 'Выберите хотя бы один аккаунт, доступ к которому хотите предоставить.',
+    'screen.ConnectApproval.networkMissing': 'Выберите хотя бы одну сеть.',
+    'screen.ConnectApproval.permissionAccounts': 'Просматривать адреса и балансы аккаунтов, к которым вы предоставили доступ',
+    'screen.ConnectApproval.permissionSignatures': 'Запрашивать ваше разрешение при каждой попытке подписания',
+    'screen.ConnectApproval.networksFieldLabel': 'Доступные сайту сети',
+    'screen.ConnectApproval.accountsFieldLabel': 'Доступные сайту аккаунты',
+    'screen.ConnectApproval.networksFieldHelp': 'Монеты, доступные этому сайту. Если включить монету, сайту станут доступны её адреса во всех сетях этой монеты.',
+    'screen.ConnectApproval.accountsFieldHelp': 'Аккаунты, адреса и балансы которых доступны этому сайту. Сайт не сможет ничего подписать или потратить без вашего разрешения.',
+    'screen.ConnectApproval.networksPickerTitle': 'Выберите сети',
+    'screen.ConnectApproval.accountsPickerTitle': 'Выберите аккаунты',
+    'screen.ConnectApproval.networksPlaceholder': 'Выберите сети',
+    'screen.ConnectApproval.accountsPlaceholder': 'Выберите аккаунты',
+    'screen.ConnectApproval.primaryAccountPlaceholder': 'Основной аккаунт',
+    'screen.ConnectApproval.pickerSelected': 'Выбрано: {count}',
+    'screen.ConnectApproval.fixThingsToContinue': '{count, plural, one {Чтобы продолжить, устраните # проблему} other {Чтобы продолжить, устраните проблемы (#)}}',
+    'screen.SignApproval.coSignTransaction': 'Совместная подпись транзакции',
+    'screen.SignApproval.noSigningWallet': 'Нет кошелька, доступного для подписи.',
+    'screen.SignApproval.failedToLoadWallets': 'Не удалось загрузить кошельки.',
+    'screen.SignApproval.noSigningAddress': 'нет адреса для подписи',
+    'screen.SignApproval.couldNotCheckBalance': 'Не удалось проверить ваш баланс.',
+    'screen.SignApproval.balanceAfter': 'Баланс после операции ({ticker})',
+    'screen.SignApproval.failedToDecodeTransaction': 'Не удалось декодировать транзакцию.',
+    'screen.SignApproval.missingCoSignDetails': 'Отсутствуют сведения о запросе на совместную подпись.',
+    'screen.SignApproval.failedToDecodeCoSign': 'Не удалось декодировать запрос на совместную подпись.',
+    'screen.SignApproval.approveRequest': 'Одобрить запрос',
+    'screen.SignApproval.signingInputMissing': 'Вход для подписи № {number} отсутствует в этой транзакции.',
+    'screen.SignApproval.conflictingSignatureFlags': 'Для входа {number} запрошены несовместимые флаги подписи.',
+    'screen.SignApproval.signatureLeavesTransactionOpen': 'Для входа {number} запрошена подпись, после которой часть транзакции останется доступной для изменения.',
+    'screen.SignApproval.actionNotExplained': 'Не удалось безопасно объяснить действие в этой транзакции.',
+    'screen.SignApproval.paymentAddressUnexplained': 'Расшифрованное действие не объясняет перевод средств на этот адрес.',
+    'screen.SignApproval.watcherTransaction': 'Другой телефон подписывает транзакции для этого кошелька, поэтому данный телефон никогда не подписывает их и не запрашивает пароль. Отклоните этот запрос и перенесите неподписанную транзакцию на телефон, который выполняет подпись.',
+    'screen.SignApproval.watcherOther': 'Другой телефон выполняет подпись для этого кошелька, поэтому данный телефон никогда ничего не подписывает и не запрашивает пароль. Отклоните этот запрос или используйте кошелёк, который выполняет подпись на этом устройстве.',
+    'screen.SignApproval.approvalFailed': 'Не удалось одобрить запрос.',
+    'screen.SignApproval.appLabel': 'Приложение',
+    'screen.SignApproval.confirmation': 'Подтверждение',
+    'screen.SignApproval.balancePreviewUnavailable': 'Предварительный баланс недоступен.',
+    'screen.SignApproval.notChecked': 'Не проверено',
+    'screen.SignApproval.addressBelowForSite': '{sentence} указанный ниже адрес для сайта {site}',
+    'screen.SignApproval.forSite': '{sentence} для сайта {site}',
+    'screen.SignApproval.outsideAccountPolicy': 'Этот запрос не соответствует политике аккаунта.',
+    'screen.SignApproval.outsideAccountPolicyBecause': 'Этот запрос не соответствует политике аккаунта по следующей причине: {reason}.',
+    'screen.AmountField.decimalPlaces': 'В сумме может быть не более {limit} знаков после запятой.',
+    'screen.AmountField.invalidDecimal': 'Введите допустимую десятичную сумму, например 1,234.56 или 1.234,56.',
+    'screen.AmountField.approximateAmount': '≈ {amount} {unit}',
+    'screen.AmountField.approximateDexAmount': '≈ {amount} {unit} · цена на DEX',
+    'screen.BalanceList.openDetails': 'Открыть сведения о {name}',
+    'screen.BalanceList.quantitySpeech': '{partial, select, true {Не менее } other {}}{amount} {ticker}{pending, select, true { (есть отдельная сумма, ожидающая подтверждения)} other {}}',
+    'screen.BalanceList.pendingSpeech': 'Ожидает подтверждения: {amount} {ticker}',
+    'screen.BalanceList.fiatSpeech': '{partial, select, true {Не менее } other {}}{amount}{market, select, true {, цена на DEX} other {}}',
+    'screen.BalanceList.balanceHidden': 'баланс скрыт',
+    'screen.BalanceList.inEscrow': '+ {amount} в эскроу',
+    'screen.BalanceList.inClosingDispenser': '+ {amount} в закрывающемся раздатчике',
+    'screen.BalanceList.escrowAndClosing': '+ {amount} в эскроу ({closingAmount} в закрывающемся раздатчике)',
+    'screen.BalanceList.marketPrice': '{amount} · цена на DEX',
+    'screen.BetMarketCard.yourPosition': 'Ваша позиция: {position}',
+    'screen.BetMyBetsPanel.noAddressPositions': 'Не удалось загрузить позиции ни для одного из ваших адресов.',
+    'screen.BetMyBetsPanel.someAddressPositions': 'Число ваших адресов, для которых не удалось загрузить позиции: {count}. Список может быть неполным.',
+    'screen.BetMyBetsPanel.olderPositions': 'Не удалось загрузить некоторые старые позиции. Список может быть неполным.',
+    'screen.BetMyBetsPanel.loadPositionsFailed': 'Не удалось загрузить ваши позиции. Повторите попытку.',
+    'screen.ConfirmActionModal.walletServiceNoExplanation': 'Запрос остановлен, поскольку служба кошелька не предоставила объяснения.',
+    'screen.DemoExitConfirm.message': 'Демо-кошелёк вместе со всеми его демонстрационными аккаунтами, адресами и балансами, а также всей историей будет безвозвратно удалён с этого устройства. Настоящие кошельки и их данные не будут затронуты. Если доступен другой кошелёк, приложение откроет его. В противном случае приложение удалит локальные данные демо-кошелька и вернёт вас к настройке кошелька. Это действие нельзя отменить.',
+};
+
+export default messages;

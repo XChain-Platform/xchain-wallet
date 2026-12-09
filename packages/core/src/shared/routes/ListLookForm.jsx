@@ -16,6 +16,9 @@ import { IdentityAvatar } from '../components/WalletIdentity.jsx';
 import { TileLookFields, TILE_COLOURS } from '../components/TileLookFields.jsx';
 import { listTileId, readWalletTile, tileRadius, walletTileText, writeWalletTile } from '../utils/walletTile.js';
 import { neutralizeControlText } from '../utils/textHardening.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/history.js';
 
 /**
  * Edit look: its own page for a list's icon (no editing in modals). The same
@@ -62,12 +65,12 @@ export function ListLookForm({ chainId, actionIndex, name: nameProp, onBack, onD
     }
 
     return (
-        <Screen variant={variant} header={<PageHeader onBack={onBack} title="Edit Look" />}>
+        <Screen variant={variant} header={<PageHeader onBack={onBack} title={t('coSigner.look.title', {}, 'Edit Look')} />}>
             <FormFrame
-                label="Edit Look"
+                label={t('coSigner.look.title', {}, 'Edit Look')}
                 onSubmit={handleSubmit}
                 action={(
-                    <FormAction icon={<Icon.SaveIcon />}>Save</FormAction>
+                    <FormAction icon={<Icon.SaveIcon />}>{t('history.contact.save', {}, 'Save')}</FormAction>
                 )}
             >
                 <div data-flat-look-form="" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--xc-space-4)', minWidth: 0 }}>

@@ -188,7 +188,7 @@ describe('notification categories and permission', () => {
 
         expect(update).toHaveBeenCalledWith({ notifications: { txConfirmations: false } });
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Could not update transaction confirmations. Try again.',
+            'Couldn\'t update transaction confirmations. Try again.',
         );
         expect(consoleError).toHaveBeenCalled();
     });

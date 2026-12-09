@@ -288,7 +288,7 @@ describe('Issue Token parent ownership between submits', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: 'Issue Token' })).toBeEnabled());
         fireEvent.submit(issueForm());
         await waitFor(() => {
-            expect(screen.getAllByRole('alert').some((a) => /This wallet does not own PARENT/.test(a.textContent)))
+            expect(screen.getAllByRole('alert').some((a) => /This wallet doesn't own PARENT/.test(a.textContent)))
                 .toBe(true);
         });
         expect(getTokenInfo.mock.calls.filter(([q]) => q.tick === 'PARENT').length)

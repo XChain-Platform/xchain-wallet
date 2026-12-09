@@ -24,27 +24,30 @@ final class RenderBalancesScreenTests: XCTestCase {
                 from: WatchFixtureFiles.data(name, in: directory)
             )
             for (modeName, mode) in [("fiat", WatchUnitsMode.fiat), ("units", .units)] {
-                assertRendered(
-                    BalancesScreen(
-                        snapshot: snapshot,
-                        mode: mode,
-                        phoneReachable: true,
-                        now: snapshot.builtAt,
-                        setMode: { _ in },
-                        open: { _ in }
-                    ),
-                    fixture: name,
-                    mode: modeName,
-                    size: size
-                )
-
-                let display = BalancesPresenter.present(
+                let screen = BalancesScreen(
                     snapshot: snapshot,
                     mode: mode,
                     phoneReachable: true,
-                    now: snapshot.builtAt
+                    now: snapshot.builtAt,
+                    setMode: { _ in },
+                    open: { _ in }
                 )
-                for line in display.lines {
+                assertRendered(
+                    screen,
+                    fixture: name,
+                    mode: "\(modeName)-list",
+                    size: size
+                )
+                screen.toggleBalanceMode()
+                assertRendered(
+                    screen,
+                    fixture: name,
+                    mode: "\(modeName)-coin",
+                    size: size
+                )
+
+                for row in screen.rows {
+                    let line = row.line
                     if let text = line.primary?.text {
                         assertFits(
                             text,

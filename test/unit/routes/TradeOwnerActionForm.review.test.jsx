@@ -238,7 +238,7 @@ describe.each(FORMS)('the $route form', (form) => {
         await typeMemo(utils, 'a|b');
         await submit(utils, form);
 
-        expect(utils.getAllByText('Memo cannot contain "|" or ";".').length).toBeGreaterThan(0);
+        expect(utils.getAllByText('Memo can\'t contain "|" or ";".').length).toBeGreaterThan(0);
         expect(composeOf(calls)).toBeUndefined();
         const memoHeader = within(sectionOf(utils, 'memo')).getAllByRole('button')[0];
         expect(memoHeader).toHaveAttribute('aria-expanded', 'true');

@@ -20,6 +20,7 @@
 // stays the reference and the fallback for every failure.
 
 import { argon2id } from '@noble/hashes/argon2';
+import { createKdfWorker } from './kdf.worker-client.js';
 
 // Sane floor parameters. A 64 MiB memory cost is the minimum the IETF
 // draft recommends for password hashing. `iterations = 3` and
@@ -41,6 +42,23 @@ export const KDF_MAX_PARALLELISM = 8;
 export const KDF_MIN_SALT_BYTES = 8;
 
 export const KDF_KEY_LENGTH = 32;  // 256-bit master key
+
+// Worker loading should finish quickly because its module is bundled locally.
+// Once it starts, allow four times a conservative five-second baseline estimate
+// scaled by the Argon2 work factors, with a high floor for slow devices.
+const KDF_WORKER_LOAD_TIMEOUT_MS = 5_000;
+const KDF_WORKER_BASELINE_ESTIMATE_MS = 5_000;
+const KDF_WORKER_TIMEOUT_MULTIPLIER = 4;
+const KDF_WORKER_TIMEOUT_FLOOR_MS = 20_000;
+
+function kdfWorkerTimeoutMs(params) {
+    const relativeCost = (params.iterations / KDF_MIN_ITERATIONS)
+        * (params.memory / KDF_MIN_MEMORY_KIB);
+    return Math.max(
+        KDF_WORKER_TIMEOUT_FLOOR_MS,
+        KDF_WORKER_TIMEOUT_MULTIPLIER * KDF_WORKER_BASELINE_ESTIMATE_MS * relativeCost,
+    );
+}
 
 /**
  * @typedef {Object} KdfParams
@@ -159,6 +177,81 @@ function deriveWithJs(password, salt, params) {
     }
 }
 
+/** Run the reference derivation off the main thread when Web Workers exist. */
+async function deriveWithWorker(password, salt, params) {
+    if (typeof Worker !== 'function') return null;
+
+    let worker;
+    try {
+        worker = createKdfWorker();
+        if (worker === null) return null;
+    } catch {
+        return null;
+    }
+
+    return new Promise((resolve) => {
+        let settled = false;
+        let started = false;
+        let watchdog = null;
+        const finish = (key) => {
+            if (settled) return;
+            settled = true;
+            if (watchdog !== null) clearTimeout(watchdog);
+            try { worker.terminate(); } catch { /* fallback must still resolve */ }
+            resolve(key);
+        };
+
+        worker.onmessage = (event) => {
+            if (event.data?.type === 'started') {
+                if (started) {
+                    finish(null);
+                    return;
+                }
+                started = true;
+                if (watchdog !== null) clearTimeout(watchdog);
+                watchdog = setTimeout(() => finish(null), kdfWorkerTimeoutMs(params));
+                return;
+            }
+            if (!started) {
+                finish(null);
+                return;
+            }
+            const keyBuffer = event.data?.key;
+            if (event.data?.ok !== true
+                || !(keyBuffer instanceof ArrayBuffer)
+                || keyBuffer.byteLength !== KDF_KEY_LENGTH) {
+                finish(null);
+                return;
+            }
+            finish(new Uint8Array(keyBuffer));
+        };
+        worker.onerror = (event) => {
+            event.preventDefault?.();
+            finish(null);
+        };
+        worker.onmessageerror = () => finish(null);
+
+        const workerSalt = new Uint8Array(salt);
+        try {
+            worker.postMessage({
+                password,
+                salt: workerSalt,
+                iterations: params.iterations,
+                memory: params.memory,
+                parallelism: params.parallelism,
+                length: KDF_KEY_LENGTH,
+            }, [workerSalt.buffer]);
+            // Loading has its own short deadline. The derivation deadline is
+            // installed only after the worker confirms it is about to derive.
+            if (!settled && !started) {
+                watchdog = setTimeout(() => finish(null), KDF_WORKER_LOAD_TIMEOUT_MS);
+            }
+        } catch {
+            finish(null);
+        }
+    });
+}
+
 /**
  * A native Argon2id, or null for the JS one. Called with
  * { password, salt: base64, iterations, memoryKib, parallelism, length } and
@@ -265,8 +358,10 @@ async function verifiedNative() {
  * Async `deriveMasterKey`: same validation, same bytes, native speed where
  * the shell registered a provider. Params are validated BEFORE the provider
  * sees them, so the load-time ceilings guard the native side too. Any
- * provider failure falls back to the JS derivation, so the result never
- * depends on which implementation ran. Caller zeroes the returned key.
+ * provider failure falls through to a Web Worker where one is available.
+ * Worker startup or execution failure falls back to the in-thread JS
+ * derivation, so the result never depends on which implementation ran.
+ * Caller zeroes the returned key.
  *
  * @param {string} password
  * @param {KdfParams} params
@@ -287,6 +382,8 @@ export async function deriveMasterKeyAsync(password, params) {
         });
         if (key !== null) return key;
     }
+    const workerKey = await deriveWithWorker(password, salt, params);
+    if (workerKey !== null) return workerKey;
     return deriveWithJs(password, salt, params);
 }
 

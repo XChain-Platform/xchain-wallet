@@ -27,10 +27,9 @@ describe('device finding fixes', () => {
         const walletMenu = read('packages/core/src/shared/walletMenu.js');
         const commandRegistry = read('packages/core/src/shared/commandPalette/commandRegistry.js');
 
-        for (const source of [leftNav, commandRegistry]) {
-            expect(source).toMatch(/Icon: Icon\[(?:row|item)\.icon\]/);
-            expect(source).toMatch(/walletMenu/);
-        }
+        expect(leftNav).toMatch(/Icon: NAV_ICONS\[row\.icon\]/);
+        expect(commandRegistry).toMatch(/Icon: Icon\[row\.icon\]/);
+        for (const source of [leftNav, commandRegistry]) expect(source).toMatch(/walletMenu/);
         expect(walletMenu).toMatch(/id: 'market-activity'[^\n]*icon: 'LineChartIcon'/);
         expect(walletMenu).toMatch(/id: 'dispensers-list'[^\n]*icon: 'DollarIcon'/);
     });

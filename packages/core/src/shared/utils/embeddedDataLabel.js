@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { formatBytes } from './formatBytes.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g16.js';
 
 // A token file whose address is an inline data: URL carries the whole file in
 // that string, so printing it puts kilobytes of base64 on the card. Cards show
@@ -10,6 +12,7 @@ import { formatBytes } from './formatBytes.js';
 
 const DATA_URL_RE = /^\s*data:/i;
 
+// i18n-ignore: standard file-format names
 const IMAGE_FORMATS = {
     'image/png': 'PNG',
     'image/jpeg': 'JPEG',
@@ -52,10 +55,12 @@ export function embeddedDataLabel(value) {
     if (!isDataUrl(value)) return null;
     const body = value.trim().slice('data:'.length);
     const comma = body.indexOf(',');
-    if (comma < 0) return 'Embedded file';
+    if (comma < 0) return t('screen.embeddedDataLabel.embeddedFile', {}, 'Embedded file');
     const header = body.slice(0, comma);
     const mime = header.split(';')[0].trim().toLowerCase();
     const size = formatBytes(payloadBytes(header, body.slice(comma + 1)));
     const format = IMAGE_FORMATS[mime];
-    return format ? `Embedded image (${format}, ${size})` : `Embedded file (${size})`;
+    return format
+        ? t('screen.embeddedDataLabel.embeddedImage', { format, size }, 'Embedded image ({format}, {size})')
+        : t('screen.embeddedDataLabel.embeddedFileWithSize', { size }, 'Embedded file ({size})');
 }

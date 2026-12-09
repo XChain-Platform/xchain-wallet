@@ -45,7 +45,7 @@ const host = vi.hoisted(() => {
     };
 });
 
-vi.mock('../../../packages/web/src/messaging.js', async (importOriginal) => ({
+vi.mock('../../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
     ...await importOriginal(),
     getSessionStatus: host.getSessionStatus,
     listWallets: host.listWallets,

@@ -10,7 +10,7 @@
 // because that is where the defect was reported, but every other failure
 // path on Addresses still rendered `err.message` straight into the page -
 // including the one that produced the message D-65 was filed for,
-// "setActiveAddress: address does not belong to this account", when a user
+// "setActiveAddress: address doesn't belong to this account", when a user
 // pressed Use on an imported key. The cause of that particular rejection is
 // fixed; the rendering that would show the next one is what these cover.
 
@@ -70,11 +70,11 @@ async function openDetail(messaging) {
 }
 
 describe('D-64: Use reports a refusal in the user\'s language', () => {
-    it('does not render the flow name from a setActiveAddress rejection', async () => {
+    it('doesn\'t render the flow name from a setActiveAddress rejection', async () => {
         const messaging = messagingWith({
             setActiveAddress: vi.fn(async () => {
                 // The exact string D-65 was filed for.
-                throw new Error('setActiveAddress: address does not belong to this account');
+                throw new Error('setActiveAddress: address doesn\'t belong to this account');
             }),
         });
         await openDetail(messaging);
@@ -82,7 +82,7 @@ describe('D-64: Use reports a refusal in the user\'s language', () => {
 
         const alert = await screen.findByRole('alert');
         expect(alert.textContent).not.toMatch(/setActiveAddress/);
-        expect(alert.textContent).toMatch(/Could not switch to that address/i);
+        expect(alert.textContent).toMatch(/Couldn't switch to that address/i);
     });
 
     it('keeps copy that was already written for a user', async () => {
@@ -100,7 +100,7 @@ describe('D-64: Use reports a refusal in the user\'s language', () => {
 });
 
 describe('D-64: the other Addresses failures', () => {
-    it('shows house copy when the address list cannot be read', async () => {
+    it('shows house copy when the address list can\'t be read', async () => {
         const messaging = messagingWith({
             getAddressesByChain: vi.fn(async () => {
                 throw new Error('addresses.byChain: walletId is required');
@@ -110,13 +110,13 @@ describe('D-64: the other Addresses failures', () => {
 
         const alert = await screen.findByRole('alert');
         expect(alert.textContent).not.toMatch(/addresses\.byChain/);
-        expect(alert.textContent).toMatch(/Could not load the addresses/i);
+        expect(alert.textContent).toMatch(/Couldn't load the addresses/i);
     });
 
-    it('shows house copy when a label cannot be saved', async () => {
+    it('shows house copy when a label can\'t be saved', async () => {
         const messaging = messagingWith({
             setAddressLabel: vi.fn(async () => {
-                throw new Error('setAddressLabel: Cannot read properties of undefined');
+                throw new Error('setAddressLabel: Can\'t read properties of undefined');
             }),
         });
         await openDetail(messaging);
@@ -125,8 +125,8 @@ describe('D-64: the other Addresses failures', () => {
         fireEvent.click(screen.getByRole('button', { name: /^Save Label$/ }));
 
         const alert = await screen.findByRole('alert');
-        expect(alert.textContent).not.toMatch(/setAddressLabel|Cannot read propert/);
-        expect(alert.textContent).toMatch(/Could not save that label/i);
+        expect(alert.textContent).not.toMatch(/setAddressLabel|Can't read propert/);
+        expect(alert.textContent).toMatch(/Couldn't save that label/i);
     });
 
     it('shows house copy when a delete is refused', async () => {
@@ -145,7 +145,7 @@ describe('D-64: the other Addresses failures', () => {
 
         await waitFor(() => {
             const alert = screen.queryByRole('alert');
-            expect(alert?.textContent).toMatch(/Could not delete that address/i);
+            expect(alert?.textContent).toMatch(/Couldn't delete that address/i);
         });
         expect(screen.queryByText(/deleteAddress:/)).toBeNull();
     });

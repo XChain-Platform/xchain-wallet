@@ -21,15 +21,19 @@ import portfolioChartStyles from '../components/PortfolioChart.module.css';
 import heroStyles from '../components/TotalBalanceHero.module.css';
 import homeTabsStyles from '../components/HomeTabs.module.css';
 import { TickerIcon } from '../components/TickerIcon.jsx';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g07.js';
 import local from './DispenserHero.module.css';
 
 // Window length in seconds per range; All runs from the first fill to now.
 export const FILL_RANGES = [
-    { id: '1d', label: '1D', seconds: 86_400 },
-    { id: '1w', label: '1W', seconds: 7 * 86_400 },
-    { id: '1m', label: '1M', seconds: 30 * 86_400 },
-    { id: '3m', label: '3M', seconds: 90 * 86_400 },
-    { id: 'all', label: 'All', seconds: null },
+    { id: '1d', label: t('screen.DispenserHero.oneDay', undefined, '1D'), seconds: 86_400 },
+    { id: '1w', label: t('screen.DispenserHero.oneWeek', undefined, '1W'), seconds: 7 * 86_400 },
+    { id: '1m', label: t('screen.DispenserHero.oneMonth', undefined, '1M'), seconds: 30 * 86_400 },
+    { id: '3m', label: t('screen.DispenserHero.threeMonths', undefined, '3M'), seconds: 90 * 86_400 },
+    { id: 'all', label: t('components.listPickerScreen.tabAll', undefined, "All"), seconds: null },
 ];
 
 const BUCKETS = 24;
@@ -109,7 +113,8 @@ function FillBars({ counts, label }) {
  */
 export function DispenserHero({
     chainId, tick, statusText, statusTone, headline, subLeft, subRight, gauge,
-    fillTimes, fillsSoFar, fillsLoaded, onShare, shareLabel = 'Copy dispenser address',
+    fillTimes, fillsSoFar, fillsLoaded, onShare,
+    shareLabel = t('screen.DispenserHero.copyDispenserAddress', undefined, 'Copy dispenser address'),
 }) {
     const captionId = useId();
     const chartPanelId = `${useId()}-fills-chart`;
@@ -123,10 +128,17 @@ export function DispenserHero({
     const tone = statusTone === 'open' ? local.dotOpen : statusTone === 'closing' ? local.dotClosing : local.dotDone;
     const fraction = gauge && Number.isFinite(gauge.fraction) ? Math.max(0, Math.min(1, gauge.fraction)) : null;
     const chartLabel = !fillsLoaded
-        ? 'Loading fills'
+        ? t('screen.DispenserHero.loadingFills', undefined, 'Loading fills')
         : inRange === 0
-            ? `No fills over ${range.label}`
-            : `${inRange} fill${inRange === 1 ? '' : 's'} over ${range.label}`;
+            ? t('screen.DispenserHero.noFillsOver', { range: range.label }, 'No fills over {range}')
+            : inRange === 1
+                ? t('screen.DispenserHero.oneFillOverRange', {
+                    range: range.label,
+                }, '1 fill over {range}')
+                : t('screen.DispenserHero.fillsOverRange', {
+                    count: inRange,
+                    range: range.label,
+                }, '{count} fills over {range}');
 
     return (
         <div className={`${homeTabsStyles.heroStack} ${homeTabsStyles.heroStackWithChart} ${local.heroStack}`}>
@@ -169,7 +181,7 @@ export function DispenserHero({
                             <div
                                 className={local.track}
                                 role="meter"
-                                aria-label="Stock left"
+                                aria-label={t('screen.DispenserDetail.stockLeft', undefined, 'Stock left')}
                                 aria-valuemin={0}
                                 aria-valuemax={100}
                                 aria-valuenow={Math.round(fraction * 100)}
@@ -180,14 +192,16 @@ export function DispenserHero({
                     </div>
                 ) : null}
                 <p className={`${local.split} ${local.chartCaption}`}>
-                    <span>Fills over time</span>
-                    <span>{fillsSoFar != null ? `${fillsSoFar.toLocaleString('en-US')} so far` : ''}</span>
+                    <span>{t('screen.DispenserHero.fillsOverTime', undefined, 'Fills over time')}</span>
+                    <span>{fillsSoFar != null ? t('screen.DispenserHero.soFar', {
+                        count: fillsSoFar.toLocaleString('en-US'),
+                    }, '{count} so far') : ''}</span>
                 </p>
             </section>
             <section
                 className={`${portfolioChartStyles.wrap} ${portfolioChartStyles.behind}`}
                 data-chart-behind="true"
-                aria-label="Fills over time"
+                aria-label={t('screen.DispenserHero.fillsOverTime', undefined, 'Fills over time')}
             >
                 <div id={chartPanelId} role="tabpanel" aria-labelledby={`${chartPanelId}-tab-${range.id}`}>
                     <div className={portfolioChartStyles.slot}>

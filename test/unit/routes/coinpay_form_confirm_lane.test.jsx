@@ -135,13 +135,13 @@ describe('CoinpayForm shared confirmation', () => {
             row: OBLIGATION,
             owner: OWNER,
             chainId: 'unknown-testnet',
-            message: 'This payment uses a network the wallet does not recognize. Return to Payments due and refresh.',
+            message: 'This payment uses a network the wallet doesn\'t recognize. Return to Payments due and refresh.',
         },
         {
             name: 'paying address',
             row: { ...OBLIGATION, payer_address: 'not-an-address' },
             owner: { ...OWNER, address: 'not-an-address' },
-            message: 'The paying address is not valid for this network. Return to Payments due and refresh.',
+            message: 'The paying address isn\'t valid for this network. Return to Payments due and refresh.',
         },
         {
             name: 'matched order number',
@@ -160,7 +160,7 @@ describe('CoinpayForm shared confirmation', () => {
             name: 'malformed recipient address',
             row: { ...OBLIGATION, payee_address: 'not-an-address' },
             owner: OWNER,
-            message: 'This is not a valid address.',
+            message: 'This isn\'t a valid address.',
         },
         {
             name: 'amount',
@@ -353,10 +353,10 @@ describe('CoinpayForm shared confirmation', () => {
         expect(utils.queryByText(/Pay 10 DOGE to complete matched order/)).toBeNull();
         expect(utils.getByText('Payment deadline').nextElementSibling.textContent).toMatch(/\d/);
         expect(utils.queryByText(/deadline.*block/i)).toBeNull();
-        expect(utils.getByText(/coin is still sent but you do not receive the tokens/i)).toBeTruthy();
+        expect(utils.getByText(/coin is still sent but you don't receive the tokens/i)).toBeTruthy();
     });
 
-    it('blocks review and explains when the source cannot cover the payment and fee', async () => {
+    it('blocks review and explains when the source can\'t cover the payment and fee', async () => {
         const { utils, calls } = await mount(undefined, {
             getAddressBalances: () => Promise.resolve({
                 native: { tick: 'DOGE', quantity: '500000000', divisibility: 8 },

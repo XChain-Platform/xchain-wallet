@@ -14,7 +14,7 @@
 // has both). The wallet menu, the bell and Lock all need an open vault, so
 // the header carries the logo alone, as the Locked screen does.
 
-import { PageHeader } from '@xchain-wallet/core/ui';
+import { PageHeader } from '../../ui/PageHeader.jsx';
 import { AppHeader } from './AppHeader.jsx';
 
 /**

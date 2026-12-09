@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { flows } from '../../../packages/core/src/index.js';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -96,8 +97,12 @@ assert.ok(/projects/.test(tokenInfoSrc),
 const tokenDetail = readFileSync(join(sharedRoutes, 'TokenDetail.jsx'), 'utf8');
 assert.ok(/const projects = .*assetInfo\?\.projects/.test(tokenDetail),
     'TokenDetail reads project membership into the Details profile');
-assert.ok(/Official: part of the <strong>\{project\.project\}<\/strong> project/.test(tokenDetail),
+assert.ok(/t\('screen\.TokenDetail\.officialPartOfThe', \{\}, 'Official: part of the'\)\} <strong>\{project\.project\}<\/strong> \{t\('screen\.TokenDetail\.project', \{\}, 'project'\)\}/.test(tokenDetail),
     'TokenDetail renders official project membership in Details');
+assert.equal(en['screen.TokenDetail.officialPartOfThe'], 'Official: part of the',
+    'official project prefix remains in the English dictionary');
+assert.equal(en['screen.TokenDetail.project'], 'project',
+    'official project suffix remains in the English dictionary');
 // The issuer's actions are groups on the one asset page (TokenOwnerActions.jsx).
 const manageSrc = readFileSync(join(sharedRoutes, '..', 'components', 'TokenOwnerActions.jsx'), 'utf8');
 assert.ok(!/officialBanner/.test(manageSrc), 'the issuer groups draw no Official banner');

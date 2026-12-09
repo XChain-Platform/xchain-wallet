@@ -1,5 +1,6 @@
 package io.xchain.wallet.android;
 
+import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.webkit.WebSettings;
@@ -15,6 +16,8 @@ import io.xchain.wallet.android.activity.BackgroundActivityWorker;
 import io.xchain.wallet.android.activity.XChainActivityPlugin;
 import io.xchain.wallet.android.app.XChainAppPlugin;
 import io.xchain.wallet.android.clipboard.XChainClipboardPlugin;
+import io.xchain.wallet.android.contacts.XChainContactsPickPlugin;
+import io.xchain.wallet.android.contacts.XChainContactsPlugin;
 import io.xchain.wallet.android.links.XChainLinksPlugin;
 import io.xchain.wallet.android.notify.XChainNotifyPlugin;
 import io.xchain.wallet.android.security.NoNativeHttpProxyWebViewClient;
@@ -51,6 +54,12 @@ public class MainActivity extends BridgeActivity {
         // refuses sensitive copies, rather than writing a seed phrase to an
         // unmarked clip any foreground app can read.
         registerPlugin(XChainClipboardPlugin.class);
+        boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        if (debuggable || XChainContactsPickPlugin.RELEASE_PROVEN) {
+            registerPlugin(XChainContactsPickPlugin.class);
+        } else {
+            registerPlugin(XChainContactsPlugin.class);
+        }
         // FLAG_SECURE stays out of the activity-wide setup. The vault plugin
         // applies it only while the SPA is showing or accepting key material.
         super.onCreate(savedInstanceState);

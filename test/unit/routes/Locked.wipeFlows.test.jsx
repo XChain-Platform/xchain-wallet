@@ -78,7 +78,7 @@ describe('Locked forgot-password wipe', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Unlock Wallet' }));
 
         expect(await screen.findByText(
-            'Could not unlock the wallet. Close and reopen the app, then try again.',
+            'Couldn\'t unlock the wallet. Close and reopen the app, then try again.',
         )).toBeInTheDocument();
         expect(document.body).not.toHaveTextContent('ERR_UNLOCK_BRIDGE');
         expect(document.body).not.toHaveTextContent('unlock.js');
@@ -153,7 +153,7 @@ describe('Locked demo exit', () => {
 
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent(
-            'Could not exit demo mode. Close and reopen the app, then try again.',
+            'Couldn\'t exit demo mode. Close and reopen the app, then try again.',
         );
         expect(alert).not.toHaveTextContent('desktop files are busy');
         expect(screen.getByRole('dialog')).toHaveAttribute('aria-busy', 'false');

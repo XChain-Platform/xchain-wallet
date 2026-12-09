@@ -3,10 +3,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Pins the File format field on Settings: Backup, Export Contacts: the themed
-// IconSelect (never a native select), JSON and CSV each with an icon, and the
-// export still branching on the chosen format.
-
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -23,12 +19,21 @@ describe('Export Contacts file format field', () => {
         expect(page).not.toMatch(/<select\b/);
     });
 
-    it('offers JSON and CSV, each with an icon', () => {
+    it('offers JSON, CSV, and vCard, each with an icon', () => {
         expect(page).toMatch(/value: 'json'[^}]*icon: <Icon\.\w+ \/>/);
         expect(page).toMatch(/value: 'csv'[^}]*icon: <Icon\.\w+ \/>/);
+        expect(page).toMatch(/value: 'vcard'[^}]*icon: <Icon\.UsersIcon \/>/);
     });
 
-    it('still exports the chosen format', () => {
-        expect(page).toMatch(/format === 'csv' \? onExportCsv\(\) : onExport\(\)/);
+    it('exports the chosen format', () => {
+        expect(page).toMatch(/format === 'csv'[^}]*onExportCsv\(\)/);
+        expect(page).toMatch(/format === 'vcard'[^}]*onExportVcard\(includeCryptoAddresses\)/);
+        expect(page).toMatch(/else await onExport\(\)/);
+    });
+
+    it('shows the vCard crypto switch and the CSV profile warning only for their formats', () => {
+        expect(page).toMatch(/format === 'vcard'[\s\S]*?<OptionSwitch\b/);
+        expect(page).toMatch(/contacts\.exportCard\.includeCrypto/);
+        expect(page).toMatch(/format === 'csv'[\s\S]*?contacts\.settings\.csvAddressesOnly/);
     });
 });

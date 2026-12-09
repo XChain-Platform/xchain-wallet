@@ -263,7 +263,7 @@ webTest.describe('web wallet round trip', () => {
         await unlockWallet(page);
 
         const approve = page.getByRole('button', { name: /^Approve/ });
-        const boundary = page.getByText("This screen couldn't be shown");
+        const boundary = page.getByText(/^This screen couldn't be (shown|loaded)$/);
         await walletExpect(approve.or(boundary).first()).toBeVisible({ timeout: 30_000 });
         expect(await boundary.isVisible(), `the approval route crashed: ${pageErrors.find((message) => /adapter/.test(message)) ?? pageErrors[0] ?? 'no page error'}`).toBe(false);
 
@@ -291,7 +291,7 @@ webTest.describe('web wallet round trip', () => {
         await unlockWallet(page);
 
         const approve = page.getByRole('button', { name: /^Approve/ });
-        const boundary = page.getByText("This screen couldn't be shown");
+        const boundary = page.getByText(/^This screen couldn't be (shown|loaded)$/);
         await walletExpect(approve.or(boundary).first()).toBeVisible({ timeout: 30_000 });
         expect(await boundary.isVisible(), `the approval route crashed: ${pageErrors[0] ?? 'no page error'}`).toBe(false);
 

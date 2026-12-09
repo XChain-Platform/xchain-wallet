@@ -150,6 +150,35 @@ for (const [start, end, snapshot] of [
     assert.ok(!block.includes('toAddress.trim()'), `${snapshot} confirm block does not read the live destination`);
 }
 
+const listSrc = read('packages', 'core', 'src', 'shared', 'routes', 'ListCreateForm.jsx');
+const transferSnapshotIdx = listSrc.indexOf(
+    'transferConfirmSnapshotRef.current = { destination: params.DESTINATION };',
+);
+const transferComposeIdx = listSrc.indexOf('const next = await lane.run({', transferSnapshotIdx);
+assert.ok(transferSnapshotIdx > -1 && transferComposeIdx > transferSnapshotIdx,
+    'List transfer freezes its destination before composing the request');
+const transferKindIdx = listSrc.indexOf("kind: 'listTransfer'");
+const transferConfirmStart = listSrc.lastIndexOf('if (lane.open) {', transferKindIdx);
+const transferConfirmBlock = listSrc.slice(
+    transferConfirmStart,
+    listSrc.indexOf('if (sourcePickerOpen) {', transferKindIdx),
+);
+assert.match(transferConfirmBlock, /const snapshot = transferConfirmSnapshotRef\.current;/,
+    'List transfer confirmation reads the frozen compose snapshot');
+assert.ok(!/recipient: newOwner/.test(transferConfirmBlock),
+    'List transfer confirmation does not read the live destination');
+
+const pollSrc = read('packages', 'core', 'src', 'shared', 'routes', 'CreatePollForm.jsx');
+const pollConfirmStart = pollSrc.indexOf('if (actionConfirm.open) {');
+const pollConfirmBlock = pollSrc.slice(
+    pollConfirmStart,
+    pollSrc.indexOf('if (sourcePickerOpen) {', pollConfirmStart),
+);
+assert.match(pollConfirmBlock, /confirmAction\.composed\?\.voteParams/,
+    'Create Poll confirmation reads the host-composed vote params');
+assert.ok(!/pollParams\.|pollConfirmFacts|question\.trim\(\)/.test(pollConfirmBlock),
+    'Create Poll confirmation does not rebuild facts from live editor state');
+
 const betSrc = read('packages', 'core', 'src', 'shared', 'routes', 'BetFeedDetail.jsx');
 const betConfirmBlock = betSrc.slice(
     betSrc.indexOf('if (actionConfirm.open) {'),

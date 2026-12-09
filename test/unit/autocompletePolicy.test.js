@@ -73,9 +73,13 @@ function description(path, entry) {
     return `${path}:${entry.line} <${entry.tag}>`;
 }
 
+// Create and Import also run in add mode, where the field asks for the open vault's
+// existing password: current-password there, new-password when creating the vault.
+const ADD_AWARE_AUTOCOMPLETE = "mode === 'add' ? 'current-password' : 'new-password'";
+
 describe('browser autocomplete policy', () => {
     it('classifies every password field explicitly', () => {
-        const allowed = new Set(['current-password', 'new-password', 'off']);
+        const allowed = new Set(['current-password', 'new-password', 'off', ADD_AWARE_AUTOCOMPLETE]);
         const failures = [];
         for (const [path, file] of Object.entries(files)) {
             for (const entry of file.controls) {
@@ -98,8 +102,10 @@ describe('browser autocomplete policy', () => {
             ['MigrateToBip39.jsx', 'confirm'],
         ];
         for (const [file, value] of expected) {
-            expect(control(file, value)?.attributes.autoComplete, `${file}: ${value}`)
-                .toBe('new-password');
+            const actual = control(file, value)?.attributes.autoComplete;
+            const addAware = value === 'password' && /^(CreateWallet|ImportWallet)\.jsx$/.test(file);
+            expect(actual, `${file}: ${value}`)
+                .toBe(addAware ? ADD_AWARE_AUTOCOMPLETE : 'new-password');
         }
     });
 

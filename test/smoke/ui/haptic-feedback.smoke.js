@@ -97,9 +97,9 @@ assert.ok(/<HapticProvider value=\{haptic\}>/.test(toastSrc),
 // 7. Send.jsx wires success on broadcast and error on submit failure.
 assert.ok(/from '\.\.\/hooks\/useHaptic\.js'/.test(sendSrc),
     'Send.jsx imports useHaptic');
-assert.ok(/setStage\('done'\);\s*\n\s*haptic\.success\(\);/.test(sendSrc),
+assert.ok(/setStage\('done'\);[^\n]*\n\s*haptic\.success\(\);/.test(sendSrc),
     'Send.jsx fires haptic.success after a confirmed broadcast');
-assert.ok(/setStage\('review'\);\s*\n\s*haptic\.error\(\);/.test(sendSrc),
+assert.ok(/setStage\('review'\);[^\n]*\n\s*haptic\.error\(\);/.test(sendSrc),
     'Send.jsx fires haptic.error after a submit failure');
 
 // 8. Locked.jsx wires success on unlock + error on bad password / biometric fail.

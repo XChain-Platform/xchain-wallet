@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { smallBalanceKeys } from '../shared/components/BalanceList.jsx';
+import { percentChangeDisplay } from '../shared/utils/percentFormat.js';
 import { tickerColor } from '../ui/AssetMark.jsx';
+import { watchNetwork } from './buildWatchTotals.js';
+import { watchIconSource } from './watchIconSource.js';
 import balanceStrings from './contract/strings-balances.json' with { type: 'json' };
 import { amountText, fiatText } from './watchFormat.js';
 
@@ -66,6 +69,7 @@ export function buildWatchRows(rows, {
         smallBalanceFiat,
         cap: MAX_ROWS,
     });
+    const isTest = watchNetwork(settings).isTest;
 
     return {
         capped: selected.capped,
@@ -73,6 +77,13 @@ export function buildWatchRows(rows, {
             const id = `${row.chainId}:${row.tick}`;
             const formattedFiat = fiatText(row, settings);
             const sparkline = valueFor(nativePriceMap, row.chainId)?.sparkline;
+            const changeValue = row.kind === 'native'
+                ? valueFor(nativePriceMap, row.chainId)?.change24hPct
+                : row.change24hPct;
+            const displayChange = !isTest && formattedFiat !== balanceStrings['state.noPriceYet']
+                ? percentChangeDisplay(changeValue)
+                : null;
+            const change = displayChange?.text.length <= 16 ? displayChange : null;
             return {
                 id,
                 chainId: row.chainId,
@@ -80,12 +91,16 @@ export function buildWatchRows(rows, {
                 displayName: displayName(row),
                 amountText: amountText(row, settings),
                 fiatText: formattedFiat,
+                ...(change ? {
+                    changeText: change.text,
+                    up: change.direction !== 'negative',
+                } : {}),
                 noPrice: formattedFiat === balanceStrings['state.noPriceYet'],
                 pendingText: hasPending(row)
                     ? `${amountText({ ...row, quantity: row.pendingQuantity }, settings)} pending`
                     : '',
                 unavailable: Boolean(row.unavailable),
-                iconHash: valueFor(hashByImageUrl, row.imageUrl) || '',
+                iconHash: valueFor(hashByImageUrl, watchIconSource(row)?.url) || '',
                 tickerColor: tickerColor(row.tick),
                 hasDetail: row.kind === 'native'
                     ? Array.isArray(sparkline) && sparkline.length > 0

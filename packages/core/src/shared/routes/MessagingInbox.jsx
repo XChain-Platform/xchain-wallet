@@ -50,6 +50,19 @@ import dispenserStyles from './DispenserExplorer.module.css';
 import local from './MessagingInbox.module.css';
 import notificationStyles from './AlertsRoute.module.css';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g09.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/pinned15.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/alerts.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/confirmStandard.js';
+import '../../i18n/locales/en/history.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/verifySignature.js';
+import '../../i18n/locales/en/walletMenu.js';
 import '../../i18n/locales/en/components.js';
 
 const chainRegistry = registryLib.defaultRegistry();
@@ -201,7 +214,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                 if (!cancelled) {
                     setLoadError(userFacingMessage(
                         err,
-                        'Failed to load messaging addresses. Try again.',
+                        t('screen.MessagingInbox.failedToLoadMessagingAddressesTryAgain', {}, 'Failed to load messaging addresses. Try again.'),
                     ));
                 }
             });
@@ -310,7 +323,15 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                 : []);
             const failedAddresses = Array.isArray(result?.errors) ? result.errors.length : 0;
             setInboxWarning(failedAddresses > 0
-                ? `Messages could not be loaded from ${failedAddresses} ${failedAddresses === 1 ? 'address' : 'addresses'} because the network service did not answer. Try again.`
+                ? t(
+                    failedAddresses === 1
+                        ? 'screen.MessagingInbox.partialLoadWarningOne'
+                        : 'screen.MessagingInbox.partialLoadWarningMany',
+                    { count: failedAddresses },
+                    failedAddresses === 1
+                        ? 'Messages could not be loaded from {count} address because the network service did not answer. Try again.'
+                        : 'Messages could not be loaded from {count} addresses because the network service did not answer. Try again.',
+                )
                 : null);
             setStage('inbox');
             setPassword('');
@@ -318,13 +339,13 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
             if (requestId !== inboxRequestRef.current) return;
             const name = err?.name;
             if (name === 'WrongPasswordError' || name === 'InvalidPasswordError') {
-                setUnlockError('Incorrect password.');
+                setUnlockError(t('composeMessage.incorrectPassword', {}, 'Incorrect password.'));
             } else if (name === 'NoKeyForAddressError') {
-                setUnlockError('This account has no decryption key in the wallet.');
+                setUnlockError(t('screen.MessagingInbox.noDecryptionKey', {}, 'This account has no decryption key in the wallet.'));
             } else {
                 setUnlockError(submitFailureMessage(err, {
-                    verb: 'load messages',
-                    fallback: 'Failed to load messages. Check your connection and try again.',
+                    verb: t('screen.MessagingInbox.loadMessages', {}, 'load messages'),
+                    fallback: t('screen.MessagingInbox.loadMessagesError', {}, 'Failed to load messages. Check your connection and try again.'),
                 }));
             }
             setStage('password');
@@ -336,7 +357,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
         event.preventDefault();
         if (stage === 'submitting') return;
         if (!passwordErrors.validate({
-            [passwordFieldId]: password.length > 0 ? null : 'Enter your password.',
+            [passwordFieldId]: password.length > 0 ? null : t('confirmStandard.blocked.passwordField', {}, 'Enter your password.'),
         })) return;
         void fetchInbox(password);
     }
@@ -461,14 +482,14 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                 const name = err?.name;
                 let message;
                 if (name === 'WrongPasswordError' || name === 'InvalidPasswordError') {
-                    message = 'Incorrect password.';
+                    message = t('composeMessage.incorrectPassword', {}, 'Incorrect password.');
                 } else {
                     const descriptor = chainRegistry.get(record.chainId);
                     message = submitFailureMessage(err, {
                         chainId: record.chainId,
                         coinTicker: tickerForDescriptor(descriptor),
-                        verb: 'share your key',
-                        fallback: 'Could not share your key. Check your connection and try again.',
+                        verb: t('screen.MessagingInbox.shareYourKey', {}, 'share your key'),
+                        fallback: t('screen.MessagingInbox.shareKeyError', {}, "Couldn't share your key. Check your connection and try again."),
                     });
                 }
                 update({ stage: 'idle', error: message });
@@ -654,37 +675,35 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
     const headerFor = (withFilter, wideThreadOpen = false) => (
         <PageHeader
             onBack={onBack}
-            title="Messaging"
+            title={t('walletMenu.row.messaging', {}, 'Messaging')}
             trailing={onCompose || withFilter ? (
                 <span className={local.headerActions}>
                     {wideThreadOpen ? (
                         <ListFilterMenu
                             query={query}
                             onQueryChange={setQuery}
-                            label="Filter messaging"
-                            searchPlaceholder="Search"
-                            searchLabel="Search conversations and messages"
+                            label={t('screen.MessagingInbox.labelFilterMessaging', {}, 'Filter messaging')}
+                            searchPlaceholder={t('routes.addressList.search', {}, 'Search')}
+                            searchLabel={t('screen.MessagingInbox.searchConversationsAndMessages', {}, 'Search conversations and messages')}
                         >
                             <Button
                                 type="button"
                                 variant="secondary"
                                 size="sm"
                                 icon={<Icon.XIcon />}
-                                aria-label="Clear Search"
+                                aria-label={t('components.fiatCurrencyPicker.clearSearch', {}, 'Clear Search')}
                                 disabled={!query}
                                 onClick={() => setQuery('')}
-                            >
-                                Clear Search
-                            </Button>
+                            >{t('components.fiatCurrencyPicker.clearSearch', {}, 'Clear Search')}</Button>
                         </ListFilterMenu>
                     ) : withFilter ? (
                         <ListFilterMenu
                             query={query}
                             onQueryChange={setQuery}
                             active={network !== 'all'}
-                            label="Filter conversations"
-                            searchPlaceholder="Search"
-                            searchLabel="Search conversations"
+                            label={t('screen.MessagingInbox.labelFilterConversations', {}, 'Filter conversations')}
+                            searchPlaceholder={t('routes.addressList.search', {}, 'Search')}
+                            searchLabel={t('screen.MessagingInbox.searchConversations', {}, 'Search conversations')}
                         >
                             <NetworkFilterDropdown size="md" value={network} onChange={setNetwork} iconOnly={false} />
                         </ListFilterMenu>
@@ -705,8 +724,8 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                             variant="secondary"
                             size="md"
                             icon={<Icon.PlusIcon />}
-                            aria-label="New message"
-                            title="New message"
+                            aria-label={t('screen.MessagingInbox.newMessage', {}, 'New message')}
+                            title={t('screen.MessagingInbox.newMessage', {}, 'New message')}
                             onClick={() => onCompose()}
                         />
                     ) : null}
@@ -728,7 +747,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                     <StatusMessage
                         variant="error"
                         recovery={{
-                            label: 'Try Again',
+                            label: t('common.tryAgain', {}, 'Try Again'),
                             onAction: () => {
                                 setLoadError(null);
                                 setAddressesByChain(null);
@@ -746,7 +765,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
     if (!addressesByChain) {
         return wrap(
             <ListPage>
-                <div role="status" aria-label="Loading messages">
+                <div role="status" aria-label={t('screen.MessagingInbox.loadingMessages', {}, 'Loading messages')}>
                     <Skeleton.List rows={5} />
                 </div>
             </ListPage>,
@@ -756,7 +775,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
     if (sweepAddrs.length === 0) {
         return wrap(
             <ListPage>
-                <EmptyState title="No messaging addresses" body="Messaging requires an address that can receive messages." />
+                <EmptyState title={t('screen.MessagingInbox.titleNoMessagingAddresses', {}, 'No messaging addresses')} body={t('screen.MessagingInbox.bodyMessagingRequiresAnAddressThatCanReceive', {}, 'Messaging requires an address that can receive messages.')} />
             </ListPage>,
         );
     }
@@ -766,7 +785,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
     if (offline && (stage === 'pick' || stage === 'submitting' || stage === 'password')) {
         return wrap(
             <ListPage>
-                <OfflineEmptyState body="Your messages load when the connection returns." onRetry={recheck} />
+                <OfflineEmptyState body={t('screen.MessagingInbox.bodyYourMessagesLoadWhenTheConnectionReturns', {}, 'Your messages load when the connection returns.')} onRetry={recheck} />
             </ListPage>,
         );
     }
@@ -777,7 +796,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
     if (stage === 'pick') {
         return wrap(
             <ListPage>
-                <div role="status" aria-label="Loading messages">
+                <div role="status" aria-label={t('screen.MessagingInbox.loadingMessages', {}, 'Loading messages')}>
                     <Skeleton.List rows={5} />
                 </div>
             </ListPage>,
@@ -787,7 +806,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
     if (stage === 'submitting') {
         return wrap(
             <ListPage>
-                <div role="status" aria-label="Loading messages">
+                <div role="status" aria-label={t('screen.MessagingInbox.loadingMessages', {}, 'Loading messages')}>
                     <Skeleton.List rows={5} />
                 </div>
             </ListPage>,
@@ -801,7 +820,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
         return wrap(
             <ListPage>
                 <FormPage
-                    label="Unlock messaging inbox"
+                    label={t('screen.MessagingInbox.labelUnlockMessagingInbox', {}, 'Unlock messaging inbox')}
                     onSubmit={handleUnlock}
                     errors={passwordErrors}
                     status={unlockError ? (
@@ -814,17 +833,15 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                             type="submit"
                             variant="primary"
                             loading={stage === 'submitting'}
-                        >
-                            Unlock Inbox
-                        </Button>
+                        >{t('screen.MessagingInbox.unlockInbox', {}, 'Unlock Inbox')}</Button>
                     )}
                 >
                     <Input
                         id={passwordFieldId}
                         ref={passwordRef}
                         type="password"
-                        label="Password"
-                        help="Decrypts this account's messages."
+                        label={t('common.password', {}, 'Password')}
+                        help={t('screen.MessagingInbox.helpDecryptsThisAccountsMessages', {}, 'Decrypts this account\'s messages.')}
                         value={password}
                         onChange={(e) => {
                             setPassword(e.target.value);
@@ -867,10 +884,10 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
             ) : null}
         >
             {handshakeRequesters.length > 0 ? (
-                <section aria-label="Encrypted-session requests" className={local.requestSection}>
+                <section aria-label={t('screen.MessagingInbox.encryptedSessionRequests', {}, 'Encrypted-session requests')} className={local.requestSection}>
                     <SectionHeader
-                        title="Encrypted-session requests"
-                        description={`🔑 ${handshakeRequesters.length} encrypted-session request${handshakeRequesters.length === 1 ? '' : 's'}. Share your key so they can send you encrypted (ECDH) messages, or just start a message.`}
+                        title={t('screen.MessagingInbox.encryptedSessionRequests', {}, 'Encrypted-session requests')}
+                        description={t('screen.MessagingInbox.encryptedSessionRequestDescription', { count: handshakeRequesters.length }, '🔑 {count, plural, one {# encrypted-session request} other {# encrypted-session requests}}. Share your key so they can send you encrypted (ECDH) messages, or just start a message.')}
                     />
                     <ul className={local.requestList}>
                         {handshakeRequesters.map((r) => {
@@ -908,15 +925,15 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
 
             {conversations.length === 0 ? (
                 <EmptyState
-                    title="No messages yet"
-                    body="Messages sent to or from this account's addresses show up here."
+                    title={t('screen.MessagingInbox.titleNoMessagesYet', {}, 'No messages yet')}
+                    body={t('screen.MessagingInbox.bodyMessagesSentToOrFromThisAccounts', {}, 'Messages sent to or from this account\'s addresses show up here.')}
                 />
             ) : visibleConversations.length === 0 ? (
-                <EmptyState title="No matching conversations" body="Try a different search or network filter." />
+                <EmptyState title={t('screen.MessagingInbox.titleNoMatchingConversations', {}, 'No matching conversations')} body={t('routes.addressList.tryADifferentSearchOr', {}, 'Try a different search or network filter.')} />
             ) : (
                 <ul
                     className={local.convList}
-                    aria-label="Conversations"
+                    aria-label={t('screen.MessagingInbox.conversations', {}, 'Conversations')}
                     data-wide={twoPanel ? 'true' : undefined}
                 >
                     {visibleConversations.map((c) => {
@@ -949,9 +966,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                                                         : local.convName}
                                                 >
                                                     {ownerSet.has(c.counterparty) ? (
-                                                        <Fragment>
-                                                            You&nbsp;·&nbsp;
-                                                            <AddressText address={displayAddress(c.counterparty)} />
+                                                        <Fragment>{t('screen.CreateBetFeedForm.you', {}, 'You')}&nbsp;·&nbsp;<AddressText address={displayAddress(c.counterparty)} />
                                                         </Fragment>
                                                     ) : contactsByAddress[c.counterparty]
                                                         ? neutralizeControlText(contactsByAddress[c.counterparty], { maxLength: 255 })
@@ -963,7 +978,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                                                 {isUnread ? (
                                                     <span
                                                         className={notificationStyles.unreadDot}
-                                                        aria-label="Unread"
+                                                        aria-label={t('alerts.unread', {}, 'Unread')}
                                                     />
                                                 ) : null}
                                             </span>
@@ -989,15 +1004,15 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
         // Both endpoints ours: name the thread rather than showing the user
         // their own address as if it were someone else's.
         const cpName = ownerSet.has(activeCounterparty)
-            ? 'You'
+            ? t('screen.CreateBetFeedForm.you', {}, 'You')
             : neutralizeControlText(contactsByAddress[activeCounterparty], { maxLength: 255 });
         const cpContact = ownerSet.has(activeCounterparty) ? null : contactRecordsByAddress[activeCounterparty] || null;
         const replyRecord = replyContext ? recordByAddress[replyContext.fromAddress] : null;
         const threadBody = (
             thread.length === 0 ? (
-                <EmptyState title="No messages yet" body="Messages in this conversation appear here." />
+                <EmptyState title={t('screen.MessagingInbox.titleNoMessagesYet', {}, 'No messages yet')} body={t('screen.MessagingInbox.bodyMessagesInThisConversationAppearHere', {}, 'Messages in this conversation appear here.')} />
             ) : shownThread.length === 0 ? (
-                <EmptyState title="No messages match" body="Matching messages appear here after you change the search." />
+                <EmptyState title={t('screen.MessagingInbox.titleNoMessagesMatch', {}, 'No messages match')} body={t('screen.MessagingInbox.bodyMatchingMessagesAppearHereAfterYouChange', {}, 'Matching messages appear here after you change the search.')} />
             ) : (
                 <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                     {threadItems.map((item) => {
@@ -1019,7 +1034,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                                         ref={firstUnreadRef}
                                         className={local.unreadDivider}
                                     >
-                                        <span>Unread messages</span>
+                                        <span>{t('screen.MessagingInbox.unreadMessages', {}, 'Unread messages')}</span>
                                     </li>
                                 ) : null}
                                 <li
@@ -1050,7 +1065,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                                         {m.timestamp ? (
                                             <span>
                                                 <RelativeTime timestamp={m.timestamp} />
-                                                {m.method ? ` · ${methodLabel(m.method)}` : ''}
+                                                {m.method ? t('screen.MessagingInbox.methodSuffix', { method: methodLabel(m.method) }, ' · {method}') : ''}
                                             </span>
                                         ) : null}
                                     </div>
@@ -1073,15 +1088,15 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                     [activeCounterparty]: value,
                 }))}
                 onSubmit={() => {
-                    const t = (draftsByCounterparty[activeCounterparty] || '').trim();
-                    if (!t) return;
+                    const draft = (draftsByCounterparty[activeCounterparty] || '').trim();
+                    if (!draft) return;
                     setDraftsByCounterparty((prev) => ({
                         ...prev,
                         [activeCounterparty]: '',
                     }));
                     onCompose({
                         toAddress: activeCounterparty,
-                        message: t,
+                        message: draft,
                         fixedEncryption: threadEncryption,
                         // Lets the host return to this thread (not the list)
                         // when the user backs out of the compose form.
@@ -1095,9 +1110,9 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                 <ListFilterMenu
                     query={threadQuery}
                     onQueryChange={setThreadQuery}
-                    searchPlaceholder="Search"
-                    searchLabel="Search messages"
-                    label="Filter messages"
+                    searchPlaceholder={t('routes.addressList.search', {}, 'Search')}
+                    searchLabel={t('screen.MessagingInbox.searchMessages', undefined, 'Search messages')}
+                    label={t('screen.MessagingInbox.labelFilterMessages', {}, 'Filter messages')}
                 />
                 <ThreadMenu
                     address={activeCounterparty}
@@ -1140,12 +1155,12 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                 <ListDetailSplit
                     measureRef={layoutRef}
                     storageKey="messaging"
-                    resizeLabel="Resize the conversation list"
-                    resizeHint="Drag to resize the conversation list, or press Enter to reset."
+                    resizeLabel={t('screen.MessagingInbox.resizeConversationList', {}, 'Resize the conversation list')}
+                    resizeHint={t('screen.MessagingInbox.resizeConversationListHint', {}, 'Drag to resize the conversation list, or press Enter to reset.')}
                     layoutName="two-panel"
                     list={inboxList}
-                    listLabel="Conversations"
-                    detailLabel={cpName || 'Conversation'}
+                    listLabel={t('screen.MessagingInbox.conversations', {}, 'Conversations')}
+                    detailLabel={cpName || t('screen.MessagingInbox.conversation', {}, 'Conversation')}
                     detail={(
                         <div className={local.wideThread}>
                             <ListPage>{threadBody}</ListPage>
@@ -1273,7 +1288,24 @@ function CopyMenu({ label, items, onClose, className }) {
                     <span className={local.copyMenuLinkIcon} aria-hidden="true"><Icon.ExternalLinkIcon /></span>
                     <span>{item.label}</span>
                 </a>
+            ) : copiedKey === item.key ? (
+                <Button
+                    key={item.key}
+                    type="button"
+                    variant="rowAction"
+                    size="sm"
+                    icon={item.icon}
+                    role="menuitem"
+                    className={local.copyMenuItem}
+                    disabled={item.disabled}
+                    onClick={item.onSelect
+                        ? () => { onClose(); item.onSelect(); }
+                        : () => choose(item)}
+                >
+                    {t('addressList.detail.copied', undefined, 'Copied')}
+                </Button>
             ) : (
+                // i18n-ignore: copied state renders the translated branch above
                 <Button
                     key={item.key}
                     type="button"
@@ -1328,10 +1360,10 @@ function WideMessagingMenu({ address, chainId, txid, copyValue, hasContact, onCo
                 variant="secondary"
                 size="md"
                 icon={<Icon.MoreIcon />}
-                aria-label="More"
+                aria-label={t('screen.TokenOwnerActions.more', {}, 'More')}
                 aria-haspopup="menu"
                 aria-expanded={open ? 'true' : 'false'}
-                title="More"
+                title={t('screen.TokenOwnerActions.more', {}, 'More')}
                 data-header-control
                 onClick={() => setOpen((value) => !value)}
             >
@@ -1339,43 +1371,43 @@ function WideMessagingMenu({ address, chainId, txid, copyValue, hasContact, onCo
             </Button>
             {open ? (
                 <CopyMenu
-                    label="Messaging actions"
+                    label={t('screen.MessagingInbox.labelMessagingActions', {}, 'Messaging actions')}
                     className={local.threadMenuPanel}
                     items={[
                         {
                             key: 'new-message',
-                            label: 'New Message',
+                            label: t('composeMessage.newTitle', {}, 'New Message'),
                             icon: <Icon.MessageIcon />,
                             disabled: !onCompose,
                             onSelect: () => onCompose?.(),
                         },
                         {
                             key: 'new-contact',
-                            label: 'New Contact',
+                            label: t('screen.ContactsList.newContact', {}, 'New Contact'),
                             icon: <Icon.UserIcon />,
                             disabled: !onContact,
                             onSelect: () => onContact?.({ address: '', edit: false }),
                         },
                         {
                             key: 'edit-contact',
-                            label: 'Edit Contact',
+                            label: t('screen.ContactsList.editContact', {}, 'Edit Contact'),
                             icon: <Icon.PencilIcon />,
                             disabled: !hasContact || !onContact,
                             onSelect: () => onContact?.({ address, chainId: chainId || undefined, edit: true }),
                         },
                         {
                             key: 'copy-message',
-                            label: 'Copy Message',
+                            label: t('screen.MessagingInbox.labelCopyMessage', {}, 'Copy Message'),
                             icon: <Icon.CopyIcon />,
                             value: copyValue || undefined,
                             disabled: copyValue == null,
                         },
                         explorerHref
-                            ? { key: 'explorer', label: 'View in Explorer', href: explorerHref }
-                            : { key: 'explorer', label: 'View in Explorer', icon: <Icon.ExternalLinkIcon />, disabled: true, onSelect: () => {} },
+                            ? { key: 'explorer', label: t('screen.MessagingInbox.labelViewInExplorer', {}, 'View in Explorer'), href: explorerHref }
+                            : { key: 'explorer', label: t('screen.MessagingInbox.labelViewInExplorer', {}, 'View in Explorer'), icon: <Icon.ExternalLinkIcon />, disabled: true, onSelect: () => {} },
                         {
                             key: 'encryption',
-                            label: 'Encryption Details',
+                            label: t('screen.MessagingInbox.labelEncryptionDetails', {}, 'Encryption Details'),
                             icon: <Icon.LockIcon />,
                             onSelect: () => setSheetOpen(true),
                         },
@@ -1432,10 +1464,10 @@ function ThreadMenu({ address, chainId, hasContact, onContact }) {
                 variant="secondary"
                 size="sm"
                 icon={<Icon.MoreIcon />}
-                aria-label="Conversation menu"
+                aria-label={t('screen.MessagingInbox.conversationMenu', {}, 'Conversation menu')}
                 aria-haspopup="menu"
                 aria-expanded={open ? 'true' : 'false'}
-                title="More"
+                title={t('screen.TokenOwnerActions.more', {}, 'More')}
                 data-header-control
                 onClick={() => setOpen((v) => !v)}
             >
@@ -1443,21 +1475,23 @@ function ThreadMenu({ address, chainId, hasContact, onContact }) {
             </Button>
             {open ? (
                 <CopyMenu
-                    label="Conversation actions"
+                    label={t('screen.MessagingInbox.labelConversationActions', {}, 'Conversation actions')}
                     className={local.threadMenuPanel}
                     items={[
                         {
                             key: 'contact',
-                            label: hasContact ? 'Edit Contact' : 'Add to Contacts',
+                            label: hasContact
+                                ? t('screen.ContactsList.editContact', {}, 'Edit Contact')
+                                : t('screen.MessagingInbox.addToContacts', {}, 'Add to Contacts'),
                             icon: hasContact ? <Icon.PencilIcon /> : <Icon.UserIcon />,
                             disabled: !onContact,
                             onSelect: () => onContact?.({ address, chainId: chainId || undefined, edit: hasContact }),
                         },
-                        { key: 'address', label: 'Copy Address', icon: <Icon.CopyIcon />, value: address },
+                        { key: 'address', label: t('addressList.detail.copy', {}, 'Copy Address'), icon: <Icon.CopyIcon />, value: address },
                         explorerHref
-                            ? { key: 'explorer', label: 'View in Explorer', href: explorerHref }
-                            : { key: 'explorer', label: 'View in Explorer', icon: <Icon.ExternalLinkIcon />, disabled: true, onSelect: () => {} },
-                        { key: 'encryption', label: 'Encryption Details', icon: <Icon.LockIcon />, onSelect: () => setSheetOpen(true) },
+                            ? { key: 'explorer', label: t('screen.MessagingInbox.labelViewInExplorer', {}, 'View in Explorer'), href: explorerHref }
+                            : { key: 'explorer', label: t('screen.MessagingInbox.labelViewInExplorer', {}, 'View in Explorer'), icon: <Icon.ExternalLinkIcon />, disabled: true, onSelect: () => {} },
+                        { key: 'encryption', label: t('screen.MessagingInbox.labelEncryptionDetails', {}, 'Encryption Details'), icon: <Icon.LockIcon />, onSelect: () => setSheetOpen(true) },
                     ]}
                     onClose={closeMenu}
                 />
@@ -1520,31 +1554,33 @@ function EncryptionSheet({ address, chainId, onClose }) {
             variant="sheet"
             rootRef={rootRef}
             surfaceRef={panelRef}
-            title="Encryption details"
+            title={t('screen.MessagingInbox.titleEncryptionDetails', {}, 'Encryption details')}
             titleId={titleId}
             titleAs="p"
             aria-labelledby={titleId}
             onBackdrop={onClose}
             tabIndex={-1}
             footer={(
-                <Button variant="primary" block onClick={onClose}>Close</Button>
+                <Button variant="primary" block onClick={onClose}>{t('components.gatedFileViewer.close', {}, 'Close')}</Button>
             )}
         >
             {loading ? (
-                <p role="status">Checking encryption</p>
+                <p role="status">{t('screen.MessagingInbox.checkingEncryption', {}, 'Checking encryption')}</p>
             ) : pubkey ? (
                 <div className={local.encryptionBody}>
-                    <p>End-to-end encrypted (ECIES)</p>
-                    <p className={local.encryptionLabel}>Counterparty public key</p>
+                    <p>{t('screen.MessagingInbox.endToEndEncryptedEcies', {}, 'End-to-end encrypted (ECIES)')}</p>
+                    <p className={local.encryptionLabel}>{t('screen.MessagingInbox.counterpartyPublicKey', {}, 'Counterparty public key')}</p>
                     <p className={local.encryptionKey} title={pubkey}>{cutMiddle(pubkey)}</p>
                     <Button variant="secondary" size="sm" icon={<Icon.CopyIcon />} onClick={handleCopy}>
-                        {copied ? 'Copied' : 'Copy'}
+                        {copied
+                            ? t('addressList.detail.copied', {}, 'Copied')
+                            : t('common.copy', {}, 'Copy')}
                     </Button>
                 </div>
             ) : (
                 <div className={local.encryptionBody}>
-                    <p>Not encrypted</p>
-                    <p className={local.encryptionLabel}>No public key is known for this address yet.</p>
+                    <p>{t('screen.MessagingInbox.notEncrypted', {}, 'Not encrypted')}</p>
+                    <p className={local.encryptionLabel}>{t('screen.MessagingInbox.noPublicKeyIsKnownForThisAddress', {}, 'No public key is known for this address yet.')}</p>
                 </div>
             )}
         </OverlaySurface>
@@ -1629,8 +1665,8 @@ function MessageBubble({ copyValue, style, children }) {
             </div>
             {open && canCopy ? (
                 <CopyMenu
-                    label="Message actions"
-                    items={[{ key: 'message', label: 'Copy Message', icon: <Icon.CopyIcon />, value: copyValue }]}
+                    label={t('screen.MessagingInbox.labelMessageActions', {}, 'Message actions')}
+                    items={[{ key: 'message', label: t('screen.MessagingInbox.labelCopyMessage', {}, 'Copy Message'), icon: <Icon.CopyIcon />, value: copyValue }]}
                     onClose={() => setOpen(false)}
                 />
             ) : null}
@@ -1653,7 +1689,9 @@ function MessageBubble({ copyValue, style, children }) {
  */
 function ThreadComposer({ value, onChange, onSubmit }) {
     const [attempted, setAttempted] = useState(false);
-    const emptyError = attempted && !value.trim() ? 'Write a message before continuing.' : undefined;
+    const emptyError = attempted && !value.trim()
+        ? t('screen.MessagingInbox.writeMessageError', {}, 'Write a message before continuing.')
+        : undefined;
 
     function handleSubmit(event) {
         event.preventDefault();
@@ -1670,14 +1708,14 @@ function ThreadComposer({ value, onChange, onSubmit }) {
                 type="text"
                 enterKeyHint="send"
                 className={local.composerInput}
-                placeholder="Message"
+                placeholder={t('verifySignature.message', {}, 'Message')}
                 value={value}
                 onChange={(e) => {
                     setAttempted(false);
                     onChange(e.target.value);
                 }}
                 autoComplete="off"
-                aria-label="Reply, press Enter to send"
+                aria-label={t('screen.MessagingInbox.replyInputLabel', undefined, 'Reply, press Enter to send')}
                 error={emptyError}
             />
         </form>
@@ -1744,7 +1782,7 @@ function SessionRequestRow({
     if (stage === 'queued') {
         return (
             <li className={local.requestRow}>
-                <ResultScreen state="signed-not-broadcast" onDone={onQueuedSeen} what="key share" unsaved={shareState?.unsaved} />
+                <ResultScreen state="signed-not-broadcast" onDone={onQueuedSeen} what={t('screen.MessagingInbox.keyShare', {}, 'key share')} unsaved={shareState?.unsaved} />
             </li>
         );
     }
@@ -1757,23 +1795,15 @@ function SessionRequestRow({
             {stage === 'queued-seen' ? (
                 <StatusMessage variant="warning">{SIGNED_NOT_BROADCAST_MESSAGE}</StatusMessage>
             ) : stage === 'sent' ? (
-                <StatusMessage variant="success">
-                    Key shared. They can now send you encrypted messages.
-                </StatusMessage>
+                <StatusMessage variant="success">{t('screen.MessagingInbox.keySharedTheyCanNowSendYouEncrypted', {}, 'Key shared. They can now send you encrypted messages.')}</StatusMessage>
             ) : (
                 <div className={local.requestActions}>
-                    <Button variant="secondary" icon={<Icon.XIcon />} onClick={onDecline} disabled={stage === 'sending'}>
-                        Decline
-                    </Button>
+                    <Button variant="secondary" icon={<Icon.XIcon />} onClick={onDecline} disabled={stage === 'sending'}>{t('screen.MessagingInbox.decline', {}, 'Decline')}</Button>
                     {onMessage ? (
-                        <Button variant="secondary" onClick={onMessage} disabled={stage === 'sending'}>
-                            Message
-                        </Button>
+                        <Button variant="secondary" onClick={onMessage} disabled={stage === 'sending'}>{t('verifySignature.message', {}, 'Message')}</Button>
                     ) : null}
                     {/* A demo wallet never signs; the press answers with the refusal. */}
-                    <Button variant="success" icon={<Icon.KeyIcon />} onClick={demoGuard.blocked ? demoGuard.refuse : onShare} loading={stage === 'sending'} disabled={shareBusy}>
-                        Share My Key
-                    </Button>
+                    <Button variant="success" icon={<Icon.KeyIcon />} onClick={demoGuard.blocked ? demoGuard.refuse : onShare} loading={stage === 'sending'} disabled={shareBusy}>{t('components.confirmSummary.verbShareKey', {}, 'Share My Key')}</Button>
                 </div>
             )}
             {demoGuard.note}
@@ -1880,10 +1910,10 @@ function buildConversations(messages, ownerSet) {
 }
 
 function methodLabel(method) {
-    if (method === 1) return 'ECIES';
-    if (method === 2) return 'ECDH';
-    if (method === 3) return 'AES';
-    return `method ${method}`;
+    if (method === 1) return t('screen.MessagingInbox.ecies', {}, 'ECIES');
+    if (method === 2) return t('screen.MessagingInbox.ecdh', {}, 'ECDH');
+    if (method === 3) return t('screen.MessagingInbox.aes', {}, 'AES');
+    return t('screen.MessagingInbox.methodNumber', { method }, 'method {method}');
 }
 
 // Shown in the thread when a message body can't be decrypted. ECIES (1) and
@@ -1892,12 +1922,12 @@ function methodLabel(method) {
 // addressed to a key we hold.
 function encryptedPlaceholder(method) {
     if (method === 3) {
-        return '🔒 Encrypted with a shared key this wallet does not have, so it can\'t be read here.';
+        return t('screen.MessagingInbox.missingSharedKey', {}, "🔒 Encrypted with a shared key this wallet doesn't have, so it can't be read here.");
     }
     if (method === 1 || method === 2) {
-        return '🔒 This encrypted message could not be decrypted. It may be damaged or addressed to another key.';
+        return t('screen.MessagingInbox.decryptionFailed', undefined, "🔒 This encrypted message couldn't be decrypted. It may be damaged or addressed to another key.");
     }
-    return '🔒 This encrypted message cannot be read here.';
+    return t('screen.MessagingInbox.unreadableEncryptedMessage', {}, "🔒 This encrypted message can't be read here.");
 }
 
 // Local calendar-day key (Y-M-D) used to detect when a thread crosses midnight
@@ -1915,8 +1945,8 @@ function formatDaySeparator(unixSeconds) {
     const now = new Date();
     const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const diffDays = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
-    if (diffDays === 0) return 'Today';
-    if (diffDays === 1) return 'Yesterday';
+    if (diffDays === 0) return t('history.group.today', {}, 'Today');
+    if (diffDays === 1) return t('history.group.yesterday', {}, 'Yesterday');
     return d.toLocaleDateString(undefined, {
         weekday: 'short',
         month: 'short',
@@ -1956,5 +1986,5 @@ function previewFor(text) {
         const content = parseMessageContent(text);
         if (content.text.trim()) return messageTextForDisplay(content.text);
     }
-    return '🔒 Encrypted message';
+    return t('screen.MessagingInbox.encryptedMessage', {}, '🔒 Encrypted message');
 }

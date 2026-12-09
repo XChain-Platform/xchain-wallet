@@ -5,7 +5,17 @@ package io.xchain.wallet.android.wear.ui
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,8 +38,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.Text
 import io.xchain.wallet.android.wear.R
 
@@ -62,61 +70,101 @@ internal fun TokenDetailScreen(
         if (bitmap != null) {
             Image(bitmap, display.displayName, modifier)
         } else {
-            val rgb = display.glyphRgb
-            val tint = if (rgb == null) Color.Unspecified else Color(rgb[0].toFloat(), rgb[1].toFloat(), rgb[2].toFloat())
-            Box(modifier, Alignment.Center) { Text(display.glyph ?: TokenGlyph.letter(display.tick), color = tint) }
+            // Without artwork the coin shows as the Design 5 ringed coin in its ticker colour.
+            Box(modifier, Alignment.Center) {
+                BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
+                    CoinArt(display.glyph ?: display.tick, glyphHex(display.glyphRgb), minOf(maxWidth, maxHeight) * 0.8f)
+                }
+            }
         }
     }
     if (fullScreen) {
         Box(Modifier.fillMaxSize().clickable { fullScreen = false }, Alignment.Center) { art(Modifier.fillMaxSize()) }
         return
     }
-    TransformingLazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    val state = rememberTransformingLazyColumnState()
+    val centered = Modifier.fillMaxWidth()
+    MenuColumn(state) {
         item {
             BoxWithConstraints(Modifier.fillMaxWidth(), Alignment.Center) {
-                val side = InscribedSquare.side(maxWidth.value.toDouble()).dp
+                val side = (InscribedSquare.side(maxWidth.value.toDouble()) * 0.62).dp
                 art(Modifier.size(side).clickable { fullScreen = true })
             }
         }
         item {
             Text(
                 display.displayName,
-                Modifier.semantics { contentDescription = AccessibilityLabels.tokenIdentity(display) },
+                centered.semantics { contentDescription = AccessibilityLabels.tokenIdentity(display) },
+                style = d5Style(17.sp, FontWeight.Bold),
+                textAlign = TextAlign.Center,
             )
         }
         item {
             Text(
                 display.tick,
-                Modifier.semantics { contentDescription = AccessibilityLabels.tokenIdentity(display) },
+                centered.semantics { contentDescription = AccessibilityLabels.tokenIdentity(display) },
+                style = d5Style(11.sp, color = D5.Secondary),
+                textAlign = TextAlign.Center,
             )
         }
         item {
             Text(
                 if (showValue) display.valueText else display.amountText,
-                Modifier
+                centered
                     .clickable { showValue = !showValue }
                     .semantics {
                         contentDescription = AccessibilityLabels.tokenAmount(display, showValue, hiddenText)
                     },
+                style = d5Style(20.sp, FontWeight.ExtraBold),
+                textAlign = TextAlign.Center,
             )
         }
-        display.changeText?.let { item { Text(it) } }
+        display.changeText?.let {
+            item { Text(it, centered, style = d5Style(11.sp, FontWeight.SemiBold, D5.Tertiary), textAlign = TextAlign.Center) }
+        }
         display.chart?.let { item { PriceLine(it, Modifier.fillMaxWidth().height(48.dp).testTag("price-line")) } }
-        display.priceSourceText?.let { item { Text(it) } }
-        noticeText?.let { item { Text(it) } }
-        items(display.facts.size) {
-            Text(
-                "${display.facts[it].label}: ${display.facts[it].value}",
-                Modifier.semantics { contentDescription = AccessibilityLabels.fact(display.facts[it]) },
-            )
+        display.priceSourceText?.let {
+            item { Text(it, centered, style = d5Style(11.sp, color = D5.Secondary), textAlign = TextAlign.Center) }
         }
-        display.description?.let { item { Text(it) } }
-        item { Button(onClick = onOpenOnPhone, label = { Text(openText) }) }
+        noticeText?.let {
+            item { Text(it, centered, style = d5Style(12.sp, color = D5.Secondary), textAlign = TextAlign.Center) }
+        }
+        items(display.facts.size) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(D5.Pill)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = AccessibilityLabels.fact(display.facts[it]) },
+            ) {
+                Text("${display.facts[it].label}: ${display.facts[it].value}", style = d5Style(12.sp))
+            }
+        }
+        display.description?.let {
+            item { Text(it, centered, style = d5Style(12.sp, color = D5.Secondary)) }
+        }
+        item {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(D5.ModePill)
+                    .clickable(role = Role.Button, onClick = onOpenOnPhone)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlyphIcon(Glyph.PHONE, D5.Primary, 13.dp)
+                Text(openText, style = d5Style(13.sp, FontWeight.Bold))
+            }
+        }
     }
+}
+
+/** The ticker colour back as #RRGGBB, for the coin art. */
+internal fun glyphHex(rgb: List<Double>?): String? = rgb?.takeIf { it.size == 3 }?.let { channels ->
+    "#" + channels.joinToString("") { "%02X".format((it * 255).toInt().coerceIn(0, 255)) }
 }
 
 private fun noticeText(notice: TokenDetailNotice) = when (notice) {

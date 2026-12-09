@@ -45,20 +45,32 @@ export class DuplicateWalletError extends Error {
     }
 }
 
-/**
- * Name of the stored HD wallet that already owns one of `derived`, or null.
- * Compares the first address per chain, which is fixed by phrase and passphrase.
- */
-async function existingWalletNameFor(vault, derived) {
-    const stored = await vault.addresses.list();
-    for (const { address } of derived) {
-        const match = stored.find((existing) => sameHdAddress(existing, address));
-        if (!match) continue;
-        const account = await vault.accounts.get(match.accountId);
-        const wallet = account ? await vault.wallets.get(account.walletId) : null;
-        return wallet?.name || 'another wallet';
+async function seedKeysForStoredWallets(vault, signer) {
+    const [stored, accounts] = await Promise.all([vault.addresses.list(), vault.accounts.list()]);
+    const walletByAccount = new Map(accounts.map((record) => [record.id, record.walletId]));
+    const probeByWallet = new Map();
+    for (const record of stored) {
+        const walletId = walletByAccount.get(record.accountId);
+        if (record.source === 'hd' && walletId && !probeByWallet.has(walletId)) {
+            probeByWallet.set(walletId, record.derivationPath);
+        }
     }
-    return null;
+    const keys = new Map();
+    for (const path of probeByWallet.values()) {
+        try { keys.set(path, (await signer.getPublicKey({ path })).publicKey); } catch { continue; }
+    }
+    return keys;
+}
+
+async function existingWalletNameFor(vault, derived, seedKeys) {
+    const stored = await vault.addresses.list();
+    const match = stored.find((existing) => (
+        derived.some(({ address }) => sameHdAddress(existing, address))
+        || sameHdSeed(existing, seedKeys)
+    ));
+    if (!match) return null;
+    const account = await vault.accounts.get(match.accountId);
+    return (account ? await vault.wallets.get(account.walletId) : null)?.name || 'another wallet';
 }
 
 function sameHdAddress(existing, candidate) {
@@ -67,18 +79,19 @@ function sameHdAddress(existing, candidate) {
         && existing.chain === candidate.chain
         && existing.network === candidate.network;
 }
+function sameHdSeed(existing, seedKeys) {
+    return existing.source === 'hd' && seedKeys.get(existing.derivationPath) === existing.publicKey;
+}
 
-function existingWalletNameInDocument(document, derived) {
-    for (const { address } of derived) {
-        const match = document.addresses.find((existing) => sameHdAddress(existing, address));
-        if (!match) continue;
-        const account = document.accounts.find((record) => record.id === match.accountId);
-        const wallet = account
-            ? document.wallets.find((record) => record.id === account.walletId)
-            : null;
-        return wallet?.name || 'another wallet';
-    }
-    return null;
+function existingWalletNameInDocument(document, derived, seedKeys) {
+    const match = document.addresses.find((existing) => (
+        derived.some(({ address }) => sameHdAddress(existing, address))
+        || sameHdSeed(existing, seedKeys)
+    ));
+    if (!match) return null;
+    const account = document.accounts.find((record) => record.id === match.accountId);
+    const wallet = account ? document.wallets.find((record) => record.id === account.walletId) : null;
+    return wallet?.name || 'another wallet';
 }
 
 // Whether two settings values are the same. The vault stores settings sparsely
@@ -101,11 +114,9 @@ function sameValue(left, right) {
         && leftKeys.every((key) => Object.hasOwn(right, key) && sameValue(left[key], right[key]));
 }
 
-function walletGraphEntries({
-    document, vault, walletRecord, account, addresses,
-    chainRegistry, activeChainIds, activeNetwork,
-}) {
-    const duplicateOf = existingWalletNameInDocument(document, addresses);
+function walletGraphEntries({ document, vault, walletRecord, account, addresses,
+    chainRegistry, activeChainIds, activeNetwork, seedKeys }) {
+    const duplicateOf = existingWalletNameInDocument(document, addresses, seedKeys);
     if (duplicateOf !== null) throw new DuplicateWalletError(duplicateOf);
     if (document.wallets.some((record) => record.id === walletRecord.id)) {
         throw new Error(`persistHdWallet: wallet "${walletRecord.id}" already exists; refusing to overwrite its stored secret`);
@@ -362,7 +373,8 @@ export async function persistHdWallet({
             addresses.push({ chainId, address: record });
         }
 
-        const duplicateOf = await existingWalletNameFor(vault, addresses);
+        const seedKeys = await seedKeysForStoredWallets(vault, signer);
+        const duplicateOf = await existingWalletNameFor(vault, addresses, seedKeys);
         if (duplicateOf !== null) throw new DuplicateWalletError(duplicateOf);
 
         // 8. Recheck every precondition and persist settings plus the complete
@@ -378,6 +390,7 @@ export async function persistHdWallet({
             chainRegistry,
             activeChainIds,
             activeNetwork,
+            seedKeys,
         })));
 
         return { wallet: walletRecord, account, addresses };

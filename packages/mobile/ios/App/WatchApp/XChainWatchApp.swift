@@ -10,15 +10,22 @@ import WatchKit
 final class WatchApplicationDelegate: NSObject, ObservableObject,
     WKApplicationDelegate, @preconcurrency UNUserNotificationCenterDelegate {
     @Published private(set) var request: Request?
+    @Published private(set) var entryPoint: WatchEntryPoint?
     private let pendingRequest: () -> Request?
+    private let pendingInbox: (() -> [SnapshotInboxItem])?
 
     override init() {
         pendingRequest = { WatchNotificationSnapshot.latest?.request }
+        pendingInbox = { WatchNotificationSnapshot.latest?.inbox ?? [] }
         super.init()
     }
 
-    init(pendingRequest: @escaping () -> Request?) {
+    init(
+        pendingRequest: @escaping () -> Request?,
+        pendingInbox: (() -> [SnapshotInboxItem])? = nil
+    ) {
         self.pendingRequest = pendingRequest
+        self.pendingInbox = pendingInbox
         super.init()
     }
 
@@ -28,6 +35,17 @@ final class WatchApplicationDelegate: NSObject, ObservableObject,
 
     @discardableResult
     func route(notificationId: String, category: String, actionId: String) -> Bool {
+        if let pendingInbox,
+           NotificationSceneRules.responsePath(category: category, actionId: actionId) != nil,
+           let entryPoint = WatchScreenGraph.notificationEntryPoint(
+               notificationId: notificationId,
+               category: category,
+               inbox: pendingInbox()
+           ) {
+            self.entryPoint = entryPoint
+            return true
+        }
+
         guard let route = NotificationResponseRoute.resolve(
             notificationId: notificationId,
             category: category,
@@ -76,16 +94,24 @@ private enum WatchNotificationSnapshot {
 @MainActor
 final class AlertNotificationController: WKUserNotificationHostingController<AnyView> {
     private var notificationId = ""
+    private var notificationTitle = ""
+    private var notificationBody = ""
 
     override func didReceive(_ notification: UNNotification) {
         notificationId = notification.request.identifier
+        notificationTitle = notification.request.content.title
+        notificationBody = notification.request.content.body
     }
 
     override var body: AnyView {
-        guard let item = WatchNotificationSnapshot.latest?.inbox.first(where: {
+        let item = WatchNotificationSnapshot.latest?.inbox.first(where: {
             $0.id == notificationId
-        }) else { return AnyView(EmptyView()) }
-        return AnyView(AlertLongLook(item: item))
+        })
+        return AnyView(AlertLongLook(
+            item: item,
+            notificationTitle: notificationTitle,
+            notificationBody: notificationBody
+        ))
     }
 }
 
@@ -150,6 +176,7 @@ struct XChainWatchApp: App {
         WindowGroup {
             RootView()
                 .modifier(NotificationRouteModifier(notifications: appDelegate))
+                .modifier(WatchGalleryRoot())
         }
         Self.notificationScenes
     }

@@ -6,6 +6,11 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import bitcoin from 'bitcoinjs-lib';
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../packages/core/src/flows/buildGuards/ownSpend.js',
+    async () => (await import('./buildGuards/guardStubs.js')).ownSpendStub());
+vi.mock('../../../packages/core/src/flows/buildGuards/multipartPiece.js',
+    async () => (await import('./buildGuards/guardStubs.js')).multipartPieceStub());
 import { encodeWif } from '../../../packages/core/src/crypto/wif.js';
 import {
     gatedManifestActionData,

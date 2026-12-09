@@ -4,21 +4,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useEffect, useState } from 'react';
-import { Switch } from '@xchain-wallet/core/ui';
+import { Icon } from '@xchain-wallet/core/ui';
 import { resolveWatchSettings } from '../../../schemas/settings.js';
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/watch.js';
 import { useSettings } from '../../hooks/useSettings.js';
 import { getNativePlugin } from '../../nativeShell.js';
-import {
-    ROW,
-    ROW_COPY,
-    ROW_HINT,
-    ROW_TITLE,
-    STACK,
-    SettingsLoadError,
-    Status,
-} from './_settingsPrimitives.jsx';
+import { SettingsLoadError, Status } from './_settingsPrimitives.jsx';
+import { InlineRowFrame, InlineSwitchFrame } from './SettingsInlineRow.jsx';
+import inlineStyles from './SettingsInlineRow.module.css';
+import { SettingsGroupRow, SettingsRowGroup, SettingsRowIcon } from './SettingsRowGroup.jsx';
 
 export function backgroundCheckRowState(settings) {
     return {
@@ -62,41 +57,49 @@ export function WatchAlertsRows({ runTimes } = {}) {
 
     const state = backgroundCheckRowState(settings);
     const runs = summarizeRunLog(runTimes ?? nativeRunTimes);
-    const setEnabled = (event) => {
+    const setEnabled = (next) => {
         if (state.locked) {
             setShowTorNote(true);
             return;
         }
-        update({ watch: { backgroundActivityCheck: event.target.checked } });
+        update({ watch: { backgroundActivityCheck: next } });
     };
+    const runsTitle = t('watch.backgroundActivityRuns', { count: runs.count });
 
+    // The background check and its run log, as rows of one Settings list card.
     return (
-        <div style={STACK}>
-            <div style={ROW}>
-                <Switch
-                    label={t('watch.backgroundActivityCheck')}
+        <SettingsRowGroup label={t('watch.group.background')} hasControls>
+            <SettingsGroupRow id="watch-background-check">
+                <InlineSwitchFrame
+                    leading={<SettingsRowIcon icon={Icon.RefreshIcon} />}
+                    title={t('watch.backgroundActivityCheck')}
                     help={t('watch.backgroundActivityCheck.help')}
-                    description={state.locked && showTorNote ? t('watch.torUnavailable') : undefined}
+                    // A tap while Tor locks it says why in place of the description.
+                    line={state.locked && showTorNote ? t('watch.torUnavailable') : t('watch.backgroundActivityCheck.line')}
                     checked={state.on}
-                    aria-disabled={state.locked || undefined}
+                    ariaDisabled={state.locked}
                     onChange={setEnabled}
                 />
-            </div>
-            <section style={ROW} aria-label={t('watch.backgroundActivityRuns', { count: runs.count })}>
-                <div style={ROW_COPY}>
-                    <span style={ROW_TITLE}>{t('watch.backgroundActivityRuns', { count: runs.count })}</span>
-                    {runs.count === 0 ? <span style={ROW_HINT}>{t('watch.backgroundActivityNeverRun')}</span> : null}
-                </div>
-                {runs.count > 0 ? (
-                    <ol>
-                        {runs.times.map((time, index) => (
-                            <li key={`${time}-${index}`}>
-                                <time dateTime={new Date(time).toISOString()}>{new Date(time).toLocaleString()}</time>
-                            </li>
-                        ))}
-                    </ol>
-                ) : null}
-            </section>
-        </div>
+            </SettingsGroupRow>
+            <SettingsGroupRow id="watch-background-runs">
+                <section aria-label={runsTitle}>
+                    <InlineRowFrame
+                        leading={<SettingsRowIcon icon={Icon.ListIcon} />}
+                        title={runsTitle}
+                        line={runs.count === 0 ? t('watch.backgroundActivityNeverRun') : t('watch.backgroundActivityRuns.line')}
+                        kind="static"
+                    />
+                    {runs.count > 0 ? (
+                        <ol className={inlineStyles.detailList}>
+                            {runs.times.map((time, index) => (
+                                <li key={`${time}-${index}`}>
+                                    <time dateTime={new Date(time).toISOString()}>{new Date(time).toLocaleString()}</time>
+                                </li>
+                            ))}
+                        </ol>
+                    ) : null}
+                </section>
+            </SettingsGroupRow>
+        </SettingsRowGroup>
     );
 }

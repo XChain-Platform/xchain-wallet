@@ -16,7 +16,8 @@
 // no time limit (operator ruling 2026-11-13).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StatusMessage } from '@xchain-wallet/core/ui';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
+import { StatusMessage } from '../../ui/StatusMessage.jsx';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/locked.js';
 
@@ -64,10 +65,10 @@ export function useLockedAutopayNotice(messaging) {
         mounted.current = true;
         if (!read) return undefined;
         void refresh();
-        const handle = setInterval(() => { void refresh(); }, REFRESH_MS);
+        const stopPoll = startVisibleInterval(() => { void refresh(); }, REFRESH_MS);
         return () => {
             mounted.current = false;
-            clearInterval(handle);
+            stopPoll();
         };
     }, [read, refresh]);
 

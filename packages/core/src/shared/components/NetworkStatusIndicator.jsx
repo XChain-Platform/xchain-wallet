@@ -18,6 +18,7 @@ import { OverlaySurface } from './OverlaySurface.jsx';
 import styles from './NetworkStatusIndicator.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/g01c.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
@@ -38,9 +39,11 @@ function serviceSummary(chain) {
     const unavailable = Object.entries(chain?.services || {})
         .filter(([, state]) => state === 'unreachable')
         .map(([service]) => service);
-    if (chain.mode === 'offline') return 'unreachable';
-    if (unavailable.length === 0) return 'some services are unavailable';
-    return `${unavailable.join(', ')} unavailable`;
+    if (chain.mode === 'offline') return t('screen.NetworkStatusIndicator.unreachable', {}, 'unreachable');
+    if (unavailable.length === 0) return t('screen.NetworkStatusIndicator.someServicesUnavailable', {}, 'some services are unavailable');
+    return t('screen.NetworkStatusIndicator.servicesUnavailable', {
+        services: unavailable.join(', '),
+    }, '{services} unavailable');
 }
 
 /**
@@ -69,20 +72,28 @@ export function NetworkStatusIndicator({ onOpenNetworkSettings, activeNetwork })
         : 'unknown';
     const affected = affectedChains(state, perChain);
     const label = state === 'normal'
-        ? 'Network connected'
+        ? t('screen.NetworkStatusIndicator.networkConnected', {}, 'Network connected')
         : state === 'degraded'
-            ? 'Network degraded'
+            ? t('screen.NetworkStatusIndicator.networkDegraded', {}, 'Network degraded')
             : state === 'offline'
-                ? 'Network offline'
-                : 'Checking network';
+                ? t('screen.NetworkStatusIndicator.networkOffline', {}, 'Network offline')
+                : t('screen.NetworkStatusIndicator.checkingNetwork', {}, 'Checking network');
     const affectedNames = affected.map((chain) => chainLabel(chain.chainId));
     const explanation = affectedNames.length > 0
-        ? `${label}: ${affectedNames.join(', ')}`
+        ? t('screen.NetworkStatusIndicator.affectedNetworks', {
+            label,
+            networks: affectedNames.join(', '),
+        }, '{label}: {networks}')
         : state === 'offline'
-            ? `${label}: no selected network is reachable`
+            ? t('screen.NetworkStatusIndicator.noSelectedNetworkReachable', {
+                label,
+            }, '{label}: no selected network is reachable')
             : label;
     const networkName = activeNetworkLabel(normalizeActiveNetwork(activeNetwork));
-    const triggerLabel = `${networkName}. ${explanation}`;
+    const triggerLabel = t('screen.NetworkStatusIndicator.triggerLabel', {
+        networkName,
+        explanation,
+    }, '{networkName}. {explanation}');
 
     useBackHandler(open ? closePopover : undefined);
 

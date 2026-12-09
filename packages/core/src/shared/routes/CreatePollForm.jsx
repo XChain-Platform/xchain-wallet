@@ -78,6 +78,18 @@ import { actionTextSafetyError } from '../utils/actionTextSafety.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/batch.js';
+import '../../i18n/locales/en/common.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/createWallet.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/pinned09.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const NO_ACKNOWLEDGMENTS = new Set();
@@ -93,24 +105,43 @@ const PROTOCOL_COIN_TICKER = {
 const TALLY_MODES = ['approval', 'split'];
 const WEIGHT_MODES = ['balance', 'flat', 'quadratic', 'time_weighted'];
 const WEIGHT_MODE_HINT = {
-    balance: 'Weight = token balance at close',
-    flat: 'One address, one vote',
-    quadratic: 'Weight = square root of balance (needs a per-voter floor)',
-    time_weighted: 'Weight = time-averaged balance',
+    balance: t('screen.CreatePollForm.balanceWeightText', {}, 'Weight = token balance at close'),
+    flat: t('screen.CreatePollForm.flatWeightText', {}, 'One address, one vote'),
+    quadratic: t('screen.CreatePollForm.quadraticWeightText', {}, 'Weight = square root of balance (needs a per-voter floor)'),
+    time_weighted: t('screen.CreatePollForm.timeWeightText', {}, 'Weight = time-averaged balance'),
 };
 // Display labels for the pickers. The protocol enum ids above stay the submitted
 // `value`; only the visible text is humanized (otherwise a voter sees raw ids like
 // `time_weighted`, underscore and all).
 const TALLY_MODE_LABEL = {
-    approval: 'Approval',
-    split: 'Split',
+    approval: t('screen.CreatePollForm.approval', {}, 'Approval'),
+    split: t('screen.CreatePollForm.split', {}, 'Split'),
 };
 const WEIGHT_MODE_LABEL = {
-    balance: 'Balance',
-    flat: 'Flat (one address, one vote)',
-    quadratic: 'Quadratic',
-    time_weighted: 'Time-weighted',
+    balance: t('addressList.detail.balance', {}, 'Balance'),
+    flat: t('screen.CreatePollForm.flat', {}, 'Flat (one address, one vote)'),
+    quadratic: t('screen.CreatePollForm.quadratic', {}, 'Quadratic'),
+    time_weighted: t('screen.CreatePollForm.timeWeighted', {}, 'Time-weighted'),
 };
+
+function pollFactsFrom(params) {
+    if (!params) return [];
+    return [
+        { label: t('screen.CreatePollForm.maximumSelections', {}, 'Maximum selections'), value: params.maxSelections },
+        ...(params.deposit ? [{
+            label: t('screen.CreatePollForm.creationDeposit', {}, 'Creation deposit'),
+            value: `${formatWithThousands(params.deposit)} XCHAIN`,
+        }] : []),
+        ...(params.callbackContract ? [
+            { label: t('screen.CreatePollForm.contractToCall', {}, 'Contract to call'), value: params.callbackContract },
+            { label: t('screen.CreatePollForm.methodToRun', {}, 'Method to run'), value: params.callbackMethod },
+        ] : []),
+        ...(params.gasEscrow ? [{
+            label: t('screen.CreatePollForm.callbackEscrow', {}, 'Callback escrow'),
+            value: `${formatWithThousands(params.gasEscrow)} XCHAIN`,
+        }] : []),
+    ];
+}
 
 /**
  * VOTE v0: create a governance poll. Core fields (token, question, options,
@@ -198,11 +229,11 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
                 if (cancelled) return;
                 setAddressesByChain(byChain || {});
                 const sourceId = preferredSourceId(byChain?.[chainId] || [], active?.[chainId]);
-                if (!sourceId) { setLoadError('No address on this network. Use Receive to generate one first.'); return; }
+                if (!sourceId) { setLoadError(t('send.source.noAddress', {}, 'No address on this network. Use Receive to generate one first.')); return; }
                 setFromAddressId(sourceId);
                 setLoadError(null);
             })
-            .catch((err) => { if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.')); });
+            .catch((err) => { if (!cancelled) setLoadError(userFacingMessage(err, t('composeMessage.loadFailed', {}, 'Failed to load addresses.'))); });
         return () => { cancelled = true; };
     }, [walletId, chainId, messaging]);
 
@@ -263,10 +294,10 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
         : null;
 
     const cleanOptionsForMarks = options.map((o) => o.trim()).filter((o) => o.length > 0);
-    const tokenMark = attempted && !tick.trim() ? 'Pick the token whose holders vote on this poll.' : undefined;
-    const questionMark = attempted && !question.trim() ? 'Enter the question voters will answer.' : undefined;
+    const tokenMark = attempted && !tick.trim() ? t('screen.CreatePollForm.tokenRequired', {}, 'Pick the token whose holders vote on this poll.') : undefined;
+    const questionMark = attempted && !question.trim() ? t('screen.CreatePollForm.questionRequired', {}, 'Enter the question voters will answer.') : undefined;
     const optionsMissing = attempted && cleanOptionsForMarks.length < 2;
-    const endBlockMark = attempted && !/^[1-9]\d*$/.test(endBlock.trim()) ? 'Enter the block the poll closes at.' : undefined;
+    const endBlockMark = attempted && !/^[1-9]\d*$/.test(endBlock.trim()) ? t('screen.CreatePollForm.endBlockRequired', {}, 'Enter the block the poll closes at.') : undefined;
     const cleanOptions = useMemo(() => options.map((o) => o.trim()).filter((o) => o.length > 0), [options]);
 
     const [currentHeight, setCurrentHeight] = useState(/** @type {number | null} */ (null));
@@ -398,22 +429,6 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
         decoded: legacyDecoded,
         protocolFeeKnownFree: true,
     } : null), [chainId, legacyDecoded]);
-    const pollConfirmFacts = useMemo(() => [
-        { label: 'Maximum selections', value: pollParams.maxSelections },
-        ...(pollParams.deposit ? [{
-            label: 'Creation deposit',
-            value: `${formatWithThousands(pollParams.deposit)} XCHAIN`,
-        }] : []),
-        ...(pollParams.callbackContract ? [
-            { label: 'Contract to call', value: pollParams.callbackContract },
-            { label: 'Method to run', value: pollParams.callbackMethod },
-        ] : []),
-        ...(pollParams.gasEscrow ? [{
-            label: 'Callback escrow',
-            value: `${formatWithThousands(pollParams.gasEscrow)} XCHAIN`,
-        }] : []),
-    ], [pollParams]);
-
     // (§5.6 slice 2): polls go through the single-encode
     // confirm page, hardware included. Watcher mode still
     // branches: it encodes, it never signs.
@@ -475,7 +490,7 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(submitFailureMessage(err, {
-                chainId, coinTicker, fallback: err?.message || 'Create poll failed.',
+                chainId, coinTicker, fallback: err?.message || t('screen.CreatePollForm.createFailed', {}, 'Create poll failed.'),
             }));
         } finally {
             submitInFlightRef.current = false;
@@ -495,65 +510,65 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
         }
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
         if (feeStop) { setFormError(feeStop.formError); return; }
-        if (!fromAddress) { setFormError('No source address available.'); return; }
-        if (!tick.trim()) { setFormError('Governance token is required.'); return; }
+        if (!fromAddress) { setFormError(t('unbindForm.noSourceSelected', {}, 'No source address available.')); return; }
+        if (!tick.trim()) { setFormError(t('screen.CreatePollForm.governanceTokenRequired', {}, 'Governance token is required.')); return; }
         // The wallet requires the question (the protocol allows a poll without one).
-        if (!question.trim()) { setFormError('Enter the question voters will answer.'); return; }
-        const tickError = tickerReferenceError(tick, { noun: 'Governance token' });
+        if (!question.trim()) { setFormError(t('screen.CreatePollForm.questionRequired', {}, 'Enter the question voters will answer.')); return; }
+        const tickError = tickerReferenceError(tick, { noun: t('screen.CreatePollForm.governanceToken', {}, 'Governance token') });
         if (tickError) { setFormError(tickError); return; }
         const governanceBalanceComparison = compareDecimalStrings(governanceBalance, '0');
         if (governanceBalanceComparison !== null && governanceBalanceComparison !== 1) {
-            setFormError(`This address must hold some ${tick.trim().toUpperCase()} to create its poll.`);
+            setFormError(t('screen.CreatePollForm.tokenBalanceRequired', { tick: tick.trim().toUpperCase() }, 'This address must hold some {tick} to create its poll.'));
             return;
         }
-        if (!/^[1-9]\d*$/.test(endBlock.trim())) { setFormError('End block must be a positive whole block height.'); return; }
-        if (currentHeight != null && Number(endBlock) <= currentHeight) { setFormError(`End block must be above the current indexed block (${currentHeight}).`); return; }
-        if (cleanOptions.length < 2) { setFormError('Add at least two non-empty options.'); return; }
-        const pollTextError = actionTextSafetyError(question, 'Question')
-            || cleanOptions.map((option) => actionTextSafetyError(option, 'Option')).find(Boolean);
+        if (!/^[1-9]\d*$/.test(endBlock.trim())) { setFormError(t('screen.CreatePollForm.endBlockInvalid', {}, 'End block must be a positive whole block height.')); return; }
+        if (currentHeight != null && Number(endBlock) <= currentHeight) { setFormError(t('screen.CreatePollForm.endBlockTooLow', { currentHeight }, 'End block must be above the current indexed block ({currentHeight}).')); return; }
+        if (cleanOptions.length < 2) { setFormError(t('screen.CreatePollForm.optionsRequired', {}, 'Add at least two non-empty options.')); return; }
+        const pollTextError = actionTextSafetyError(question, t('screen.CreateBetFeedForm.question', {}, 'Question'))
+            || cleanOptions.map((option) => actionTextSafetyError(option, t('screen.CreatePollForm.option', {}, 'Option'))).find(Boolean);
         if (pollTextError) { setFormError(pollTextError); return; }
-        if (cleanOptions.some((o) => o.includes(','))) { setFormError('Option labels cannot contain a comma.'); return; }
+        if (cleanOptions.some((o) => o.includes(','))) { setFormError(t('screen.CreatePollForm.optionCommaError', {}, "Option labels can't contain a comma.")); return; }
         const selectionCount = Number(maxSelections);
         if (!/^\d+$/.test(maxSelections.trim()) || !Number.isInteger(selectionCount) || selectionCount < 1 || selectionCount > cleanOptions.length) {
-            setFormError(`Max selections must be a whole number from 1 to ${cleanOptions.length}.`);
+            setFormError(t('screen.CreatePollForm.maxSelectionsInvalid', { count: cleanOptions.length }, 'Max selections must be a whole number from 1 to {count}.'));
             return;
         }
         const minBalanceText = minVoteBalance.trim();
         if (minBalanceText && !/^\d+(?:\.\d+)?$/.test(minBalanceText)) {
-            setFormError('Minimum vote balance must be a non-negative amount.');
+            setFormError(t('screen.CreatePollForm.minimumBalanceInvalid', {}, 'Minimum vote balance must be a non-negative amount.'));
             return;
         }
         const minBalancePrecisionError = tokenAmountPrecisionError(minBalanceText, {
             divisibility: governanceTokenInfo?.divisibility,
             tick,
-            noun: 'Minimum vote balance',
+            noun: t('governance.detail.minBalance', {}, 'Minimum vote balance'),
         });
         if (minBalancePrecisionError) { setFormError(minBalancePrecisionError); return; }
         if (weightMode === 'quadratic' && compareDecimalStrings(minBalanceText, '0') !== 1) {
-            setFormError('Quadratic weighting requires a minimum vote balance greater than 0.');
+            setFormError(t('screen.CreatePollForm.quadraticMinimumRequired', {}, 'Quadratic weighting requires a minimum vote balance greater than 0.'));
             return;
         }
         if (quorum.trim() && (!/^\d+(?:\.\d+)?$/.test(quorum.trim()) || !(Number(quorum) > 0) || Number(quorum) > 1)) {
-            setFormError('Quorum must be a fraction greater than 0 and no more than 1.');
+            setFormError(t('screen.CreatePollForm.quorumInvalid', {}, 'Quorum must be a fraction greater than 0 and no more than 1.'));
             return;
         }
         if (decideThreshold.trim() && (!/^\d+(?:\.\d+)?$/.test(decideThreshold.trim()) || !(Number(decideThreshold) > 0) || Number(decideThreshold) > 1)) {
-            setFormError('Early-decide threshold must be a fraction greater than 0 and no more than 1.');
+            setFormError(t('screen.CreatePollForm.earlyThresholdInvalid', {}, 'Early-decide threshold must be a fraction greater than 0 and no more than 1.'));
             return;
         }
         if (minVoters.trim() && (!/^\d+$/.test(minVoters.trim()) || !Number.isInteger(Number(minVoters)))) {
-            setFormError('Minimum voters must be a non-negative whole number.');
+            setFormError(t('screen.CreatePollForm.minimumVotersInvalid', {}, 'Minimum voters must be a non-negative whole number.'));
             return;
         }
         const depositText = deposit.trim();
         if (depositText && !/^\d+(?:\.\d+)?$/.test(depositText)) {
-            setFormError('Creation deposit must be a non-negative XCHAIN amount.');
+            setFormError(t('screen.CreatePollForm.depositInvalid', {}, 'Creation deposit must be a non-negative XCHAIN amount.'));
             return;
         }
         const depositPrecisionError = tokenAmountPrecisionError(depositText, {
             divisibility: xchainTokenInfo?.divisibility,
             tick: 'XCHAIN',
-            noun: 'Creation deposit',
+            noun: t('screen.CreatePollForm.creationDeposit', {}, 'Creation deposit'),
         });
         if (depositPrecisionError) { setFormError(depositPrecisionError); return; }
         if (bindingErrors.length > 0) { setFormError(bindingErrors[0]); return; }
@@ -561,12 +576,12 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
         const escrowPrecisionError = tokenAmountPrecisionError(gasEscrowText, {
             divisibility: xchainTokenInfo?.divisibility,
             tick: 'XCHAIN',
-            noun: 'Escrow for the call',
+            noun: t('screen.CreatePollForm.escrowForCall', {}, 'Escrow for the call'),
         });
         if (escrowPrecisionError) { setFormError(escrowPrecisionError); return; }
         const totalEscrow = sumDecimalStrings([depositText || '0', gasEscrowText || '0']);
         if (xchainBalance != null && compareDecimalStrings(totalEscrow, xchainBalance) === 1) {
-            setFormError(`This address holds only ${formatWithThousands(xchainBalance)} XCHAIN. The creation deposit and callback escrow together must stay within that balance.`);
+            setFormError(t('screen.CreatePollForm.escrowExceedsBalance', { balance: formatWithThousands(xchainBalance) }, 'This address holds only {balance} XCHAIN. The creation deposit and callback escrow together must stay within that balance.'));
             return;
         }
         setFormError(null);
@@ -617,8 +632,8 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
             setStage('done');
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
-            setSubmitError(isBadPassword ? 'Incorrect password.' : submitFailureMessage(err, {
-                chainId, coinTicker, fallback: err?.message || 'Create poll failed.',
+            setSubmitError(isBadPassword ? t('composeMessage.incorrectPassword', {}, 'Incorrect password.') : submitFailureMessage(err, {
+                chainId, coinTicker, fallback: err?.message || t('screen.CreatePollForm.createFailed', {}, 'Create poll failed.'),
             }));
             setStage('review');
             if (!isWatcherMode && !isHwSource) { passwordRef.current?.focus(); passwordRef.current?.select(); }
@@ -636,7 +651,9 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
                 ? () => { setSubmitError(null); setStage('form'); }
                 : onBack}
             backDisabled={stage === 'submitting'}
-            title={stage === 'review' || stage === 'submitting' ? 'Review Poll' : 'Create Poll'}
+            title={stage === 'review' || stage === 'submitting'
+                ? t('screen.CreatePollForm.reviewPoll', {}, 'Review Poll')
+                : t('components.confirmSummary.verbCreatePoll', {}, 'Create Poll')}
         />
     );
     const wrap = (children) => <Screen variant={variant} header={header} restoreScroll={!(stage === 'review' || stage === 'submitting')}>{children}</Screen>;
@@ -648,7 +665,7 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
             </ListPage>,
         );
     }
-    if (!addressesByChain) return wrap(<ListPage><p>Loading addresses…</p></ListPage>);
+    if (!addressesByChain) return wrap(<ListPage><p>{t('execute.loadingAddresses', {}, 'Loading addresses…')}</p></ListPage>);
 
     if (stage === 'done' && result) {
         const txid = result?.txid || result?.tx_hash;
@@ -662,15 +679,14 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
         return wrap(
             <ListPage>
                 <p className={styles.summary}>
-                    Poll created. Holders of {tick} can vote once the network records the action;
-                    it closes at block {endBlock}.
+                    {t('screen.CreatePollForm.createdBody', { tick, endBlock }, 'Poll created. Holders of {tick} can vote once the network records the action; it closes at block {endBlock}.')}
                 </p>
                 <dl className={facts.list}>
-                    <dt className={facts.label}>Transaction ID</dt>
+                    <dt className={facts.label}>{t('send.txid', {}, 'Transaction ID')}</dt>
                     <dd className={facts.value}>{String(txid || 'n/a')}</dd>
                 </dl>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onCreated || onBack}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onCreated || onBack}>{t('common.done')}</Button>
                 </div>
             </ListPage>,
         );
@@ -703,7 +719,7 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
                     direction: 'none',
                     chainId,
                     address: fromAddress?.address,
-                    facts: pollConfirmFacts,
+                    facts: pollFactsFrom(pollParams),
                 }}
                 networkFee={feeEstimate?.coinAmount ? {
                     amount: String(feeEstimate.coinAmount), ticker: coinTicker, estimate: true,
@@ -715,16 +731,17 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
     // confirm page, rendered in place of the form (the overlay modal
     // didn't fit small/mobile viewports); form state stays intact behind it.
     if (actionConfirm.open) {
-        // The poll's question when it has one, else the token it polls.
-        const pollQuestion = String(pollParams.question || '').trim();
+        // Read from the host echo because the editor stays live during compose.
+        const hostPoll = actionConfirm.confirmAction.composed?.voteParams || null;
+        const pollQuestion = String(hostPoll?.question || '').trim();
         const pollSummary = {
             verb: t('components.confirmSummary.verbCreatePoll'),
             ...(pollQuestion ? { target: pollQuestion } : {}),
-            ...(pollParams.tick ? { ticker: String(pollParams.tick).toUpperCase() } : {}),
+            ...(hostPoll?.tick ? { ticker: String(hostPoll.tick).toUpperCase() } : {}),
             direction: 'none',
             chainId,
             address: fromAddress?.address,
-            facts: pollConfirmFacts,
+            facts: pollFactsFrom(hostPoll),
         };
         return (
             <ActionConfirmScreen
@@ -734,7 +751,7 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
                 chainLabel={descriptor?.displayName || chainId}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('batch.networkFeeFor', { amount: feeEstimate.coinAmount, ticker: coinTicker }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -755,7 +772,7 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, 'From Address')}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={(cid) => { setChainId(cid); setFromAddressId(null); }}
@@ -770,7 +787,7 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
-                title="Select Token"
+                title={t('airdrop.picker.selectToken', {}, 'Select Token')}
                 networkFilter={coinFromChainId(chainId)}
                 onSelect={(sel) => { setTick(String(sel.tick || '').toUpperCase()); setTokenPickerOpen(false); }}
                 onBack={() => setTokenPickerOpen(false)}
@@ -802,12 +819,12 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
         voting: Boolean(endBlockMark),
     };
     const sectionErrorKey = (id) => (errorSection === id || sectionMarked[id] ? validationAttempt + 1 : 0);
-    const pollSummary = joinSummary(tick.trim().toUpperCase(), question.trim()) || 'No question yet';
+    const pollSummary = joinSummary(tick.trim().toUpperCase(), question.trim()) || t('screen.CreatePollForm.noQuestionYet', {}, 'No question yet');
 
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Create poll"
+            label={t('governance.createPoll', {}, 'Create poll')}
             onSubmit={handleReview}
             status={formError ? <StatusMessage variant="error">{formError}</StatusMessage> : null}
             action={(
@@ -816,7 +833,7 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
                     loading={actionConfirm.composing}
                     disabled={actionConfirm.composing}
                 >
-                    Create Poll
+                    {t('components.confirmSummary.verbCreatePoll')}
                 </FormAction>
             )}
             /* The standard order: From (closed) holds Network and the From
@@ -830,11 +847,11 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
                     chainRegistry={chainRegistry}
                     onNetworkChange={(cid) => { setChainId(cid); setFromAddressId(null); }}
                     lockNetwork={Boolean(presetTick)}
-                    networkHelp="The chain the poll is recorded on. Your From address and the fee are on this network, and the governance token must live on it."
+                    networkHelp={t('screen.CreatePollForm.networkHelp', {}, 'The chain the poll is recorded on. Your From address and the fee are on this network, and the governance token must live on it.')}
                     address={fromAddress?.address || null}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
-                    addressHelp="The address that creates and pays for this poll. It must hold some of the governance token."
+                    pickerLabel={t('send.source.choose', {}, 'Choose source address')}
+                    addressHelp={t('screen.CreatePollForm.addressHelp', undefined, 'The address that creates and pays for this poll. It must hold some of the governance token.')}
                     revealKey={sectionErrorKey('from')}
                 />
             )}
@@ -853,7 +870,7 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
         >
             <FormSection
                 id="poll"
-                title="Poll"
+                title={t('governance.detail.pageTitle', {}, 'Poll')}
                 icon={Icon.MessageIcon}
                 {...formSections.bind('poll')}
                 revealKey={sectionErrorKey('poll')}
@@ -862,15 +879,15 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
             <TokenField
                 id="poll-token"
                 error={tokenMark}
-                label="Governance token"
-                help="The token whose holders can vote on this poll."
+                label={t('screen.CreatePollForm.governanceToken', {}, 'Governance token')}
+                help={t('screen.CreatePollForm.governanceTokenHelp', {}, 'The token whose holders can vote on this poll.')}
                 value={tick && chainId ? { chainId, tick } : null}
                 onOpenPicker={() => setTokenPickerOpen(true)}
             />
 
             {/* The question is required, with its count on the label line (wallet cap 250, like Memo). */}
-            <Textarea id="poll-question" error={questionMark} label="Question"
-                help="What this poll asks governance-token holders to decide."
+            <Textarea id="poll-question" error={questionMark} label={t('screen.CreateBetFeedForm.question')}
+                help={t('screen.CreatePollForm.questionHelp', {}, 'What this poll asks governance-token holders to decide.')}
                 maxLength={250}
                 value={question} onChange={(e) => setQuestion(e.target.value)} rows={2} />
 
@@ -878,23 +895,24 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
                 main section under the question. */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--xc-form-gap)' }}>
                     {options.map((opt, i) => (
-                        <Input key={i} id={`poll-option-${i}`} error={optionsMissing && !opt.trim() ? 'Enter this option.' : undefined}
-                            label={`Option ${i + 1}`} help="A choice voters can select. Option labels cannot contain commas."
+                        <Input key={i} id={`poll-option-${i}`} error={optionsMissing && !opt.trim() ? t('screen.CreatePollForm.enterOption', {}, 'Enter this option.') : undefined}
+                            label={t('screen.CreatePollForm.optionNumber', { number: i + 1 }, 'Option {number}')}
+                            help={t('screen.CreatePollForm.optionHelp', undefined, "A choice voters can select. Option labels can't contain commas.")}
                             maxLength={100}
                             value={opt} onChange={(e) => setOptionAt(i, e.target.value)} autoComplete="off"
                             fieldAction={(
                                 <FieldIconButton
                                     icon={<Icon.TrashIcon />}
-                                    label={`Remove option ${i + 1}`}
+                                    label={t('screen.CreatePollForm.removeOptionNumber', { number: i + 1 }, 'Remove option {number}')}
                                     onClick={() => removeOption(i)}
-                                    lockedReason={options.length <= 2 ? 'A poll needs at least two options' : undefined}
+                                    lockedReason={options.length <= 2 ? t('screen.CreatePollForm.minimumOptions', {}, 'A poll needs at least two options') : undefined}
                                 />
                             )} />
                     ))}
                     {/* The standard secondary button with its icon, never a custom grey one. */}
                     <Button type="button" variant="secondary" icon={<Icon.PlusIcon />} onClick={addOption}>{t('governance.action.addOption')}</Button>
                 </div>
-                <Input label="Voters can pick up to" help="How many options one ballot may list (1 = a single choice)."
+                <Input label={t('screen.CreatePollForm.voterSelectionLimit', {}, 'Voters can pick up to')} help={t('screen.CreatePollForm.voterSelectionLimitHelp', {}, 'How many options one ballot may list (1 = a single choice).')}
                     value={maxSelections} onChange={(e) => setMaxSelections(e.target.value)} inputMode="numeric" autoComplete="off" />
             </FormSection>
 
@@ -902,25 +920,27 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
                 closing block opens it by itself. */}
             <FormSection
                 id="voting"
-                title="Voting"
+                title={t('screen.CreatePollForm.voting', {}, 'Voting')}
                 icon={Icon.ClockIcon}
                 {...formSections.bind('voting')}
                 revealKey={sectionErrorKey('voting')}
                 summary={[
-                    endBlock.trim() ? `Closes at block ${endBlock.trim()}` : 'Closing block not set',
+                    endBlock.trim()
+                        ? t('governance.closesAtBlock', { block: endBlock.trim() }, 'Closes at block {block}')
+                        : t('screen.CreatePollForm.closingBlockNotSet', {}, 'Closing block not set'),
                     TALLY_MODE_LABEL[tallyMode] || tallyMode,
                     WEIGHT_MODE_LABEL[weightMode] || weightMode,
                 ].join(', ')}
             >
-                <Input id="poll-end-block" error={endBlockMark} label="Closes at block"
-                    help="A future block height. Voting is accepted up to and including this block."
-                    hint={endBlockEstimate ? `Estimated close: ${endBlockEstimate}.` : undefined}
+                <Input id="poll-end-block" error={endBlockMark} label={t('screen.CreatePollForm.closesAtBlock', {}, 'Closes at block')}
+                    help={t('screen.CreatePollForm.closesAtBlockHelp', {}, 'A future block height. Voting is accepted up to and including this block.')}
+                    hint={endBlockEstimate ? t('screen.CreatePollForm.estimatedClose', { estimate: endBlockEstimate }, 'Estimated close: {estimate}.') : undefined}
                     value={endBlock} onChange={(e) => setEndBlock(e.target.value)} inputMode="numeric" autoComplete="off" />
-                <Select label="Tally mode" value={tallyMode} onChange={(e) => setTallyMode(e.target.value)}
-                    help="Approval: full weight on each chosen option. Split: weight divided by your per-option shares.">
+                <Select label={t('screen.CreatePollForm.tallyMode', {}, 'Tally mode')} value={tallyMode} onChange={(e) => setTallyMode(e.target.value)}
+                    help={t('screen.CreatePollForm.tallyModeHelp', {}, 'Approval: full weight on each chosen option. Split: weight divided by your per-option shares.')}>
                     {TALLY_MODES.map((m) => <Select.Option key={m} value={m} icon={m === 'split' ? <Icon.ForkIcon /> : <Icon.CheckIcon />}>{TALLY_MODE_LABEL[m] || m}</Select.Option>)}
                 </Select>
-                <Select label="Weight mode" value={weightMode} onChange={(e) => setWeightMode(e.target.value)}
+                <Select label={t('screen.CreatePollForm.weightMode', {}, 'Weight mode')} value={weightMode} onChange={(e) => setWeightMode(e.target.value)}
                     help={WEIGHT_MODE_HINT[weightMode]}>
                     {WEIGHT_MODES.map((m) => <Select.Option key={m} value={m} icon={m === 'flat' ? <Icon.UserIcon /> : m === 'time_weighted' ? <Icon.ClockIcon /> : m === 'quadratic' ? <Icon.LineChartIcon /> : <Icon.CoinsIcon />}>{WEIGHT_MODE_LABEL[m] || m}</Select.Option>)}
                 </Select>
@@ -930,89 +950,92 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
                 Optional tags, as the standard asks. */}
             <FormSection
                 id="rules"
-                title="Rules to Pass"
+                title={t('screen.CreatePollForm.rulesToPass', {}, 'Rules to Pass')}
                 icon={Icon.VerifyIcon}
                 optional
                 {...formSections.bind('rules')}
                 revealKey={sectionErrorKey('rules')}
                 summary={[
-                    quorum.trim() ? `Quorum ${quorum.trim()}` : null,
-                    minVoters.trim() ? `${minVoters.trim()} voters` : null,
-                    minVoteBalance.trim() ? `Min balance ${minVoteBalance.trim()}` : null,
-                    decideThreshold.trim() ? `Early decide ${decideThreshold.trim()}` : null,
-                ].filter(Boolean).join(', ') || 'Not set'}
+                    quorum.trim() ? t('screen.CreatePollForm.quorumSummary', { quorum: quorum.trim() }, 'Quorum {quorum}') : null,
+                    minVoters.trim() ? t('governance.detail.voters', { count: minVoters.trim() }, '{count} voters') : null,
+                    minVoteBalance.trim() ? t('screen.CreatePollForm.minimumBalanceSummary', { balance: minVoteBalance.trim() }, 'Min balance {balance}') : null,
+                    decideThreshold.trim() ? t('screen.CreatePollForm.earlyDecideSummary', { threshold: decideThreshold.trim() }, 'Early decide {threshold}') : null,
+                ].filter(Boolean).join(', ') || t('addressPreferences.notSet', {}, 'Not set')}
             >
-                <Input label="Quorum" help="Smallest share of the token supply that must vote for the result to count, e.g. 0.2 means 20%."
+                <Input label={t('governance.detail.quorum')} help={t('screen.CreatePollForm.quorumHelp', {}, 'Smallest share of the token supply that must vote for the result to count, e.g. 0.2 means 20%.')}
                     value={quorum} onChange={(e) => setQuorum(e.target.value)} inputMode="decimal" autoComplete="off" />
-                <Input label="Minimum voters" help="Minimum distinct qualifying voters."
+                <Input label={t('governance.detail.minVoters')} help={t('screen.CreatePollForm.minimumVotersHelp', {}, 'Minimum distinct qualifying voters.')}
                     value={minVoters} onChange={(e) => setMinVoters(e.target.value)} inputMode="numeric" autoComplete="off" />
-                <Input label="Minimum vote balance" help="A voter counts toward the participation gate only if they hold at least this much. Required for quadratic weighting."
+                <Input label={t('governance.detail.minBalance')} help={t('screen.CreatePollForm.minimumVoteBalanceHelp', {}, 'A voter counts toward the participation gate only if they hold at least this much. Required for quadratic weighting.')}
                     value={minVoteBalance} onChange={(e) => setMinVoteBalance(e.target.value)} inputMode="decimal" autoComplete="off" />
-                <Input label="Early-decide threshold" help="Fraction of supply an option must reach to close the poll early."
+                <Input label={t('governance.detail.earlyDecide')} help={t('screen.CreatePollForm.earlyThresholdHelp', {}, 'Fraction of supply an option must reach to close the poll early.')}
                     value={decideThreshold} onChange={(e) => setDecideThreshold(e.target.value)} inputMode="decimal" autoComplete="off" />
             </FormSection>
 
             <FormSection
                 id="deposit"
-                title="Deposit"
+                title={t('execute.deposit', {}, 'Deposit')}
                 icon={Icon.DollarIcon}
                 optional
                 {...formSections.bind('deposit')}
                 revealKey={sectionErrorKey('deposit')}
-                summary={deposit && String(deposit).trim() ? String(deposit).trim() : 'Not set'}
+                summary={deposit && String(deposit).trim() ? String(deposit).trim() : t('addressPreferences.notSet', {}, 'Not set')}
                 summaryUnit={deposit && String(deposit).trim() ? 'XCHAIN' : undefined}
             >
-                <AmountField label="Creation deposit" tick="XCHAIN"
-                    help="XCHAIN held while the poll runs as anti-spam. It is returned when the poll closes and kept if too few people vote."
+                <AmountField label={t('screen.CreatePollForm.creationDeposit')} tick="XCHAIN"
+                    help={t('screen.CreatePollForm.creationDepositHelp', {}, "XCHAIN held while the poll runs as anti-spam. It's returned when the poll closes and kept if too few people vote.")}
                     amount={deposit} divisibility={xchainTokenInfo?.divisibility}
                     onAmountFieldChange={setDeposit}
                     onMax={maxDeposit === null ? undefined : () => setDeposit(maxDeposit)}
                     maxDisabled={maxDeposit === null}
-                    balanceText={xchainBalance == null ? undefined : `${formatWithThousands(xchainBalance)} XCHAIN available`} />
+                    balanceText={xchainBalance == null ? undefined : t('screen.CreatePollForm.xchainAvailable', { balance: formatWithThousands(xchainBalance) }, '{balance} XCHAIN available')} />
             </FormSection>
 
             <FormSection
                 id="contract"
-                title="Run a Contract When It Ends"
+                title={t('screen.CreatePollForm.runContractWhenItEnds', {}, 'Run a Contract When It Ends')}
                 icon={Icon.ContractIcon}
                 optional
                 {...formSections.bind('contract')}
                 revealKey={sectionErrorKey('contract')}
-                summary={callbackContract.trim() ? `Contract ${callbackContract.trim()}` : 'Off'}
+                summary={callbackContract.trim()
+                    ? t('screen.CreatePollForm.contractSummary', { contract: callbackContract.trim() }, 'Contract {contract}')
+                    : t('createWallet.extraPassphraseOff', {}, 'Off')}
             >
-                <Input label="Contract to call"
-                    help="The contract's number, shown on its explorer page. When the poll finishes, the network calls this contract with the result; leave it blank to keep the poll advisory."
+                <Input label={t('screen.CreatePollForm.contractToCall')}
+                    help={t('screen.CreatePollForm.contractHelp', undefined, "The contract's number, shown on its explorer page. When the poll finishes, the network calls this contract with the result; leave it blank to keep the poll advisory.")}
                     value={callbackContract} onChange={(e) => setCallbackContract(e.target.value)} inputMode="numeric" autoComplete="off" />
                 {isBinding ? (
                     <>
-                        <Input label="Method to run" help="The method name on that contract, e.g. releaseFunds."
+                        <Input label={t('screen.CreatePollForm.methodToRun', {}, 'Method to run')} help={t('screen.CreatePollForm.methodToRunHelp', {}, 'The method name on that contract, e.g. releaseFunds.')}
                             value={callbackMethod} onChange={(e) => setCallbackMethod(e.target.value)} autoComplete="off" />
-                        <Select label="When to call it" value={callbackOn} onChange={(e) => setCallbackOn(e.target.value)}
-                            help="Only on a pass runs the contract when the poll wins its vote. On every result also runs it when the poll fails its turnout gate.">
+                        <Select label={t('screen.CreatePollForm.whenToCall', {}, 'When to call it')} value={callbackOn} onChange={(e) => setCallbackOn(e.target.value)}
+                            help={t('screen.CreatePollForm.whenToCallHelp', {}, 'Only on a pass runs the contract when the poll wins its vote. On every result also runs it when the poll fails its turnout gate.')}>
                             {CALLBACK_ON_VALUES.map((v) => (
                                 <Select.Option key={v} value={v} icon={v === 'pass' ? <Icon.CheckIcon /> : <Icon.ListIcon />}>
-                                    {v === 'pass' ? 'Only when the poll passes' : 'On every result'}
+                                    {v === 'pass'
+                                        ? t('screen.CreatePollForm.onlyWhenPasses', {}, 'Only when the poll passes')
+                                        : t('screen.CreatePollForm.everyResult', {}, 'On every result')}
                                 </Select.Option>
                             ))}
                         </Select>
-                        <Input label="Extra arguments" help='A JSON list appended after the poll result, e.g. ["treasury", 1000].'
+                        <Input label={t('screen.CreatePollForm.extraArguments', undefined, 'Extra arguments')} help={t('screen.CreatePollForm.extraArgumentsHelp', {}, 'A JSON list appended after the poll result, e.g. ["treasury", 1000].')}
                             value={callbackParams} onChange={(e) => setCallbackParams(e.target.value)} autoComplete="off" />
-                        <AmountField label="Escrow to fund the call" tick="XCHAIN"
-                            help="XCHAIN locked at creation to pay for running the contract and released when the poll finishes."
+                        <AmountField label={t('screen.CreatePollForm.escrowToFundCall', undefined, 'Escrow to fund the call')} tick="XCHAIN"
+                            help={t('screen.CreatePollForm.escrowToFundCallHelp', {}, 'XCHAIN locked at creation to pay for running the contract and released when the poll finishes.')}
                             amount={gasEscrow} divisibility={xchainTokenInfo?.divisibility}
                             onAmountFieldChange={setGasEscrow}
                             onMax={maxGasEscrow === null ? undefined : () => setGasEscrow(maxGasEscrow)}
                             maxDisabled={maxGasEscrow === null}
-                            balanceText={xchainBalance == null ? undefined : `${formatWithThousands(xchainBalance)} XCHAIN available`} />
+                            balanceText={xchainBalance == null ? undefined : t('screen.CreatePollForm.xchainAvailable', { balance: formatWithThousands(xchainBalance) }, '{balance} XCHAIN available')} />
                         {timelockActive ? (
-                            <Input label="Delay before the call runs" help="Blocks between the poll closing and the contract running. A delay gives holders time to react to a result before it takes effect."
+                            <Input label={t('screen.CreatePollForm.delayBeforeCallRuns', {}, 'Delay before the call runs')} help={t('screen.CreatePollForm.callbackDelayHelp', {}, 'Blocks between the poll closing and the contract running. A delay gives holders time to react to a result before it takes effect.')}
                                 value={callbackDelayBlocks} onChange={(e) => setCallbackDelayBlocks(e.target.value)} inputMode="numeric" autoComplete="off" />
                         ) : null}
                         {/* The note sits in the one warning card; any rule it still misses is one danger notice beside it, never a box in the card. */}
                         <WarningCard data-poll-binding-note="">
                             <WarningLine>
-                                Because this poll can move value, it needs a quorum and a
-                                minimum voter count (set both under Rules to Pass).
+                                {t('screen.CreatePollForm.bindingPollWarning', {}, 'Because this poll can move value, it needs a quorum and a minimum voter count (set both under Rules to Pass).')}
                             </WarningLine>
                         </WarningCard>
                         {bindingErrors.length > 0 ? (

@@ -73,3 +73,17 @@ export function importedAddressIdsOfWallet(wallet) {
             .filter((id) => typeof id === 'string' && id.length > 0),
     );
 }
+
+/**
+ * Apply the account-first ownership rule to a stored address. An imported-key
+ * link counts only when the address has no account link.
+ *
+ * @param {{ id?: unknown, accountId?: unknown } | null | undefined} address
+ * @param {Set<string>} accountIds
+ * @param {Set<string>} importedAddressIds
+ */
+export function addressBelongsToWallet(address, accountIds, importedAddressIds) {
+    return address?.accountId != null
+        ? accountIds.has(address.accountId)
+        : importedAddressIds.has(address?.id);
+}

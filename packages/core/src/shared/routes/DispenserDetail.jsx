@@ -23,7 +23,19 @@ import {
 } from '@xchain-wallet/core';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/market.js';
+import '../../i18n/locales/en/mySwaps.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/settings.js';
 import '../../i18n/locales/en/ui.js';
 import { isHwSource } from '../components/SignCredentials.jsx';
 import { AmountField } from '../components/AmountField.jsx';
@@ -41,6 +53,7 @@ import {
 } from '../../flows/feeEstimate.js';
 import { customFeeReviewStop } from '../../flows/feeEstimate.js';
 import { useSettings } from '../hooks/useSettings.js';
+import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { useTickFiatRate } from '../hooks/useFiatRate.js';
 import { useHapticFeedback } from '../hooks/useHaptic.js';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
@@ -101,12 +114,17 @@ import { copyText } from '../clipboard.js';
 import { formatLocalDateTime, formatRelativeTime } from '../utils/dateTime.js';
 import { exceedsBalance } from '../utils/dividendPerUnit.js';
 import { tickAmountOf } from '../utils/walletBalanceShape.js';
+import { isBalanceCacheFresh, readBalanceCache } from '../utils/balanceCache.js';
+import { readActiveAccount } from '../utils/activeAccountMemory.js';
 // The Home-style blue card and the Actions | Details | Activity toggle.
 import { DispenserHero } from './DispenserHero.jsx';
 import { ActionsDetailsToggle } from '../components/ActionsDetailsToggle.jsx';
 import { TickerIcon } from '../components/TickerIcon.jsx';
 import { coinToFiatExact } from '../../flows/priceLookup.js';
 import { formatFiatAmount } from '../utils/fiatAmountFormat.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned04.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
@@ -117,7 +135,7 @@ const BUYER_ACCESS_REFUSED = 'BuyerAccessRefusedError';
 const CANCEL_WARNING_IDS = ['DISPENSER_CLOSE'];
 
 // The page's title, and the hidden heading of the wide side panel.
-const DETAIL_TITLE = 'Dispenser Detail';
+const DETAIL_TITLE = t('screen.DispenserDetail.dispenserDetail', {}, "Dispenser Detail");
 
 // Address rows in the stats hero keep every character visible and wrap
 // within the value column on narrow screens.
@@ -125,6 +143,21 @@ const ADDRESS_CELL_STYLE = {
     overflowWrap: 'anywhere',
     minWidth: 0,
 };
+
+/** Read only the dispenser owner's address, with a chain-scoped fallback for old hosts. */
+export async function readDispenserAddressBalance({ messaging, walletId, chainId, address }) {
+    if (typeof messaging.getAddressBalances === 'function') {
+        const balances = await messaging.getAddressBalances(chainId, address);
+        if (balances && typeof balances === 'object'
+            && ('native' in balances || Array.isArray(balances.tokens))) {
+            return { address, balances, error: null };
+        }
+    }
+    const byChain = await messaging.getWalletBalances(walletId, undefined, chainId);
+    return (byChain?.[chainId] || []).find((entry) => (
+        String(entry?.address || '').toLowerCase() === String(address || '').toLowerCase()
+    )) || null;
+}
 
 /**
  * Dispenser detail page (§40.7.1): management surface for a single
@@ -178,6 +211,7 @@ export function DispenserDetail({
 }) {
     const haptic = useHapticFeedback();
     const { messaging, shell } = useMessaging();
+    const { settings, error: settingsError } = useSettings();
     const demoGuard = useDemoGuard(walletId, { onBack });
     const signerReady = useSignerReady(walletId);
     const variant = screenVariantFor(shell);
@@ -295,25 +329,43 @@ export function DispenserDetail({
     useEffect(() => {
         const tick = String(dispenser?.give_tick || '').toUpperCase();
         if (refillStage === 'idle' || refillStage === 'done' || !ownerAddress || !tick) return undefined;
-        if (typeof messaging.getWalletBalances !== 'function') return undefined;
+        if (typeof messaging.getAddressBalances !== 'function'
+            && typeof messaging.getWalletBalances !== 'function') return undefined;
+        if (!settings && !settingsError) return undefined;
         setRefillBalance(null);
         setRefillDivisibility(null);
         let cancelled = false;
-        messaging.getWalletBalances(walletId)
-            .then((byChain) => {
-                if (cancelled || !byChain) return;
-                const entries = byChain[chainId] || [];
-                const entry = entries.find((e) => e && e.address === ownerAddress.address);
-                const rows = entry ? decoderLib.balancesFromSdk(entry.balances) || [] : [];
-                const match = rows.find((b) => String(b.tick).toUpperCase() === tick);
-                setRefillBalance(tickAmountOf(entry, match));
-                const rawMatch = (entry?.balances?.tokens || [])
-                    .find((b) => String(b?.tick || '').toUpperCase() === tick);
-                setRefillDivisibility(rawMatch?.divisibility ?? null);
-            })
+        const activeNetwork = settings?.activeNetwork || 'mainnet';
+        const accountId = ownerAddress.accountId || readActiveAccount(walletId) || undefined;
+        const saved = !flowsLib.isDemoWallet(walletId)
+            ? readBalanceCache(walletId, accountId, activeNetwork)
+            : null;
+        const cachedEntry = isBalanceCacheFresh(saved)
+            ? (saved.balances?.[chainId] || []).find((entry) => (
+                String(entry?.address || '').toLowerCase()
+                === String(ownerAddress.address || '').toLowerCase()
+            ))
+            : null;
+        const read = cachedEntry
+            ? Promise.resolve(cachedEntry)
+            : readDispenserAddressBalance({
+                messaging,
+                walletId,
+                chainId,
+                address: ownerAddress.address,
+            });
+        read.then((entry) => {
+            if (cancelled || !entry) return;
+            const rows = decoderLib.balancesFromSdk(entry.balances) || [];
+            const match = rows.find((b) => String(b.tick).toUpperCase() === tick);
+            setRefillBalance(tickAmountOf(entry, match));
+            const rawMatch = (entry?.balances?.tokens || [])
+                .find((b) => String(b?.tick || '').toUpperCase() === tick);
+            setRefillDivisibility(rawMatch?.divisibility ?? null);
+        })
             .catch(() => { /* footer just stays empty on failure */ });
         return () => { cancelled = true; };
-    }, [refillStage, dispenser, ownerAddress, chainId, walletId, messaging]);
+    }, [refillStage, dispenser, ownerAddress, chainId, walletId, messaging, settings, settingsError]);
 
     const [cancelStage, setCancelStage] = useState(
         /** @type {'idle' | 'confirm' | 'submitting' | 'done'} */ ('idle'),
@@ -362,7 +414,6 @@ export function DispenserDetail({
         && Number.isFinite(selectedFeeEstimate.rateValue) && selectedFeeEstimate.rateValue > 0)
         ? displayRateToSettingsCustom(selectedFeeEstimate.unit, selectedFeeEstimate.rateValue)
         : null;
-    const { settings } = useSettings();
     const dispenserExplorerUrl = explorerPageUrl({
         chainId,
         kind: 'dispenser',
@@ -414,7 +465,7 @@ export function DispenserDetail({
         setBuyerAddressId(null);
         setBuyerAddressPickerOpen(false);
         if (!/^\d+$/.test(String(actionIndex || ''))) {
-            setLoadError('Dispenser ID must be a whole number.');
+            setLoadError(t('screen.DispenserDetail.dispenserIdMustBeAWholeNumber', {}, "Dispenser ID must be a whole number."));
             setLoading(false);
             return () => { cancelled = true; };
         }
@@ -552,7 +603,7 @@ export function DispenserDetail({
             }
         }).catch((err) => {
             if (!cancelled) {
-                setLoadError(readFailureMessage(err, 'load this dispenser'));
+                setLoadError(readFailureMessage(err, t('screen.DispenserDetail.loadThisDispenser', {}, "load this dispenser")));
                 setLoading(false);
             }
         });
@@ -696,8 +747,8 @@ export function DispenserDetail({
                 .catch(() => {});
         };
         tick();
-        const timer = setInterval(tick, 60000);
-        return () => { stopped = true; clearInterval(timer); };
+        const stopTimer = startVisibleInterval(tick, 60000);
+        return () => { stopped = true; stopTimer(); };
     }, [cancelTimestamp, chainId, messaging, isDemoWallet]);
     const closeEta = cancelTimestamp != null
         ? dispenserCloseEta(cancelTimestamp, { nowMs, ...(chainClock || {}) })
@@ -770,10 +821,10 @@ export function DispenserDetail({
         return count > 0n ? count : null;
     }, [fills]);
     const fillsError = fillsCount == null
-        ? 'Enter a whole number of fills, at least 1.'
+        ? t('screen.DispenserDetail.enterAWholeNumberOfFillsAtLeast', {}, "Enter a whole number of fills, at least 1.")
         : null;
     const inventoryError = fillsCount != null && remainingFills != null && fillsCount > remainingFills
-        ? `Only ${remainingFills} complete fill${remainingFills === 1n ? '' : 's'} remain. Reduce the number of fills.`
+        ? t('screen.DispenserDetail.onlyCompleteFillRemainReduceTheNumberOf', { remainingFills: Number(remainingFills) }, "Only {remainingFills} complete {remainingFills, plural, one {fill} other {fills}} remain. Reduce the number of fills.")
         : null;
 
     // Default Fills to the floor the first time a dispenser needing one loads,
@@ -803,14 +854,13 @@ export function DispenserDetail({
     const buyDustBlock = useMemo(() => {
         if (!priceFloor || minFills <= 1) return null;
         if (dispenserPricedBelowFloor) {
-            return 'This dispenser cannot be bought from as priced: every payment it can '
-                + `still pay out prices below the ${priceFloor.floor} ${feeCoinTicker} minimum `
-                + 'the network will relay.';
+            return t('screen.DispenserDetail.cannotBuyAsPriced', {
+                floor: priceFloor.floor,
+                feeCoinTicker,
+            }, "This dispenser can't be bought from as priced: every payment it can still pay out prices below the {floor} {feeCoinTicker} minimum the network will relay.");
         }
         if (fillsCount != null && fillsCount < BigInt(minFills)) {
-            return `Buying fewer than ${minFills} fills builds a payment under `
-                + `${priceFloor.floor} ${feeCoinTicker}, which every node refuses. Enter at `
-                + `least ${minFills} fills to buy from this dispenser.`;
+            return t('screen.DispenserDetail.buyingFewerThanFillsBuildsAPaymentUnder', { minFills: minFills, floor: priceFloor.floor, feeCoinTicker: feeCoinTicker, minFills2: minFills }, "Buying fewer than {minFills} fills builds a payment under {floor} {feeCoinTicker}, which every node refuses. Enter at least {minFills2} fills to buy from this dispenser.");
         }
         return null;
     }, [priceFloor, minFills, dispenserPricedBelowFloor, fillsCount, feeCoinTicker]);
@@ -830,8 +880,7 @@ export function DispenserDetail({
     // The plain-language line shown whenever a purchase floor applies at all,
     // even before Fills holds an invalid value.
     const minFillsNotice = (priceFloor && minFills > 1 && !dispenserPricedBelowFloor)
-        ? `The smallest purchase is ${minFills} fills (${priceFloor.minPayment} ${feeCoinTicker}): `
-            + `${feeCoinTicker} payments under ${priceFloor.floor} ${feeCoinTicker} are refused by every node.`
+        ? t('screen.DispenserDetail.theSmallestPurchaseIsFillsPaymentsUnderAre', { minFills: minFills, minPayment: priceFloor.minPayment, feeCoinTicker: feeCoinTicker, feeCoinTicker2: feeCoinTicker, floor: priceFloor.floor, feeCoinTicker3: feeCoinTicker }, "The smallest purchase is {minFills} fills ({minPayment} {feeCoinTicker}): {feeCoinTicker2} payments under {floor} {feeCoinTicker3} are refused by every node.")
         : null;
 
     const totalPayAmount = useMemo(() => {
@@ -880,12 +929,12 @@ export function DispenserDetail({
             setCopied(label);
             setTimeout(() => setCopied(null), 1500);
             haptic.tap();
-            announce(label === 'address' ? 'Dispenser address copied.' : 'Action index copied.');
+            announce(label === 'address' ? t('screen.DispenserDetail.dispenserAddressCopied', {}, "Dispenser address copied.") : t('screen.DispenserDetail.actionIndexCopied', {}, "Action index copied."));
             return;
         }
         setCopied(null);
         haptic.error();
-        setCopyError('Copy failed: clipboard unavailable');
+        setCopyError(t('components.logConsole.copyFailedClipboardUnavailable', {}, "Copy failed: clipboard unavailable"));
     }
 
     const buyerAddress = useMemo(() => {
@@ -921,8 +970,8 @@ export function DispenserDetail({
         ]);
         const refs = [
             { scope: 'dispenser', allowList: currentAllowList, blockList: currentBlockList },
-            { scope: 'payment token', allowList: paymentInfo?.allowList, blockList: paymentInfo?.blockList },
-            { scope: 'dispensed token', allowList: giveInfo?.allowList, blockList: giveInfo?.blockList },
+            { scope: t('screen.DispenserDetail.paymentToken', {}, "payment token"), allowList: paymentInfo?.allowList, blockList: paymentInfo?.blockList },
+            { scope: t('screen.DispenserDetail.dispensedToken', {}, "dispensed token"), allowList: giveInfo?.allowList, blockList: giveInfo?.blockList },
         ];
         const indexes = [...new Set(refs
             .flatMap((policy) => [policy.allowList, policy.blockList])
@@ -981,10 +1030,10 @@ export function DispenserDetail({
         if (policy.scope === 'dispenser') return [];
         const descriptions = [];
         if (policy.allowList != null && String(policy.allowList) !== '') {
-            descriptions.push(`${policy.scope} allow-list #${policy.allowList}`);
+            descriptions.push(t('screen.DispenserDetail.allowList', { scope: policy.scope, allowList: policy.allowList }, "{scope} allow-list #{allowList}"));
         }
         if (policy.blockList != null && String(policy.blockList) !== '') {
-            descriptions.push(`${policy.scope} block-list #${policy.blockList}`);
+            descriptions.push(t('screen.DispenserDetail.blockList', { scope: policy.scope, blockList: policy.blockList }, "{scope} block-list #{blockList}"));
         }
         return descriptions;
     });
@@ -1082,16 +1131,14 @@ export function DispenserDetail({
                     code: 'BALANCE_INSUFFICIENT',
                     severity: 'error',
                     overridable: false,
-                    message: `This buy pays ${formatWithThousands(totalPayAmount)} ${tickLabel},`
-                        + ` but this address holds ${formatWithThousands(buyBalance)} ${tickLabel}.`,
+                    message: t('screen.DispenserDetail.thisBuyPaysButThisAddressHolds', { formatWithThousands: formatWithThousands(totalPayAmount), tickLabel: tickLabel, formatWithThousands2: formatWithThousands(buyBalance), tickLabel2: tickLabel }, "This buy pays {formatWithThousands} {tickLabel}, but this address holds {formatWithThousands2} {tickLabel2}."),
                 }]
                 : [],
             unverified: [{
                 check: 'dispenser_state',
-                reason: (isTokenPaid
-                    ? 'Only your payment-token balance was checked.'
-                    : `Only your ${tickLabel} balance was checked, and the network fee comes on top.`)
-                    + ' The dispenser can still close or sell out before your payment confirms.',
+                reason: t('screen.DispenserDetail.theDispenserCanStillCloseOrSellOut', { top: isTokenPaid
+                    ? t('screen.DispenserDetail.onlyYourPaymentTokenBalanceWasChecked', {}, "Only your payment-token balance was checked.")
+                    : t('screen.DispenserDetail.onlyYourBalanceWasCheckedAndTheNetwork', { tickLabel }, "Only your {tickLabel} balance was checked, and the network fee comes on top.") }, "{top} The dispenser can still close or sell out before your payment confirms."),
             }],
         };
     }, [canBuyWithSend, totalPayAmount, buyBalance, payTick, isTokenPaid]);
@@ -1128,9 +1175,23 @@ export function DispenserDetail({
             amount: totalPayAmount,
             ...(feePerKb != null ? { feePerKb } : {}),
             // Label the pending payment as a buy instead of a plain send.
-            actionSummary: `Buy ${formatWithThousands(String(fillsCount))} fill${fillsCount === 1n ? '' : 's'} from dispenser #${actionIndex}:`
-                + ` ${formatWithThousands(String(totalPayAmount))} ${payTick}`
-                + (totalReceive ? ` for ${formatWithThousands(String(totalReceive))} ${giveTick || ''}`.trimEnd() : ''),
+            actionSummary: totalReceive
+                ? t('screen.DispenserDetail.buyFillsFromDispenserFor', {
+                    formattedFillCount: formatWithThousands(String(fillsCount)),
+                    fillCount: Number(fillsCount),
+                    actionIndex,
+                    payAmount: formatWithThousands(String(totalPayAmount)),
+                    payTick,
+                    receiveAmount: formatWithThousands(String(totalReceive)),
+                    giveTick: giveTick || '',
+                }, "Buy {formattedFillCount} {fillCount, plural, one {fill} other {fills}} from dispenser #{actionIndex}: {payAmount} {payTick} for {receiveAmount} {giveTick}")
+                : t('screen.DispenserDetail.buyFillFromDispenser', {
+                    formattedFillCount: formatWithThousands(String(fillsCount)),
+                    fillCount: Number(fillsCount),
+                    actionIndex,
+                    payAmount: formatWithThousands(String(totalPayAmount)),
+                    payTick,
+                }, "Buy {formattedFillCount} {fillCount, plural, one {fill} other {fills}} from dispenser #{actionIndex}: {payAmount} {payTick}"),
         };
     }, [buyFrom, payTick, dispAddr, totalPayAmount, walletId, chainId, feePerKb,
         fillsCount, actionIndex, totalReceive, giveTick]);
@@ -1181,14 +1242,11 @@ export function DispenserDetail({
     // screens name that address. Closing someone else's dispenser from the
     // dispenser address keeps the escrow here, which the creator may not expect.
     const closeEscrowNote = ownerAddress ? (
-        <p className={styles.hint} data-testid="close-escrow-destination">
-            Escrow returns to <AddressText address={ownerAddress.address} /> (this wallet).
-            {escrowRemaining != null && giveTick
-                ? ` Remaining escrow: ${formatWithThousands(String(escrowRemaining))} ${giveTick}.`
+        <p className={styles.hint} data-testid="close-escrow-destination">{t('screen.DispenserDetail.escrowReturnsTo', {}, "Escrow returns to")}{' '}<AddressText address={ownerAddress.address} />{' '}{t('screen.DispenserDetail.thisWallet', {}, "(this wallet).")} {escrowRemaining != null && giveTick
+                ? t('screen.DispenserDetail.remainingEscrow', { formatWithThousands: formatWithThousands(String(escrowRemaining)), giveTick: giveTick }, "Remaining escrow: {formatWithThousands} {giveTick}.")
                 : null}
             {ownsOnlyDispenserAddress && creatorSource && creatorSource !== ownerAddress.address
-                ? ' Another address opened this dispenser; closing it from the dispenser address'
-                    + ' returns the remaining escrow to this wallet, not to the creator.'
+                ? t('screen.DispenserDetail.anotherAddressOpenedThisDispenserClosingItFrom', {}, "Another address opened this dispenser; closing it from the dispenser address returns the remaining escrow to this wallet, not to the creator.")
                 : null}
         </p>
     ) : null;
@@ -1248,7 +1306,7 @@ export function DispenserDetail({
             && !tokenAmountPrecisionError(amount, {
                 divisibility: refillDivisibility,
                 tick: giveTick,
-                noun: 'Refill amount',
+                noun: t('screen.DispenserDetail.refillAmount', {}, "Refill amount"),
             })
             && compareAmounts(amount, giveAmount) !== -1
             && refillBalance != null
@@ -1333,7 +1391,7 @@ export function DispenserDetail({
     // Turn a failed sign into house copy; the thrown text survives only as the fallback.
     // A refusal this screen raised itself is already house copy, so it is shown as written.
     const submitFailureText = (err, fallback) => (err?.name === 'InvalidPasswordError'
-        ? 'Incorrect password.'
+        ? t('composeMessage.incorrectPassword', {}, "Incorrect password.")
         : err?.name === BUYER_ACCESS_REFUSED
             ? err.message
             : submitFailureMessage(err, {
@@ -1360,15 +1418,18 @@ export function DispenserDetail({
         const live = flowsLib.dispenserLiveState(fresh);
         if (live.status && live.status !== 'open' && live.status !== 'valid') {
             setDispenser(fresh);
-            return `This dispenser is ${live.status === 'cancelling' ? 'closing' : (dispenserStatusLabel(live.status) || 'not open').toLowerCase()}`
-                + ' and no longer sells. Nothing was sent.';
+            return t('screen.DispenserDetail.thisDispenserIsAndNoLongerSellsNothing', {
+                status: live.status === 'cancelling'
+                    ? t('screen.DispenserDetail.closingLowercase', {}, "closing")
+                    : (dispenserStatusLabel(live.status) || t('screen.DispenserDetail.notOpen', {}, "not open")).toLowerCase(),
+            }, "This dispenser is {status} and no longer sells. Nothing was sent.");
         }
         const left = remainingFillsFrom(live.giveRemaining, fresh.give_amount);
         if (left != null && fillsCount != null && fillsCount > left) {
             setDispenser(fresh);
             return left === 0n
-                ? 'This dispenser has sold out. Nothing was sent.'
-                : `Only ${left} complete fill${left === 1n ? '' : 's'} remain. Reduce the number of fills.`;
+                ? t('screen.DispenserDetail.thisDispenserHasSoldOutNothingWasSent', {}, "This dispenser has sold out. Nothing was sent.")
+                : t('screen.DispenserDetail.onlyCompleteFillRemainReduceTheNumberOf2', { left: Number(left) }, "Only {left} complete {left, plural, one {fill} other {fills}} remain. Reduce the number of fills.");
         }
         // One payment fills every open dispenser at the pay-to that sells for the same
         // asset, so a neighbour the review does not name takes part of this buy.
@@ -1388,8 +1449,7 @@ export function DispenserDetail({
             .filter((id) => id !== String(actionIndex) && !shownBuyDestinationRef.current.includes(id));
         if (unseen.length > 0) {
             setBuyDestinationReadKey((key) => key + 1);
-            return `Another open dispenser at this address (#${unseen.join(', #')}) sells for the same `
-                + 'payment, and one payment can fill more than one of them. Nothing was sent. Review the buy again.';
+            return t('screen.DispenserDetail.anotherOpenDispenserAtThisAddressSellsFor', { join: unseen.join(', #') }, "Another open dispenser at this address (#{join}) sells for the same payment, and one payment can fill more than one of them. Nothing was sent. Review the buy again.");
         }
         return null;
     }, [chainId, actionIndex, messaging, isDemoWallet, fillsCount, dispAddr, payTick, coinBuyable]);
@@ -1401,20 +1461,20 @@ export function DispenserDetail({
         const validateBuy = () => buyFormErrors.validate({
             [`dispenser-${actionIndex}-dispenses`]: fillsError || inventoryError || buyDustBlock,
             'dispenser-buy-address': !buyerAddress
-                ? 'Choose a payment address.'
-                : (buyerEligibilityBarred ? 'The selected payment address is barred by this dispenser.' : null),
+                ? t('screen.DispenserDetail.chooseAPaymentAddress', {}, "Choose a payment address.")
+                : (buyerEligibilityBarred ? t('screen.DispenserDetail.theSelectedPaymentAddressIsBarredByThis', {}, "The selected payment address is barred by this dispenser.") : null),
             'form:buy-destination': !dispAddr
-                ? 'This dispenser has no payment address.'
-                : (dispenserSelfBarred ? 'This dispenser address is barred by its access lists.' : null),
+                ? t('screen.DispenserDetail.thisDispenserHasNoPaymentAddress', {}, "This dispenser has no payment address.")
+                : (dispenserSelfBarred ? t('screen.DispenserDetail.thisDispenserAddressIsBarredByItsAccess', {}, "This dispenser address is barred by its access lists.") : null),
             'form:buy-balance': buyUnderfunded
-                ? (buyPreflight?.findings?.[0]?.message || 'This address does not have enough balance for the purchase.')
+                ? (buyPreflight?.findings?.[0]?.message || t('screen.DispenserDetail.thisAddressDoesnTHaveEnoughBalanceFor', {}, "This address doesn't have enough balance for the purchase."))
                 : null,
-            'form:buy-eligibility': eligibilityChecking ? 'Wait for the access-list check to finish.' : null,
+            'form:buy-eligibility': eligibilityChecking ? t('screen.DispenserDetail.waitForTheAccessListCheckToFinish', {}, "Wait for the access-list check to finish.") : null,
             'form:buy-price': priceStale ? DISPENSER_PRICE_STALE_MESSAGE : null,
             'form:buy-request': !buyRequest && !fillsError && !inventoryError && !buyDustBlock
                 && buyerAddress && dispAddr && !buyUnderfunded && !eligibilityChecking
                 && !buyerEligibilityBarred && !dispenserSelfBarred && !priceStale
-                ? 'This purchase is not ready yet. Try again.'
+                ? t('screen.DispenserDetail.thisPurchaseIsnTReadyYetTryAgain', {}, "This purchase isn't ready yet. Try again.")
                 : null,
         });
         if (!validateBuy()) return;
@@ -1430,7 +1490,7 @@ export function DispenserDetail({
             if (await refreshBuyerEligibility(expectedIdentity)) return;
             if (expectedIdentity !== detailIdentityRef.current) return;
             if (!validateBuy()) return;
-            setBuyStage('submitting');
+            setBuyStage('submitting'); // i18n-ignore: internal state identifier
             setBuyError(null);
             const res = ownerLane.isWatcherMode
                 ? await messaging.buildSendPsbtRequest(buyRequest)
@@ -1449,7 +1509,7 @@ export function DispenserDetail({
                         // Recheck at approval because list edits can land while Confirm is open.
                         if (await refreshBuyerEligibility(expectedIdentity, { fresh: true })) {
                             const refused = new Error(
-                                'The selected paying address or dispenser address is refused by a current access list.',
+                                t('screen.DispenserDetail.theSelectedPayingAddressOrDispenserAddressIs', {}, "The selected paying address or dispenser address is refused by a current access list."),
                             );
                             refused.name = BUYER_ACCESS_REFUSED;
                             throw refusedBeforeSigning(refused);
@@ -1459,11 +1519,11 @@ export function DispenserDetail({
                 });
             if (expectedIdentity !== detailIdentityRef.current) return;
             setBuyResult(res);
-            setBuyStage('done');
+            setBuyStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             if (expectedIdentity !== detailIdentityRef.current) return;
-            setBuyStage('idle');
-            if (!isUserRejection(err)) setBuyError(submitFailureText(err, 'Buy failed.'));
+            setBuyStage('idle'); // i18n-ignore: internal state identifier
+            if (!isUserRejection(err)) setBuyError(submitFailureText(err, t('screen.DispenserDetail.buyFailed', {}, "Buy failed.")));
         } finally {
             buyInFlightRef.current = false;
             if (expectedIdentity === detailIdentityRef.current) setBuyPassword('');
@@ -1534,7 +1594,9 @@ export function DispenserDetail({
             if (fresh) setDispenser(fresh);
             setError(ownerActionRefusal(freshStatus, action));
         } catch {
-            setError(`Could not verify that this dispenser is still open. Try ${action === 'close' ? 'closing' : 'refilling'} it again.`);
+            setError(action === 'close'
+                ? t('screen.DispenserDetail.couldnTVerifyThatThisDispenserIsStillClosing', {}, "Couldn't verify that this dispenser is still open. Try closing it again.")
+                : t('screen.DispenserDetail.couldnTVerifyThatThisDispenserIsStill', {}, "Couldn't verify that this dispenser is still open. Try refilling it again."));
         }
         return false;
     }
@@ -1546,29 +1608,28 @@ export function DispenserDetail({
         if (refillStage === 'submitting' || !ownerAddress) return;
         const amt = refillAmount.trim();
         if (!/^\d+(?:\.\d+)?$/.test(amt) || compareAmounts(amt, '0') !== 1) {
-            setRefillError('Refill amount must be a positive number.');
+            setRefillError(t('screen.DispenserDetail.refillAmountMustBeAPositiveNumber', {}, "Refill amount must be a positive number."));
             return;
         }
         const precisionError = tokenAmountPrecisionError(amt, {
             divisibility: refillDivisibility,
             tick: giveTick,
-            noun: 'Refill amount',
+            noun: t('screen.DispenserDetail.refillAmount', {}, "Refill amount"),
         });
         if (precisionError) { setRefillError(precisionError); return; }
         if (compareAmounts(amt, giveAmount) === -1) {
             setRefillError(
-                `Refill amount must be at least one fill (${formatWithThousands(String(giveAmount))} ${giveTick}).`,
+                t('screen.DispenserDetail.refillAmountMustBeAtLeastOneFill', { formatWithThousands: formatWithThousands(String(giveAmount)), giveTick: giveTick }, "Refill amount must be at least one fill ({formatWithThousands} {giveTick})."),
             );
             return;
         }
         if (refillBalance == null) {
-            setRefillError('Wait for the available balance before refilling.');
+            setRefillError(t('screen.DispenserDetail.waitForTheAvailableBalanceBeforeRefilling', {}, "Wait for the available balance before refilling."));
             return;
         }
         if (exceedsBalance(amt, refillBalance)) {
             setRefillError(
-                `This address holds only ${formatWithThousands(refillBalance)} ${giveTick}. `
-                + 'Enter a refill amount at or below that balance.',
+                t('screen.DispenserDetail.thisAddressHoldsOnlyEnterARefillAmount', { formatWithThousands: formatWithThousands(refillBalance), giveTick: giveTick }, "This address holds only {formatWithThousands} {giveTick}. Enter a refill amount at or below that balance."),
             );
             return;
         }
@@ -1584,7 +1645,7 @@ export function DispenserDetail({
             setStage: setRefillStage,
             setError: setRefillError,
             setResult: setRefillResult,
-            fallback: 'Refill failed.',
+            fallback: t('screen.DispenserDetail.refillFailed', {}, "Refill failed."),
         });
     }
 
@@ -1605,14 +1666,14 @@ export function DispenserDetail({
             const unix = localInputToUnix(expTrim);
             const nowSec = Math.floor(Date.now() / 1000);
             if (!unix || unix <= nowSec) {
-                expirationError = 'Expiration must be a future date and time.';
+                expirationError = t('screen.CreateOrderForm.expirationInvalid', {}, "Expiration must be a future date and time.");
             } else {
                 params.EXPIRATION = String(unix);
             }
         }
         const alTrim = editAllowList.trim();
         const allowListError = alTrim && !/^\d+$/.test(alTrim)
-            ? 'Allow list must be a list number (digits only).'
+            ? t('screen.DispenserDetail.allowListMustBeAListNumberDigits', {}, "Allow list must be a list number (digits only).")
             : null;
         if (alTrim) {
             if (!allowListError) {
@@ -1622,7 +1683,7 @@ export function DispenserDetail({
         }
         const blTrim = editBlockList.trim();
         const blockListError = blTrim && !/^\d+$/.test(blTrim)
-            ? 'Block list must be a list number (digits only).'
+            ? t('screen.DispenserDetail.blockListMustBeAListNumberDigits', {}, "Block list must be a list number (digits only).")
             : null;
         if (blTrim) {
             if (!blockListError) {
@@ -1633,12 +1694,12 @@ export function DispenserDetail({
         const noChange = params.EXPIRATION === undefined && params.ALLOW_LIST === undefined && params.BLOCK_LIST === undefined;
         if (!editFormErrors.validate({
             'form:dispenser-edit-fee': feeStop?.formError,
-            'form:dispenser-edit-owner': !ownerAddress ? 'This wallet no longer controls the dispenser.' : null,
+            'form:dispenser-edit-owner': !ownerAddress ? t('screen.DispenserDetail.thisWalletNoLongerControlsTheDispenser', {}, "This wallet no longer controls the dispenser.") : null,
             'dispenser-edit-expiration': expirationError || (editPage === 'expiration' && noChange
-                ? 'Choose a new expiration date and time.'
+                ? t('screen.DispenserDetail.chooseANewExpirationDateAndTime', {}, "Choose a new expiration date and time.")
                 : null),
             'dispenser-edit-allow-list': allowListError || (editPage === 'lists' && noChange
-                ? 'Change at least one list before updating.'
+                ? t('screen.DispenserDetail.changeAtLeastOneListBeforeUpdating', {}, "Change at least one list before updating.")
                 : editListConflictText),
             'dispenser-edit-block-list': blockListError,
         }) || feeStop) return;
@@ -1649,7 +1710,7 @@ export function DispenserDetail({
             setStage: setEditStage,
             setError: setEditError,
             setResult: setEditResult,
-            fallback: 'Edit failed.',
+            fallback: t('screen.DispenserDetail.editFailed', {}, "Edit failed."),
             onSigned: () => setEditedLists(changedLists),
         });
     }
@@ -1665,7 +1726,7 @@ export function DispenserDetail({
             setStage: setCancelStage,
             setError: setCancelError,
             setResult: setCancelResult,
-            fallback: 'Cancel failed.',
+            fallback: t('screen.DispenserDetail.cancelFailed', {}, "Cancel failed."),
             // Only a broadcast cancel has started the close window.
             onSigned: (res) => { if (res.txid || res.broadcast?.txid) onCanceled?.(); },
         });
@@ -1687,18 +1748,18 @@ export function DispenserDetail({
     const openEditPage = (page) => {
         resetEditFields();
         setEditPage(page);
-        setEditStage('confirm');
+        setEditStage('confirm'); // i18n-ignore: internal state identifier
     };
     // Every form page opened from an action row is pushed over the tabs, so
     // its Back returns to them (G104); the tabs page's own Back leaves the
     // route. A pushed page shares this route, so the header marks it nested
     // and its Back shows even when the dispenser page is a root page.
     const formBack = cancelStage === 'confirm'
-        ? () => { setCancelStage('idle'); setCancelError(null); }
+        ? () => { setCancelStage('idle'); setCancelError(null); } // i18n-ignore: internal state identifier
         : refillStage === 'confirm'
-            ? () => { setRefillStage('idle'); setRefillAmount(''); setRefillError(null); }
+            ? () => { setRefillStage('idle'); setRefillAmount(''); setRefillError(null); } // i18n-ignore: internal state identifier
             : editStage === 'confirm'
-                ? () => { setEditStage('idle'); resetEditFields(); }
+                ? () => { setEditStage('idle'); resetEditFields(); } // i18n-ignore: internal state identifier
                 : buyOpen && buyStage === 'idle'
                     ? () => { setBuyOpen(false); setBuyError(null); }
                     : null;
@@ -1707,15 +1768,15 @@ export function DispenserDetail({
             onBack={formBack || onBack}
             nested={Boolean(formBack)}
             title={cancelStage === 'confirm' || cancelStage === 'submitting'
-                    ? 'Confirm Close'
+                    ? t('screen.DispenserDetail.confirmClose', {}, "Confirm Close")
                     : refillStage === 'confirm' || refillStage === 'submitting'
-                        ? 'Refill Dispenser'
+                        ? t('components.confirmSummary.verbRefillDispenser', {}, "Refill Dispenser")
                         : editStage === 'confirm' || editStage === 'submitting'
-                            ? (editPage === 'lists' ? 'Allow and Block Lists' : 'Change Expiration')
+                            ? (editPage === 'lists' ? t('screen.DispenserDetail.allowAndBlockLists', {}, "Allow and Block Lists") : t('screen.DispenserDetail.changeExpiration', {}, "Change Expiration"))
                             : buyStage === 'submitting'
-                                ? 'Confirm Buy'
+                                ? t('screen.DispenserDetail.confirmBuy', {}, "Confirm Buy")
                                 : buyOpen
-                                    ? 'Buy from Dispenser'
+                                    ? t('screen.DispenserDetail.buyFromDispenser', {}, "Buy from Dispenser")
                                     : DETAIL_TITLE}
         />
     );
@@ -1740,22 +1801,22 @@ export function DispenserDetail({
         );
     };
 
-    if (loading) return wrap(<StatusMessage variant="status">Loading dispenser…</StatusMessage>);
+    if (loading) return wrap(<StatusMessage variant="status">{t('screen.DispenserDetail.loadingDispenser', {}, "Loading dispenser…")}</StatusMessage>);
     if (loadError) return wrap(<StatusMessage variant="error">{loadError}</StatusMessage>);
-    if (!action) return wrap(<EmptyState title="Dispenser not found" body="It may have been closed or not indexed yet." />);
+    if (!action) return wrap(<EmptyState title={t('screen.DispenserDetail.dispenserNotFound', {}, "Dispenser not found")} body={t('market.notFound.body', {}, "It may have been closed or not indexed yet.")} />);
 
     if (buyerAddressPickerOpen) {
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="Pay From"
+                title={t('screen.DispenserDetail.payFrom', {}, "Pay From")}
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork
                 unavailableReason={(address) => (
                     buyerAddresses.some((buyer) => buyer.id === address.id)
                         ? null
-                        : 'This address cannot sign a payment.'
+                        : t('screen.DispenserDetail.addressCannotSignAPayment', undefined, "This address can't sign a payment.")
                 )}
                 onPick={(address) => {
                     setBuyerAddressId(address.id);
@@ -1827,9 +1888,9 @@ export function DispenserDetail({
             address: buyFrom?.address,
             ...(dispAddr ? { recipient: dispAddr } : {}),
             facts: [
-                { label: 'Price per fill', value: `${formatWithThousands(String(getAmount))} ${payTick}` },
-                { label: 'Fills', value: formatWithThousands(String(fillsCount)) },
-                { label: 'You receive', value: `${formatWithThousands(String(totalReceive))} ${giveTick}` },
+                { label: t('screen.DispenserDetail.pricePerFill', {}, "Price per fill"), value: t('screen.DispenserDetail.copy', { formatWithThousands: formatWithThousands(String(getAmount)), payTick: payTick }, "{formatWithThousands} {payTick}") },
+                { label: t('components.placeOrderPanel.fills', {}, "Fills"), value: formatWithThousands(String(fillsCount)) },
+                { label: t('screen.DispenserDetail.youReceive', {}, "You receive"), value: t('screen.DispenserDetail.copy2', { formatWithThousands: formatWithThousands(String(totalReceive)), giveTick: giveTick }, "{formatWithThousands} {giveTick}") },
             ],
             notice: buyDestinationNotice?.summary || '',
         };
@@ -1838,7 +1899,7 @@ export function DispenserDetail({
                 confirmAction={{ ...buyConfirm.confirmAction, report: buyReviewReport }}
                 summary={buySummary}
                 extraWarnings={[
-                    `The dispenser triggers when your payment confirms. If it closes or runs out first, the payment reaches the creator but no ${giveTick} is released.`,
+                    t('screen.DispenserDetail.theDispenserTriggersWhenYourPaymentConfirmsIf', { giveTick }, "The dispenser triggers when your payment confirms. If it closes or runs out first, the payment reaches the creator but no {giveTick} is released."),
                 ]}
                 screenVariant={variant}
                 feeEstimate={selectedFeeEstimate}
@@ -1864,7 +1925,7 @@ export function DispenserDetail({
     // nothing reached the chain yet, so neither gets the "submitted" copy.
     const ownerPendingPanel = (res, onDone) => {
         if (res?.queued) {
-            return wrap(<ResultScreen state="signed-not-broadcast" onDone={onDone} what="dispenser update" unsaved={res.unsaved} />);
+            return wrap(<ResultScreen state="signed-not-broadcast" onDone={onDone} what={t('screen.DispenserDetail.dispenserUpdate', {}, "dispenser update")} unsaved={res.unsaved} />);
         }
         if (res?.psbtHex && !(res.txid || res.broadcast?.txid)) {
             return wrap(<ResultScreen state="unsigned" result={res} onDone={onDone} />);
@@ -1877,7 +1938,7 @@ export function DispenserDetail({
     // any note in a WarningCard (never a loose paragraph), and the green Done.
     const txidFact = (txid) => (txid ? (
         <dl className={facts.list} data-dispenser-result-txid="">
-            <dt className={facts.label}>Transaction ID</dt>
+            <dt className={facts.label}>{t('send.txid', {}, "Transaction ID")}</dt>
             <dd className={facts.value}>{txid}</dd>
         </dl>
     ) : null);
@@ -1887,27 +1948,25 @@ export function DispenserDetail({
         if (pending) return pending;
         const txid = cancelResult?.txid || cancelResult?.broadcast?.txid;
         return wrap(
-            <ResultScreen state="success" title="Cancel submitted." onDone={onBack}>
+            <ResultScreen state="success" title={t('screen.DispenserDetail.cancelSubmitted', {}, "Cancel submitted.")} onDone={onBack}>
                 {txidFact(txid)}
                 <WarningCard>
-                    <WarningLine>
-                        The dispenser enters a 1-hour close window before remaining escrow is released.
-                    </WarningLine>
+                    <WarningLine>{t('screen.DispenserDetail.theDispenserEntersA1HourCloseWindow', {}, "The dispenser enters a 1-hour close window before remaining escrow is released.")}</WarningLine>
                 </WarningCard>
             </ResultScreen>,
         );
     }
 
     if (refillStage === 'done') {
-        const pending = ownerPendingPanel(refillResult, () => { setRefillStage('idle'); setRefillAmount(''); });
+        const pending = ownerPendingPanel(refillResult, () => { setRefillStage('idle'); setRefillAmount(''); }); // i18n-ignore: internal state identifier
         if (pending) return pending;
         const txid = refillResult?.txid || refillResult?.broadcast?.txid;
         return wrap(
             <ResultScreen
                 state="success"
-                title="Refill submitted."
-                message={`${formatWithThousands(refillAmount)} ${giveTick} moves into escrow when the edit confirms.`}
-                onDone={() => { setRefillStage('idle'); setRefillAmount(''); setReloadKey((k) => k + 1); }}
+                title={t('screen.DispenserDetail.refillSubmitted', {}, "Refill submitted.")}
+                message={t('screen.DispenserDetail.movesIntoEscrowWhenTheEditConfirms', { formatWithThousands: formatWithThousands(refillAmount), giveTick: giveTick }, "{formatWithThousands} {giveTick} moves into escrow when the edit confirms.")}
+                onDone={() => { setRefillStage('idle'); setRefillAmount(''); setReloadKey((k) => k + 1); }} // i18n-ignore: internal state identifier
             >
                 {txidFact(txid)}
             </ResultScreen>,
@@ -1918,7 +1977,7 @@ export function DispenserDetail({
         return wrap(
             <FormPage
                 demoGuard={demoGuard}
-                label="Refill dispenser"
+                label={t('screen.DispenserDetail.refillDispenser', {}, "Refill dispenser")}
                 onSubmit={handleRefill}
                 status={refillError ? <StatusMessage variant="error">{refillError}</StatusMessage> : null}
                 actions={(
@@ -1929,7 +1988,9 @@ export function DispenserDetail({
                         loading={refillStage === 'submitting'}
                         disabled={refillBalance == null || (refillCount.remaining <= 0 && refillCount.exact)}
                     >
-                        {ownerLane.isWatcherMode ? 'Create Unsigned Transaction' : 'Refill Dispenser'}
+                        {ownerLane.isWatcherMode
+                            ? t('publishFile.review.createUnsigned', {}, "Create Unsigned Transaction")
+                            : t('components.confirmSummary.verbRefillDispenser', {}, "Refill Dispenser")}
                     </Button>
                 )}
             >
@@ -1949,8 +2010,8 @@ export function DispenserDetail({
                     <p className={styles.hint}>{refillCeilingMessage(refillCount)}</p>
                 )}
                 <AmountField
-                    label="Refill amount"
-                    help={`Amount of ${giveTick} to add to escrow.`}
+                    label={t('screen.DispenserDetail.refillAmount', {}, "Refill amount")}
+                    help={t('screen.DispenserDetail.amountOfToAddToEscrow', { giveTick: giveTick }, "Amount of {giveTick} to add to escrow.")}
                     amount={refillAmount}
                     tick={giveTick || ''}
                     divisibility={refillDivisibility}
@@ -1968,7 +2029,7 @@ export function DispenserDetail({
                         : undefined}
                     maxDisabled={!refillBalance}
                     balanceText={refillBalance != null
-                        ? `${formatWithThousands(refillBalance)} ${giveTick || ''} available`.replace(/\s+/g, ' ')
+                        ? t('screen.DispenserDetail.available', { formatWithThousands: formatWithThousands(refillBalance), toUpperCase: giveTick || '' }, "{formatWithThousands} {toUpperCase} available").replace(/\s+/g, ' ')
                         : null}
                 />
                 {feeCard}
@@ -1986,7 +2047,7 @@ export function DispenserDetail({
     // the list the dispenser holds now, '0' means it will hold none, anything
     // else is the list just picked.
     const editListText = (value, pick, current) => {
-        if (value === '0') return 'None after this update';
+        if (value === '0') return t('screen.DispenserDetail.noneAfterThisUpdate', {}, "None after this update");
         if (value) return pickedListText(value, pick);
         return current ? pickedListText(current, { index: String(current), name: currentListNames[current] }) : null;
     };
@@ -2005,7 +2066,7 @@ export function DispenserDetail({
                 addresses={chainAddresses}
                 filterType="2"
                 walletId={walletId}
-                title={forAllow ? 'Choose Allow-List' : 'Choose Block-List'}
+                title={forAllow ? t('screen.CreateBetFeedForm.chooseAllowList', {}, "Choose Allow-List") : t('screen.CreateBetFeedForm.chooseBlockList', {}, "Choose Block-List")}
                 onSelect={(row) => {
                     const pick = { index: String(row.actionIndex), name: row.name };
                     if (forAllow) { setEditAllowList(String(row.actionIndex)); setEditAllowPick(pick); }
@@ -2021,7 +2082,7 @@ export function DispenserDetail({
 
     if (editStage === 'done') {
         const pending = ownerPendingPanel(editResult, () => {
-            setEditStage('idle');
+            setEditStage('idle'); // i18n-ignore: internal state identifier
             setEditExpiration('');
             setEditAllowList('');
             setEditBlockList('');
@@ -2031,12 +2092,12 @@ export function DispenserDetail({
         return wrap(
             <ResultScreen
                 state="success"
-                title="Edit submitted."
+                title={t('screen.DispenserDetail.editSubmitted', {}, "Edit submitted.")}
                 message={editedLists
-                    ? 'Any expiration change applies when this transaction confirms.'
-                    : 'The change applies when this transaction confirms.'}
+                    ? t('screen.DispenserDetail.anyExpirationChangeAppliesWhenThisTransactionConfirms', {}, "Any expiration change applies when this transaction confirms.")
+                    : t('screen.DispenserDetail.theChangeAppliesWhenThisTransactionConfirms', {}, "The change applies when this transaction confirms.")}
                 onDone={() => {
-                    setEditStage('idle');
+                    setEditStage('idle'); // i18n-ignore: internal state identifier
                     setEditExpiration('');
                     setEditAllowList('');
                     setEditBlockList('');
@@ -2046,9 +2107,7 @@ export function DispenserDetail({
                 {txidFact(txid)}
                 {editedLists ? (
                     <WarningCard>
-                        <WarningLine>
-                            Allow/block list changes take effect about 1 hour after this transaction confirms.
-                        </WarningLine>
+                        <WarningLine>{t('screen.DispenserDetail.allowBlockListChangesTakeEffectAbout1', {}, "Allow/block list changes take effect about 1 hour after this transaction confirms.")}</WarningLine>
                     </WarningCard>
                 ) : null}
             </ResultScreen>,
@@ -2061,7 +2120,7 @@ export function DispenserDetail({
         return wrap(
             <FormPage
                 demoGuard={demoGuard}
-                label={listsPage ? 'Edit allow and block lists' : 'Change expiration'}
+                label={listsPage ? t('screen.DispenserDetail.editAllowAndBlockLists', {}, "Edit allow and block lists") : t('screen.DispenserDetail.changeExpiration2', {}, "Change expiration")}
                 onSubmit={handleEdit}
                 errors={editFormErrors}
                 status={editError ? <StatusMessage variant="error">{editError}</StatusMessage> : null}
@@ -2072,7 +2131,9 @@ export function DispenserDetail({
                         icon={<Icon.PencilIcon />}
                         loading={editStage === 'submitting'}
                     >
-                        {ownerLane.isWatcherMode ? 'Create Unsigned Transaction' : 'Update Dispenser'}
+                        {ownerLane.isWatcherMode
+                            ? t('publishFile.review.createUnsigned', {}, "Create Unsigned Transaction")
+                            : t('screen.DispenserDetail.updateDispenser', {}, "Update Dispenser")}
                     </Button>
                 )}
             >
@@ -2082,13 +2143,13 @@ export function DispenserDetail({
                     <Input
                         id="dispenser-edit-expiration"
                         type="datetime-local"
-                        label="New expiration"
+                        label={t('screen.DispenserDetail.newExpiration', {}, "New expiration")}
                         help={currentExpiration
-                            ? 'Enter a new date to reschedule the automatic close.'
-                            : 'Enter a date to schedule an automatic close.'}
+                            ? t('screen.DispenserDetail.enterANewDateToRescheduleTheAutomatic', {}, "Enter a new date to reschedule the automatic close.")
+                            : t('screen.DispenserDetail.enterADateToScheduleAnAutomaticClose', {}, "Enter a date to schedule an automatic close.")}
                         hint={currentExpiration
-                            ? `Current: ${formatUnixDate(currentExpiration)}.`
-                            : 'No expiration set.'}
+                            ? t('screen.DispenserDetail.currentExpiration', { expiration: formatUnixDate(currentExpiration) }, "Current: {expiration}.")
+                            : t('screen.DispenserDetail.noExpirationSet', {}, "No expiration set")}
                         value={editExpiration}
                         onChange={(e) => { setEditExpiration(e.target.value); if (editError) setEditError(null); }}
                         autoComplete="off"
@@ -2102,33 +2163,34 @@ export function DispenserDetail({
                     <>
                         <ListField
                             id="dispenser-edit-allow-list"
-                            label="Allow list"
+                            label={t('issue.allowList', {}, "Allow list")}
                             optional
-                            help="Pick the address list that limits who can trigger this dispenser, or leave it to keep the current one."
-                            placeholder="None set"
+                            help={t('screen.DispenserDetail.pickTheAddressListThatLimitsWhoCan', {}, "Pick the address list that limits who can trigger this dispenser, or leave it to keep the current one.")}
+                            placeholder={t('issue.listNoneSet', {}, "None set")}
                             valueText={editListText(editAllowList, editAllowPick, currentAllowList)}
-                            onOpenPicker={() => setEditListPickerFor('allow')}
+                            onOpenPicker={() => setEditListPickerFor('allow')} // i18n-ignore: internal state identifier
                             onClear={editListClear(editAllowList, currentAllowList, setEditAllowList, setEditAllowPick)}
-                            clearLabel={editAllowList || !currentAllowList ? 'Clear allow list' : 'Remove allow list'}
+                            clearLabel={editAllowList || !currentAllowList
+                                ? t('screen.CreateBetFeedForm.clearAllowList', {}, "Clear allow list")
+                                : t('screen.DispenserDetail.removeAllowList', {}, "Remove allow list")}
                             error={editFormErrors.errorFor('dispenser-edit-allow-list')}
                         />
                         <ListField
                             id="dispenser-edit-block-list"
-                            label="Block list"
+                            label={t('issue.blockList', {}, "Block list")}
                             optional
-                            help="Pick the address list that bars addresses from triggering it, or leave it to keep the current one."
-                            placeholder="None set"
+                            help={t('screen.DispenserDetail.pickTheAddressListThatBarsAddressesFrom', {}, "Pick the address list that bars addresses from triggering it, or leave it to keep the current one.")}
+                            placeholder={t('issue.listNoneSet', {}, "None set")}
                             valueText={editListText(editBlockList, editBlockPick, currentBlockList)}
-                            onOpenPicker={() => setEditListPickerFor('block')}
+                            onOpenPicker={() => setEditListPickerFor('block')} // i18n-ignore: internal state identifier
                             onClear={editListClear(editBlockList, currentBlockList, setEditBlockList, setEditBlockPick)}
-                            clearLabel={editBlockList || !currentBlockList ? 'Clear block list' : 'Remove block list'}
+                            clearLabel={editBlockList || !currentBlockList
+                                ? t('screen.CreateBetFeedForm.clearBlockList', {}, "Clear block list")
+                                : t('screen.DispenserDetail.removeBlockList', {}, "Remove block list")}
                             error={editFormErrors.errorFor('dispenser-edit-block-list')}
                         />
                         {anyListFilled ? (
-                            <p className={styles.hint}>
-                                Allow/block list changes take effect about 1 hour after this
-                                transaction confirms, per the dispenser list-edit delay.
-                            </p>
+                            <p className={styles.hint}>{t('screen.DispenserDetail.allowBlockListChangesTakeEffectAbout12', {}, "Allow/block list changes take effect about 1 hour after this transaction confirms, per the dispenser list-edit delay.")}</p>
                         ) : null}
                         {/* D-161 on the edit lane: the NEW allow-list gates the
                             dispenser's own address too, so a list without it refuses
@@ -2157,14 +2219,14 @@ export function DispenserDetail({
         return wrap(
             <ResultScreen
                 state="success"
-                title="Buy submitted."
-                message={`You paid ${formatWithThousands(String(totalPayAmount))} ${payTick}.`}
+                title={t('screen.DispenserDetail.buySubmitted', {}, "Buy submitted.")}
+                message={t('screen.DispenserDetail.youPaid', { formatWithThousands: formatWithThousands(String(totalPayAmount)), payTick: payTick }, "You paid {formatWithThousands} {payTick}.")}
                 onDone={onBack}
             >
                 {txidFact(txid)}
                 <WarningCard>
                     <WarningLine>
-                        {`If the dispenser is still open when this confirms, you should receive ${formatWithThousands(String(totalReceive))} ${giveTick}.`}
+                        {t('screen.DispenserDetail.ifTheDispenserIsStillOpenWhenThis', { formatWithThousands: formatWithThousands(String(totalReceive)), giveTick: giveTick }, "If the dispenser is still open when this confirms, you should receive {formatWithThousands} {giveTick}.")}
                     </WarningLine>
                 </WarningCard>
             </ResultScreen>,
@@ -2176,7 +2238,7 @@ export function DispenserDetail({
         return wrap(
             <FormPage
                 demoGuard={demoGuard}
-                label="Close dispenser"
+                label={t('screen.DispenserDetail.closeDispenser', {}, "Close dispenser")}
                 onSubmit={handleCancel}
                 intro={decodedCancel?.summary}
                 status={cancelError ? <StatusMessage variant="error">{cancelError}</StatusMessage> : null}
@@ -2188,18 +2250,20 @@ export function DispenserDetail({
                         loading={cancelStage === 'submitting'}
                         disabled={cancelStage === 'submitting'}
                     >
-                        {ownerLane.isWatcherMode ? 'Create Unsigned Transaction' : 'Close Dispenser'}
+                        {ownerLane.isWatcherMode
+                            ? t('publishFile.review.createUnsigned', {}, "Create Unsigned Transaction")
+                            : t('components.confirmSummary.verbCloseDispenser', {}, "Close Dispenser")}
                     </Button>
                 )}
             >
                 <dl className={styles.detailsList}>
                     {descriptor ? (
                         <>
-                            <dt className={styles.detailsLabel}>Network</dt>
+                            <dt className={styles.detailsLabel}>{t('addressList.detail.network', {}, "Network")}</dt>
                             <dd className={styles.detailsValue}><ChainBadge descriptor={descriptor} size="sm" /></dd>
                         </>
                     ) : null}
-                    <dt className={styles.detailsLabel}>From</dt>
+                    <dt className={styles.detailsLabel}>{t('execute.caller', {}, "From")}</dt>
                     <dd className={styles.detailsValue}>
                         <AddressText address={ownerAddress?.address || ''} />
                     </dd>
@@ -2246,12 +2310,12 @@ export function DispenserDetail({
     // fills with the refill/edit, close and expire events, and the opening
     // action itself last. Every row comes from reads the page already made.
     const LIFECYCLE_LABEL = {
-        dispense: 'Dispensed',
-        opened: 'Opened',
-        edits: 'Refilled / edited',
-        cancels: 'Close requested',
-        closes: 'Closed',
-        expires: 'Expired',
+        dispense: t('screen.DispenserDetail.dispensedLabel', {}, "Dispensed"),
+        opened: t('screen.DispenserDetail.opened', {}, "Opened"),
+        edits: t('screen.DispenserDetail.refilledEdited', {}, "Refilled / edited"),
+        cancels: t('screen.DispenserDetail.closeRequested', {}, "Close requested"),
+        closes: t('mySwaps.status.closed', {}, "Closed"),
+        expires: t('mySwaps.status.expired', {}, "Expired"),
     };
     const openedRow = action && (action.block_index != null || action.timestamp != null || action.block_time != null)
         ? { kind: 'opened', row: { ...action, action_index: actionIndex } }
@@ -2278,21 +2342,18 @@ export function DispenserDetail({
               * 5,005,460 sats for a refused fill, unrecoverable.
               */}
             {currentAllowList || currentBlockList || tokenPolicyDescriptions.length > 0 ? (
-                <StatusMessage variant="warning" role="alert" title="This dispenser is restricted.">
+                <StatusMessage variant="warning" role="alert" title={t('screen.DispenserDetail.thisDispenserIsRestricted', {}, "This dispenser is restricted.")}>
                     {currentAllowList
-                        ? `Only addresses on list #${currentAllowList} can trigger a fill.`
+                        ? t('screen.DispenserDetail.onlyAddressesOnListCanTriggerAFill', { currentAllowList: currentAllowList }, "Only addresses on list #{currentAllowList} can trigger a fill.")
                         : ''}
                     {currentAllowList && currentBlockList ? ' ' : ''}
                     {currentBlockList
-                        ? `Addresses on list #${currentBlockList} are barred from triggering it.`
+                        ? t('screen.DispenserDetail.addressesOnListAreBarredFromTriggeringIt', { currentBlockList: currentBlockList }, "Addresses on list #{currentBlockList} are barred from triggering it.")
                         : ''}
                     {tokenPolicyDescriptions.length > 0
-                        ? ` Settlement also checks the ${tokenPolicyDescriptions.join(' and ')}.`
+                        ? t('screen.DispenserDetail.settlementAlsoChecksThe', { join: tokenPolicyDescriptions.join(t('screen.DispenserDetail.and', {}, " and ")) }, " Settlement also checks the {join}.")
                         : ''}
-                    {' '}A payment from an address it refuses is <strong>not returned</strong>:
-                    the {payTick || getCoin} is spent, the dispense is recorded invalid, and nothing
-                    comes back.
-                </StatusMessage>
+                    {' '}{t('screen.DispenserDetail.aPaymentFromAnAddressItRefusesIs', {}, "A payment from an address it refuses is")}{' '}<strong>{t('screen.DispenserDetail.notReturned', {}, "not returned")}</strong>{t('screen.DispenserDetail.the', {}, ": the")}{' '}{payTick || getCoin}{' '}{t('screen.DispenserDetail.isSpentTheDispenseIsRecordedInvalidAnd', {}, "is spent, the dispense is recorded invalid, and nothing comes back.")}</StatusMessage>
             ) : null}
             {/*
               * Show the specific eligibility verdict the wallet can resolve
@@ -2316,11 +2377,11 @@ export function DispenserDetail({
     const payUnit = getTick || getCoin || '';
     const heroPrice = isFiatPriced
         ? (oracleAddress && fiatAmount == null
-            ? (oracleFillPrice != null ? `${oracleFillPrice} ${fiatCode}` : `a ${fiatCode} price`)
-            : `${fiatAmount} ${fiatCode}`)
-        : (getAmount != null && payUnit ? `${formatNum(getAmount)} ${payUnit}` : null);
+            ? (oracleFillPrice != null ? t('screen.DispenserDetail.copy3', { oracleFillPrice: oracleFillPrice, fiatCode: fiatCode }, "{oracleFillPrice} {fiatCode}") : t('screen.DispenserDetail.aPrice', { fiatCode: fiatCode }, "a {fiatCode} price"))
+            : t('screen.DispenserDetail.copy4', { fiatAmount: fiatAmount, fiatCode: fiatCode }, "{fiatAmount} {fiatCode}"))
+        : (getAmount != null && payUnit ? t('screen.DispenserDetail.copy5', { formatNum: formatNum(getAmount), payUnit: payUnit }, "{formatNum} {payUnit}") : null);
     const heroGive = giveAmount != null && String(giveAmount) !== ''
-        ? `${formatNum(giveAmount)} ${detailText(giveTick)}`
+        ? t('screen.DispenserDetail.copy6', { formatNum: formatNum(giveAmount), detailText: detailText(giveTick) }, "{formatNum} {detailText}")
         : detailText(giveTick);
     // Fill times in Unix seconds, read the way the list's relative times are
     // (seconds, milliseconds or an ISO string), so the chart and "Last fill"
@@ -2337,48 +2398,48 @@ export function DispenserDetail({
     const createdEscrow = Number(dispenser?.give_escrow);
     const escrowForGauge = escrowRemaining != null ? Number(escrowRemaining) : null;
     const heroGauge = escrowRemaining != null ? {
-        left: `${formatNum(escrowRemaining)} ${detailText(giveTick)} left`,
+        left: t('screen.DispenserDetail.left', { formatNum: formatNum(escrowRemaining), detailText: detailText(giveTick) }, "{formatNum} {detailText} left"),
         right: remainingFills != null
-            ? `${formatNum(String(remainingFills))} dispense${remainingFills === 1n ? '' : 's'} left`
+            ? t('screen.DispenserDetail.dispenseLeft', { formattedCount: formatNum(String(remainingFills)), count: Number(remainingFills) }, "{formattedCount} {count, plural, one {dispense} other {dispenses}} left")
             : '',
         fraction: Number.isFinite(createdEscrow) && createdEscrow > 0 && Number.isFinite(escrowForGauge)
             && lifecycleLoaded && refillCount.exact && refillCount.used === 0
             ? escrowForGauge / createdEscrow
             : null,
     } : null;
-    const copyAddressLabel = copied === 'address' ? 'Dispenser Address Copied' : 'Copy Dispenser Address';
+    const copyAddressLabel = copied === 'address' ? t('screen.DispenserDetail.dispenserAddressCopied2', {}, "Dispenser Address Copied") : t('screen.DispenserDetail.copyDispenserAddress', {}, "Copy Dispenser Address");
     // Each setting row states its current value, so the owner reads it
     // without opening the page (G104). Lists show by number, as Details does:
     // their names are read only on the lists page.
-    const listValueText = (idx) => (idx ? `#${idx}` : 'None set');
-    const expirationText = currentExpiration ? `Expires ${formatUnixDate(currentExpiration)}` : 'No expiration set';
-    const listsText = `Allow: ${listValueText(currentAllowList)}. Block: ${listValueText(currentBlockList)}.`;
+    const listValueText = (idx) => (idx ? t('screen.DispenserDetail.copy7', { idx: idx }, "#{idx}") : t('issue.listNoneSet', {}, "None set"));
+    const expirationText = currentExpiration ? t('screen.DispenserDetail.expires', { formatUnixDate: formatUnixDate(currentExpiration) }, "Expires {formatUnixDate}") : t('screen.DispenserDetail.noExpirationSet', {}, "No expiration set");
+    const listsText = t('screen.DispenserDetail.allowBlock', { listValueText: listValueText(currentAllowList), listValueText2: listValueText(currentBlockList) }, "Allow: {listValueText}. Block: {listValueText2}.");
     // When the dispenser opened, from the action row already loaded.
     const openedAt = action ? activityTimeSec(action) : null;
     const openedText = [
         openedAt != null ? formatRelativeTime(openedAt) : null,
-        action?.block_index != null ? `block ${action.block_index}` : null,
+        action?.block_index != null ? t('screen.DispenserDetail.block', { block_index: action.block_index }, "block {block_index}") : null,
     ].filter(Boolean).join(', ') || null;
     // The refill count comes from the lifecycle rows; until they load, or when
     // the explorer serves no refill amounts, the row says only what it does.
     const refillText = lifecycleLoaded && refillCount.exact
-        ? `Add tokens to the escrow, ${refillCount.remaining} refill${refillCount.remaining === 1 ? '' : 's'} left`
-        : 'Add more tokens to the escrow';
+        ? t('screen.DispenserDetail.addTokensToTheEscrowRefillLeft', { remaining: refillCount.remaining }, "Add tokens to the escrow, {remaining} {remaining, plural, one {refill} other {refills}} left")
+        : t('screen.DispenserDetail.addMoreTokensToTheEscrow', {}, "Add more tokens to the escrow");
     // A buyer's first action opens the Buy page: the dispense stepper and pay
     // panel, or the pay-here panel for a coin-paid dispenser.
     const canOpenBuy = canBuyWithSend || showPayHere;
     // One plain line when this wallet cannot buy here, instead of an empty page.
     const buyUnavailable = ownerAddress
-        ? 'This wallet owns this dispenser, so it does not buy from it here.'
+        ? t('screen.DispenserDetail.thisWalletOwnsThisDispenserSoItDoesn', {}, "This wallet owns this dispenser, so it doesn't buy from it here.")
         : isClosing
-            ? 'This dispenser is closing, so this wallet does not start a new buy from it.'
+            ? t('screen.DispenserDetail.thisDispenserIsClosingSoThisWalletDoesn', {}, "This dispenser is closing, so this wallet doesn't start a new buy from it.")
             : !isOpen
-                ? 'This dispenser is not open, so it does not sell right now.'
+                ? t('screen.DispenserDetail.notOpenDoesNotSell', undefined, "This dispenser isn't open, so it doesn't sell right now.")
             : !hasCompleteFill
-                ? 'Nothing is left to buy from this dispenser.'
+                ? t('screen.DispenserDetail.nothingIsLeftToBuyFromThisDispenser', {}, "Nothing is left to buy from this dispenser.")
                 : (isTokenPaid || coinBuyable)
-                    ? `No address in this wallet can pay ${payTick} on this network.`
-                    : 'This dispenser has no price this wallet can pay.';
+                    ? t('screen.DispenserDetail.noAddressInThisWalletCanPayOn', { payTick: payTick }, "No address in this wallet can pay {payTick} on this network.")
+                    : t('screen.DispenserDetail.thisDispenserHasNoPriceThisWalletCan', {}, "This dispenser has no price this wallet can pay.");
     const stepperId = `dispenser-${actionIndex}-dispenses`;
     const stepFills = (delta) => {
         const current = fillsCount ?? 0n;
@@ -2412,30 +2473,27 @@ export function DispenserDetail({
     // full page's pieces; the wide side panel renders the same ones, so a
     // buyer gets the same facts at every width.
     const payHerePanel = showPayHere ? (
-        <FormSection title="Pay to buy" className={local.buySection}>
+        <FormSection title={t('screen.DispenserDetail.payToBuy', undefined, 'Pay to buy')} className={local.buySection}>
             {canBuyWithSend ? null : listWarnings}
             <p className={styles.hintLeft}>
-                This dispenser accepts bare {getCoin} payments.
-                {currentAllowList || currentBlockList
-                    ? ''
-                    : ` Any ${getCoin} wallet can trigger a fill.`}
                 {isFiatPriced
-                    ? ` Its price is set in ${fiatCode}, not in ${getCoin}: the `
-                      + `${getCoin} each fill costs is worked out when your payment `
-                      + 'lands, from the price feed the network was using at that '
-                      + 'moment. Send at least that much or the payment buys nothing.'
-                    : ` Send exactly ${formatNum(getAmount)} ${getCoin} per fill to the dispenser address.`}
+                    ? currentAllowList || currentBlockList
+                        ? t('screen.DispenserDetail.barePaymentsFiatPrice', { getCoin, fiatCode }, "This dispenser accepts bare {getCoin} payments. Its price is set in {fiatCode}, not in {getCoin}: the {getCoin} each fill costs is worked out when your payment lands, from the price feed the network was using at that moment. Send at least that much or the payment buys nothing.")
+                        : t('screen.DispenserDetail.barePaymentsFiatPriceAnyWallet', { getCoin, fiatCode }, "This dispenser accepts bare {getCoin} payments. Any {getCoin} wallet can trigger a fill. Its price is set in {fiatCode}, not in {getCoin}: the {getCoin} each fill costs is worked out when your payment lands, from the price feed the network was using at that moment. Send at least that much or the payment buys nothing.")
+                    : currentAllowList || currentBlockList
+                        ? t('screen.DispenserDetail.barePaymentsFixedPrice', { getCoin, amount: formatNum(getAmount) }, "This dispenser accepts bare {getCoin} payments. Send exactly {amount} {getCoin} per fill to the dispenser address.")
+                        : t('screen.DispenserDetail.barePaymentsFixedPriceAnyWallet', { getCoin, amount: formatNum(getAmount) }, "This dispenser accepts bare {getCoin} payments. Any {getCoin} wallet can trigger a fill. Send exactly {amount} {getCoin} per fill to the dispenser address.")}
             </p>
             <dl className={styles.detailsList}>
-                <dt className={styles.detailsLabel}>Send to</dt>
+                <dt className={styles.detailsLabel}>{t('send.mode.label', {}, "Send to")}</dt>
                 <dd className={styles.detailsValue}>
                     <code style={{ wordBreak: 'break-all' }}>{dispAddr}</code>
                     {' '}
-                    <CopyButton value={dispAddr} label="Copy Dispenser Payment Address" />
+                    <CopyButton value={dispAddr} label={t('screen.DispenserDetail.copyDispenserPaymentAddress', {}, "Copy Dispenser Payment Address")} />
                 </dd>
                 {isFiatPriced ? (
                     <>
-                        <dt className={styles.detailsLabel}>Price per fill</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.pricePerFill', {}, "Price per fill")}</dt>
                         <dd className={styles.detailsValue}>
                             {/* A price, or an explicit statement that there
                                 is none to show. "Set by an oracle" was
@@ -2452,77 +2510,76 @@ export function DispenserDetail({
                                 guess which is which. */}
                             {oracleAddress && fiatAmount == null
                                 ? (oracleFillPrice != null
-                                    ? `${formatNum(oracleFillPrice)} ${fiatCode}`
-                                      + (giveAmount && String(giveAmount) !== '1'
-                                          ? ` (${formatNum(giveAmount)} ${giveTick || 'tokens'} at `
-                                            + `${formatNum(oracleQuote.value)} ${fiatCode} each)`
-                                          : '')
+                                    ? giveAmount && String(giveAmount) !== '1'
+                                        ? t('screen.DispenserDetail.oracleFillPricePerToken', {
+                                            fillPrice: formatNum(oracleFillPrice),
+                                            fiatCode,
+                                            giveAmount: formatNum(giveAmount),
+                                            giveTick: giveTick || t('screen.DispenserDetail.tokens', {}, "tokens"),
+                                            tokenPrice: formatNum(oracleQuote.value),
+                                        }, "{fillPrice} {fiatCode} ({giveAmount} {giveTick} at {tokenPrice} {fiatCode} each)")
+                                        : t('screen.DispenserDetail.copy3', { oracleFillPrice, fiatCode }, "{oracleFillPrice} {fiatCode}")
                                     : (oracleQuoteChecked
-                                        ? `Set by the oracle at ${oracleAddress}, in ${fiatCode}, `
-                                          + 'and it is publishing no price this wallet can read '
-                                          + 'right now. A payment made against a dark oracle is '
-                                          + 'refused and NOT returned.'
-                                        : `Set by an oracle, in ${fiatCode}`))
-                                : `${formatNum(fiatAmount)} ${fiatCode}`}
-                            {` (paid in ${getCoin} at the rate when your payment lands)`}
+                                        ? t('screen.DispenserDetail.setByTheOracleAtInAndIt', { oracleAddress: oracleAddress, fiatCode: fiatCode }, "Set by the oracle at {oracleAddress}, in {fiatCode}, and it's publishing no price this wallet can read right now. A payment made against a dark oracle is refused and NOT returned.")
+                                        : t('screen.DispenserDetail.setByAnOracleIn', { fiatCode: fiatCode }, "Set by an oracle, in {fiatCode}")))
+                                : t('screen.DispenserDetail.copy9', { formatNum: formatNum(fiatAmount), fiatCode: fiatCode }, "{formatNum} {fiatCode}")}
+                            {t('screen.DispenserDetail.paidInAtTheRateWhenYourPayment', { getCoin: getCoin }, " (paid in {getCoin} at the rate when your payment lands)")}
                         </dd>
                     </>
                 ) : (
                     <>
-                        <dt className={styles.detailsLabel}>Send exactly</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.sendExactly', {}, "Send exactly")}</dt>
                         <dd className={styles.detailsValue}>
                             <code>{getAmount} {getCoin}</code>
                             {' '}
-                            <CopyButton value={String(getAmount)} label="Copy Amount" />
-                            {' per fill'}
+                            <CopyButton value={String(getAmount)} label={t('screen.DispenserDetail.copyAmount', {}, "Copy Amount")} />
+                            {t('screen.DispenserDetail.perFill', {}, " per fill")}
                         </dd>
                     </>
                 )}
-                <dt className={styles.detailsLabel}>You receive per fill</dt>
+                <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.youReceivePerFill', {}, "You receive per fill")}</dt>
                 <dd className={styles.detailsValue}>{giveAmount} {giveTick}</dd>
             </dl>
             <p className={styles.hintLeft}>
                 {canBuyWithSend
-                    ? `Paying from another ${getCoin} wallet works too: send the amount above to this address.`
+                    ? t('screen.DispenserDetail.payingFromAnotherWalletWorksTooSendThe', { getCoin: getCoin }, "Paying from another {getCoin} wallet works too: send the amount above to this address.")
                     : isFiatPriced
-                        ? `This wallet cannot size a fiat-priced payment before it lands; use any ${getCoin} wallet to trigger the dispense.`
-                        : `No spendable ${getCoin} address in this wallet on this network; use any ${getCoin} wallet to trigger the dispense.`}
+                        ? t('screen.DispenserDetail.cannotSizeFiatPayment', { getCoin }, "This wallet can't size a fiat-priced payment before it lands; use any {getCoin} wallet to trigger the dispense.")
+                        : t('screen.DispenserDetail.noSpendableAddressInThisWalletOnThis', { getCoin: getCoin, getCoin2: getCoin }, "No spendable {getCoin} address in this wallet on this network; use any {getCoin2} wallet to trigger the dispense.")}
             </p>
         </FormSection>
     ) : null;
     const buyBalanceLine = (
         <p className={styles.hintLeft} data-testid="buy-balance">
             {buyBalance == null
-                ? `Checking your ${String(payTick).toUpperCase()} balance…`
-                : `${formatWithThousands(buyBalance)} ${String(payTick).toUpperCase()} available`}
+                ? t('screen.DispenserDetail.checkingYourBalance', { toUpperCase: String(payTick).toUpperCase() }, "Checking your {toUpperCase} balance…")
+                : t('screen.DispenserDetail.available', { formatWithThousands: formatWithThousands(buyBalance), toUpperCase: String(payTick).toUpperCase() }, "{formatWithThousands} {toUpperCase} available")}
         </p>
     );
     const priceStaleAlert = priceStale ? (
-        <StatusMessage variant="warning" role="alert" title={DISPENSER_PRICE_STALE_MESSAGE}>
-            A payment made now would be refused and kept.
-        </StatusMessage>
+        <StatusMessage variant="warning" role="alert" title={DISPENSER_PRICE_STALE_MESSAGE}>{t('screen.DispenserDetail.aPaymentMadeNowWouldBeRefusedAnd', {}, "A payment made now would be refused and kept.")}</StatusMessage>
     ) : null;
 
     if (embedded && !ownerAddress) {
         return wrap(
             <div className={local.embeddedLayout} data-testid="embedded-dispenser-detail">
-                <section className={local.identityCard} aria-label="Dispenser identity" data-testid="embedded-identity">
+                <section className={local.identityCard} aria-label={t('screen.DispenserDetail.dispenserIdentity', {}, "Dispenser identity")} data-testid="embedded-identity">
                     <TickerIcon chainId={chainId} tick={detailText(giveTick)} size={64} />
                     <h2 className={local.identityAmount}>{heroGive}</h2>
                     <p className={local.identityPrice}>
-                        {heroPrice ? `for ${heroPrice} each dispense` : 'Price unavailable'}
-                        {priceFiatText ? `, about ${priceFiatText}` : ''}
+                        {heroPrice ? t('screen.DispenserDetail.forEachDispense', { heroPrice: heroPrice }, "for {heroPrice} each dispense") : t('screen.DispenserDetail.priceUnavailable', {}, "Price unavailable")}
+                        {priceFiatText ? t('screen.DispenserDetail.about', { priceFiatText: priceFiatText }, ", about {priceFiatText}") : ''}
                     </p>
                     <span className={`${local.identityStatus} ${isOpen ? local.statusOpen : isClosing ? local.statusClosing : local.statusDone}`}>
-                        {isClosing ? 'Closing' : detailText(dispenserStatusLabel(liveStatus))}
+                        {isClosing ? t('mySwaps.status.cancelling', {}, "Closing") : detailText(dispenserStatusLabel(liveStatus))}
                     </span>
                 </section>
 
                 <section className={local.embeddedSection} aria-labelledby="embedded-buy-title" data-testid="embedded-buy">
-                    <h3 id="embedded-buy-title" className={local.embeddedTitle}>Buy</h3>
+                    <h3 id="embedded-buy-title" className={local.embeddedTitle}>{t('components.placeOrderPanel.buy', undefined, 'Buy')}</h3>
                     <div className={local.embeddedCard}>
                         <div className={local.stockHead}>
-                            <span>Stock</span>
+                            <span>{t('screen.DispenserDetail.stock', {}, "Stock")}</span>
                             <strong>
                                 {stock.label}
                             </strong>
@@ -2530,7 +2587,7 @@ export function DispenserDetail({
                         <span
                             className={local.stockTrack}
                             role="meter"
-                            aria-label="Stock left"
+                            aria-label={t('screen.DispenserDetail.stockLeft', {}, "Stock left")}
                             aria-valuemin="0"
                             aria-valuemax="100"
                             aria-valuenow={stock.percent}
@@ -2538,7 +2595,7 @@ export function DispenserDetail({
                             <span className={local.stockFill} style={{ width: `${stock.percent}%` }} />
                         </span>
                         <p className={local.stockCaption}>
-                            {recordedFills != null ? `${formatNum(String(recordedFills))} dispensed so far` : ''}
+                            {recordedFills != null ? t('screen.DispenserDetail.dispensedSoFar', { formatNum: formatNum(String(recordedFills)) }, "{formatNum} dispensed so far") : ''}
                         </p>
 
                         {canBuyWithSend ? (
@@ -2548,10 +2605,10 @@ export function DispenserDetail({
                                     {listWarnings}
                                     <div className={local.wideStepper} data-testid="buy-stepper">
                                         <div className={local.wideStepperLabel}>
-                                            <label htmlFor={stepperId}>Dispenses</label>
+                                            <label htmlFor={stepperId}>{t('screen.DispenserDetail.dispenses', {}, "Dispenses")}</label>
                                             <span id={`${stepperId}-hint`}>
                                                 {maxBuyFills != null && maxBuyFills > 0n
-                                                    ? `Up to ${formatNum(String(maxBuyFills))}`
+                                                    ? t('screen.DispenserDetail.upTo', { formatNum: formatNum(String(maxBuyFills)) }, "Up to {formatNum}")
                                                     : ''}
                                             </span>
                                         </div>
@@ -2560,7 +2617,7 @@ export function DispenserDetail({
                                                 type="button"
                                                 variant="secondary"
                                                 icon={<Icon.MinusIcon />}
-                                                aria-label="One fewer dispense"
+                                                aria-label={t('screen.DispenserDetail.oneFewerDispense', {}, "One fewer dispense")}
                                                 onClick={() => stepFills(-1)}
                                                 disabled={fillsCount == null || fillsCount <= 1n}
                                             />
@@ -2583,7 +2640,7 @@ export function DispenserDetail({
                                                 type="button"
                                                 variant="secondary"
                                                 icon={<Icon.PlusIcon />}
-                                                aria-label="One more dispense"
+                                                aria-label={t('screen.DispenserDetail.oneMoreDispense', {}, "One more dispense")}
                                                 onClick={() => stepFills(1)}
                                                 disabled={remainingFills != null && fillsCount != null && fillsCount >= remainingFills}
                                             />
@@ -2592,16 +2649,16 @@ export function DispenserDetail({
                                     {totalPayAmount && totalReceive ? (
                                         <dl className={local.wideTotals} data-testid="buy-totals">
                                             <div>
-                                                <dt>You get</dt>
+                                                <dt>{t('components.giveGet.youGet', {}, "You get")}</dt>
                                                 <dd>{formatWithThousands(totalReceive)} {giveTick}</dd>
                                             </div>
                                             <div>
-                                                <dt>You pay</dt>
+                                                <dt>{t('market.trade.youPay', {}, "You pay")}</dt>
                                                 <dd>{formatWithThousands(totalPayAmount)} {payTick}</dd>
                                                 <span>
                                                     {selectedFeeEstimate?.coinAmount
-                                                        ? `Network fee ~${formatWithThousands(selectedFeeEstimate.coinAmount)} ${feeCoinTicker}`
-                                                        : 'Network fee unavailable'}
+                                                        ? t('screen.DispenserDetail.networkFee', { formatWithThousands: formatWithThousands(selectedFeeEstimate.coinAmount), feeCoinTicker: feeCoinTicker }, "Network fee ~{formatWithThousands} {feeCoinTicker}")
+                                                        : t('screen.DispenserDetail.networkFeeUnavailable', {}, "Network fee unavailable")}
                                                 </span>
                                             </div>
                                         </dl>
@@ -2627,7 +2684,7 @@ export function DispenserDetail({
                                         onClick={beginBuy}
                                         loading={buyStage === 'submitting' || buyConfirm.composing}
                                     >
-                                        {ownerLane.isWatcherMode ? 'Create Unsigned Transaction' : 'Buy'}
+                                        {ownerLane.isWatcherMode ? t('publishFile.review.createUnsigned', {}, "Create Unsigned Transaction") : t('components.placeOrderPanel.buy', {}, "Buy")}
                                     </Button>
                                 </div>
                             </FormErrorsContext.Provider>
@@ -2645,61 +2702,63 @@ export function DispenserDetail({
                 </section>
 
                 <section className={local.embeddedSection} aria-labelledby="embedded-details-title" data-testid="embedded-details">
-                    <h3 id="embedded-details-title" className={local.embeddedTitle}>Details</h3>
+                    <h3 id="embedded-details-title" className={local.embeddedTitle}>{t('addressList.detail.details', undefined, 'Details')}</h3>
                     <dl className={`${styles.detailsList} ${local.embeddedDetails}`}>
-                        <dt className={styles.detailsLabel}>Network</dt>
+                        <dt className={styles.detailsLabel}>{t('addressList.detail.network', undefined, 'Network')}</dt>
                         <dd className={styles.detailsValue}>{descriptor?.displayName || chainId}</dd>
-                        <dt className={styles.detailsLabel}>Each dispense gives</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.eachDispenseGivesLabel', undefined, 'Each dispense gives')}</dt>
                         <dd className={styles.detailsValue}>{heroGive}</dd>
-                        <dt className={styles.detailsLabel}>Price per dispense</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.pricePerDispense', undefined, 'Price per dispense')}</dt>
                         <dd className={styles.detailsValue}>{heroPrice || '-'}</dd>
-                        <dt className={styles.detailsLabel}>Price per token</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.pricePerToken', undefined, 'Price per token')}</dt>
                         <dd className={styles.detailsValue}>
-                            {perTokenPrice ? `${formatNum(perTokenPrice)} ${payUnit}` : '-'}
+                            {perTokenPrice ? t('screen.DispenserDetail.copy5', { formatNum: formatNum(perTokenPrice), payUnit: payUnit }, "{formatNum} {payUnit}") : '-'}
                         </dd>
-                        <dt className={styles.detailsLabel}>Stock</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.stock', undefined, 'Stock')}</dt>
                         <dd className={styles.detailsValue}>
                             {stock.label}
                         </dd>
-                        <dt className={styles.detailsLabel}>In escrow</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.inEscrow', undefined, 'In escrow')}</dt>
                         <dd className={styles.detailsValue}>
-                            {escrowRemaining != null ? `${formatNum(escrowRemaining)} ${detailText(giveTick)}` : '-'}
+                            {escrowRemaining != null ? t('screen.DispenserDetail.copy6', { formatNum: formatNum(escrowRemaining), detailText: detailText(giveTick) }, "{formatNum} {detailText}") : '-'}
                         </dd>
-                        <dt className={styles.detailsLabel}>Vended</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.vended', undefined, 'Vended')}</dt>
                         <dd className={styles.detailsValue} data-testid="vended-total">
                             {vendedSoFar != null
-                                ? `${formatNum(vendedSoFar)} ${giveTick || ''} in ${formatNum(String(recordedFills ?? 0n))} fills`
+                                ? t('screen.DispenserDetail.inFills', { formatNum: formatNum(vendedSoFar), giveTick: giveTick || '', formatNum2: formatNum(String(recordedFills ?? 0n)) }, "{formatNum} {giveTick} in {formatNum2} fills")
                                 : '-'}
                         </dd>
-                        <dt className={styles.detailsLabel}>Status</dt>
+                        <dt className={styles.detailsLabel}>{t('governance.statusFilter.label', undefined, 'Status')}</dt>
                         <dd className={styles.detailsValue}>
-                            {isClosing ? 'Closing (1-hour window)' : detailText(dispenserStatusLabel(liveStatus))}
+                            {isClosing ? t('screen.DispenserDetail.closing1HourWindow', {}, "Closing (1-hour window)") : detailText(dispenserStatusLabel(liveStatus))}
                         </dd>
-                        <dt className={styles.detailsLabel}>Opened</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.opened', undefined, 'Opened')}</dt>
                         <dd className={styles.detailsValue}>{openedText || '-'}</dd>
-                        <dt className={styles.detailsLabel}>Expires</dt>
-                        <dd className={styles.detailsValue}>{currentExpiration ? formatUnixDate(currentExpiration) : 'Never'}</dd>
-                        <dt className={styles.detailsLabel}>Allow list</dt>
+                        <dt className={styles.detailsLabel}>{t('components.expiration.expires', undefined, 'Expires')}</dt>
+                        <dd className={styles.detailsValue}>{currentExpiration ? formatUnixDate(currentExpiration) : t('settings.safety.neverUntilAppCloses', {}, "Never")}</dd>
+                        <dt className={styles.detailsLabel}>{t('issue.allowList', undefined, 'Allow list')}</dt>
                         <dd className={styles.detailsValue}>{listValueText(currentAllowList)}</dd>
-                        <dt className={styles.detailsLabel}>Block list</dt>
+                        <dt className={styles.detailsLabel}>{t('issue.blockList', undefined, 'Block list')}</dt>
                         <dd className={styles.detailsValue}>{listValueText(currentBlockList)}</dd>
                     </dl>
                 </section>
 
                 <section className={local.embeddedSection} aria-labelledby="embedded-recent-title" data-testid="embedded-recent">
                     <div className={local.recentHead}>
-                        <h3 id="embedded-recent-title" className={local.embeddedTitle}>Recent dispenses</h3>
-                        {recordedFills != null ? <span>{formatNum(String(recordedFills))} fills</span> : null}
+                        <h3 id="embedded-recent-title" className={local.embeddedTitle}>{t('screen.DispenserDetail.recentDispenses', {}, "Recent dispenses")}</h3>
+                        {recordedFills != null ? <span>{t('screen.DispenserDetail.fillCount', {
+                            count: formatNum(String(recordedFills)),
+                        }, "{count} fills")}</span> : null}
                     </div>
                     {!dispensesLoaded ? (
-                        <StatusMessage variant="status">Loading recent dispenses...</StatusMessage>
+                        <StatusMessage variant="status">{t('screen.DispenserDetail.loadingRecentDispenses', {}, "Loading recent dispenses…")}</StatusMessage>
                     ) : matchingDispenses.length === 0 ? (
-                        <EmptyState title="No dispenses yet" body="Completed dispenses appear here." titleAs="p" />
+                        <EmptyState title={t('screen.DispenserDetail.noDispensesYet', {}, "No dispenses yet")} body={t('screen.DispenserDetail.completedDispensesAppearHere', {}, "Completed dispenses appear here.")} titleAs="p" />
                     ) : (
-                        <ul className={local.dispenseList} aria-label="Recent dispenses">
+                        <ul className={local.dispenseList} aria-label={t('screen.DispenserDetail.recentDispenses', {}, "Recent dispenses")}>
                             {matchingDispenses.slice(0, 40).map((row) => {
                                 const refused = !row.valid;
-                                const fillGive = `${formatNum(row.give_amount)} ${row.give_tick || giveTick || ''}`.trim();
+                                const fillGive = t('screen.DispenserDetail.copy10', { formatNum: formatNum(row.give_amount), giveTick: row.give_tick || giveTick || '' }, "{formatNum} {giveTick}").trim();
                                 const paidAmount = row.get_amount ?? getAmount;
                                 const paidUnit = row.get_tick || row.get_coin || getTick || getCoin || '';
                                 const when = activityTimeSec(row);
@@ -2709,10 +2768,10 @@ export function DispenserDetail({
                                             className={refused ? local.dispenseInvalid : undefined}
                                             leading={<TickerIcon chainId={chainId} tick={row.give_tick || giveTick || ''} />}
                                             title={<span className={local.dispenseAmount}>
-                                                {refused ? 'Dispense refused' : `Dispensed ${fillGive}`}
+                                                {refused ? t('screen.DispenserDetail.dispenseRefused', {}, "Dispense refused") : t('screen.DispenserDetail.dispensed', { fillGive: fillGive }, "Dispensed {fillGive}")}
                                             </span>}
                                             subtitle={<span className={local.dispensePaid}>
-                                                {paidAmount != null ? `for ${formatNum(paidAmount)} ${paidUnit}` : ''}
+                                                {paidAmount != null ? t('screen.DispenserDetail.paidFor', { amount: formatNum(paidAmount), paidUnit }, "for {amount} {paidUnit}") : ''}
                                                 {refused ? <InvalidMarker row={row} /> : null}
                                             </span>}
                                             trailing={<span className={local.dispenseWhen}>
@@ -2750,14 +2809,12 @@ export function DispenserDetail({
             {isTerminal && ownsOnlyDispenserAddress ? (
                 /* A note is a WarningCard, never a loose paragraph. */
                 <WarningCard data-testid="reopen-origin-note">
-                    <WarningLine>Only the address that opened this dispenser can open it again.</WarningLine>
+                    <WarningLine>{t('screen.DispenserDetail.onlyTheAddressThatOpenedThisDispenserCan', {}, "Only the address that opened this dispenser can open it again.")}</WarningLine>
                 </WarningCard>
             ) : null}
             {priceStaleAlert}
             {!ownerAddress && isOpen && !hasCompleteFill ? (
-                <StatusMessage variant="warning" role="status">
-                    This dispenser has no complete fills left to buy.
-                </StatusMessage>
+                <StatusMessage variant="warning" role="status">{t('screen.DispenserDetail.thisDispenserHasNoCompleteFillsLeftTo', {}, "This dispenser has no complete fills left to buy.")}</StatusMessage>
             ) : null}
             {/* The hero and tabs stay in one full-width column, including when
                 this detail is embedded in the wide Dispensers panel. */}
@@ -2769,13 +2826,13 @@ export function DispenserDetail({
             <DispenserHero
                 chainId={chainId}
                 tick={detailText(giveTick)}
-                statusText={isClosing ? 'Closing' : detailText(dispenserStatusLabel(liveStatus))}
+                statusText={isClosing ? t('mySwaps.status.cancelling', {}, "Closing") : detailText(dispenserStatusLabel(liveStatus))}
                 statusTone={isOpen ? 'open' : isClosing ? 'closing' : 'done'}
-                headline={heroPrice ? `${heroGive} for ${heroPrice}` : heroGive}
-                subLeft={`Dispenser #${actionIndex}`}
+                headline={heroPrice ? t('screen.DispenserDetail.for', { heroGive: heroGive, heroPrice: heroPrice }, "{heroGive} for {heroPrice}") : heroGive}
+                subLeft={t('screen.DispenserDetail.dispenser', { actionIndex: actionIndex }, "Dispenser #{actionIndex}")}
                 subRight={lastFillAt != null
-                    ? `Last fill ${formatRelativeTime(lastFillAt)}`
-                    : (dispensesLoaded ? 'No fills yet' : '')}
+                    ? t('screen.DispenserDetail.lastFill', { time: formatRelativeTime(lastFillAt) }, "Last fill {time}")
+                    : (dispensesLoaded ? t('screen.DispenserDetail.noFillsYet', {}, "No fills yet") : '')}
                 gauge={heroGauge}
                 fillTimes={fillTimes}
                 fillsSoFar={dispensesLoaded ? validDispenseCount : null}
@@ -2801,16 +2858,16 @@ export function DispenserDetail({
             <ActionsDetailsToggle
                 view={section}
                 onViewChange={setSection}
-                label="Dispenser sections"
+                label={t('screen.DispenserDetail.dispenserSections', {}, "Dispenser sections")}
                 actions={(
-                <ActionList label="Dispenser actions">
+                <ActionList label={t('screen.DispenserDetail.dispenserActions', undefined, 'Dispenser actions')}>
                     {!ownerAddress ? (
                         <ActionListItem
                             icon={<Icon.TokenIcon />}
-                            title="Buy"
+                            title={t('components.placeOrderPanel.buy', {}, "Buy")}
                             description={canBuyWithSend
-                                ? 'Pay from this wallet for one or more dispenses'
-                                : 'Send a payment to the dispenser address'}
+                                ? t('screen.DispenserDetail.payFromThisWalletForOneOrMore', {}, "Pay from this wallet for one or more dispenses")
+                                : t('screen.DispenserDetail.sendAPaymentToTheDispenserAddress', {}, "Send a payment to the dispenser address")}
                             onClick={() => setBuyOpen(true)}
                             disabled={!canOpenBuy}
                             disabledReason={buyUnavailable}
@@ -2821,59 +2878,59 @@ export function DispenserDetail({
                         <>
                             <ActionListItem
                                 icon={<Icon.DownloadIcon />}
-                                title="Refill"
+                                title={t('screen.DispenserDetail.refill', {}, "Refill")}
                                 description={refillText}
-                                onClick={() => setRefillStage('confirm')}
+                                onClick={() => /* i18n-ignore: stage id */ setRefillStage('confirm')}
                                 disabled={!isOpen}
-                                disabledReason="Dispenser is not open"
+                                disabledReason={t('screen.DispenserDetail.dispenserIsNotOpen', undefined, "Dispenser isn't open")}
                             />
                             <ActionListItem
                                 icon={<Icon.ClockIcon />}
-                                title="Change expiration"
+                                title={t('screen.DispenserDetail.changeExpiration2', {}, "Change expiration")}
                                 description={expirationText}
                                 onClick={() => openEditPage('expiration')}
                                 disabled={!isOpen}
-                                disabledReason="Dispenser is not open"
+                                disabledReason={t('screen.DispenserDetail.dispenserIsNotOpen', undefined, "Dispenser isn't open")}
                             />
                             <ActionListItem
                                 icon={<Icon.ListIcon />}
-                                title="Allow and block lists"
+                                title={t('issue.section.lists', {}, "Allow and block lists")}
                                 description={listsText}
                                 onClick={() => openEditPage('lists')}
                                 disabled={!isOpen}
-                                disabledReason="Dispenser is not open"
+                                disabledReason={t('screen.DispenserDetail.dispenserIsNotOpen', undefined, "Dispenser isn't open")}
                             />
                             <ActionListItem
                                 icon={<Icon.XIcon />}
-                                title="Close"
-                                description="Stop sales and return the escrow"
+                                title={t('components.gatedFileViewer.close', {}, "Close")}
+                                description={t('screen.DispenserDetail.stopSalesAndReturnTheEscrow', {}, "Stop sales and return the escrow")}
                                 tone="danger"
-                                onClick={() => setCancelStage('confirm')}
+                                onClick={() => /* i18n-ignore: stage id */ setCancelStage('confirm')}
                                 disabled={!isOpen}
-                                disabledReason="Dispenser is not open"
+                                disabledReason={t('screen.DispenserDetail.dispenserIsNotOpen', undefined, "Dispenser isn't open")}
                             />
                         </>
                     ) : null}
                     {ownerAddress && canOpenAgain ? (
                         <ActionListItem
                             icon={<Icon.RefreshIcon />}
-                            title="Open again"
-                            description="Open a new dispenser on this address with the same terms"
+                            title={t('screen.DispenserDetail.openAgain', {}, "Open again")}
+                            description={t('screen.DispenserDetail.openANewDispenserOnThisAddressWith', {}, "Open a new dispenser on this address with the same terms")}
                             onClick={() => onOpenAgain(reopenTermsFrom(dispenser, liveState, { chainId }))}
                         />
                     ) : null}
                     <ActionListItem
                         icon={copied === 'index' ? <Icon.CheckIcon /> : <Icon.CopyIcon />}
-                        title={copied === 'index' ? 'Action index copied' : 'Copy action index'}
-                        description={`#${actionIndex}`}
+                        title={copied === 'index' ? t('screen.DispenserDetail.actionIndexCopied2', {}, "Action index copied") : t('screen.DispenserDetail.copyActionIndex', {}, "Copy action index")}
+                        description={t('screen.DispenserDetail.copy11', { actionIndex: actionIndex }, "#{actionIndex}")}
                         onClick={() => handleCopy(String(actionIndex), 'index')}
                         chevron={false}
                     />
                     {dispenserExplorerUrl ? (
                         <ActionListItem
                             icon={<XChainExplorerIcon />}
-                            title="View on the XChain explorer"
-                            description="See this dispenser and its fills"
+                            title={t('screen.DispenserDetail.viewOnTheXchainExplorer', {}, "View on the XChain explorer")}
+                            description={t('screen.DispenserDetail.seeThisDispenserAndItsFills', {}, "See this dispenser and its fills")}
                             href={dispenserExplorerUrl}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -2882,16 +2939,16 @@ export function DispenserDetail({
                 </ActionList>
                 )}
                 details={(
-            <section className={local.card} aria-label="Dispenser details">
-            <h3 className={local.cardTitle}>Dispenser Details</h3>
+            <section className={local.card} aria-label={t('screen.DispenserDetail.dispenserDetails', {}, "Dispenser details")}>
+            <h3 className={local.cardTitle}>{t('screen.DispenserDetail.dispenserDetails2', {}, "Dispenser Details")}</h3>
             <dl className={styles.detailsList}>
-                <dt className={styles.detailsLabel}>Dispensing</dt>
+                <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.dispensing', {}, "Dispensing")}</dt>
                 <dd className={styles.detailsValue}>
                     {giveAmount == null && !giveTick
                         ? '-'
-                        : `${formatNum(giveAmount)} ${detailText(giveTick)} per fill`}
+                        : t('screen.DispenserDetail.amountPerFill', { amount: formatNum(giveAmount), giveTick: detailText(giveTick) }, "{amount} {giveTick} per fill")}
                 </dd>
-                <dt className={styles.detailsLabel}>Payment</dt>
+                <dt className={styles.detailsLabel}>{t('send.section.payment', {}, "Payment")}</dt>
                 <dd className={styles.detailsValue}>
                     {/* A fiat-priced dispenser stores GET_AMOUNT 0, which printed as a
                         price would read "0 DOGE", as if free. Same branches as the
@@ -2899,99 +2956,104 @@ export function DispenserDetail({
                     {isFiatPriced
                         ? (oracleAddress && fiatAmount == null
                             ? (oracleFillPrice != null
-                                ? `${oracleFillPrice} ${fiatCode} (oracle ${oracleAddress})`
+                                ? t('screen.DispenserDetail.oraclePrice', { oracleFillPrice, fiatCode, oracleAddress }, "{oracleFillPrice} {fiatCode} (oracle {oracleAddress})")
                                 : (oracleQuoteChecked
-                                    ? `${fiatCode} via oracle ${oracleAddress}: no current price (stale)`
-                                    : `${fiatCode} via oracle ${oracleAddress}…`))
-                            : `${fiatAmount} ${fiatCode}`)
+                                    ? t('screen.DispenserDetail.oraclePriceStale', { fiatCode, oracleAddress }, "{fiatCode} via oracle {oracleAddress}: no current price (stale)")
+                                    : t('screen.DispenserDetail.oraclePriceLoading', { fiatCode, oracleAddress }, "{fiatCode} via oracle {oracleAddress}…")))
+                            : t('screen.DispenserDetail.copy4', { fiatAmount, fiatCode }, "{fiatAmount} {fiatCode}"))
                         : getAmount == null && !getTick && !getCoin
                             ? '-'
-                            : `${formatNum(getAmount)} ${detailText(getTick || getCoin)}${getTick ? ' (token)' : getCoin ? ' (native coin)' : ''}`}
+                            : getTick
+                                ? t('screen.DispenserDetail.tokenPaymentAmount', { amount: formatNum(getAmount), unit: detailText(getTick) }, "{amount} {unit} (token)")
+                                : t('screen.DispenserDetail.nativePaymentAmount', { amount: formatNum(getAmount), unit: detailText(getCoin) }, "{amount} {unit} (native coin)")}
                 </dd>
                 {escrowRemaining != null ? (
                     <>
-                        <dt className={styles.detailsLabel}>Balance</dt>
-                        <dd className={styles.detailsValue}>
-                            {formatNum(escrowRemaining)} {detailText(giveTick)} in escrow
-                        </dd>
+                        <dt className={styles.detailsLabel}>{t('addressList.detail.balance', {}, "Balance")}</dt>
+                        <dd className={styles.detailsValue}>{t('screen.DispenserDetail.amountInEscrow', {
+                            amount: formatNum(escrowRemaining),
+                            ticker: detailText(giveTick),
+                        }, "{amount} {ticker} in escrow")}</dd>
                     </>
                 ) : null}
                 {dispensesLoaded ? (
                     <>
-                        <dt className={styles.detailsLabel}>Dispenses</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.dispenses', {}, "Dispenses")}</dt>
                         <dd className={styles.detailsValue}>
-                            {formatNum(validDispenseCount)} of 1,000 this fill
-                            {remainingFills != null ? (
+                            {t('screen.DispenserDetail.fillProgress', { count: formatNum(validDispenseCount) }, "{count} of 1,000 this fill")}{remainingFills != null ? (
                                 <span
                                     className={`${local.remainingPill} ${remainingFills > 0n ? local.remainingOk : local.remainingEmpty}`}
-                                    title={`${remainingFills} more fill${remainingFills === 1n ? '' : 's'} at ${formatNum(giveAmount)} ${giveTick || ''} each`.trim()}
+                                    title={t('screen.DispenserDetail.moreFillAtEach', { remainingFills: Number(remainingFills), amount: formatNum(giveAmount), giveTick: giveTick || '' }, "{remainingFills} more {remainingFills, plural, one {fill} other {fills}} at {amount} {giveTick} each").trim()}
                                 >
-                                    {formatNum(String(remainingFills))} left
-                                </span>
+                                    {t('screen.DispenserDetail.fillsLeft', { count: formatNum(String(remainingFills)) }, "{count} left")}</span>
                             ) : null}
                         </dd>
                     </>
                 ) : null}
                 {vendedSoFar != null ? (
                     <>
-                        <dt className={styles.detailsLabel}>Vended</dt>
-                        <dd className={styles.detailsValue} data-testid="vended-total">
-                            {formatNum(vendedSoFar)} {giveTick || ''} in {validDispenseCount} fill{validDispenseCount === 1 ? '' : 's'}
-                        </dd>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.vended', {}, "Vended")}</dt>
+                        <dd className={styles.detailsValue} data-testid="vended-total">{t('screen.DispenserDetail.vendedInFills', {
+                            amount: formatNum(vendedSoFar),
+                            ticker: giveTick || '',
+                            count: validDispenseCount,
+                        }, "{amount} {ticker} in {count} {count, plural, one {fill} other {fills}}")}</dd>
                     </>
                 ) : null}
                 {source ? (
                     <>
-                        <dt className={styles.detailsLabel}>Source</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.source', {}, "Source")}</dt>
                         <dd className={styles.detailsValue} style={ADDRESS_CELL_STYLE}>
                             <AddressText address={source} truncate={false} />
-                            {creatorHeld ? ' (you)' : ''}
+                            {creatorHeld ? t('screen.DispenserDetail.youSuffix', {}, " (you)") : ''}
                         </dd>
                     </>
                 ) : null}
                 {(dispAddress || source) ? (
                     <>
-                        <dt className={styles.detailsLabel}>Address</dt>
+                        <dt className={styles.detailsLabel}>{t('addressList.detail.card', {}, "Address")}</dt>
                         <dd className={styles.detailsValue} style={ADDRESS_CELL_STYLE}>
                             <AddressText address={dispAddress || source} truncate={false} />
-                            {ownsOnlyDispenserAddress ? ' (you)' : ''}
+                            {ownsOnlyDispenserAddress ? t('screen.DispenserDetail.youSuffix', {}, " (you)") : ''}
                         </dd>
                     </>
                 ) : null}
-                <dt className={styles.detailsLabel}>Status</dt>
+                <dt className={styles.detailsLabel}>{t('governance.statusFilter.label', {}, "Status")}</dt>
                 <dd className={styles.detailsValue}>
-                    {isClosing ? 'Closing (1-hour window)' : detailText(dispenserStatusLabel(liveStatus))}
+                    {isClosing ? t('screen.DispenserDetail.closing1HourWindow', {}, "Closing (1-hour window)") : detailText(dispenserStatusLabel(liveStatus))}
                 </dd>
                 {currentExpiration ? (
                     <>
-                        <dt className={styles.detailsLabel}>Expires</dt>
+                        <dt className={styles.detailsLabel}>{t('components.expiration.expires', {}, "Expires")}</dt>
                         <dd className={styles.detailsValue}>{formatUnixDate(currentExpiration)}</dd>
                     </>
                 ) : null}
-                <dt className={styles.detailsLabel}>Allow list</dt>
+                <dt className={styles.detailsLabel}>{t('issue.allowList', {}, "Allow list")}</dt>
                 <dd className={styles.detailsValue}>{listValueText(currentAllowList)}</dd>
-                <dt className={styles.detailsLabel}>Block list</dt>
+                <dt className={styles.detailsLabel}>{t('issue.blockList', {}, "Block list")}</dt>
                 <dd className={styles.detailsValue}>{listValueText(currentBlockList)}</dd>
                 {/* The refill count the old Settings tab held, from the
                     lifecycle rows already loaded; approximate where the
                     explorer serves no refill amounts. */}
                 {lifecycleLoaded ? (
                     <>
-                        <dt className={styles.detailsLabel}>Refills</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.refills', {}, "Refills")}</dt>
                         <dd className={styles.detailsValue} data-testid="refills-used">
-                            {`${refillCount.used} of ${MAX_REFILLS} used${refillCount.exact ? '' : ' (approximate)'}`}
+                            {refillCount.exact
+                                ? t('screen.DispenserDetail.refillsUsed', { used: refillCount.used, maximum: MAX_REFILLS }, "{used} of {maximum} used")
+                                : t('screen.DispenserDetail.refillsUsedApproximate', { used: refillCount.used, maximum: MAX_REFILLS }, "{used} of {maximum} used (approximate)")}
                         </dd>
                     </>
                 ) : null}
                 {openedText ? (
                     <>
-                        <dt className={styles.detailsLabel}>Opened</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.opened', {}, "Opened")}</dt>
                         <dd className={styles.detailsValue}>{openedText}</dd>
                     </>
                 ) : null}
                 {dispenser?.memo ? (
                     <>
-                        <dt className={styles.detailsLabel}>Memo</dt>
+                        <dt className={styles.detailsLabel}>{t('send.memo', {}, "Memo")}</dt>
                         <dd className={styles.detailsValue}>{dispenser.memo}</dd>
                     </>
                 ) : null}
@@ -3000,7 +3062,7 @@ export function DispenserDetail({
                 )}
                 extra={{
                     id: 'activity',
-                    label: 'Activity',
+                    label: t('home.tabs.activity', {}, "Activity"),
                     icon: <Icon.HistoryIcon />,
                     after: true,
                     // Fills and lifecycle events in one dated list, newest
@@ -3008,12 +3070,12 @@ export function DispenserDetail({
                     // waits for both reads, so it never shows a partial
                     // history or calls a loading one empty.
                     panel: !dispensesLoaded || !lifecycleLoaded ? (
-                        <StatusMessage variant="status">Loading activity…</StatusMessage>
+                        <StatusMessage variant="status">{t('screen.DispenserDetail.loadingActivity', {}, "Loading activity…")}</StatusMessage>
                     ) : activityTimeline.length === 0 ? (
                         // An empty list shows the bare empty state, never a box around it.
-                        <EmptyState title="No activity yet" body="Fills, refills and closes appear here." titleAs="p" />
+                        <EmptyState title={t('coSigner.detail.activityEmptyTitle', {}, "No activity yet")} body={t('screen.DispenserDetail.fillsRefillsAndClosesAppearHere', {}, "Fills, refills and closes appear here.")} titleAs="p" />
                     ) : (
-                        <ul className={local.dispenseList} aria-label="Dispenser activity">
+                        <ul className={local.dispenseList} aria-label={t('screen.DispenserDetail.dispenserActivity', {}, "Dispenser activity")}>
                             {activityTimeline.slice(0, 40).map((e) => {
                                 const isFill = e.kind === 'dispense';
                                 const refused = isFill && !e.row.valid;
@@ -3021,16 +3083,16 @@ export function DispenserDetail({
                                 const paidUnit = e.row.get_tick || e.row.get_coin || getTick || getCoin || '';
                                 const when = activityTimeSec(e.row);
                                 const fillGive = `${formatNum(e.row.give_amount)} ${e.row.give_tick || giveTick || ''}`.trim();
-                                const fillPaid = paidAmount != null ? `for ${formatNum(paidAmount)} ${paidUnit}`.trim() : '';
+                                const fillPaid = paidAmount != null ? t('screen.DispenserDetail.paidFor', { amount: formatNum(paidAmount), paidUnit }, "for {amount} {paidUnit}") : '';
                                 return (
                                     <li key={`${e.kind}-${e.row.action_index}`}>
                                         <ListRow
                                             className={refused ? local.dispenseInvalid : undefined}
                                             title={<span className={local.dispenseAmount}>
                                                 {refused
-                                                    ? 'Dispense refused'
+                                                    ? t('screen.DispenserDetail.dispenseRefused', {}, "Dispense refused")
                                                     : isFill
-                                                        ? `Dispensed ${fillGive}`
+                                                        ? t('screen.DispenserDetail.dispensed', { fillGive: fillGive }, "Dispensed {fillGive}")
                                                         : (LIFECYCLE_LABEL[e.kind] || e.kind)}
                                             </span>}
                                             subtitle={<span className={local.dispensePaid}>
@@ -3040,15 +3102,15 @@ export function DispenserDetail({
                                                     ? (refused ? `${fillGive} ${fillPaid}`.trim() : fillPaid)
                                                     : e.kind === 'opened'
                                                         ? (dispenser?.give_escrow != null
-                                                            ? `${formatNum(dispenser.give_escrow)} ${detailText(giveTick)} in escrow`
+                                                            ? t('screen.DispenserDetail.amountInEscrow', { amount: formatNum(dispenser.give_escrow), ticker: detailText(giveTick) }, "{amount} {ticker} in escrow")
                                                             : `#${actionIndex}`)
-                                                        : (e.row.expiration ? `expires ${formatUnixDate(e.row.expiration)}` : `#${e.row.action_index}`)}
+                                                        : (e.row.expiration ? t('screen.DispenserDetail.expiresLowercase', { expiration: formatUnixDate(e.row.expiration) }, "expires {expiration}") : `#${e.row.action_index}`)}
                                                 {refused ? <InvalidMarker row={e.row} /> : null}
                                             </span>}
                                             trailing={<span className={local.dispenseWhen}>
                                                 {when != null
                                                     ? formatRelativeTime(when)
-                                                    : (e.row.block_index ? `block ${e.row.block_index}` : '')}
+                                                    : (e.row.block_index ? t('screen.DispenserDetail.block', { block_index: e.row.block_index }, "block {block_index}") : '')}
                                             </span>}
                                         />
                                     </li>
@@ -3070,25 +3132,24 @@ export function DispenserDetail({
                 <FormErrorsContext.Provider value={buyFormErrors}>
                 <div data-testid="dispenser-buy-form">
                     <FormErrorSummary form={buyFormErrors} />
-                    <FormSection title="Buy from this dispenser" className={local.buySection}>
+                    <FormSection title={t('screen.DispenserDetail.buyFromThisDispenser', {}, "Buy from this dispenser")} className={local.buySection}>
                         <p className={styles.hintLeft}>
                             {isTokenPaid
-                                ? `Send ${formatNum(getAmount)} ${getTick} per fill. Tokens dispense when the SEND`
-                                : `Pay ${formatNum(getAmount)} ${payTick} per fill from this wallet. Tokens dispense when the payment`}
-                            {' '}confirms and the dispenser is still open.
+                                ? t('screen.DispenserDetail.sendPerFillTokensDispenseWhenTheSend', { amount: formatNum(getAmount), getTick }, "Send {amount} {getTick} per fill. Tokens dispense when the SEND confirms and the dispenser is still open.")
+                                : t('screen.DispenserDetail.payPerFillFromThisWalletTokensDispense', { amount: formatNum(getAmount), payTick }, "Pay {amount} {payTick} per fill from this wallet. Tokens dispense when the payment confirms and the dispenser is still open.")}
                         </p>
                         {listWarnings}
                         {buyerAddress ? (
                             <AddressField
                                 id="dispenser-buy-address"
-                                label="Pay from"
-                                help="Wallet address that sends the payment for this dispenser purchase."
+                                label={t('screen.DispenserDetail.payFrom2', {}, "Pay from")}
+                                help={t('screen.DispenserDetail.walletAddressThatSendsThePaymentForThis', {}, "Wallet address that sends the payment for this dispenser purchase.")}
                                 icon="addresses"
                                 value={buyerAddress.address}
                                 readOnly
                                 onChange={() => {}}
                                 onIconClick={() => setBuyerAddressPickerOpen(true)}
-                                iconLabel="Choose payment address"
+                                iconLabel={t('screen.DispenserDetail.choosePaymentAddress', {}, "Choose payment address")}
                             />
                         ) : null}
                         {/* A minus / count / plus stepper; "Up to N" is the Max
@@ -3097,15 +3158,14 @@ export function DispenserDetail({
                         <div className={local.stepper} data-testid="buy-stepper">
                             <div className={local.stepperHead}>
                                 <span>
-                                    <label htmlFor={stepperId} className={local.stepperLabel}>How Many Dispenses</label>
+                                    <label htmlFor={stepperId} className={local.stepperLabel}>{t('screen.DispenserDetail.howManyDispenses', {}, "How Many Dispenses")}</label>
                                     <InfoTip
-                                        aria={t('ui.field.about', { label: 'How Many Dispenses' })}
-                                        label="How many times to buy from this dispenser in one payment. Each dispense pays out the same amount."
+                                        aria={t('ui.field.about', { label: t('screen.DispenserDetail.howManyDispenses', {}, "How Many Dispenses") })}
+                                        label={t('screen.DispenserDetail.howManyTimesToBuyFromThisDispenser', {}, "How many times to buy from this dispenser in one payment. Each dispense pays out the same amount.")}
                                     />
                                 </span>
                                 {maxBuyFills != null && maxBuyFills > 0n ? (
-                                    <button type="button" className={local.stepperMax} onClick={onMaxFills}>
-                                        Up to {formatNum(String(maxBuyFills))}
+                                    <button type="button" className={local.stepperMax} onClick={onMaxFills}>{t('screen.DispenserDetail.upTo', { formatNum: formatNum(String(maxBuyFills)) }, "Up to {formatNum}")}
                                     </button>
                                 ) : null}
                             </div>
@@ -3114,7 +3174,7 @@ export function DispenserDetail({
                                     type="button"
                                     variant="secondary"
                                     icon={<Icon.MinusIcon />}
-                                    aria-label="One fewer dispense"
+                                    aria-label={t('screen.DispenserDetail.oneFewerDispense', {}, "One fewer dispense")}
                                     onClick={() => stepFills(-1)}
                                     disabled={fillsCount == null || fillsCount <= 1n}
                                 />
@@ -3134,33 +3194,37 @@ export function DispenserDetail({
                                         aria-describedby={`${stepperId}-hint`}
                                     />
                                     <span className={local.stepperUnit} aria-hidden="true">
-                                        {fillsCount === 1n ? 'dispense' : 'dispenses'}
+                                        {fillsCount === 1n ? t('screen.DispenserDetail.dispense', {}, "dispense") : t('screen.DispenserDetail.dispenses2', {}, "dispenses")}
                                     </span>
                                 </span>
                                 <Button
                                     type="button"
                                     variant="secondary"
                                     icon={<Icon.PlusIcon />}
-                                    aria-label="One more dispense"
+                                    aria-label={t('screen.DispenserDetail.oneMoreDispense', {}, "One more dispense")}
                                     onClick={() => stepFills(1)}
                                     disabled={remainingFills != null && fillsCount != null && fillsCount >= remainingFills}
                                 />
                             </div>
-                            <p id={`${stepperId}-hint`} className={local.stepperHint}>
-                                Each dispense gives {formatWithThousands(String(giveAmount))} {giveTick} for {formatWithThousands(String(getAmount))} {payTick}.
+                            <p id={`${stepperId}-hint`} className={local.stepperHint}>{t('screen.DispenserDetail.eachDispenseGivesFor', {
+                                giveAmount: formatWithThousands(String(giveAmount)),
+                                giveTick,
+                                getAmount: formatWithThousands(String(getAmount)),
+                                payTick,
+                            }, "Each dispense gives {giveAmount} {giveTick} for {getAmount} {payTick}.")}
                             </p>
                         </div>
                         {totalPayAmount && totalReceive ? (
                             <dl className={styles.detailsList} data-testid="buy-totals">
-                                <dt className={styles.detailsLabel}>You get</dt>
+                                <dt className={styles.detailsLabel}>{t('components.giveGet.youGet', {}, "You get")}</dt>
                                 <dd className={styles.detailsValue}>{formatWithThousands(totalReceive)} {giveTick}</dd>
-                                <dt className={styles.detailsLabel}>You pay</dt>
+                                <dt className={styles.detailsLabel}>{t('market.trade.youPay', {}, "You pay")}</dt>
                                 <dd className={styles.detailsValue}>{formatWithThousands(totalPayAmount)} {payTick}</dd>
-                                <dt className={styles.detailsLabel}>Network fee</dt>
+                                <dt className={styles.detailsLabel}>{t('send.networkFee', {}, "Network fee")}</dt>
                                 <dd className={styles.detailsValue}>
                                     {selectedFeeEstimate?.coinAmount
-                                        ? `~${formatWithThousands(selectedFeeEstimate.coinAmount)} ${feeCoinTicker}`
-                                        : 'Shown before you sign'}
+                                        ? t('screen.DispenserDetail.copy12', { formatWithThousands: formatWithThousands(selectedFeeEstimate.coinAmount), feeCoinTicker: feeCoinTicker }, "~{formatWithThousands} {feeCoinTicker}")
+                                        : t('screen.DispenserDetail.shownBeforeYouSign', {}, "Shown before you sign")}
                                 </dd>
                             </dl>
                         ) : null}
@@ -3201,8 +3265,10 @@ export function DispenserDetail({
                             loading={buyStage === 'submitting' || buyConfirm.composing}
                         >
                             {ownerLane.isWatcherMode
-                                ? 'Create Unsigned Transaction'
-                                : `Buy ${fillsCount != null ? `${fillsCount} ` : ''}${fillsCount === 1n ? 'Dispense' : 'Dispenses'}` /* The stepper's word, no ticker. */}
+                                ? t('publishFile.review.createUnsigned', {}, "Create Unsigned Transaction")
+                                : fillsCount != null
+                                    ? t('screen.DispenserDetail.buy', { fillsCount: Number(fillsCount) }, "Buy {fillsCount} {fillsCount, plural, one {Dispense} other {Dispenses}}")
+                                    : t('screen.DispenserDetail.buyDispenses', {}, "Buy Dispenses") /* The stepper's word, no ticker. */}
                         </Button>
                     </FormSection>
                 </div>
@@ -3321,27 +3387,27 @@ export function formatUnixDate(ts) {
 // the copy states the window without a clock.
 function closeWindowNotice({ eta, escrowRemaining, giveTick, cancelledBy, heldAddresses }) {
     const escrow = escrowRemaining != null
-        ? `the remaining ${formatNum(escrowRemaining)} ${giveTick || ''}`.trim() + ' in escrow'
-        : 'the remaining escrow';
+        ? t('screen.DispenserDetail.remainingInEscrow', { amount: formatNum(escrowRemaining), giveTick: giveTick || '' }, "the remaining {amount} {giveTick} in escrow").replace(/\s+/g, ' ')
+        : t('screen.DispenserDetail.theRemainingEscrow', {}, "the remaining escrow");
     const destination = cancelledBy && heldAddresses.includes(cancelledBy)
-        ? 'this wallet'
+        ? t('screen.DispenserDetail.thisWallet2', {}, "this wallet")
         // The notice wraps, so the address is named in full (G99).
-        : (cancelledBy ? String(cancelledBy) : 'the address that closed it');
-    const honored = 'Dispenses that confirm before the close are still honored.';
+        : (cancelledBy ? String(cancelledBy) : t('screen.DispenserDetail.theAddressThatClosedIt', {}, "the address that closed it"));
+    const honored = t('screen.DispenserDetail.dispensesThatConfirmBeforeTheCloseAreStill', {}, "Dispenses that confirm before the close are still honored.");
     if (!eta) {
-        return `Closing: this dispenser is in its 1-hour close window. ${capitalize(escrow)} returns to ${destination} when the window ends. ${honored}`;
+        return t('screen.DispenserDetail.closingThisDispenserIsInIts1Hour', { capitalize: capitalize(escrow), destination: destination, honored: honored }, "Closing: this dispenser is in its 1-hour close window. {capitalize} returns to {destination} when the window ends. {honored}");
     }
     // Past the window, the close waits for a block whose protocol time is
     // later than the window's end, so no clock time is promised. Only a chain
     // time reading can say the next block is that block; the device clock
     // alone cannot, since the chain's time can trail it.
     if (eta.pastDue && eta.basis === 'chain') {
-        return `Closing at the next block: the network has passed the end of the 1-hour close window. ${capitalize(escrow)} returns to ${destination}. ${honored}`;
+        return t('screen.DispenserDetail.closingAtTheNextBlockTheNetworkHas', { capitalize: capitalize(escrow), destination: destination, honored: honored }, "Closing at the next block: the network has passed the end of the 1-hour close window. {capitalize} returns to {destination}. {honored}");
     }
     if (eta.pastDue) {
-        return `Closing any block now: the 1-hour close window has passed by this device's clock, and the close lands with the first block after the network's time passes it too. ${capitalize(escrow)} returns to ${destination}. ${honored}`;
+        return t('screen.DispenserDetail.closingAnyBlockNowThe1HourClose', { capitalize: capitalize(escrow), destination: destination, honored: honored }, "Closing any block now: the 1-hour close window has passed by this device's clock, and the close lands with the first block after the network's time passes it too. {capitalize} returns to {destination}. {honored}");
     }
-    return `Closing in ${eta.countdown} (around ${formatLocalClock(eta.closeAtMs)}). This dispenser is in its 1-hour close window; ${escrow} returns to ${destination} with the first block after it ends. ${honored}`;
+    return t('screen.DispenserDetail.closingInAroundThisDispenserIsInIts', { countdown: eta.countdown, formatLocalClock: formatLocalClock(eta.closeAtMs), escrow: escrow, destination: destination, honored: honored }, "Closing in {countdown} (around {formatLocalClock}). This dispenser is in its 1-hour close window; {escrow} returns to {destination} with the first block after it ends. {honored}");
 }
 
 function capitalize(s) {
@@ -3356,7 +3422,7 @@ export function formatLocalClock(ms) {
         const date = new Date(ms);
         const hours = String(date.getUTCHours()).padStart(2, '0');
         const minutes = String(date.getUTCMinutes()).padStart(2, '0');
-        return `${hours}:${minutes} UTC`;
+        return t('screen.DispenserDetail.utc', { hours: hours, minutes: minutes }, "{hours}:{minutes} UTC");
     }
 }
 
@@ -3389,9 +3455,9 @@ function OwnerConfirmNotes({
         return (
             <>
                 <dl className={styles.detailsList} data-testid="refill-review-summary">
-                    <dt className={styles.detailsLabel}>Dispenser</dt>
+                    <dt className={styles.detailsLabel}>{t('routes.manageToken.dispenser', {}, "Dispenser")}</dt>
                     <dd className={styles.detailsValue}>#{actionIndex}</dd>
-                    <dt className={styles.detailsLabel}>Add to escrow</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.addToEscrow', {}, "Add to escrow")}</dt>
                     <dd className={styles.detailsValue}>{formatWithThousands(refillAmount)} {giveTick}</dd>
                 </dl>
                 <p className={styles.hint}>{refillNote}</p>
@@ -3401,9 +3467,7 @@ function OwnerConfirmNotes({
     if (kind === 'close') {
         return (
             <>
-                <p className={styles.hint}>
-                    The dispenser enters a 1-hour close window before remaining escrow is released.
-                </p>
+                <p className={styles.hint}>{t('screen.DispenserDetail.theDispenserEntersA1HourCloseWindow', {}, "The dispenser enters a 1-hour close window before remaining escrow is released.")}</p>
                 {closeNote}
             </>
         );
@@ -3411,26 +3475,28 @@ function OwnerConfirmNotes({
     return (
         <>
             <dl className={styles.detailsList} data-testid="edit-review-summary">
-                <dt className={styles.detailsLabel}>Dispenser</dt>
+                <dt className={styles.detailsLabel}>{t('routes.manageToken.dispenser', {}, "Dispenser")}</dt>
                 <dd className={styles.detailsValue}>#{actionIndex}</dd>
                 {editExpiration ? (
                     <>
-                        <dt className={styles.detailsLabel}>New expiration</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.newExpiration', {}, "New expiration")}</dt>
                         <dd className={styles.detailsValue}>
                             {formatUnixDate(localInputToUnix(editExpiration))}
-                            {' '}(Unix {localInputToUnix(editExpiration)})
+                            {' '}{t('screen.DispenserDetail.unixTimestamp', {
+                                unix: localInputToUnix(editExpiration),
+                            }, "(Unix {unix})")}
                         </dd>
                     </>
                 ) : null}
                 {editAllowList ? (
                     <>
-                        <dt className={styles.detailsLabel}>Allow list</dt>
+                        <dt className={styles.detailsLabel}>{t('issue.allowList', {}, "Allow list")}</dt>
                         <dd className={styles.detailsValue}>#{editAllowList}</dd>
                     </>
                 ) : null}
                 {editBlockList ? (
                     <>
-                        <dt className={styles.detailsLabel}>Block list</dt>
+                        <dt className={styles.detailsLabel}>{t('issue.blockList', {}, "Block list")}</dt>
                         <dd className={styles.detailsValue}>#{editBlockList}</dd>
                     </>
                 ) : null}
@@ -3441,10 +3507,7 @@ function OwnerConfirmNotes({
                 </StatusMessage>
             ) : null}
             {listsChanged ? (
-                <p className={styles.hint}>
-                    Allow/block list changes take effect about 1 hour after this
-                    transaction confirms.
-                </p>
+                <p className={styles.hint}>{t('screen.DispenserDetail.allowBlockListChangesTakeEffectAbout1', {}, "Allow/block list changes take effect about 1 hour after this transaction confirms.")}</p>
             ) : null}
         </>
     );
@@ -3466,7 +3529,7 @@ function InvalidMarker({ row }) {
     const reason = flowsLib.dispenseInvalidReason(row);
     return (
         <span className={local.dispenseInvalidMarker} data-testid="dispense-invalid">
-            <span className={local.dispenseInvalidBadge}>Invalid</span>
+            <span className={local.dispenseInvalidBadge}>{t('mySwaps.status.invalid', {}, "Invalid")}</span>
             {reason ? <span className={local.dispenseInvalidReason}>{reason}</span> : null}
         </span>
     );

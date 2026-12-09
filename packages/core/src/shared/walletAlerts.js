@@ -1,3 +1,5 @@
+import '../i18n/locales/en/screens/g16Boot.js';
+import { t } from '../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -52,10 +54,10 @@ export function buildPendingNoticeAlerts({ pendingCoinpays = [], coinpaysIncompl
             id: 'payment-due:incomplete',
             type: 'payments',
             severity: 'info',
-            ...fitAlertCopy({ label: 'Payment due', title: 'Some payments did not load', message: 'Older payments may be missing' }),
+            ...fitAlertCopy({ label: t("screen.alertCopy.paymentDue", {}, "Payment due"), title: t("screen.walletAlerts.somePaymentsDidNotLoad", {}, "Some payments did not load"), message: t("screen.walletAlerts.olderPaymentsMayBeMissing", {}, "Older payments may be missing") }),
             at,
             read: false,
-            action: { label: 'Review payments', onSelect: () => onResumeCoinpay({}) },
+            action: { label: t("screen.walletAlerts.reviewPayments", {}, "Review payments"), onSelect: () => onResumeCoinpay({}) },
         });
     }
     if (typeof onResumeCoinpay === 'function') {
@@ -71,7 +73,7 @@ export function buildPendingNoticeAlerts({ pendingCoinpays = [], coinpaysIncompl
                 at,
                 read: false,
                 action: {
-                    label: 'Pay now',
+                    label: t("screen.walletAlerts.payNow", {}, "Pay now"),
                     onSelect: () => onResumeCoinpay({
                         chainId: rec.chainId,
                         address: rec.address,
@@ -91,7 +93,7 @@ export function buildPendingNoticeAlerts({ pendingCoinpays = [], coinpaysIncompl
                 ...airdropCopy({ amount: rec.amountPer, token: rec.token, count: rec.recipients?.length ?? 0, stage: rec.stage }),
                 at,
                 read: false,
-                action: { label: 'Resume airdrop', onSelect: () => onResumeAirdrop(rec.id) },
+                action: { label: t("screen.walletAlerts.resumeAirdrop", {}, "Resume airdrop"), onSelect: () => onResumeAirdrop(rec.id) },
             });
         }
     }
@@ -158,14 +160,16 @@ export function buildWalletAlerts({ activeWallet = null, messagingUnread = 0, in
             id: 'unread-messages',
             type: 'messages',
             severity: 'info',
-            label: 'Messages',
-            title: 'Unread messages',
-            message: messagingUnread === 1
-                ? '1 conversation has unread messages'
-                : `${messagingUnread > 99 ? '99+' : messagingUnread} conversations have unread messages`,
+            label: t("screen.walletAlerts.messages", {}, "Messages"),
+            title: t("screen.walletAlerts.unreadMessages", {}, "Unread messages"),
+            message: t(
+                'screen.walletAlerts.conversationsUnread',
+                { count: messagingUnread, countLabel: messagingUnread > 99 ? '99+' : String(messagingUnread) },
+                '{count, plural, one {{countLabel} conversation has unread messages} other {{countLabel} conversations have unread messages}}',
+            ),
             at,
             read: false,
-            action: { label: 'Open Messaging', onSelect: onMessaging },
+            action: { label: t("screen.walletAlerts.openMessaging", {}, "Open Messaging"), onSelect: onMessaging },
         });
     }
     // Offer the BIP39 upgrade only for a legacy-format wallet the shell can migrate.
@@ -179,24 +183,24 @@ export function buildWalletAlerts({ activeWallet = null, messagingUnread = 0, in
             id: 'migration-sweeps',
             type: 'wallet',
             severity: 'info',
-            label: 'Wallet',
-            title: 'Migration in progress',
-            message: 'Some addresses are not swept yet',
+            label: t("settings.thisWallet.wallet", {}, "Wallet"),
+            title: t("screen.walletAlerts.migrationInProgress", {}, "Migration in progress"),
+            message: t("screen.walletAlerts.someAddressesAreNotSweptYet", {}, "Some addresses aren't swept yet"),
             at,
             read: false,
-            action: { label: 'Continue migration', onSelect: onMigrateToBip39 },
+            action: { label: t("screen.walletAlerts.continueMigration", {}, "Continue migration"), onSelect: onMigrateToBip39 },
         });
     } else if (activeWallet?.format === 'counterwallet-legacy' && typeof onMigrateToBip39 === 'function') {
         alerts.push({
             id: 'legacy-format',
             type: 'wallet',
             severity: 'info',
-            label: 'Wallet',
-            title: 'Older recovery phrase format',
-            message: 'Upgrade to a standard BIP39 phrase',
+            label: t("settings.thisWallet.wallet", {}, "Wallet"),
+            title: t("screen.walletAlerts.olderRecoveryPhraseFormat", {}, "Older recovery phrase format"),
+            message: t("screen.walletAlerts.upgradeToAStandardBIP39Phrase", {}, "Upgrade to a standard BIP39 phrase"),
             at,
             read: false,
-            action: { label: 'Upgrade recovery phrase', onSelect: onMigrateToBip39 },
+            action: { label: t("screen.walletAlerts.upgradeRecoveryPhrase", {}, "Upgrade recovery phrase"), onSelect: onMigrateToBip39 },
         });
     }
     const persistedById = new Map((Array.isArray(inboxAlerts) ? inboxAlerts : [])

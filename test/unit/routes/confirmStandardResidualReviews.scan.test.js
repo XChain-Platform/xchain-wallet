@@ -25,8 +25,8 @@ describe('residual review stages use Confirm Standard', () => {
     it('keeps list item details in the fact card instead of collapsed review details', () => {
         const text = source('ListCreateForm.jsx');
         expect(text).not.toContain('<details>');
-        expect(text).toContain("{ label: 'Items', value: String(items.length) }");
-        expect(text).toContain("{ label: 'Members after edit', value: String(resultingCount) }");
+        expect(text).toMatch(/\{ label: t\([^\n]+['"]Items['"]\), value: String\(items\.length\) \}/);
+        expect(text).toMatch(/\{ label: t\([^\n]+['"]Members after edit['"]\), value: String\(resultingCount\) \}/);
     });
 
     it('keeps watcher review actions on the standard Reject and Approve footer', () => {

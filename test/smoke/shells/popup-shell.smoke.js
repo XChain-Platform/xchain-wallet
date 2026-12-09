@@ -23,7 +23,7 @@
 //      storage backends return.
 
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -106,7 +106,7 @@ assert.ok(
     /import react from '@vitejs\/plugin-react'/.test(viteCfg),
     'vite.config imports @vitejs/plugin-react',
 );
-assert.ok(/import sharp from 'sharp'/.test(viteCfg), 'vite.config imports sharp');
+assert.ok(!/from 'sharp'/.test(viteCfg), 'vite.config no longer imports sharp (icons are pre-sized)');
 assert.ok(/react\(\)/.test(viteCfg), 'vite.config enables react plugin');
 assert.ok(/popup: fileURLToPath/.test(viteCfg), 'vite.config declares popup entry');
 assert.ok(
@@ -122,7 +122,15 @@ assert.ok(
 );
 
 const extPkg = JSON.parse(readFileSync(join(ext, 'package.json'), 'utf8'));
-assert.ok(extPkg.devDependencies?.sharp, 'extension declares sharp devDep');
+// Pre-sized icons live in icons-src/ and are copied into dist/icons by iconResizePlugin.
+for (const size of [16, 32, 48, 128]) {
+    assert.ok(
+        existsSync(join(ext, 'icons-src', `icon-${size}.png`)),
+        `icons-src/icon-${size}.png exists`,
+    );
+}
+assert.ok(/EXTENSION_ICON_SOURCE_DIR/.test(viteCfg), 'vite.config copies from the pre-sized source dir');
+assert.ok(/dist\/icons\//.test(viteCfg), 'vite.config writes into dist/icons');
 assert.ok(
     extPkg.devDependencies?.['@vitejs/plugin-react'],
     'extension declares @vitejs/plugin-react devDep',

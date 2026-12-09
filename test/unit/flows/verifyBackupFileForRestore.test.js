@@ -11,7 +11,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { ARGON2ID_TEST_TIMEOUT_MS } from '../../helpers/argon2idTimeout.js';
-import { encryptWalletSeed } from '../../../packages/core/src/crypto/index.js';
+import {
+    encodeBackupEnvelope,
+    encryptWalletSeed,
+    stringifyBackupEnvelope,
+} from '../../../packages/core/src/crypto/index.js';
 import { exportBackupFile, verifyBackupFileForRestore } from '../../../packages/core/src/flows/backupFile.js';
 
 vi.setConfig({ testTimeout: ARGON2ID_TEST_TIMEOUT_MS });
@@ -61,6 +65,32 @@ async function backupFile({ walletPassword = WALLET_PASSWORD } = {}) {
     return fileContent;
 }
 
+async function legacyBackupFile() {
+    const sealed = await encryptWalletSeed({
+        password: BACKUP_PASSWORD,
+        seed: new TextEncoder().encode(SEED),
+        kdfParams: KDF_PARAMS,
+    });
+    const payload = {
+        payloadVersion: 1,
+        wallet: {
+            schemaVersion: 3, id: 'wallet-1', name: 'Savings',
+            createdAt: '2026-10-13T18:00:00.000Z', origin: 'created', format: 'bip39',
+            passphraseEnabled: false, encryptionAlgorithm: 'aes-256-gcm', encryptedPassphrase: null,
+            encryptedSeed: sealed.encryptedSeed, kdfParams: KDF_PARAMS, importedKeys: [], multisigs: [],
+        },
+        accounts: [], addresses: [], contacts: [], connectedSites: [], settings: null,
+        signers: [], pendingTxs: [],
+    };
+    const envelope = await encodeBackupEnvelope({
+        password: BACKUP_PASSWORD,
+        payload,
+        walletName: 'Savings',
+        kdfParams: KDF_PARAMS,
+    });
+    return stringifyBackupEnvelope(envelope);
+}
+
 describe('verifyBackupFileForRestore', () => {
     it('marks a good file as belonging to this vault when its wallet id matches', async () => {
         const fileContent = await backupFile({ walletPassword: BACKUP_PASSWORD });
@@ -78,6 +108,15 @@ describe('verifyBackupFileForRestore', () => {
             password: BACKUP_PASSWORD,
             currentWalletIds: ['another-wallet'],
         })).resolves.toEqual({ verified: true, walletName: 'Savings', belongsToVault: false });
+    });
+
+    it('verifies a readable legacy payload before restore', async () => {
+        const fileContent = await legacyBackupFile();
+        await expect(verifyBackupFileForRestore({
+            fileContent,
+            password: BACKUP_PASSWORD,
+            currentWalletIds: ['wallet-1'],
+        })).resolves.toEqual({ verified: true, walletName: 'Savings', belongsToVault: true });
     });
 
     it('verifies a file whose wallet has its own password when that password is given', async () => {

@@ -123,6 +123,12 @@ import { revealFormStatus } from '../../ui/FormErrorSummary.jsx';
 import '../../i18n/locales/en/issue.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g08.js';
+import '../../i18n/locales/en/screens/g14.js';
+import '../../i18n/locales/en/screens/pinned15.js';
 
 const NO_ACKNOWLEDGMENTS = new Set();
 const PROTOCOL_COIN_TICKER = { bitcoin: 'BTC', litecoin: 'LTC', dogecoin: 'DOGE' };
@@ -520,7 +526,11 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                 if (Object.keys(signingByChain).length === 0) {
                     setLoadError(hasAnyAddress(byChain)
                         ? WATCH_ONLY_SIGNING_MESSAGE
-                        : 'No addresses on any network yet. Use Receive to generate one before issuing a token.');
+                        : t(
+                            'screen.issueTokenForm.noAddressesYet',
+                            undefined,
+                            'No addresses on any network yet. Use Receive to generate one before issuing a token.',
+                        ));
                     return;
                 }
                 // `byChain` is in address-creation order, so opening on its
@@ -533,7 +543,10 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                 }));
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(
+                    err,
+                    t('composeMessage.loadFailed', undefined, 'Failed to load addresses.'),
+                ));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging, walletMode]);
@@ -655,7 +668,10 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
     // The availability lookup checks that tick, and only once the name (and a
     // subtoken's parent) passes the grammar.
     const lookupTick = tickerGrammarError(ticker)
-        || (isSubtoken && tickerGrammarError(parentToken, { noun: 'Parent token', allowDot: true }))
+        || (isSubtoken && tickerGrammarError(parentToken, {
+            noun: t('issue.parentToken', undefined, 'Parent token'),
+            allowDot: true,
+        }))
         ? ''
         : issueTick;
 
@@ -678,6 +694,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
             const lookup = Promise.resolve()
                 .then(() => messaging.getTokenInfo({ chainId, tick: checkedTicker }));
             const bound = new Promise((_, reject) => {
+                // i18n-ignore: internal control-flow error
                 setTimeout(() => reject(new Error('ticker lookup timed out')), TICKER_LOOKUP_TIMEOUT_MS);
             });
             Promise.race([lookup, bound])
@@ -876,7 +893,11 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         /** @type {number | null} */
         let queueAt = null;
         if (!chainId || !fromAddress) {
-            issues.push('Pick a source address first.');
+            issues.push(t(
+                'screen.CreateOrderForm.sourceAddressRequired',
+                undefined,
+                'Pick a source address first.',
+            ));
         }
         // Same grammar module as the wizard, so the two authoring
         // surfaces cannot drift apart on what a ticker may be called. It covers
@@ -885,14 +906,21 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         if (tickerError) {
             issues.push(tickerError);
         }
-        const descriptionError = actionTextSafetyError(description, 'Description')
+        const descriptionError = actionTextSafetyError(
+            description,
+            t('issue.section.description', undefined, 'Description'),
+        )
             || issueDescriptionError(description);
         if (descriptionError) {
             issues.push(descriptionError);
         }
         if (isSubtoken) {
             if (!parentToken.trim()) {
-                issues.push('Parent token is required for subtokens.');
+                issues.push(t(
+                    'screen.issueTokenForm.parentTokenRequired',
+                    undefined,
+                    'Parent token is required for subtokens.',
+                ));
             }
             // The parent is a REFERENCE to a token that already exists, so it
             // may itself be a subtoken: the indexer resolves a child's parent
@@ -901,7 +929,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
             // apply (no leading, trailing or doubled dot); a picked parent
             // passes them, a restored draft may not.
             const parentError = tickerGrammarError(parentToken, {
-                noun: 'Parent token',
+                noun: t('issue.parentToken', undefined, 'Parent token'),
                 allowDot: true,
             });
             if (parentError) {
@@ -910,7 +938,11 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         }
         if (usesImageUrl) {
             const imageError = !imageUrl.trim()
-                ? 'Image URL is required for this template.'
+                ? t(
+                    'screen.issueTokenForm.imageUrlRequired',
+                    undefined,
+                    'Image URL is required for this template.',
+                )
                 : issueImageUrlError(imageUrl);
             if (imageError) {
                 issues.push(imageError);
@@ -935,15 +967,22 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         }
         const supplyText = supply.trim();
         if (supplyText && !isNonNegativeDecimal(supplyText)) {
-            issues.push('Max supply must be zero or a positive number.');
+            issues.push(t(
+                'screen.issueTokenForm.maxSupplyNonNegative',
+                undefined,
+                'Max supply must be zero or a positive number.',
+            ));
         }
         if (isPositiveDecimal(supplyText) && !hasAmountPrecision(supplyText, amountDecimals)) {
             issues.push(divisible
-                ? 'Max supply can have at most 8 decimal places.'
-                : 'Max supply must be a whole number for an indivisible token.');
+                ? t('screen.issueTokenForm.maxSupplyPrecision', undefined, 'Max supply can have at most 8 decimal places.')
+                : t('screen.issueTokenForm.maxSupplyWhole', undefined, 'Max supply must be a whole number for an indivisible token.'));
         }
         const supplyLimitError = isPositiveDecimal(supplyText)
-            ? issueSupplyLimitError(supplyText, 'Max supply')
+            ? issueSupplyLimitError(
+                supplyText,
+                t('issue.maxSupply', undefined, 'Max supply'),
+            )
             : null;
         if (supplyLimitError) {
             issues.push(supplyLimitError);
@@ -954,30 +993,30 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         const mintText = initialMint.trim();
         if (mintText) {
             if (!isNonNegativeDecimal(mintText)) {
-                issues.push('Initial mint must be zero or a positive number.');
+                issues.push(t('screen.issueTokenForm.initialMintNonNegative', undefined, 'Initial mint must be zero or a positive number.'));
             }
             if (isPositiveDecimal(mintText) && !hasAmountPrecision(mintText, amountDecimals)) {
                 issues.push(divisible
-                    ? 'Initial mint can have at most 8 decimal places.'
-                    : 'Initial mint must be a whole number for an indivisible token.');
+                    ? t('screen.issueTokenForm.initialMintPrecision', undefined, 'Initial mint can have at most 8 decimal places.')
+                    : t('screen.issueTokenForm.initialMintWhole', undefined, 'Initial mint must be a whole number for an indivisible token.'));
             }
             if (isPositiveDecimal(supplyText)
                 && compareDecimalStrings(mintText, supplyText) === 1) {
-                issues.push('Initial mint cannot be more than the max supply.');
+                issues.push(t('screen.issueTokenForm.initialMintExceedsSupply', undefined, "Initial mint can't be more than the max supply."));
             }
         }
         const maxMintText = maxMint.trim();
         if (maxMintText) {
             if (!isPositiveDecimal(maxMintText)) {
-                issues.push('Max mint per transaction must be a positive number, or left blank for no limit.');
+                issues.push(t('screen.issueTokenForm.maxMintPositive', undefined, 'Max mint per transaction must be a positive number, or left blank for no limit.'));
             } else if (!hasAmountPrecision(maxMintText, amountDecimals)) {
                 issues.push(divisible
-                    ? 'Max mint per transaction can have at most 8 decimal places.'
-                    : 'Max mint per transaction must be a whole number for an indivisible token.');
+                    ? t('screen.issueTokenForm.maxMintPrecision', undefined, 'Max mint per transaction can have at most 8 decimal places.')
+                    : t('screen.issueTokenForm.maxMintWhole', undefined, 'Max mint per transaction must be a whole number for an indivisible token.'));
             } else {
                 const maxMintLimitError = issueSupplyLimitError(
                     maxMintText,
-                    'Max mint per transaction',
+                    t('screen.TokenAdminForm.maxMintPerTransaction', undefined, 'Max mint per transaction'),
                 );
                 if (maxMintLimitError) {
                     issues.push(maxMintLimitError);
@@ -987,75 +1026,91 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         const mintAddressMaxText = mintAddressMax.trim();
         if (mintAddressMaxText) {
             if (!isPositiveDecimal(mintAddressMaxText)) {
-                issues.push('Max mint per address must be a positive number, or left blank for no limit.');
+                issues.push(t('screen.issueTokenForm.maxMintAddressPositive', undefined, 'Max mint per address must be a positive number, or left blank for no limit.'));
             } else if (!hasAmountPrecision(mintAddressMaxText, amountDecimals)) {
                 issues.push(divisible
-                    ? 'Max mint per address can have at most 8 decimal places.'
-                    : 'Max mint per address must be a whole number for an indivisible token.');
+                    ? t('screen.issueTokenForm.maxMintAddressPrecision', undefined, 'Max mint per address can have at most 8 decimal places.')
+                    : t('screen.issueTokenForm.maxMintAddressWhole', undefined, 'Max mint per address must be a whole number for an indivisible token.'));
             } else {
                 const addressLimitError = issueSupplyLimitError(
                     mintAddressMaxText,
-                    'Max mint per address',
+                    t('screen.TokenAdminForm.maxMintPerAddress', undefined, 'Max mint per address'),
                 );
                 if (addressLimitError) {
                     issues.push(addressLimitError);
                 } else if (maxMintText && compareDecimalStrings(mintAddressMaxText, maxMintText) === -1) {
-                    issues.push('Max mint per address cannot be less than max mint per transaction.');
+                    issues.push(t('screen.issueTokenForm.maxMintAddressBelowTransaction', undefined, "Max mint per address can't be less than max mint per transaction."));
                 }
             }
         }
         for (const [value, label] of [
-            [mintStartBlock.trim(), 'Start block'],
-            [mintStopBlock.trim(), 'Stop block'],
+            [mintStartBlock.trim(), t('issue.mintStartBlock', undefined, 'Start block')],
+            [mintStopBlock.trim(), t('issue.mintStopBlock', undefined, 'Stop block')],
         ]) {
             if (value && !/^\d+$/.test(value)) {
-                issues.push(`${label} must be a whole block height.`);
+                issues.push(t(
+                    'screen.issueTokenForm.wholeBlockHeight',
+                    { label },
+                    '{label} must be a whole block height.',
+                ));
             }
         }
         if (mintStartBlock.trim() && mintStopBlock.trim()
             && /^\d+$/.test(mintStartBlock.trim()) && /^\d+$/.test(mintStopBlock.trim())
             && compareDecimalStrings(mintStopBlock.trim(), mintStartBlock.trim()) === -1) {
-            issues.push('Stop block cannot be before start block.');
+            issues.push(t('screen.issueTokenForm.stopBlockOrder', undefined, "Stop block can't be before start block."));
         }
         for (const [value, label] of [
-            [allowList.trim(), 'Allow list'],
-            [blockList.trim(), 'Block list'],
+            [allowList.trim(), t('issue.allowList', undefined, 'Allow list')],
+            [blockList.trim(), t('issue.blockList', undefined, 'Block list')],
         ]) {
             if (value && (!/^\d+$/.test(value) || compareDecimalStrings(value, '0') !== 1)) {
-                issues.push(`${label} must be a positive list action index.`);
+                issues.push(t(
+                    'screen.issueTokenForm.positiveListIndex',
+                    { label },
+                    '{label} must be a positive list action index.',
+                ));
             }
         }
         if (locks.maxSupply && !isPositiveDecimal(supplyText)) {
-            issues.push('Max supply needs a positive cap before it can be locked.');
+            issues.push(t(
+                'screen.issueTokenForm.maxSupplyPositiveBeforeLock',
+                undefined,
+                'Max supply needs a positive cap before it can be locked.',
+            ));
         }
         // A field still showing its own error holds the last valid value, not
         // the text the user sees refused; composing that value would issue
         // something other than what the field says.
         for (const [key, label, invalidText] of [
-            ['supply', 'Max supply', 'must be zero or a positive number.'],
-            ['initialMint', 'Initial mint', 'must be zero or a positive number.'],
-            ['maxMint', 'Max mint per transaction', 'must be a positive number, or left blank for no limit.'],
-            ['mintAddressMax', 'Max mint per address', 'must be a positive number, or left blank for no limit.'],
+            ['supply', t('issue.maxSupply', undefined, 'Max supply'), t('screen.issueTokenForm.mustBeNonNegative', undefined, 'must be zero or a positive number.')],
+            ['initialMint', t('issue.initialMint', undefined, 'Initial mint'), t('screen.issueTokenForm.mustBeNonNegative', undefined, 'must be zero or a positive number.')],
+            ['maxMint', t('screen.TokenAdminForm.maxMintPerTransaction', undefined, 'Max mint per transaction'), t('screen.issueTokenForm.mustBePositiveOrBlank', undefined, 'must be a positive number, or left blank for no limit.')],
+            ['mintAddressMax', t('screen.TokenAdminForm.maxMintPerAddress', undefined, 'Max mint per address'), t('screen.issueTokenForm.mustBePositiveOrBlank', undefined, 'must be a positive number, or left blank for no limit.')],
         ]) {
             if (!amountInputErrors[key]) continue;
             if (!/decimal places/.test(String(amountInputErrors[key]))) {
-                issues.push(`${label} ${invalidText}`);
+                issues.push(t(
+                    'screen.issueTokenForm.fieldValidationMessage',
+                    { label, invalidText },
+                    '{label} {invalidText}',
+                ));
             } else {
                 issues.push(divisible
-                    ? `${label} can have at most 8 decimal places.`
-                    : `${label} must be a whole number for an indivisible token.`);
+                    ? t('screen.issueTokenForm.fieldPrecision', { label }, '{label} can have at most 8 decimal places.')
+                    : t('screen.issueTokenForm.fieldWhole', { label }, '{label} must be a whole number for an indivisible token.'));
             }
         }
         if (transferTo.trim() && !isValidIssueAddress(transferTo, descriptor)) {
-            issues.push('Transfer ownership address is not valid for the active network.');
+            issues.push(t('screen.issueTokenForm.invalidOwnershipAddress', undefined, "Transfer ownership address isn't valid for the active network."));
         }
         if (transferSupplyTo.trim() && !isValidIssueAddress(transferSupplyTo, descriptor)) {
-            issues.push('Initial mint destination is not valid for the active network.');
+            issues.push(t('screen.issueTokenForm.invalidInitialMintDestination', undefined, "Initial mint destination isn't valid for the active network."));
         } else if (transferSupplyTo.trim() && !actionParams.MINT_SUPPLY) {
             // A supply destination with no initial mint would be silently dropped
             // by the chain; say so instead of composing a transaction that does
             // less than the form showed.
-            issues.push('Sending the initial mint somewhere needs an initial mint above 0.');
+            issues.push(t('screen.issueTokenForm.initialMintDestinationNeedsMint', undefined, 'Sending the initial mint somewhere needs an initial mint above 0.'));
         }
         return { issues, queueAt };
     }
@@ -1178,8 +1233,11 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
     async function parentOwnershipError() {
         if (flowsLib.isDemoWallet(walletId)) return null;
         const parent = parentToken.trim();
-        const unconfirmed = `${parent} could not be confirmed as a token this wallet owns. `
-            + 'Check the ticker and your connection, then try again.';
+        const unconfirmed = t(
+            'screen.issueTokenForm.parentOwnershipUnconfirmed',
+            { parent },
+            "{parent} couldn't be confirmed as a token this wallet owns. Check the ticker and your connection, then try again.",
+        );
         if (typeof messaging?.getTokenInfo !== 'function') return unconfirmed;
         let info = null;
         try {
@@ -1191,10 +1249,18 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         if (!creator) return unconfirmed;
         const owned = (addressesByChain?.[chainId] || []).map((a) => a?.address);
         if (!owned.includes(creator)) {
-            return `This wallet does not own ${parent}. A subtoken can only be created by the owner of its parent.`;
+            return t(
+                'screen.issueTokenForm.parentNotOwned',
+                { parent },
+                "This wallet doesn't own {parent}. A subtoken can only be created by the owner of its parent.",
+            );
         }
         if (creator !== fromAddress?.address) {
-            return `${parent} is owned by another address in this wallet. Choose it in From as the address that pays the fee.`;
+            return t(
+                'screen.issueTokenForm.parentOwnedByAnotherAddress',
+                { parent },
+                '{parent} is owned by another address in this wallet. Choose it in From as the address that pays the fee.',
+            );
         }
         return null;
     }
@@ -1253,7 +1319,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         // A stop with no message is one the Fees field already shows itself; it still holds Review.
         if (feeStop?.formError) problems['form:fee'] = feeStop.formError;
         if (!formErrors.validate(problems) || feeStop) return;
-        const next = singleEncode ? () => { openConfirmScreen(); } : () => setStage('review');
+        const next = singleEncode ? () => { openConfirmScreen(); } : () => setStage('review'); // i18n-ignore: internal state identifier
         if (isSubtoken) { afterParentCheck(next); return; }
         next();
     }
@@ -1330,7 +1396,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
             });
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
             // The draft is the token this approval just created. Kept, it
             // comes back as "unfinished" and invites a second ISSUE of the
             // same ticker, which the chain refuses after the fee or, with a
@@ -1345,7 +1411,11 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                 chainId,
                 coinTicker,
                 mandatory: nativeFeeMandatory,
-                fallback: err?.message || 'Issue failed.',
+                fallback: err?.message || t(
+                    'screen.issueTokenForm.issueFailed',
+                    undefined,
+                    'Issue failed.',
+                ),
             }));
         }
     }
@@ -1356,7 +1426,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         if (!isWatcherMode && !isHwSource && (!signerReady && password.length === 0)) return;
         if (!isWatcherMode && isHwSource && hwStatus !== 'available') return;
         if (networkOffline) return;
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: internal state identifier
         setSubmitError(null);
         // The parent can change hands while Review sits open, and the chain
         // refuses the child after the fee, so the lookup runs again here.
@@ -1364,7 +1434,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
             const parentError = await parentOwnershipError();
             if (parentError) {
                 setSubmitError(parentError);
-                setStage('review');
+                setStage('review'); // i18n-ignore: internal state identifier
                 return;
             }
         }
@@ -1402,22 +1472,26 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
             }
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal state identifier
             draft.clear();
             setDraftPending(false);
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
                 isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
                     : submitFailureMessage(err, {
                         chainId,
                         coinTicker,
                         mandatory: nativeFeeMandatory,
-                        fallback: err?.message || 'Issue failed.',
+                        fallback: err?.message || t(
+                            'screen.issueTokenForm.issueFailed',
+                            undefined,
+                            'Issue failed.',
+                        ),
                     }),
             );
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal state identifier
             if (!isWatcherMode && !isHwSource) {
                 passwordRef.current?.focus();
                 passwordRef.current?.select();
@@ -1429,7 +1503,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         setResult(null);
         setAttempted(false); // a fresh form opens with no G22 marks
         setSubmitError(null);
-        setStage('form');
+        setStage('form'); // i18n-ignore: internal state identifier
     }
         const header = (
         <PageHeader
@@ -1514,7 +1588,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setSubmitError(null); setStage('form'); }}
+                onReject={() => { setSubmitError(null); setStage('form'); }} // i18n-ignore: internal state identifier
                 decoded={reviewDecoded}
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
@@ -1746,12 +1820,24 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
     // One-line summaries of the closed standard sections.
     const tokenSummary = joinSummary(
         issueTick.toUpperCase(),
-        isPositiveDecimal(supply) ? `${formatDisplayAmount(supply.trim())} max` : null,
-        divisible ? 'divisible' : 'not divisible',
+        isPositiveDecimal(supply)
+            ? t(
+                'screen.issueTokenForm.maximumSupplySummary',
+                { amount: formatDisplayAmount(supply.trim()) },
+                '{amount} max',
+            )
+            : null,
+        divisible
+            ? t('screen.issueTokenForm.divisible', undefined, 'divisible')
+            : t('screen.issueTokenForm.notDivisible', undefined, 'not divisible'),
     );
     const initialMintSummary = isPositiveDecimal(initialMint)
         ? joinSummaryParts([
-            `${formatDisplayAmount(initialMint.trim())} minted`,
+            t(
+                'screen.issueTokenForm.mintedAmount',
+                { amount: formatDisplayAmount(initialMint.trim()) },
+                '{amount} minted',
+            ),
             transferSupplyTo.trim() ? summaryLineWithAddress(t, 'send.summary.toAddress', 'address', transferSupplyTo) : null,
         ], ' ')
         : t('issue.summary.notSet');
@@ -1764,7 +1850,9 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
     const errorSections = new Set(Object.entries(formErrors.errors)
         .map(([key, message]) => (key === 'form:fee' ? 'fee' : issueErrorSection(message))));
     // G22 mark: shown once Issue Token was pressed, cleared as soon as filled.
-    const tickerMark = attempted && !ticker.trim() ? 'Ticker is required.' : undefined;
+    const tickerMark = attempted && !ticker.trim()
+        ? t('screen.DestroyForm.tickerIsRequired', undefined, 'Ticker is required.')
+        : undefined;
     // The empty Parent token field says what it is waiting for: the list
     // loading, a read that failed, or that a subtoken needs a token you own.
     let parentFieldPlaceholder = t('issue.parentTokenSelect');
@@ -1888,13 +1976,43 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                     if (fill.locks) setLocks(fill.locks);
                 }}
                 options={[
-                    { value: '', label: 'Select template', sub: 'Optional: fills in the usual settings.', icon: <Icon.PencilIcon /> },
-                    { value: 'meme', label: 'Meme token', sub: 'Fixed supply, locked, not divisible.', icon: <Icon.CoinsIcon /> },
+                    {
+                        value: '',
+                        label: t('issue.selectTemplate', undefined, 'Select template'),
+                        sub: t('screen.issueTokenForm.templateOptional', undefined, 'Optional: fills in the usual settings.'),
+                        icon: <Icon.PencilIcon />,
+                    },
+                    {
+                        value: 'meme',
+                        label: t('screen.issueTokenForm.memeToken', undefined, 'Meme token'),
+                        sub: t('screen.issueTokenForm.memeTokenTemplate', undefined, 'Fixed supply, locked, not divisible.'),
+                        icon: <Icon.CoinsIcon />,
+                    },
                     // Every token can pay dividends; no template has to be picked for it.
-                    { value: 'utility', label: 'Utility token', sub: 'Mintable, adjustable supply, divisible. Every token can pay dividends.', icon: <Icon.GearIcon /> },
-                    { value: 'collectible', label: 'Collectible', sub: 'One of a kind: supply 1, locked.', icon: <Icon.ImageIcon /> },
-                    { value: 'edition', label: 'Limited edition', sub: 'A fixed set; one per address to mint.', icon: <Icon.CopyIcon /> },
-                    { value: 'subtoken', label: 'Subtoken', sub: 'Named subtoken under a token you own.', icon: <Icon.LinkIcon /> },
+                    {
+                        value: 'utility',
+                        label: t('screen.issueTokenForm.utilityToken', undefined, 'Utility token'),
+                        sub: t('screen.issueTokenForm.utilityTokenTemplate', undefined, 'Mintable, adjustable supply, divisible. Every token can pay dividends.'),
+                        icon: <Icon.GearIcon />,
+                    },
+                    {
+                        value: 'collectible',
+                        label: t('screen.issueTokenForm.collectible', undefined, 'Collectible'),
+                        sub: t('screen.issueTokenForm.collectibleTemplate', undefined, 'One of a kind: supply 1, locked.'),
+                        icon: <Icon.ImageIcon />,
+                    },
+                    {
+                        value: 'edition',
+                        label: t('screen.issueTokenForm.limitedEdition', undefined, 'Limited edition'),
+                        sub: t('screen.issueTokenForm.limitedEditionTemplate', undefined, 'A fixed set; one per address to mint.'),
+                        icon: <Icon.CopyIcon />,
+                    },
+                    {
+                        value: 'subtoken',
+                        label: t('screen.TokenDetail.subtoken', undefined, 'Subtoken'),
+                        sub: t('screen.issueTokenForm.subtokenTemplate', undefined, 'Named subtoken under a token you own.'),
+                        icon: <Icon.LinkIcon />,
+                    },
                 ]}
             />
             {/* Network and From live in the From section above. */}
@@ -1993,7 +2111,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                         help={t('issue.sendInitialMintHint')}
                         value={transferSupplyTo}
                         onChange={(e) => setTransferSupplyTo(e.target.value)}
-                        onIconClick={() => { setContactsTarget('supply'); setContactsPickerOpen(true); }}
+                        onIconClick={() => { setContactsTarget('supply' /* i18n-ignore: internal state identifier */); setContactsPickerOpen(true); }}
                         aria-required="false"
                     />
                 </FormSection>
@@ -2164,7 +2282,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                         help={t('issue.allowListHelp')}
                         placeholder={t('issue.listNoneSet')}
                         valueText={listFieldText(allowListPick, allowList)}
-                        onOpenPicker={() => setListPickerFor('allow')}
+                        onOpenPicker={() => setListPickerFor('allow' /* i18n-ignore: internal state identifier */)}
                         onClear={() => { setAllowList(''); setAllowListPick(null); }}
                         clearLabel={t('issue.removeAllowList')}
                     />
@@ -2175,7 +2293,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                         help={t('issue.blockListHelp')}
                         placeholder={t('issue.listNoneSet')}
                         valueText={listFieldText(blockListPick, blockList)}
-                        onOpenPicker={() => setListPickerFor('block')}
+                        onOpenPicker={() => setListPickerFor('block' /* i18n-ignore: internal state identifier */)}
                         onClear={() => { setBlockList(''); setBlockListPick(null); }}
                         clearLabel={t('issue.removeBlockList')}
                     />
@@ -2268,7 +2386,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                         help={t('issue.transferOwnershipHint')}
                         value={transferTo}
                         onChange={(e) => setTransferTo(e.target.value)}
-                        onIconClick={() => { setContactsTarget('owner'); setContactsPickerOpen(true); }}
+                        onIconClick={() => { setContactsTarget('owner' /* i18n-ignore: internal state identifier */); setContactsPickerOpen(true); }}
                         aria-required="false"
                     />
                 </FormSection>

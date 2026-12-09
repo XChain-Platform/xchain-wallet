@@ -33,9 +33,40 @@ export const ACTION_ENTRIES_PATH = fileURLToPath(
 /** Raw source of the shared menu, for smokes that want their own regex. */
 export const actionEntriesSrc = readFileSync(ACTION_ENTRIES_PATH, 'utf8');
 
+const ENGLISH_NAMESPACE_PATHS = [
+    '../../packages/core/src/i18n/locales/en/actionsMenu.js',
+    '../../packages/core/src/i18n/locales/en/home.js',
+    '../../packages/core/src/i18n/locales/en/issue.js',
+    '../../packages/core/src/i18n/locales/en/market.js',
+    '../../packages/core/src/i18n/locales/en/palette.js',
+    '../../packages/core/src/i18n/locales/en/routes.js',
+    '../../packages/core/src/i18n/locales/en/screens/g07.js',
+    '../../packages/core/src/i18n/locales/en/screens/g09.js',
+    '../../packages/core/src/i18n/locales/en/screens/g13.js',
+    '../../packages/core/src/i18n/locales/en/screens/g14.js',
+    '../../packages/core/src/i18n/locales/en/walletMenu.js',
+].map((path) => fileURLToPath(new URL(path, import.meta.url)));
+
+const englishMessages = new Map();
+for (const path of ENGLISH_NAMESPACE_PATHS) {
+    for (const line of readFileSync(path, 'utf8').split('\n')) {
+        const match = line.match(/^\s*(['"])([^'"]+)\1:\s*(['"])(.*)\3,\s*$/);
+        if (!match) continue;
+        englishMessages.set(match[2], match[4].replace(/\\(['"\\])/g, '$1'));
+    }
+}
+
+function englishForKey(key) {
+    const value = englishMessages.get(key);
+    if (value === undefined) {
+        throw new Error(`${ACTION_ENTRIES_PATH}: no English value found for ${key}`);
+    }
+    return value;
+}
+
 /**
  * Entry defs parsed out of the shared module, by id.
- * @type {Map<string, { id: string, handler: string, label: string, labelKey: string, description: string }>}
+ * @type {Map<string, { id: string, handler: string, label: string, description: string }>}
  */
 export const actionEntries = new Map();
 
@@ -43,14 +74,13 @@ export const actionEntries = new Map();
 // scan is enough and keeps the helper free of a parser dependency. Reading
 // it as source (rather than importing it) is deliberate: these are smokes,
 // and they run under plain node with no bundler alias for @xchain-wallet/*.
-const DEF_RE = /\{\s*id:\s*'([^']+)',\s*handler:\s*'([^']+)',\s*(label|labelKey):\s*'((?:[^'\\]|\\.)*)',\s*description:\s*'((?:[^'\\]|\\.)*)',\s*\}/g;
+const DEF_RE = /\{\s*id:\s*'([^']+)',\s*handler:\s*'([^']+)',\s*labelKey:\s*'([^']+)',\s*descriptionKey:\s*'([^']+)',\s*\}/g;
 for (const m of actionEntriesSrc.matchAll(DEF_RE)) {
     actionEntries.set(m[1], {
         id: m[1],
         handler: m[2],
-        label: m[3] === 'label' ? m[4].replace(/\\'/g, "'") : '',
-        labelKey: m[3] === 'labelKey' ? m[4] : '',
-        description: m[5].replace(/\\'/g, "'"),
+        label: englishForKey(m[3]),
+        description: englishForKey(m[4]),
     });
 }
 

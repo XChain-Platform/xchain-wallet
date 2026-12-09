@@ -25,6 +25,14 @@ const messagingSource = readFileSync(
     resolve(process.cwd(), 'packages/web/src/messaging.js'),
     'utf8',
 );
+const messagingTransportSource = readFileSync(
+    resolve(process.cwd(), 'packages/web/src/messagingTransport.js'),
+    'utf8',
+);
+const startupMessagingSource = readFileSync(
+    resolve(process.cwd(), 'packages/web/src/startupMessaging.js'),
+    'utf8',
+);
 const dexSource = readFileSync(
     resolve(process.cwd(), 'packages/web/src/surfaces/dex.jsx'),
     'utf8',
@@ -195,9 +203,17 @@ describe('web startup imports', () => {
     });
 
     it('loads the in-page background host through one cached dynamic import', () => {
-        expect(messagingSource).toContain("import('./hostBridge.js')");
-        expect(messagingSource).toContain('memoizeRetryablePromise');
-        expect(messagingSource).not.toMatch(/from ['"]\.\/hostBridge\.js['"]/);
+        expect(messagingTransportSource).toContain("import('./hostBridge.js')");
+        expect(messagingTransportSource).toContain('memoizeRetryablePromise');
+        expect(messagingTransportSource).not.toMatch(/from ['"]\.\/hostBridge\.js['"]/);
+        expect(messagingSource).toContain("from './messagingTransport.js'");
+    });
+
+    it('loads the complete messaging facade outside the initial static graph', () => {
+        expect(appSource).toContain("import * as startupMessaging from './startupMessaging.js';");
+        expect(appSource).not.toMatch(/from ['"]\.\/messaging\.js['"]/);
+        expect(startupMessagingSource).toContain("import('./messaging.js')");
+        expect(startupMessagingSource).toContain('memoizeRetryablePromise');
     });
 
     it('defers command-palette demo fixtures until balances are requested', () => {
@@ -246,7 +262,7 @@ describe('web startup imports', () => {
             "const ShortcutHelp = lazyRoute(() => import('@xchain-wallet/core/shared/keyboard/ShortcutHelp.jsx'), 'ShortcutHelp');",
         );
         expect(appSource).toContain(
-            "const DevVariantBadge = lazyRoute(() => import('./DevVariantBadge.jsx'), 'DevVariantBadge');",
+            "const DevVariantBadge = lazyExport(() => import('./DevVariantBadge.jsx'), 'DevVariantBadge');",
         );
         expect(appSource).not.toMatch(/from '@xchain-wallet\/core\/shared\/commandPalette\/(CommandPalette\.jsx|commandRegistry\.js)'/);
         expect(appSource).not.toMatch(/from '@xchain-wallet\/core\/shared\/keyboard\/ShortcutHelp\.jsx'/);
@@ -319,6 +335,8 @@ describe('web startup imports', () => {
     it('keeps the native boot check off the aggregate core barrel', () => {
         expect(nativeVaultSource).not.toContain("from '@xchain-wallet/core'");
         expect(nativeVaultSource).toContain("from '../../../core/src/storage/backend.js'");
-        expect(nativeVaultSource).toContain("from '../../../core/src/crypto/kdf.js'");
+        expect(nativeVaultSource).not.toContain("from '../../../core/src/crypto/kdf.js'");
+        expect(nativeVaultSource).toContain('function bytesToBase64(bytes)');
+        expect(nativeVaultSource).toContain('function base64ToBytes(value)');
     });
 });

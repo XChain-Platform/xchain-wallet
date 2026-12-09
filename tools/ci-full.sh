@@ -85,6 +85,7 @@ CI_TIER_FULL_ONLY=(
   "coverage ratchet (test:unit:coverage)"
   "e2e: Playwright browsers"
   "e2e suite (test:e2e)"
+  "e2e-custom-servers suite"
 )
 DEFERRED=""
 ci_tier_deferred() {
@@ -146,6 +147,14 @@ export XCHAIN_DOCS_ROOT="${XCHAIN_DOCS_ROOT:-$SIB/xchain-documentation}"
 # on. A gate that cannot find its sibling must not be indistinguishable from a
 # gate whose sibling is fine.
 need_sib xchain-documentation
+
+# --- job: themes ----------------------------------------------------------
+if [ ! -f tools/themes/validate.mjs ]; then
+  run_tier "themes: validate packages" \
+    echo "Theme validator is not present yet; skipping theme validation."
+else
+  run_tier "themes: validate packages" node tools/themes/validate.mjs themes/
+fi
 
 # --- job: test-shard -------------------------------------------------------
 # GitHub runs this as vitest `--shard` legs of the unit tier plus one leg for
@@ -249,6 +258,12 @@ export XCHAIN_CI_FULL_VITEST_TIERS=1
 run_tier "e2e: Playwright browsers" pnpm exec playwright install --with-deps chromium
 run_tier "e2e suite (test:e2e)" env CI=1 pnpm test:e2e
 echo "ci:full: SKIPPED-BY-DESIGN e2e/Upload Playwright report: actions/upload-artifact is a GitHub-only step (and if: failure()); the report stays on disk at test/e2e/playwright-report/."
+
+# --- job: e2e-custom-servers -----------------------------------------------
+# The custom-server spec needs the production preview (vite build plus vite
+# preview) with its own Playwright config, so it runs as its own job.
+run_tier "e2e-custom-servers suite" env CI=1 pnpm exec playwright test --config test/e2e/playwright.custom-servers.config.js
+echo "ci:full: SKIPPED-BY-DESIGN e2e-custom-servers/Upload Playwright report: actions/upload-artifact is a GitHub-only step (and if: failure()); the report stays on disk at test/e2e/playwright-report/."
 
 # --- job: e2e --------------------------------------------------------------
 echo "ci:full: SKIPPED-BY-DESIGN e2e: an aggregator that fails unless every e2e-shard job succeeded; the section above runs the same tier unsharded in one process."

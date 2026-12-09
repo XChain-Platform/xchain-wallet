@@ -43,7 +43,7 @@ const messages = {
     'composeMessage.plainConfirm': 'Send this message as plain text? Anyone can read it on the blockchain.',
     'composeMessage.sendAsPlain': 'Send as plain text',
     'composeMessage.keepEncrypted': 'Keep encrypted',
-    'composeMessage.keyMissing': 'We don\'t know the recipient\'s public key yet, so we can\'t encrypt. They need to send a transaction first, or pick "Plain text" below.',
+    'composeMessage.keyMissing': 'We can\'t encrypt to this address yet, because its key only becomes known after it sends an XChain transaction. Pick "Plain text" below, or request their key.',
     'composeMessage.requestSession': 'Request Encrypted Session (Publish Your Key)',
     'composeMessage.keyRequestSent': 'Key request sent. Once they respond or send any transaction, you can message them encrypted.',
     'composeMessage.keyLookingUp': 'Looking up recipient\'s public key…',

@@ -304,7 +304,8 @@ assert.ok(/messaging\.signMultisigLocally/.test(route),
 // The screen must repeat the limit in the SAME words the signers throw
 // (LedgerSigner / TrezorSigner hwMusig2UnsupportedError), not the raw
 // qualified string those keep on err.cause for logs (#5082).
-assert.ok(/cannot[\s\S]{0,40}co-sign shared wallets yet/.test(route),
+assert.ok(
+    /(?=t\('screen\.MultisigSigningSession\.yourWalletPasswordUnlocksTheKeyThisApp', \{\}, "Your wallet password unlocks the key this app holds so it can add your signature\. A key kept on a hardware device can't co-sign shared wallets yet\. Update the device, or sign with this wallet's built-in signer\."\))t\('screen\.MultisigSigningSession\.yourWalletPasswordUnlocksTheKeyThisApp', \{\}, "Your wallet password unlocks the key this app holds so it can add your signature\. A key kept on a hardware device can't[\s\S]{0,40}co-sign shared wallets yet\. Update the device, or sign with this wallet's built-in signer\."\)/.test(route),
     'sign-screen surfaces the hardware-cosigner limit in the plain-language wording');
 assert.ok(/sign-locally/.test(route),
     'sign-screen has a sign-locally view state');

@@ -407,6 +407,8 @@ export const ALL_OS_TRIGGER_PATHS = [
     'packages/core/src/storage/',
     'packages/core/src/crypto/',
     'packages/core/src/schemas/',
+    // The stored settings record validates imported themes through this format.
+    'packages/core/src/theme/format/',
     // The stored upload record validates its size against this ceiling.
     'packages/core/src/flows/fileSizeLimits.js',
     'packages/core/src/registry/coinTicker.js',

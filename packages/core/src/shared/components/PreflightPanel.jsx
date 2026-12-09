@@ -33,6 +33,8 @@ import { isNetworkApprovalFinding, networkApprovalIsPartial } from '../utils/pre
 import { formatDecimalAmount } from '../utils/amountFormat.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/g01c.js';
+import '../../i18n/locales/en/screens/pinned15.js';
 import '../../i18n/locales/en/settings.js';
 
 // Tier-1 headline codes (xchain-sdk preflight constants.js). Duplicated as
@@ -142,39 +144,42 @@ export const NOTICE_COPY = Object.freeze({
         const total = f.data.subCommandCount;
         const accepted = f.data.accepted;
         if (Number.isInteger(total) && Number.isInteger(accepted) && accepted < total) {
-            return `The network accepted this transaction but did NOT confirm every command in it`
-                + ` (${accepted} of ${total} confirmed). The rest carry no network approval.`;
+            return t(
+                'screen.PreflightPanel.partialBatchApproval',
+                { accepted, total },
+                'The network accepted this transaction but did NOT confirm every command in it ({accepted} of {total} confirmed). The rest carry no network approval.',
+            );
         }
-        return 'The network checked this action and expects it to succeed.';
+        return t('screen.PreflightPanel.networkExpectsSuccess', {}, 'The network checked this action and expects it to succeed.');
     },
     // Covers both ways a Tier-1 verdict goes missing: the network was
     // unreachable, and the network answered but declined to judge (a
     // controller-bound action, a denylisted VM action, a fee-exempt reply).
     // The per-finding message beneath says which, so this line must be true of
     // either - "the network was not reached" was a lie on the declined half.
-    [DRYRUN_UNAVAILABLE]: 'A network verdict was not reached, so only local checks ran. This is not a network approval.',
+    [DRYRUN_UNAVAILABLE]: t('screen.PreflightPanel.networkVerdictUnavailable', undefined, "A network verdict was not reached, so only local checks ran. This isn't a network approval."),
     // One finding per command the network left unjudged. The SDK's sentence
     // names the position and the reason and renders as the detail; the headline
     // has to say what the silence MEANS, which "relying on client checks for
     // it" says only to someone who already knows the trust model.
-    [DRYRUN_SUBCOMMAND_UNJUDGED]: 'The network did not judge this command, so only local checks cover it. This is not a network approval of it.',
+    [DRYRUN_SUBCOMMAND_UNJUDGED]: t('screen.PreflightPanel.commandUnjudged', undefined, "The network did not judge this command, so only local checks cover it. This isn't a network approval of it."),
     // A disclosure, not a verdict: a probe carries no outputs, so the arbiter
     // reports the fees owed instead of checking they are paid. The SDK's text
     // is addressed to whoever SIZES the outputs, which is not the person this
     // screen is in front of, so the amounts render as the detail and the
     // headline says what it means for signing.
-    [DRYRUN_ORACLE_FEES_OWED]: 'This batch owes oracle usage fees the pre-flight cannot check are covered. Confirm the amounts below before signing.',
+    [DRYRUN_ORACLE_FEES_OWED]: t('screen.PreflightPanel.oracleFeesUnverified', undefined, "This batch owes oracle usage fees the pre-flight can't check are covered. Confirm the amounts below before signing."),
     // Say the check happens later: it fires on every order or swap with a numeric
     // expiration, and nothing is known to be past, whatever the code name says.
-    [EXPIRY_IN_PAST]: 'The network checks this trade\'s expiration when the transaction confirms. It was not checked here.',
+    [EXPIRY_IN_PAST]: t('screen.PreflightPanel.expirationNotChecked', {}, "The network checks this trade's expiration when the transaction confirms. It wasn't checked here."),
     // Cover both states in one line: an ownership give and a native-coin give carry
     // no data to tell them apart, and neither is drawn from a token balance.
-    [GIVE_NOT_BALANCE_MODE]: 'What this trade gives is not drawn from a token balance, so no balance check applies to it.',
+    [GIVE_NOT_BALANCE_MODE]: t('screen.PreflightPanel.noBalanceCheck', {}, "What this trade gives isn't drawn from a token balance, so no balance check applies to it."),
 });
 
 // Head a notice code with no entry above (a newer SDK, say) in neutral words, so
 // its report-reader text renders only as the detail, as warningText does.
-const NOTICE_FALLBACK = 'The pre-flight checks added a note about this action.';
+const NOTICE_FALLBACK = t('screen.PreflightPanel.noticeFallback', {}, 'The pre-flight checks added a note about this action.');
 
 /*
  * Resolve one notice into the headline the panel vouches for and the
@@ -333,12 +338,12 @@ export function PreflightPanel({ report, loading, acknowledged, onAcknowledge, b
     // The chip is the one thing a hurried user reads. A clean local pass with
     // no network answer is not "Looks good"; it is "nobody checked but us".
     // Neither is a pass the network gave the transaction but not its contents.
-    const chipText = report.verdict === 'fail' ? 'Will likely fail'
-        : report.verdict === 'warn' ? 'Review warnings'
-        : unreached ? 'Local checks only'
-        : partlyJudged ? 'Partly checked'
+    const chipText = report.verdict === 'fail' ? t('screen.PreflightPanel.willLikelyFail', {}, 'Will likely fail')
+        : report.verdict === 'warn' ? t('screen.PreflightPanel.reviewWarnings', {}, 'Review warnings')
+        : unreached ? t('screen.PreflightPanel.localChecksOnly', {}, 'Local checks only')
+        : partlyJudged ? t('screen.PreflightPanel.partlyChecked', {}, 'Partly checked')
         : !approved ? t('components.preflightPanel.notChecked')
-        : 'Looks good';
+        : t('screen.PreflightPanel.looksGood', {}, 'Looks good');
 
     return (
         <div

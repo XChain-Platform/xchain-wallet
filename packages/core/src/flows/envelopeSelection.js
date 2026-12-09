@@ -70,7 +70,7 @@ export function compiledPayloadByteLen(actionString, rawData, compression = null
     const stored = compression && compression.compressed === true
         ? Number(compression.storedLength)
         : NaN;
-    if (Number.isFinite(stored) && stored >= 0) rawBytes = Math.min(rawBytes, stored);
+    if (Number.isSafeInteger(stored) && stored >= 0) rawBytes = Math.min(rawBytes, stored);
     return actionBytes + pushPrefixSize(actionBytes) + rawBytes + pushPrefixSize(rawBytes);
 }
 

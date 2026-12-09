@@ -73,7 +73,7 @@ describe('My Tokens copy matches its ownership query (D-82)', () => {
         expect(container.textContent).not.toMatch(/issued any tokens/i);
     });
 
-    it('a token that arrived by TRANSFER is not labelled as issued', async () => {
+    it('a token that arrived by TRANSFER isn\'t labelled as issued', async () => {
         mountMyTokens({
             tokens: [{
                 tick: 'S18PROBE',
@@ -119,12 +119,12 @@ describe('My Tokens copy matches its ownership query (D-82)', () => {
         const container = mountMyTokens({ error: new Error('explorer offline') });
 
         await waitFor(() => {
-            expect(container.textContent).toMatch(/could not load your owned tokens/i);
+            expect(container.textContent).toMatch(/couldn't load your owned tokens/i);
         });
         expect(container.textContent).not.toMatch(/no owned tokens yet/i);
     });
 
-    it('the command-palette entry does not claim issuance scope', () => {
+    it('the command-palette entry doesn\'t claim issuance scope', () => {
         const commands = buildCommands({ navigate: () => {} });
         const entry = commands.find((c) => c.id === 'nav-my-tokens');
 

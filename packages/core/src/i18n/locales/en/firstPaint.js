@@ -124,13 +124,22 @@ const messages = {
     'components.routeErrorBoundary.thisScreenCouldNotBe': "This screen couldn't be shown",
     'components.routeErrorBoundary.somethingWentWrongWhileShowing':
         'Something went wrong while showing this screen. Try again or go to Home.',
+    'components.routeErrorBoundary.thisScreenCouldNotBeLoaded': "This screen couldn't be loaded",
+    'components.routeErrorBoundary.partOfTheWalletDidNotLoad': "Part of the wallet didn't load correctly. Try again or go to Home.",
     'components.toastHost.more': '+{hiddenCount} more',
     'components.toastHost.dismissNotification': 'Dismiss notification',
     'components.demoExitConfirm.exitDemoAndDeleteIts': 'Exit demo and delete its data?',
     'components.watchOnlyBadge.watchOnlyWallet': 'Another phone signs for this wallet',
     'components.watchOnlyBadge.watchOnly': 'Signs on another phone',
+    'tokenDetail.tabs.actions': 'Actions',
     'ui.input.capsLockIsOn': 'Caps Lock is on',
     'ui.pageHeader.backToPreviousScreen': 'Back to previous screen',
+    'multisig.signingLink.invalid': 'This isn\'t a valid multisig signing link.',
+    'multisig.signingLink.missingRequest': 'This signing link doesn\'t contain a signing request.',
+    'multisig.signingLink.tooLarge': 'This signing link is too large to open safely.',
+    'multisig.signingLink.badEncoding': 'This signing link contains invalid encoded data.',
+    'multisig.signingLink.badRequest': 'This signing link contains an invalid signing request.',
+    'multisig.signingLink.requestOnly': 'This link isn\'t a multisig signing request.',
 };
 
 addEnglish(messages);

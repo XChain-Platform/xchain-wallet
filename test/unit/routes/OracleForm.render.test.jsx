@@ -49,7 +49,7 @@ describe('OracleForm rendering', () => {
         // G122: the standard Token field and the Fiat currency field.
         expect(screen.getByRole('button', { name: 'Token: PRICE on Bitcoin' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Fiat currency: USD, US Dollar' })).toBeInTheDocument();
-        expect(await screen.findByText(/has not published any prices yet/i)).toBeInTheDocument();
+        expect(await screen.findByText(/hasn't published any prices yet/i)).toBeInTheDocument();
         expect(oracleFeeds).toHaveBeenCalledWith({ chainId: CHAIN, address: ADDRESS.address });
     });
 

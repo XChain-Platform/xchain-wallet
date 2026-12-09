@@ -1,0 +1,77 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC – https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of XChain Platform. Licensed under the GNU Affero
+// General Public License v3.0 or later; see LICENSE.md. A commercial
+// license (without AGPL source-disclosure terms) is available -
+// contact legal@dankest.llc.
+
+const messages = {
+    'tokenDetail.rangeChange': 'التغير خلال {range}. {change}',
+    'tokenDetail.tabs.label': 'عرض العملة أو الرمز المميز',
+    'tokenDetail.tabs.details': 'التفاصيل',
+    'tokenDetail.tabs.files': 'ملفات',
+    'tokenDetail.tabs.history': 'السجل',
+    'tokenDetail.history.label': 'سجل {tick}',
+    'tokenDetail.history.loading': 'جارٍ تحميل السجل',
+    'tokenDetail.history.emptyTitle': 'لا يوجد سجل لـ {tick} حتى الآن',
+    'tokenDetail.history.emptyBody': 'تظهر هنا عمليات الإرسال والاستقبال والإجراءات الأخرى ذات {tick}.',
+    'tokenDetail.history.failedTitle': 'السجل غير متاح',
+    'tokenDetail.history.failedBody': 'تعذرت قراءته الآن. حاول مرة أخرى بعد قليل.',
+    'tokenDetail.history.noMatchTitle': 'لا يوجد سجل مطابق',
+    'tokenDetail.history.noMatchBody': 'جرّب اسمًا أو ملاحظة أو عنوانًا أو طرفًا مقابلًا آخر.',
+    'tokenDetail.actions.label': 'إجراءات لـ {tick}',
+    'tokenDetail.actions.send': 'أرسل',
+    'tokenDetail.actions.receive': 'تلقي',
+    'tokenDetail.actions.exchange': 'تداول',
+    'tokenDetail.actions.priceAlert': 'تنبيه السعر',
+    'tokenDetail.actions.explorerTitle': 'افتح {tick} في المستكشف XChain',
+    'tokenDetail.actions.manage': 'إدارة الرمز المميز',
+    'tokenDetail.actions.ownerHeading': 'لقد أصدرت هذا الرمز المميز',
+    'tokenDetail.actions.needsNetwork': 'يحتاج إلى اتصال بالشبكة.',
+    'tokenDetail.actions.needsBalance': 'يحتاج إلى رصيد {tick}.',
+    'tokenDetail.actions.needsPrice': 'يحتاج إلى السعر الحالي.',
+    'tokenDetail.actions.needsSigner': 'يحتاج إلى محفظة يمكنها التوقيع؛ هاتف آخر يوقع على هذا.',
+    'tokenDetail.actions.empty': 'لا توجد إجراءات متاحة لهذا الأصل.',
+    'tokenDetail.actions.stopWatching': 'إيقاف المراقبة',
+    'tokenDetail.actions.listSaveFailed': 'تعذر حفظ هذا التغيير. حاول ثانية.',
+    'tokenDetail.actionDescriptions.stopWatching': 'أزل {tick} من الرموز المميزة التي تراقبها',
+    'tokenDetail.actionDescriptions.pin': 'احتفظ بـ {tick} أولاً في الأرصدة',
+    'tokenDetail.actionDescriptions.unpin': 'توقف عن الاحتفاظ بـ {tick} أولاً في الأرصدة',
+    'tokenDetail.actionDescriptions.hide': 'قم بطي {tick} ضمن إظهار المخفي',
+    'tokenDetail.actionDescriptions.unhide': 'إظهار {tick} في الأرصدة مرة أخرى',
+    'tokenDetail.actionDescriptions.send': 'أرسل {tick} إلى عنوان أو جهة اتصال',
+    'tokenDetail.actionDescriptions.receive': 'إظهار عنوان يستلم {tick}',
+    'tokenDetail.actionDescriptions.exchange': 'تداول {tick} في السوق',
+    'tokenDetail.actionDescriptions.priceAlert': 'احصل على تنبيه عندما يتحرك سعر {tick}',
+    'tokenDetail.actionDescriptions.manage': 'السكّ والقفل والتوزيع والمزيد لـ {tick}',
+    'tokenDetail.actionDescriptions.destroy': 'احرق جزءًا من {tick} الخاص بك إلى الأبد',
+    'tokenDetail.actionDescriptions.sweep': 'نقل كل رصيد من عنوان إلى آخر',
+    'tokenDetail.actionDescriptions.dispenser': 'بيع {tick} من موزع بسعرك',
+    'tokenDetail.actionDescriptions.dispenserExplorer': 'ابحث عن الموزعات المفتوحة التي تبيع {tick}',
+    'tokenDetail.actionDescriptions.airdrop': 'أرسل {tick} إلى قائمة العناوين',
+    'tokenDetail.actionDescriptions.swap': 'قم بالتداول {tick} مقابل رمز مميز آخر في خطوة واحدة',
+    'tokenDetail.actionDescriptions.crossChainSwap': 'تداول {tick} مقابل رمز مميز على سلسلة أخرى',
+    'tokenDetail.actionDescriptions.bridgeMove': 'انقل {tick} إلى سلسلة أخرى',
+    'tokenDetail.actionDescriptions.mint': 'إضافة معروض جديد من {tick}',
+    'tokenDetail.actionDescriptions.lock': 'قفل إعدادات {tick} للأبد',
+    'tokenDetail.actionDescriptions.description': 'قم بتغيير الوصف الموجود على السلسلة لـ {tick}',
+    'tokenDetail.actionDescriptions.transfer': 'سلّم ملكية {tick} إلى عنوان آخر',
+    'tokenDetail.actionDescriptions.oracle': 'انشر قيمة {tick} بعملة ما',
+    'tokenDetail.actionDescriptions.dividend': 'ادفع لكل حامل لـ {tick} حسب حصته',
+    'tokenDetail.actionDescriptions.bridgeSettings': 'اختر السلاسل التي يمكن نقل {tick} إليها',
+    'tokenDetail.chart.price': 'مخطط الأسعار',
+    'tokenDetail.chart.value': 'مخطط القيمة',
+    'tokenDetail.chart.balance': 'مخطط الرصيد',
+    'tokenDetail.hero.showBalance': 'إظهار الرصيد في {unit}',
+    'tokenDetail.hero.showValue': 'إظهار القيمة في {unit}',
+    'tokenDetail.chart.valueOver': 'القيمة خلال {range}',
+    'tokenDetail.chart.balanceOver': 'الرصيد خلال {range}',
+    'tokenDetail.details.supplyCap': 'سقف العرض',
+    'tokenDetail.details.lockRow': '{name} قفل',
+    'tokenDetail.details.state': 'الحالة',
+};
+
+export default messages;

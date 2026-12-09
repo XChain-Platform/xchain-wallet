@@ -12,13 +12,15 @@ const read = (name) => readFileSync(resolve(screensDirectory, name), 'utf8');
 
 const manifest = {
     'BalancesScreen.swift': {
-        'accessibilityLabel: headerLabel(),': 1,
-        '.accessibilityLabel(Text(verbatim: requestLabel(model)))': 1,
-        '.accessibilityLabel(Text(verbatim: controlLabel(key)))': 2,
-        '.accessibilityLabel(Text(verbatim: rowLabel(index)))': 1,
+        '.accessibilityLabel(Text(LocalizedStringKey("w1.menu")))': 1,
+        '.accessibilityLabel(Text(verbatim: headerLabel()))': 1,
         '.accessibilityLabel(Text(verbatim: rowLabel(item.index)))': 1,
-        '.accessibilityLabel(Text(verbatim: accessibilityLabel))': 1,
-        '.accessibilityLabel(Text(verbatim: controlLabel(control)))': 1,
+    },
+    'WatchMenuScreen.swift': {
+        '.accessibilityLabel(Text(verbatim: controlLabel("w1.amounts")))': 1,
+        '.accessibilityLabel(Text(verbatim: controlLabel("w1.noFiatTestNetworks")))': 1,
+        '.accessibilityLabel(Text(verbatim: controlLabel(key)))': 2,
+        '.accessibilityLabel(Text(verbatim: countLabel(key, count: count)))': 1,
     },
     'TokenDetailScreen.swift': {
         '.accessibilityLabel(Text(verbatim: identityLabel()))': 2,
@@ -41,9 +43,8 @@ const manifest = {
 };
 
 const expectedLabelFunctions = {
-    'BalancesScreen.swift': [
-        'headerLabel', 'rowLabel', 'requestLabel', 'controlLabel', 'controlLabel',
-    ],
+    'BalancesScreen.swift': ['headerLabel', 'rowLabel'],
+    'WatchMenuScreen.swift': ['controlLabel', 'countLabel'],
     'TokenDetailScreen.swift': [
         'identityLabel', 'amountLabel', 'factLabel', 'controlLabel',
     ],

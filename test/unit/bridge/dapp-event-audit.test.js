@@ -182,6 +182,25 @@ describe('dApp event fanout audit', () => {
         );
     });
 
+    it('sends no account records for a legacy poisoned sign-in grant', async () => {
+        const events = eventStub();
+        await notifyAccountsChanged({
+            events,
+            accounts: [
+                { id: 'account-1', name: 'Primary' },
+                { id: 'account-2', name: 'Other' },
+            ],
+            changedAccountIds: ['account-1'],
+            sites: [{
+                ...site('legacy', ORIGIN),
+                permissions: { accounts: [], addresses: ['imported-address'] },
+            }],
+        });
+
+        expect(events.accountsChanged).toHaveBeenCalledOnce();
+        expect(events.accountsChanged).toHaveBeenCalledWith(ORIGIN, []);
+    });
+
     it('disconnects each persisted origin once and ignores invalid site rows', async () => {
         const events = eventStub();
         await notifyDisconnectedSites({

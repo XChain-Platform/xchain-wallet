@@ -11,8 +11,8 @@
 import { useContext } from 'react';
 import { ShellNoticesContext } from '../shared/components/noticesRoute.js';
 import { useHideReachabilityNotice } from '../shared/components/hideReachabilityNotice.js';
-import { Button } from './Button.jsx';
-import { AlertCircleIcon, CircleCheckIcon, InfoIcon, RefreshIcon, XIcon } from './icons/index.jsx';
+import { StartupButton as Button } from './StartupButton.jsx';
+import { AlertCircleIcon, CircleCheckIcon, InfoIcon, RefreshIcon, XIcon } from './icons/startup.jsx';
 import { noticeToneProps } from './noticeTone.js';
 import styles from './StatusMessage.module.css';
 import { t } from '../i18n/index.js';

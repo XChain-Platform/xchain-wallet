@@ -36,6 +36,7 @@ import { HwFirmwareBanner } from './HwFirmwareBanner.jsx';
 import styles from './HwSignBlock.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/hardwareSign.js';
+import '../../i18n/locales/en/screens/g01b.js';
 
 // The notice tone for each device state; a state not listed (cancelled) reads as info.
 const STATUS_VARIANT = {
@@ -142,28 +143,84 @@ export function HwSignBlock({
 export function statusCopy(status, signerKind, chainId, detail) {
     switch (status) {
         case 'available':
-            return 'Ready. 1. Select the sign button below. 2. Review every detail on your device. 3. Approve on the device only if everything matches. To cancel, reject on the device; nothing will be signed.';
-        case 'wrong-app':
-            return `Open the ${ledgerAppNameFor(chainId) || 'correct'} app on your Ledger and try again.`;
-        case 'unsupported-network':
-            return `This device can't sign on ${coinNameFor(chainId) || 'this network'}. Use an address from a software wallet instead.`;
+            return t(
+                'screen.HwSignBlock.ready',
+                {},
+                'Ready. 1. Select the sign button below. 2. Review every detail on your device. 3. Approve on the device only if everything matches. To cancel, reject on the device; nothing will be signed.',
+            );
+        case 'wrong-app': {
+            const app = ledgerAppNameFor(chainId);
+            return app
+                ? t(
+                    'screen.HwSignBlock.openLedgerApp',
+                    { app },
+                    'Open the {app} app on your Ledger and try again.',
+                )
+                : t(
+                    'screen.HwSignBlock.openCorrectLedgerApp',
+                    {},
+                    'Open the correct app on your Ledger and try again.',
+                );
+        }
+        case 'unsupported-network': {
+            const network = coinNameFor(chainId);
+            return network
+                ? t(
+                    'screen.HwSignBlock.unsupportedNetwork',
+                    { network },
+                    "This device can't sign on {network}. Use an address from a software wallet instead.",
+                )
+                : t(
+                    'screen.HwSignBlock.unsupportedUnknownNetwork',
+                    {},
+                    "This device can't sign on this network. Use an address from a software wallet instead.",
+                );
+        }
         case 'locked':
             return signerKind === 'trezor'
-                ? 'Device is locked. Enter your PIN on the Trezor.'
-                : 'Device is locked. Unlock it and try again.';
+                ? t(
+                    'screen.HwSignBlock.trezorLocked',
+                    {},
+                    'Device is locked. Enter your PIN on the Trezor.',
+                )
+                : t(
+                    'screen.HwSignBlock.deviceLocked',
+                    {},
+                    'Device is locked. Unlock it and try again.',
+                );
         case 'disconnected':
             return detail
-                ? `Device not detected. ${userFacingMessage(detail, 'Check its connection, unlock it, and try again.')}`
-                : 'Device not detected. Check its connection, unlock it, and try again.';
+                ? t('screen.HwSignBlock.deviceNotDetectedDetail', {
+                    detail: userFacingMessage(detail, t(
+                        'screen.HwSignBlock.connectionAdvice',
+                        {},
+                        'Check its connection, unlock it, and try again.',
+                    )),
+                }, 'Device not detected. {detail}')
+                : t(
+                    'screen.HwSignBlock.deviceNotDetected',
+                    {},
+                    'Device not detected. Check its connection, unlock it, and try again.',
+                );
         case 'not-connected':
             // Approve opens the hardware sign page, whose Try again reconnects it.
             return t('hardwareSign.notConnected', { vendor: signerKind === 'trezor' ? 'Trezor' : 'Ledger' });
         case 'cancelled':
-            return 'Signing was cancelled on your device. Nothing was signed. Review the details and try again when you are ready.';
+            return t(
+                'screen.HwSignBlock.signingCancelled',
+                {},
+                'Signing was cancelled on your device. Nothing was signed. Review the details and try again when you are ready.',
+            );
         case 'error':
             return detail
-                ? `Couldn't reach device. ${userFacingMessage(detail, 'Check the connection and try again.')}`
-                : "Couldn't reach device.";
+                ? t('screen.HwSignBlock.reachDeviceDetail', {
+                    detail: userFacingMessage(detail, t(
+                        'screen.HwSignBlock.reachDeviceAdvice',
+                        {},
+                        'Check the connection and try again.',
+                    )),
+                }, "Couldn't reach device. {detail}")
+                : t('screen.HwSignBlock.reachDevice', {}, "Couldn't reach device.");
         default:
             return '';
     }

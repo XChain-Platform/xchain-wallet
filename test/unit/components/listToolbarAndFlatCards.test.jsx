@@ -62,7 +62,7 @@ describe('Dispensers icon', () => {
         expect(read('packages/core/src/shared/walletMenu.js'))
             .toMatch(/id: 'dispensers-list'[^\n]*icon: 'DollarIcon'/);
         expect(read('packages/core/src/shared/components/LeftNav.jsx'))
-            .toMatch(/walletMenuRow\(id\)[\s\S]*Icon\[row\.icon\]/);
+            .toMatch(/walletMenuRow\(id\)[\s\S]*NAV_ICONS\[row\.icon\]/);
     });
 });
 

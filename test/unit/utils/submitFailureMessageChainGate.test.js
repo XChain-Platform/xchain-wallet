@@ -38,7 +38,7 @@ describe('chainGateErrorMessage', () => {
 
     it('names the action by its display label', () => {
         expect(chainGateErrorMessage(new Error(GATE_ERRORS[0]))).toMatch(/^Stake version 1 works only on Bitcoin\./);
-        expect(chainGateErrorMessage(new Error(GATE_ERRORS[2]))).toMatch(/^Bridge transfer version 1 cannot be sent/);
+        expect(chainGateErrorMessage(new Error(GATE_ERRORS[2]))).toMatch(/^Bridge transfer version 1 can't be sent/);
     });
 
     it('returns null for an unrelated error', () => {

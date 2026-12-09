@@ -29,10 +29,12 @@
 
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { flows } from '../../../packages/core/src/index.js';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -92,7 +94,7 @@ assert.ok(/supportedActions\.includes\('DEPLOY'\)/.test(formSrc),
     'DeployContractForm derives its chain list from supportedActions, not a pinned coin');
 assert.ok(!/VM_COIN/.test(formSrc),
     'DeployContractForm keeps no second hard-coded copy of the contract chain gate');
-assert.ok(/Contracts can only be published on \$\{where\}/.test(formSrc),
+assert.ok(/(?:Contracts can only be published on \$\{where\}|t\('screen\.DeployContractForm\.contractsCanOnlyBePublishedOnUseReceive', \{ where: where \}, "Contracts can only be published on \{where\}\. Use Receive on one of those networks to generate an address before publishing\."\))/.test(formSrc),
     'DeployContractForm names the allowed chains from the registry in the no-address state');
 
 // The code checks run by themselves after typing pauses (operator ruling
@@ -103,9 +105,9 @@ for (const label of ['Validate Code', 'Estimate Size', 'Suggest Gas']) {
 }
 assert.ok(/setTimeout\(\(\) => \{ runCodeChecks\(\); \}, CODE_CHECK_DELAY_MS\)/.test(formSrc),
     'DeployContractForm runs validation, size and gas once typing pauses');
-assert.ok(formSrc.includes('label="Use Suggested Gas"'),
+assert.ok(/label=(?:"Use Suggested Gas"|\{t\('screen\.DeployContractForm\.useSuggestedGas', \{\}, "Use Suggested Gas"\)\})/.test(formSrc),
     'DeployContractForm puts the gas suggestion back from an icon inside the Gas limit field');
-assert.ok(/<FormAction\s+icon=\{<Icon\.UploadIcon \/>\}[\s\S]*?>\s*Publish Contract\s*<\/FormAction>/.test(formSrc),
+assert.ok(/<FormAction\s+icon=\{<Icon\.UploadIcon \/>\}[\s\S]*?>\s*\{t\('screen\.DeployContractForm\.publishContract', \{\}, 'Publish Contract'\)\}\s*<\/FormAction>/.test(formSrc),
     'DeployContractForm labels its main action Publish Contract, the standard green full-width action, in every mode');
 assert.ok(formSrc.includes('Contract published.'),
     'DeployContractForm confirms a successful publication');
@@ -212,12 +214,15 @@ for (const [shell, msgPath] of [
 // --- 7. ContractsList onDeploy + App.jsx wiring -----------------------
 
 const listSrc = readFileSync(join(sharedRoutes, 'ContractsList.jsx'), 'utf8');
+const rawListSrc = await readFile(join(sharedRoutes, 'ContractsList.jsx'), 'utf8');
 assert.ok(/\[props\.onDeploy\]/.test(listSrc) || /props\.onDeploy/.test(listSrc),
     'ContractsList documents the onDeploy prop');
 assert.ok(/onDeploy\s*\}/.test(listSrc),
     'ContractsList destructures onDeploy');
-assert.ok(/onDeploy \?\s*\(?\s*<Button[\s\S]*?onClick=\{onDeploy\}[\s\S]*?Publish contract/.test(listSrc),
+assert.ok(/\{onDeploy \?\s*\([\s\S]*?<Button[\s\S]*?title=\{t\('walletMenu\.row\.publishContract'[\s\S]*?onClick=\{onDeploy\}/.test(rawListSrc),
     'ContractsList renders the Publish contract button only when onDeploy is passed');
+assert.equal(en['walletMenu.row.publishContract'], 'Publish contract',
+    'ContractsList Publish contract button keeps its English copy');
 
 for (const [shell, appPath] of [
     ['popup', join(ext, 'src', 'popup', 'App.jsx')],

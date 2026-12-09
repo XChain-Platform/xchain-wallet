@@ -21,15 +21,10 @@
 // number); otherwise `unavailable` (thin replica / pre-commitment), and
 // `pending` while proofs are still in flight.
 //
-// The fan-out runs once per (chain, address, token) SET per session, not
-// once per poll: Home hands this hook a new `balances` object every
-// balance refresh even when nothing changed, so keying the
-// effect on that object re-verified every job every 20 seconds (two
-// uncached explorer reads per job, against 60/min limiters; see the spec's
-// D18/C13). `proofJobsSignature` collapses `balances` to the sorted set of
-// job keys the poll produced; the effect re-fires only when that set
-// changes (a token arriving or leaving an address), never on identity
-// alone.
+// The fan-out runs once per (chain, address, token) set while this hook is
+// mounted. Home hands this hook a new `balances` object every refresh, but a
+// quantity-only change does not re-run proofs. A changed messaging instance
+// does re-run them, so a trust-root or replica change cannot reuse a verdict.
 //
 // Each verdict also carries the `trust` tier the proof was checked under
 // (`pinned` = an out-of-band launch trust root, `explorer` = the explorer
@@ -50,11 +45,12 @@ const POOL = 6;
  * per-address balances shape. Only token rows are provable; the native coin
  * is intentionally skipped (it is not in the state SMT).
  *
- * @param {Record<string, Array<{ address: string, balances?: { tokens?: Array<{ tick?: string }> } }>> | null} balances
+ * @param {Record<string, Array<{ address: string, balances?: { tokens?: Array<{ tick?: string, quantity?: string | number }> } }>> | null} balances
  * @returns {Array<{ chainId: string, address: string, tick: string, key: string }>}
  */
 export function collectBalanceJobs(balances) {
     const jobs = [];
+    const seen = new Set();
     if (!balances || typeof balances !== 'object') return jobs;
     for (const [chainId, entries] of Object.entries(balances)) {
         if (!Array.isArray(entries)) continue;
@@ -63,7 +59,15 @@ export function collectBalanceJobs(balances) {
             if (!Array.isArray(toks)) continue;
             for (const t of toks) {
                 if (!t || typeof t.tick !== 'string' || !t.tick) continue;
-                jobs.push({ chainId, address: entry.address, tick: t.tick, key: `${chainId}:${t.tick}` });
+                const identity = JSON.stringify([chainId, entry.address, t.tick]);
+                if (seen.has(identity)) continue;
+                seen.add(identity);
+                jobs.push({
+                    chainId,
+                    address: entry.address,
+                    tick: t.tick,
+                    key: `${chainId}:${t.tick}`,
+                });
             }
         }
     }
@@ -72,24 +76,21 @@ export function collectBalanceJobs(balances) {
 
 /**
  * Collapse the per-address `balances` shape to a stable signature of the
- * proof jobs it produces: the sorted `chainId:address:tick` keys, joined by
- * '|'. Two structurally equal `balances` objects (even under a new object
+ * proof jobs it produces: the sorted chain/address/tick keys, joined
+ * by '|'. Two structurally equal `balances` objects (even under a new object
  * identity, as Home hands down every poll) yield the same string, so a
  * `useEffect` keyed on this instead of on `balances` itself does not re-fire
- * on a poll that changed nothing. The amount is deliberately left out: a
- * badge only claims the explorer can back a number for the pair at a
- * checkpoint, not that the displayed amount matches (C29), so an amount
- * tick does not need a re-verify; a token arriving or leaving an address
- * does, and that is exactly what changes the key set.
+ * on a poll that changed nothing. Quantity is deliberately excluded per C29:
+ * the badge proves checkpoint backing for the pair, not the displayed amount.
  *
- * @param {Record<string, Array<{ address: string, balances?: { tokens?: Array<{ tick?: string }> } }>> | null} balances
+ * @param {Record<string, Array<{ address: string, balances?: { tokens?: Array<{ tick?: string, quantity?: string | number }> } }>> | null} balances
  * @returns {string}
  */
 export function proofJobsSignature(balances) {
     const jobs = collectBalanceJobs(balances);
     if (jobs.length === 0) return '';
     return jobs
-        .map((j) => `${j.chainId}:${j.address}:${j.tick}`)
+        .map((j) => JSON.stringify([j.chainId, j.address, j.tick]))
         .sort()
         .join('|');
 }
@@ -126,12 +127,16 @@ export function reduceBalanceVerdict(a) {
 /**
  * @param {object} params
  * @param {{ verifyBalance?: (req: { chainId: string, address: string, tick: string }) => Promise<{ status: string, reason: string | null, trust?: string }> }} params.messaging
- * @param {Record<string, Array<{ address: string, balances?: { tokens?: Array<{ tick?: string }> } }>> | null} params.balances
+ * @param {Record<string, Array<{ address: string, balances?: { tokens?: Array<{ tick?: string, quantity?: string | number }> } }>> | null} params.balances
  * @param {boolean} params.enabled
  * @returns {Record<string, { status: 'verified' | 'failed' | 'unavailable' | 'pending', reason: string | null, trust: 'pinned' | 'explorer' }>}
  */
 export function useProofVerification({ messaging, balances, enabled }) {
     const [verifyMap, setVerifyMap] = useState(/** @type {Record<string, any>} */ ({}));
+    const sessionRef = useRef(/** @type {{ messaging: any, verified: Map<string, any> }} */ ({
+        messaging: null,
+        verified: new Map(),
+    }));
     const sig = proofJobsSignature(balances);
 
     useEffect(() => {
@@ -146,26 +151,56 @@ export function useProofVerification({ messaging, balances, enabled }) {
         }
 
         let cancelled = false;
-        // Seed every row as pending; tally per key as verdicts arrive.
+        if (sessionRef.current.messaging !== messaging) {
+            sessionRef.current = { messaging, verified: new Map() };
+        }
+        const settled = sessionRef.current.verified;
+        const todo = [];
+        // Seed every row, folding successful checks from this mount before new work starts.
         const agg = new Map(); // key -> { total, done, failed, verified, pinned, lastReason }
-        const seed = {};
         for (const j of jobs) {
             const a = agg.get(j.key) || { total: 0, done: 0, failed: 0, verified: 0, pinned: 0, lastReason: null };
             a.total += 1;
             agg.set(j.key, a);
-            seed[j.key] = { status: 'pending', reason: null, trust: 'explorer' };
+        }
+        for (const j of jobs) {
+            const identity = JSON.stringify([j.chainId, j.address, j.tick]);
+            const kept = settled.get(identity);
+            if (!kept) {
+                todo.push({ ...j, identity });
+                continue;
+            }
+            const a = agg.get(j.key);
+            a.done += 1;
+            a.verified += 1;
+            if (kept.trust === 'pinned') a.pinned += 1;
+        }
+        const seed = {};
+        for (const [key, a] of agg) {
+            seed[key] = {
+                status: reduceBalanceVerdict(a),
+                reason: null,
+                trust: reduceBalanceTrust(a),
+            };
         }
         setVerifyMap(seed);
 
         let cursor = 0;
         const worker = async () => {
-            while (!cancelled && cursor < jobs.length) {
-                const j = jobs[cursor++];
+            while (!cancelled && cursor < todo.length) {
+                const j = todo[cursor++];
                 let res;
                 try {
                     res = await messaging.verifyBalance({ chainId: j.chainId, address: j.address, tick: j.tick });
                 } catch (e) {
                     res = { status: 'unavailable', reason: e && e.message ? String(e.message) : 'verify failed' };
+                }
+                if (res?.status === 'verified') {
+                    settled.set(j.identity, {
+                        status: 'verified',
+                        reason: null,
+                        trust: res.trust === 'pinned' ? 'pinned' : 'explorer',
+                    });
                 }
                 if (cancelled) return;
                 const a = agg.get(j.key);
@@ -186,10 +221,18 @@ export function useProofVerification({ messaging, balances, enabled }) {
             }
         };
 
-        const pool = Math.min(POOL, jobs.length);
-        Promise.all(Array.from({ length: pool }, () => worker())).catch(() => { /* per-job errors already folded in */ });
+        // A task boundary keeps proof traffic behind the first committed balance
+        // render. The worker pool bounds the explorer fan-out.
+        const startTimer = todo.length > 0 ? globalThis.setTimeout(() => {
+            const pool = Math.min(POOL, todo.length);
+            Promise.all(Array.from({ length: pool }, () => worker()))
+                .catch(() => { /* per-job errors already folded in */ });
+        }, 0) : null;
 
-        return () => { cancelled = true; };
+        return () => {
+            cancelled = true;
+            if (startTimer !== null) globalThis.clearTimeout(startTimer);
+        };
     // `sig` captures the set of (chain, address, tick) jobs; `balances`
     // identity changes on every poll (Home hands down a new object every
     // balance refresh) but its job set, and thus the work, does

@@ -52,8 +52,8 @@
 // would NOT have quietly reported an -style encoder crash as a
 //    success, before the same inputs are sent for real.
 
-import { randomBytes } from 'node:crypto';
 import { createWallet, expect, openPaletteCommand, test } from '../../fixtures/wallet.js';
+import { newSigningKey } from '../../fixtures/signingKey.js';
 import {
     ENCODER_URL,
     EXPLORER_URL,
@@ -87,12 +87,13 @@ const UNSTAKE_PARTIAL = '30';
 const UNSTAKE_FAKED = '25';
 const TOPUP_AMOUNT = '20';
 
-/** A fresh, syntactically-valid 64-hex signing key. The indexer regexes the
- * shape (`/^[0-9a-fA-F]{64}$/`) and never checks it is a point on the
- * Ed25519 curve - unstake.js/stake.js validate format only - so a random
- * key is exactly what Session 4's "generated Ed25519 signing pubkey" did. */
+/** A fresh Ed25519 signing key. A new-key STAKE is VALID only with a KEY_PROOF
+ * signed by that key, so the spec keeps the secret for the form's proof step. */
+let signingSeed = '';
 function newSigningPubkey() {
-    return randomBytes(32).toString('hex');
+    const key = newSigningKey();
+    signingSeed = key.seed;
+    return key.pubkey;
 }
 
 async function explorerJson(path) {
@@ -277,6 +278,7 @@ test.describe('STAKE -> UNSTAKE lifecycle on regtest (partial unstake, re-driven
                 'the stake form signs with the funded address').toBe(staker);
 
             await fieldByLabel(main, 'Signing public key').fill(pubkey);
+            await fieldByLabel(main, 'Signing key secret').fill(signingSeed);
             // Auto-detect (new-vs-topup) is what StakeForm actually gates the
             // wire's VERSION on; wait for it rather than trusting the radio's
             // default, so a detection regression would fail HERE, not silently

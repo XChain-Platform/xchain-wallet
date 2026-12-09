@@ -46,14 +46,17 @@ import {
 import { NetworkRowList } from './NetworkRowsPage.jsx';
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/settings.js';
+import '../../../i18n/locales/en/ui.js';
+import '../../../i18n/locales/en/screens/g02a.js';
+import '../../../i18n/locales/en/screens/pinned16.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
 const STRATEGIES = /** @type {const} */ ([
-    { value: 'low', label: 'Low' },
-    { value: 'normal', label: 'Normal' },
-    { value: 'fast', label: 'Fast' },
-    { value: 'custom', label: 'Custom' },
+    { value: 'low', label: t('screen.FeesSection.low', {}, 'Low') },
+    { value: 'normal', label: t('ui.feeSelector.normal', {}, 'Normal') },
+    { value: 'fast', label: t('ui.feeSelector.fast', {}, 'Fast') },
+    { value: 'custom', label: t('ui.feeSelector.custom', {}, 'Custom') },
 ]);
 
 // One network's fee page: plain fields 8px apart (G80), no card and no
@@ -146,7 +149,7 @@ export function FeesNetworkPage({ chainId }) {
             rollback?.();
             setSaveErrors((current) => ({
                 ...current,
-                [chainId]: 'Could not save this fee setting. Try again.',
+                [chainId]: t('screen.FeesSection.saveFailed', undefined, "Couldn't save this fee setting. Try again."),
             }));
             // eslint-disable-next-line no-console
             console.error(`fees.${chainId} update failed:`, err);
@@ -228,7 +231,7 @@ export function FeesNetworkPage({ chainId }) {
                                         if (!Number.isFinite(displayRate) || displayRate < 0) {
                                             setRateErrors((current) => ({
                                                 ...current,
-                                                [chainId]: 'Enter a non-negative decimal fee rate.',
+                                                [chainId]: t('screen.FeesSection.nonNegativeRate', {}, 'Enter a non-negative decimal fee rate.'),
                                             }));
                                             return;
                                         }

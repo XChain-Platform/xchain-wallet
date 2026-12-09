@@ -27,6 +27,9 @@ import '../../i18n/locales/en/createWallet.js';
 import '../../i18n/locales/en/importWallet.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/screens/g01d.js';
+import '../../i18n/locales/en/screens/g15.js';
+import '../../i18n/locales/en/screens/pinned23.js';
 
 const REVEAL_TIMEOUT_MS = 60_000;
 // Until the password checks out the page holds no phrase at all: the grid gets
@@ -75,12 +78,16 @@ export function ViewRecoveryPhrase({ walletId, walletName = '', onBack }) {
         event?.preventDefault?.();
         if (stage !== 'warning') return;
         if (!password) {
-            setSubmitError('Enter your wallet password.');
+            setSubmitError(t('locked.enterYourPassword', undefined, 'Enter your wallet password.'));
             passwordRef.current?.focus();
             return;
         }
         if (typeof messaging?.revealMnemonicRequest !== 'function') {
-            setSubmitError('Recovery phrase reveal is not wired in this shell yet.');
+            setSubmitError(t(
+                'screen.BackupSection.recoveryPhraseRevealNotWired',
+                undefined,
+                "Recovery phrase reveal isn't wired in this shell yet.",
+            ));
             return;
         }
         const attempt = ++attemptRef.current;
@@ -96,12 +103,20 @@ export function ViewRecoveryPhrase({ walletId, walletName = '', onBack }) {
             if (attempt !== attemptRef.current) return;
             const name = err?.name || '';
             if (name === 'WrongPasswordError' || name === 'InvalidPasswordError' || name === 'AeadAuthError') {
-                setSubmitError('The wallet password is not right.');
+                setSubmitError(t('screen.pinned23.walletPasswordIncorrect', undefined, "The wallet password isn't right."));
                 setPasswordWrong(true);
             } else if (name === 'NoMnemonicForWifOnlyError') {
-                setSubmitError('This wallet was imported from a private key only. There is no recovery phrase to show.');
+                setSubmitError(t(
+                    'screen.ViewRecoveryPhrase.noRecoveryPhraseError',
+                    undefined,
+                    'This wallet was imported from a private key only. There is no recovery phrase to show.',
+                ));
             } else {
-                setSubmitError('Could not show the recovery phrase. Try again.');
+                setSubmitError(t(
+                    'screen.ViewRecoveryPhrase.revealFailed',
+                    undefined,
+                    "Couldn't show the recovery phrase. Try again.",
+                ));
             }
             setStage('warning');
             setTimeout(() => passwordRef.current?.focus(), 0);

@@ -141,7 +141,7 @@ describe('controller binding and signing-key delegation disclosures', () => {
         const messaging = mountController({ tick: 'CONTROLLED', tokenInfoPending: true });
 
         fireEvent.change(await screen.findByLabelText('Guard contract'), { target: { value: '7' } });
-        expect(screen.queryByText(/does not own/)).toBeNull();
+        expect(screen.queryByText(/doesn't own/)).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Bind Token' }));
         expect(await screen.findByRole('alert')).toHaveTextContent(
             'Wait for the wallet to verify the current owner of CONTROLLED.',
@@ -183,7 +183,7 @@ describe('controller binding and signing-key delegation disclosures', () => {
     it('shows the unsigned another-phone state on the initial controller binding form', async () => {
         mountController({ walletMode: 'watcher' });
 
-        expect(await screen.findByText(/Another phone signs for this wallet, so this creates an unsigned transaction and cannot sign it/)).toBeTruthy();
+        expect(await screen.findByText(/Another phone signs for this wallet, so this creates an unsigned transaction and can't sign it/)).toBeTruthy();
     });
 
     // The one Staking form has no note: with another phone signing, its action
@@ -210,7 +210,7 @@ describe('controller binding and signing-key delegation disclosures', () => {
         fireEvent.change(await screen.findByLabelText(inputLabel), { target: { value: inputValue } });
         fireEvent.click(screen.getByRole('button', { name: buttonLabel }));
 
-        expect(await screen.findByText('The selected source address is not valid for this network.')).toBeTruthy();
+        expect(await screen.findByText('The selected source address isn\'t valid for this network.')).toBeTruthy();
         await waitFor(() => {
             expect(messaging.buildControllerBindParams).not.toHaveBeenCalled();
             expect(messaging.composeForConfirm).not.toHaveBeenCalled();

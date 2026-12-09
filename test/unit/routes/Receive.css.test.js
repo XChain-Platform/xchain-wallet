@@ -88,7 +88,7 @@ describe('Receive form spacing', () => {
         // address and key fields, each carrying its Copy, below it.
         expect(privateKey).toMatch(/receiveStyles\.receiveQrDisplay/);
         expect(privateKey).toMatch(
-            /<img src=\{keyQr\}[\s\S]*?label="Address"[\s\S]*?<CopyButton[\s\S]*?label="Private key"[\s\S]*?<CopyButton/,
+            /<img src=\{keyQr\}[\s\S]*?label=\{t\('verifySignature\.address',[\s\S]*?'Address'\)\}[\s\S]*?<CopyButton[\s\S]*?label=\{t\('importWallet\.wif\.tab',[\s\S]*?'Private key'\)\}[\s\S]*?<CopyButton/,
         );
     });
 });

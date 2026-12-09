@@ -37,7 +37,7 @@ describe('Prediction markets list spacing (8px between every block)', () => {
     it('gives My bets and My markets the same grid as All', () => {
         // One list for every tab: the tabs filter the rows, never the markup.
         const grids = jsx.match(/<ul className=\{local\.marketList\}[^>]*>/g) ?? [];
-        expect(grids).toEqual(['<ul className={local.marketList} aria-label="Prediction markets" data-xc-split-list={twoPanel ? \'\' : undefined}>']);
+        expect(grids).toEqual(["<ul className={local.marketList} aria-label={t('palette.navBetting.title', {}, 'Prediction markets')} data-xc-split-list={twoPanel ? '' : undefined}>"]);
         expect(jsx).not.toMatch(/listClassName=|aria-label="Your prediction markets"/);
         expect(jsx).not.toMatch(/<OracleConsole\b/);
     });

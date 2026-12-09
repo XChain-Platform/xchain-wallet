@@ -136,7 +136,7 @@ describe('contacts CSV', () => {
 
         expect(parsed.records).toEqual([]);
         expect(parsed.failures.map(({ message }) => message)).toEqual([
-            'Line 2: "not-an-address" is not a valid supported address.',
+            'Line 2: "not-an-address" isn\'t a valid supported address.',
             'Line 3: address belongs to litecoin, not bitcoin.',
         ]);
     });

@@ -126,7 +126,7 @@ describe('ThisWalletSection password change', () => {
         fill();
         fireEvent.click(screen.getByRole('button', { name: 'Change Password' }));
 
-        expect(await screen.findByText('Could not change the wallet password.')).toBeInTheDocument();
+        expect(await screen.findByText('Couldn\'t change the wallet password.')).toBeInTheDocument();
         expect(screen.queryByText(/changePassword:/)).not.toBeInTheDocument();
     });
 });
@@ -220,7 +220,7 @@ describe('ThisWalletSection extended public key export', () => {
         await submitPassword();
 
         expect(await screen.findByText(
-            "Could not export this wallet's extended public keys.",
+            "Couldn't export this wallet's extended public keys.",
         )).toBeInTheDocument();
         expect(screen.queryByText(/pairing\.payload/)).not.toBeInTheDocument();
     });
@@ -241,7 +241,7 @@ describe('ThisWalletSection extended public key export', () => {
         expect(screen.queryByRole('img', { name: /extended public key/i })).not.toBeInTheDocument();
     });
 
-    it('does not offer an HD export for a private-key-only wallet', () => {
+    it('doesn\'t offer an HD export for a private-key-only wallet', () => {
         const messaging = { pairingPayloadRequest: vi.fn() };
         mount(messaging, { id: 'wallet-wif', name: 'Imported key', format: 'wif-only' });
 

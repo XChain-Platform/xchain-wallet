@@ -44,6 +44,7 @@ import { WatcherExport } from './WatcherExport.jsx';
 import styles from './ResultScreen.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/g01d.js';
 
 const NOTICE_VARIANT = {
     success: 'success',
@@ -71,7 +72,9 @@ function ActionRow({ doneLabel, onDone, secondaryLabel, onSecondary }) {
 }
 
 function SignedNotBroadcastScreen({ onDone, title = SIGNED_NOT_BROADCAST_TITLE, what, unsaved }) {
-    const noun = what ? `Your ${what}` : 'Your transaction';
+    const noun = what
+        ? t('screen.ResultScreen.yourWhat', { what }, 'Your {what}')
+        : t('screen.ResultScreen.yourTransaction', {}, 'Your transaction');
     const [handoffUnsaved] = useState(() => readQueuedResultHandoff()?.unsaved === true);
     const showUnsaved = unsaved === undefined ? handoffUnsaved : unsaved === true;
     const handleDone = () => {

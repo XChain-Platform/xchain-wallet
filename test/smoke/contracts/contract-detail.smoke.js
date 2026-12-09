@@ -29,10 +29,13 @@
 
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { flows } from '../../../packages/core/src/index.js';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
+import { withEnglishCopy } from '../_localized-source.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -45,7 +48,8 @@ const sharedRoutes = join(core, 'src', 'shared', 'routes');
 const detailPath = join(sharedRoutes, 'ContractDetail.jsx');
 assert.ok(existsSync(detailPath), 'ContractDetail.jsx exists');
 
-const detailSrc = readFileSync(detailPath, 'utf8');
+const detailSrc = withEnglishCopy(readFileSync(detailPath, 'utf8'));
+const rawDetailSrc = await readFile(detailPath, 'utf8');
 
 // --- 1. Single-component export --------------------------------------
 
@@ -75,7 +79,6 @@ for (const fn of [
 // the code hash on the View code page and the State table on its own page;
 // the execution history is the Activity tab.
 for (const label of [
-    "'Owner'",
     "['Published'",
     "['Gas limit'",
     "['Status'",
@@ -89,6 +92,12 @@ for (const label of [
 ]) {
     assert.ok(detailSrc.includes(label), `ContractDetail renders "${label}"`);
 }
+assert.ok(
+    /\[isOwner\s*\?\s*t\('screen\.ContractDetail\.ownerYou'[\s\S]*?:\s*t\('screen\.SharedListDirectory\.owner'/.test(rawDetailSrc),
+    'ContractDetail renders the Owner row',
+);
+assert.equal(en['screen.SharedListDirectory.owner'], 'Owner',
+    'ContractDetail Owner row keeps its English copy');
 
 // Owner "(you)" flag when address matches.
 assert.ok(/\(you\)/.test(detailSrc), 'ContractDetail flags owner-matches-wallet as "(you)"');

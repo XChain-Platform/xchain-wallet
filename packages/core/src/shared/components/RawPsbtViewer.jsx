@@ -15,7 +15,11 @@ import styles from './RawPsbtViewer.module.css';
 import { useHapticFeedback } from '../hooks/useHaptic.js';
 import { useToast } from './ToastHost.jsx';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/addressList.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/pinned05b.js';
+import '../../i18n/locales/en/multisig.js';
+import '../../i18n/locales/en/screens/g01c.js';
 
 /**
  * Developer-Mode-gated raw view (§21.3 / §48.4) for sign screens.
@@ -95,7 +99,9 @@ export function RawPsbtViewer({ developerMode, psbtHex, actionFields }) {
         if (!mountedRef.current || copyAttemptRef.current !== attempt) return;
 
         setCopyState({ target, status: ok ? 'copied' : 'failed' });
-        announce(ok ? 'Copied' : 'Copy failed: clipboard unavailable');
+        announce(ok
+            ? t('addressList.detail.copied', {}, 'Copied')
+            : t('components.logConsole.copyFailedClipboardUnavailable', {}, 'Copy failed: clipboard unavailable'));
         if (ok) haptic.tap();
         else haptic.error();
         resetTimerRef.current = setTimeout(() => {
@@ -108,8 +114,12 @@ export function RawPsbtViewer({ developerMode, psbtHex, actionFields }) {
     }
 
     function copyLabel(target, label) {
-        if (copyState.target !== target || copyState.status === 'idle') return `Copy ${label}`;
-        return copyState.status === 'copied' ? 'Copied' : 'Copy Failed: Clipboard Unavailable';
+        if (copyState.target !== target || copyState.status === 'idle') {
+            return t('multisig.share.copyField', { label }, 'Copy {label}');
+        }
+        return copyState.status === 'copied'
+            ? t('addressList.detail.copied', {}, 'Copied')
+            : t('screen.RawPsbtViewer.copyFailed', {}, 'Copy Failed: Clipboard Unavailable');
     }
 
     return (
@@ -141,7 +151,7 @@ export function RawPsbtViewer({ developerMode, psbtHex, actionFields }) {
                             onClick={() => handleCopy('psbt', psbtHex)}
                             aria-live="polite"
                         >
-                            {copyLabel('psbt', 'Unsigned Transaction Code')}
+                            {copyLabel('psbt', t('screen.RawPsbtViewer.unsignedTransactionCode', {}, 'Unsigned Transaction Code'))}
                         </Button>
                     </section>
                 ) : null}
@@ -159,7 +169,7 @@ export function RawPsbtViewer({ developerMode, psbtHex, actionFields }) {
                             onClick={() => handleCopy('fields', fieldsJson)}
                             aria-live="polite"
                         >
-                            {copyLabel('fields', 'Action Fields')}
+                            {copyLabel('fields', t('screen.RawPsbtViewer.actionFields', {}, 'Action Fields'))}
                         </Button>
                     </section>
                 ) : null}

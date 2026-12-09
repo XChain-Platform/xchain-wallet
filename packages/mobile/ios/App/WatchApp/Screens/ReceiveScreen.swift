@@ -26,6 +26,10 @@ enum ReceivePresentation {
         QRModules.unpack(size: entry.qr.size, bits: entry.qr.bits)
     }
 
+    static func coinName(for entry: SnapshotReceive) -> String {
+        entry.label
+    }
+
     static func chainIconName(for chainId: String) -> String {
         switch chainId.split(separator: "-").first {
         case "bitcoin": "bitcoinsign.circle"
@@ -57,24 +61,55 @@ struct ReceivePage: View {
     let entry: SnapshotReceive
     var modules: [Bool]? { ReceivePresentation.modules(for: entry) }
     var iconName: String { ReceivePresentation.chainIconName(for: entry.chainId) }
+    var coinName: String { ReceivePresentation.coinName(for: entry) }
     var addressText: String { ReceivePresentation.groupedAddress(entry.address) }
 
-    var body: some View {
-        VStack(spacing: 5) {
-            Label(entry.label, systemImage: iconName)
-                .font(.headline)
-            if let modules {
-                ReceiveQRMatrix(size: entry.qr.size, modules: modules)
-                    .frame(width: 112, height: 112)
-                    .accessibilityHidden(true)
+    func qrSide(availableWidth: CGFloat, availableHeight: CGFloat) -> CGFloat {
+        ReceivePages.qrSide(
+            availableWidth: availableWidth,
+            availableHeight: availableHeight
+        )
+    }
+
+    func content(availableWidth: CGFloat, availableHeight: CGFloat) -> some View {
+        ScrollView {
+            VStack(spacing: ReceivePages.contentSpacing) {
+                Label(coinName, systemImage: iconName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: ReceivePages.coinLabelHeight)
+                if modules != nil {
+                    let side = qrSide(
+                        availableWidth: availableWidth,
+                        availableHeight: availableHeight
+                    )
+                    QRView(qr: entry.qr)
+                        .frame(width: side, height: side)
+                        .accessibilityHidden(true)
+                }
+                Text(addressText)
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 7)
+                    .padding(.top, ReceivePages.bottomCornerClearance)
+                    .padding(.bottom, ReceivePages.addressBottomPadding)
             }
-            Text(addressText)
-                .font(.caption2.monospaced())
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity, alignment: .top)
         }
-        .padding(.horizontal, 4)
+        .scrollIndicators(.hidden)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            content(
+                availableWidth: proxy.size.width,
+                availableHeight: proxy.size.height - ReceivePages.bottomCornerClearance
+            )
+        }
+        // Let the code run down to the screen edge (the corner clearance keeps it whole).
+        .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
     }
 }
 

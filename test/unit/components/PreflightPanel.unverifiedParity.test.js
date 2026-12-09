@@ -68,6 +68,8 @@ describe('"Could not verify" lines for reads and fees', () => {
             'ISSUE_CARET_TICK_NO_CREATE', 'VALIDATOR_SEMANTICS']) {
             expect(unverifiedText({ check }).headline, check).not.toBe(fallback);
         }
-        expect(unverifiedText({ check: 'VOTE_UNKNOWN_STATE' }).headline).toBe(fallback);
+        for (const check of ['VOTE_UNKNOWN_STATE', 'AIRDROP_LEG_CAP', 'DISPENSER_CANONICAL_WIRE', 'BRIDGE_TICK_HARDENING']) {
+            expect(unverifiedText({ check }).headline, check).toBe(fallback);
+        }
     });
 });

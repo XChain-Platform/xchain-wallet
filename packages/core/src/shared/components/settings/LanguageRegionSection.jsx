@@ -37,13 +37,16 @@ import {
 import { availableLocales, setLocale as setI18nLocale } from '../../../i18n/index.js';
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/settings.js';
+import '../../../i18n/locales/en/screens/g02a.js';
 
 // Friendly display names for known locales; we extend this map as
 // translations land. Unknown registered locales fall back to their
 // bcp47 code when the picker exposes them.
-const LANGUAGE_LABELS = /** @type {Record<string, string>} */ ({
-    en: 'English',
-});
+function languageLabels() {
+    return /** @type {Record<string, string>} */ ({
+        en: t('screen.LanguageRegionSection.english', {}, 'English'),
+    });
+}
 
 export function buildLanguageOptions(developerMode) {
     const codes = availableLocales();
@@ -51,7 +54,7 @@ export function buildLanguageOptions(developerMode) {
         .filter((code) => developerMode || code !== 'pseudo-rtl')
         .map((code) => ({
             value: code,
-            label: LANGUAGE_LABELS[code] || code,
+            label: languageLabels()[code] || code,
         }));
 }
 
@@ -59,18 +62,18 @@ export function buildLanguageOptions(developerMode) {
 // explicit prevents a valid-looking ISO code from being saved when the price
 // source cannot return rates for it.
 export const FIAT_CURRENCIES = /** @type {const} */ ([
-    { code: 'USD', name: 'US Dollar' },
-    { code: 'EUR', name: 'Euro' },
-    { code: 'GBP', name: 'British Pound' },
-    { code: 'JPY', name: 'Japanese Yen' },
-    { code: 'CNY', name: 'Chinese Yuan' },
-    { code: 'AUD', name: 'Australian Dollar' },
-    { code: 'CAD', name: 'Canadian Dollar' },
-    { code: 'CHF', name: 'Swiss Franc' },
-    { code: 'INR', name: 'Indian Rupee' },
-    { code: 'BRL', name: 'Brazilian Real' },
-    { code: 'MXN', name: 'Mexican Peso' },
-    { code: 'ZAR', name: 'South African Rand' },
+    { code: 'USD', get name() { return t('screen.LanguageRegionSection.usDollar', {}, 'US Dollar'); } },
+    { code: 'EUR', get name() { return t('screen.LanguageRegionSection.euro', {}, 'Euro'); } },
+    { code: 'GBP', get name() { return t('screen.LanguageRegionSection.britishPound', {}, 'British Pound'); } },
+    { code: 'JPY', get name() { return t('screen.LanguageRegionSection.japaneseYen', {}, 'Japanese Yen'); } },
+    { code: 'CNY', get name() { return t('screen.LanguageRegionSection.chineseYuan', {}, 'Chinese Yuan'); } },
+    { code: 'AUD', get name() { return t('screen.LanguageRegionSection.australianDollar', {}, 'Australian Dollar'); } },
+    { code: 'CAD', get name() { return t('screen.LanguageRegionSection.canadianDollar', {}, 'Canadian Dollar'); } },
+    { code: 'CHF', get name() { return t('screen.LanguageRegionSection.swissFranc', {}, 'Swiss Franc'); } },
+    { code: 'INR', get name() { return t('screen.LanguageRegionSection.indianRupee', {}, 'Indian Rupee'); } },
+    { code: 'BRL', get name() { return t('screen.LanguageRegionSection.brazilianReal', {}, 'Brazilian Real'); } },
+    { code: 'MXN', get name() { return t('screen.LanguageRegionSection.mexicanPeso', {}, 'Mexican Peso'); } },
+    { code: 'ZAR', get name() { return t('screen.LanguageRegionSection.southAfricanRand', {}, 'South African Rand'); } },
 ]);
 
 function currencySymbol(code) {
@@ -89,7 +92,7 @@ function currencyLabel(currency) {
 /** The Language row's current value, as the picker names it. */
 export function languageSummary(settings) {
     const code = settings?.language || 'en';
-    return LANGUAGE_LABELS[code] || code;
+    return languageLabels()[code] || code;
 }
 
 /** The Currency row's current value: the name and code ("US Dollar (USD)"). */
@@ -204,7 +207,7 @@ export function LanguageRegionSection({ only = null } = {}) {
         try { await update({ fiatCurrency: next }); } catch (err) {
             // eslint-disable-next-line no-console
             console.error('fiatCurrency.update failed:', err);
-            setCurrencyError('Could not save the currency. Try again.');
+            setCurrencyError(t('settings.appearancePages.currencySaveFailed', {}, "Couldn't save the currency. Try again."));
         }
     };
 

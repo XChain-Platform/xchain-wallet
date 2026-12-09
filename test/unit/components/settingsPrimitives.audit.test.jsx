@@ -149,7 +149,7 @@ describe('shared settings row semantics', () => {
         selectOption(theme, 'dark');
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Could not save appearance settings. Try again.',
+            'Couldn\'t save appearance settings. Try again.',
         );
         await waitFor(() => expect(theme).toHaveValue('system'));
         consoleError.mockRestore();

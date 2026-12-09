@@ -14,6 +14,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -32,9 +33,10 @@ assert.match(
 );
 assert.match(
     formSrc,
-    /if \(!isWatcherMode && !hw && \(!signerReady && password\.length === 0\)\) \{[\s\S]{0,180}formErrors\.validate\(\{ 'dispenser-password':[\s\S]{0,120}return;\s*\}/,
+    /if \(!isWatcherMode && !hw && \(!signerReady && password\.length === 0\)\) \{[\s\S]{0,180}formErrors\.validate\(\{\s*'dispenser-password': t\('locked\.enterYourPassword'[\s\S]{0,180}return;\s*\}/,
     'software password gate is skipped in watcher mode and reports a field error when empty',
 );
+assert.equal(en['locked.enterYourPassword'], 'Enter your wallet password.');
 assert.match(formSrc, /if \(result\?\.psbtHex && !txid\) \{[\s\S]+?<ResultScreen/);
 assert.match(formSrc, /\{isWatcherMode \? \([\s\S]+?t\('common\.watcherBuildsUnsigned'\)/);
 assert.match(formSrc, /Create Unsigned Transaction/);

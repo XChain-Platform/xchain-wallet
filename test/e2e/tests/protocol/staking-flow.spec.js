@@ -22,6 +22,7 @@ import {
     enterDemoWallet,
     overflowingElements,
 } from '../../fixtures/responsive.js';
+import { newSigningKey } from '../../fixtures/signingKey.js';
 
 const VIEWPORTS = [
     { name: 'phone', width: 412, height: 869 },
@@ -29,7 +30,6 @@ const VIEWPORTS = [
 ];
 
 const STAKE_AMOUNT = '125.5';
-const SIGNING_PUBLIC_KEY = 'a'.repeat(64);
 
 async function settle(page) {
     await page.evaluate(() => new Promise((resolve) => {
@@ -130,7 +130,10 @@ async function fillNewStake(page, viewport) {
         .toBeVisible();
 
     const form = page.getByRole('form', { name: 'Stake XCHAIN' });
-    await form.getByLabel('Signing public key', { exact: true }).fill(SIGNING_PUBLIC_KEY);
+    const signingKey = newSigningKey();
+    await form.getByLabel('Signing public key', { exact: true }).fill(signingKey.pubkey);
+    // Fill the secret: the form signs a key proof with it before review.
+    await form.getByLabel('Signing key secret', { exact: true }).fill(signingKey.seed);
     await form.getByRole('textbox', { name: /^Amount/ }).fill(STAKE_AMOUNT);
     await expect(form.getByRole('button', { name: 'Mode: New stake', exact: true })).toBeVisible();
     await expectScreenFits(page, 'Stake', `${viewport.name} completed stake form`);

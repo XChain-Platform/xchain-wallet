@@ -30,6 +30,7 @@ import React from 'react';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { t } from '../../../packages/core/src/i18n/index.js';
 import { ActionsMenu } from '../../../packages/core/src/shared/routes/ActionsMenu.jsx';
 import { ManageToken } from '../../../packages/core/src/shared/routes/ManageToken.jsx';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
@@ -185,8 +186,8 @@ describe('P19: the bridge entries are catalogue entries', () => {
             const entry = def(id);
             expect(entry, `${id} is not in the catalogue`).toBeTruthy();
             expect(entry.handler).toBeTruthy();
-            expect(entry.label).toBeTruthy();
-            expect(entry.description).toBeTruthy();
+            expect(t(entry.labelKey)).toBeTruthy();
+            expect(t(entry.descriptionKey)).toBeTruthy();
         }
     });
 

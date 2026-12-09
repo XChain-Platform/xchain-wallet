@@ -231,6 +231,23 @@ describe('bridge.signMessage: localhost auto-sign reuses the cached password', (
         await host.handle({ type: 'bridge.signMessage', request });
         expect(approvals._calls.signMessage, 'the failed credential must be prompted again').toBe(2);
     });
+
+    it('does not reuse or refill the cache for a link-derived request', async () => {
+        const cache = createSignPasswordCache();
+        cache.remember('wallet-1', { password: 'cached' }, AUTO_SIGN_LOCALHOST_5M);
+        const vault = makeVault({ autoSignLocalhostMs: AUTO_SIGN_LOCALHOST_5M });
+        const approvals = countingApprovals('fresh');
+        const host = buildHost(vault, approvals, { signPasswordCache: cache });
+
+        const result = await host.handle({
+            type: 'bridge.signMessage',
+            request: { origin: ORIGIN, linkOrigin: true, chainId: CHAIN, address: FROM, message: 'linked' },
+        });
+        expect(result.ok).toBe(true);
+        expect(approvals._calls.signMessage).toBe(1);
+        expect(signMessageFlow.mock.calls[0][0].password).toBe('fresh');
+        expect(cache.recall('wallet-1')?.password).toBe('cached');
+    });
 });
 
 describe('bridge.signAction: localhost auto-sign reuses the cached password', () => {
@@ -269,6 +286,25 @@ describe('bridge.signAction: localhost auto-sign reuses the cached password', ()
         await send();
         await send();
         expect(approvals._calls.signAction).toBe(2);
+    });
+
+    it('prompts for a link-derived SEND even when the password cache is warm', async () => {
+        const cache = createSignPasswordCache();
+        cache.remember('wallet-1', { password: 'cached' }, AUTO_SIGN_LOCALHOST_5M);
+        const vault = makeVault({ autoSignLocalhostMs: AUTO_SIGN_LOCALHOST_5M });
+        const approvals = countingApprovals('fresh');
+        const host = buildHost(vault, approvals, { signPasswordCache: cache });
+        const result = await host.handle({
+            type: 'bridge.signAction',
+            request: {
+                origin: ORIGIN, linkOrigin: true, chainId: CHAIN, action: 'SEND',
+                params: { from: FROM, to: 'bcrt1qto', amount: '1' },
+            },
+        });
+        expect(result.ok).toBe(true);
+        expect(approvals._calls.signAction).toBe(1);
+        expect(sendToken.mock.calls[0][0].password).toBe('fresh');
+        expect(cache.recall('wallet-1')?.password).toBe('cached');
     });
 
     it('a signMessage approval seeds the cache reused by a later signAction (shared per-wallet password)', async () => {

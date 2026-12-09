@@ -1,0 +1,25 @@
+const messages = {
+    'uploadMethod.label': 'Método de subida',
+    'uploadMethod.help': 'Cómo llega el archivo a la cadena. La subida con Taproot escribe el archivo completo en una entrada Taproot, con una transacción de compromiso y otra de revelación, y es la opción más barata. Estándar es la vía original: los archivos pequeños viajan en una salida de datos y los grandes se dividen en salidas de script que revela una segunda transacción.',
+    'uploadMethod.taproot': 'Subida con Taproot',
+    'uploadMethod.taprootDescription': 'Un compromiso y después una revelación que contiene el archivo completo.',
+    'uploadMethod.standard': 'Estándar',
+    'uploadMethod.standardDescription': 'La vía original: el archivo se divide en pequeñas salidas de script.',
+    'uploadMethod.cheapest': 'Más barato',
+    'uploadMethod.fee': 'Comisión de red aproximada: {amount} {ticker}',
+    'uploadMethod.multipartPending': 'Calculando las partes y la comisión.',
+    'uploadMethod.reason.hardware': 'Las carteras de hardware aún no pueden firmar la transacción de revelación.',
+    'uploadMethod.reason.watcher': 'No está disponible cuando firma otro teléfono: no puede firmar la revelación.',
+    'uploadMethod.reason.watchOnly': 'Una dirección de solo consulta no puede firmar la transacción de revelación.',
+    'uploadMethod.reason.signer': 'Esta dirección de origen no puede firmar la transacción de revelación.',
+    'uploadMethod.reason.litecoinPending': 'No está disponible en Litecoin hasta que la cartera active las direcciones Taproot.',
+    'uploadMethod.reason.noTaproot': 'Dogecoin no tiene Taproot.',
+    'uploadMethod.reason.chain': 'Esta red no tiene Taproot.',
+    'uploadMethod.reason.tooLarge': 'Este archivo es demasiado grande: Estándar admite hasta {cap}.',
+    'uploadMethod.reason.tooLargeFor': 'Es demasiado grande para este método: admite hasta {cap}.',
+    'uploadMethod.review.fee': 'Comisión de subida estimada',
+    'uploadMethod.review.multipartMethod': '{method}, {summary}',
+    'uploadMethod.confirmLine': 'Método de subida: {method}.',
+};
+
+export default messages;

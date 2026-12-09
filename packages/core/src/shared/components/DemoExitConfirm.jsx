@@ -11,8 +11,9 @@
 import { ConfirmModal } from './ConfirmModal.jsx';
 import { TrashIcon } from '../../ui/icons/index.jsx';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g01a.js';
 
-export const DEMO_EXIT_MESSAGE = 'This permanently deletes the demo wallet and all of its sample accounts, addresses, balances, and history from this device. Real wallets and their data are not affected. If another wallet is available, the app opens it. Otherwise, the app clears the local demo wallet data and returns you to wallet setup. This cannot be undone.';
+export const DEMO_EXIT_MESSAGE = t('screen.DemoExitConfirm.message', {}, "This permanently deletes the demo wallet and all of its sample accounts, addresses, balances, and history from this device. Real wallets and their data aren't affected. If another wallet is available, the app opens it. Otherwise, the app clears the local demo wallet data and returns you to wallet setup. This can't be undone.");
 
 /**
  * Shared destructive confirmation for every user-triggered demo exit.

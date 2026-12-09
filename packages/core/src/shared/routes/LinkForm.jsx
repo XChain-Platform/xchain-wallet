@@ -43,6 +43,21 @@ import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
 import { MAX_MEMO_LENGTH, memoLengthError } from '../utils/memoLimit.js';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/gatedPublish.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/walletMenu.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g08.js';
+import '../../i18n/locales/en/screens/g03.js';
+import '../../i18n/locales/en/screens/g07.js';
+import '../../i18n/locales/en/screens/g16.js';
+import '../../i18n/locales/en/screens/g16Boot.js';
+import '../../i18n/locales/en/screens/pinned21.js';
 // Link actions is laid out on the Wallet Form Standard frame.
 import {
     FeeSection,
@@ -82,7 +97,11 @@ const LOOKUP_DEBOUNCE_MS = 350;
 const WHOLE_NUMBER = /^\d+$/;
 
 // The field error for a number no action on that network holds.
-const NO_SUCH_ACTION = 'No action with this number';
+const NO_SUCH_ACTION = t(
+    'screen.linkForm.noActionWithNumber',
+    undefined,
+    'No action with this number',
+);
 
 /**
  * §42.8.1 LINK creation: two-action composer.
@@ -186,7 +205,14 @@ export function LinkForm({ walletId, onBack }) {
                 // The explorer answers 404 for a number no action holds: that is a
                 // missing action, not a failed lookup.
                 const missing = explorerErrorCode(err) === 'EXPLORER_HTTP_404';
-                putPreview(key, { loading: false, action: null, error: missing ? null : userFacingMessage(err, 'Could not load this link.') });
+                putPreview(key, {
+                    loading: false,
+                    action: null,
+                    error: missing ? null : userFacingMessage(
+                        err,
+                        t('screen.linkForm.couldntLoadLink', undefined, "Couldn't load this link."),
+                    ),
+                });
             });
     }, [messaging, putPreview]);
 
@@ -217,7 +243,11 @@ export function LinkForm({ walletId, onBack }) {
                     .map(([cid]) => cid);
                 if (chains.length === 0) {
                     setLoadError(
-                        'No addresses on any network yet. Use Receive to generate one before creating a link.',
+                        t(
+                            'screen.linkForm.noAddressesYet',
+                            undefined,
+                            'No addresses on any network yet. Use Receive to generate one before creating a link.',
+                        ),
                     );
                     return;
                 }
@@ -235,7 +265,10 @@ export function LinkForm({ walletId, onBack }) {
                 setChain2Id(chains.find((cid) => cid !== chain1) || chain1);
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(
+                    err,
+                    t('composeMessage.loadFailed', undefined, 'Failed to load addresses.'),
+                ));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging]);
@@ -313,13 +346,17 @@ export function LinkForm({ walletId, onBack }) {
         if (memoTooLong) return memoTooLong;
         if (!ticker1 || !ticker2) return null;
         if (!actionIndex1 || !actionIndex2) return null;
-        if (!/^\d+$/.test(actionIndex1)) return 'The number for Action 1 must be a whole number.';
-        if (!/^\d+$/.test(actionIndex2)) return 'The number for Action 2 must be a whole number.';
+        if (!/^\d+$/.test(actionIndex1)) return t('screen.linkForm.action1WholeNumber', undefined, 'The number for Action 1 must be a whole number.');
+        if (!/^\d+$/.test(actionIndex2)) return t('screen.linkForm.action2WholeNumber', undefined, 'The number for Action 2 must be a whole number.');
         if (ticker1 === ticker2 && BigInt(actionIndex1) === BigInt(actionIndex2)) {
-            return 'Cannot link an action to itself.';
+            return t('screen.pinned21.linkForm.selfLink', undefined, "Can't link an action to itself.");
         }
-        if (preview1?.error) return 'Could not verify Action 1. Check the number and try again.';
-        if (preview2?.error) return 'Could not verify Action 2. Check the number and try again.';
+        if (preview1?.error) return t(
+            'screen.pinned21.linkForm.verifyAction1',
+            undefined,
+            "Couldn't verify Action 1. Check the number and try again.",
+        );
+        if (preview2?.error) return t('screen.linkForm.couldntVerifyAction2', undefined, "Couldn't verify Action 2. Check the number and try again.");
         return null;
     }, [ticker1, ticker2, actionIndex1, actionIndex2, memoTooLong, preview1, preview2]);
 
@@ -434,14 +471,14 @@ export function LinkForm({ walletId, onBack }) {
             });
             setResult(r);
             setPassword('');
-            setStage('done');
+            setStage('done' /* i18n-ignore: internal state identifier */);
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(submitFailureMessage(err, {
                 chainId: submitChainId,
                 coinTicker: feeCoinTicker || '',
                 mandatory: nativeFee.mandatory,
-                fallback: err?.message || 'Sign failed.',
+                fallback: err?.message || t('screen.CrossChainSwapForm.signFailed', undefined, 'Sign failed.'),
             }));
         }
     }
@@ -454,15 +491,15 @@ export function LinkForm({ walletId, onBack }) {
         // Every Review attempt may reopen the section that holds the error.
         setReviewAttempt((n) => n + 1);
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
-        if (feeStop) { setFormError(feeStop.formError); setFormErrorSection('fee'); return; }
+        if (feeStop) { setFormError(feeStop.formError); setFormErrorSection('fee' /* i18n-ignore: internal state identifier */); return; }
         if (!chain1Id || !chain2Id) {
-            setFormError('Pick both networks before reviewing.');
-            setFormErrorSection('link');
+            setFormError(t('screen.linkForm.pickBothNetworks', undefined, 'Pick both networks before reviewing.'));
+            setFormErrorSection('link' /* i18n-ignore: internal state identifier */);
             return;
         }
         if (!fromAddress || !submitChainId) {
-            setFormError('Pick a source address first.');
-            setFormErrorSection('from');
+            setFormError(t('screen.CreateOrderForm.sourceAddressRequired', undefined, 'Pick a source address first.'));
+            setFormErrorSection('from' /* i18n-ignore: internal state identifier */);
             return;
         }
         // The live banner above the form already states this problem; copying it
@@ -471,25 +508,25 @@ export function LinkForm({ walletId, onBack }) {
         // The field already shows "No action with this number"; Review only
         // reopens the Link section and puts the cursor in that field.
         if (missing1 || missing2) {
-            setFormErrorSection('link');
+            setFormErrorSection('link' /* i18n-ignore: internal state identifier */);
             const fieldId = missing1 ? actionInputId1 : actionInputId2;
             setTimeout(() => document.getElementById(fieldId)?.focus(), 0);
             return;
         }
         if (previewPending) {
-            setFormError('Wait for both action previews to finish loading.');
-            setFormErrorSection('link');
+            setFormError(t('screen.linkForm.waitForPreviews', undefined, 'Wait for both action previews to finish loading.'));
+            setFormErrorSection('link' /* i18n-ignore: internal state identifier */);
             return;
         }
         if (!actionIndex1 || !actionIndex2) {
-            setFormError('Provide both action indices before reviewing.');
-            setFormErrorSection('link');
+            setFormError(t('screen.linkForm.provideBothActionIndices', undefined, 'Provide both action indices before reviewing.'));
+            setFormErrorSection('link' /* i18n-ignore: internal state identifier */);
             return;
         }
         setFormError(null);
         setFormErrorSection(null);
         if (singleEncode) { openConfirmScreen(); return; }
-        setStage('review');
+        setStage('review'); // i18n-ignore: internal state identifier
     }
 
     // Sign and broadcast; only reachable from the review stage.
@@ -502,7 +539,7 @@ export function LinkForm({ walletId, onBack }) {
         if (!isWatcherMode && !hw && (!signerReady && password.length === 0)) return;
         if (!isWatcherMode && hw && hwStatus !== 'available') return;
 
-        setStage('submitting');
+        setStage('submitting' /* i18n-ignore: internal state identifier */);
         setSubmitError(null);
         try {
             const base = {
@@ -541,16 +578,16 @@ export function LinkForm({ walletId, onBack }) {
                 r = await messaging.linkAction({ ...base, password });
             }
             setResult(r);
-            setStage('done');
+            setStage('done' /* i18n-ignore: internal state identifier */);
         } catch (err) {
             const bad = err?.name === 'InvalidPasswordError';
-            setSubmitError(bad ? 'Incorrect password.' : submitFailureMessage(err, {
+            setSubmitError(bad ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.') : submitFailureMessage(err, {
                 chainId: submitChainId,
                 coinTicker: feeCoinTicker || '',
                 mandatory: nativeFee.mandatory,
-                fallback: err?.message || 'Sign failed.',
+                fallback: err?.message || t('screen.CrossChainSwapForm.signFailed', undefined, 'Sign failed.'),
             }));
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal state identifier
             if (!isWatcherMode && !hw) {
                 passwordRef.current?.focus();
                 passwordRef.current?.select();
@@ -561,14 +598,14 @@ export function LinkForm({ walletId, onBack }) {
     function handleBuildAnother() {
         setResult(null);
         setSubmitError(null);
-        setStage('form');
+        setStage('form' /* i18n-ignore: internal state identifier */);
     }
 
     const isReviewOrSubmitting = stage === 'review' || stage === 'submitting';
     const header = (
         <PageHeader
             onBack={onBack}
-            title={isReviewOrSubmitting ? 'Review Link' : 'Link Actions'}
+            title={isReviewOrSubmitting ? t('screen.linkForm.reviewLink', undefined, "Review Link") : t('screen.useDocumentTitle.linkForm', undefined, "Link Actions")}
         />
     );
     const wrap = (children) => (
@@ -605,41 +642,39 @@ export function LinkForm({ walletId, onBack }) {
         // below would report a link that is not on any chain yet.
         if (result?.queued) {
             return wrap(
-                <ResultScreen state="signed-not-broadcast" onDone={onBack} what="link" unsaved={result.unsaved} />,
+                <ResultScreen state="signed-not-broadcast" onDone={onBack} what={t('screen.linkForm.link', undefined, "link")} unsaved={result.unsaved} />,
             );
         }
         return wrap(
             <>
                 <p className={styles.successTitle}>
                     {String(ticker1).toUpperCase() !== String(ticker2).toUpperCase()
-                        ? 'Cross-chain link broadcast'
-                        : 'Link broadcast'}
+                        ? t('screen.linkForm.crossChainLinkBroadcast', undefined, "Cross-chain link broadcast")
+                        : t('screen.linkForm.linkBroadcast', undefined, "Link broadcast")}
                 </p>
                 {result?.txid ? (
                     <>
-                        <p className={styles.successLabel}>Transaction</p>
+                        <p className={styles.successLabel}>{t('publishFile.done.transaction', undefined, "Transaction")}</p>
                         <code className={styles.txid}>{result.txid}</code>
                     </>
                 ) : null}
-                <p className={styles.hint}>
-                    Once mined, History shows both actions as linked.
-                </p>
+                <p className={styles.hint}>{t('screen.linkForm.onceMinedHistoryShowsBothActionsAsLinked', undefined, "Once mined, History shows both actions as linked.")}</p>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', undefined, "Done")}</Button>
                 </div>
             </>,
         );
     }
 
     if (!addressesByChain) {
-        return wrap(<p className={styles.hint}>Loading wallet…</p>);
+        return wrap(<p className={styles.hint}>{t('composeMessage.loadingWallet', undefined, "Loading wallet…")}</p>);
     }
 
     if (sourcePickerOpen) {
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', undefined, "From Address")}
                 walletId={walletId}
                 chainId={formChainId}
                 onChainChange={(value) => { setFormChainId(value); setFormError(null); }}
@@ -674,7 +709,7 @@ export function LinkForm({ walletId, onBack }) {
                 chainLabel={null}
                 feeEstimate={feeCoinTicker ? feeEstimate : null}
                 feeText={feeEstimate?.coinAmount && feeCoinTicker
-                    ? `Network fee: ${feeEstimate.coinAmount} ${feeCoinTicker}`
+                    ? t('screen.linkForm.networkFee', { coinAmount: feeEstimate.coinAmount, feeCoinTicker: feeCoinTicker }, "Network fee: {coinAmount} {feeCoinTicker}")
                     : undefined}
                 coinTicker={feeCoinTicker || ''}
                 signerReady={signerReady}
@@ -701,7 +736,7 @@ export function LinkForm({ walletId, onBack }) {
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setStage('form'); setSubmitError(null); }}
+                onReject={() => { setStage('form' /* i18n-ignore: internal state identifier */); setSubmitError(null); }}
                 decoded={null}
                 chainLabel={submitDescriptor?.displayName || submitChainId}
                 screenVariant={variant}
@@ -723,14 +758,26 @@ export function LinkForm({ walletId, onBack }) {
                     address: fromAddress?.address,
                     facts: [
                         {
-                            label: 'Action 1',
-                            value: `${ticker1} #${actionIndex1}: ${preview1?.action ? decodePreview(preview1.action) : 'Details unavailable'}`,
+                            label: t('screen.linkForm.action1', undefined, 'Action 1'),
+                            value: t('screen.linkForm.actionFact', {
+                                ticker: ticker1,
+                                index: actionIndex1,
+                                details: preview1?.action
+                                    ? decodePreview(preview1.action)
+                                    : t('screen.linkForm.detailsUnavailable', undefined, 'Details unavailable'),
+                            }, '{ticker} #{index}: {details}'),
                         },
                         {
-                            label: 'Action 2',
-                            value: `${ticker2} #${actionIndex2}: ${preview2?.action ? decodePreview(preview2.action) : 'Details unavailable'}`,
+                            label: t('screen.linkForm.action2', undefined, 'Action 2'),
+                            value: t('screen.linkForm.actionFact', {
+                                ticker: ticker2,
+                                index: actionIndex2,
+                                details: preview2?.action
+                                    ? decodePreview(preview2.action)
+                                    : t('screen.linkForm.detailsUnavailable', undefined, 'Details unavailable'),
+                            }, '{ticker} #{index}: {details}'),
                         },
-                        ...(memo.trim() ? [{ label: 'Memo', value: memo.trim() }] : []),
+                        ...(memo.trim() ? [{ label: t('send.memo', undefined, 'Memo'), value: memo.trim() }] : []),
                     ],
                 }}
                 networkFee={feeEstimate?.coinAmount && feeCoinTicker ? {
@@ -755,7 +802,7 @@ export function LinkForm({ walletId, onBack }) {
     return wrapForm(
         <FormFrame
             demoGuard={demoGuard}
-            label="Link actions"
+            label={t('walletMenu.row.linkActions', undefined, "Link actions")}
             onSubmit={handleReview}
             onChangeCapture={() => { if (formError) setFormError(null); }}
             status={[
@@ -775,9 +822,9 @@ export function LinkForm({ walletId, onBack }) {
                     disabled={actionConfirm.composing || previewPending}
                 >
                     {actionConfirm.composing
-                        ? 'Preparing Review…'
-                        : previewPending ? 'Looking Up Actions…'
-                        : 'Link Actions'}
+                        ? t('screen.CreateBetFeedForm.preparingReview', undefined, "Preparing Review…")
+                        : previewPending ? t('screen.linkForm.lookingUpActions', undefined, "Looking Up Actions…")
+                        : t('screen.useDocumentTitle.linkForm', undefined, 'Link Actions')}
                 </FormAction>
             )}
             from={(
@@ -787,12 +834,12 @@ export function LinkForm({ walletId, onBack }) {
                     chainIds={chainIds}
                     chainRegistry={chainRegistry}
                     onNetworkChange={(value) => { setFormChainId(value); setFormError(null); }}
-                    networkHelp="The chain the link is recorded on. Your From address and the fee are on this network."
+                    networkHelp={t('screen.linkForm.theChainTheLinkIsRecordedOnYourFrom', undefined, "The chain the link is recorded on. Your From address and the fee are on this network.")}
                     address={fromAddress?.address || null}
-                    addressLabel="From"
-                    addressHelp="The address that signs and pays for the link. The link is recorded on the network chosen above."
+                    addressLabel={t('execute.caller', undefined, "From")}
+                    addressHelp={t('screen.linkForm.theAddressThatSignsAndPaysForTheLink', undefined, "The address that signs and pays for the link. The link is recorded on the network chosen above.")}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', undefined, "Choose source address")}
                     revealKey={sectionErrorKey(formError && formErrorSection === 'from')}
                 />
             )}
@@ -814,7 +861,7 @@ export function LinkForm({ walletId, onBack }) {
                 recorded on is part of what is linked, not the source. */}
             <FormSection
                 id="link"
-                title="Link"
+                title={t('components.confirmSummary.verbLink', undefined, "Link")}
                 icon={Icon.LinkIcon}
                 {...formSections.bind('link')}
                 revealKey={sectionErrorKey(linkHasError)}
@@ -838,8 +885,8 @@ export function LinkForm({ walletId, onBack }) {
                     <span
                         className={styles.linkConnectorBadge}
                         role="img"
-                        aria-label="Action 1 is linked to Action 2"
-                        title="Action 1 is linked to Action 2"
+                        aria-label={t('screen.linkForm.action1IsLinkedToAction2', undefined, "Action 1 is linked to Action 2")}
+                        title={t('screen.linkForm.action1IsLinkedToAction2', undefined, "Action 1 is linked to Action 2")}
                     >
                         <Icon.LinkIcon />
                     </span>
@@ -863,7 +910,7 @@ export function LinkForm({ walletId, onBack }) {
             <MemoSection
                 {...formSections.bind('memo')}
                 revealKey={sectionErrorKey(Boolean(memoTooLong))}
-                summary={trimmedMemo || 'None'}
+                summary={trimmedMemo || t('send.advanced.none', undefined, "None")}
                 maxLength={MAX_MEMO_LENGTH}
                 error={memoTooLong || undefined}
                 value={memo}
@@ -887,14 +934,14 @@ function ActionCard({ number, inputId, chainIds, chainId, onChainChange, actionI
         <fieldset className={styles.linkActionCard}>
             <legend className={styles.linkActionTitle}>
                 <span className={styles.linkActionNumber}>{number}</span>
-                Action {number}
+                {t('screen.BatchComposerForm.actionNumber', { number }, 'Action {number}')}
             </legend>
 
             <div className={styles.linkActionFields}>
                 <div className={styles.linkActionNetwork}>
                     <NetworkField
-                        label="Network"
-                        help={`The chain Action ${number} was recorded on. The action number is looked up on this network.`}
+                        label={t('addressList.detail.network', undefined, "Network")}
+                        help={t('screen.linkForm.theChainActionWasRecordedOnTheActionNumber', { number: number }, "The chain Action {number} was recorded on. The action number is looked up on this network.")}
                         value={chainId}
                         onChange={onChainChange}
                         chainIds={chainIds}
@@ -907,17 +954,17 @@ function ActionCard({ number, inputId, chainIds, chainId, onChainChange, actionI
                 <Input
                     id={inputId}
                     className={styles.linkActionIndex}
-                    label="Action number"
-                    help="The number shown next to the action on the explorer."
+                    label={t('screen.History.actionNumber', undefined, "Action number")}
+                    help={t('screen.linkForm.theNumberShownNextToTheActionOnThe', undefined, "The number shown next to the action on the explorer.")}
                     value={actionIndex}
                     onChange={(e) => onActionIndexChange(e.target.value.replace(/\D/g, ''))}
                     // Leaving the field is the user saying the number is complete.
                     onBlur={onLookup}
                     inputMode="numeric"
-                    placeholder="e.g. 12345"
+                    placeholder={t('screen.linkForm.eG12345', undefined, "e.g. 12345")}
                     aria-busy={loading ? 'true' : undefined}
                     fieldAction={loading ? (
-                        <Spinner size="sm" role="status" aria-label={`Looking up Action ${number}`} />
+                        <Spinner size="sm" role="status" aria-label={t('screen.linkForm.lookingUpAction', { number: number }, "Looking up Action {number}")} />
                     ) : null}
                     error={missing ? NO_SUCH_ACTION : undefined}
                     // Keyed to the number, so a second missing number shows the
@@ -940,11 +987,11 @@ function isMissingAction(preview) {
 // most often ties together get a fuller name than the History label; every
 // other action falls back to that shared label.
 const ACTION_TYPE_WORDS = /** @type {Record<string, string>} */ ({
-    ISSUE: 'Token issuance',
-    MINT: 'Token mint',
-    SEND: 'Token send',
-    DESTROY: 'Token destroy',
-    DIVIDEND: 'Dividend payment',
+    ISSUE: t('screen.linkForm.tokenIssuance', undefined, 'Token issuance'),
+    MINT: t('screen.linkForm.tokenMint', undefined, 'Token mint'),
+    SEND: t('screen.linkForm.tokenSend', undefined, 'Token send'),
+    DESTROY: t('screen.linkForm.tokenDestroy', undefined, 'Token destroy'),
+    DIVIDEND: t('screen.linkForm.dividendPayment', undefined, 'Dividend payment'),
 });
 
 /** The first non-empty value of a field, read lower-case or upper-case. */
@@ -958,10 +1005,12 @@ function actionField(row, ...names) {
 
 function actionTypeWords(row) {
     const name = String(actionField(row, 'action') || '').toUpperCase();
-    if (!name) return 'Action details unavailable';
+    if (!name) return t('screen.linkForm.actionDetailsUnavailable', undefined, 'Action details unavailable');
     // A FILE's `type` is its media type, so an image says so.
     if (name === 'FILE') {
-        return /^image\//i.test(String(actionField(row, 'type') || '')) ? 'Image upload' : 'File upload';
+        return /^image\//i.test(String(actionField(row, 'type') || ''))
+            ? t('screen.linkForm.imageUpload', undefined, 'Image upload')
+            : t('screen.linkForm.fileUpload', undefined, 'File upload');
     }
     return ACTION_TYPE_WORDS[name] || actionDisplayLabel(name);
 }
@@ -976,17 +1025,17 @@ function actionSubject(row) {
     const name = String(actionField(row, 'action') || '').toUpperCase();
     if (name === 'FILE') {
         const file = actionField(row, 'name', 'title');
-        return file ? { label: 'File', text: String(file) } : null;
+        return file ? { label: t('gatedPublish.sectionFile', undefined, 'File'), text: String(file) } : null;
     }
     const tick = actionField(row, 'tick');
     if (tick) {
         const amount = actionField(row, 'amount');
-        return { label: 'Token', text: name === 'SEND' && amount ? `${amount} ${tick}` : String(tick) };
+        return { label: t('execute.tokenLabel', undefined, 'Token'), text: name === 'SEND' && amount ? `${amount} ${tick}` : String(tick) };
     }
     const text = actionField(row, 'message', 'text', 'title', 'name');
-    if (text && typeof text !== 'object') return { label: 'Text', text: String(text) };
+    if (text && typeof text !== 'object') return { label: t('screen.actionTextSafety.TEXT', undefined, 'Text'), text: String(text) };
     const destination = actionField(row, 'destination');
-    if (typeof destination === 'string') return { label: 'To', address: destination };
+    if (typeof destination === 'string') return { label: t('send.fields.to', undefined, 'To'), address: destination };
     return null;
 }
 
@@ -1009,10 +1058,10 @@ function ActionSummary({ number, action }) {
     return (
         <dl
             className={`${facts.list} ${styles.linkActionSummary}`}
-            aria-label={`Action ${number} details`}
+            aria-label={t('screen.linkForm.actionDetails', { number: number }, "Action {number} details")}
             data-link-action-summary=""
         >
-            <dt className={facts.label} title="Type">Type</dt>
+            <dt className={facts.label} title={t('addressList.detail.type', undefined, "Type")}>{t('addressList.detail.type', undefined, "Type")}</dt>
             <dd className={facts.value} title={type}>{type}</dd>
             {subject ? (
                 <>
@@ -1024,18 +1073,18 @@ function ActionSummary({ number, action }) {
             ) : null}
             {block ? (
                 <>
-                    <dt className={facts.label} title="Block">Block</dt>
+                    <dt className={facts.label} title={t('screen.History.block', undefined, "Block")}>{t('screen.History.block', undefined, "Block")}</dt>
                     <dd className={facts.value} title={block}>{block}</dd>
                 </>
             ) : time ? (
                 <>
-                    <dt className={facts.label} title="Time">Time</dt>
+                    <dt className={facts.label} title={t('components.tradeHistoryPanel.time', undefined, "Time")}>{t('components.tradeHistoryPanel.time', undefined, "Time")}</dt>
                     <dd className={facts.value} title={time}>{time}</dd>
                 </>
             ) : null}
             {typeof sender === 'string' ? (
                 <>
-                    <dt className={facts.label} title="Sent by">Sent by</dt>
+                    <dt className={facts.label} title={t('screen.linkForm.sentBy', undefined, "Sent by")}>{t('screen.linkForm.sentBy', undefined, "Sent by")}</dt>
                     <dd className={facts.value} title={sender}><AddressText address={sender} /></dd>
                 </>
             ) : null}
@@ -1051,21 +1100,21 @@ function formatBlockIndex(block) {
 }
 
 function decodePreview(action) {
-    if (!action) return '(empty)';
+    if (!action) return t('screen.linkForm.empty', undefined, '(empty)');
     const a = action.action || action.ACTION;
     // Never show raw row JSON to a person; a row with no action name says so plainly.
-    if (!a) return 'Action details unavailable';
+    if (!a) return t('screen.linkForm.actionDetailsUnavailable', undefined, 'Action details unavailable');
     // Show the humanized action label, never the raw all-caps opcode.
     const label = actionDisplayLabel(a);
     if (a === 'ISSUE') {
-        const t = action.tick || action.TICK;
+        const ticker = action.tick || action.TICK;
         const amt = action.amount || action.AMOUNT;
-        return `${label} ${t || ''}${amt ? ` (${amt})` : ''}`.trim();
+        return `${label} ${ticker || ''}${amt ? ` (${amt})` : ''}`.trim();
     }
     if (a === 'SEND') {
-        const t = action.tick || action.TICK;
+        const ticker = action.tick || action.TICK;
         const amt = action.amount || action.AMOUNT;
-        return `${label} ${amt || ''} ${t || ''}`.trim();
+        return `${label} ${amt || ''} ${ticker || ''}`.trim();
     }
     if (a === 'BROADCAST') {
         const txt = action.text || action.TEXT || action.message;

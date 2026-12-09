@@ -24,6 +24,8 @@ import {
 import { compareAmounts, multiplyAmounts, subtractAmounts } from '../../market/orderMath.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/g16.js';
+import '../../i18n/locales/en/screens/pinned08.js';
 import { neutralizeControlText } from '../utils/textHardening.js';
 import {
     DISPENSER_PRICE_STALE_MESSAGE,
@@ -245,15 +247,18 @@ function receiveText(d, amount) {
     const row = d.row;
     const tick = safeText(row.give_tick || '?');
     if (!(Number(row.get_amount) > 0)) {
-        const fiat = safeText(row.fiat_code || 'fiat');
-        return `it is priced in ${fiat}, so what you would receive is fixed only when the payment lands`;
+        const fiat = safeText(row.fiat_code || t('screen.useDispenserDestination.fiat', {}, 'fiat'));
+        return t('screen.pinned08.dispenser.fiatPriced', { fiat },
+            "it's priced in {fiat}, so what you would receive is fixed only when the payment lands");
     }
     const byPayment = floorDivide(amount, row.get_amount);
     const priceTick = safeText(row.get_tick || row.get_coin);
-    if (byPayment == null) return 'enter an amount to see what it would buy';
+    if (byPayment == null) return t('screen.useDispenserDestination.enterAmount', {}, 'enter an amount to see what it would buy');
     if (byPayment <= 0n) {
-        return `this amount is below its price of ${safeText(row.get_amount)} ${priceTick} a fill `
-            + 'and would buy nothing';
+        return t('screen.useDispenserDestination.belowPrice', {
+            amount: safeText(row.get_amount),
+            priceTick,
+        }, 'this amount is below its price of {amount} {priceTick} a fill and would buy nothing');
     }
     // The indexer fills floor(payment / GET_AMOUNT) times and keeps the rest.
     const keptPast = (fills) => subtractAmounts(
@@ -263,19 +268,26 @@ function receiveText(d, amount) {
     if (row.give_ownership) {
         // An ownership dispenser fills once, whatever the payment covers.
         const kept = keptPast(1n);
-        return `you would receive ownership of ${tick}`
-            + (kept ? `; the other ${safeText(kept)} ${priceTick} buys nothing and is not refunded` : '');
+        return kept
+            ? t('screen.pinned08.dispenser.ownershipRemainder', {
+                tick, kept: safeText(kept), priceTick,
+            }, "you would receive ownership of {tick}; the other {kept} {priceTick} buys nothing and isn't refunded")
+            : t('screen.useDispenserDestination.ownership', { tick }, 'you would receive ownership of {tick}');
     }
     const remaining = dispenserLiveState(row).giveRemaining;
     const byEscrow = remaining != null ? floorDivide(remaining, row.give_amount) : null;
     const fills = byEscrow != null && byEscrow < byPayment ? byEscrow : byPayment;
     const qty = multiplyAmounts(String(row.give_amount || ''), fills.toString()) ?? '?';
     if (fills < byPayment) {
-        return `you would receive ${qty} ${tick}, all it has left; the rest of this payment is not refunded`;
+        return t('screen.pinned08.dispenser.escrowCapped', { qty, tick },
+            "you would receive {qty} {tick}, all it has left; the rest of this payment isn't refunded");
     }
     const kept = keptPast(fills);
-    return `you would receive ${qty} ${tick}`
-        + (kept ? `; the other ${safeText(kept)} ${priceTick} buys no whole fill and is not refunded` : '');
+    return kept
+        ? t('screen.pinned08.dispenser.wholeFillRemainder', {
+            qty, tick, kept: safeText(kept), priceTick,
+        }, "you would receive {qty} {tick}; the other {kept} {priceTick} buys no whole fill and isn't refunded")
+        : t('screen.useDispenserDestination.receive', { qty, tick }, 'you would receive {qty} {tick}');
 }
 
 function fiatFillPrice(d) {
@@ -314,16 +326,18 @@ function refusalWarnings(d, payer, amount, fiatRateFor) {
     } else if (payer && buyerListVerdict({
         addresses: [payer], allowMembers: d.allowMembers, blockMembers: d.blockMembers,
     }).verdict === 'refused') {
-        out.push('The address you are sending from is not allowed to buy from this dispenser by its '
-            + 'allow or block list. This payment would be refused and the coin is not returned.');
+        out.push(t('screen.pinned08.dispenser.buyerRefused', undefined,
+            "The address you are sending from isn't allowed to buy from this dispenser by its allow or block list. This payment would be refused and the coin isn't returned."));
     }
     const stale = isDispenserPriceStale(d.row);
     const oracleDark = d.row.price_stale !== false && d.oracle === 'dark';
     if (stale) {
-        out.push(`${DISPENSER_PRICE_STALE_MESSAGE}. A payment made now would be refused and kept.`);
+        out.push(t('screen.useDispenserDestination.stalePrice', {
+            message: DISPENSER_PRICE_STALE_MESSAGE,
+        }, '{message}. A payment made now would be refused and kept.'));
     } else if (oracleDark) {
-        out.push('This dispenser\'s oracle has no current price. A payment made now is refused and '
-            + 'the coin is not returned.');
+        out.push(t('screen.pinned08.dispenser.oracleUnavailable', undefined,
+            "This dispenser's oracle has no current price. A payment made now is refused and the coin isn't returned."));
     }
     if (!stale && !oracleDark) {
         const belowFill = fiatUnderpaymentWarning(d, amount, fiatRateFor);
@@ -345,17 +359,24 @@ export function dispenserDestinationNotice({ dispensers, payer, amount, fiatRate
     const ids = dispensers.map((d) => `#${safeText(d.row.action_index)}`);
     if (dispensers.length === 1) {
         return {
-            summary: `This pays dispenser ${ids[0]}: ${receiveText(dispensers[0], amount)}.`,
+            summary: t('screen.useDispenserDestination.singleSummary', {
+                id: ids[0],
+                detail: receiveText(dispensers[0], amount),
+            }, 'This pays dispenser {id}: {detail}.'),
             warnings: refusalWarnings(dispensers[0], payer, amount, fiatRateFor),
         };
     }
     // One payment can fill several dispensers behind the same address, and
     // how it splits is settled by the indexer, so no estimate is given.
     return {
-        summary: `This pays the ${dispensers.length} open dispensers at this address (${ids.join(', ')}). `
-            + 'One payment can fill more than one of them, so the wallet does not estimate what you would receive.',
+        summary: t('screen.useDispenserDestination.multipleSummary', {
+            count: dispensers.length,
+            ids: ids.join(', '),
+        }, "This pays the {count} open dispensers at this address ({ids}). One payment can fill more than one of them, so the wallet doesn't estimate what you would receive."),
         warnings: dispensers.flatMap((d, i) => refusalWarnings(d, payer, amount, fiatRateFor)
-            .map((w) => `Dispenser ${ids[i]}: ${w}`)),
+            .map((warning) => t('screen.useDispenserDestination.namedWarning', {
+                id: ids[i], warning,
+            }, 'Dispenser {id}: {warning}'))),
     };
 }
 
@@ -376,9 +397,13 @@ export function multiDispenserDestinationNotice({ dispensersByRecipient, payer, 
             dispensers, payer, amount: String(amounts?.[i] ?? ''), fiatRateFor,
         });
         if (!notice) return;
-        const label = `Recipient ${i + 1}`;
-        summaries.push(`${label}: ${notice.summary}`);
-        warnings.push(...notice.warnings.map((w) => `${label}: ${w}`));
+        const label = t('screen.useDispenserDestination.recipient', { number: i + 1 }, 'Recipient {number}');
+        summaries.push(t('screen.useDispenserDestination.recipientSummary', {
+            label, summary: notice.summary,
+        }, '{label}: {summary}'));
+        warnings.push(...notice.warnings.map((warning) => t('screen.useDispenserDestination.recipientWarning', {
+            label, warning,
+        }, '{label}: {warning}')));
     });
     if (summaries.length === 0) return null;
     return { summary: summaries.join(' '), summaries, warnings };

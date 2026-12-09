@@ -200,8 +200,8 @@ describe('governance route audit', () => {
     });
 
     it.each([
-        ['Question', 'safe\u202eunsafe', 'Question cannot contain text-direction control characters.'],
-        ['Option 1', 'safe\u200bunsafe', 'Option cannot contain zero-width characters.'],
+        ['Question', 'safe\u202eunsafe', 'Question can\'t contain text-direction control characters.'],
+        ['Option 1', 'safe\u200bunsafe', 'Option can\'t contain zero-width characters.'],
     ])('refuses hostile poll text from %s before compose', async (label, value, message) => {
         const messaging = messagingWith();
         mount(CreatePollForm, {
@@ -455,7 +455,7 @@ describe('governance route audit', () => {
         await screen.findByDisplayValue(invalidSource.address);
         fireEvent.change(screen.getByLabelText('Delegate to address'), { target: { value: DELEGATE } });
         fireEvent.click(screen.getByRole('button', { name: /^Delegate votes$/i }));
-        expect(await screen.findByText('The selected source address is not valid for this network.')).toBeTruthy();
+        expect(await screen.findByText('The selected source address isn\'t valid for this network.')).toBeTruthy();
         expect(sourceMessaging.composeVoteForConfirm).not.toHaveBeenCalled();
 
         cleanup();
@@ -494,7 +494,7 @@ describe('governance route audit', () => {
 
         fireEvent.change(screen.getByLabelText('Delegate to address'), { target: { value: 'not-an-address' } });
         fireEvent.click(screen.getByRole('button', { name: /^Delegate votes$/i }));
-        expect(await screen.findByText(/Delegate-to address is not valid/)).toBeTruthy();
+        expect(await screen.findByText(/Delegate-to address isn't valid/)).toBeTruthy();
 
         fireEvent.change(screen.getByLabelText('Delegate to address'), { target: { value: source.address } });
         fireEvent.click(screen.getByRole('button', { name: /^Delegate votes$/i }));
@@ -503,7 +503,7 @@ describe('governance route audit', () => {
         fireEvent.change(screen.getByLabelText('Delegate to address'), { target: { value: DELEGATE } });
         fireEvent.change(screen.getByLabelText('Memo'), { target: { value: 'bad|memo' } });
         fireEvent.click(screen.getByRole('button', { name: /^Delegate votes$/i }));
-        expect(await screen.findByText('Memo cannot contain | or ; characters.')).toBeTruthy();
+        expect(await screen.findByText('Memo can\'t contain | or ; characters.')).toBeTruthy();
 
         fireEvent.change(screen.getByLabelText('Memo'), { target: { value: `${'😀'.repeat(125)}a` } });
         fireEvent.click(screen.getByRole('button', { name: /^Delegate votes$/i }));
@@ -511,7 +511,7 @@ describe('governance route audit', () => {
         expect(messaging.composeVoteForConfirm).not.toHaveBeenCalled();
     });
 
-    it('blocks vote delegation custom fee rates that cannot be built', async () => {
+    it('blocks vote delegation custom fee rates that can\'t be built', async () => {
         const messaging = messagingWith();
         mount(DelegateVoteForm, {
             walletId: 'wallet-1', chainId: CHAIN, presetTick: 'VOTE', onBack() {},

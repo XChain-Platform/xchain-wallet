@@ -53,6 +53,7 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/common.js';
 import '../../i18n/locales/en/ui.js';
+import '../../i18n/locales/en/screens/remainder.js';
 
 // Lists read at once while counting members; the explorer rate-limits a burst.
 const LIST_DETAIL_CONCURRENCY = 4;
@@ -245,7 +246,13 @@ export function ListPickerScreen({
                 if (flushTimer !== null) clearTimeout(flushTimer);
                 flush();
             })
-            .catch(() => { if (!cancelled) setLoadError('Couldn’t load lists. Check your connection and try again.'); });
+            .catch(() => {
+                if (!cancelled) setLoadError(t(
+                    'screen.ListPickerScreen.loadFailed',
+                    {},
+                    'Couldn’t load lists. Check your connection and try again.',
+                ));
+            });
         return () => { cancelled = true; };
     }, [chainId, addresses, messaging, filterType, includeUnions, loadAttempt]);
 

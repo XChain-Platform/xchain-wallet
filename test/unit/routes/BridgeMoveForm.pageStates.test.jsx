@@ -168,7 +168,7 @@ describe('BridgeMoveForm lays out every page state through FormPage', () => {
         await waitFor(() => expect(inputByLabel(container, /^Amount/i).value).toBe('10'), WAIT);
         // The lock-and-credit notice is on the confirm screen, not the form page.
         expect(container.textContent).not.toContain('Locks 10 XCHAIN');
-        expect(container.textContent).not.toContain('cannot be undone or redirected.');
+        expect(container.textContent).not.toContain('can\'t be undone or redirected.');
         expect(byText(container, 'dt', 'Source network')).toBeNull();
         expect(byText(container, 'dt', 'Destination network')).toBeNull();
         expect(byText(container, 'dt', 'Expected arrival')).toBeNull();
@@ -178,7 +178,7 @@ describe('BridgeMoveForm lays out every page state through FormPage', () => {
     it('shows the address-load error as the FormPage status', async () => {
         const container = mountBridge({ getAddressesByChain: vi.fn().mockRejectedValue(new Error('Address store unavailable')) });
         await waitFor(() => expect(container.querySelector('[data-form-status]')).not.toBeNull(), WAIT);
-        expect(container.querySelector('[data-form-status]').textContent).toContain('Could not load your addresses');
+        expect(container.querySelector('[data-form-status]').textContent).toContain('Couldn\'t load your addresses');
         expect(container.querySelector('form')).not.toBeNull();
     });
 

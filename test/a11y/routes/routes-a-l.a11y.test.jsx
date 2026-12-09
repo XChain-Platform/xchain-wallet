@@ -9,6 +9,7 @@ import { cleanup, render } from '@testing-library/react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { ToastHost } from '../../../packages/core/src/shared/components/ToastHost.jsx';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
+import { createFakeLargeMultiSendHost } from '../../helpers/fakeLargeMultiSendHost.js';
 import { expectNoSeriousAxeViolations } from '../helpers/axe.js';
 
 const routeModules = import.meta.glob(
@@ -171,6 +172,26 @@ describe('A through L route accessibility', () => {
         const { container } = render(
             <MessagingProvider shell="web" messaging={messaging()}>
                 <ToastHost>{createElement(Component, props)}</ToastHost>
+            </MessagingProvider>,
+        );
+
+        await expectNoSeriousAxeViolations(container);
+    });
+
+    it('scans LargeMultiSend with its fake host', async () => {
+        const Component = componentFor('LargeMultiSend');
+        const host = createFakeLargeMultiSendHost();
+        const { container } = render(
+            <MessagingProvider shell="web" messaging={host.messaging}>
+                <ToastHost>
+                    <Component
+                        {...COMMON_PROPS}
+                        from={ADDRESS}
+                        balances={{ BTC: '10' }}
+                        divisibilityByTick={{ BTC: 8 }}
+                        nativeTick="BTC"
+                    />
+                </ToastHost>
             </MessagingProvider>,
         );
 

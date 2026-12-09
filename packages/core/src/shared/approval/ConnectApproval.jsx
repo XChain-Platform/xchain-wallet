@@ -26,6 +26,10 @@ import {
 import { useBackHandler } from '@xchain-wallet/core/ui/backStack.js';
 import { i18n, registry as registryLib } from '@xchain-wallet/core';
 import '@xchain-wallet/core/i18n/locales/en/extension.js';
+import '@xchain-wallet/core/i18n/locales/en/components.js';
+import '@xchain-wallet/core/i18n/locales/en/settings.js';
+import '@xchain-wallet/core/i18n/locales/en/screens/g01a.js';
+import '@xchain-wallet/core/i18n/locales/en/screens/pinned12.js';
 import { AppHeader } from '@xchain-wallet/core/shared/components/AppHeader.jsx';
 import { IdentityAvatar } from '@xchain-wallet/core/shared/components/WalletIdentity.jsx';
 import { OriginIdentity } from '@xchain-wallet/core/shared/components/OriginIdentity.jsx';
@@ -44,23 +48,23 @@ import styles from './ConnectApproval.module.css';
 
 const chainRegistry = registryLib.defaultRegistry();
 const { t } = i18n;
-const INVALID_REQUEST_MESSAGE = 'This connection request is missing or invalid.';
-const EXPIRED_REQUEST_MESSAGE = 'This connection request has expired.';
-const ACCOUNT_MISSING_MESSAGE = 'Pick at least one account to share.';
-const NETWORK_MISSING_MESSAGE = 'Pick at least one network.';
-const PERMISSION_ACCOUNTS = 'See the addresses and balances of the accounts you share';
-const PERMISSION_SIGNATURES = 'Ask you each time it wants a signature';
-const NETWORKS_FIELD_LABEL = 'Networks it can see';
-const ACCOUNTS_FIELD_LABEL = 'Accounts it can see';
-const NETWORKS_FIELD_HELP = 'The coins this site can see. Turning a coin on shares its addresses on every network for that coin.';
-const ACCOUNTS_FIELD_HELP = 'The accounts whose addresses and balances this site can see. It can never sign or spend without asking you.';
-const NETWORKS_PICKER_TITLE = 'Choose Networks';
-const ACCOUNTS_PICKER_TITLE = 'Choose Accounts';
-const NETWORKS_PLACEHOLDER = 'Pick networks';
-const ACCOUNTS_PLACEHOLDER = 'Pick accounts';
-const PRIMARY_ACCOUNT_PLACEHOLDER = 'Primary account';
-const PERMISSIONS_TITLE = 'Permissions';
-const REQUESTING_SITE_LABEL = 'Requesting site';
+const INVALID_REQUEST_MESSAGE = t('screen.ConnectApproval.invalidRequest', {}, 'This connection request is missing or invalid.');
+const EXPIRED_REQUEST_MESSAGE = t('screen.ConnectApproval.expiredRequest', {}, 'This connection request has expired.');
+const ACCOUNT_MISSING_MESSAGE = t('screen.ConnectApproval.accountMissing', {}, 'Pick at least one account to share.');
+const NETWORK_MISSING_MESSAGE = t('screen.ConnectApproval.networkMissing', {}, 'Pick at least one network.');
+const PERMISSION_ACCOUNTS = t('screen.ConnectApproval.permissionAccounts', {}, 'See the addresses and balances of the accounts you share');
+const PERMISSION_SIGNATURES = t('screen.ConnectApproval.permissionSignatures', {}, 'Ask you each time it wants a signature');
+const NETWORKS_FIELD_LABEL = t('screen.ConnectApproval.networksFieldLabel', {}, 'Networks it can see');
+const ACCOUNTS_FIELD_LABEL = t('screen.ConnectApproval.accountsFieldLabel', {}, 'Accounts it can see');
+const NETWORKS_FIELD_HELP = t('screen.ConnectApproval.networksFieldHelp', {}, 'The coins this site can see. Turning a coin on shares its addresses on every network for that coin.');
+const ACCOUNTS_FIELD_HELP = t('screen.ConnectApproval.accountsFieldHelp', {}, 'The accounts whose addresses and balances this site can see. It can never sign or spend without asking you.');
+const NETWORKS_PICKER_TITLE = t('screen.ConnectApproval.networksPickerTitle', {}, 'Choose Networks');
+const ACCOUNTS_PICKER_TITLE = t('screen.ConnectApproval.accountsPickerTitle', {}, 'Choose Accounts');
+const NETWORKS_PLACEHOLDER = t('screen.ConnectApproval.networksPlaceholder', {}, 'Pick networks');
+const ACCOUNTS_PLACEHOLDER = t('screen.ConnectApproval.accountsPlaceholder', {}, 'Pick accounts');
+const PRIMARY_ACCOUNT_PLACEHOLDER = t('screen.ConnectApproval.primaryAccountPlaceholder', {}, 'Primary account');
+const PERMISSIONS_TITLE = t('settings.connectedSites.permissions', {}, 'Permissions');
+const REQUESTING_SITE_LABEL = t('extension.approval.requestingSite', {}, 'Requesting site');
 const PICKER_NAMES_BUDGET = 32;
 const CANONICAL_COIN_ORDER = ['bitcoin', 'litecoin', 'dogecoin'];
 export const CONNECT_PICKER_MAX_ICONS = 5;
@@ -97,7 +101,9 @@ export function connectPickerPresentation(names) {
     return {
         shown,
         more,
-        text: namesFit ? joined : (more > 0 ? `+${more} more` : `${values.length} selected`),
+        text: namesFit ? joined : (more > 0
+            ? t('components.networksField.more', { count: more }, '+{count} more')
+            : t('screen.ConnectApproval.pickerSelected', { count: values.length }, '{count} selected')),
     };
 }
 
@@ -359,7 +365,10 @@ export function ConnectApproval({ id, payload, onReject }) {
             if (err?.name === 'ApprovalInterruptedError' || err?.name === 'ApprovalNotFoundError') {
                 setRequestExpired(true);
             } else {
-                setSubmissionError(userFacingMessage(err, 'Could not connect this site.'));
+                setSubmissionError(userFacingMessage(
+                    err,
+                    t('screen.pinned12.connectFailure', undefined, "Couldn't connect this site."),
+                ));
             }
             setBusy(false);
         }
@@ -430,7 +439,11 @@ export function ConnectApproval({ id, payload, onReject }) {
     }
 
     const problems = Object.values(fieldErrors).filter(Boolean);
-    const summaryTitle = `Fix ${problems.length} thing${problems.length === 1 ? '' : 's'} to continue`;
+    const summaryTitle = t(
+        'screen.ConnectApproval.fixThingsToContinue',
+        { count: problems.length },
+        '{count, plural, one {Fix # thing to continue} other {Fix # things to continue}}',
+    );
     let siteName = appName;
     if (!siteName && payloadValid) {
         try { siteName = new URL(origin).hostname; } catch { siteName = ''; }

@@ -1,3 +1,8 @@
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/mySwaps.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/screens/g16.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -26,30 +31,30 @@ import { boundListIndex } from '../../flows/accessListSlots.js';
 // and DispensersList already treats them as terminal.
 const NOTICES = {
     empty: {
-        what: 'This dispenser sold out.',
-        rule: "Sold-out dispensers can't be refilled",
+        what: t("screen.dispenserReopen.completeWhat", {}, "This dispenser sold out."),
+        rule: t("screen.dispenserReopen.completeRule", {}, "Sold-out dispensers can't be refilled"),
     },
     complete: {
-        what: 'This dispenser sold out.',
-        rule: "Sold-out dispensers can't be refilled",
+        what: t("screen.dispenserReopen.completeWhat", {}, "This dispenser sold out."),
+        rule: t("screen.dispenserReopen.completeRule", {}, "Sold-out dispensers can't be refilled"),
     },
     max_dispenses_reached: {
-        what: 'This dispenser reached its 1,000-dispense limit and closed. Any escrow left went back to the owner.',
-        rule: "A closed dispenser can't be refilled",
+        what: t("screen.dispenserReopen.maxDispensesReachedWhat", {}, "This dispenser reached its 1,000-dispense limit and closed. Any escrow left went back to the owner."),
+        rule: t("screen.dispenserReopen.maxDispensesReachedRule", {}, "A closed dispenser can't be refilled"),
     },
     // A cancel returns escrow to whichever owner address closed it, or to a
     // SWEEP destination, so this copy does not name where it went.
     cancelled: {
-        what: 'This dispenser was closed and any escrow left was returned.',
-        rule: "A closed dispenser can't be reopened",
+        what: t("screen.dispenserReopen.cancelledWhat", {}, "This dispenser was closed and any escrow left was returned."),
+        rule: t("screen.dispenserReopen.cancelledRule", {}, "A closed dispenser can't be reopened"),
     },
     closed: {
-        what: 'This dispenser was closed and any escrow left was returned.',
-        rule: "A closed dispenser can't be reopened",
+        what: t("screen.dispenserReopen.cancelledWhat", {}, "This dispenser was closed and any escrow left was returned."),
+        rule: t("screen.dispenserReopen.cancelledRule", {}, "A closed dispenser can't be reopened"),
     },
     expired: {
-        what: 'This dispenser expired. Any escrow left went back to the owner.',
-        rule: "An expired dispenser can't be refilled",
+        what: t("screen.dispenserReopen.expiredWhat", {}, "This dispenser expired. Any escrow left went back to the owner."),
+        rule: t("screen.dispenserReopen.expiredRule", {}, "An expired dispenser can't be refilled"),
     },
 };
 
@@ -79,22 +84,26 @@ export function terminalDispenserNotice(status, { canReopen }) {
     const notice = NOTICES[String(status || '')];
     if (!notice) return null;
     return canReopen
-        ? `${notice.what} ${notice.rule}, but you can open a new one on the same address.`
-        : `${notice.what} ${notice.rule}.`;
+        ? t('screen.dispenserReopen.canReopen', {
+            what: notice.what, rule: notice.rule,
+        }, '{what} {rule}, but you can open a new one on the same address.')
+        : t('screen.dispenserReopen.terminal', {
+            what: notice.what, rule: notice.rule,
+        }, '{what} {rule}.');
 }
 
 // The word a badge or status row shows for each lifecycle status. `valid` is what an
 // explorer without the lifecycle column reports, which says nothing about being open.
 const STATUS_LABELS = {
-    open: 'Open',
-    cancelling: 'Closing',
-    empty: 'Sold out',
-    complete: 'Sold out',
-    max_dispenses_reached: 'Limit reached',
-    cancelled: 'Closed',
-    closed: 'Closed',
-    expired: 'Expired',
-    valid: 'Unknown',
+    open: t("governance.statusFilter.open", {}, "Open"),
+    cancelling: t("mySwaps.status.cancelling", {}, "Closing"),
+    empty: t("screen.dispenserReopen.complete", {}, "Sold out"),
+    complete: t("screen.dispenserReopen.complete", {}, "Sold out"),
+    max_dispenses_reached: t("screen.dispenserReopen.maxDispensesReached", {}, "Limit reached"),
+    cancelled: t("governance.statusFilter.closed", {}, "Closed"),
+    closed: t("governance.statusFilter.closed", {}, "Closed"),
+    expired: t("mySwaps.status.expired", {}, "Expired"),
+    valid: t("screen.StakingList.unknown", {}, "Unknown"),
 };
 
 /**
@@ -106,7 +115,9 @@ const STATUS_LABELS = {
 export function dispenserStatusLabel(status) {
     const key = String(status || '');
     if (!key) return '';
-    return Object.prototype.hasOwnProperty.call(STATUS_LABELS, key) ? STATUS_LABELS[key] : 'Unknown';
+    return Object.prototype.hasOwnProperty.call(STATUS_LABELS, key)
+        ? STATUS_LABELS[key]
+        : t('screen.StakingList.unknown', {}, 'Unknown');
 }
 
 /**
@@ -118,15 +129,19 @@ export function dispenserStatusLabel(status) {
  */
 export function ownerActionRefusal(status, action) {
     const key = String(status || '');
-    const verb = action === 'close' ? 'closed' : 'refilled';
+    const verb = action === 'close'
+        ? t('screen.dispenserReopen.closedVerb', {}, 'closed')
+        : t('screen.dispenserReopen.refilledVerb', {}, 'refilled');
     if (key === 'cancelling') {
         return action === 'close'
-            ? 'This dispenser is already closing.'
-            : "This dispenser is closing, so it can't be refilled.";
+            ? t('screen.dispenserReopen.alreadyClosing', {}, 'This dispenser is already closing.')
+            : t('screen.dispenserReopen.closingRefill', {}, "This dispenser is closing, so it can't be refilled.");
     }
     const notice = Object.prototype.hasOwnProperty.call(NOTICES, key) ? NOTICES[key] : null;
-    if (notice) return `${notice.what} It can't be ${verb}.`;
-    return `This dispenser isn't open, so it can't be ${verb}.`;
+    if (notice) return t('screen.dispenserReopen.noticeRefusal', {
+        what: notice.what, verb,
+    }, "{what} It can't be {verb}.");
+    return t('screen.dispenserReopen.notOpen', { verb }, "This dispenser isn't open, so it can't be {verb}.");
 }
 
 // Explorer amounts arrive as fixed-scale decimals ("25.00000000"). The form

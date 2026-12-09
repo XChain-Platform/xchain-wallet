@@ -208,7 +208,7 @@ describe('Prediction markets My bets tab render', () => {
         }, props);
 
         // Raw load errors are replaced with plain recovery copy and a retry action.
-        expect(await screen.findByText('Could not load positions for any of your addresses.')).toBeInTheDocument();
+        expect(await screen.findByText("Couldn't load positions for any of your addresses.")).toBeInTheDocument();
         expect(screen.queryByText('Bet history unavailable.')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
     });

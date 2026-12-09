@@ -21,7 +21,7 @@ const background = vi.hoisted(() => ({
     getWalletBalances: vi.fn(async () => ({})),
 }));
 
-vi.mock('../../../packages/web/src/messaging.js', async (importOriginal) => ({
+vi.mock('../../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
     ...await importOriginal(),
     getSessionStatus: background.getSessionStatus,
     getSettings: background.getSettings,

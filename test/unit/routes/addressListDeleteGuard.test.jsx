@@ -145,7 +145,7 @@ describe('Addresses delete confirm names what the address holds', () => {
         expect(text).not.toMatch(/It holds/);
         expect(text).not.toMatch(/dispenser/);
         expect(text).not.toMatch(/active/);
-        expect(text).toMatch(/not lost: Add address > Generate re-derives the lowest missing address/);
+        expect(text).toMatch(/isn't lost: Add address > Generate re-derives the lowest missing address/);
         expect(text).not.toMatch(/imported key is gone/);
     });
 
@@ -187,7 +187,7 @@ describe('deleteAddressMessage', () => {
         expect(text).not.toMatch(/12\.5/);
     });
 
-    it('a hardware-derived address gets the re-derive path, a watch-only one does not', () => {
+    it('a hardware-derived address gets the re-derive path, a watch-only one doesn\'t', () => {
         const hw = deleteAddressMessage({
             record: { source: 'trezor', derivationPath: "m/84'/0'/0'/0/3", role: 'receive' },
         });

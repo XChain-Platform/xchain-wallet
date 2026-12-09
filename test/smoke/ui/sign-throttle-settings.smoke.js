@@ -95,7 +95,9 @@ assert.match(flowSrc, /SIGN_THROTTLE_DEFAULT_BURST/, 'defaults still exported');
 
 const flowsImport = /const \{([\s\S]*?)\}\s*=\s*flows;/.exec(hostSrc);
 assert.ok(flowsImport, 'host destructures its flow imports');
-assert.match(flowsImport[1], /\bcreateSignThrottle\b/,
+// The throttle is built at host start, so the host imports it eagerly from its
+// own flows module instead of taking it from the lazy flows proxy.
+assert.match(hostSrc, /import \{ createSignThrottle \} from '@xchain-wallet\/core\/flows\/signThrottle\.js'/,
     'createSignThrottle imported from flows');
 assert.match(hostSrc, /let cachedThrottleLimits =/,
     'host owns a cachedThrottleLimits closure variable');

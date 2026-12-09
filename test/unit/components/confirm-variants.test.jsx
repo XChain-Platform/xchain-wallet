@@ -181,7 +181,7 @@ describe('§5.5 PsbtIntentPanel: shared confirmation intent', () => {
         expect(text).not.toContain('Outputs');
     });
 
-    it('does not duplicate fee and outgoing totals already owned by shared confirmation', () => {
+    it('doesn\'t duplicate fee and outgoing totals already owned by shared confirmation', () => {
         const utils = render(React.createElement(PsbtIntentPanel, {
             decomposed: DECOMPOSED,
             ownAddresses: new Set([OWN]),
@@ -194,7 +194,7 @@ describe('§5.5 PsbtIntentPanel: shared confirmation intent', () => {
         expect(text).not.toContain('120,000 sats');
     });
 
-    it('does not infer an unavailable fee from incomplete raw inputs', () => {
+    it('doesn\'t infer an unavailable fee from incomplete raw inputs', () => {
         const utils = render(React.createElement(PsbtIntentPanel, {
             decomposed: {
                 inputs: [{ address: OWN }],
@@ -209,7 +209,7 @@ describe('§5.5 PsbtIntentPanel: shared confirmation intent', () => {
         expect(text).not.toContain('unavailable');
     });
 
-    it('fails LOUD when the action data is present but cannot be read', () => {
+    it('fails LOUD when the action data is present but can\'t be read', () => {
         const utils = render(React.createElement(PsbtIntentPanel, {
             decomposed: DECOMPOSED,
             ownAddresses: new Set([OWN]),
@@ -230,7 +230,7 @@ describe('§5.5 PsbtIntentPanel: shared confirmation intent', () => {
 
     it('keeps exception text and unmapped codes out of the alert sentence', () => {
         for (const decodeError of [
-            "Cannot read properties of undefined (reading 'x')",
+            "Can't read properties of undefined (reading 'x')",
             'DECODE_FAILED',
         ]) {
             const utils = render(React.createElement(PsbtIntentPanel, {
@@ -280,7 +280,7 @@ describe('§5.5 PsbtIntentPanel: shared confirmation intent', () => {
         expect(utils.container.querySelectorAll('[role="alert"]').length).toBe(0);
     });
 
-    it('fails LOUD when the transaction will not decompose at all', () => {
+    it('fails LOUD when the transaction won\'t decompose at all', () => {
         const utils = render(React.createElement(PsbtIntentPanel, { decomposed: null }));
         expect(utils.getByTestId('psbt-undecodable').getAttribute('role')).toBe('alert');
     });
@@ -293,7 +293,7 @@ describe('§5.5 fail-closed refusal rule', () => {
             actionDecoded: false,
             decodeReason: 'P2SH_P2WSH_UNSUPPORTED',
             developerMode: false,
-        })).toMatch(/will not sign/i);
+        })).toMatch(/won't sign/i);
     });
 
     it('allows it once the action decodes', () => {
@@ -302,7 +302,7 @@ describe('§5.5 fail-closed refusal rule', () => {
         })).toBe(null);
     });
 
-    it('does not refuse when the PSBT spends none of our inputs', () => {
+    it('doesn\'t refuse when the PSBT spends none of our inputs', () => {
         // Nothing of ours is at risk, so an unreadable action is the caller's
         // problem, not a reason to block.
         expect(psbtRefusalReason({
@@ -337,7 +337,7 @@ describe('§5.5 fail-closed refusal rule', () => {
         }
     });
 
-    it('does not refuse when no reason was reported at all', () => {
+    it('doesn\'t refuse when no reason was reported at all', () => {
         // Absence of information is not evidence an action is hidden; refusing
         // here would block every signing on a host that reports no reason.
         expect(psbtRefusalReason({
@@ -521,7 +521,7 @@ describe('§4.2 acknowledgement is reversible', () => {
         expect(toggleAcknowledged(once, 'DRYRUN_INVALID').has('DRYRUN_INVALID')).toBe(false);
     });
 
-    it('leaves other acknowledgements alone and does not mutate the input', () => {
+    it('leaves other acknowledgements alone and doesn\'t mutate the input', () => {
         const prev = new Set(['A', 'B']);
         const next = toggleAcknowledged(prev, 'A');
         expect([...next]).toEqual(['B']);
@@ -566,12 +566,12 @@ describe('§5.5 ConfirmActionModal: PSBT variant', () => {
         expect(utils.getByTestId('confirm-approve').disabled).toBe(false);
     });
 
-    it('a refusal holds Approve, hides the credentials, and cannot be clicked through', () => {
+    it('a refusal holds Approve, hides the credentials, and can\'t be clicked through', () => {
         const onApprove = vi.fn();
         const utils = render(React.createElement(ConfirmActionModal, modalProps({
             variant: 'psbt',
             onApprove,
-            refusal: 'The wallet will not sign what it cannot show you.',
+            refusal: 'The wallet won\'t sign what it can\'t show you.',
             psbtPanel: React.createElement('div', null, 'panel'),
         })));
         const refusal = utils.getByTestId('confirm-refusal');
@@ -584,7 +584,7 @@ describe('§5.5 ConfirmActionModal: PSBT variant', () => {
         expect(approve.disabled).toBe(false);
         fireEvent.click(approve);
         expect(onApprove).not.toHaveBeenCalled();
-        expect(utils.getByTestId('confirm-blocked').textContent).toBe('The wallet will not sign what it cannot show you.');
+        expect(utils.getByTestId('confirm-blocked').textContent).toBe('The wallet won\'t sign what it can\'t show you.');
         // Reject stays reachable: a refusal must never trap the user.
         expect(utils.getByTestId('confirm-reject').disabled).toBe(false);
     });

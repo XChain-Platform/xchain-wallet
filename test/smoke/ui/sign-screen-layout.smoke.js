@@ -201,10 +201,26 @@ assert.doesNotMatch(confirmStandardCss, /\.stack\s*\{[^}]*padding-(?:block-)?top
     for (const rel of ['routes/Send.jsx', 'routes/ComposeMessage.jsx', 'routes/ExecuteContractForm.jsx', 'routes/IssueTokenForm.jsx', 'components/PlaceOrderPanel.jsx']) {
         assert.doesNotMatch(readFileSync(join(shared, rel), 'utf8'), /\.signOn'/, `${rel}: no "Sign on X" label key`);
     }
-    // The hardware sign page's own page title ("Sign on Your Trezor") names
-    // the page, not a button, so it is the one value allowed to read so.
-    const PAGE_TITLES = new Set(['hardwareSign.title']);
-    const enKeys = Object.keys(en).filter((k) => !PAGE_TITLES.has(k));
+    const pairPartnerSrc = readFileSync(
+        join(shared, 'routes', 'PairPartnerWallet.jsx'),
+        'utf8',
+    );
+    assert.match(
+        pairPartnerSrc,
+        /title=\{t\('screen\.PairPartnerWallet\.signOnAnotherPhone', \{\}, 'Sign on another phone'\)\}/,
+        'the pairing role title uses its translated non-button label',
+    );
+    assert.equal(
+        en['screen.PairPartnerWallet.signOnAnotherPhone'],
+        'Sign on another phone',
+        'the pairing role title stays exact',
+    );
+    // These keys name page or action titles, not confirmation buttons.
+    const NON_BUTTON_TITLES = new Set([
+        'hardwareSign.title',
+        'screen.PairPartnerWallet.signOnAnotherPhone',
+    ]);
+    const enKeys = Object.keys(en).filter((k) => !NON_BUTTON_TITLES.has(k));
     assert.deepEqual(
         enKeys.filter((k) => /signOn$/i.test(k) || /^Sign on\b/.test(String(en[k]))),
         [],
@@ -220,7 +236,9 @@ assert.doesNotMatch(confirmStandardCss, /\.stack\s*\{[^}]*padding-(?:block-)?top
             else if (/\.jsx$/.test(entry.name)) {
                 readFileSync(full, 'utf8').split('\n').forEach((line, i) => {
                     if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
-                    if (/(['"`]|>)Sign on\b/.test(line) && !/title="Sign on another phone"/.test(line)) {
+                    if (/(['"`]|>)Sign on\b/.test(line)
+                        && !/title="Sign on another phone"/.test(line)
+                        && !/t\('screen\.PairPartnerWallet\.signOnAnotherPhone', \{\}, 'Sign on another phone'\)/.test(line)) {
                         offenders.push(`${full.slice(wsRoot.length + 1)}:${i + 1}`);
                     }
                 });

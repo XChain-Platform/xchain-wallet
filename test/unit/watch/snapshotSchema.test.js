@@ -10,6 +10,10 @@ import { describe, expect, it } from 'vitest';
 const contractPath = 'packages/core/src/watch/contract';
 const load = (name) => JSON.parse(readFileSync(`${contractPath}/${name}.schema.json`, 'utf8'));
 const schema = load('snapshot');
+const noRequestFixture = JSON.parse(readFileSync(
+    'test/fixtures/watch/snapshot-norequest.json',
+    'utf8',
+));
 const dependencies = ['row', 'receive', 'inbox', 'request', 'settings'];
 const ajv = new Ajv2020({ allErrors: true });
 ajv.addKeyword({ keyword: 'x-budgetBytes', schemaType: 'number' });
@@ -91,6 +95,26 @@ describe('watch snapshot schema', () => {
                 expiresAt: 1_700_000_060_000,
             },
         }))).toBe(true);
+    });
+
+    it('accepts the empty request placeholder and rejects partial ids', () => {
+        expect(noRequestFixture.request).toEqual({
+            id: '',
+            kind: 'request',
+            iconHash: '',
+            sentence: '',
+            amountText: '',
+        });
+        expect(validate(noRequestFixture)).toBe(true);
+        expect(errors(snapshot({
+            request: {
+                id: '0123456789abcdef',
+                kind: 'request',
+                iconHash: '',
+                sentence: '',
+                amountText: '',
+            },
+        }))).toContain('/request/id');
     });
 
     it('requires the complete envelope and rejects additions', () => {

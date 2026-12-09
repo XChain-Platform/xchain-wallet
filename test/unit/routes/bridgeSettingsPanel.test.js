@@ -97,11 +97,11 @@ describe('TokenAdminForm bridge settings: the opt-in', () => {
 
     // The network matches the stored list verbatim against an upper-case coin,
     // so a lower-case entry opens nothing and must not read as an open chain.
-    it('does not pre-fill a lower-case entry, says it opens nothing, and treats the untouched form as unchanged', async () => {
+    it('doesn\'t pre-fill a lower-case entry, says it opens nothing, and treats the untouched form as unchanged', async () => {
         mountAdmin({
             chainId: DOGE, tick: 'FUFU', locks: {}, bridgeChains: 'ltc',
         });
-        const note = await screen.findByText(/a spelling the network does not accept/i, {}, WAIT);
+        const note = await screen.findByText(/a spelling the network doesn't accept/i, {}, WAIT);
         expect(note.textContent).toContain('"ltc"');
         // The field shows only what a lock can reach, never the stored spelling.
         await networksField('Destination networks: None set');
@@ -193,7 +193,7 @@ describe('TokenAdminForm bridge settings: policy and freeze refusals', () => {
     async function settledForm() {
         mountAdmin({ chainId: DOGE, tick: 'FUFU', locks: {} });
         // Token info has loaded once the venue note is up; count after that.
-        await screen.findByText(/does not report the token's current bridge setting/i, {}, WAIT);
+        await screen.findByText(/doesn't report the token's current bridge setting/i, {}, WAIT);
         return screen.findByRole('switch', { name: 'Freeze settings permanently' }, WAIT);
     }
 
@@ -219,17 +219,17 @@ describe('TokenAdminForm bridge settings: policy and freeze refusals', () => {
         expect(noticeCount()).toBe(before);
     });
 
-    it('does not pre-fill, and says so, when the venue reports no bridge field', async () => {
+    it('doesn\'t pre-fill, and says so, when the venue reports no bridge field', async () => {
         // An absent field is NOT an opt-out: back-filling unchecked boxes as if
         // it were would let an issuer "confirm" a setting they never made.
         mountAdmin({ chainId: DOGE, tick: 'FUFU', locks: {} });
-        const note = await screen.findByText(/does not report the token's current bridge setting/i, {}, WAIT);
+        const note = await screen.findByText(/doesn't report the token's current bridge setting/i, {}, WAIT);
         expect(note.textContent).toContain('nothing below is pre-filled');
     });
 });
 
 describe('IssueTokenForm: bridge settings stay on their own form', () => {
-    it('does not show the bridge explainer or bridge controls', async () => {
+    it('doesn\'t show the bridge explainer or bridge controls', async () => {
         const base = {
             getAddressesByChain: vi.fn().mockResolvedValue({ [DOGE]: [DOGE_ADDRESS] }),
             getActiveAddresses: vi.fn().mockResolvedValue({}),

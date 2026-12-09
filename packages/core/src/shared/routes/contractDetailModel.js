@@ -15,6 +15,8 @@
 
 import { neutralizeControlText } from '../utils/textHardening.js';
 import { sanitizeAbi } from './contractResponseShape.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g16.js';
 
 const FUNCTION_NAME_MAX = 64;
 const FUNCTION_SUMMARY_MAX = 160;
@@ -137,5 +139,8 @@ export function whatItDoesText(description, fns) {
 /** "a", "a and b", "a, b and c". */
 function joinWords(words) {
     if (words.length <= 1) return words.join('');
-    return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+    return t('screen.contractDetailModel.andList', {
+        start: words.slice(0, -1).join(', '),
+        end: words[words.length - 1],
+    }, '{start} and {end}');
 }

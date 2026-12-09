@@ -48,8 +48,12 @@ import '../../i18n/locales/en/signerSelect.js';
 import { useMessaging } from '../useMessaging.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
+import '../../i18n/locales/en/screens/g13.js';
 
 const NOOP = () => {};
+const hardwareWalletDescription = (device, firmware) => firmware
+    ? t("screen.SignerSelectForm.hardwareWalletDescriptionWithFirmware", { device, firmware }, "Hardware wallet: connect {device} and approve there; the wallet password isn't sent to it (firmware {firmware}).")
+    : t("screen.SignerSelectForm.hardwareWalletDescription", { device }, "Hardware wallet: connect {device} and approve there; the wallet password isn't sent to it.");
 
 // The product name a paired signer is shown by when it has no label
 // ("Trezor Model T"), never the raw stored codes ("trezor T2T1").
@@ -150,14 +154,14 @@ export function SignerSelectForm({ walletId, value, onChange, disabled = false }
     const options = [
         {
             id: null,
-            label: 'Software wallet (this seed)',
-            sub: 'Uses this wallet\'s recovery phrase on this device. Unlock it with the wallet password.',
+            label: t("screen.SignerSelectForm.softwareWalletThisSeed", {}, "Software wallet (this seed)"),
+            sub: t("screen.SignerSelectForm.usesThisWalletSRecoveryPhraseOnThisDeviceUnlockItWithTh", {}, "Uses this wallet's recovery phrase on this device. Unlock it with the wallet password."),
             kind: 'software',
         },
         ...signers.map((s) => ({
             id: s.id,
             label: s.label || signerDeviceName(s),
-            sub: `Hardware wallet: connect ${signerDeviceName(s)} and approve there; the wallet password is not sent to it${s.firmwareVersion ? ` (firmware ${s.firmwareVersion})` : ''}.`,
+            sub: hardwareWalletDescription(signerDeviceName(s), s.firmwareVersion),
             kind: s.kind,
         })),
     ];

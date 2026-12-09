@@ -108,7 +108,7 @@ describe('QueuedBroadcastBanner after a failed broadcast', () => {
         expect(screen.queryByRole('alert')).toBeNull();
     });
 
-    it('keeps a transiently failed row and says it is still queued', async () => {
+    it('keeps a transiently failed row and says it\'s still queued', async () => {
         await renderWith([entry('a', 'Send 1 XCP')]);
         broadcastImpl = async () => {
             throw named('BroadcastFailedTransientError', 'Encoder RPC error: ETIMEDOUT');
@@ -141,7 +141,7 @@ describe('QueuedBroadcastBanner after a failed broadcast', () => {
         await renderWith([entry('a', 'Send 1 XCP')]);
         broadcastImpl = async ({ id }) => {
             queue = queue.filter((e) => e.id !== id);
-            throw new Error(`broadcast.queue: entry "${id}" is no longer queued in the vault, so its bytes were not sent; compose a fresh transaction`);
+            throw new Error(`broadcast.queue: entry "${id}" is no longer queued in the vault, so its bytes weren't sent; compose a fresh transaction`);
         };
         pressBroadcast();
         await waitFor(() => expect(screen.queryByText('Send 1 XCP')).toBeNull());
@@ -168,7 +168,7 @@ describe('QueuedBroadcastBanner after a failed broadcast', () => {
         broadcastImpl = async () => { throw new Error('boom'); };
         pressBroadcast();
         const alert = await screen.findByRole('alert');
-        expect(alert.textContent).toBe('Could not send this transaction. It is still waiting to send. Try again.');
+        expect(alert.textContent).toBe('Couldn\'t send this transaction. It\'s still waiting to send. Try again.');
         expect(screen.getByText('Send 1 XCP')).toBeTruthy();
     });
 
@@ -210,7 +210,7 @@ describe('QueuedBroadcastBanner actions and announcements', () => {
         await waitFor(() => expect(toasts.some((toast) => toast.message === 'Transaction sent.')).toBe(true));
     });
 
-    it('does not let an old wallet refresh replace the current wallet queue', async () => {
+    it('doesn\'t let an old wallet refresh replace the current wallet queue', async () => {
         let resolveFirst;
         let resolveSecond;
         listImpl = ({ walletId }) => new Promise((resolve) => {
@@ -242,7 +242,7 @@ describe('QueuedBroadcastBanner actions and announcements', () => {
         await act(async () => { resolveSecond([]); });
     });
 
-    it('does not refresh or toast after a broadcast finishes following unmount', async () => {
+    it('doesn\'t refresh or toast after a broadcast finishes following unmount', async () => {
         let finish;
         let listCalls = 0;
         listImpl = async () => {
@@ -283,7 +283,7 @@ describe('QueuedBroadcastBanner actions and announcements', () => {
         await waitFor(() => expect(toasts.some((toast) => toast.message === 'Transaction sent.')).toBe(true));
     });
 
-    it('removes a successfully handled row when the follow-up list cannot be read', async () => {
+    it('removes a successfully handled row when the follow-up list can\'t be read', async () => {
         await renderWith([entry('a', 'Send 1 XCP')]);
         listImpl = async () => { throw new Error('list unavailable'); };
         pressBroadcast();
@@ -332,7 +332,7 @@ describe('QueuedBroadcastBanner actions and announcements', () => {
 });
 
 describe('queuedBroadcastFailure', () => {
-    it('treats a permanent verdict as removed when the queue could not be re-read', () => {
+    it('treats a permanent verdict as removed when the queue couldn\'t be re-read', () => {
         const out = queuedBroadcastFailure(named('BroadcastFailedPermanentError', 'x'), null, 'a');
         expect(out.removed).toBe(true);
     });
@@ -341,7 +341,7 @@ describe('queuedBroadcastFailure', () => {
         const out = queuedBroadcastFailure(named('BroadcastFailedPermanentError', 'x'), [{ id: 'a' }], 'a');
         expect(out).toEqual({
             removed: false,
-            message: 'Could not send this transaction. It is still waiting to send. Try again.',
+            message: 'Couldn\'t send this transaction. It\'s still waiting to send. Try again.',
         });
     });
 });

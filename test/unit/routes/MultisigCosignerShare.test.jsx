@@ -282,13 +282,13 @@ describe('MultisigCosignerShare failures', () => {
         expectNoValues();
     });
 
-    it('explains when the shell does not support cosigner sharing', async () => {
+    it('explains when the shell doesn\'t support cosigner sharing', async () => {
         messaging = { getAddressesByChain: vi.fn() };
         mount();
         await selectAddress();
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Sharing cosigner keys is not available in this shell.',
+            'Sharing cosigner keys isn\'t available in this shell.',
         );
         expectNoValues();
     });

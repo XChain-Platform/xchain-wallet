@@ -43,7 +43,7 @@ import { stampPendingTxAdsBooking } from '../notifications/pendingTxBridge.js';
 
 // §36: a queued send that carries the automatic donation holds the claim on
 // the queue under its PendingTx id (submitAction). Delivery or a landed commit
-// settles it; a refusal before any leg lands or a discard lets it go.
+// settles it; a refusal or discard before any donation-carrying leg lands lets it go.
 // Bookkeeping only: it never changes what this drain returns.
 async function releaseAdsClaim(vault, pendingTxId) {
     try {
@@ -280,6 +280,7 @@ export async function drainQueuedBroadcast({
         // A queued XChain action on *-mainnet stays queued (no mutation) until launch.
         assertMainnetActionAllowed({
             chainId,
+            source: existing.fromAddress,
             actionData: { action: existing.action, params: existing.params },
             descriptor: chainRegistry.get?.(chainId),
         });
@@ -487,7 +488,11 @@ export async function discardQueuedBroadcast({ vault, pendingTxId }) {
         // Keep a discarded reveal whose commit landed, so the commit's spend stays netted.
         if (existing.commitLanded === true) {
             await vault.pendingTxs.put(commitLandedRecord(existing, 'reveal discarded; its commit is already on the network'));
-            await releaseAdsClaim(vault, pendingTxId);
+            if (retiredRevealReleasesDonation(existing.adsCommit)) {
+                await releaseAdsClaim(vault, pendingTxId);
+            } else {
+                await settleAdsClaim(vault, pendingTxId, existing);
+            }
             return true;
         }
         const removed = await vault.pendingTxs.delete(pendingTxId);

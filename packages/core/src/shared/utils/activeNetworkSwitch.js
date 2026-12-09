@@ -1,3 +1,5 @@
+import '../../i18n/locales/en/screens/g16.js';
+import '../../i18n/locales/en/screens/pinned23.js';
 // Copyright © 2025-2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC - https://dankest.llc
 //
@@ -13,9 +15,9 @@ import { writeLastView } from './lastViewMemory.js';
 import { t } from '../../i18n/index.js';
 
 export const ACTIVE_NETWORK_OPTIONS = /** @type {const} */ ([
-    { value: 'mainnet', label: 'Mainnet' },
-    { value: 'testnet', label: 'Testnet' },
-    { value: 'regtest', label: 'Regtest' },
+    { value: 'mainnet', label: t('screen.activeNetworkSwitch.mainnet', {}, 'Mainnet') },
+    { value: 'testnet', label: t('screen.activeNetworkSwitch.testnet', {}, 'Testnet') },
+    { value: 'regtest', label: t('screen.activeNetworkSwitch.regtest', {}, 'Regtest') },
 ]);
 
 /**
@@ -36,7 +38,8 @@ export function normalizeActiveNetwork(value) {
  */
 export function activeNetworkLabel(value) {
     const network = normalizeActiveNetwork(value);
-    return ACTIVE_NETWORK_OPTIONS.find((option) => option.value === network)?.label || 'Mainnet';
+    return ACTIVE_NETWORK_OPTIONS.find((option) => option.value === network)?.label
+        || t('screen.activeNetworkSwitch.mainnet', {}, 'Mainnet');
 }
 
 /**
@@ -63,8 +66,12 @@ export function activeNetworkSwitchCopy(current, next) {
     const from = activeNetworkLabel(current);
     const to = activeNetworkLabel(next);
     return {
-        title: t('settings.network.switchTitle', { network: to }),
-        message: t('settings.network.switchMessage', { nextNetwork: to, currentNetwork: from }),
+        title: t('settings.network.switchTitle', { network: to }, 'Switch to {network}?'),
+        message: t(
+            'settings.network.switchMessage',
+            { nextNetwork: to, currentNetwork: from },
+            'The wallet will reload and show {nextNetwork} networks. Your {currentNetwork} balances and network settings stay unchanged. Unlock the wallet again after it reloads.',
+        ),
     };
 }
 
@@ -82,7 +89,11 @@ export function confirmActiveNetworkSwitch(current, next, confirm = globalThis.c
     if (from === to) return false;
     if (typeof confirm !== 'function') return false;
     return confirm(
-        `Switch from ${from} to ${to}? The wallet will reload and refresh balances and history for ${to}. ${from} data stays saved and hidden until you switch back.`,
+        t(
+            'screen.activeNetworkSwitch.confirmSwitch',
+            { from, to },
+            'Switch from {from} to {to}? The wallet will reload and refresh balances and history for {to}. {from} data stays saved and hidden until you switch back.',
+        ),
     );
 }
 
@@ -96,7 +107,7 @@ export function confirmActiveNetworkSwitch(current, next, confirm = globalThis.c
  * @param {unknown} opts.network
  */
 export async function persistActiveNetwork({ messaging, update, walletId, network }) {
-    if (!NETWORKS.includes(network)) throw new Error('A valid active network is required.');
+    if (!NETWORKS.includes(network)) throw new Error(t("screen.activeNetworkSwitch.aValidActiveNetworkIsRequired", {}, "A valid active network is required."));
     if (typeof messaging?.setActiveNetwork === 'function' && walletId) {
         const result = await messaging.setActiveNetwork({ walletId, network });
         // Start network reloads from Home instead of restoring a route whose
@@ -104,7 +115,7 @@ export async function persistActiveNetwork({ messaging, update, walletId, networ
         writeLastView(walletId, 'home');
         if (result?.addresses?.skipped === 'no-signer') {
             if (typeof messaging.lockWallet !== 'function') {
-                throw new Error('Unlock your wallet to finish switching networks.');
+                throw new Error(t("screen.activeNetworkSwitch.unlockYourWalletToFinishSwitchingNetworks", {}, "Unlock your wallet to finish switching networks."));
             }
             await messaging.lockWallet();
             return { ...result, requiresUnlock: true };
@@ -116,5 +127,5 @@ export async function persistActiveNetwork({ messaging, update, walletId, networ
         if (walletId) writeLastView(walletId, 'home');
         return { settings };
     }
-    throw new Error('Active network switching is not available in this shell.');
+    throw new Error(t('screen.pinned23.activeNetworkSwitchUnavailable', undefined, "Active network switching isn't available in this shell."));
 }

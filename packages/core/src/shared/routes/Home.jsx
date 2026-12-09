@@ -46,9 +46,11 @@ import { takeInterruptedView } from '../utils/lastViewMemory.js';
 import { isBalanceCacheFresh, readBalanceCache, writeBalanceCache } from '../utils/balanceCache.js';
 import { isWalletDataFresh, markWalletDataStale, readTimeOf, subscribeWalletDataStale } from '../utils/walletDataFreshness.js';
 import { readHistoryCache } from '../utils/historyCache.js';
+import { invalidateAddressHistory, readAddressHistory } from '../utils/addressHistoryStore.js';
 import { historyResponseRows, normalizeHistoryRow, recentActivityEntries } from '../utils/historyRow.js';
 import { loadDefiPositions as readDefiPositions } from '../hooks/useDefiPositions.js';
 import { explorerReadFailure, rateLimitedMessage } from '../../sdk/explorerErrors.js';
+import { EXPLORER_BACKGROUND_REQUEST } from '../../sdk/explorerRateLimit.js';
 import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { useNativeExitRoot } from '../hooks/useNativeExitRoot.js';
 import {
@@ -57,13 +59,14 @@ import {
     NO_CHAINS_TITLE,
 } from '../utils/chainAvailability.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/home.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
 // The verb the balance banner is written in, in one place: the humanized
 // message minted in the catch and the countdown re-rendered once a second have
 // to open with the same words or the banner changes voice as it ticks.
-const BALANCES_VERB = 'load balances';
+const balancesVerb = () => t('home.homeLoadBalances', undefined, 'load balances');
 
 function isSdkLoadFailure(error) {
     const message = String(error?.message || error || '');
@@ -122,7 +125,7 @@ function rateLimitWaitFromBalances(balancesByChain) {
                 service: 'explorer',
                 message,
                 retryAfterSeconds: entry.retryAfterSeconds ?? undefined,
-            }, BALANCES_VERB);
+            }, balancesVerb());
             if (!read || read.cause !== 'rate_limited') continue;
             limited = true;
             const named = read.retryAfterSeconds;
@@ -354,7 +357,12 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
                     if (!Array.isArray(addrs)) continue;
                     for (const a of addrs) {
                         if (!a?.address) continue;
-                        reads.push(messaging.getAddressHistory({ chainId, address: a.address })
+                        reads.push(readAddressHistory({
+                            walletId: activeWalletId,
+                            messaging,
+                            chainId,
+                            address: a.address,
+                        })
                             .then((response) => historyResponseRows(response)
                                 .map((row) => normalizeHistoryRow(row, { chainId, address: a.address }))
                                 .filter(Boolean)));
@@ -442,7 +450,11 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
         if (typeof action !== 'function') return;
         if (!networkActionsAvailable) {
             showToast({
-                message: `${label} needs a network connection.`,
+                message: t(
+                    'home.homeNetworkActionNeedsConnection',
+                    { label },
+                    '{label} needs a network connection.',
+                ),
                 variant: 'error',
             });
             return;
@@ -602,8 +614,12 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
         spamNudgedForWalletRef.current = activeWalletId;
         showToast({
             kind: SPAM_TOKEN_TOAST_KIND,
-            message: `${fresh.length} likely-spam token${fresh.length === 1 ? '' : 's'} detected. Bulk-hide?`,
-            actionLabel: `Hide ${fresh.length}`,
+            message: t(
+                'home.homeLikelySpamTokensDetected',
+                { count: fresh.length },
+                '{count, plural, one {# likely-spam token} other {# likely-spam tokens}} detected. Bulk-hide?',
+            ),
+            actionLabel: t('home.homeHideCount', { count: fresh.length }, 'Hide {count}'),
             onAction: () => {
                 setHiddenTokens((prev) => {
                     const merged = Array.from(new Set([...prev, ...fresh]));
@@ -626,12 +642,15 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
                 if (cancelled) return;
                 setWallets(list);
                 if (!Array.isArray(list) || list.length === 0) {
-                    setLoadError('No wallets found.');
+                    setLoadError(t('home.homeNoWalletsFound', undefined, 'No wallets found.'));
                     return;
                 }
                 if (!activeWalletIdProp && !activeWalletIdLocal) setActiveWalletIdLocal(list[0].id);
             } catch (err) {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load wallets.'));
+                if (!cancelled) setLoadError(userFacingMessage(
+                    err,
+                    t('home.homeFailedToLoadWallets', undefined, 'Failed to load wallets.'),
+                ));
             }
         })();
         return () => { cancelled = true; };
@@ -694,7 +713,11 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
         setRateLimitTickNow(now);
         setRateLimitRetryAt(now + seconds * 1000);
         setBalanceLoadFailed(true);
-        setLoadError(`Couldn't ${BALANCES_VERB}. ${rateLimitedMessage(named ? seconds : null)}`);
+        setLoadError(t(
+            'home.homeCouldntLoadBalancesReason',
+            { reason: rateLimitedMessage(named ? seconds : null) },
+            "Couldn't load balances. {reason}",
+        ));
     }, []);
 
     const loadHomeData = useCallback(async (walletId, accountId, {
@@ -702,6 +725,7 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
         isCancelled,
         reportError = false,
         savedReadAt = null,
+        background = false,
     }) => {
         if (!activeNetwork) {
             // Settings are still loading: release any slot the caller claimed;
@@ -765,7 +789,14 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
             try {
                 // The selected source returns the same balance shape for sample
                 // data and live data, so every downstream row follows one path.
-                const b = await messaging.getWalletBalances(walletId, accountId);
+                const b = background
+                    ? await messaging.getWalletBalances(
+                        walletId,
+                        accountId,
+                        undefined,
+                        EXPLORER_BACKGROUND_REQUEST,
+                    )
+                    : await messaging.getWalletBalances(walletId, accountId);
                 if (!isCancelled()) {
                     // A read can LAND and still be rate limited: the aggregator
                     // reports a refused address as that entry's `error` string
@@ -785,12 +816,24 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
                         pollThrottleRef.current.fail();
                         setBalanceLoadFailed(true);
                         if (wait) beginRateLimitWait(wait.seconds);
-                        else setLoadError("Couldn't load balances. Try again.");
+                        else setLoadError(t(
+                            'home.homeCouldntLoadBalancesTryAgain',
+                            undefined,
+                            "Couldn't load balances. Try again.",
+                        ));
                         if (reportError && balancesRef.current !== null) {
                             showToast({
                                 message: wait
-                                    ? "Couldn't refresh balances. The service asked the wallet to slow down. Try again in a moment."
-                                    : "Couldn't refresh balances. Try again.",
+                                    ? t(
+                                        'home.homeCouldntRefreshBalancesRateLimited',
+                                        undefined,
+                                        "Couldn't refresh balances. The service asked the wallet to slow down. Try again in a moment.",
+                                    )
+                                    : t(
+                                        'home.homeCouldntRefreshBalancesTryAgain',
+                                        undefined,
+                                        "Couldn't refresh balances. Try again.",
+                                    ),
                                 variant: 'error',
                             });
                         }
@@ -802,6 +845,7 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
                         freshReadAt = readTimeOf(requestedAt);
                         pollThrottleRef.current.succeed(freshReadAt);
                         setBalanceLoadFailed(false);
+                        invalidateAddressHistory({ walletId });
                         balancesScopeRef.current = `${walletId}:${accountId || ''}`;
                         setBalances(b);
                         setBalancesFetchedAt(Date.now());
@@ -836,10 +880,13 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
                     // A THROWN failure is still possible (the vault, the messaging
                     // channel, a chain-wide fault), and it is the path that used to
                     // print the wire text.
-                    const humanized = humanizeError(err, BALANCES_VERB);
+                    const humanized = humanizeError(err, balancesVerb());
                     if (reportError && balancesRef.current !== null) {
                         showToast({
-                            message: humanizeError(err, 'refresh balances').message,
+                            message: humanizeError(
+                                err,
+                                t('home.homeRefreshBalances', undefined, 'refresh balances'),
+                            ).message,
                             variant: 'error',
                         });
                     }
@@ -937,7 +984,10 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
     }, [activeWalletId, activeAccountId, offline, loadHomeData, portfolioRefreshing]);
     // Stable across the rate-limit countdown so the memoised portfolio tabs skip those renders.
     const refreshPortfolioOnline = useCallback(
-        () => runNetworkAction('Refreshing balances', refreshPortfolio),
+        () => runNetworkAction(
+            t('home.homeRefreshingBalances', undefined, 'Refreshing balances'),
+            refreshPortfolio,
+        ),
         [runNetworkAction, refreshPortfolio],
     );
 
@@ -977,7 +1027,7 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
         const accountId = activeAccountId || undefined;
 
         const load = () => loadHomeData(walletId, accountId, {
-            reset: false, isCancelled: () => cancelled,
+            reset: false, background: true, isCancelled: () => cancelled,
         });
 
         // Gated on the in-flight slot: a load can sit for up to 60 s while
@@ -1040,6 +1090,8 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
         pollThrottleRef.current.reset();
         pollThrottleRef.current.start();
         let cancelled = false;
+        // Foreground: after an offline first load nothing may be on screen yet,
+        // so the user is waiting on this read.
         loadHomeData(activeWalletId, activeAccountId || undefined, {
             reset: false,
             isCancelled: () => cancelled,
@@ -1079,9 +1131,15 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
             }
             if (pollThrottleRef.current.isInFlight()) return;
             setRateLimitRetryAt(null);
-            setLoadError(`Couldn't ${BALANCES_VERB}. ${rateLimitedMessage(null)}`);
+            setLoadError(t(
+                'home.homeCouldntLoadBalancesReason',
+                { reason: rateLimitedMessage(null) },
+                "Couldn't load balances. {reason}",
+            ));
             pollThrottleRef.current.reset();
             pollThrottleRef.current.start();
+            // Foreground: this retries a load that failed, so the screen may
+            // show the error and no balances while the user waits on it.
             loadHomeData(walletId, accountId, {
                 reset: false,
                 isCancelled: () => rateLimitReloadCancelled.current,
@@ -1158,6 +1216,7 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
             hasFunds={backupReminderHasFunds}
             walletMode={walletModeReady ? walletMode : null}
             walletFormat={activeWallet?.format}
+            // i18n-ignore: internal state identifier
             onAction={() => { setSettingsSubpage('backup'); setSettingsOpen(true); }}
         />
     ) : null), [activeWalletId, canSpend, backupReminderHasFunds, walletModeReady, walletMode, activeWallet?.format]);
@@ -1202,13 +1261,21 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
         : Math.max(0, Math.ceil((rateLimitRetryAt - rateLimitTickNow) / 1000));
     const loadErrorText = rateLimitRetryAt === null
         ? loadError
-        : `Couldn't ${BALANCES_VERB}. ${rateLimitedMessage(rateLimitSecondsLeft)}`;
+        : t(
+            'home.homeCouldntLoadBalancesReason',
+            { reason: rateLimitedMessage(rateLimitSecondsLeft) },
+            "Couldn't load balances. {reason}",
+        );
     // Offline, the offline message above is the one message: a read that
     // failed before the offline verdict arrived says the same thing again.
     let balanceStatusText = loadErrorText;
     if (offline || sdkLoadFailed) balanceStatusText = null;
     else if (balanceLoadFailed && balances && loadErrorText) {
-        balanceStatusText = `${loadErrorText} Showing saved balances from the last successful sync.`;
+        balanceStatusText = t(
+            'home.homeSavedBalancesAfterError',
+            { error: loadErrorText },
+            '{error} Showing saved balances from the last successful sync.',
+        );
     }
     const retryBalanceLoad = () => {
         setRateLimitRetryAt(null);
@@ -1256,7 +1323,7 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
                         title={NO_CHAINS_TITLE}
                         body={NO_CHAINS_BODY}
                         actionLabel={t('common.openNetworkSettings')}
-                        onAction={() => { setSettingsSubpage('network'); setSettingsOpen(true); }}
+                        onAction={() => { setSettingsSubpage('network' /* i18n-ignore: internal state identifier */); setSettingsOpen(true); }}
                         actionIcon={<Icon.GearIcon />}
                     />
                 </ListPage>

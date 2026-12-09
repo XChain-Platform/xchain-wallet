@@ -165,6 +165,8 @@ const PAIRS = { '(': ')', '[': ']', '{': '}' };
 // rendering every branch (xchain-uri-describe.smoke.js).
 const VARS_PINNED_ELSEWHERE = new Set(['packages/core/src/uri/xchainUri.js']);
 const PENDING_WATCH_KEYS = new Set([
+    'watch.checkYourPhone',
+    'watch.dismissRequest',
     'watch.title',
     'watch.showWallet',
     'watch.tokens',
@@ -195,6 +197,71 @@ const PENDING_WATCH_KEYS = new Set([
     'watch.torUnavailable',
     'watch.openOnPhone',
     'watch.mobileAutopayNotice',
+]);
+const PENDING_CONTACTS_KEYS = new Set([
+    'contacts.profile.kind.postal',
+    'contacts.profile.kind.birthday',
+    'contacts.profile.label.mobile',
+    'contacts.profile.label.home',
+    'contacts.profile.label.work',
+    'contacts.profile.label.shipping',
+    'contacts.profile.label.billing',
+    'contacts.profile.label.other',
+    'contacts.profile.postal.recipient',
+    'contacts.profile.postal.street',
+    'contacts.profile.postal.extended',
+    'contacts.profile.postal.locality',
+    'contacts.profile.postal.region',
+    'contacts.profile.postal.postalCode',
+    'contacts.profile.postal.country',
+    'contacts.profile.birthday.day',
+    'contacts.profile.birthday.month',
+    'contacts.profile.birthday.year',
+    'contacts.profile.addField',
+    'contacts.profile.addFieldHelp',
+    'contacts.profile.remove',
+    'contacts.profile.error.phone',
+    'contacts.profile.error.email',
+    'contacts.profile.error.website',
+    'contacts.profile.error.birthday',
+    'contacts.profile.error.postalEmpty',
+    'contacts.profile.error.tooLong',
+    'contacts.profile.error.needsDetail',
+    'contacts.profile.view.contactInfo',
+    'contacts.profile.editLine',
+    'contacts.exportCard.action',
+    'contacts.exportCard.actionLine',
+    'contacts.exportCard.title',
+    'contacts.exportCard.includeCrypto',
+    'contacts.exportCard.includeCryptoLine',
+    'contacts.exportCard.notEncrypted',
+    'contacts.exportCard.submit',
+    'contacts.settings.vcardFile',
+    'contacts.settings.csvAddressesOnly',
+    'contacts.settings.exportRowLine',
+    'contacts.settings.importRowLine',
+    'contacts.import.title',
+    'contacts.import.summary',
+    'contacts.import.fields',
+    'contacts.import.status.new',
+    'contacts.import.status.merge',
+    'contacts.import.status.duplicate',
+    'contacts.import.include',
+    'contacts.import.mergeInto',
+    'contacts.import.keepBoth',
+    'contacts.import.addsAddress',
+    'contacts.import.addsFields',
+    'contacts.import.photos',
+    'contacts.import.photosLine',
+    'contacts.import.submit',
+    'contacts.import.done',
+    'contacts.import.couldNotSave',
+    'contacts.import.tooMany',
+    'contacts.import.tooLarge',
+    'contacts.import.noneFound',
+    'contacts.import.refused',
+    'contacts.import.unreadable',
+    'contacts.picker.open',
 ]);
 
 /** Collect every .js / .jsx file under `dir`, skipping the dictionaries. */
@@ -268,7 +335,7 @@ function items(src, open) {
 
 /** Property names of an object-literal vars argument, or null when unreadable. */
 function suppliedVars(text) {
-    if (text === undefined) return new Set();
+    if (text === undefined || text === 'undefined') return new Set();
     if (!text.startsWith('{')) return null;
     const names = new Set();
     for (const entry of items(text, 0)) {
@@ -344,7 +411,9 @@ for (const key of PENDING_WATCH_KEYS) {
     assert.equal(typeof en[key], 'string', `pending Watch key "${key}" exists`);
 }
 const unusedKeys = Object.keys(en).filter((key) => (
-    !seenKeys.has(key) && !PENDING_WATCH_KEYS.has(key)
+    !seenKeys.has(key)
+    && !PENDING_WATCH_KEYS.has(key)
+    && !PENDING_CONTACTS_KEYS.has(key)
 ));
 assert.deepEqual(unusedKeys, [],
     `en.js defines keys no package source names: ${unusedKeys.join(', ')}`);
@@ -387,11 +456,18 @@ for (const key of ['pending.detail.firstSeen', 'pending.detail.sendOutput', 'pen
 // check fails a key written in a style the regex cannot read, so the scan is
 // never partial.
 
+const screensDir = join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'screens');
+const namespaceSources = englishNamespaceSources().concat(readdirSync(screensDir)
+    .filter((name) => name.endsWith('.js') && !name.endsWith('.test-only.js'))
+    .map((name) => ({
+        name: `screens/${name.slice(0, -'.js'.length)}`,
+        source: readFileSync(join(screensDir, name), 'utf8'),
+    })));
 const scannedKeys = [];
-for (const { name, source } of englishNamespaceSources()) {
-    const literal = messagesLiteral(source);
-    assert.ok(literal, `en/${name}.js keeps its \`const messages = { ... };\` literal`);
-    scannedKeys.push(...[...literal.matchAll(/^\s*'([^'\n]+)'\s*:/gm)].map((m) => m[1]));
+for (const { name, source } of namespaceSources) {
+    const literal = messagesLiteral(source) ?? /\bexport default\s+(\{[\s\S]*\});\s*$/.exec(source)?.[1];
+    assert.ok(literal, `en/${name}.js keeps an object literal export`);
+    scannedKeys.push(...[...literal.matchAll(/^\s*(['"])([^'"\n]+)\1\s*:/gm)].map((m) => m[2]));
 }
 const repeatedKeys = [...new Set(scannedKeys.filter((k, i) => scannedKeys.indexOf(k) !== i))];
 assert.deepEqual(repeatedKeys, [], `the en namespace files repeat keys: ${repeatedKeys.join(', ')}`);

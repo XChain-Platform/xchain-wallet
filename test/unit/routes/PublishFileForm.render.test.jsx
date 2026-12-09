@@ -251,7 +251,7 @@ describe('PublishFileForm rendering', () => {
         // There is no permanence checkbox; the confirm screen states that fact.
         fireEvent.click(screen.getByRole('button', { name: 'Publish File' }));
 
-        expect(await screen.findByRole('alert')).toHaveTextContent('Title cannot contain zero-width characters.');
+        expect(await screen.findByRole('alert')).toHaveTextContent("Title can't contain zero-width characters.");
         expect(screen.queryByRole('form', { name: 'Review publish' })).toBeNull();
     });
 

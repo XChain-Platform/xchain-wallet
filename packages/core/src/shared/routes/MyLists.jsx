@@ -24,7 +24,15 @@ import { listLabel } from '../utils/listLabel.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { listStatusText } from '../utils/listItemStatusText.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/balances.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/history.js';
 import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g10a.js';
+import '../../i18n/locales/en/screens/g13.js';
 import styles from './ActionsMenu.module.css';
 import local from './MyLists.module.css';
 
@@ -95,7 +103,7 @@ function MyListsScreen({ walletId, activeAccountId, onOpenList, onCreateList, on
                 setAddressesByChain(byChain);
             })
             .catch(() => {
-                if (!cancelled) setAddressesError('Failed to load addresses.');
+                if (!cancelled) setAddressesError(t('composeMessage.loadFailed', {}, 'Failed to load addresses.'));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging, activeAccountId, addressesReload]);
@@ -125,7 +133,10 @@ function MyListsScreen({ walletId, activeAccountId, onOpenList, onCreateList, on
             Promise.all(addrs.map((addr) =>
                 messaging.getListsForSource({ chainId: cid, address: addr })
                     .then((resp) => ({ addr, rows: extractRows(resp) }))
-                    .catch((err) => ({ addr, error: userFacingMessage(err, 'Failed to load lists.') }))
+                    .catch((err) => ({
+                        addr,
+                        error: userFacingMessage(err, t('screen.MyLists.loadListsFailed', {}, 'Failed to load lists.')),
+                    }))
             )).then((results) => {
                 if (cancelled) return;
                 /** @type {any[]} */
@@ -230,7 +241,9 @@ function MyListsScreen({ walletId, activeAccountId, onOpenList, onCreateList, on
             if (!q) return true;
             // The row's own title (name and index) and kind are searchable, so what
             // the list shows is what the search finds.
-            const kind = String(row.type) === '1' ? 'Token list' : 'Address list';
+            const kind = String(row.type) === '1'
+                ? t('components.listPickerScreen.typeToken', {}, 'Token list')
+                : t('components.listPickerScreen.typeAddress', {}, 'Address list');
             return [
                 row.source, row.status, String(row.action_index ?? ''),
                 row.list_action_index != null ? String(row.list_action_index) : '',
@@ -247,8 +260,8 @@ function MyListsScreen({ walletId, activeAccountId, onOpenList, onCreateList, on
             type="button"
             variant="secondary"
             icon={<Icon.PlusIcon />}
-            aria-label="Create list"
-            title="Create list"
+            aria-label={t('screen.MyLists.createList', undefined, 'Create list')}
+            title={t('screen.MyLists.createList', {}, 'Create list')}
             onClick={() => onCreateList()}
         >
             {null}
@@ -261,8 +274,8 @@ function MyListsScreen({ walletId, activeAccountId, onOpenList, onCreateList, on
             header={(
                 <PageHeader
                     onBack={onBack}
-                    backLabel="Back to home"
-                    title="My Lists"
+                    backLabel={t('screen.StakingList.backToHome', {}, 'Back to home')}
+                    title={t('screen.MyLists.title', {}, 'My Lists')}
                     trailing={filterMenu || plus ? <>{filterMenu}{plus}</> : null}
                 />
             )}
@@ -280,7 +293,7 @@ function MyListsScreen({ walletId, activeAccountId, onOpenList, onCreateList, on
                     variant="error"
                     className={styles.entryDescription}
                     recovery={{
-                        label: 'Try Again',
+                        label: t('common.tryAgain', {}, 'Try Again'),
                         onAction: () => {
                             setAddressesError(null);
                             setAddressesByChain(null);
@@ -303,8 +316,8 @@ function MyListsScreen({ walletId, activeAccountId, onOpenList, onCreateList, on
     if (Object.keys(addressesByChain).length === 0) {
         return wrap(
             <EmptyState
-                title="No supported address"
-                body="Publishing a list requires an address on a supported network."
+                title={t('screen.ContractsList.noSupportedAddress', {}, 'No supported address')}
+                body={t('screen.MyLists.unsupportedAddressBody', {}, 'Publishing a list requires an address on a supported network.')}
                 titleAs="p"
             />,
         );
@@ -315,20 +328,20 @@ function MyListsScreen({ walletId, activeAccountId, onOpenList, onCreateList, on
             query={query}
             onQueryChange={setQuery}
             active={network !== 'all' || show !== 'mine'}
-            label="Filter lists"
-            searchPlaceholder="Search"
-            searchLabel="Search lists"
+            label={t('components.listPickerScreen.filterLists', {}, 'Filter lists')}
+            searchPlaceholder={t('routes.addressList.search', {}, 'Search')}
+            searchLabel={t('components.listPickerScreen.searchLists', undefined, 'Search lists')}
         >
             <NetworkFilterDropdown value={network} onChange={setNetwork} iconOnly={false} />
             <Select
-                aria-label="Show lists"
+                aria-label={t('screen.MyLists.showLists', {}, 'Show lists')}
                 size="md"
                 value={show}
                 onChange={(event) => setShow(/** @type {'mine' | 'shared' | 'all'} */ (event.target.value))}
             >
-                <Select.Option value="mine" icon={<Icon.UserIcon />}>My lists</Select.Option>
-                <Select.Option value="shared" icon={<Icon.ShareIcon />}>Shared with me</Select.Option>
-                <Select.Option value="all" icon={<Icon.ListIcon />}>All lists</Select.Option>
+                <Select.Option value="mine" icon={<Icon.UserIcon />}>{t('components.listPickerScreen.tabMine', {}, 'My lists')}</Select.Option>
+                <Select.Option value="shared" icon={<Icon.ShareIcon />}>{t('screen.MyLists.sharedWithMe', {}, 'Shared with me')}</Select.Option>
+                <Select.Option value="all" icon={<Icon.ListIcon />}>{t('screen.MyLists.allLists', {}, 'All lists')}</Select.Option>
             </Select>
         </ListFilterMenu>
     );
@@ -343,16 +356,16 @@ function MyListsScreen({ walletId, activeAccountId, onOpenList, onCreateList, on
         <StatusMessage
             variant="error"
             className={styles.entryDescription}
-            recovery={{ label: 'Try Again', onAction: shared.reload }}
+            recovery={{ label: t('common.tryAgain', {}, 'Try Again'), onAction: shared.reload }}
         >
-            Couldn't load the shared lists. Try again in a moment.
+            {t('screen.MyLists.sharedLoadFailed', {}, "Couldn't load the shared lists. Try again in a moment.")}
         </StatusMessage>
     ) : mineErrors.length > 0 && !offline ? (
         <StatusMessage
             variant="error"
             className={styles.entryDescription}
             recovery={{
-                label: 'Try Again',
+                label: t('common.tryAgain', {}, 'Try Again'),
                 onAction: () => {
                     setListsByChain({});
                     setListsReload((value) => value + 1);
@@ -361,7 +374,11 @@ function MyListsScreen({ walletId, activeAccountId, onOpenList, onCreateList, on
         >
             {/* Names the chains only: the raw fetch error carries API paths and
                 HTTP codes that mean nothing to the user. */}
-            Couldn't load your lists for {mineErrors.join(', ')}. Try again in a moment.
+            {t(
+                'screen.MyLists.ownedLoadFailed',
+                { networks: mineErrors.join(', ') },
+                "Couldn't load your lists for {networks}. Try again in a moment.",
+            )}
         </StatusMessage>
     ) : loadingNotice ? (
         <StatusMessage variant="status" label={t('routes.myLists.loading')} busy>{t('routes.myLists.loading')}</StatusMessage>
@@ -369,7 +386,10 @@ function MyListsScreen({ walletId, activeAccountId, onOpenList, onCreateList, on
     return wrap(
         <>
             {offline && shownRows.length === 0 ? (
-                <OfflineEmptyState body="Your lists load when the connection returns." onRetry={recheck} />
+                <OfflineEmptyState
+                    body={t('screen.MyLists.offlineBody', {}, 'Your lists load when the connection returns.')}
+                    onRetry={recheck}
+                />
             ) : loadingNotice ? (
                 <div aria-hidden="true">
                     <Skeleton.List rows={5} />
@@ -380,17 +400,21 @@ function MyListsScreen({ walletId, activeAccountId, onOpenList, onCreateList, on
                 shownRows.length === 0 ? (
                     show === 'shared' ? (
                         <EmptyState
-                            title="No shared lists yet"
-                            body="Published shared lists appear here after you or someone else publishes one."
+                            title={t('screen.SharedListDirectory.noSharedListsYet', {}, 'No shared lists yet')}
+                            body={t('screen.SharedListDirectory.publishedSharedListsAppearHereAfterYouOrSomeoneElsePubl', {}, 'Published shared lists appear here after you or someone else publishes one.')}
                         />
                     ) : (
                         <EmptyState
-                            title="No lists yet"
-                            body="Create an address list for airdrops or a token list for project rosters and gates."
+                            title={t('screen.MyLists.noListsTitle', {}, 'No lists yet')}
+                            body={t('screen.MyLists.noListsBody', {}, 'Create an address list for airdrops or a token list for project rosters and gates.')}
                         />
                     )
                 ) : (
-                    <EmptyState title="No matching lists" body="Try a different search or network filter." titleAs="p" />
+                    <EmptyState
+                        title={t('components.listPickerScreen.noMatchingLists', {}, 'No matching lists')}
+                        body={t('routes.addressList.tryADifferentSearchOr', {}, 'Try a different search or network filter.')}
+                        titleAs="p"
+                    />
                 )
             ) : (
                 <ul className={local.list} style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -423,18 +447,24 @@ function MyListRow({ row, onSelect }) {
     // reason for a refused list in its tooltip; never the indexer's code.
     const statusWhy = listStatusText(row.status);
     const valid = String(row.status ?? '').trim().toLowerCase() === 'valid';
-    let statusLabel = 'Unavailable';
+    let statusLabel = t('balances.unavailable', {}, 'Unavailable');
     let statusTitle;
-    if (valid) statusLabel = 'Valid';
-    else if (statusWhy === 'pending') statusLabel = 'Pending';
+    if (valid) statusLabel = t('screen.MyLists.valid', {}, 'Valid');
+    else if (statusWhy === 'pending') statusLabel = t('history.status.pending', {}, 'Pending');
     else if (statusWhy) {
-        statusLabel = 'Rejected';
-        statusTitle = `Rejected: ${statusWhy}`;
+        statusLabel = t('governance.detail.outcome.rejected', {}, 'Rejected');
+        statusTitle = t('screen.MyLists.rejectedTitle', { reason: statusWhy }, 'Rejected: {reason}');
     }
     const index = row.action_index ?? '?';
-    const kind = isTick ? 'Token list' : 'Address list';
+    const kind = isTick
+        ? t('components.listPickerScreen.typeToken', {}, 'Token list')
+        : t('components.listPickerScreen.typeAddress', {}, 'Address list');
     const label = listLabel(index, row.name, kind);
-    const ariaLabel = `Open ${listLabel(index, row.name, kind.toLowerCase())}`;
+    const ariaLabel = t(
+        'screen.MyLists.openList',
+        { list: listLabel(index, row.name, kind.toLowerCase()) },
+        'Open {list}',
+    );
     return (
         <ListRow
             type="button"
@@ -460,8 +490,10 @@ function MyListRow({ row, onSelect }) {
             )}
             title={<span className={local.name}>{label}</span>}
             subtitle={isFork
-                ? `Forked from #${row.list_action_index} (${row.edit === '2' ? 'removed items' : 'added items'})`
-                : 'Created list'}
+                ? row.edit === '2'
+                    ? t('screen.MyLists.forkedRemovedItems', { index: row.list_action_index }, 'Forked from #{index} (removed items)')
+                    : t('screen.MyLists.forkedAddedItems', { index: row.list_action_index }, 'Forked from #{index} (added items)')
+                : t('screen.MyLists.createdList', {}, 'Created list')}
             trailingClassName={local.statusSlot}
             trailing={(
                 <span

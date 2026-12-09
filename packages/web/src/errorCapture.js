@@ -15,8 +15,8 @@
 import {
     createErrorRingBuffer,
     installShellErrorCapture as installCapture,
-    redactDiagnosticText,
-} from '@xchain-wallet/core/flows/diagnosticDump.js';
+} from '@xchain-wallet/core/flows/shellErrorCapture.js';
+import { redactDiagnosticText } from '@xchain-wallet/core/shared/utils/diagnosticText.js';
 
 const buffer = createErrorRingBuffer();
 let uninstall = null;

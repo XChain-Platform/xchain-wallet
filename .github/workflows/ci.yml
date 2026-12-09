@@ -49,6 +49,23 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/develop' }}
 
 jobs:
+  themes:
+    name: Validate themes
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate theme packages
+        run: |
+          if [ ! -f tools/themes/validate.mjs ]; then
+            echo "Theme validator is not present yet; skipping theme validation."
+            exit 0
+          fi
+          node tools/themes/validate.mjs themes/
+
   # Unit + security + smoke. `pnpm run ci` is the same gate bin/ci-all.sh and the
   # pre-push hook run, so local and CI cannot disagree about what "green" means.
   #
@@ -460,6 +477,33 @@ jobs:
           path: test/e2e/playwright-report/
           retention-days: 7
 
+  e2e-custom-servers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable pnpm (corepack)
+        run: corepack enable
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run custom-server E2E suite
+        run: pnpm exec playwright test --config test/e2e/playwright.custom-servers.config.js
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-custom-servers
+          path: |
+            test/e2e/playwright-report/
+            test/e2e/test-results-custom-servers/
+          retention-days: 7
+
   # The required check named `e2e`. It runs whatever the shards did, because a
   # job skipped behind a failed need reports as passing to branch protection,
   # and fails unless every shard succeeded (a failed or cancelled shard fails
@@ -467,15 +511,18 @@ jobs:
   # names the failing shard instead.
   e2e:
     runs-on: ubuntu-24.04
-    needs: [e2e-shard]
+    needs: [e2e-shard, e2e-custom-servers]
     if: ${{ always() }}
     steps:
-      - name: Every e2e shard passed
+      - name: Every e2e shard and leg passed
         env:
           SHARDS: ${{ needs.e2e-shard.result }}
+          CUSTOM_SERVERS: ${{ needs.e2e-custom-servers.result }}
         run: |
           echo "e2e shards concluded: $SHARDS"
+          echo "custom-server e2e concluded: $CUSTOM_SERVERS"
           [ "$SHARDS" = success ] || { echo "::error::an e2e shard concluded $SHARDS; the shard jobs name the failing step"; exit 1; }
+          [ "$CUSTOM_SERVERS" = success ] || { echo "::error::the custom-server e2e job concluded $CUSTOM_SERVERS; its job names the failing step"; exit 1; }
 
   # The regtest specs sign and broadcast against a live chain, so the default
   # e2e job above excludes every *.regtest.spec.js. This job runs them against
@@ -551,13 +598,43 @@ jobs:
           # this session's stdin stays open, and prints venue-lock-acquired once it
           # has it, so every runner waits on one lock. Its -L ports bind on this
           # runner, so the tunnel alone could never tell whether the venue is busy.
+          #
+          # Every phase logs a UTC line, so a job log shows whether the time went to
+          # the lock wait or to the suite. The wait is also capped here, on the
+          # runner, so a busy venue can never eat the whole job timeout.
+          stamp() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
           gateState="$RUNNER_TEMP/venue-gate-state"
-          sleep 14400 | ssh -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new \
+          gateInput="$RUNNER_TEMP/venue-gate-input"
+          lockCapMinutes=120
+          # The session's stdin is a fifo held open by a recorded sleep, so both the
+          # sleep and the ssh have pids this step can stop by name of pid only.
+          mkfifo "$gateInput"
+          sleep 14400 > "$gateInput" &
+          holdPid=$!
+          ssh -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new \
             -o ServerAliveInterval=30 -i ~/.ssh/regtest_key "$XC_REGTEST_SSH_HOST" \
-            venue-lock > "$gateState" 2>&1 &
+            venue-lock < "$gateInput" > "$gateState" 2>&1 &
           gatePid=$!
+          waitStart=$(date -u +%s)
+          nextReport=600
+          stamp "waiting for the venue lock (client cap ${lockCapMinutes} min)"
           until grep -qx venue-lock-acquired "$gateState"; do
+            waited=$(($(date -u +%s) - waitStart))
+            if [ "$waited" -ge $((lockCapMinutes * 60)) ]; then
+              stamp "venue lock not acquired after $((waited / 60)) min, giving up"
+              kill "$gatePid" "$holdPid" 2>/dev/null || true
+              wait "$gatePid" 2>/dev/null || true
+              echo "::warning::regtest e2e venue run NOT RUN: the venue lock stayed busy for ${lockCapMinutes} minutes"
+              echo "### regtest e2e venue run NOT RUN" >> "$GITHUB_STEP_SUMMARY"
+              echo "Other runs held the shared regtest venue for the whole lock wait, so this rolling shard did not execute." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$waited" -ge "$nextReport" ]; then
+              stamp "still waiting for the venue lock, $((waited / 60)) min"
+              nextReport=$((nextReport + 600))
+            fi
             if ! kill -0 "$gatePid" 2>/dev/null; then
+              kill "$holdPid" 2>/dev/null || true
               gateStatus=0
               wait "$gatePid" || gateStatus=$?
               # ssh itself exits 255 (unreachable host, refused key), which is a
@@ -576,6 +653,7 @@ jobs:
             fi
             sleep 5
           done
+          stamp "venue lock acquired after $(( ($(date -u +%s) - waitStart) / 60 )) min"
 
           # Opened only once the venue is ours: a tunnel opened before a long wait
           # for the lock went idle and was gone by the time the suite started.
@@ -594,8 +672,13 @@ jobs:
             attempt=$((attempt + 1))
             sleep 30
           done
+          stamp "regtest tunnel open"
+          stamp "regtest suite starting (shard ${{ steps.shard.outputs.value }})"
+          suiteStatus=0
           flock --exclusive "$RUNNER_TEMP/xchain-wallet-regtest.lock" \
-            pnpm test:e2e:regtest --shard=${{ steps.shard.outputs.value }}
+            pnpm test:e2e:regtest --shard=${{ steps.shard.outputs.value }} || suiteStatus=$?
+          stamp "regtest suite ended (exit $suiteStatus)"
+          exit "$suiteStatus"
         env:
           NODE_OPTIONS: --max-old-space-size=6144
       - name: Upload Playwright report
@@ -652,7 +735,7 @@ jobs:
   # named by the step that hung.
   verdict:
     runs-on: ubuntu-24.04
-    needs: [test-shard, test, drift-guards, build, coverage-shard, coverage-merge, coverage, e2e-shard, e2e, e2e-regtest, audit]
+    needs: [themes, test-shard, test, drift-guards, build, coverage-shard, coverage-merge, coverage, e2e-shard, e2e-custom-servers, e2e, e2e-regtest, audit]
     # Runs whatever the others did. Gating it on success would silence it in
     # exactly the case it exists for.
     if: ${{ always() }}

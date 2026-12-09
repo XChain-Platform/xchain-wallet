@@ -87,21 +87,13 @@ class AccessibilityTest {
         show(
             content = {
                 BalancesScreen(
-                    balanceDisplay,
-                    UnitsMode.FIAT,
-                    false,
-                    0,
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    ::text,
+                    display = balanceDisplay,
+                    onMenu = {},
+                    text = ::text,
                 )
             },
             verify = {
-                (AccessibilityLabels.balanceLines(balanceDisplay, ::plainText) +
-                    AccessibilityLabels.requestPinned("w1.requestWaiting", ::plainText)).forEach {
+                AccessibilityLabels.balanceLines(balanceDisplay, ::plainText).forEach {
                     assertLabel(it)
                 }
             },
@@ -177,16 +169,9 @@ class AccessibilityTest {
                 }
                 renderCase("w1", "${fixture.nameWithoutExtension}-${mode.name.lowercase()}.json", amounts) {
                     BalancesScreen(
-                        display,
-                        mode,
-                        snapshot.network.isTest,
-                        snapshot.inbox.count { !it.read },
-                        {},
-                        {},
-                        {},
-                        {},
-                        null,
-                        ::text,
+                        display = display,
+                        onMenu = {},
+                        text = ::text,
                     )
                 }
             }
@@ -346,7 +331,7 @@ class AccessibilityTest {
     @Composable
     private fun text(key: String): String = plainText(key)
 
-    private fun plainText(key: String): String = balancesStrings[key]
+    private fun plainText(key: String): String = if (key == "w1.menu") "Menu" else balancesStrings[key]
         ?: alertsStrings[key]
         ?: error("Missing English watch string: $key")
 

@@ -17,6 +17,7 @@ import { BUNDLED_DESCRIPTORS } from '../../../packages/core/src/registry/descrip
 import { DESKTOP_RENDERER_CSP } from '../../../packages/desktop/main/security.js';
 import {
     BUILD_PROFILES,
+    buildMetaContentSecurityPolicyFor,
     contentSecurityPolicyFor,
     cspMetaTag,
     directivesFor,
@@ -114,6 +115,14 @@ function expectNoExecutableStringSources(directives) {
 }
 
 describe('built web CSPs', () => {
+    it('admits secure sockets in the static policy for the boot policy to narrow', () => {
+        for (const profile of BUILD_PROFILES) {
+            const sources = parsePolicy(buildMetaContentSecurityPolicyFor(profile))['connect-src'];
+            expect(sources).toContain('https:');
+            expect(sources).toContain('wss:');
+        }
+    });
+
     it('keeps build capability and policy aligned for Trezor pairing', () => {
         expect(profileAllowsTrezorConnect('default')).toBe(true);
         expect(profileAllowsTrezorConnect('store')).toBe(false);

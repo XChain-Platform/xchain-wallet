@@ -23,7 +23,7 @@ import { MessagingContext } from './MessagingContext.js';
 export function useMessaging() {
     const value = useContext(MessagingContext);
     if (!value) {
-        throw new Error('useMessaging must be used inside <MessagingProvider>.');
+        throw new Error('useMessaging must be used inside <MessagingProvider>.'); // i18n-ignore: developer-only context error
     }
     return value;
 }

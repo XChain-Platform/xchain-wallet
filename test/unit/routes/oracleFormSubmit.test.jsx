@@ -232,7 +232,7 @@ describe('OracleForm submit payload', () => {
         });
     });
 
-    it('ignores a requested publishing address the wallet does not own', async () => {
+    it('ignores a requested publishing address the wallet doesn\'t own', async () => {
         const { utils, calls } = await mountForm({
             formProps: { initialFromAddress: 'bc1qnotinthiswallet' },
         });
@@ -261,18 +261,18 @@ describe('OracleForm submit payload', () => {
         expect(feeSlider(utils)).toHaveAttribute('aria-valuetext', '1 percent');
     });
 
-    it('does not describe a failed feed read as an address with no published prices', async () => {
+    it('doesn\'t describe a failed feed read as an address with no published prices', async () => {
         const { utils } = await mountForm({ feedsError: new Error('explorer unavailable') });
         const shown = utils.container.textContent || '';
         expect(shown).toMatch(/couldn't load your published prices/i);
-        expect(shown).not.toMatch(/has not published any prices yet/i);
+        expect(shown).not.toMatch(/hasn't published any prices yet/i);
     });
 
     it('shows a settled empty state for a demo wallet instead of loading forever', async () => {
         markDemoWallet('w');
         const { utils, calls } = await mountForm();
         const shown = utils.container.textContent || '';
-        expect(shown).toMatch(/has not published any prices yet/i);
+        expect(shown).toMatch(/hasn't published any prices yet/i);
         expect(calls.some((c) => c.method === 'oracleFeeds')).toBe(false);
     });
 });
@@ -472,13 +472,13 @@ describe('OracleForm deviation gate', () => {
 
     // No prior price means nothing to deviate FROM, so the gate must not
     // fire on a first publish; the 24h statement is what carries that case.
-    it('does not gate a first publish, and says it prices nothing for a day', async () => {
+    it('doesn\'t gate a first publish, and says it prices nothing for a day', async () => {
         const { utils, calls } = await mountForm({ feeds: [] });
         await fill(utils, { tick: 'PEPECASH', value: '999' });
         await preview(utils);
         expect(utils.queryByLabelText(/type publish to confirm/i)).toBeNull();
         expect(utils.getByTestId('confirm-status')).toHaveAttribute('data-state', 'unknownAction');
-        expect(utils.getByTestId('confirm-warning')).toHaveTextContent(/will not price anything for 24 hours/i);
+        expect(utils.getByTestId('confirm-warning')).toHaveTextContent(/won't price anything for 24 hours/i);
         await clickSubmit(utils);
         expect(calls.some((c) => c.method === 'oraclePriceAction')).toBe(true);
     });
@@ -522,7 +522,7 @@ describe('OracleForm consumer disclosure', () => {
         expect(confirmFactValue(utils, 'Dispenser 6')).toHaveTextContent(/600 PEPECASH per dispense/);
     });
 
-    // "Could not check" and "nobody is using it" must not render the same,
+    // "Couldn't check" and "nobody is using it" must not render the same,
     // or an operator republishes on an all-clear the wallet never earned.
     it('says the check failed rather than showing an empty all-clear', async () => {
         const { utils } = await mountForm({
@@ -531,7 +531,7 @@ describe('OracleForm consumer disclosure', () => {
         });
         await fill(utils, { tick: 'PEPECASH', value: '0.06' });
         await preview(utils);
-        expect(confirmFactValue(utils, 'Affected dispensers')).toHaveTextContent('Could not check');
-        expect(utils.getByTestId('confirm-warning')).toHaveTextContent(/could not check which dispensers use this oracle/i);
+        expect(confirmFactValue(utils, 'Affected dispensers')).toHaveTextContent('Couldn\'t check');
+        expect(utils.getByTestId('confirm-warning')).toHaveTextContent(/couldn't check which dispensers use this oracle/i);
     });
 });

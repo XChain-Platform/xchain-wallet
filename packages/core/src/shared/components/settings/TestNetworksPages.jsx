@@ -179,7 +179,7 @@ export function testNetworkSectionFor(pageId, props = {}) {
  */
 export function customChainErrorText(err, fallback) {
     const raw = err && typeof err === 'object' && typeof err.message === 'string' ? err.message : '';
-    const stripped = raw.replace(/^(?:chainRegistry\.)?(?:add|remove)CustomChain:\s*/, '').trim();
+    const stripped = raw.replace(/^(?:chainRegistry\.)?(?:add|replace|remove)CustomChain:\s*/, '').trim();
     if (!stripped) return fallback;
     const bundled = stripped.match(/^"([^"]+)" is a bundled chain and cannot be removed$/);
     const text = bundled ? `"${bundled[1]}" is a built-in network and can't be removed` : stripped;
@@ -1322,17 +1322,17 @@ function FaucetRequest({ settings, startChainId, activeWallet, activeAccount, on
         let cancelled = false;
         setAddress(null);
         if (!descriptor || !walletId || !accountId || typeof messaging?.getNewestAddress !== 'function') {
-            setAddressState('none');
+            setAddressState('none'); // i18n-ignore: address state identifier
             return undefined;
         }
-        setAddressState('loading');
+        setAddressState('loading'); // i18n-ignore: address state identifier
         Promise.resolve(messaging.getNewestAddress(walletId, descriptor.id, accountId))
             .then((r) => {
                 if (cancelled) return;
                 setAddress(r?.address || null);
                 setAddressState(r?.address ? 'ready' : 'none');
             })
-            .catch(() => { if (!cancelled) setAddressState('none'); });
+            .catch(() => { if (!cancelled) setAddressState('none'); }); // i18n-ignore: address state identifier
         return () => { cancelled = true; };
     }, [messaging, walletId, accountId, descriptor?.id]);
 

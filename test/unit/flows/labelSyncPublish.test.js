@@ -542,4 +542,21 @@ describe('prepareLabelsPublication: default source address', () => {
         expect(prep.from.id).toBe(addr1.id);
         expect(prep.encoderOpts.sourceAddress).toBe(addr1.address);
     });
+
+    it('does not fund a publication from a dispenser address', async () => {
+        const vault = await openVault();
+        const { wallet, addr0, addr1 } = await makeWalletWithTwoAddresses(vault);
+        await vault.addresses.put({ ...addr1, role: 'dispenser' });
+
+        const prep = await prepareLabelsPublication({
+            vault,
+            walletId: wallet.id,
+            password: PASSWORD,
+            chainId: CHAIN_ID,
+            chainRegistry,
+        });
+
+        expect(prep.from.id).toBe(addr0.id);
+        expect(prep.encoderOpts.sourceAddress).toBe(addr0.address);
+    });
 });

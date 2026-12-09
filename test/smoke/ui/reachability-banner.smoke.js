@@ -32,9 +32,12 @@ assert.ok(/export function useReachability\b/.test(hook),
     'useReachability is a named export');
 assert.ok(/checkReachabilityRequest\(/.test(hook),
     'hook calls messaging.checkReachabilityRequest');
-assert.ok(/setInterval/.test(hook),
+// The poll runs through the shared startVisibleInterval helper, which skips
+// beats while the app is hidden and probes once on return; the hook keeps
+// its stop function and calls it on unmount.
+assert.ok(/pollRef\.current = startVisibleInterval\(probe,\s*intervalMs\)/.test(hook),
     'hook polls on a setInterval');
-assert.ok(/clearInterval/.test(hook),
+assert.ok(/pollRef\.current\(\);\s*\n\s*pollRef\.current = null;/.test(hook),
     'hook clears its interval on unmount');
 assert.ok(/mountedRef/.test(hook),
     'hook tracks an unmount flag so late-arriving probes do not setState');

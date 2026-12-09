@@ -16,6 +16,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { CoinpayAutopayWatcher } from '../../../packages/core/src/notifications/CoinpayAutopayWatcher.js';
 import { readBlockOrderMatches } from '../../../packages/core/src/market/obligationPaging.js';
+import { EXPLORER_BACKGROUND_REQUEST } from '../../../packages/core/src/sdk/explorerRateLimit.js';
 
 const NOW = 1_800_000_000_000;
 
@@ -134,8 +135,17 @@ describe('auto-pay block match lookup past the first explorer page', () => {
         expect(coinpayAction).toHaveBeenCalledTimes(1);
         expect(coinpayAction.mock.calls[0][0].orderMatchActionIndex).toBe('900');
         expect(sdk.getOrderMatches).toHaveBeenCalledTimes(2);
-        expect(sdk.getOrderMatches).toHaveBeenNthCalledWith(1, '100', 'block');
-        expect(sdk.getOrderMatches).toHaveBeenNthCalledWith(2, '100', 'block', { page: 2, limit: 100 });
+        expect(sdk.getOrderMatches).toHaveBeenNthCalledWith(
+            1,
+            '100',
+            'block',
+            EXPLORER_BACKGROUND_REQUEST,
+        );
+        expect(sdk.getOrderMatches).toHaveBeenNthCalledWith(2, '100', 'block', {
+            ...EXPLORER_BACKGROUND_REQUEST,
+            page: 2,
+            limit: 100,
+        });
     });
 
     it('reads a block once per cycle for every obligation in it', async () => {

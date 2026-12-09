@@ -9,7 +9,8 @@
 // contact legal@dankest.llc.
 
 import { useState } from 'react';
-import { Icon, Notice } from '@xchain-wallet/core/ui';
+import { Notice } from '../../../core/src/ui/StatusMessage.jsx';
+import { LinkIcon, RefreshIcon } from '../../../core/src/ui/icons/startup.jsx';
 import { t } from '../../../core/src/i18n/index.js';
 import { useExtensionWallet } from '../useExtensionWallet.js';
 import styles from './ExtensionBanner.module.css';
@@ -73,7 +74,7 @@ export function ExtensionBanner() {
                     action={{
                         label: t('extensionBanner.switchBack'),
                         onAction: disable,
-                        icon: <Icon.RefreshIcon />,
+                        icon: <RefreshIcon />,
                     }}
                 >
                     {t('extensionBanner.activeBody')}
@@ -96,7 +97,7 @@ export function ExtensionBanner() {
                         ? t('extensionBanner.connecting')
                         : t('extensionBanner.useExtension'),
                     onAction: enable,
-                    icon: <Icon.LinkIcon />,
+                    icon: <LinkIcon />,
                     disabled: connecting,
                 }}
                 onDismiss={dismiss}

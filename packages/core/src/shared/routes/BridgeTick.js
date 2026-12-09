@@ -1,3 +1,7 @@
+import '../../i18n/locales/en/screens/g16.js';
+import '../../i18n/locales/en/screens/g16Boot.js';
+import '../../i18n/locales/en/screens/pinned22.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025-2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC - https://dankest.llc
 //
@@ -77,18 +81,18 @@ export function bridgeDisplayTick(tick, localCoin) {
  *   bridge leg at all.
  */
 export function bridgeLegFor({ tick, sourceCoin }) {
-    const t = String(tick || '').trim();
+    const normalizedTick = String(tick || '').trim();
     const coin = normalizeCoinTicker(sourceCoin);
-    if (!t) return refuse('Pick a token to move first.');
-    if (!coin) return refuse('Pick the network this token is on first.');
+    if (!normalizedTick) return refuse(t('screen.BridgeTick.pickToken', {}, 'Pick a token to move first.'));
+    if (!coin) return refuse(t('screen.BridgeTick.pickNetwork', {}, 'Pick the network this token is on first.'));
 
-    if (t.toUpperCase() === GAS_TICK) {
+    if (normalizedTick.toUpperCase() === GAS_TICK) {
         return coin === 'BTC'
             ? { version: '0', leg: 'lock', fixedDestination: null, origin: 'BTC' }
             : { version: '1', leg: 'burn', fixedDestination: 'BTC', origin: 'BTC' };
     }
 
-    const bridged = parseBridgedTick(t, coin);
+    const bridged = parseBridgedTick(normalizedTick, coin);
     if (bridged) {
         return {
             version: '4', leg: 'burn', fixedDestination: bridged.origin, origin: bridged.origin,
@@ -98,13 +102,19 @@ export function bridgeLegFor({ tick, sourceCoin }) {
     // A dotted name that is not origin-rooted is a subasset, and milestone 1
     // refuses those at lock time (token-bridge section 3, D15). Saying so here
     // is the difference between a disabled button and a paid-for refusal.
-    if (t.includes('.')) {
-        return refuse(`${t} is a subtoken. Subtokens cannot be bridged yet, so it can only move on ${coinDisplay(coin)}.`);
+    if (normalizedTick.includes('.')) {
+        return refuse(t(
+            'screen.pinned22.subtokenBridgeUnavailable',
+            { tick: normalizedTick, coin: coinDisplay(coin) },
+            "{tick} is a subtoken. Subtokens can't be bridged yet, so it can only move on {coin}.",
+        ));
     }
 
     // Refuse a name whose rooted copy `<COIN>.<TICK>` would exceed the tick length limit.
-    if (coin.length + 1 + t.length > MAX_TICK_LENGTH) {
-        return refuse(`${t} is too long to bridge: its copy would be named ${coin}.${t}, over the ${MAX_TICK_LENGTH}-character limit.`);
+    if (coin.length + 1 + normalizedTick.length > MAX_TICK_LENGTH) {
+        return refuse(t('screen.BridgeTick.tickTooLong', {
+            tick: normalizedTick, coin, max: MAX_TICK_LENGTH,
+        }, '{tick} is too long to bridge: its copy would be named {coin}.{tick}, over the {max}-character limit.'));
     }
 
     return { version: '3', leg: 'lock', fixedDestination: null, origin: coin };
@@ -312,12 +322,12 @@ export function quotedProtocolFee(quote) {
 
 // -- small shared bits -------------------------------------------------------
 
-const COIN_DISPLAY = { BTC: 'Bitcoin', LTC: 'Litecoin', DOGE: 'Dogecoin' };
+const COIN_DISPLAY = { BTC: t("screen.addressValidation.bitcoin", {}, "Bitcoin"), LTC: t("screen.addressValidation.litecoin", {}, "Litecoin"), DOGE: t("screen.addressValidation.dogecoin", {}, "Dogecoin") };
 
 /** 'DOGE' -> 'Dogecoin'; an unknown ticker is shown as itself. */
 export function coinDisplay(ticker) {
-    const t = normalizeCoinTicker(ticker);
-    return COIN_DISPLAY[t] || t;
+    const normalizedTicker = normalizeCoinTicker(ticker);
+    return COIN_DISPLAY[normalizedTicker] || normalizedTicker;
 }
 
 /**

@@ -87,7 +87,7 @@ assert.ok(/previewCoSignRequest/.test(bgHost), 'coSign.parse handler calls previ
 
 // 6. Approval UI surfaces a legible co-sign intent (always-prompt safety).
 const approvalUi = read('packages/core/src/shared/approval/SignApproval.jsx');
-assert.ok(/coSign:\s*'Co-sign transaction'/i.test(approvalUi), 'SignApproval titles the coSign kind');
+assert.ok(/coSign:\s*t\('screen\.SignApproval\.coSignTransaction', \{\}, 'Co-sign Transaction'\)/.test(approvalUi), 'SignApproval titles the coSign kind');
 assert.ok(
     /kind === 'coSign'[\s\S]*?coSignPreview\.preview\?\.action/.test(approvalUi)
         && /key: 'agent-account'/.test(approvalUi)

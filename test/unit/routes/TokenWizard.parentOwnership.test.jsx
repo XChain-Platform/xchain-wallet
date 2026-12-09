@@ -86,18 +86,18 @@ describe('Issue Token subtoken parent lookup', () => {
 
     it('refuses a parent that the explorer does not know', async () => {
         const messaging = await review(vi.fn().mockResolvedValue({ creator: null }));
-        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(/PARENT could not be confirmed as a token this wallet owns/);
+        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(/PARENT couldn't be confirmed as a token this wallet owns/);
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });
 
     it('refuses a parent owned by another address', async () => {
         const messaging = await review(vi.fn().mockResolvedValue({ creator: STRANGER }));
-        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(/This wallet does not own PARENT/);
+        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(/This wallet doesn't own PARENT/);
         // The refusal is keyed to the Parent token field, so that field is
         // outlined red with the same line under it (the form error standard).
         const parentField = document.getElementById('issue-parent-ticker');
         expect(parentField.getAttribute('aria-invalid')).toBe('true');
-        expect(document.getElementById('issue-parent-ticker-error')).toHaveTextContent(/This wallet does not own PARENT/);
+        expect(document.getElementById('issue-parent-ticker-error')).toHaveTextContent(/This wallet doesn't own PARENT/);
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });
 
@@ -114,13 +114,13 @@ describe('Issue Token subtoken parent lookup', () => {
         owner = STRANGER;
         await waitFor(() => expect(screen.getByTestId('confirm-approve')).not.toBeDisabled());
         fireEvent.click(screen.getByTestId('confirm-approve'));
-        expect(await screen.findByText(/This wallet does not own PARENT/)).toBeTruthy();
+        expect(await screen.findByText(/This wallet doesn't own PARENT/)).toBeTruthy();
         expect(messaging.buildActionPsbtRequest).not.toHaveBeenCalled();
     });
 
     it('refuses when the explorer cannot answer', async () => {
         const messaging = await review(vi.fn().mockRejectedValue(new Error('explorer 500')));
-        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(/PARENT could not be confirmed as a token this wallet owns/);
+        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(/PARENT couldn't be confirmed as a token this wallet owns/);
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });
 });

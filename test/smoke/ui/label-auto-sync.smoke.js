@@ -90,13 +90,18 @@ assert.ok(
     'background host registers wallet.labelSyncDismiss',
 );
 assert.ok(
-    /labelSyncScheduler\.markPublished\(\)/.test(bg),
+    // The scheduler is created on first use, behind the lazily loaded
+    // labelSync module, so the handler reaches it through its getter.
+    /\(await getLabelSyncScheduler\(\)\)\.markPublished\(\)/.test(bg),
     'a successful wallet.publishLabels marks the batch published (manual publish satisfies auto-sync)',
 );
 // Every vault write that lands in the §19.5.2 payload must notify.
+// The handler body runs to the next registration: its hardware-wallet check
+// loads lazily now, which outgrew a fixed character window.
 const setLabelHandler = bg.slice(bg.indexOf("host.register('addresses.setLabel'"));
+const setLabelBody = setLabelHandler.slice(0, setLabelHandler.indexOf('host.register(', 1));
 assert.ok(
-    /noteLabelChange\(/.test(setLabelHandler.slice(0, 900)),
+    /noteLabelChange\(/.test(setLabelBody),
     'addresses.setLabel notifies the scheduler',
 );
 const contactsSave = bg.slice(bg.indexOf("host.register('contacts.save'"));

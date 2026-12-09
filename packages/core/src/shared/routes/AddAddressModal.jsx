@@ -43,10 +43,23 @@ import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { offeredAddressType } from '../utils/supportedAddressTypes.js';
 import { useSupportedAddressTypes } from '../hooks/useSupportedAddressTypes.js';
 import styles from './AddAddressModal.module.css';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/importWallet.js';
+import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/screens/g02b.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const MAX_ADDRESSES = 25;
 const MAX_DERIVATION_INDEX = 0x7fffffff;
+
+function signerUnavailableMessage(err) {
+    const name = err && typeof err === 'object' ? err.name : '';
+    const message = err && typeof err === 'object' ? String(err.message || '') : String(err || '');
+    if (name !== 'WalletSignerUnavailableError'
+        && !/either `signer` or `password` is required/.test(message)) return null;
+    return t('screen.AddAddressModal.signerUnavailable');
+}
 
 /**
  * @param {object} props
@@ -197,19 +210,19 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
         event.preventDefault();
         if (generateLockRef.current) return;
         const n = hasIndex ? 1 : Number(count);
-        if (!effectiveChainId) { setError('Pick a coin.'); return; }
+        if (!effectiveChainId) { setError(t('screen.AddAddressModal.pickCoin', undefined, 'Pick a coin.')); return; }
         if (hasIndex) {
             const index = Number(derivationIndex);
             if (!Number.isInteger(index) || index < 0 || index > MAX_DERIVATION_INDEX) {
-                setError(`Enter an address number from 0 to ${MAX_DERIVATION_INDEX}.`);
+                setError(t('screen.AddAddressModal.addressNumberRange', { max: MAX_DERIVATION_INDEX }, 'Enter an address number from 0 to {max}.'));
                 return;
             }
             if (purpose === 'dispenser') {
-                setError('An address index works with the Receive purpose only.');
+                setError(t('screen.AddAddressModal.indexReceiveOnly', undefined, 'An address index works with the Receive purpose only.'));
                 return;
             }
             if (typeof messaging.generateReceiveAddress !== 'function') {
-                setError('Address generation is not available in this shell.');
+                setError(t('screen.AddAddressModal.generationUnavailable', undefined, "Address generation isn't available in this shell."));
                 return;
             }
             generateLockRef.current = true;
@@ -229,7 +242,8 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
             } catch (err) {
                 setError(userFacingMessage(
                     err,
-                    'Could not generate that address. Check the address number and try again.',
+                    signerUnavailableMessage(err)
+                        || t('screen.AddAddressModal.generateOneFailed', undefined, "Couldn't generate that address. Check the address number and try again."),
                 ));
             } finally {
                 generateLockRef.current = false;
@@ -238,7 +252,7 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
             return;
         }
         if (!Number.isInteger(n) || n < 1 || n > MAX_ADDRESSES) {
-            setError(`Enter a number between 1 and ${MAX_ADDRESSES}.`);
+            setError(t('screen.AddAddressModal.countRange', { max: MAX_ADDRESSES }, 'Enter a number between 1 and {max}.'));
             return;
         }
         generateLockRef.current = true;
@@ -269,7 +283,8 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
             if (generated > 0) onGenerated?.(generated);
             setError(userFacingMessage(
                 err,
-                'Could not generate addresses. Make sure the wallet is unlocked or your hardware device is connected.',
+                signerUnavailableMessage(err)
+                    || t('screen.AddAddressModal.generateManyFailed', undefined, "Couldn't generate addresses. Make sure the wallet is unlocked or your hardware device is connected."),
             ));
         } finally {
             generateLockRef.current = false;
@@ -279,17 +294,17 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
 
     const countNum = Number(count);
     const generateLabel = !hasIndex && Number.isInteger(countNum) && countNum > 1
-        ? `Add ${countNum} Addresses`
-        : 'Add Address';
+        ? t('screen.AddAddressModal.addAddressCount', { count: countNum }, 'Add {count} Addresses')
+        : t('routes.addressList.addAddress', undefined, 'Add Address');
 
     const header = (
         <PageHeader
             nested
             onBack={busy ? undefined : onClose}
-            title="Add Addresses"        />
+            title={t('screen.AddAddressModal.title', undefined, 'Add Addresses')}        />
     );
     const footer = coinOptions.length > 0 ? (
-        <form aria-label="Generate addresses" onSubmit={handleGenerate}>
+        <form aria-label={t('screen.AddAddressModal.generateAddresses', undefined, 'Generate addresses')} onSubmit={handleGenerate}>
             <Button
                 type="submit"
                 variant="primary"
@@ -307,23 +322,23 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
         <Screen variant={variant} header={header} footer={footer}>
             {coinOptions.length === 0 ? (
                 <EmptyState
-                    title="No coins available"
-                    body="Coins become available when the wallet is unlocked and a supported network is enabled."
+                    title={t('screen.AddAddressModal.noCoins', undefined, 'No coins available')}
+                    body={t('screen.AddAddressModal.noCoinsBody', undefined, 'Coins become available when the wallet is unlocked and a supported network is enabled.')}
                 />
             ) : (
                 <FormPage
-                    label="Add addresses"
+                    label={t('screen.AddAddressModal.addAddresses', undefined, 'Add addresses')}
                     onSubmit={handleGenerate}
                     status={(error || busy) ? (
                         <>
                             {error ? <StatusMessage variant="error">{error}</StatusMessage> : null}
-                            {busy ? <p className={styles.progress}>Generating {done}/{countNum}…</p> : null}
+                            {busy ? <p className={styles.progress}>{t('screen.AddAddressModal.generatingProgress', { done, count: countNum }, 'Generating {done}/{count}…')}</p> : null}
                         </>
                     ) : null}
                 >
                         <NetworkField
-                            label="Coin"
-                            help="The coin network for the addresses you generate. Each address is added to this account on that network."
+                            label={t('importWallet.wif.coin', undefined, 'Coin')}
+                            help={t('screen.AddAddressModal.coinHelp', undefined, 'The coin network for the addresses you generate. Each address is added to this account on that network.')}
                             value={effectiveChainId}
                             onChange={changeCoin}
                             chainIds={coinOptions.map((c) => c.chainId)}
@@ -331,24 +346,26 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
                             disabled={busy}
                         />
                         <Select
-                            label="Type"
-                            help="The address format to generate. Each type starts with its own prefix, and every type receives coins on this network."
+                            label={t('addressList.detail.type', undefined, 'Type')}
+                            help={t('screen.AddAddressModal.typeHelp', undefined, 'The address format to generate. Each type starts with its own prefix, and every type receives coins on this network.')}
                             value={effectiveAddressType}
                             onChange={(e) => { setAddressType(e.target.value); setError(null); }}
                             disabled={busy || !selected}
                         >
-                            {offeredTypes.map((t) => {
-                                const hint = addressTypeHint(selected, t);
+                            {offeredTypes.map((addressType) => {
+                                const hint = addressTypeHint(selected, addressType);
                                 return (
-                                    <Select.Option key={t} value={t} icon={<Icon.AddressIcon />}>
-                                        {t.toUpperCase()}{hint ? ` (starts with ${hint})` : ''}
+                                    <Select.Option key={addressType} value={addressType} icon={<Icon.AddressIcon />}>
+                                        {hint
+                                            ? t('screen.AddAddressModal.typeWithPrefix', { type: addressType.toUpperCase(), prefix: hint }, '{type} (starts with {prefix})')
+                                            : addressType.toUpperCase()}
                                     </Select.Option>
                                 );
                             })}
                         </Select>
                         {typeof messaging.generateDispenserAddress === 'function' ? (
                             <Select
-                                label="Purpose"
+                                label={t('screen.AddAddressModal.purpose', undefined, 'Purpose')}
                                 value={purpose}
                                 onChange={(e) => {
                                     setPurpose(/** @type {'receive' | 'dispenser'} */ (e.target.value));
@@ -357,16 +374,16 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
                                 disabled={busy}
                                 data-testid="add-address-purpose"
                                 help={purpose === 'dispenser'
-                                    ? 'Listed under Misc on the Addresses page and offered when opening a dispenser.'
-                                    : 'What the new addresses are for. Receive addresses are listed with this account and offered for payments.'}
+                                    ? t('screen.AddAddressModal.dispenserHelp', undefined, 'Listed under Misc on the Addresses page and offered when opening a dispenser.')
+                                    : t('screen.AddAddressModal.receiveHelp', undefined, 'What the new addresses are for. Receive addresses are listed with this account and offered for payments.')}
                             >
-                                <Select.Option value="receive" icon={<Icon.ReceiveIcon />}>Receive</Select.Option>
-                                <Select.Option value="dispenser" icon={<Icon.TokenIcon />}>Dispenser</Select.Option>
+                                <Select.Option value="receive" icon={<Icon.ReceiveIcon />}>{t('addressList.detail.receive', undefined, 'Receive')}</Select.Option>
+                                <Select.Option value="dispenser" icon={<Icon.TokenIcon />}>{t('routes.manageToken.dispenser', undefined, 'Dispenser')}</Select.Option>
                             </Select>
                         ) : null}
                         <Input
-                            label="Number of addresses"
-                            help={`How many new addresses to add at once, up to ${MAX_ADDRESSES}. They come next in order from your recovery phrase.`}
+                            label={t('screen.AddAddressModal.numberOfAddresses', undefined, 'Number of addresses')}
+                            help={t('screen.AddAddressModal.numberHelp', { max: MAX_ADDRESSES }, 'How many new addresses to add at once, up to {max}. They come next in order from your recovery phrase.')}
                             type="number"
                             inputMode="numeric"
                             enterKeyHint="go"
@@ -379,7 +396,7 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
                             disabled={busy || hasIndex}
                         />
                         <Input
-                            label="Address index"
+                            label={t('screen.AddAddressModal.addressIndex', undefined, 'Address index')}
                             optional
                             type="number"
                             inputMode="numeric"
@@ -391,7 +408,7 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
                             value={derivationIndex}
                             onChange={(e) => { setDerivationIndex(e.target.value); setError(null); }}
                             onWheel={blurNumberInputOnWheel}
-                            help="Leave blank to add the next address. Enter a number to add the address at that exact index of your recovery phrase instead (advanced)."
+                            help={t('screen.AddAddressModal.addressIndexHelp', undefined, 'Leave blank to add the next address. Enter a number to add the address at that exact index of your recovery phrase instead (advanced).')}
                             disabled={busy}
                             data-testid="add-address-index"
                         />

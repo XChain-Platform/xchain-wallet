@@ -188,7 +188,7 @@ describe('MultisigCreate local cosigner', () => {
             "Enter the 8-character fingerprint of the cosigner's wallet, used by signers to find their key.",
             "Enter the account path for the cosigner's key.",
             'Paste the setup another wallet shared to fill the fields below.',
-            'Enter the xpub from the other wallet.',
+            'Enter the account public key from the other wallet.',
         ]) {
             expect(screen.getAllByText(help).length).toBeGreaterThan(0);
         }

@@ -144,16 +144,23 @@ final class RenderLandedScreensTests: XCTestCase {
         XCTAssertFalse(snapshotNames.isEmpty, "W8 snapshot fixtures at \(sizeDescription(size))")
         for name in snapshotNames {
             let value = try decode(Snapshot.self, named: name, in: directory)
+            let screen = StatusScreen(
+                reachable: true,
+                balancesAt: value.balancesAt,
+                session: value.session,
+                hideAmounts: false,
+                appVersion: "1.0.0",
+                walletName: value.walletName,
+                networkName: value.network.kind.capitalized,
+                onToggleHideAmounts: { _ in }
+            )
             assertRendered(
-                StatusScreen(
-                    reachable: true,
-                    balancesAt: value.balancesAt,
-                    session: value.session,
-                    hideAmounts: false,
-                    appVersion: "1.0.0",
-                    onToggleHideAmounts: { _ in }
-                ),
-                screen: "W8", fixture: name, size: size
+                screen,
+                screen: "W8", fixture: name, size: size, checkBlank: false
+            )
+            assertRendered(
+                screen.content,
+                screen: "W8 content", fixture: name, size: size
             )
         }
 

@@ -37,9 +37,9 @@ assert.match(admin, /setAllowListIdx\('0'\)/,
     'allow-list removal sends the zero sentinel');
 assert.match(admin, /setBlockListIdx\('0'\)/,
     'block-list removal sends the zero sentinel');
-assert.match(admin, /clearLabel="Remove allow-list"/,
+assert.match(admin, /clearLabel=(?:"Remove allow-list"|\{t\('issue\.removeAllowList', \{\}, 'Remove allow-list'\)\})/,
     'allow-list removal is the Allow list field\'s clear action');
-assert.match(admin, /clearLabel="Remove block-list"/,
+assert.match(admin, /clearLabel=(?:"Remove block-list"|\{t\('issue\.removeBlockList', \{\}, 'Remove block-list'\)\})/,
     'block-list removal is the Block list field\'s clear action');
 assert.match(admin, /<ListField/, 'Allow list and Block list are picker fields');
 assert.doesNotMatch(admin, /Use a Shared Block List/, 'published lists are reached through the picker');

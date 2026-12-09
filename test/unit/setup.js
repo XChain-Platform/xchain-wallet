@@ -15,6 +15,7 @@
 // setups (chaos has fault injectors, security has a stricter CSP
 // shim, etc.) sit in their own setup files; unit stays minimal.
 
+import { Socket } from 'node:net';
 import { afterEach, beforeEach } from 'vitest';
 
 import '../setup.js';
@@ -24,6 +25,42 @@ import {
     REACT_ACT_WARNING,
     unexpectedConsoleCalls,
 } from './consoleErrorGuard.js';
+
+const UNIT_TEST_LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
+const setupSocketConnect = Socket.prototype.connect;
+const unguardedFetch = globalThis.fetch?.bind(globalThis);
+
+export class UnitTestNetworkBlocked extends Error {
+    constructor(url) {
+        super(`Unit test network access blocked for ${url.hostname}`);
+        this.name = 'UnitTestNetworkBlocked';
+        this.code = 'ERR_UNIT_TEST_NETWORK_BLOCKED';
+        this.hostname = url.hostname;
+    }
+}
+
+function requestUrl(input) {
+    if (typeof input === 'string') return input;
+    if (input instanceof URL) return input.href;
+    if (input && typeof input.url === 'string') return input.url;
+    return String(input);
+}
+
+globalThis.fetch = function unitTestFetch(input, init) {
+    if (Socket.prototype.connect !== setupSocketConnect) {
+        return unguardedFetch(input, init);
+    }
+    let url;
+    try {
+        url = new URL(requestUrl(input), globalThis.location?.href);
+    } catch {
+        return unguardedFetch(input, init);
+    }
+    if (url.hostname && !UNIT_TEST_LOCAL_HOSTS.has(url.hostname)) {
+        return Promise.reject(new UnitTestNetworkBlocked(url));
+    }
+    return unguardedFetch(input, init);
+};
 
 let consoleCalls;
 let originalConsoleError;

@@ -10,6 +10,12 @@ enum WatchScreen: String, CaseIterable {
     case notSetUp
 }
 
+enum WatchEntryPoint: Equatable {
+    case balances
+    case alerts
+    case alertDetail(id: String)
+}
+
 enum WatchScreenGraph {
     static func root(hasSnapshot: Bool, enabled: Bool) -> WatchScreen {
         guard hasSnapshot, enabled else {
@@ -52,5 +58,21 @@ enum WatchScreenGraph {
         default:
             return [.balances]
         }
+    }
+
+    static func entryPoint(url: URL) -> WatchEntryPoint? {
+        guard url.scheme == "xchain", url.host == "balances",
+              url.path.isEmpty || url.path == "/" else { return nil }
+        return .balances
+    }
+
+    static func notificationEntryPoint(
+        notificationId: String,
+        category: String,
+        inbox: [SnapshotInboxItem]
+    ) -> WatchEntryPoint? {
+        guard category == "alert" else { return nil }
+        guard inbox.contains(where: { $0.id == notificationId }) else { return .alerts }
+        return .alertDetail(id: notificationId)
     }
 }

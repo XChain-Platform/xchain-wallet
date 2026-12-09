@@ -44,11 +44,21 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/coSigner.js';
 import '../../i18n/locales/en/home.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/actionDetail.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/batch.js';
+import '../../i18n/locales/en/createWallet.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/firstPaint.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/pinned22.js';
 import styles from './CoSignerPolicyEditor.module.css';
 import sectionStyles from './IssueTokenForm.module.css';
 
 // One year: the longest rolling-limit window the editor accepts.
 const MAX_WINDOW_HOURS = 8760;
+const ALLOWED_ACTIONS_HELP = t('screen.pinned22.allowedActionsHelp', undefined, "Choose which actions the agent may sign. The agent can never sign an action that isn't selected.");
 
 /**
  * @typedef {Object} PolicyDraft
@@ -180,7 +190,8 @@ export function draftFromAccount(account) {
 export function buildPolicyDraft(draft) {
     const allowedActions = parseActions(draft.allowedActionsText);
     if (allowedActions.length === 0) {
-        return { error: `Tick at least one allowed action (for example ${actionDisplayLabel('SEND')}).` };
+        const example = actionDisplayLabel('SEND');
+        return { error: t('screen.CoSignerPolicyEditor.allowedActionRequired', { example }, 'Tick at least one allowed action (for example {example}).') };
     }
 
     // Allowed tokens: Any leaves the key off, None stores [], a list stores
@@ -205,20 +216,21 @@ export function buildPolicyDraft(draft) {
         const tick = tickerPolicyKey(row.tick) || '*';
         const cap = String(row.cap || '').trim();
         if (!action && !cap) continue;
-        if (!action) return { error: 'A per-action limit is missing its action name.' };
-        if (!cap) return { error: `Per-action limit for ${actionMessageName(action)} is missing an amount.` };
+        if (!action) return { error: t('screen.CoSignerPolicyEditor.actionNameMissing', {}, 'A per-action limit is missing its action name.') };
+        const actionName = actionMessageName(action);
+        if (!cap) return { error: t('screen.CoSignerPolicyEditor.actionAmountMissing', { action: actionName }, 'Per-action limit for {action} is missing an amount.') };
         if (!isNonNegativeDecimal(cap)) {
-            return { error: `Per-action limit for ${actionMessageName(action)} must be a non-negative number.` };
+            return { error: t('screen.CoSignerPolicyEditor.actionAmountInvalid', { action: actionName }, 'Per-action limit for {action} must be a non-negative number.') };
         }
         // Refuse a limit on an action the agent may not sign, such as a typo like SENDD
         // (the co-signer matches caps by exact name, so that limit would never apply).
         if (!allowedActions.includes(action)) {
-            return { error: `The limit for ${actionMessageName(action)} doesn't match any allowed action, so it would never be enforced. Choose one of the allowed actions or remove the limit.` };
+            return { error: t('screen.CoSignerPolicyEditor.actionNotAllowed', { action: actionName }, "The limit for {action} doesn't match any allowed action, so it would never be enforced. Choose one of the allowed actions or remove the limit.") };
         }
         maxPerAction = maxPerAction || Object.create(null);
         maxPerAction[action] = maxPerAction[action] || Object.create(null);
         if (Object.hasOwn(maxPerAction[action], tick)) {
-            return { error: `Per-action limit for ${actionMessageName(action)} and ${tick} is listed more than once.` };
+            return { error: t('screen.CoSignerPolicyEditor.actionLimitDuplicate', { action: actionName, tick }, 'Per-action limit for {action} and {tick} is listed more than once.') };
         }
         maxPerAction[action][tick] = cap;
     }
@@ -230,19 +242,19 @@ export function buildPolicyDraft(draft) {
         const hoursText = String(draft.windowHours ?? '').trim();
         const hours = /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(hoursText) ? Number(hoursText) : NaN;
         if (Number.isNaN(hours) || hours <= 0) {
-            return { error: 'The rolling limit needs a window length in hours greater than zero.' };
+            return { error: t('screen.CoSignerPolicyEditor.windowLengthInvalid', {}, 'The rolling limit needs a window length in hours greater than zero.') };
         }
         // A window past one year never lets old activity expire in practice,
         // so the typed length would not describe a rolling limit. A digit string
         // too long for a double reads as Infinity and gets the same answer.
         if (hours > MAX_WINDOW_HOURS) {
-            return { error: `The rolling limit window can be at most ${MAX_WINDOW_HOURS} hours (one year).` };
+            return { error: t('screen.CoSignerPolicyEditor.windowLengthTooLong', { maxHours: MAX_WINDOW_HOURS }, 'The rolling limit window can be at most {maxHours} hours (one year).') };
         }
         maxPerWindow = { hours };
         const maxActions = String(draft.windowMaxActions || '').trim();
         if (maxActions) {
             const n = /^\d+$/.test(maxActions) ? Number(maxActions) : NaN;
-            if (!Number.isSafeInteger(n) || n <= 0) return { error: 'Max actions per window must be a positive whole number.' };
+            if (!Number.isSafeInteger(n) || n <= 0) return { error: t('screen.CoSignerPolicyEditor.windowMaxActionsInvalid', {}, 'Max actions per window must be a positive whole number.') };
             maxPerWindow.maxActions = n;
         }
         let perTick = null;
@@ -250,19 +262,19 @@ export function buildPolicyDraft(draft) {
             const tick = tickerPolicyKey(row.tick);
             const cap = String(row.cap || '').trim();
             if (!tick && !cap) continue;
-            if (!tick || !cap) return { error: 'A rolling per-token limit row is incomplete.' };
+            if (!tick || !cap) return { error: t('screen.CoSignerPolicyEditor.rollingTokenLimitIncomplete', {}, 'A rolling per-token limit row is incomplete.') };
             if (!isNonNegativeDecimal(cap)) {
-                return { error: `Rolling limit for ${tick} must be a non-negative number.` };
+                return { error: t('screen.CoSignerPolicyEditor.rollingTokenLimitInvalid', { tick }, 'Rolling limit for {tick} must be a non-negative number.') };
             }
             perTick = perTick || Object.create(null);
             if (Object.hasOwn(perTick, tick)) {
-                return { error: `Rolling limit for ${tick} is listed more than once.` };
+                return { error: t('screen.CoSignerPolicyEditor.rollingTokenLimitDuplicate', { tick }, 'Rolling limit for {tick} is listed more than once.') };
             }
             perTick[tick] = cap;
         }
         if (perTick) maxPerWindow.perTick = perTick;
         if (maxPerWindow.maxActions === undefined && !perTick) {
-            return { error: 'The rolling limit needs a max action count or at least one per-token limit.' };
+            return { error: t('screen.CoSignerPolicyEditor.rollingLimitEmpty', {}, 'The rolling limit needs a max action count or at least one per-token limit.') };
         }
     }
 
@@ -273,13 +285,13 @@ export function buildPolicyDraft(draft) {
         const tick = tickerPolicyKey(row.tick);
         const amount = String(row.amount || '').trim();
         if (!tick && !amount) continue;
-        if (!tick || !amount) return { error: 'A confirmation-threshold row is incomplete.' };
+        if (!tick || !amount) return { error: t('screen.CoSignerPolicyEditor.confirmationThresholdIncomplete', {}, 'A confirmation-threshold row is incomplete.') };
         if (!isNonNegativeDecimal(amount)) {
-            return { error: `Confirmation threshold for ${tick} must be a non-negative number.` };
+            return { error: t('screen.CoSignerPolicyEditor.confirmationThresholdInvalid', { tick }, 'Confirmation threshold for {tick} must be a non-negative number.') };
         }
         confirmPerTick = confirmPerTick || Object.create(null);
         if (Object.hasOwn(confirmPerTick, tick)) {
-            return { error: `Confirmation threshold for ${tick} is listed more than once.` };
+            return { error: t('screen.CoSignerPolicyEditor.confirmationThresholdDuplicate', { tick }, 'Confirmation threshold for {tick} is listed more than once.') };
         }
         confirmPerTick[tick] = amount;
     }
@@ -301,18 +313,18 @@ export function buildPolicyDraft(draft) {
         const address = String(row.address || '').trim();
         const mv = String(row.maxValue || '').trim();
         if (!address && !mv) continue;
-        if (!address) return { error: 'An allowed-output max value is missing its address.' };
+        if (!address) return { error: t('screen.CoSignerPolicyEditor.outputAddressMissing', {}, 'An allowed-output max value is missing its address.') };
         // Bech32 addresses are case-insensitive; base58 addresses are not.
         const outputKey = /^(?:bc|tb|bcrt)1/i.test(address) ? address.toLowerCase() : address;
         if (seenOutputs.has(outputKey)) {
-            return { error: `Allowed output ${address} is listed more than once. Keep one row with the max value you want.` };
+            return { error: t('screen.CoSignerPolicyEditor.outputDuplicate', { address }, 'Allowed output {address} is listed more than once. Keep one row with the max value you want.') };
         }
         seenOutputs.add(outputKey);
         const out = { address };
         if (mv) {
             const n = /^\d+$/.test(mv) ? Number(mv) : NaN;
             // Beyond 2^53 the number stored is not the number typed, so refuse it.
-            if (!Number.isSafeInteger(n) || n < 0) return { error: `Allowed-output max value for ${address} must be a whole number no greater than ${Number.MAX_SAFE_INTEGER}.` };
+            if (!Number.isSafeInteger(n) || n < 0) return { error: t('screen.CoSignerPolicyEditor.outputMaxInvalid', { address, max: Number.MAX_SAFE_INTEGER }, 'Allowed-output max value for {address} must be a whole number no greater than {max}.') };
             out.maxValue = n;
         }
         allowedOutputs.push(out);
@@ -457,7 +469,7 @@ const pickerStyle = {
 function RemoveButton({ onClick, ...rest }) {
     return (
         <Button type="button" variant="danger" size="sm" icon={<Icon.TrashIcon />} onClick={onClick} {...rest}>
-            Remove
+            {t('send.recipient.remove', {}, 'Remove')}
         </Button>
     );
 }
@@ -537,13 +549,16 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
 
     return (
         // No "Policy rules" heading; the sections join the parent form's flow.
-        <div style={{ display: 'contents' }} aria-label="Agent spending policy">
-            <PolicySection title="Allowed actions" icon={Icon.CheckIcon} {...{ id: 'actions', defaultOpen: true, summary: actionPreview.length ? actionPreview.map((a) => a.label).join(', ') : 'None picked' }}>
+        <div style={{ display: 'contents' }} aria-label={t('screen.CoSignerPolicyEditor.policyLabel', {}, 'Agent spending policy')}>
+            <PolicySection title={t('screen.CoSignerPolicyEditor.allowedActions', {}, 'Allowed actions')} icon={Icon.CheckIcon} {...{ id: 'actions', defaultOpen: true, summary: actionPreview.length ? actionPreview.map((a) => a.label).join(', ') : t('screen.CoSignerPolicyEditor.nonePicked', {}, 'None picked') }}>
                 <span className={styles.groupLabel}>
-                    Actions
-                    <InfoTip label="Choose which actions the agent may sign. The agent can never sign an action that is not selected." aria="About allowed actions" />
+                    {t('addressList.detail.actions', {}, 'Actions')}
+                    <InfoTip
+                        label={ALLOWED_ACTIONS_HELP}
+                        aria={t('screen.CoSignerPolicyEditor.aboutAllowedActions', {}, 'About allowed actions')}
+                    />
                 </span>
-                <div style={pickerStyle} role="group" aria-label="Actions">
+                <div style={pickerStyle} role="group" aria-label={t('addressList.detail.actions', {}, 'Actions')}>
                     {ACTION_CHOICES.map(({ key, label }) => (
                         <Checkbox
                             key={key}
@@ -556,17 +571,17 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
                 </div>
                 {actionPreview.length > 0 ? (
                     <p style={helpStyle} data-testid="allowed-actions-preview">
-                        This agent may sign:{' '}
+                        {t('screen.CoSignerPolicyEditor.maySign', {}, 'This agent may sign:')}{' '}
                         {actionPreview.map((a, i) => (
                             <span key={a.key}>
                                 {i > 0 ? ', ' : null}
-                                {a.known ? a.label : `${a.key} (not a known action)`}
+                                {a.known ? a.label : t('screen.CoSignerPolicyEditor.unknownAction', { action: a.key }, '{action} (not a known action)')}
                                 {/* Keep an unknown stored key until the owner removes it on purpose. */}
                                 {a.known ? null : (
                                     <>
                                         {' '}
                                         <RemoveButton
-                                            aria-label={`Remove ${a.key}`}
+                                            aria-label={t('screen.CoSignerPolicyEditor.removeAction', { action: a.key }, 'Remove {action}')}
                                             onClick={() => writeKeys(pickedKeys.filter((k) => k !== a.key))}
                                         />
                                     </>
@@ -602,7 +617,7 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
                         help={t('coSigner.policy.tokens.fieldHelp')}
                         value={draft.allowedTicksText || ''}
                         onChange={(e) => set({ allowedTicksText: e.target.value.toUpperCase() })}
-                        placeholder="MYTOKEN, XCHAIN"
+                        placeholder={t('screen.CoSignerPolicyEditor.tokenPlaceholder', {}, 'MYTOKEN, XCHAIN')}
                         autoComplete="off"
                         error={listedErrors.length > 0 ? listedErrors.join(' ') : undefined}
                     />
@@ -616,7 +631,7 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
                 ) : null}
             </PolicySection>
 
-            <PolicySection title="Per-action amount limits" icon={Icon.MaxIcon} {...{ id: 'per-action', optional: true, summary: draft.maxPerAction.length ? `${draft.maxPerAction.length} limit${draft.maxPerAction.length === 1 ? '' : 's'}` : 'Not set' }}>
+            <PolicySection title={t('screen.CoSignerPolicyEditor.perActionLimits', {}, 'Per-action amount limits')} icon={Icon.MaxIcon} {...{ id: 'per-action', optional: true, summary: draft.maxPerAction.length ? t('screen.CoSignerPolicyEditor.limitCount', { count: draft.maxPerAction.length }, '{count, plural, one {# limit} other {# limits}}') : t('addressPreferences.notSet', {}, 'Not set') }}>
                 {draft.maxPerAction.map((row, i) => {
                     const rowAction = String(row.action || '').trim().toUpperCase();
                     const stray = rowAction !== '' && !actionPreview.some((a) => a.key === rowAction);
@@ -625,27 +640,31 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
                             {/* Offer only the allowed actions, labelled in words (the value
                                 stays the exact protocol name the co-signer matches on). */}
                             <Select
-                                label="Action"
-                                help="Choose one of the actions allowed above. This amount limit applies only when the agent requests that action."
+                                label={t('actionDetail.title', {}, 'Action')}
+                                help={t('screen.CoSignerPolicyEditor.actionLimitHelp', {}, 'Choose one of the actions allowed above. This amount limit applies only when the agent requests that action.')}
                                 value={rowAction}
                                 onChange={(e) => patchRow('maxPerAction', i, { action: e.target.value })}
-                                error={stray ? "This limit won't apply until you pick one of the allowed actions." : undefined}
+                                error={stray ? t('screen.CoSignerPolicyEditor.actionLimitMismatch', {}, "This limit won't apply until you pick one of the allowed actions.") : undefined}
                             >
                                 <Select.Option value="" icon={<Icon.ListIcon />}>
-                                    {actionPreview.length > 0 ? 'Choose an action' : 'Add allowed actions above first'}
+                                    {actionPreview.length > 0
+                                        ? t('batch.chooseAction', {}, 'Choose an action')
+                                        : t('screen.CoSignerPolicyEditor.addAllowedActionsFirst', {}, 'Add allowed actions above first')}
                                 </Select.Option>
                                 {actionPreview.map((a) => (
                                     <Select.Option key={a.key} value={a.key} icon={actionOptionIcon(a.key)}>
-                                        {a.known ? a.label : `${a.key} (not a known action)`}
+                                        {a.known ? a.label : t('screen.CoSignerPolicyEditor.unknownAction', { action: a.key }, '{action} (not a known action)')}
                                     </Select.Option>
                                 ))}
                                 {stray ? (
-                                    <Select.Option value={rowAction} icon={<Icon.BanIcon />}>{`${actionMessageName(rowAction)} (not in the allowed actions above)`}</Select.Option>
+                                    <Select.Option value={rowAction} icon={<Icon.BanIcon />}>
+                                        {t('screen.CoSignerPolicyEditor.actionNotInAllowedList', { action: actionMessageName(rowAction) }, '{action} (not in the allowed actions above)')}
+                                    </Select.Option>
                                 ) : null}
                             </Select>
                             <Input
-                                label="Token"
-                                help="Enter the token ticker this action limit covers, or * to cover every token."
+                                label={t('execute.tokenLabel', {}, 'Token')}
+                                help={t('screen.CoSignerPolicyEditor.actionTokenHelp', {}, 'Enter the token ticker this action limit covers, or * to cover every token.')}
                                 value={row.tick}
                                 onChange={(e) => patchRow('maxPerAction', i, { tick: e.target.value })}
                                 placeholder="*"
@@ -654,8 +673,8 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
                             {/* Policy limit, not a spend: AmountField without Max /
                                 balance (there is no wallet balance to cap against here). */}
                             <AmountField
-                                label="Max amount"
-                                help="Set the largest amount of this token the agent may move in one requested action."
+                                label={t('screen.CoSignerPolicyEditor.maxAmount', {}, 'Max amount')}
+                                help={t('screen.CoSignerPolicyEditor.maxAmountHelp', {}, 'Set the largest amount of this token the agent may move in one requested action.')}
                                 amount={row.cap}
                                 tick={row.tick}
                                 onAmountFieldChange={(rawValue) => {
@@ -670,16 +689,19 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
                 })}
                 <div className={styles.addRow}>
                     <Button type="button" variant="secondary" icon={<Icon.PlusIcon />} onClick={() => addRow('maxPerAction', { action: '', tick: '*', cap: '' })}>
-                        Add Limit
+                        {t('screen.CoSignerPolicyEditor.addLimit', {}, 'Add Limit')}
                     </Button>
-                    <InfoTip label="Optionally cap how much the agent may move in one action for a specific token or for every token." aria="About per-action amount limits" />
+                    <InfoTip
+                        label={t('screen.CoSignerPolicyEditor.perActionLimitsHelp', {}, 'Optionally cap how much the agent may move in one action for a specific token or for every token.')}
+                        aria={t('screen.CoSignerPolicyEditor.aboutPerActionLimits', {}, 'About per-action amount limits')}
+                    />
                 </div>
             </PolicySection>
 
-            <PolicySection title="Rolling limit" icon={Icon.ClockIcon} {...{ id: 'rolling', optional: true, summary: draft.windowEnabled ? `${draft.windowMaxActions || 'Any'} actions per ${draft.windowHours || '?'} h` : 'Off' }}>
+            <PolicySection title={t('screen.CoSignerPolicyEditor.rollingLimit', {}, 'Rolling limit')} icon={Icon.ClockIcon} {...{ id: 'rolling', optional: true, summary: draft.windowEnabled ? t('screen.CoSignerPolicyEditor.rollingSummary', { count: draft.windowMaxActions || t('coSigner.detail.anyRecipient', {}, 'Any'), hours: draft.windowHours || '?' }, '{count} actions per {hours} h') : t('createWallet.extraPassphraseOff', {}, 'Off') }}>
                 <Switch
-                    help="Turn this on to cap the agent's total activity over a moving time window, such as 10 actions per 24 hours."
-                    label="Enforce a rolling limit"
+                    help={t('screen.CoSignerPolicyEditor.rollingLimitHelp', {}, "Turn this on to cap the agent's total activity over a moving time window, such as 10 actions per 24 hours.")}
+                    label={t('screen.CoSignerPolicyEditor.enforceRollingLimit', {}, 'Enforce a rolling limit')}
                     checked={draft.windowEnabled}
                     onChange={(e) => set({ windowEnabled: e.target.checked })}
                 />
@@ -687,36 +709,36 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
                     <>
                         <div className={styles.policyRow}>
                             <Input
-                                label="Window length (hours)"
-                                help="Set how many hours of recent agent activity each rolling limit includes."
+                                label={t('screen.CoSignerPolicyEditor.windowLength', {}, 'Window length (hours)')}
+                                help={t('screen.CoSignerPolicyEditor.windowLengthHelp', {}, 'Set how many hours of recent agent activity each rolling limit includes.')}
                                 value={draft.windowHours}
                                 onChange={(e) => set({ windowHours: e.target.value.replace(/[^\d.]/g, '') })}
                                 inputMode="decimal"
                                 placeholder="24"
                             />
                             <Input
-                                label="Max actions per window"
-                                help="Optionally cap the total number of agent actions allowed during each rolling window."
+                                label={t('screen.CoSignerPolicyEditor.maxActionsPerWindow', {}, 'Max actions per window')}
+                                help={t('screen.CoSignerPolicyEditor.maxActionsPerWindowHelp', {}, 'Optionally cap the total number of agent actions allowed during each rolling window.')}
                                 optional
                                 value={draft.windowMaxActions}
                                 onChange={(e) => set({ windowMaxActions: e.target.value.replace(/\D/g, '') })}
                                 inputMode="numeric"
-                                placeholder="(no cap)"
+                                placeholder={t('screen.CoSignerPolicyEditor.noCap', {}, '(no cap)')}
                             />
                         </div>
                         {draft.windowPerTick.map((row, i) => (
                             <div key={i} className={styles.policyRow}>
                                 <Input
-                                    label="Token"
-                                    help="Enter the token ticker whose total amount is capped during each rolling window."
+                                    label={t('execute.tokenLabel', {}, 'Token')}
+                                    help={t('screen.CoSignerPolicyEditor.rollingTokenHelp', {}, 'Enter the token ticker whose total amount is capped during each rolling window.')}
                                     value={row.tick}
                                     onChange={(e) => patchRow('windowPerTick', i, { tick: e.target.value })}
-                                    placeholder="XCHAIN"
+                                    placeholder={t('screen.CoSignerPolicyEditor.xchainPlaceholder', {}, 'XCHAIN')}
                                     error={tickError(row.tick)}
                                 />
                                 <Input
-                                    label="Max total per window"
-                                    help="Set the largest total amount of this token the agent may move during one rolling window."
+                                    label={t('screen.CoSignerPolicyEditor.maxTotalPerWindow', {}, 'Max total per window')}
+                                    help={t('screen.CoSignerPolicyEditor.maxTotalPerWindowHelp', {}, 'Set the largest total amount of this token the agent may move during one rolling window.')}
                                     value={row.cap}
                                     onChange={(e) => patchRow('windowPerTick', i, { cap: e.target.value })}
                                     inputMode="decimal"
@@ -726,26 +748,26 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
                             </div>
                         ))}
                         <Button type="button" variant="secondary" icon={<Icon.PlusIcon />} onClick={() => addRow('windowPerTick', { tick: '', cap: '' })}>
-                            Add Per-Token Rolling Limit
+                            {t('screen.CoSignerPolicyEditor.addRollingTokenLimit', {}, 'Add Per-Token Rolling Limit')}
                         </Button>
                     </>
                 ) : null}
             </PolicySection>
 
-            <PolicySection title="Extra-confirmation threshold" icon={Icon.InfoIcon} {...{ id: 'confirm', optional: true, summary: draft.confirmAbove.length ? `${draft.confirmAbove.length} threshold${draft.confirmAbove.length === 1 ? '' : 's'}` : 'Not set' }}>
+            <PolicySection title={t('screen.CoSignerPolicyEditor.confirmationThreshold', {}, 'Extra-confirmation threshold')} icon={Icon.InfoIcon} {...{ id: 'confirm', optional: true, summary: draft.confirmAbove.length ? t('screen.CoSignerPolicyEditor.thresholdCount', { count: draft.confirmAbove.length }, '{count, plural, one {# threshold} other {# thresholds}}') : t('addressPreferences.notSet', {}, 'Not set') }}>
                 {draft.confirmAbove.map((row, i) => (
                     <div key={i} className={styles.policyRow}>
                         <Input
-                            label="Token"
-                            help="Enter the token ticker whose large requests should receive an extra warning."
+                            label={t('execute.tokenLabel', {}, 'Token')}
+                            help={t('screen.CoSignerPolicyEditor.thresholdTokenHelp', {}, 'Enter the token ticker whose large requests should receive an extra warning.')}
                             value={row.tick}
                             onChange={(e) => patchRow('confirmAbove', i, { tick: e.target.value })}
-                            placeholder="XCHAIN"
+                            placeholder={t('screen.CoSignerPolicyEditor.xchainPlaceholder', {}, 'XCHAIN')}
                             error={tickError(row.tick)}
                         />
                         <Input
-                            label="Warn above"
-                            help="Set the token amount above which the approval screen highlights the request as large."
+                            label={t('screen.CoSignerPolicyEditor.warnAbove', {}, 'Warn above')}
+                            help={t('screen.CoSignerPolicyEditor.warnAboveHelp', {}, 'Set the token amount above which the approval screen highlights the request as large.')}
                             value={row.amount}
                             onChange={(e) => patchRow('confirmAbove', i, { amount: e.target.value })}
                             inputMode="decimal"
@@ -756,21 +778,24 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
                 ))}
                 <div className={styles.addRow}>
                     <Button type="button" variant="secondary" icon={<Icon.PlusIcon />} onClick={() => addRow('confirmAbove', { tick: '', amount: '' })}>
-                        Add Threshold
+                        {t('screen.CoSignerPolicyEditor.addThreshold', {}, 'Add Threshold')}
                     </Button>
-                    <InfoTip label="Optionally highlight requests above a token amount on the approval screen. Every request still asks for your approval." aria="About extra-confirmation thresholds" />
+                    <InfoTip
+                        label={t('screen.CoSignerPolicyEditor.confirmationThresholdHelp', {}, 'Optionally highlight requests above a token amount on the approval screen. Every request still asks for your approval.')}
+                        aria={t('screen.CoSignerPolicyEditor.aboutConfirmationThresholds', {}, 'About extra-confirmation thresholds')}
+                    />
                 </div>
             </PolicySection>
 
-            <PolicySection title="Allowed recipients" icon={Icon.UsersIcon} {...{ id: 'recipients', optional: true, summary: draft.allowedDestinations.filter((d) => String(d?.address ?? d ?? '').trim()).length ? `${draft.allowedDestinations.length} address${draft.allowedDestinations.length === 1 ? '' : 'es'}` : 'Anyone' }}>
+            <PolicySection title={t('coSigner.detail.allowedRecipients', {}, 'Allowed recipients')} icon={Icon.UsersIcon} {...{ id: 'recipients', optional: true, summary: draft.allowedDestinations.filter((d) => String(d?.address ?? d ?? '').trim()).length ? t('screen.CoSignerPolicyEditor.addressCount', { count: draft.allowedDestinations.length }, '{count, plural, offset:0 one {# address} other {# addresses}}') : t('screen.CoSignerPolicyEditor.anyone', {}, 'Anyone') }}>
                 {draft.allowedDestinations.map((row, i) => (
                     <div key={i} className={styles.policyRow}>
                         <Input
-                            label={`Address ${i + 1}`}
-                            help="Enter a recipient address the agent is allowed to pay."
+                            label={t('screen.CoSignerPolicyEditor.addressNumber', { number: i + 1 }, 'Address {number}')}
+                            help={t('screen.CoSignerPolicyEditor.recipientAddressHelp', {}, 'Enter a recipient address the agent is allowed to pay.')}
                             value={row.address}
                             onChange={(e) => patchRow('allowedDestinations', i, { address: e.target.value.trim() })}
-                            placeholder="bc1q…"
+                            placeholder={t('screen.CoSignerPolicyEditor.addressPlaceholder', {}, 'bc1q…')}
                             autoComplete="off"
                         />
                         <RemoveButton onClick={() => removeRow('allowedDestinations', i)} />
@@ -778,40 +803,46 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
                 ))}
                 <div className={styles.addRow}>
                     <Button type="button" variant="secondary" icon={<Icon.PlusIcon />} onClick={() => addRow('allowedDestinations', { address: '' })}>
-                        Add Recipient
+                        {t('send.multi.addRecipient', {}, 'Add Recipient')}
                     </Button>
-                    <InfoTip label="Optionally restrict the agent to paying only the listed recipient addresses. With no addresses listed, any recipient is allowed." aria="About allowed recipients" />
+                    <InfoTip
+                        label={t('screen.CoSignerPolicyEditor.allowedRecipientsHelp', {}, 'Optionally restrict the agent to paying only the listed recipient addresses. With no addresses listed, any recipient is allowed.')}
+                        aria={t('screen.CoSignerPolicyEditor.aboutAllowedRecipients', {}, 'About allowed recipients')}
+                    />
                 </div>
             </PolicySection>
 
-            <PolicySection title="Allowed transaction outputs" icon={Icon.LockIcon} {...{ id: 'outputs', optional: true, summary: draft.allowedOutputs.length ? `${draft.allowedOutputs.length} output${draft.allowedOutputs.length === 1 ? '' : 's'}` : 'Not set' }}>
+            <PolicySection title={t('screen.CoSignerPolicyEditor.allowedOutputs', {}, 'Allowed transaction outputs')} icon={Icon.LockIcon} {...{ id: 'outputs', optional: true, summary: draft.allowedOutputs.length ? t('screen.CoSignerPolicyEditor.outputCount', { count: draft.allowedOutputs.length }, '{count, plural, one {# output} other {# outputs}}') : t('addressPreferences.notSet', {}, 'Not set') }}>
                 {draft.allowedOutputs.map((row, i) => (
                     <div key={i} className={styles.policyRow}>
                         <Input
-                            label={`Output address ${i + 1}`}
-                            help="Enter an address that may appear as an output in a transaction the agent asks this wallet to sign."
+                            label={t('screen.CoSignerPolicyEditor.outputAddressNumber', { number: i + 1 }, 'Output address {number}')}
+                            help={t('screen.CoSignerPolicyEditor.outputAddressHelp', {}, 'Enter an address that may appear as an output in a transaction the agent asks this wallet to sign.')}
                             value={row.address}
                             onChange={(e) => patchRow('allowedOutputs', i, { address: e.target.value.trim() })}
-                            placeholder="bc1q…"
+                            placeholder={t('screen.CoSignerPolicyEditor.addressPlaceholder', {}, 'bc1q…')}
                             autoComplete="off"
                         />
                         <Input
-                            label="Max value"
-                            help="Optionally set the largest value this output may receive, measured in the Bitcoin network's base units."
+                            label={t('screen.CoSignerPolicyEditor.maxValue', {}, 'Max value')}
+                            help={t('screen.CoSignerPolicyEditor.maxValueHelp', {}, "Optionally set the largest value this output may receive, measured in the Bitcoin network's base units.")}
                             optional
                             value={row.maxValue}
                             onChange={(e) => patchRow('allowedOutputs', i, { maxValue: e.target.value.replace(/\D/g, '') })}
                             inputMode="numeric"
-                            placeholder="(no cap)"
+                            placeholder={t('screen.CoSignerPolicyEditor.noCap', {}, '(no cap)')}
                         />
                         <RemoveButton onClick={() => removeRow('allowedOutputs', i)} />
                     </div>
                 ))}
                 <div className={styles.addRow}>
                     <Button type="button" variant="secondary" icon={<Icon.PlusIcon />} onClick={() => addRow('allowedOutputs', { address: '', maxValue: '' })}>
-                        Add Output
+                        {t('screen.CoSignerPolicyEditor.addOutput', {}, 'Add Output')}
                     </Button>
-                    <InfoTip label="Optionally add an anti-drain guard so every signed transaction output must use a listed address and stay within its maximum value in the chain's base units." aria="About allowed transaction outputs" />
+                    <InfoTip
+                        label={t('screen.CoSignerPolicyEditor.allowedOutputsHelp', {}, "Optionally add an anti-drain guard so every signed transaction output must use a listed address and stay within its maximum value in the chain's base units.")}
+                        aria={t('screen.CoSignerPolicyEditor.aboutAllowedOutputs', {}, 'About allowed transaction outputs')}
+                    />
                 </div>
             </PolicySection>
         </div>

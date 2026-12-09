@@ -44,6 +44,7 @@ import {
     isValidAddressForChain,
 } from '../shared/utils/addressValidation.js';
 import { parseCsvRecords } from '../shared/utils/csv.js';
+import { generalCiAddressKey as indexAddressIdentity } from './generalCiFold.js';
 
 const BASE58_ALPHABET = /^[1-9A-HJ-NP-Za-km-z]+$/;
 // Bech32 shape per BIP173: a human-readable part, the last `1` as separator, then at
@@ -336,7 +337,7 @@ export async function classifyRecipientEntriesAsync(entries, chain, options = {}
  * Stored items arrive either as bare strings or as `{ address }` /
  * `{ item }` rows depending on the read; both are accepted. Matching is
  * exact first. A valid submitted address also matches an invalid stored
- * spelling with the same indexer identity. A different valid stored address
+ * spelling with the same utf8_general_ci key. A different valid stored address
  * never folds onto it because base58 case variants can name different keys.
  *
  * The check runs both ways. A LIST item can travel as a `^id` reference the
@@ -400,10 +401,6 @@ function storedMemberMatches(submitted, gotByIdentity) {
 function storedSpellingMatches(stored, wantByIdentity) {
     const candidates = wantByIdentity.get(indexAddressIdentity(stored)) || [];
     return candidates.some((submitted) => sameStoredMember(submitted, stored));
-}
-
-function indexAddressIdentity(address) {
-    return address.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
 /**

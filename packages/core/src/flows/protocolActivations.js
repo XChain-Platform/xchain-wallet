@@ -25,34 +25,34 @@
 // pre-extension testnet history for a flag-day to protect and the
 // indexer/encoder/SDK legs it round-trips against all ship PC-29
 // ungated at HEAD. Height 0 is the active-from-genesis idiom already
-// used across xchain-indexer/src/stateHash.js. That decision retires
-// the coordinated train for testnet only.
+// used across xchain-indexer/src/stateHash.js. That decision retired
+// the coordinated train for testnet before mainnet was armed.
 //
-// MAINNET and REGTEST stay null until deployed services have completed
-// the batch rollout and soak. The indexer at HEAD validates and enforces
-// GATE_MIN_AMOUNT without an activation gate, but a pre-batch deployed
-// indexer or SDK can silently drop the trailing ninth field.
+// MAINNET is active from genesis after the deployed services completed the
+// batch rollout and soak. REGTEST stays null. The indexer at HEAD validates
+// and enforces GATE_MIN_AMOUNT without an activation gate, but a pre-batch
+// deployed indexer or SDK can silently drop the trailing ninth field.
 //
 // Setting an entry to 0 is the wallet-last deployment step after that
 // soak. It lets forms offer the threshold field and lets the publish flow
 // emit the ninth FILE field. This map protects only that publish side.
 // The send guard instead honors thresholds already recorded and served
 // by the indexer, so a pre-batch indexer that drops the field exposes no
-// threshold to act on. A smoke test pins the mainnet and regtest entries
-// null so the publish interlock cannot move outside a deployment decision.
+// threshold to act on. Smoke tests pin the mainnet entries active and the
+// regtest entries null so the interlock cannot move accidentally.
 
 /**
  * chainId -> GATE_MIN_AMOUNT activation block height. 0 means active
  * from genesis; null means unscheduled and the extension stays inert.
  */
 export const GATE_MIN_AMOUNT_ACTIVATION_HEIGHTS = Object.freeze({
-    'bitcoin-mainnet': null,
+    'bitcoin-mainnet': 0,
     'bitcoin-testnet': 0,
     'bitcoin-regtest': null,
-    'litecoin-mainnet': null,
+    'litecoin-mainnet': 0,
     'litecoin-testnet': 0,
     'litecoin-regtest': null,
-    'dogecoin-mainnet': null,
+    'dogecoin-mainnet': 0,
     'dogecoin-testnet': 0,
     'dogecoin-regtest': null,
 });
@@ -87,7 +87,7 @@ export function isGateMinAmountActive({ chainId, blockHeight, heights }) {
 /**
  * Async check for flows that must fetch the chain tip themselves.
  * `getBlockHeight` is only invoked when a height is actually scheduled,
- * so the pre-train fast path (every chain today) costs no network call.
+ * so the unscheduled regtest fast path costs no network call.
  * A failed/garbage height reads as NOT active: the fail-closed
  * direction for an emission gate (never emit a field the network might
  * not accept yet).
@@ -110,14 +110,14 @@ export async function resolveGateMinAmountActive({ chainId, getBlockHeight, heig
  * SWAP list edits. Null leaves the feature unarmed.
  */
 export const LIST_EDIT_REMOVE_ACTIVATION_HEIGHTS = Object.freeze({
-    'bitcoin-mainnet': null,
-    'bitcoin-testnet': null,
+    'bitcoin-mainnet': 0,
+    'bitcoin-testnet': 0,
     'bitcoin-regtest': 0,
-    'litecoin-mainnet': null,
-    'litecoin-testnet': null,
+    'litecoin-mainnet': 0,
+    'litecoin-testnet': 0,
     'litecoin-regtest': 0,
-    'dogecoin-mainnet': null,
-    'dogecoin-testnet': null,
+    'dogecoin-mainnet': 0,
+    'dogecoin-testnet': 0,
     'dogecoin-regtest': 0,
 });
 
@@ -147,8 +147,8 @@ export function isListEditRemoveActive({
 // Unlike GATE_MIN_AMOUNT above, these are NOT waiting on the train and
 // are NOT block heights. Both are already scheduled in the indexer
 // (xchain-indexer/src/protocol_changes.js) as BLOCK-TIMESTAMP gates, with real
-// values: mainnet 1786060800 (2026-08-07), testnet and regtest 0, i.e. live
-// from genesis so the regtest stack exercises the rules today.
+// values: mainnet, testnet, and regtest 0, i.e. live from genesis so every
+// deployed network exercises the rules today.
 //
 // The comparison must be against the CHAIN's block time, never the local
 // clock: the indexer gates on the block timestamp of the block the action
@@ -162,13 +162,13 @@ export function isListEditRemoveActive({
  *  protocol changes, so each gets its own map to keep a future divergence a
  *  one-line edit rather than a refactor. */
 const VOTE_FLAG_DAY_TIMES = {
-    'bitcoin-mainnet': 1786060800,
+    'bitcoin-mainnet': 0,
     'bitcoin-testnet': 0,
     'bitcoin-regtest': 0,
-    'litecoin-mainnet': 1786060800,
+    'litecoin-mainnet': 0,
     'litecoin-testnet': 0,
     'litecoin-regtest': 0,
-    'dogecoin-mainnet': 1786060800,
+    'dogecoin-mainnet': 0,
     'dogecoin-testnet': 0,
     'dogecoin-regtest': 0,
 };

@@ -229,7 +229,7 @@ for (const [shell, appPath] of [
 const inboxSrc = readFileSync(join(sharedRoutes, 'MessagingInbox.jsx'), 'utf8');
 assert.ok(/onCompose/.test(inboxSrc), 'MessagingInbox accepts onCompose prop');
 // The Messaging redesign moved New Message to a plus button in the header.
-assert.ok(/icon=\{<Icon\.PlusIcon \/>\}\s*aria-label="New message"[\s\S]{0,80}onClick=\{\(\) => onCompose\(\)\}/.test(inboxSrc),
+assert.ok(/icon=\{<Icon\.PlusIcon \/>\}\s*aria-label=\{t\('screen\.MessagingInbox\.newMessage', \{\}, 'New message'\)\}\s*title=\{t\('screen\.MessagingInbox\.newMessage', \{\}, 'New message'\)\}[\s\S]{0,80}onClick=\{\(\) => onCompose\(\)\}/.test(inboxSrc),
     'MessagingInbox renders a header plus button that starts a new message');
 assert.ok(/Reply/.test(inboxSrc),
     'MessagingInbox renders "Reply" button when counterparty selected');

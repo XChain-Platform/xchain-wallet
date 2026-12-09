@@ -22,7 +22,78 @@
 // therefore trusted, keeping that data off the wire narrows the blast
 // radius of any future logging or telemetry bug in the popup layer.
 
-import { crypto as coreCrypto, decoder, flows, notifications, registry, schemas } from '@xchain-wallet/core';
+import { schemas } from '@xchain-wallet/core';
+import {
+    hydrateCustomChainsFromSettings,
+    reconcileCustomChainsFromSettings,
+} from '../../../core/src/registry/hydrateCustomChains.js';
+import { stampPendingTxAdsBooking } from '../../../core/src/notifications/pendingTxBridge.js';
+import { createReservationLedger } from '@xchain-wallet/core/flows/reservationLedger.js';
+import { createSignThrottle } from '@xchain-wallet/core/flows/signThrottle.js';
+import {
+    walletBalances,
+    addressBalances,
+} from '@xchain-wallet/core/flows/balances.js';
+import {
+    getActiveNetwork,
+    filterChainIdsByActiveNetwork,
+} from '@xchain-wallet/core/flows/effectiveNetwork.js';
+import { getSettings } from '@xchain-wallet/core/flows/settings.js';
+import { createChainRegistryStatus } from '@xchain-wallet/core/flows/refreshChainRegistry.js';
+import { createPriceOracle } from '@xchain-wallet/core/flows/priceOracle.js';
+import { isFiatRateSourceUrl } from '@xchain-wallet/core/flows/priceLookup.js';
+import {
+    BROADCAST_FAILED_PERMANENT_NAME,
+    BROADCAST_FAILED_TRANSIENT_NAME,
+    QUEUED_BROADCAST_IN_FLIGHT_NAME,
+    classifyBroadcastFailure,
+    isAlreadyOnNetworkRejection,
+} from '@xchain-wallet/core/flows/broadcastPermanence.js';
+import {
+    BROADCAST_QUEUE_UNAVAILABLE_NAME,
+    broadcastQueueUnavailableMessage,
+    checkInputLiveness,
+    inputAddresses,
+} from '@xchain-wallet/core/flows/inputLiveness.js';
+import { unconfirmedPendingDeltas } from '@xchain-wallet/core/flows/pendingDeltas.js';
+import { assertSigningAllowed } from '@xchain-wallet/core/flows/panicMode.js';
+import { defaultAddressTypeForAccount } from '@xchain-wallet/core/flows/_addressIndexSpace.js';
+import { defaultAddressTypeForWallet } from '@xchain-wallet/core/flows/_defaultAddressType.js';
+import {
+    addressBelongsToWallet,
+    importedAddressIdsOfWallet,
+} from '@xchain-wallet/core/flows/_importedAddressIds.js';
+import { labelSyncSearchChainIds } from '@xchain-wallet/core/flows/labelSync.js';
+import { receiveAddress } from '@xchain-wallet/core/flows/receiveAddress.js';
+import { normalizeSource } from '@xchain-wallet/core/flows/sendToken.js';
+import {
+    assertMultiSendSupported,
+    buildSendParams,
+    normalizeSendLegs,
+} from '@xchain-wallet/core/flows/sendLegs.js';
+import { planChunkedDeploy } from '@xchain-wallet/core/flows/deployChunked.js';
+import {
+    controllerActionClasses,
+    controllerBindParams,
+} from '@xchain-wallet/core/flows/controllerBind.js';
+import {
+    aggregateMultisigSession,
+    cancelMultisigSigningSession,
+    contributeMultisigNonce,
+    contributeMultisigSignature,
+    finalizeMultisigSigningSession,
+} from '@xchain-wallet/core/flows/multisigSigning.js';
+import {
+    buildPairingPayload,
+    encodePairingPayload,
+    pairPartner,
+} from '@xchain-wallet/core/flows/pairPartner.js';
+import {
+    clearBlocklistAuditLog,
+    isOriginBlocked,
+    removeBlockedOrigin,
+} from '@xchain-wallet/core/flows/blocklist.js';
+import { planRbfReplacement } from '@xchain-wallet/core/flows/rbfPlan.js';
 import { WALLET_VERSION } from '@xchain-wallet/core/buildInfo.js';
 import { sharedListDirectory } from '@xchain-wallet/core/flows/sharedLists.js';
 import { listTickCoinSupport } from '@xchain-wallet/core/flows/listTickCoinSupport.js';
@@ -35,19 +106,8 @@ import { accountDeviceSignerId } from '@xchain-wallet/core/flows/addressCustody/
 import { mintedAmountForAddress } from '@xchain-wallet/core/flows/mintedAmount.js';
 import { capRbfToDescriptor } from '@xchain-wallet/core/flows/rbfCap.js';
 import { assertWalletUnlockedForReveal } from '@xchain-wallet/core/flows/revealAccess.js';
-import {
-    handleDiscardPendingFileUpload,
-    handleFileMultipart,
-    handleListPendingFileUploads,
-} from '@xchain-wallet/core/flows/fileMultipartRoutes.js';
-import { publishMultipartFile } from '@xchain-wallet/core/flows/publishMultipartFile.js';
 import { multipartPairSizes } from '@xchain-wallet/core/flows/uploadMethod.js';
 import { createFileRefResolver } from '@xchain-wallet/core/flows/fileRefSource.js';
-import {
-    buildEditFeedListsParams,
-    buildBetActionPsbt,
-    editBetFeedListsAction,
-} from '@xchain-wallet/core/flows/betActions.js';
 import {
     createErrorRingBuffer,
     installShellErrorCapture,
@@ -90,16 +150,6 @@ import {
     ownSpendStoreFrom,
     reservationStoreFrom,
 } from './actionSafetySessionStorage.js';
-import {
-    DEFAULT_ACTIVE_CHAIN_IDS,
-    hardwareWalletInput,
-    hardwareWalletResult,
-} from './walletCreate.js';
-import {
-    addHardwareWallet,
-    HardwareWalletHasNoSeedError,
-    isHardwareWallet,
-} from '@xchain-wallet/core/flows/hardwareWallet.js';
 // Shared with the PRE-HOST fresh-install restore lane, which never reaches this
 // host: one resolver so the two lanes cannot drift on what they will fetch.
 import { resolveBackupPointerContent } from './backupPointerResolver.js';
@@ -109,11 +159,134 @@ import {
 } from './labelSyncRestoreTasks.js';
 import { createAddressDiscoveryTask } from './addressDiscoveryTask.js';
 import { createReleaseFeedHandler } from './releaseFeedFetch.js';
+import { memoizeRetryablePromise } from '@xchain-wallet/core/shared/utils/memoizeRetryablePromise.js';
+import { InvalidPasswordError } from './walletUnlock.js';
+
+const loadFileMultipartRoutes = memoizeRetryablePromise(() => import('@xchain-wallet/core/flows/fileMultipartRoutes.js'));
+const loadPublishMultipartFile = memoizeRetryablePromise(() => import('@xchain-wallet/core/flows/publishMultipartFile.js'));
+const loadLargeMultiSendRoutes = memoizeRetryablePromise(() => import('@xchain-wallet/core/flows/largeMultiSend/routes.js'));
+const loadBetActions = memoizeRetryablePromise(() => import('@xchain-wallet/core/flows/betActions.js'));
+const loadWalletCreate = memoizeRetryablePromise(() => import('./walletCreate.js'));
+const loadHardwareWallet = memoizeRetryablePromise(() => import('@xchain-wallet/core/flows/hardwareWallet.js'));
+const loadLabelSync = memoizeRetryablePromise(() => import('@xchain-wallet/core/flows/labelSync.js'));
+const loadActionDecoder = memoizeRetryablePromise(() => import('../../../core/src/decoder/index.js'));
+const loadCoreCrypto = memoizeRetryablePromise(() => import('../../../core/src/crypto/index.js'));
+const loadBackupFile = memoizeRetryablePromise(() => import('@xchain-wallet/core/flows/backupFile.js'));
+const loadLazyCoreFlowCaller = memoizeRetryablePromise(() => import('./lazyCoreFlows.js')
+    .then((module) => module.callCoreFlow));
+
+const editBetFeedListsAction = (...args) => loadBetActions()
+    .then((module) => module.editBetFeedListsAction(...args));
+
+const eagerFlows = {
+    createReservationLedger,
+    createSignThrottle,
+    walletBalances,
+    addressBalances,
+    getActiveNetwork,
+    getSettings,
+    createChainRegistryStatus,
+    createPriceOracle,
+    BROADCAST_FAILED_PERMANENT_NAME,
+    BROADCAST_FAILED_TRANSIENT_NAME,
+    QUEUED_BROADCAST_IN_FLIGHT_NAME,
+    classifyBroadcastFailure,
+    isAlreadyOnNetworkRejection,
+    BROADCAST_QUEUE_UNAVAILABLE_NAME,
+    broadcastQueueUnavailableMessage,
+    checkInputLiveness,
+    inputAddresses,
+    unconfirmedPendingDeltas,
+    assertSigningAllowed,
+    defaultAddressTypeForAccount,
+    defaultAddressTypeForWallet,
+    importedAddressIdsOfWallet,
+    addressBelongsToWallet,
+    labelSyncSearchChainIds,
+    receiveAddress,
+    normalizeSource,
+    planChunkedDeploy,
+    normalizeSendLegs,
+    buildSendParams,
+    assertMultiSendSupported,
+    controllerBindParams,
+    controllerActionClasses,
+    cancelMultisigSigningSession,
+    contributeMultisigNonce,
+    contributeMultisigSignature,
+    aggregateMultisigSession,
+    finalizeMultisigSigningSession,
+    filterChainIdsByActiveNetwork,
+    isFiatRateSourceUrl,
+    buildPairingPayload,
+    encodePairingPayload,
+    pairPartner,
+    removeBlockedOrigin,
+    isOriginBlocked,
+    clearBlocklistAuditLog,
+    planRbfReplacement,
+};
+export const EAGER_SYNC_CORE_FLOW_NAMES = Object.freeze([
+    'createReservationLedger',
+    'createSignThrottle',
+    'getActiveNetwork',
+    'createChainRegistryStatus',
+    'createPriceOracle',
+    'classifyBroadcastFailure',
+    'isAlreadyOnNetworkRejection',
+    'broadcastQueueUnavailableMessage',
+    'checkInputLiveness',
+    'inputAddresses',
+    'unconfirmedPendingDeltas',
+    'assertSigningAllowed',
+    'defaultAddressTypeForAccount',
+    'importedAddressIdsOfWallet',
+    'addressBelongsToWallet',
+    'labelSyncSearchChainIds',
+    'receiveAddress',
+    'normalizeSource',
+    'planChunkedDeploy',
+    'normalizeSendLegs',
+    'buildSendParams',
+    'assertMultiSendSupported',
+    'controllerBindParams',
+    'controllerActionClasses',
+    'cancelMultisigSigningSession',
+    'contributeMultisigNonce',
+    'contributeMultisigSignature',
+    'aggregateMultisigSession',
+    'finalizeMultisigSigningSession',
+    'filterChainIdsByActiveNetwork',
+    'isFiatRateSourceUrl',
+    'buildPairingPayload',
+    'encodePairingPayload',
+    'pairPartner',
+    'removeBlockedOrigin',
+    'isOriginBlocked',
+    'clearBlocklistAuditLog',
+    'planRbfReplacement',
+]);
+export const EAGER_CORE_FLOW_NAMES = Object.freeze(Object.keys(eagerFlows));
+
+export function createLazyFlowProxy(eager, loadCallCoreFlow = loadLazyCoreFlowCaller) {
+    return new Proxy(eager, {
+        get(cache, name) {
+            if (typeof name !== 'string') return undefined;
+            if (!cache[name]) {
+                cache[name] = (...args) => loadCallCoreFlow()
+                    .then((callFlow) => callFlow(name, args));
+            }
+            return cache[name];
+        },
+    });
+}
+
+const lazyFlows = createLazyFlowProxy(eagerFlows);
+const flows = lazyFlows;
 
 const {
     importedAddressIdsFor,
     importedAddressIdsForStrict,
-    importedAddressIdsOfWallet,
     createAccount,
     activateChain,
     renameWallet,
@@ -121,9 +294,7 @@ const {
     importMnemonic,
     restoreLabelSyncAfterImport,
     rekeyWalletRecord,
-    labelSyncSearchChainIds,
     unlockWallet,
-    receiveAddress,
     ensureNetworkAddresses,
     ensureSettings,
     seedChainIdsForVault,
@@ -132,9 +303,7 @@ const {
     resolveActiveAddresses,
     setActiveAddress,
     sendToken,
-    normalizeSource,
     composeActionForConfirm,
-    createReservationLedger,
     buildSendPsbt,
     buildActionPsbt,
     buildCoinpayPsbtRequest,
@@ -154,7 +323,93 @@ const {
     oracleConsumers,
     addressPreferencesAction,
     currentAddressPreferences,
-    planChunkedDeploy,
+    autopayExposureBase,
+    prepareGatedSend,
+    gatedSendReadiness,
+    assertNoGatedLegs,
+    buildMessageParams,
+    projectBetPayout,
+    projectBetFeedCreateFee,
+    createMultisigConfig,
+    getMultisigCosignerInfo,
+    receiveMultisigAddress,
+    listMultisigReceiveAddresses,
+    startMultisigSigningSession,
+    startMultisigSend,
+    getMultisigSigningSession,
+    listMultisigSigningSessions,
+    signMultisigLocally,
+    importMultisigSigningRequest,
+    contractValidate,
+    contractCheckCodeSize,
+    contractSuggestGasLimit,
+    contractExportedMeta,
+    buildBatchCommand,
+    listActions,
+    getActionFormats,
+    getActionFields,
+    validateActionDryRun,
+    addressHistory,
+    addressMempool,
+    livePendingTxs,
+    chainTipBlockTime,
+    indexerWatermark,
+    verifyAddressBalance,
+    verifyAddressAction,
+    getMarkets,
+    getMarket,
+    getMarketHistory,
+    getMarketOrders,
+    getOrderbook,
+    ordersForToken,
+    ordersForAddress,
+    orderCancelsForAddress,
+    orderDetail,
+    swapsForToken,
+    swapsForAddress,
+    swapCancelsForAddress,
+    swapDetail,
+    orderLifecycleFor,
+    swapLifecycleFor,
+    historyForToken,
+    genesisForToken,
+    subtokensForTick,
+    listWatchlistForWallet,
+    saveWatchlistEntry,
+    clearWatchlistEntry,
+    listAlertsForWallet,
+    saveAlert,
+    clearAlert,
+    rearmAlert,
+    updateSettings,
+    collectPairingKeys,
+    exportBackupFile,
+    importBackupFile,
+    restoreFromBackupPointer,
+    removeWallet,
+    signMessageFlow,
+    signPsbtFlow,
+    checkReachability,
+    revealMnemonic,
+    dryRunRestore,
+    prepareLabelsPublication,
+    submitLabelsPublication,
+    publishLabelsNow,
+    importWif,
+    diagnosticDump,
+    listBlockedOrigins,
+    addBlockedOrigin,
+    listBlocklistAuditLog,
+    refreshChainRegistry,
+    listCustomChains,
+    addCustomChain,
+    replaceCustomChain,
+    removeCustomChain,
+    getDividendRecipients,
+    getAirdropRecipients,
+} = flows;
+
+const {
     deployChunkedRun,
     listPendingDeploysForWallet,
     clearPendingDeploy,
@@ -175,7 +430,6 @@ const {
     getCoinpaysForAddress,
     listAutopayOrders,
     setAutopayEnabled,
-    autopayExposureBase,
     resolveOrderActionIndexes,
     getMessagingInbox,
     getMessagingInboxSweep,
@@ -183,14 +437,7 @@ const {
     listGatedFiles,
     recoverGatedKeysForTick,
     copyGatedKeysToWallet,
-    prepareGatedSend,
-    gatedSendReadiness,
-    normalizeSendLegs,
-    buildSendParams,
-    assertMultiSendSupported,
-    assertNoGatedLegs,
     messageAction,
-    buildMessageParams,
     handshakeAction,
     getRecipientPubkey,
     listContacts,
@@ -215,8 +462,6 @@ const {
     contractBalance,
     executionsForContract,
     contractManifestFor,
-    controllerBindParams,
-    controllerActionClasses,
     deployAction,
     executeAction,
     depositAction,
@@ -247,8 +492,6 @@ const {
     betFeedDetail,
     betsForQuery,
     oracleStats,
-    projectBetPayout,
-    projectBetFeedCreateFee,
     pollsForChain,
     pollDetail,
     pollResults,
@@ -260,25 +503,6 @@ const {
     tokenInfoFor,
     searchPlatformTokens,
     listOwnedTokens,
-    createMultisigConfig,
-    getMultisigCosignerInfo,
-    receiveMultisigAddress,
-    listMultisigReceiveAddresses,
-    startMultisigSigningSession,
-    startMultisigSend,
-    getMultisigSigningSession,
-    listMultisigSigningSessions,
-    cancelMultisigSigningSession,
-    contributeMultisigNonce,
-    contributeMultisigSignature,
-    aggregateMultisigSession,
-    finalizeMultisigSigningSession,
-    signMultisigLocally,
-    importMultisigSigningRequest,
-    contractValidate,
-    contractCheckCodeSize,
-    contractSuggestGasLimit,
-    contractExportedMeta,
     dividendAction,
     holdersFor,
     createList,
@@ -291,93 +515,13 @@ const {
     updatePendingAirdrop,
     clearPendingAirdrop,
     advancedAction,
-    buildBatchCommand,
-    listActions,
-    getActionFormats,
-    getActionFields,
-    validateActionDryRun,
     registerSigner,
     listSignersForWallet,
     unregisterSigner,
     resolveSigner,
     buildRemoteSigner,
     exportPrivateKey,
-    walletBalances,
-    addressBalances,
-    addressHistory,
-    addressMempool,
-    livePendingTxs,
-    chainTipBlockTime,
-    indexerWatermark,
-    verifyAddressBalance,
-    verifyAddressAction,
-    getActiveNetwork,
-    filterChainIdsByActiveNetwork,
-    createPriceOracle,
-    isFiatRateSourceUrl,
-    getMarkets,
-    getMarket,
-    getMarketHistory,
-    getMarketOrders,
-    getOrderbook,
-    ordersForToken,
-    ordersForAddress,
-    orderCancelsForAddress,
-    orderDetail,
-    swapsForToken,
-    swapsForAddress,
-    swapCancelsForAddress,
-    swapDetail,
-    orderLifecycleFor,
-    swapLifecycleFor,
-    historyForToken,
-    genesisForToken,
-    subtokensForTick,
-    listWatchlistForWallet,
-    saveWatchlistEntry,
-    clearWatchlistEntry,
-    listAlertsForWallet,
-    saveAlert,
-    clearAlert,
-    rearmAlert,
-    getSettings,
-    updateSettings,
-    collectPairingKeys,
-    buildPairingPayload,
-    encodePairingPayload,
-    pairPartner,
-    exportBackupFile,
-    importBackupFile,
-    restoreFromBackupPointer,
-    removeWallet,
-    signMessageFlow,
-    signPsbtFlow,
-    checkReachability,
-    revealMnemonic,
-    dryRunRestore,
-    prepareLabelsPublication,
-    submitLabelsPublication,
-    publishLabelsNow,
-    createLabelSyncScheduler,
-    importWif,
-    diagnosticDump,
-    listBlockedOrigins,
-    addBlockedOrigin,
-    removeBlockedOrigin,
-    isOriginBlocked,
-    listBlocklistAuditLog,
-    clearBlocklistAuditLog,
-    refreshChainRegistry,
-    createChainRegistryStatus,
-    listCustomChains,
-    addCustomChain,
-    replaceCustomChain,
-    removeCustomChain,
-    getDividendRecipients,
-    getAirdropRecipients,
-    createSignThrottle,
-    planRbfReplacement,
-} = flows;
+} = lazyFlows;
 
 /**
  * §19.5.2 restore half, run right after an import while the password is in
@@ -804,7 +948,7 @@ async function pickSignerFromRequest({ vault, walletId, signerId, signerPool }) 
         // Throws with code HW_NOT_CONNECTED when the device has no live transport.
         const transport = signerBridge.requireTransport(record.id);
         const descriptor = { kind: record.kind, address: null, signerRecord: record };
-        return buildRemoteSigner(descriptor, transport);
+        return await buildRemoteSigner(descriptor, transport);
     }
     if (signerPool && typeof signerPool.get === 'function') {
         return signerPool.get(walletId) || null;
@@ -847,7 +991,7 @@ async function linkedDeviceSignerForVerify(req, vault) {
     }
     // Throws with code HW_NOT_CONNECTED when the device has no live transport.
     const transport = signerBridge.requireTransport(descriptor.signerRecord.id);
-    return { address, signer: buildRemoteSigner(descriptor, transport) };
+    return { address, signer: await buildRemoteSigner(descriptor, transport) };
 }
 
 /**
@@ -901,6 +1045,7 @@ function publicExportSigner(signerPool, walletId, password) {
  */
 async function refuseHardwareLabelSync(vault, walletId) {
     if (typeof walletId !== 'string' || !walletId || typeof vault?.wallets?.get !== 'function') return;
+    const { HardwareWalletHasNoSeedError, isHardwareWallet } = await loadHardwareWallet();
     if (isHardwareWallet(await vault.wallets.get(walletId))) throw new HardwareWalletHasNoSeedError();
 }
 
@@ -1108,7 +1253,7 @@ async function softwarePsbtAddress({ vault, addressId, walletId, signerId }) {
  * BIP44-style derivation path. Skips imported WIFs because those have no
  * "receive next" concept.
  *
- * @param {{ walletId: string, chainId: string, addressType?: string }} req
+ * @param {{ walletId: string, accountId?: string, chainId: string, addressType?: string }} req
  * @param {{ vault: import('@xchain-wallet/core').storage.Vault, chainRegistry: import('@xchain-wallet/core').registry.ChainRegistry }} deps
  * @returns {Promise<import('@xchain-wallet/core').schemas.Address | null>}
  */
@@ -1127,16 +1272,12 @@ async function newestAddress(req, { vault, chainRegistry }) {
     if (!descriptor) {
         throw new Error(`addresses.newest: unknown chain "${chainId}"`);
     }
-    // Not `descriptor.defaultAddressType`: a counterwallet-legacy wallet
-    // stores p2pkh addresses, so the chain default matches none of them
-    // and Receive would report the wallet as having no address at all
-    const type = addressType
-        ?? await flows.defaultAddressTypeForWallet(vault, walletId, descriptor);
-
     const accounts = await vault.accounts.findBy('walletId', walletId);
+    let account = null;
     let accountIds;
     if (typeof accountId === 'string' && accountId.length > 0) {
-        if (!accounts.some((a) => a.id === accountId)) {
+        account = accounts.find((a) => a.id === accountId) ?? null;
+        if (!account) {
             throw new Error(`addresses.newest: account "${accountId}" does not belong to wallet "${walletId}"`);
         }
         accountIds = new Set([accountId]);
@@ -1146,9 +1287,17 @@ async function newestAddress(req, { vault, chainRegistry }) {
     if (accountIds.size === 0) return null;
 
     const all = await vault.addresses.list();
+    const type = addressType ?? (account
+        ? flows.defaultAddressTypeForAccount(
+            descriptor,
+            (await vault.wallets.get(walletId))?.format,
+            { account, addresses: all },
+        )
+        : await flows.defaultAddressTypeForWallet(vault, walletId, descriptor));
     let winner = null;
     let winnerIdx = -1;
     for (const a of all) {
+        if (a.role === 'dispenser') continue;
         if (!accountIds.has(a.accountId)) continue;
         if (a.chain !== descriptor.coin) continue;
         if (a.network !== descriptor.networkKind) continue;
@@ -1949,7 +2098,7 @@ export function createBackgroundHost(deps) {
                 // Share the UI realms' install loop; it skips a corrupt or
                 // invalid row rather than throwing, so one bad row never
                 // crashes the boot path.
-                registry.hydrateCustomChainsFromSettings(chainRegistry, settings);
+                hydrateCustomChainsFromSettings(chainRegistry, settings);
                 // Last statement in the try, so a throwing read never latches.
                 customChainsSeeded = true;
             } catch {
@@ -2005,7 +2154,7 @@ export function createBackgroundHost(deps) {
             // A record that never held a custom chain carries no list at all,
             // and the reconcile treats a missing list as "unknown"; after a
             // restore the stored record is the truth, so it reads as empty.
-            const result = registry.reconcileCustomChainsFromSettings(
+            const result = reconcileCustomChainsFromSettings(
                 chainRegistry,
                 restored && typeof restored === 'object' && !Array.isArray(restored.customChains)
                     ? { ...restored, customChains: [] }
@@ -2133,27 +2282,28 @@ export function createBackgroundHost(deps) {
     let labelSyncPending = /** @type {object | null} */ (null);
     /** @type {import('@xchain-wallet/core').storage.Vault | null} */
     let labelSyncVault = null;
-    const labelSyncScheduler = createLabelSyncScheduler({
-        isEnabled: async () => {
-            const v = labelSyncVault ?? hostDeps?.vault ?? null;
-            if (!v) return false;
-            try {
-                const settings = await v.settings.get();
-                return settings?.privacy?.labelsSurviveRestore === true;
-            } catch {
-                return false;
-            }
-        },
-        requestPublish: (batch) => { labelSyncPending = batch; },
-        onError: () => { /* best-effort: a failed gate read just skips this cycle */ },
-    });
+    const getLabelSyncScheduler = memoizeRetryablePromise(() => loadLabelSync()
+        .then(({ createLabelSyncScheduler }) => createLabelSyncScheduler({
+                isEnabled: async () => {
+                    const v = labelSyncVault ?? hostDeps?.vault ?? null;
+                    if (!v) return false;
+                    try {
+                        const settings = await v.settings.get();
+                        return settings?.privacy?.labelsSurviveRestore === true;
+                    } catch {
+                        return false;
+                    }
+                },
+                requestPublish: (batch) => { labelSyncPending = batch; },
+                onError: () => { /* best-effort: a failed gate read just skips this cycle */ },
+            })));
     /** @param {{ vault?: unknown }} ctx @param {string | null} [walletId] */
     function noteLabelChange(ctx, walletId) {
         if (ctx?.vault && !labelSyncVault) labelSyncVault = ctx.vault;
         try {
-            labelSyncScheduler.noteLabelChange(
+            getLabelSyncScheduler().then((scheduler) => scheduler.noteLabelChange(
                 typeof walletId === 'string' && walletId ? { walletId } : {},
-            );
+            )).catch(() => {});
         } catch {
             // Never let sync bookkeeping fail the edit the user asked for.
         }
@@ -2233,6 +2383,16 @@ export function createBackgroundHost(deps) {
     // transports divert before the host sees them and web answers in-page,
     // so a copy here could never run.
     host.register('wallet.add.import', async (req, { vault, chainRegistry, sdkRegistry, signerPool, vaultKeyring }) => {
+        if (typeof req?.password !== 'string' || req.password.length === 0) {
+            throw new Error('wallet.add.import: password is required');
+        }
+        if (typeof vaultKeyring?.verifyPassword !== 'function') {
+            throw new Error('wallet.add.import: vault password verification is unavailable');
+        }
+        if (!await vaultKeyring.verifyPassword(req.password, vault)) {
+            throw new InvalidPasswordError();
+        }
+        const { DEFAULT_ACTIVE_CHAIN_IDS } = await loadWalletCreate();
         // Seed from the vault's active chain set, not the mainnet
         // constant. A wallet added while the app sits on regtest/testnet
         // used to get mainnet-only addresses, which the active-network
@@ -2301,6 +2461,10 @@ export function createBackgroundHost(deps) {
     // id in the answer is what the renderer registers the device transport
     // under. Unlinking reuses `wallet.remove`, which drops the signer rows.
     host.register('wallet.hardware.add', async (req, { vault, chainRegistry }) => {
+        const [{ addHardwareWallet }, { hardwareWalletInput, hardwareWalletResult }] = await Promise.all([
+            loadHardwareWallet(),
+            loadWalletCreate(),
+        ]);
         const r = await addHardwareWallet({ ...hardwareWalletInput(req), vault, chainRegistry });
         await publishSurfaceState('wallets', { change: 'added', walletId: r.wallet.id });
         return { wallet: toSafeWallet(r.wallet), ...hardwareWalletResult(r) };
@@ -2383,6 +2547,7 @@ export function createBackgroundHost(deps) {
     // `source: 'trezor' | 'ledger'`. Falls back to a password-based
     // unlock for shells/sessions that don't pre-populate the pool.
     host.register('account.create', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
+        const { DEFAULT_ACTIVE_CHAIN_IDS } = await loadWalletCreate();
         // Same seeding rule as wallet.add.import - a new account
         // created on regtest/testnet must land on the chains the vault is
         // actually active on, not on the mainnet constant.
@@ -2449,6 +2614,7 @@ export function createBackgroundHost(deps) {
         if (typeof walletId === 'string' && walletId && typeof vault?.wallets?.get === 'function') {
             let wallet = null;
             try { wallet = await vault.wallets.get(walletId); } catch { wallet = null; }
+            const { isHardwareWallet } = await loadHardwareWallet();
             if (isHardwareWallet(wallet)) return { ready: false, hardware: true };
         }
         const ready = typeof walletId === 'string'
@@ -2674,7 +2840,10 @@ export function createBackgroundHost(deps) {
         // never takes a device signer, and a typed password still wins. With
         // no pooled signer and no password it refuses instead of guessing.
         const publicExport = req?.publicExport === true;
-        if (publicExport && isHardwareWallet(wallet)) throw new HardwareWalletHasNoSeedError();
+        if (publicExport) {
+            const { HardwareWalletHasNoSeedError, isHardwareWallet } = await loadHardwareWallet();
+            if (isHardwareWallet(wallet)) throw new HardwareWalletHasNoSeedError();
+        }
         const pooled = publicExport
             ? publicExportSigner(signerPool, walletId, req?.password)
             : await sessionSigner(req, vault, signerPool);
@@ -3017,7 +3186,7 @@ export function createBackgroundHost(deps) {
         // whether the user got here from the auto-sync prompt or hit
         // "Publish now" by hand. Either way the batch is satisfied.
         labelSyncPending = null;
-        labelSyncScheduler.markPublished();
+        (await getLabelSyncScheduler()).markPublished();
         return r;
     });
 
@@ -3030,7 +3199,7 @@ export function createBackgroundHost(deps) {
     host.register('wallet.labelSyncStatus', async (_req, { vault }) => {
         if (vault && !labelSyncVault) labelSyncVault = vault;
         return {
-            ...labelSyncScheduler.status(),
+            ...(await getLabelSyncScheduler()).status(),
             due: labelSyncPending !== null,
             batch: labelSyncPending,
         };
@@ -3602,7 +3771,10 @@ export function createBackgroundHost(deps) {
         // batches renames). Never for a hardware wallet: it has no seed key.
         const account = rec.accountId ? await vault.accounts.get(rec.accountId) : null;
         const walletId = account?.walletId ?? null;
-        if (!(walletId && isHardwareWallet(await vault.wallets.get(walletId)))) noteLabelChange({ vault }, walletId);
+        const hardware = walletId
+            ? await loadHardwareWallet().then(async (module) => module.isHardwareWallet(await vault.wallets.get(walletId)))
+            : false;
+        if (!hardware) noteLabelChange({ vault }, walletId);
         return { ok: true, label };
     });
 
@@ -4056,8 +4228,9 @@ export function createBackgroundHost(deps) {
                 ...(Array.isArray(req.ownAddresses) && { ownAddresses: req.ownAddresses }),
             },
         );
-        const withListDescriptions = decoder.withListRemovalDescriptions(described, parsed);
-        return decoder.withContractCallDescriptions(withListDescriptions, parsed);
+        const actionDecoder = await loadActionDecoder();
+        const withListDescriptions = actionDecoder.withListRemovalDescriptions(described, parsed);
+        return actionDecoder.withContractCallDescriptions(withListDescriptions, parsed);
     });
 
     // Re-price a composed action's native-coin protocol fee at Approve
@@ -4183,9 +4356,10 @@ export function createBackgroundHost(deps) {
         return settleAmountRule(sdk, req.actionString, report);
     });
 
-    // Where the newer amount rule is unarmed, judge this action's amounts with the
-    // SDK's validator; any failure to read them keeps the report as the SDK built it.
+    // Retain the amount marker when dry-run approval downgrades a client format refusal.
     async function settleAmountRule(sdk, actionString, report) {
+        const retained = await flows.settleAmountRepresentability(report);
+        if (retained !== report) return retained;
         if (!report?.unverified?.length || typeof loadAmountRules !== 'function') return report;
         try {
             const rules = await loadAmountRules();
@@ -4543,7 +4717,7 @@ export function createBackgroundHost(deps) {
         const addresses = await vault.addresses.list();
         const importedAddressIds = await importedAddressIdsForStrict(vault, walletId);
         const walletAddresses = addresses.filter((address) => (
-            accountIds.has(address.accountId) || importedAddressIds.has(address.id)
+            addressBelongsToWallet(address, accountIds, importedAddressIds)
         ));
         // A replacement whose landed write was only journaled settles now, so the guard below reads it as sent.
         await flushOwedSettlements(vault);
@@ -4846,7 +5020,7 @@ export function createBackgroundHost(deps) {
         if (!txid || typeof vault?.pendingTxs?.findBy !== 'function') return null;
         let counted = false;
         try {
-            counted = flows.isAdsCountedSend({ settings: await vault.settings.get(), descriptor: chainRegistry?.get?.(chainId) });
+            counted = await flows.isAdsCountedSend({ settings: await vault.settings.get(), descriptor: chainRegistry?.get?.(chainId) });
         } catch { /* unreadable settings count nothing */ }
         // Keep this as the final await before the caller's synchronous live-entry
         // check and push. An owner created during the settings read must win.
@@ -4904,7 +5078,7 @@ export function createBackgroundHost(deps) {
             pendingTxId: entry?.pendingTxId ?? null,
             adsCommit: entry?.adsCommit ?? null,
             accrue,
-            stampBooking: notifications.stampPendingTxAdsBooking,
+            stampBooking: stampPendingTxAdsBooking,
             onError: (e) => console.warn(
                 'broadcast.queue: ADS commit failed', e && e.message ? String(e.message) : String(e),
             ),
@@ -4916,7 +5090,7 @@ export function createBackgroundHost(deps) {
     async function bookCommitLegAds(vault, chainRegistry, entry) {
         const booking = await flows.bookQueuedCommitLeg({
             vault, chainRegistry, pendingTxId: entry.pendingTxId ?? null, adsCommit: entry.adsCommit ?? null,
-            stampBooking: notifications.stampPendingTxAdsBooking,
+            stampBooking: stampPendingTxAdsBooking,
             onError: (e) => console.warn('broadcast.queue: ADS commit leg failed', e && e.message ? String(e.message) : String(e)),
         });
         return { ...entry, ...booking };
@@ -4945,11 +5119,25 @@ export function createBackgroundHost(deps) {
     }
     async function finishPermanentQueuedAds(vault, entry) {
         if (entry.commitLanded !== true
-            || flows.retiredRevealReleasesDonation(entry.adsCommit)) {
+            || await flows.retiredRevealReleasesDonation(entry.adsCommit)) {
             await releaseQueuedAds(vault, entry);
             return;
         }
         await settleQueuedAds(vault, entry);
+    }
+    // Read the landed verdict before core discard can retire or delete its record.
+    async function durableDiscardAdsEntry(vault, entry) {
+        let durable = entry;
+        for (const pendingTxId of pendingTxIdsOf(entry)) {
+            try {
+                const record = await vault?.pendingTxs?.get(pendingTxId);
+                if (record?.commitLanded !== true) continue;
+                const candidate = { ...entry, commitLanded: true, adsCommit: record.adsCommit ?? entry?.adsCommit };
+                if (!await flows.retiredRevealReleasesDonation(candidate.adsCommit)) return candidate;
+                durable = candidate;
+            } catch { /* Keep the queue entry authoritative when its record is unreadable. */ }
+        }
+        return durable;
     }
     async function replacedOriginalPendingTxId(vault, entry) {
         let originalId = entry?.rbfReplacesPendingTxId;
@@ -5204,7 +5392,7 @@ export function createBackgroundHost(deps) {
                         names: entry.soldNames,
                     });
                     entry = await advanceToReveal(vault, walletId, q, await bookCommitLegAds(vault, chainRegistry, entry), reveal);
-                    if (!flows.retiredRevealReleasesDonation(entry.adsCommit)) {
+                    if (!await flows.retiredRevealReleasesDonation(entry.adsCommit)) {
                         await settleQueuedAds(vault, entry);
                     }
                     try {
@@ -5244,7 +5432,7 @@ export function createBackgroundHost(deps) {
                         txid: deliveredTxid,
                         error: null,
                     };
-                    const bookFirst = flows.canBookQueuedDeliveryBeforeTerminal({
+                    const bookFirst = await flows.canBookQueuedDeliveryBeforeTerminal({
                         chainRegistry, adsCommit: entry.adsCommit ?? null,
                     });
                     if (bookFirst) await bookLandedAds(vault, chainRegistry, entry, { accrue: true });
@@ -5332,7 +5520,7 @@ export function createBackgroundHost(deps) {
                 txid: txid ?? entry.txid ?? null,
                 error: null,
             };
-            const bookFirst = flows.canBookQueuedDeliveryBeforeTerminal({
+            const bookFirst = await flows.canBookQueuedDeliveryBeforeTerminal({
                 chainRegistry, adsCommit: entry.adsCommit ?? null,
             });
             if (bookFirst) await bookLandedAds(vault, chainRegistry, entry, { accrue: true });
@@ -5378,6 +5566,7 @@ export function createBackgroundHost(deps) {
             const q = getQueue(req?.walletId);
             const idx = q.findIndex((entry) => entry.id === req?.id);
             const entry = idx >= 0 ? q[idx] : null;
+            let discardAdsEntry = entry;
             // Retire the PendingTx half first, through the same idempotent helper the
             // core lane's Discard uses (it deletes a record still 'queued', or one
             // an interrupted claim left at 'broadcasting'), so the record is gone or
@@ -5386,6 +5575,7 @@ export function createBackgroundHost(deps) {
                 // Replay owed writes first, so the delete reads the commit-landed
                 // state an owed advance patch carries rather than the stale record.
                 await flushOwedSettlements(vault);
+                discardAdsEntry = await durableDiscardAdsEntry(vault, entry);
                 for (const pendingTxId of pendingTxIdsOf(entry)) {
                     try {
                         await flows.discardQueuedBroadcast({ vault, pendingTxId });
@@ -5401,8 +5591,8 @@ export function createBackgroundHost(deps) {
             if (cur >= 0) q.splice(cur, 1);
             await persistQueue();
             await flushOwedSettlements(vault);
-            // Discarded bytes never pay the donation, so the next send may carry it.
-            if (entry) await releaseQueuedAds(vault, entry);
+            // Settle when a landed commit carried the donation; otherwise release it.
+            if (discardAdsEntry) await finishPermanentQueuedAds(vault, discardAdsEntry);
             return { discarded: idx >= 0 };
         } finally {
             inFlightQueueBroadcasts.delete(claim);
@@ -5503,7 +5693,7 @@ export function createBackgroundHost(deps) {
         }
         let counted = false;
         try {
-            counted = flows.isAdsCountedSend({
+            counted = await flows.isAdsCountedSend({
                 settings: await vault.settings.get(), descriptor,
             });
         } catch { /* a settings failure cannot block the broadcast */ }
@@ -5543,7 +5733,7 @@ export function createBackgroundHost(deps) {
                     error: null,
                 };
                 const deliveryEntry = { chainId, pendingTxId: pending.id, adsCommit };
-                const bookFirst = flows.canBookQueuedDeliveryBeforeTerminal({ chainRegistry, adsCommit });
+                const bookFirst = await flows.canBookQueuedDeliveryBeforeTerminal({ chainRegistry, adsCommit });
                 if (bookFirst) {
                     await bookLandedAds(vault, chainRegistry, deliveryEntry, { accrue: true });
                 }
@@ -5624,7 +5814,7 @@ export function createBackgroundHost(deps) {
             error: null,
         };
         const deliveryEntry = { chainId, pendingTxId: pending.id, adsCommit };
-        const bookFirst = flows.canBookQueuedDeliveryBeforeTerminal({ chainRegistry, adsCommit });
+        const bookFirst = await flows.canBookQueuedDeliveryBeforeTerminal({ chainRegistry, adsCommit });
         if (bookFirst) await bookLandedAds(vault, chainRegistry, deliveryEntry, { accrue: true });
         if (await settleQueuedPendingTx(vault, { pendingTxId: pending.id }, landedPatch) === 'unreachable') {
             recordOwedSettlement(walletId, pending.id, 'patch', landedPatch);
@@ -5824,7 +6014,7 @@ export function createBackgroundHost(deps) {
             throw new Error('auth.signPsbt.hw: source address is not a hardware wallet');
         }
         const transport = signerBridge.requireTransport(descriptor.signerRecord.id);
-        const signer = buildRemoteSigner(descriptor, transport);
+        const signer = await buildRemoteSigner(descriptor, transport);
         const chainId = hwId(address, deps);
         const sdk = sdkRegistry.get(chainId);
         if (typeof sdk?.wallet?.decomposePsbt !== 'function') {
@@ -5876,7 +6066,7 @@ export function createBackgroundHost(deps) {
             }
             // Throws with code HW_NOT_CONNECTED when the device has no live transport.
             const transport = signerBridge.requireTransport(descriptor.signerRecord.id);
-            const signer = buildRemoteSigner(descriptor, transport);
+            const signer = await buildRemoteSigner(descriptor, transport);
             const { password: _password, ...rest } = req;
             const canonical = {
                 ...rest,
@@ -6191,6 +6381,10 @@ export function createBackgroundHost(deps) {
     });
 
     host.register('action.fileMultipart', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
+        const [{ handleFileMultipart }, { publishMultipartFile }] = await Promise.all([
+            loadFileMultipartRoutes(),
+            loadPublishMultipartFile(),
+        ]);
         return handleFileMultipart(req, {
             publishMultipartFile,
             multipartSizesFor: multipartPairSizes,
@@ -6202,6 +6396,30 @@ export function createBackgroundHost(deps) {
             fileBlobs,
             onBroadcastFailure: enqueueOnBroadcastFailure(req?.walletId),
         });
+    });
+
+    host.register('largeMultiSend.start', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
+        const { handleLargeMultiSendStart } = await loadLargeMultiSendRoutes();
+        return handleLargeMultiSendStart(req, {
+            signer: await sessionSigner(req, vault, signerPool),
+            vault,
+            chainRegistry,
+            sdkRegistry,
+        });
+    });
+    host.register('largeMultiSend.status', async (req, { vault }) => {
+        return loadLargeMultiSendRoutes().then((module) => module.handleLargeMultiSendStatus(req, { vault }));
+    });
+    host.register('largeMultiSend.resume', async (req, { vault, sdkRegistry, signerPool }) => {
+        const { handleLargeMultiSendResume } = await loadLargeMultiSendRoutes();
+        return handleLargeMultiSendResume(req, {
+            signer: await sessionSigner(req, vault, signerPool),
+            vault,
+            sdkRegistry,
+        });
+    });
+    host.register('largeMultiSend.list', async (req, { vault }) => {
+        return loadLargeMultiSendRoutes().then((module) => module.handleLargeMultiSendList(req, { vault }));
     });
 
     // Project registry: current roster lookup (ProjectRosterForm prefill).
@@ -6391,8 +6609,8 @@ export function createBackgroundHost(deps) {
     host.register('messaging.handshake', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
         return handshakeAction({ ...req, signer: await sessionSigner(req, vault, signerPool), vault, chainRegistry, sdkRegistry, onBroadcastFailure: enqueueOnBroadcastFailure(req?.walletId) });
     });
-    host.register('messaging.pubkey', async (req, { sdkRegistry }) => {
-        return getRecipientPubkey({ ...req, sdkRegistry });
+    host.register('messaging.pubkey', async (req, { vault, chainRegistry, sdkRegistry }) => {
+        return getRecipientPubkey({ ...req, vault, chainRegistry, sdkRegistry });
     });
 
     // §41.7.4 Contacts: local address book CRUD. Shared across wallets.
@@ -6403,17 +6621,23 @@ export function createBackgroundHost(deps) {
         return findContactByAddress({ ...req, vault });
     });
     host.register('contacts.save', async (req, { vault }) => {
+        const { labelSyncContactProjection } = await loadLabelSync();
+        const previous = req?.record?.id ? await vault.contacts.get(req.record.id) : null;
         const r = await saveContact({ ...req, vault });
-        // Contacts ride the same §19.5.2 payload as address labels, so
-        // an address-book edit makes the on-chain copy stale too. They
-        // are vault-global, hence no walletId.
-        noteLabelChange({ vault }, null);
+        if (JSON.stringify(labelSyncContactProjection(r))
+            !== JSON.stringify(previous ? labelSyncContactProjection(previous) : null)) {
+            noteLabelChange({ vault }, null);
+        }
         return r;
     });
     // An import saves every record in one vault write; see saveContacts.
     host.register('contacts.saveMany', async (req, { vault }) => {
-        const r = await saveContacts({ ...req, vault });
-        if (r.saved.length > 0) noteLabelChange({ vault }, null);
+        const { labelSyncContactProjection } = await loadLabelSync();
+        const { previous, ...r } = await saveContacts({ ...req, vault });
+        if (r.saved.some((record, index) => (
+            JSON.stringify(labelSyncContactProjection(record))
+            !== JSON.stringify(previous[index] ? labelSyncContactProjection(previous[index]) : null)
+        ))) noteLabelChange({ vault }, null);
         return r;
     });
     host.register('contacts.delete', async (req, { vault }) => {
@@ -6674,7 +6898,7 @@ export function createBackgroundHost(deps) {
         const source = normalizeSource(req?.from, 'action.bet.composeForConfirm');
         // Throws on bad input BEFORE the confirm page opens.
         const params = builder === 'editFeedListsParams'
-            ? buildEditFeedListsParams(sdk, req?.params)
+            ? await loadBetActions().then((module) => module.buildEditFeedListsParams(sdk, req?.params))
             : sdk.betting[builder](req?.params);
 
         const { change, ownAddresses } = await confirmChangeAndOwnAddresses({
@@ -6711,7 +6935,7 @@ export function createBackgroundHost(deps) {
     });
 
     host.register('action.bet.psbt', async (req, { chainRegistry, sdkRegistry }) => {
-        return buildBetActionPsbt({ ...req, chainRegistry, sdkRegistry });
+        return loadBetActions().then((module) => module.buildBetActionPsbt({ ...req, chainRegistry, sdkRegistry }));
     });
 
     // BET reads (no signing): market list / one market with pools + timeline /
@@ -6963,11 +7187,11 @@ export function createBackgroundHost(deps) {
     });
 
     host.register('pendingFileUploads.listForWallet', async (req, { vault }) => {
-        return handleListPendingFileUploads(req, { vault });
+        return loadFileMultipartRoutes().then((module) => module.handleListPendingFileUploads(req, { vault }));
     });
 
     host.register('pendingFileUploads.discard', async (req, { vault }) => {
-        return handleDiscardPendingFileUpload(req, { vault });
+        return loadFileMultipartRoutes().then((module) => module.handleDiscardPendingFileUpload(req, { vault }));
     });
 
     host.register('contracts.checkCodeSize', async (req, { sdkRegistry }) => {
@@ -7668,9 +7892,13 @@ async function assertRestoreDevicePassword(devicePassword, vault, keyring) {
     if (typeof keyring?.kdfParams !== 'function' || typeof vault?.keyMatches !== 'function') return;
     const kdfParams = await keyring.kdfParams();
     if (!kdfParams) return;
-    const key = await coreCrypto.deriveMasterKeyAsync(devicePassword, kdfParams);
+    const { deriveMasterKeyAsync } = await loadCoreCrypto();
+    const key = await deriveMasterKeyAsync(devicePassword, kdfParams);
     try {
-        if (!vault.keyMatches(key)) throw new flows.RestoreDevicePasswordError();
+        if (!vault.keyMatches(key)) {
+            const { RestoreDevicePasswordError } = await loadBackupFile();
+            throw new RestoreDevicePasswordError();
+        }
     } finally {
         key.fill(0);
     }
@@ -7720,7 +7948,8 @@ export async function changeWalletPassword(req, deps, operations = {}) {
 
     const unlock = operations.unlockWallet ?? unlockWallet;
     const rekey = operations.rekeyWalletRecord ?? rekeyWalletRecord;
-    const deriveKey = operations.deriveMasterKey ?? coreCrypto.deriveMasterKeyAsync;
+    const deriveKey = operations.deriveMasterKey
+        ?? (await loadCoreCrypto()).deriveMasterKeyAsync;
     const wallet = await deps.vault.wallets.get(walletId);
     if (!wallet) throw new Error(`Wallet not found: ${walletId}`);
 
@@ -7932,7 +8161,8 @@ export function refreshPhraseRecoveryAfterAdd({ vault, vaultKeyring }, password,
             } else {
                 const kdfParams = await vaultKeyring.kdfParams();
                 if (!kdfParams || typeof vault.keyMatches !== 'function') return false;
-                key = await coreCrypto.deriveMasterKeyAsync(password, kdfParams);
+                const { deriveMasterKeyAsync } = await loadCoreCrypto();
+                key = await deriveMasterKeyAsync(password, kdfParams);
                 if (!vault.keyMatches(key)) return false;
             }
             return await flows.reconcilePhraseRecoveryInMeta({

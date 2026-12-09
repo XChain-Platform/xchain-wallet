@@ -44,6 +44,16 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/history.js';
 import '../../i18n/locales/en/pending.js';
 import '../../i18n/locales/en/tokenDetail.js';
+import '../../i18n/locales/en/actionDetail.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/multisig.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/g07.js';
+import '../../i18n/locales/en/screens/pinned23.js';
 import { humanizeError } from '../utils/humanizeError.js';
 import { actionDisplayLabel } from '../utils/actionDisplayLabel.js';
 import { ActionsDetailsToggle } from '../components/ActionsDetailsToggle.jsx';
@@ -161,8 +171,10 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
     // Offline, an explorer row stays as a disabled row with the reason.
     const actionRows = explorerButtons.map((link) => ({
         id: `explorer-${link.id}`,
-        title: `View on ${link.label}`,
-        description: `This transaction on the ${link.label} explorer`,
+        title: t('actionDetail.actions.viewOn', { explorer: link.label }, "View on {explorer}"),
+        description: t('screen.HistoryDetailCard.explorerDescription', {
+            explorer: link.label,
+        }, 'This transaction on the {explorer} explorer'),
         icon: <ExplorerFavicon src={link.iconImg} label={link.label} explorerId={link.id} />,
         href: link.url,
         // A disabled row renders as a button, which takes no link attributes.
@@ -187,8 +199,12 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
     if (canSaveContact) {
         actionRows.push({
             id: 'save-contact',
-            title: 'Save as contact',
-            description: 'Add the other address to your contacts',
+            title: t('actionDetail.actions.saveContact', undefined, "Save as contact"),
+            description: t(
+                'screen.HistoryDetailCard.saveContactDescription',
+                undefined,
+                'Add the other address to your contacts',
+            ),
             icon: <Icon.UsersIcon />,
             onClick: () => {
                 setContactSaveStage('editing');
@@ -200,8 +216,14 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
     if (rbf.available) {
         actionRows.push({
             id: 'rbf-speedup',
-            title: rbfBusy === 'speedup' ? 'Speeding up…' : 'Speed up transaction',
-            description: 'Pay a higher fee so it confirms sooner',
+            title: rbfBusy === 'speedup'
+                ? t('actionDetail.actions.speedingUp', undefined, "Speeding up…")
+                : t('screen.HistoryDetailCard.speedUpTransaction', undefined, 'Speed up transaction'),
+            description: t(
+                'screen.HistoryDetailCard.speedUpDescription',
+                undefined,
+                'Pay a higher fee so it confirms sooner',
+            ),
             icon: <Icon.ForwardIcon />,
             disabled: rbfBusy !== null || !networkAvailable,
             disabledReason: !networkAvailable ? OFFLINE_ACTION_REASON : undefined,
@@ -209,8 +231,10 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
         });
         actionRows.push({
             id: 'rbf-cancel',
-            title: rbfBusy === 'cancel' ? 'Cancelling…' : 'Cancel transaction',
-            description: 'Send the coins back to this wallet before it confirms',
+            title: rbfBusy === 'cancel'
+                ? t('actionDetail.actions.cancelling', undefined, "Cancelling…")
+                : t('actionDetail.actions.cancelTransaction', undefined, "Cancel transaction"),
+            description: t('actionDetail.actions.cancelDescription', undefined, "Send the coins back to this wallet before it confirms"),
             icon: <Icon.XIcon />,
             tone: 'danger',
             disabled: rbfBusy !== null || !networkAvailable,
@@ -224,30 +248,44 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
     const receipt = transactionReceiptText(entry, { settings, balancesHidden });
     actionRows.push({
         id: 'share-receipt',
-        title: 'Share receipt',
-        description: 'Send the public transaction facts through another app',
+        title: t('actionDetail.actions.shareReceipt', undefined, "Share receipt"),
+        description: t(
+            'screen.HistoryDetailCard.shareReceiptDescription',
+            undefined,
+            'Send the public transaction facts through another app',
+        ),
         icon: <Icon.UploadIcon />,
         onClick: async () => {
             const outcome = await shareOrCopy({
-                title: 'XChain transaction receipt',
+                title: t('actionDetail.receipt.shareTitle', undefined, "XChain transaction receipt"),
                 text: receipt,
             }, receipt);
             if (outcome === ShareOutcome.COPIED) {
-                showToast({ message: 'Transaction receipt copied.' });
+                showToast({ message: t('actionDetail.receipt.copied', undefined, "Transaction receipt copied.") });
             } else if (outcome === ShareOutcome.UNAVAILABLE) {
-                showToast({ message: 'Sharing is unavailable.' });
+                showToast({ message: t('actionDetail.receipt.shareUnavailable', undefined, "Sharing is unavailable.") });
             }
         },
     });
     actionRows.push({
         id: 'copy-receipt',
-        title: 'Copy receipt',
-        description: 'The same receipt as text, ready to paste',
+        title: t('actionDetail.actions.copyReceipt', undefined, "Copy receipt"),
+        description: t(
+            'screen.HistoryDetailCard.copyReceiptDescription',
+            undefined,
+            'The same receipt as text, ready to paste',
+        ),
         icon: <Icon.CopyIcon />,
         onClick: async () => {
             const { ok } = await copyText(receipt);
             showToast({
-                message: ok ? 'Transaction receipt copied.' : 'Copy failed: clipboard unavailable',
+                message: ok
+                    ? t('actionDetail.receipt.copied', undefined, "Transaction receipt copied.")
+                    : t(
+                        'components.logConsole.copyFailedClipboardUnavailable',
+                        undefined,
+                        'Copy failed: clipboard unavailable',
+                    ),
                 variant: ok ? 'default' : 'error',
             });
         },
@@ -257,7 +295,7 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
         event.preventDefault();
         const trimmed = contactName.trim();
         if (!trimmed) {
-            setContactSaveError('Name is required.');
+            setContactSaveError(t('actionDetail.contact.nameRequired', undefined, "Name is required."));
             return;
         }
         setContactSaveStage('saving');
@@ -274,7 +312,10 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
             }
             setContactSaveStage('saved');
         } catch (err) {
-            setContactSaveError(userFacingMessage(err, 'Could not save this contact. Try again.'));
+            setContactSaveError(userFacingMessage(
+                err,
+                t('screen.ActionDetailView.contactSaveFailed', undefined, "Couldn't save this contact. Try again."),
+            ));
             setContactSaveStage('editing');
         }
     }
@@ -465,16 +506,25 @@ export function useRbfReplace({ entry, walletId, networkAvailable = true }) {
             });
             const ticker = tickerForCoin(descriptor?.coin);
             const confirmed = await rbfConfirm.confirm({
-                title: strategy === 'cancel' ? 'Cancel this transaction?' : 'Speed up this transaction?',
-                message: `Old fee: ${quote.originalFee} ${ticker}. `
-                    + `New fee: ${quote.replacementFee} ${ticker}. `
-                    + `Additional cost: ${quote.feeIncrease} ${ticker}.`,
-                confirmLabel: strategy === 'cancel' ? 'Broadcast cancellation' : 'Broadcast replacement',
+                title: strategy === 'cancel'
+                    ? t('screen.HistoryDetailCard.cancelTransactionQuestion', undefined, 'Cancel this transaction?')
+                    : t('screen.HistoryDetailCard.speedUpTransactionQuestion', undefined, 'Speed up this transaction?'),
+                message: t('screen.HistoryDetailCard.replacementFees', {
+                    oldFee: quote.originalFee,
+                    newFee: quote.replacementFee,
+                    additionalCost: quote.feeIncrease,
+                    ticker,
+                }, 'Old fee: {oldFee} {ticker}. New fee: {newFee} {ticker}. Additional cost: {additionalCost} {ticker}.'),
+                confirmLabel: strategy === 'cancel'
+                    ? t('screen.HistoryDetailCard.broadcastCancellation', undefined, 'Broadcast cancellation')
+                    : t('screen.HistoryDetailCard.broadcastReplacement', undefined, 'Broadcast replacement'),
                 danger: strategy === 'cancel',
             });
             if (!confirmed) return;
             const res = await replaceFromHistoryEntry({ messaging, entry, strategy, walletId, descriptor });
-            setDone(`Replacement sent: ${res?.replacementTxHash || 'Pending'}`);
+            setDone(t('screen.HistoryDetailCard.replacementSent', {
+                hash: res?.replacementTxHash || t('history.status.pending', undefined, "Pending"),
+            }, 'Replacement sent: {hash}'));
             // §37.2 / Cluster D FOLLOWUP 3: a cancel gets an Undo toast.
             // The undo is a THIRD transaction replacing the cancel and
             // re-issuing the spend, so it is only offered while the
@@ -484,22 +534,38 @@ export function useRbfReplace({ entry, walletId, networkAvailable = true }) {
                 const snapshot = cancelUndoSnapshot({ entry, result: res, walletId });
                 if (snapshot) {
                     showToast({
-                        message: 'Transaction cancelled',
-                        actionLabel: 'Undo',
+                        message: t('screen.HistoryDetailCard.transactionCancelled', undefined, 'Transaction cancelled'),
+                        actionLabel: t('settings.connectedSites.undo', undefined, "Undo"),
                         onAction: async () => {
                             setError(null);
                             try {
                                 const undone = await undoCancel({ messaging, snapshot });
-                                setDone(`Re-sent: ${undone?.replacementTxHash || 'Pending'}`);
+                                setDone(t('screen.HistoryDetailCard.resent', {
+                                    hash: undone?.replacementTxHash || t('history.status.pending', undefined, "Pending"),
+                                }, 'Re-sent: {hash}'));
                             } catch (undoErr) {
-                                setError(rbfFailureMessage(undoErr, 'Could not undo the cancellation.'));
+                                setError(rbfFailureMessage(
+                                    undoErr,
+                                    t(
+                                        'screen.HistoryDetailCard.undoCancellationFailed',
+                                        undefined,
+                                        "Couldn't undo the cancellation.",
+                                    ),
+                                ));
                             }
                         },
                     });
                 }
             }
         } catch (err) {
-            setError(rbfFailureMessage(err, "Couldn't speed up or cancel this transaction. Try again later."));
+            setError(rbfFailureMessage(
+                err,
+                t(
+                    'screen.HistoryDetailCard.replaceFailed',
+                    undefined,
+                    "Couldn't speed up or cancel this transaction. Try again later.",
+                ),
+            ));
         } finally {
             setBusy(null);
         }
@@ -528,11 +594,14 @@ function failedReasonOf(stored) {
     const raw = stored == null ? '' : String(stored).trim();
     if (!raw) {
         return {
-            reason: "Couldn't send this transaction. The wallet did not record a specific reason.",
+            reason: t('screen.pinned23.transactionReasonMissing', undefined, "Couldn't send this transaction. The wallet did not record a specific reason."),
             details: '',
         };
     }
-    const h = humanizeError(raw, 'send this transaction');
+    const h = humanizeError(
+        raw,
+        t('screen.HistoryDetailCard.sendTransaction', undefined, 'send this transaction'),
+    );
     return { reason: h.message, details: raw };
 }
 
@@ -737,7 +806,7 @@ function basicDetailRows(entry, chainTip, nativeAmount, nativeFiatValue, balance
 
     // Action: just the colored bubble. The action number now lives
     // on its own "Index" row below Block.
-    rows.push(['Action', (
+    rows.push([t('actionDetail.title', undefined, "Action"), (
         <span className={styles.actionTag}>{entry.action ? detailActionLabel(entry, transferDirection) : '-'}</span>
     )]);
 
@@ -751,7 +820,7 @@ function basicDetailRows(entry, chainTip, nativeAmount, nativeFiatValue, balance
             chainRegistry.get(entry.chainId) || (nativeCoin ? { coin: nativeCoin } : null),
         ) || '';
         const amountSpeech = balancesHidden
-            ? 'Amount hidden'
+            ? t('screen.HistoryDetailCard.amountHidden', undefined, 'Amount hidden')
             : formatHistoryAmountForSpeech(
                 nativeAmount,
                 nativeTick,
@@ -760,8 +829,11 @@ function basicDetailRows(entry, chainTip, nativeAmount, nativeFiatValue, balance
         const fiatSpeech = nativeFiatValue != null && !balancesHidden
             ? formatFiatAmountForSpeech(nativeFiatValue, fiatCurrency)
             : '';
-        rows.push(['Amount', (
-            <span aria-label={`${amountSpeech}${fiatSpeech ? `, approximately ${fiatSpeech}` : ''}`}>
+        rows.push([t('send.fields.amount', undefined, "Amount"), (
+            <span aria-label={fiatSpeech ? t('screen.HistoryDetailCard.amountApproximately', {
+                amount: amountSpeech,
+                fiat: fiatSpeech,
+            }, '{amount}, approximately {fiat}') : amountSpeech}>
                 {balancesHidden
                     ? '•••••'
                     : formatHistoryAmount(nativeAmount, historyAmountDirection(entry))}
@@ -777,20 +849,20 @@ function basicDetailRows(entry, chainTip, nativeAmount, nativeFiatValue, balance
 
     // Status: second, so success / failure is visible immediately.
     const status = classifyEntryStatus(entry);
-    const statusLabel = status === 'confirmed' ? 'Confirmed'
-        : status === 'failed' ? 'Failed'
-        : 'Pending';
+    const statusLabel = status === 'confirmed' ? t('history.status.confirmed', undefined, "Confirmed")
+        : status === 'failed' ? t('history.status.failed', undefined, "Failed")
+        : t('history.status.pending', undefined, "Pending");
     const statusColorClass = status === 'confirmed' ? styles.statusPillSuccess
         : status === 'failed' ? styles.statusPillError
         : styles.statusPillPending;
-    rows.push(['Status', (
+    rows.push([t('history.filters.statusHeader', undefined, "Status"), (
         <span className={`${styles.statusBubble} ${statusColorClass}`}>{statusLabel}</span>
     )]);
 
     // Hero stays minimal: Action, Status, and Time only. Block,
     // Index, Tx hash, Source, Destination, Amount, Memo, and every
     // per-action field live in the Details tab below.
-    if (entry.timestamp) rows.push(['Time', formatTimestamp(entry.timestamp)]);
+    if (entry.timestamp) rows.push([t('components.tradeHistoryPanel.time', undefined, "Time"), formatTimestamp(entry.timestamp)]);
     return rows;
 }
 
@@ -837,17 +909,17 @@ function HistoryCopyButton({ value, label = t('history.copy.clipboard'), visible
 }
 
 const DETAIL_FIELD_LABELS = Object.freeze({
-    action: 'Action',
-    action_index: 'Action number',
-    address: 'Address',
-    block_index: 'Block',
-    chain: 'Network',
-    chain_id: 'Network',
-    destination: 'To',
-    source: 'From',
-    time: 'Time',
-    timestamp: 'Time',
-    tx_hash: 'Transaction ID',
+    action: t('actionDetail.title', undefined, "Action"),
+    action_index: t('screen.History.actionNumber', undefined, 'Action number'),
+    address: t('addressPreferences.address', undefined, "Address"),
+    block_index: t('screen.History.block', undefined, 'Block'),
+    chain: t('send.fields.chain', undefined, "Network"),
+    chain_id: t('send.fields.chain', undefined, "Network"),
+    destination: t('send.fields.to', undefined, "To"),
+    source: t('send.fields.from', undefined, "From"),
+    time: t('components.tradeHistoryPanel.time', undefined, "Time"),
+    timestamp: t('components.tradeHistoryPanel.time', undefined, "Time"),
+    tx_hash: t('send.txid', undefined, "Transaction ID"),
 });
 
 /** Turn a protocol field name into the label shown in the Details table. */
@@ -858,7 +930,11 @@ function detailFieldLabel(key) {
         .toLowerCase();
     if (DETAIL_FIELD_LABELS[normalized]) return DETAIL_FIELD_LABELS[normalized];
     const words = normalized.replace(/_+/g, ' ').trim();
-    return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Field';
+    return words ? words.charAt(0).toUpperCase() + words.slice(1) : t(
+        'screen.HistoryDetailCard.field',
+        undefined,
+        'Field',
+    );
 }
 
 /** Translate wire enum values while leaving identifiers and free text intact. */
@@ -919,9 +995,9 @@ function fullDetailRows(entry, balancesHidden = false, chainTip = null, walletAd
     const entrySource = firstPopulatedValue(entry, ['source']);
     const walletAddress = firstPopulatedValue(entry, ['address']);
 
-    if (entry.action) rows.push(['Action', detailActionLabel(entry, transfer.amountDirection)]);
+    if (entry.action) rows.push([t('actionDetail.title', undefined, "Action"), detailActionLabel(entry, transfer.amountDirection)]);
     if (actionIndex) {
-        rows.push(['Action number', String(actionIndex)]);
+        rows.push([t('screen.History.actionNumber', undefined, 'Action number'), String(actionIndex)]);
     }
     // The chain family reads from the chainId (e.g. 'bitcoin-regtest').
     // The network kind is not printed: the wallet never labels it (the
@@ -929,38 +1005,38 @@ function fullDetailRows(entry, balancesHidden = false, chainTip = null, walletAd
     // place the detail page did.
     if (entry.chainId) {
         const [coin = ''] = String(entry.chainId).split('-');
-        if (coin) rows.push(['Network', capitalize(coin)]);
+        if (coin) rows.push([t('send.fields.chain', undefined, "Network"), capitalize(coin)]);
     }
     if (txHash) {
-        rows.push(['Transaction ID', <DetailValue display={txHash} fullValue={txHash} />]);
+        rows.push([t('send.txid', undefined, "Transaction ID"), <DetailValue display={txHash} fullValue={txHash} />]);
     }
     if (entrySource) {
-        rows.push(['From', <DetailValue display={entrySource} fullValue={entrySource} />]);
+        rows.push([t('send.fields.from', undefined, "From"), <DetailValue display={entrySource} fullValue={entrySource} />]);
     }
     if (walletAddress) {
-        rows.push(['Address', <DetailValue display={walletAddress} fullValue={walletAddress} />]);
+        rows.push([t('addressPreferences.address', undefined, "Address"), <DetailValue display={walletAddress} fullValue={walletAddress} />]);
     }
 
-    rows.push(['Direction', transfer.label]);
-    rows.push(['Amount', amount != null && asset && isDisplayableAmount(amount) ? (
+    rows.push([t('screen.HistoryDetailCard.direction', undefined, 'Direction'), transfer.label]);
+    rows.push([t('send.fields.amount', undefined, "Amount"), amount != null && asset && isDisplayableAmount(amount) ? (
         balancesHidden
             ? `••••• ${asset}`
             : `${formatDetailAmount(amount, transfer.amountDirection)} ${asset}`
     ) : '-']);
-    rows.push(['Network fee', fee != null && nativeTicker ? (
+    rows.push([t('send.networkFee', undefined, "Network fee"), fee != null && nativeTicker ? (
         balancesHidden ? `••••• ${nativeTicker}` : `${formatDisplayAmount(fee)} ${nativeTicker}`
     ) : '-']);
-    rows.push(['Counterparty', transfer.counterparty ? (
+    rows.push([t('screen.HistoryDetailCard.counterparty', undefined, 'Counterparty'), transfer.counterparty ? (
         <DetailValue
             display={transfer.counterparty}
-            fullValue={transfer.counterparty === 'Self' ? entry.address : transfer.counterparty}
+            fullValue={transfer.amountDirection === 'self' ? entry.address : transfer.counterparty}
         />
     ) : '-']);
-    rows.push(['Confirmations', confirmations == null ? '-' : formatDecimalAmount(confirmations)]);
-    rows.push(['Block', block == null ? '-' : String(block)]);
-    rows.push(['Time', formatTimestamp(timestamp)]);
-    rows.push(['Memo', memo ?? '-']);
-    rows.push(['Explorer', primaryExplorer?.url ? (
+    rows.push([t('screen.HistoryDetailCard.confirmations', undefined, 'Confirmations'), confirmations == null ? '-' : formatDecimalAmount(confirmations)]);
+    rows.push([t('screen.History.block', undefined, 'Block'), block == null ? '-' : String(block)]);
+    rows.push([t('components.tradeHistoryPanel.time', undefined, "Time"), formatTimestamp(timestamp)]);
+    rows.push([t('send.memo', undefined, "Memo"), memo ?? '-']);
+    rows.push([t('addressList.detail.explorer', undefined, "Explorer"), primaryExplorer?.url ? (
         <a href={primaryExplorer.url} target="_blank" rel="noopener noreferrer">{t('history.detail.openInExplorer')} <span aria-hidden="true">↗</span></a>
     ) : '-']);
 
@@ -995,13 +1071,19 @@ function fullDetailRows(entry, balancesHidden = false, chainTip = null, walletAd
         } else if (balancesHidden && AMOUNT_KEY_RE.test(k)) {
             display = '•••••';
         } else if (isRemovedAccessListValue(k, v)) {
-            display = 'None';
+            display = t('send.advanced.none', undefined, "None");
         } else if (isOraclePricedGetAmount(entry, raw, k, v)) {
             // Drop the wire 0: next to an amount it reads as free.
             const fiat = String(raw.fiat_code ?? raw.FIAT_CODE ?? '').trim();
             display = fiat
-                ? `Varies: set from the oracle's ${fiat} price at each purchase`
-                : "Varies: set from the oracle's price at each purchase";
+                ? t('screen.HistoryDetailCard.oracleFiatPrice', {
+                    fiat,
+                }, "Varies: set from the oracle's {fiat} price at each purchase")
+                : t(
+                    'screen.HistoryDetailCard.oraclePrice',
+                    undefined,
+                    "Varies: set from the oracle's price at each purchase",
+                );
         } else if (AMOUNT_KEY_RE.test(k) && /^[-+]?\d+(?:\.\d+)?$/.test(String(v))) {
             const isPrimarySendAmount = String(entry.action || '').toUpperCase() === 'SEND'
                 && /^(amount|quantity)$/i.test(k);
@@ -1085,7 +1167,11 @@ function detailTransfer(entry, walletAddresses) {
         return { label: '-', amountDirection: null, counterparty: safePeer };
     }
     if (sourceIsOurs && destinationIsOurs) {
-        return { label: 'Self', amountDirection: 'self', counterparty: 'Self' };
+        return {
+            label: t('screen.HistoryDetailCard.self', undefined, 'Self'),
+            amountDirection: 'self',
+            counterparty: t('screen.HistoryDetailCard.self', undefined, 'Self'),
+        };
     }
     const pendingDirection = entry?.pending?.direction;
     const direction = sourceIsOurs ? 'out'
@@ -1094,10 +1180,14 @@ function detailTransfer(entry, walletAddresses) {
         : source && entry?.address ? 'in'
         : null;
     if (direction === 'out') {
-        return { label: 'Sent', amountDirection: 'out', counterparty: destination };
+        return { label: t('multisig.sessions.pillSent', undefined, "Sent"), amountDirection: 'out', counterparty: destination };
     }
     if (direction === 'in') {
-        return { label: 'Received', amountDirection: 'in', counterparty: source };
+        return {
+            label: t('screen.HistoryDetailCard.received', undefined, 'Received'),
+            amountDirection: 'in',
+            counterparty: source,
+        };
     }
     return { label: '-', amountDirection: null, counterparty: safePeer };
 }
@@ -1187,7 +1277,7 @@ function explorerLinksFor(entry, settings) {
     if (xchainUrl) {
         links.push({
             id: 'xchain',
-            label: 'XChain',
+            label: t('settings.about.logoAlt', undefined, "XChain"),
             iconImg: branding.explorerLogoUrl('xchain'),
             url: xchainUrl,
         });
@@ -1246,8 +1336,18 @@ function RecipientsBlock({ entry, walletId }) {
     const tick = String(entry?.raw?.TICK || entry?.raw?.tick || '').trim();
     const listIdx = String(entry?.raw?.LIST_ACTION_INDEX || entry?.raw?.list_action_index || '').trim();
     const defaultName = isDividend
-        ? `${actionDisplayLabel('DIVIDEND')} #${entry?.actionIndex || '?'}${tick ? ` (${tick})` : ''} holders`
-        : `${actionDisplayLabel('AIRDROP')} #${entry?.actionIndex || '?'}${listIdx ? ` (list #${listIdx})` : ''} recipients`;
+        ? t('screen.HistoryDetailCard.dividendHoldersName', {
+            action: actionDisplayLabel('DIVIDEND'),
+            index: entry?.actionIndex || '?',
+            tickPart: tick ? ` (${tick})` : '',
+        }, '{action} #{index}{tickPart} holders')
+        : t('screen.HistoryDetailCard.airdropRecipientsName', {
+            action: actionDisplayLabel('AIRDROP'),
+            index: entry?.actionIndex || '?',
+            listPart: listIdx ? t('screen.HistoryDetailCard.listNumberPart', {
+                index: listIdx,
+            }, ' (list #{index})') : '',
+        }, '{action} #{index}{listPart} recipients');
 
     async function load() {
         setStage('loading');
@@ -1269,7 +1369,10 @@ function RecipientsBlock({ entry, walletId }) {
             setName(defaultName);
             setStage('loaded');
         } catch (err) {
-            setError(userFacingMessage(err, 'Failed to load recipients.'));
+            setError(userFacingMessage(
+                err,
+                t('screen.HistoryDetailCard.loadRecipientsFailed', undefined, 'Failed to load recipients.'),
+            ));
             setStage('idle');
         }
     }
@@ -1277,7 +1380,7 @@ function RecipientsBlock({ entry, walletId }) {
     async function handleSaveAll() {
         if (recipients.length === 0) return;
         if (!name.trim()) {
-            setError('Name is required.');
+            setError(t('actionDetail.contact.nameRequired', undefined, "Name is required."));
             return;
         }
         setStage('saving');
@@ -1295,7 +1398,14 @@ function RecipientsBlock({ entry, walletId }) {
             });
             setStage('saved');
         } catch (err) {
-            setError(userFacingMessage(err, 'Could not save these recipients. Try again.'));
+            setError(userFacingMessage(
+                err,
+                t(
+                    'screen.HistoryDetailCard.saveRecipientsFailed',
+                    undefined,
+                    "Couldn't save these recipients. Try again.",
+                ),
+            ));
             setStage('loaded');
         }
     }

@@ -144,7 +144,7 @@ describe('ListRenameForm', () => {
         expect(screen.queryByText(/\/BTC\/api\/lists/)).toBeNull();
     });
 
-    it('refuses review when the SDK does not support list metadata', async () => {
+    it('refuses review when the SDK doesn\'t support list metadata', async () => {
         const messaging = mount({ supported: false });
 
         expect(await screen.findByText("Renaming lists isn't available in this version of the wallet yet.")).toBeTruthy();
@@ -181,7 +181,7 @@ describe('ListRenameForm', () => {
         expect(screen.getByText('Too long.')).toBeTruthy();
 
         fireEvent.change(name, { target: { value: 'bad;name' } });
-        expect(screen.getByText('Cannot contain the ; character.')).toBeTruthy();
+        expect(screen.getByText('Can\'t contain the ; character.')).toBeTruthy();
     });
 
     it('sets both fields to the clear sentinel', async () => {
@@ -231,12 +231,12 @@ describe('ListRenameForm', () => {
         expect(Boolean(note)).toBe(expected);
     });
 
-    it('warns when the wallet does not hold the owner', async () => {
+    it('warns when the wallet doesn\'t hold the owner', async () => {
         mount({ addresses: [ACTIVE_RECORD] });
 
         // Edit's owner-only page: no edit, rename included, is valid from here.
-        expect(await screen.findByText(/is owned by .*which is not an address in this wallet/i)).toBeTruthy();
-        expect(screen.getByText(/This wallet cannot edit it/i)).toBeTruthy();
+        expect(await screen.findByText(/is owned by .*which isn't an address in this wallet/i)).toBeTruthy();
+        expect(screen.getByText(/This wallet can't edit it/i)).toBeTruthy();
     });
 
     it('refuses a rename and a member change in one press', async () => {
@@ -262,12 +262,12 @@ describe('ListRenameForm', () => {
         expect(screen.getByLabelText('Addresses')).toHaveValue('');
     });
 
-    it('refuses a removal that is not on the list with a field error', async () => {
+    it('refuses a removal that isn\'t on the list with a field error', async () => {
         const messaging = mount();
         await screen.findByLabelText('Addresses');
         fireEvent.click(screen.getByRole('radio', { name: 'Remove' }));
         fireEvent.change(screen.getByLabelText('Addresses'), { target: { value: OWNER } });
-        expect((await screen.findAllByText(/Not on list #2700, so it cannot be removed: /)).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText(/Not on list #2700, so it can't be removed: /)).length).toBeGreaterThan(0);
         fireEvent.click(screen.getByRole('button', { name: /^Remove from list$/i }));
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });

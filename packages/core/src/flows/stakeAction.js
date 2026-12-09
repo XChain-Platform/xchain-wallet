@@ -25,6 +25,7 @@ import { submitAction } from './submitAction.js';
 import { normalizeSource } from './sendToken.js';
 import { fundingEncoderOpts } from '../util/funding_encoder_opts.js';
 import { assertValidatorLaneChain } from '../registry/actions.js';
+import { assertPrebuiltKeyProof, withKeyProof } from './signingKeyCheck.js';
 
 /**
  * @typedef {Object} StakeActionOpts
@@ -37,6 +38,7 @@ import { assertValidatorLaneChain } from '../registry/actions.js';
  * @property {string} chainId
  * @property {import('./sendToken.js').SourceRef | import('../schemas/address.js').Address} from
  * @property {{ VERSION: string, AMOUNT: string, SIGNING_PUBKEY: string }} params
+ * @property {Uint8Array | string} [signingKeySeed]
  * @property {number} [fee]
  * @property {number} [feePerKb]
  * @property {boolean} [rbf]
@@ -82,6 +84,17 @@ export async function stakeAction(opts) {
     // Refuse a chain whose indexer rejects this validator-lane action.
     assertValidatorLaneChain(opts.chainRegistry, opts.chainId, 'stakeAction');
     const source = normalizeSource(opts.from, 'stakeAction');
+    const params = withKeyProof(opts.params, {
+        applies: version === '1',
+        signingKeySeed: opts.signingKeySeed,
+        chainRegistry: opts.chainRegistry,
+        chainId: opts.chainId,
+        source: source.address,
+        action: 'STAKE',
+        version,
+        pubkeyField: 'SIGNING_PUBKEY',
+    });
+    assertPrebuiltKeyProof(opts.prebuiltPsbt, params);
     const verb = version === '2' ? 'Top up stake' : 'Stake';
 
     const pendingTxMeta = opts.trackPendingTx === false ? undefined : {
@@ -99,7 +112,7 @@ export async function stakeAction(opts) {
         chainRegistry: opts.chainRegistry,
         sdkRegistry: opts.sdkRegistry,
         chainId: opts.chainId,
-        actionData: { action: 'STAKE', params: opts.params },
+        actionData: { action: 'STAKE', params },
         encoderOpts: {
             pubkey: source.publicKey,
             ...fundingEncoderOpts(source),

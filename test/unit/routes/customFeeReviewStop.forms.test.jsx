@@ -42,6 +42,7 @@ import { DispenserForm } from '../../../packages/core/src/shared/routes/Dispense
 import { SwapForm } from '../../../packages/core/src/shared/routes/SwapForm.jsx';
 // The stake-form route: the one Staking form on validator staking.
 import { NetworkStakeRoute as StakeForm } from '../../helpers/stakingFormRoutes.jsx';
+import { KEY_PUB, KEY_SEED } from '../../helpers/signingKeyFixture.js';
 import { typeCustomRate as typeCustomFeeForRate } from '../../helpers/customNetworkFee.js';
 import { __clearTokenInfoCache } from '../../../packages/core/src/shared/hooks/useTokenInfo.js';
 import { customFeeReviewStop } from '../../../packages/core/src/flows/feeEstimate.js';
@@ -177,7 +178,8 @@ const FORMS = [
         element: <StakeForm walletId="w" chainId={CHAIN} onBack={() => {}} />,
         async fill() {
             fireEvent.change(await screen.findByLabelText(/^Amount/), { target: { value: '1' } });
-            fireEvent.change(screen.getByLabelText('Signing public key'), { target: { value: 'a'.repeat(64) } });
+            fireEvent.change(screen.getByLabelText('Signing public key'), { target: { value: KEY_PUB } });
+            fireEvent.change(screen.getByLabelText('Signing key secret'), { target: { value: KEY_SEED } });
         },
         review: () => screen.getByRole('button', { name: /^(Stake|Review stake)$/ }),
     },

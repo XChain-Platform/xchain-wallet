@@ -107,14 +107,14 @@ describe('ListRenameForm network, from and labels', () => {
     it('shows the unchanged ownership blocker once a non-owner address is picked', async () => {
         mount();
         await screen.findByLabelText('From');
-        expect(screen.queryByText(/is not an address in this wallet/)).toBeNull();
+        expect(screen.queryByText(/isn't an address in this wallet/)).toBeNull();
         openSection('From');
         fireEvent.click(screen.getByRole('button', { name: 'Choose source address' }));
         fireEvent.click(screen.getByRole('button', { name: 'Pick other' }));
         await screen.findByLabelText('From');
         // Edit's owner blocker, which covers a rename as well as a member edit.
         // G99: the notice wraps, so the owner is named in full.
-        expect(screen.getByText(`List #2700 is owned by ${OWNER}, which is not an address in this wallet. This wallet cannot edit it.`)).toBeTruthy();
+        expect(screen.getByText(`List #2700 is owned by ${OWNER}, which isn't an address in this wallet. This wallet can't edit it.`)).toBeTruthy();
     });
 
     it('labels Name and Description without a parenthetical and gives each a tip', async () => {

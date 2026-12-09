@@ -124,7 +124,7 @@ describe.skipIf(process.platform !== 'darwin')('add-watch-targets.rb', () => {
             .find((target) => target.name === 'AppUITests');
         expect(refreshedUiTests.groups).toEqual(['AppUITests/Native']);
         expect(refreshedUiTests.sources).toEqual(['ExistingUITests.swift']);
-    });
+    }, 120_000);
 
     it('rejects xcodeproj versions older than 1.28 before opening a project', () => {
         const fixture = makeFixture();

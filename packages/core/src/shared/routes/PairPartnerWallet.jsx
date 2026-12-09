@@ -24,8 +24,14 @@ import {
     XCW_PREFIX,
 } from '../../uri/psbtQr.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
-import { formatOrList } from '../../i18n/index.js';
+import { formatOrList, t } from '../../i18n/index.js';
 import '../../i18n/locales/en/flows.js';
+import '../../i18n/locales/en/importWallet.js';
+import '../../i18n/locales/en/migration.js';
+import '../../i18n/locales/en/renameWallet.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g10d.js';
+import '../../i18n/locales/en/screens/pinned16.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { useDocumentTitleSection } from '../hooks/useDocumentTitle.js';
 import { NAME_MAX_LENGTH, hasVisibleText, nameLength } from '../../util/display_name.js';
@@ -40,10 +46,13 @@ import {
     importPhraseRefusal,
 } from '../utils/importPhraseCheck.js';
 
-const PAGE_TITLE = 'Phone Signer';
+const PAGE_TITLE = t('screen.PairPartnerWallet.phoneSigner', {}, 'Phone Signer');
 const ACCEPTED_WORD_COUNTS = [12, 15, 18, 21, 24];
-const INVALID_PARTNER_CODE = 'That pairing code is invalid or incomplete. '
-    + 'Paste or scan the complete code from the other wallet.';
+const INVALID_PARTNER_CODE = t(
+    'screen.PairPartnerWallet.invalidPartnerCode',
+    {},
+    'That pairing code is invalid or incomplete. Paste or scan the complete code from the other wallet.',
+);
 
 // A single QR frame stops being scannable somewhere past ~1200 bytes in
 // byte mode: at 1907 characters the symbol is version 40 (177x177 modules)
@@ -108,9 +117,9 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
     );
     const [walletId, setWalletId] = useState(existingWalletId || null);
 
-    const [name, setName] = useState('Paired Wallet');
+    const [name, setName] = useState(t('screen.PairPartnerWallet.pairedWallet', {}, 'Paired Wallet'));
     // A cleared or blank name field names the wallet by its default; the vault refuses an empty name.
-    const walletName = name.trim() || 'Paired Wallet';
+    const walletName = name.trim() || t('screen.PairPartnerWallet.pairedWallet', {}, 'Paired Wallet');
     const [mnemonic, setMnemonic] = useState('');
     // The open vault's own password: an added wallet is sealed under it.
     const [password, setPassword] = useState('');
@@ -141,7 +150,11 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
         let cancelled = false;
         (async () => {
             if (typeof messaging.pairingPayloadRequest !== 'function') {
-                setError('Wallet pairing is not available in this shell.');
+                setError(t(
+                    'screen.PairPartnerWallet.pairingUnavailable',
+                    undefined,
+                    "Wallet pairing isn't available in this shell.",
+                ));
                 return;
             }
             setBusy(true);
@@ -161,7 +174,14 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                 );
                 setError(null);
             } catch (err) {
-                if (!cancelled) setError(userFacingMessage(err, 'Could not build this wallet\'s pairing code.'));
+                if (!cancelled) setError(userFacingMessage(
+                    err,
+                    t(
+                        'screen.PairPartnerWallet.codeBuildFailed',
+                        undefined,
+                        "Couldn't build this wallet's pairing code.",
+                    ),
+                ));
             } finally {
                 if (!cancelled) setBusy(false);
             }
@@ -252,22 +272,33 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
             ? importPhraseFormat(trimmed, false)
             : null;
         const nameError = typedName.length > 0 && !hasVisibleText(typedName)
-            ? 'Wallet name must include a visible character.'
+            ? t('screen.CreateWallet.visibleNameRequired', {}, 'Wallet name must include a visible character.')
             : nameLength(typedName) > NAME_MAX_LENGTH
-                ? `Wallet name must be ${NAME_MAX_LENGTH} characters or fewer.`
+                ? t('screen.CreateWallet.nameTooLong', {
+                    maxLength: NAME_MAX_LENGTH,
+                }, 'Wallet name must be {maxLength} characters or fewer.')
                 : null;
         const phraseError = !trimmed
-            ? 'Recovery phrase is required.'
+            ? t('screen.PairPartnerWallet.recoveryPhraseRequired', {}, 'Recovery phrase is required.')
             : !ACCEPTED_WORD_COUNTS.includes(wordCount)
-                ? `Expected ${formatOrList(ACCEPTED_WORD_COUNTS)} words, got ${wordCount}.`
+                ? t('importWallet.phrase.wrongWordCount', {
+                    expected: formatOrList(ACCEPTED_WORD_COUNTS),
+                    count: wordCount,
+                }, 'Expected {expected} words, got {count}.')
                 : !acceptedFormat ? importPhraseRefusal(trimmed, false) : null;
         if (!formErrors.validate({
             'wallet-name': nameError,
             'shared-recovery-phrase': phraseError,
-            'wallet-password': password.length === 0 ? 'Enter your wallet password.' : null,
+            'wallet-password': password.length === 0
+                ? t('locked.enterYourPassword', {}, 'Enter your wallet password.')
+                : null,
         })) return;
         if (typeof messaging.addImportedWallet !== 'function') {
-            failFormError('Adding a wallet is not available in this shell.');
+            failFormError(t(
+                'screen.PairPartnerWallet.addWalletUnavailable',
+                undefined,
+                "Adding a wallet isn't available in this shell.",
+            ));
             return;
         }
         setError(null);
@@ -281,7 +312,11 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
             });
             const id = r?.wallet?.id || r?.walletId || r?.id || null;
             if (!id) {
-                throw new Error('The wallet was added but the shell returned no wallet id, so pairing cannot continue.');
+                throw new Error(t(
+                    'screen.PairPartnerWallet.missingWalletId',
+                    {},
+                    "The wallet was added but the shell returned no wallet id, so pairing can't continue.",
+                ));
             }
             // `walletMode` also rides along on the pairing requests: the host
             // writes it onto this wallet's record in the same call that reads
@@ -289,9 +324,16 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
             // not actually in.
             setWalletId(id);
             resetFormErrors();
-            setStage('exchange');
+            setStage('exchange'); // i18n-ignore: stage id
         } catch (err) {
-            failFormError(userFacingMessage(err, 'Could not add the recovery phrase as a wallet.'));
+            failFormError(userFacingMessage(
+                err,
+                t(
+                    'screen.PairPartnerWallet.addRecoveryWalletFailed',
+                    undefined,
+                    "Couldn't add the recovery phrase as a wallet.",
+                ),
+            ));
         } finally {
             setBusy(false);
         }
@@ -301,7 +343,13 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
         event.preventDefault();
         if (busy) return;
         if (partnerCode.trim().length === 0) {
-            formErrors.validate({ 'partner-code': 'Paste or scan the pairing code from the other wallet.' });
+            formErrors.validate({
+                'partner-code': t(
+                    'screen.PairPartnerWallet.partnerCodeRequired',
+                    {},
+                    'Paste or scan the pairing code from the other wallet.',
+                ),
+            });
             return;
         }
         let normalizedPartnerCode;
@@ -312,7 +360,11 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
             return;
         }
         if (typeof messaging.pairPartnerRequest !== 'function') {
-            failFormError('Wallet pairing is not available in this shell.');
+            failFormError(t(
+                'screen.PairPartnerWallet.pairingUnavailable',
+                undefined,
+                "Wallet pairing isn't available in this shell.",
+            ));
             return;
         }
         setError(null);
@@ -327,12 +379,16 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                 label: walletName,
             });
             setVerification(res?.verification || null);
-            setStage('done');
+            setStage('done'); // i18n-ignore: stage id
         } catch (err) {
             // The flow prefixes its refusals with its own name; the reason after it is the copy.
             failFormError(userFacingMessage(
                 String(err?.message || '').replace(/^pairPartner:\s*/, ''),
-                'The two wallets could not be paired.',
+                t(
+                    'screen.PairPartnerWallet.pairingFailed',
+                    undefined,
+                    "The two wallets couldn't be paired.",
+                ),
             ));
         } finally {
             setBusy(false);
@@ -354,7 +410,7 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
             setPassword('');
             setError(null);
             resetFormErrors();
-            setStage('role');
+            setStage('role'); // i18n-ignore: stage id
             return;
         }
         onBack?.();
@@ -379,22 +435,22 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
         return (
             <Screen variant={variant} header={header}>
                 <ListPage>
-                    <Notice tone="info" title="How Pairing Works" role="note">
-                        <p>You are pairing this phone with a second phone that keeps the keys offline.</p>
-                        <p>Choose what this phone does, then set up the other phone as its partner.</p>
-                        <p>Write the recovery phrase down once, then type it into each phone separately. It never travels between them.</p>
+                    <Notice tone="info" title={t('screen.PairPartnerWallet.howPairingWorks', {}, 'How Pairing Works')} role="note">
+                        <p>{t('screen.PairPartnerWallet.pairingIntro', {}, 'You are pairing this phone with a second phone that keeps the keys offline.')}</p>
+                        <p>{t('screen.PairPartnerWallet.chooseRoleIntro', {}, 'Choose what this phone does, then set up the other phone as its partner.')}</p>
+                        <p>{t('screen.PairPartnerWallet.phraseTransferIntro', {}, 'Write the recovery phrase down once, then type it into each phone separately. It never travels between them.')}</p>
                     </Notice>
-                    <ActionList label="Phone signer roles">
+                    <ActionList label={t('screen.PairPartnerWallet.phoneSignerRoles', {}, 'Phone signer roles')}>
                         <ActionListItem
                             icon={<Icon.EyeIcon />}
-                            title="Sign on another phone"
-                            description="This phone stays online. It holds no keys that can sign, builds transactions, and shows balances."
+                            title={t('screen.PairPartnerWallet.signOnAnotherPhone', {}, 'Sign on another phone')}
+                            description={t('screen.PairPartnerWallet.onlinePhoneDescription', {}, 'This phone stays online. It holds no keys that can sign, builds transactions, and shows balances.')}
                             onClick={() => pickRole('watcher')}
                         />
                         <ActionListItem
                             icon={<Icon.KeyIcon />}
-                            title="Make this phone the signer"
-                            description="This phone stays offline. It holds the recovery phrase and signs transactions the other phone builds."
+                            title={t('screen.PairPartnerWallet.makePhoneSigner', {}, 'Make this phone the signer')}
+                            description={t('screen.PairPartnerWallet.offlinePhoneDescription', {}, 'This phone stays offline. It holds the recovery phrase and signs transactions the other phone builds.')}
                             onClick={() => pickRole('signer')}
                         />
                     </ActionList>
@@ -407,12 +463,12 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
         return (
             <Screen variant={variant} header={header}>
                 <FormPage
-                    label="Pairing setup"
+                    label={t('screen.PairPartnerWallet.pairingSetup', {}, 'Pairing setup')}
                     onSubmit={handleSeedSubmit}
                     errors={formErrors}
                     status={(
-                        <Notice tone="info" title="Shared Phrase" role="note">
-                            Enter the same recovery phrase on both phones. The phrase never travels between them.
+                        <Notice tone="info" title={t('screen.PairPartnerWallet.sharedPhrase', {}, 'Shared Phrase')} role="note">
+                            {t('screen.PairPartnerWallet.sharedPhraseBody', {}, 'Enter the same recovery phrase on both phones. The phrase never travels between them.')}
                         </Notice>
                     )}
                     actions={(
@@ -423,21 +479,21 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                             loading={busy}
                             disabled={busy}
                         >
-                            Continue
+                            {t('adsNotice.continue', {}, 'Continue')}
                         </Button>
                     )}
                 >
                     <Input
                         id="wallet-name"
-                        label="Wallet name"
-                        help="The name this wallet shows on this phone. Only you see it."
+                        label={t('renameWallet.name', {}, 'Wallet name')}
+                        help={t('screen.PairPartnerWallet.walletNameHelp', {}, 'The name this wallet shows on this phone. Only you see it.')}
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         disabled={busy}
                     />
                     <Textarea
                         id="shared-recovery-phrase"
-                        label="Shared recovery phrase"
+                        label={t('screen.PairPartnerWallet.sharedRecoveryPhrase', {}, 'Shared recovery phrase')}
                         help={lane.help}
                         rows={3}
                         value={mnemonic}
@@ -450,8 +506,8 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                     />
                     <Input
                         id="wallet-password"
-                        label="Wallet password"
-                        help="The password you unlock this app with. The added wallet is saved under it too."
+                        label={t('importWallet.backup.walletPassword', {}, 'Wallet password')}
+                        help={t('screen.PairPartnerWallet.walletPasswordHelp', {}, 'The password you unlock this app with. The added wallet is saved under it too.')}
                         type="password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
@@ -468,13 +524,13 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
         return (
             <Screen variant={variant} header={header}>
                 <FormPage
-                    label="Partner code exchange"
+                    label={t('screen.PairPartnerWallet.partnerCodeExchange', {}, 'Partner code exchange')}
                     onSubmit={handlePairSubmit}
                     sectioned
                     errors={formErrors}
                     status={[
-                        <Notice key="public-code" tone="info" title="Public Codes" role="note">
-                            Pairing codes contain public keys only. They contain no recovery phrase, private key, or spending access.
+                        <Notice key="public-code" tone="info" title={t('screen.PairPartnerWallet.publicCodes', {}, 'Public Codes')} role="note">
+                            {t('screen.PairPartnerWallet.publicCodesBody', {}, 'Pairing codes contain public keys only. They contain no recovery phrase, private key, or spending access.')}
                         </Notice>,
                         error ? <StatusMessage key="load-error" variant="error">{error}</StatusMessage> : null,
                     ]}
@@ -486,11 +542,11 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                             loading={busy}
                             disabled={busy}
                         >
-                            {lane.cta || 'Pair'}
+                            {lane.cta || t('screen.PairPartnerWallet.pair', {}, 'Pair')}
                         </Button>
                     )}
                 >
-                    <FormSection title="This wallet’s code">
+                    <FormSection title={t('screen.PairPartnerWallet.thisWalletCode', {}, 'This wallet’s code')}>
                     {localCode ? (
                         <>
                             {localFrames ? (
@@ -498,57 +554,65 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                                     <AnimatedQrFrames
                                         frames={localFrames}
                                         fps={frameCount > 1 ? 3 : 1}
-                                        alt="Pairing code for the partner wallet to scan"
+                                        alt={t('screen.PairPartnerWallet.pairingCodeAlt', {}, 'Pairing code for the partner wallet to scan')}
                                     />
                                     {frameCount > 1 ? (
                                         // One text node on purpose: a sentence split across JSX
                                         // children renders as several text nodes, and both this
                                         // spec's unit matcher and a screen reader see it in pieces.
                                         <FieldNote variant="info" role="status">
-                                            {`This code is too long for one QR, so it cycles through ${formatWithThousands(String(frameCount))} frames. `
-                                                + 'Point the other wallet’s camera at it and hold still until it has them all.'}
+                                            {t('screen.PairPartnerWallet.qrFramesHelp', {
+                                                count: formatWithThousands(String(frameCount)),
+                                            }, 'This code is too long for one QR, so it cycles through {count} frames. Point the other wallet’s camera at it and hold still until it has them all.')}
                                         </FieldNote>
                                     ) : null}
                                 </>
                             ) : (
                                 <FieldNote variant="error">
-                                    This wallet&rsquo;s pairing code could not be drawn as a QR.
-                                    Copy the text below instead.
+                                    {t('screen.PairPartnerWallet.qrDrawFailed', {}, 'This wallet’s pairing code couldn\'t be drawn as a QR. Copy the text below instead.')}
                                 </FieldNote>
                             )}
                             <div className={styles.pairingCode} dir="ltr">
                                 <span className={styles.pairingCodeCopy}>
-                                    <CopyButton value={localCode} label="Copy Pairing Code" iconOnly />
+                                    <CopyButton value={localCode} label={t('screen.PairPartnerWallet.copyPairingCode', {}, 'Copy Pairing Code')} iconOnly />
                                 </span>
                                 {localCode}
                             </div>
                             {localKeySetId ? (
                                 <p className={styles.fullWidthText} style={FINGERPRINT}>
-                                    Key fingerprint: {localKeySetId.slice(0, 16)}
+                                    {t('screen.PairPartnerWallet.keyFingerprint', {
+                                        fingerprint: localKeySetId.slice(0, 16),
+                                    }, 'Key fingerprint: {fingerprint}')}
                                 </p>
                             ) : null}
                         </>
                     ) : (
-                        <FieldNote variant="info" role="status">{busy ? 'Building this wallet\'s pairing code…' : 'No pairing code yet.'}</FieldNote>
+                        <FieldNote variant="info" role="status">{busy
+                            ? t('screen.PairPartnerWallet.buildingPairingCode', {}, "Building this wallet's pairing code…")
+                            : t('screen.PairPartnerWallet.noPairingCode', {}, 'No pairing code yet.')}</FieldNote>
                     )}
                     </FormSection>
 
-                    <FormSection title={lane.partnerMode === 'signer' ? 'Signer phone\'s code' : 'Other phone\'s code'}>
+                    <FormSection title={lane.partnerMode === 'signer'
+                        ? t('screen.PairPartnerWallet.signerPhoneCode', {}, "Signer phone's code")
+                        : t('screen.PairPartnerWallet.otherPhoneCode', {}, "Other phone's code")}>
                     {scanning ? (
                         <>
                             <QrScanner onFrame={handleScanFrame} />
                             {partnerCollector.total ? (
                                 <FieldNote variant="info" role="status">
-                                    Pairing frames received: {formatWithThousands(String(partnerCollector.receivedCount))} of
-                                    {' '}{formatWithThousands(String(partnerCollector.total))}
+                                    {t('screen.PairPartnerWallet.framesReceived', {
+                                        received: formatWithThousands(String(partnerCollector.receivedCount)),
+                                        total: formatWithThousands(String(partnerCollector.total)),
+                                    }, 'Pairing frames received: {received} of {total}')}
                                 </FieldNote>
                             ) : null}
                         </>
                     ) : null}
                     <Textarea
                         id="partner-code"
-                        label="Paste the other wallet's code"
-                        help="The pairing code the other wallet shows. Paste it here or scan its QR, and the two wallets are linked."
+                        label={t('screen.PairPartnerWallet.pasteOtherWalletCode', {}, "Paste the other wallet's code")}
+                        help={t('screen.PairPartnerWallet.partnerCodeHelp', {}, 'The pairing code the other wallet shows. Paste it here or scan its QR, and the two wallets are linked.')}
                         rows={3}
                         value={partnerCode}
                         onChange={(e) => {
@@ -560,7 +624,9 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                         fieldAction={(
                             <FieldIconButton
                                 icon={<Icon.QrCodeIcon />}
-                                label={scanning ? 'Stop scanning' : 'Scan the other wallet\'s QR'}
+                                label={scanning
+                                    ? t('screen.PairPartnerWallet.stopScanning', {}, 'Stop scanning')
+                                    : t('screen.PairPartnerWallet.scanOtherWalletQr', {}, "Scan the other wallet's QR")}
                                 aria-pressed={scanning}
                                 onClick={() => {
                                     // A re-opened scanner starts from nothing: half a
@@ -583,10 +649,12 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
     return (
         <Screen variant={variant} header={header}>
             <ListPage>
-                <Notice tone="success" title="Phones Paired">
-                    <p>{verification?.message || 'Paired.'}</p>
+                <Notice tone="success" title={t('screen.PairPartnerWallet.phonesPaired', {}, 'Phones Paired')}>
+                    <p>{verification?.message || t('screen.PairPartnerWallet.paired', {}, 'Paired.')}</p>
                     {verification?.sharedChainIds?.length ? (
-                        <p style={COPY}>Matching networks: {verification.sharedChainIds.join(', ')}.</p>
+                        <p style={COPY}>{t('screen.PairPartnerWallet.matchingNetworks', {
+                            networks: verification.sharedChainIds.join(', '),
+                        }, 'Matching networks: {networks}.')}</p>
                     ) : null}
                 </Notice>
                 <div style={STACK}>
@@ -596,7 +664,7 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                         icon={<Icon.CheckIcon />}
                         onClick={() => { (typeof onPaired === 'function' ? onPaired : onBack)?.(); }}
                     >
-                        Finish
+                        {t('migration.finish', {}, 'Finish')}
                     </Button>
                 </div>
             </ListPage>
@@ -621,8 +689,10 @@ function normalizePartnerCodeInput(input) {
         }
         if (!collector.complete || !collector.psbt) {
             throw new Error(
-                `This multi-frame pairing code is incomplete: received ${collector.receivedCount} `
-                + `of ${collector.total || '?'} frames.`,
+                t('screen.PairPartnerWallet.incompleteMultiFrameCode', {
+                    received: collector.receivedCount,
+                    total: collector.total || '?',
+                }, 'This multi-frame pairing code is incomplete: received {received} of {total} frames.'),
             );
         }
         code = new TextDecoder().decode(collector.psbt).trim();
@@ -647,7 +717,7 @@ function pairingStep(stage, hasExistingWallet, hasInitialMode) {
 function StepIndicator({ current, total }) {
     return (
         <span aria-current="step">
-            {`Step ${current} of ${total}`}
+            {t('screen.PairPartnerWallet.stepOfTotal', { current, total }, 'Step {current} of {total}')}
         </span>
     );
 }

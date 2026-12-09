@@ -19,7 +19,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '../fixtures/wallet.js';
 import {
-    GUTTER_CONTRACT_KEYS, createSweep, layoutSweepFailures, layoutSweepFindings, measureHeaderPinned, measureInPage,
+    GUTTER_CONTRACT_KEYS, LAYOUT_CONTRACT_KEYS, createSweep, layoutSweepFailures, layoutSweepFindings, measureHeaderPinned, measureInPage,
     measureRulings, pageGutterForWidth,
 } from './sweep.js';
 
@@ -351,5 +351,5 @@ test('layout sweep', async ({ page }, testInfo) => {
     await sweep.unlocked();
     // The rulings keys (headerScrolledAway, contentEdge and measureRulings)
     // are written to results.jsonl and gated by rulings-gate.spec.js.
-    expect(layoutSweepFailures(screens, { keys: GUTTER_CONTRACT_KEYS }), 'every measured route follows the page gutter contract').toEqual([]);
+    expect(layoutSweepFailures(screens, { keys: LAYOUT_CONTRACT_KEYS }), 'every measured route follows the layout contract').toEqual([]);
 });

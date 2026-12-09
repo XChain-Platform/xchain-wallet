@@ -54,6 +54,7 @@ import {
     approveConfirm as approveWhenReady,
 } from '../../fixtures/regtest.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
+import { newSigningKey } from '../../fixtures/signingKey.js';
 
 const PASSWORD = 'regtestpassword123';
 const FUNDING_BTC = 0.01;
@@ -101,10 +102,13 @@ async function useRailEncoder(page) {
     return state;
 }
 
-/** A fresh, syntactically-valid 64-hex signing key, same shape the indexer
- * regexes and the stake/unstake spec already relies on. */
+/** A fresh Ed25519 signing key. A new-key STAKE is VALID only with a KEY_PROOF
+ * signed by that key, so the spec keeps the secret for the form's proof step. */
+let signingSeed = '';
 function newSigningPubkey() {
-    return randomBytes(32).toString('hex');
+    const key = newSigningKey();
+    signingSeed = key.seed;
+    return key.pubkey;
 }
 
 /** Mines until the INDEXER's own processed height reaches `target`, the same
@@ -317,6 +321,7 @@ test.describe('partial COLLECT (validator reward claim) on regtest', () => {
             const main = page.getByRole('main');
             await expect(fieldByLabel(main, 'Signing public key')).toBeVisible({ timeout: 30_000 });
             await fieldByLabel(main, 'Signing public key').fill(pubkey);
+            await fieldByLabel(main, 'Signing key secret').fill(signingSeed);
             await expect(main.getByText('✓ No existing stake for this public key. New stake is selected.'))
                 .toBeVisible({ timeout: 30_000 });
             await amountField(main).fill(STAKE_AMOUNT);

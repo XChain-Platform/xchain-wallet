@@ -10,9 +10,23 @@
 
 import { isDeviceAddressSource } from '../../schemas/constants.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/actionDetail.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/balances.js';
+import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/routes.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/publishFile.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/stakeNew.js';
+import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/walletMenu.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned11.js';
+import '../../i18n/locales/en/screens/g13Staking.js';
+import '../../i18n/locales/en/screens/pinned11c.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     AddressText,
@@ -105,6 +119,7 @@ import { signingKeyRefusal } from '../../flows/signingKeyCheck.js';
 import { compareAmounts } from '../../market/orderMath.js';
 import { blocksDurationText } from './pollDisplay.js';
 import { StakeNew } from './StakeNew.jsx';
+import { KeyProofField, keyProofPlan, useStakingKeyProof } from './stakingKeyProof.jsx';
 import { ContractsList } from './ContractsList.jsx';
 import { TokenPicker } from './TokenPicker.jsx';
 import styles from './IssueTokenForm.module.css';
@@ -154,17 +169,17 @@ const STAKING_TICK = 'XCHAIN';
 // Plain-language labels for the four capabilities (capability-staking-model.md
 // §3). Keyed by the protocol capability id the hub returns.
 const CAPABILITY_LABELS = {
-    price:          'Price feeds',
-    cross_chain:    'Cross-chain',
-    oracle_publish: 'Oracle publishing',
-    attestation:    'Attestations',
+    price:          t('screen.StakingForm.priceFeeds', undefined, 'Price feeds'),
+    cross_chain:    t('screen.StakingForm.crossChain', undefined, 'Cross-chain'),
+    oracle_publish: t('screen.StakingForm.oraclePublishing', undefined, 'Oracle publishing'),
+    attestation:    t('screen.StakingForm.attestations', undefined, 'Attestations'),
 };
 
 // Shown when an unstake or claim is pressed before the total the amount is
 // judged against has loaded; until then a partial cannot be told from "everything".
 const TOTAL_LOADING_MESSAGE = {
-    claim: 'The pending reward total is still loading. Wait for it before claiming.',
-    unstake: 'The staked balance is still loading. Wait for it before unstaking.',
+    claim: t('screen.StakingForm.pendingRewardTotalLoading', undefined, 'The pending reward total is still loading. Wait for it before claiming.'),
+    unstake: t('screen.StakingForm.stakedBalanceLoading', undefined, 'The staked balance is still loading. Wait for it before unstaking.'),
 };
 
 const HEX64 = /^[0-9a-fA-F]{64}$/;
@@ -191,12 +206,18 @@ function extractRows(resp) {
  */
 export function contractCooldownHint(mode, cooldown, coin) {
     if (!Number.isFinite(cooldown) || cooldown < 0) return null;
-    const blocks = `${formatWithThousands(String(cooldown))} block${cooldown === 1 ? '' : 's'}`;
+    const blocks = cooldown === 1
+        ? t('screen.StakingForm.oneBlock', { blocks: formatWithThousands(String(cooldown)) }, '{blocks} block')
+        : t('screen.StakingForm.multipleBlocks', { blocks: formatWithThousands(String(cooldown)) }, '{blocks} blocks');
     const duration = blocksDurationText(cooldown, targetBlockSecondsForCoin(coin));
     if (mode === 'unstake') {
-        return duration ? `Free to use in about ${duration} (${blocks})` : `Free to use in ${blocks}`;
+        return duration
+            ? t('screen.StakingForm.freeToUseInAbout', { duration, blocks }, 'Free to use in about {duration} ({blocks})')
+            : t('screen.StakingForm.freeToUseIn', { blocks }, 'Free to use in {blocks}');
     }
-    return duration ? `Unstaking takes about ${duration} (${blocks})` : `Unstaking takes ${blocks}`;
+    return duration
+        ? t('screen.StakingForm.unstakingTakesAbout', { duration, blocks }, 'Unstaking takes about {duration} ({blocks})')
+        : t('screen.StakingForm.unstakingTakes', { blocks }, 'Unstaking takes {blocks}');
 }
 
 /**
@@ -208,16 +229,16 @@ export function contractCooldownHint(mode, cooldown, coin) {
  */
 const ACTIONS = {
     contract: [
-        { id: 'stake', label: 'Stake', Glyph: Icon.StakeIcon },
-        { id: 'unstake', label: 'Unstake', Glyph: Icon.UnlinkIcon },
-        { id: 'delegate', label: 'Delegate', Glyph: Icon.KeyIcon },
+        { id: 'stake', label: t('components.confirmSummary.verbStake', undefined, 'Stake'), Glyph: Icon.StakeIcon },
+        { id: 'unstake', label: t('components.confirmSummary.verbUnstake', undefined, 'Unstake'), Glyph: Icon.UnlinkIcon },
+        { id: 'delegate', label: t('components.confirmSummary.verbDelegate', undefined, 'Delegate'), Glyph: Icon.KeyIcon },
     ],
     network: [
-        { id: 'stake', label: 'Stake', Glyph: Icon.StakeIcon },
-        { id: 'unstake', label: 'Unstake', Glyph: Icon.UnlinkIcon },
-        { id: 'claim-rewards', label: 'Claim', Glyph: Icon.CoinsIcon },
-        { id: 'delegate', label: 'Delegate', Glyph: Icon.KeyIcon },
-        { id: 'revoke', label: 'Revoke', Glyph: Icon.TrashIcon },
+        { id: 'stake', label: t('components.confirmSummary.verbStake', undefined, 'Stake'), Glyph: Icon.StakeIcon },
+        { id: 'unstake', label: t('components.confirmSummary.verbUnstake', undefined, 'Unstake'), Glyph: Icon.UnlinkIcon },
+        { id: 'claim-rewards', label: t('screen.StakeDetail.claim', undefined, 'Claim'), Glyph: Icon.CoinsIcon },
+        { id: 'delegate', label: t('components.confirmSummary.verbDelegate', undefined, 'Delegate'), Glyph: Icon.KeyIcon },
+        { id: 'revoke', label: t('screen.StakeDetail.revoke', undefined, 'Revoke'), Glyph: Icon.TrashIcon },
     ],
 };
 
@@ -227,17 +248,17 @@ const ACTIONS = {
  * section).
  */
 export const STAKING_SECTION_TITLES = {
-    stake: 'Staking',
-    unstake: 'Unstaking',
-    'claim-rewards': 'Rewards',
-    delegate: 'Delegation',
-    revoke: 'Revocation',
+    stake: t('walletMenu.row.staking', undefined, 'Staking'),
+    unstake: t('screen.StakingForm.unstaking', undefined, 'Unstaking'),
+    'claim-rewards': t('screen.StakeDetail.rewards', undefined, 'Rewards'),
+    delegate: t('screen.DelegateVoteForm.delegation', undefined, 'Delegation'),
+    revoke: t('screen.StakingForm.revocation', undefined, 'Revocation'),
 };
 
-const NETWORK_ACTION_HELP = 'Stake locks XCHAIN behind a signing key that votes for the network. Unstake starts returning it. Claim collects the rewards it has earned. Delegate lets another key sign for this address; Revoke takes that back.';
+const NETWORK_ACTION_HELP = t('screen.StakingForm.networkActionHelp', undefined, 'Stake locks XCHAIN behind a signing key that votes for the network. Unstake starts returning it. Claim collects the rewards it has earned. Delegate lets another key sign for this address; Revoke takes that back.');
 
-const NETWORK_NO_ADDRESS = 'No address on this network. Use Receive to generate one first.';
-const STAKE_NO_ADDRESS = 'No address on this network to stake from. Use Receive to generate one first.';
+const NETWORK_NO_ADDRESS = t('send.source.noAddress', undefined, 'No address on this network. Use Receive to generate one first.');
+const STAKE_NO_ADDRESS = t('screen.StakingForm.stakeNoAddress', undefined, 'No address on this network to stake from. Use Receive to generate one first.');
 
 /**
  * What each (target kind, action) pair is: its wire action and version, the
@@ -261,202 +282,224 @@ const STAKING_ACTIONS = {
         wire: 'STAKE',
         software: 'stakeAction',
         hardware: 'stakeActionHw',
-        verb: 'Stake',
+        verb: t('components.confirmSummary.verbStake', undefined, 'Stake'),
         icon: Icon.StakeIcon,
         sectionIcon: Icon.StakeIcon,
-        formLabel: 'Stake XCHAIN',
-        submitLabel: (single) => (single ? 'Stake' : 'Review Stake'),
-        reviewTitle: 'Review Stake',
-        reviewLabel: 'Review stake',
-        reviewSubmit: 'Stake XCHAIN',
-        unsignedLabel: 'Create Unsigned Transaction',
-        failText: 'Stake failed.',
+        formLabel: t('screen.StakingForm.stakeXchain', undefined, 'Stake XCHAIN'),
+        submitLabel: (single) => (single
+            ? t('components.confirmSummary.verbStake', undefined, 'Stake')
+            : t('screen.StakingForm.reviewStakeTitle', undefined, 'Review Stake')),
+        reviewTitle: t('screen.StakingForm.reviewStakeTitle', undefined, 'Review Stake'),
+        reviewLabel: t('screen.StakingForm.reviewStake', undefined, 'Review stake'),
+        reviewSubmit: t('screen.StakingForm.stakeXchain', undefined, 'Stake XCHAIN'),
+        unsignedLabel: t('publishFile.review.createUnsigned', undefined, 'Create Unsigned Transaction'),
+        failText: t('screen.StakingForm.stakeFailed', undefined, 'Stake failed.'),
         noAddress: STAKE_NO_ADDRESS,
-        networkHelp: 'The chain your stake is locked on. Only networks that support staking are listed, and the From address and the fee are on the network you pick.',
+        networkHelp: t('screen.StakingForm.stakeNetworkHelp', undefined, 'The chain your stake is locked on. Only networks that support staking are listed, and the From address and the fee are on the network you pick.'),
         amount: 'balance',
-        amountHelp: 'Amount to stake. Capabilities activate automatically when your total stake reaches their thresholds.',
+        amountHelp: t('screen.StakingForm.stakeAmountHelp', undefined, 'Amount to stake. Capabilities activate automatically when your total stake reaches their thresholds.'),
         key: {
-            label: 'Signing public key',
-            help: '64-character hex-encoded Ed25519 public key. This key votes on the network on your behalf.',
+            label: t('screen.StakingForm.signingPublicKey', undefined, 'Signing public key'),
+            help: t('screen.StakingForm.stakeSigningKeyHelp', undefined, '64-character hex-encoded Ed25519 public key. This key votes on the network on your behalf.'),
         },
-        resultNoun: 'stake',
-        doneText: 'Stake broadcast. Activation takes effect after 6 BTC blocks.',
-        txidFallback: 'N/A',
+        resultNoun: t('screen.StakingForm.stakeNoun', undefined, 'stake'),
+        doneText: t('screen.StakingForm.stakeBroadcast', undefined, 'Stake broadcast. Activation takes effect after 6 BTC blocks.'),
+        txidFallback: t('screen.DeployContractForm.nA', undefined, 'N/A'),
     },
     'network:unstake': {
         wire: 'UNSTAKE',
         software: 'unstakeAction',
         hardware: 'unstakeActionHw',
-        verb: 'Unstake',
+        get verb() {
+            return t('components.confirmSummary.verbUnstake', undefined, 'Unstake');
+        },
         icon: Icon.UnlinkIcon,
         sectionIcon: Icon.UnlinkIcon,
-        formLabel: 'Unstake staking',
-        submitLabel: (single) => titleCase(single ? 'Unstake' : 'Review unstake'),
-        reviewTitle: titleCase('Review unstake'),
-        reviewLabel: 'Review unstake',
-        reviewSubmit: 'Unstake',
-        unsignedLabel: 'Create Unsigned Transaction',
-        failText: 'Unstake failed.',
+        formLabel: t('screen.StakingForm.unstakeStaking', undefined, 'Unstake staking'),
+        submitLabel: (single) => titleCase(single
+            ? t('components.confirmSummary.verbUnstake', undefined, 'Unstake')
+            : t('screen.StakingForm.reviewUnstake', undefined, 'Review unstake')),
+        reviewTitle: titleCase(t('screen.StakingForm.reviewUnstake', undefined, 'Review unstake')),
+        reviewLabel: t('screen.StakingForm.reviewUnstake', undefined, 'Review unstake'),
+        reviewSubmit: t('components.confirmSummary.verbUnstake', undefined, 'Unstake'),
+        unsignedLabel: t('publishFile.review.createUnsigned', undefined, 'Create Unsigned Transaction'),
+        failText: t('screen.StakingForm.unstakeFailed', undefined, 'Unstake failed.'),
         noAddress: NETWORK_NO_ADDRESS,
-        networkHelp: 'The chain your stake is on. Only networks that support staking are listed, and the From address and the fee are on the network you pick.',
+        networkHelp: t('screen.StakingForm.positionNetworkHelp', undefined, 'The chain your stake is on. Only networks that support staking are listed, and the From address and the fee are on the network you pick.'),
         amount: 'position',
-        amountHelp: 'The amount you choose enters the cooldown and returns after it; anything left stays staked under the signing public key below.',
-        key: { label: 'Signing public key' },
+        amountHelp: t('screen.StakingForm.unstakeAmountHelp', undefined, 'The amount you choose enters the cooldown and returns after it; anything left stays staked under the signing public key below.'),
+        key: {
+            get label() {
+                return t('screen.StakingForm.signingPublicKey', undefined, 'Signing public key');
+            },
+        },
         full: true,
-        resultNoun: 'unstake',
-        doneText: 'Unstake broadcast. The network will return your staked XCHAIN after the on-chain confirmation window.',
-        txidFallback: '(pending)',
+        resultNoun: t('screen.StakingForm.unstakeNoun', undefined, 'unstake'),
+        doneText: t('screen.StakingForm.unstakeBroadcast', undefined, 'Unstake broadcast. The network will return your staked XCHAIN after the on-chain confirmation window.'),
+        txidFallback: t('screen.StakingForm.pendingParenthetical', undefined, '(pending)'),
     },
     'network:claim-rewards': {
         wire: 'COLLECT',
         software: 'collectAction',
         hardware: 'collectActionHw',
-        verb: 'Claim Rewards',
+        get verb() {
+            return t('components.confirmSummary.verbClaimRewards', undefined, 'Claim Rewards');
+        },
         icon: Icon.StakeIcon,
         sectionIcon: Icon.StakeIcon,
-        formLabel: 'Claim Rewards staking',
-        submitLabel: (single) => titleCase(single ? 'Claim Rewards' : 'Review claim rewards'),
-        reviewTitle: titleCase('Review claim rewards'),
-        reviewLabel: 'Review claim rewards',
-        reviewSubmit: 'Claim Rewards',
-        unsignedLabel: 'Create Unsigned Transaction',
-        failText: 'Claim Rewards failed.',
+        formLabel: t('screen.StakingForm.claimRewardsStaking', undefined, 'Claim Rewards staking'),
+        submitLabel: (single) => titleCase(single
+            ? t('components.confirmSummary.verbClaimRewards', undefined, 'Claim Rewards')
+            : t('screen.StakingForm.reviewClaimRewards', undefined, 'Review claim rewards')),
+        reviewTitle: titleCase(t('screen.StakingForm.reviewClaimRewards', undefined, 'Review claim rewards')),
+        reviewLabel: t('screen.StakingForm.reviewClaimRewards', undefined, 'Review claim rewards'),
+        reviewSubmit: t('components.confirmSummary.verbClaimRewards', undefined, 'Claim Rewards'),
+        unsignedLabel: t('publishFile.review.createUnsigned', undefined, 'Create Unsigned Transaction'),
+        failText: t('screen.StakingForm.claimRewardsFailed', undefined, 'Claim Rewards failed.'),
         noAddress: NETWORK_NO_ADDRESS,
-        networkHelp: 'The chain your stake is on. Only networks that support staking are listed, and the From address and the fee are on the network you pick.',
+        networkHelp: t('screen.StakingForm.positionNetworkHelp', undefined, 'The chain your stake is on. Only networks that support staking are listed, and the From address and the fee are on the network you pick.'),
         amount: 'position',
-        amountHelp: 'Claimed rewards land in your balance, and rewards keep accruing after the claim. Any amount you leave unclaimed stays pending.',
+        amountHelp: t('screen.StakingForm.claimAmountHelp', undefined, 'Claimed rewards land in your balance, and rewards keep accruing after the claim. Any amount you leave unclaimed stays pending.'),
         key: null,
         full: true,
-        resultNoun: 'claim',
-        doneText: 'Claim broadcast. Pending rewards will be credited after the network records the action.',
-        txidFallback: '(pending)',
+        resultNoun: t('screen.StakingForm.claimNoun', undefined, 'claim'),
+        doneText: t('screen.StakingForm.claimBroadcast', undefined, 'Claim broadcast. Pending rewards will be credited after the network records the action.'),
+        txidFallback: t('screen.StakingForm.pendingParenthetical', undefined, '(pending)'),
     },
     'network:delegate': {
         wire: 'DELEGATE',
         software: 'delegateAction',
         hardware: 'delegateActionHw',
-        verb: 'Delegate Signing Key',
+        get verb() {
+            return t('components.confirmSummary.verbDelegateSigningKey', undefined, 'Delegate Signing Key');
+        },
         icon: Icon.KeyIcon,
         sectionIcon: Icon.KeyIcon,
-        formLabel: 'Delegate Signing Key',
-        submitLabel: (single) => titleCase(single ? 'Delegate Signing Key' : 'Review delegate signing key'),
-        reviewTitle: titleCase('Review delegate signing key'),
-        reviewLabel: 'Review delegate signing key',
-        reviewSubmit: 'Delegate Signing Key',
-        unsignedLabel: 'Create Unsigned Transaction: Delegate Signing Key',
-        failText: 'Delegate Signing Key failed.',
+        formLabel: t('components.confirmSummary.verbDelegateSigningKey', undefined, 'Delegate Signing Key'),
+        submitLabel: (single) => titleCase(single
+            ? t('components.confirmSummary.verbDelegateSigningKey', undefined, 'Delegate Signing Key')
+            : t('screen.StakingForm.reviewDelegateSigningKey', undefined, 'Review delegate signing key')),
+        reviewTitle: titleCase(t('screen.StakingForm.reviewDelegateSigningKey', undefined, 'Review delegate signing key')),
+        reviewLabel: t('screen.StakingForm.reviewDelegateSigningKey', undefined, 'Review delegate signing key'),
+        reviewSubmit: t('components.confirmSummary.verbDelegateSigningKey', undefined, 'Delegate Signing Key'),
+        unsignedLabel: t('screen.StakingForm.createUnsignedDelegate', undefined, 'Create Unsigned Transaction: Delegate Signing Key'),
+        failText: t('screen.StakingForm.delegateSigningKeyFailed', undefined, 'Delegate Signing Key failed.'),
         noAddress: NETWORK_NO_ADDRESS,
-        networkHelp: 'The chain the staked address is on. Only networks that support staking are listed, and the From address and the fee are on the network you pick.',
+        networkHelp: t('screen.StakingForm.delegationNetworkHelp', undefined, 'The chain the staked address is on. Only networks that support staking are listed, and the From address and the fee are on the network you pick.'),
         amount: null,
         key: {
-            label: 'New signing pubkey',
-            help: 'The 64-character hex Ed25519 public key that can sign hub actions for this address without moving its stake. It replaces any currently active delegation; revoke it later from staking details.',
+            label: t('screen.StakingForm.newSigningPubkey', undefined, 'New signing pubkey'),
+            help: t('screen.StakingForm.delegateSigningKeyHelp', undefined, 'The 64-character hex Ed25519 public key that can sign hub actions for this address without moving its stake. It replaces any currently active delegation; revoke it later from staking details.'),
         },
-        resultNoun: 'delegation',
-        doneText: 'Delegation broadcast. The new signing key becomes active after the network records the action.',
-        txidFallback: 'n/a',
+        resultNoun: t('screen.StakingForm.delegationNoun', undefined, 'delegation'),
+        doneText: t('screen.StakingForm.delegationBroadcast', undefined, 'Delegation broadcast. The new signing key becomes active after the network records the action.'),
+        txidFallback: t('governance.detail.notAvailable', undefined, 'n/a'),
     },
     'network:revoke': {
         wire: 'DELEGATE',
         software: 'revokeDelegationAction',
         hardware: 'revokeDelegationActionHw',
-        verb: 'Revoke Delegation',
+        get verb() {
+            return t('components.confirmSummary.verbRevokeDelegation', undefined, 'Revoke Delegation');
+        },
         icon: Icon.TrashIcon,
         sectionIcon: Icon.KeyIcon,
-        formLabel: 'Revoke Delegation',
-        submitLabel: (single) => titleCase(single ? 'Revoke Delegation' : 'Review revoke delegation'),
-        reviewTitle: titleCase('Review revoke delegation'),
-        reviewLabel: 'Review revoke delegation',
-        reviewSubmit: 'Revoke Delegation',
-        unsignedLabel: 'Create Unsigned Transaction: Revoke Delegation',
-        failText: 'Revoke Delegation failed.',
+        formLabel: t('components.confirmSummary.verbRevokeDelegation', undefined, 'Revoke Delegation'),
+        submitLabel: (single) => titleCase(single
+            ? t('components.confirmSummary.verbRevokeDelegation', undefined, 'Revoke Delegation')
+            : t('screen.StakingForm.reviewRevokeDelegation', undefined, 'Review revoke delegation')),
+        reviewTitle: titleCase(t('screen.StakingForm.reviewRevokeDelegation', undefined, 'Review revoke delegation')),
+        reviewLabel: t('screen.StakingForm.reviewRevokeDelegation', undefined, 'Review revoke delegation'),
+        reviewSubmit: t('components.confirmSummary.verbRevokeDelegation', undefined, 'Revoke Delegation'),
+        unsignedLabel: t('screen.StakingForm.createUnsignedRevoke', undefined, 'Create Unsigned Transaction: Revoke Delegation'),
+        failText: t('screen.StakingForm.revokeDelegationFailed', undefined, 'Revoke Delegation failed.'),
         noAddress: NETWORK_NO_ADDRESS,
-        networkHelp: 'The chain the staked address is on. Only networks that support staking are listed, and the From address and the fee are on the network you pick.',
+        networkHelp: t('screen.StakingForm.delegationNetworkHelp', undefined, 'The chain the staked address is on. Only networks that support staking are listed, and the From address and the fee are on the network you pick.'),
         amount: null,
         key: {
-            label: 'Signing pubkey to revoke',
-            help: 'The 64-character hex Ed25519 public key to stop signing hub actions for this address. Pre-filled with your most recent active delegation; change it to revoke a specific older key.',
+            label: t('screen.StakingForm.signingPubkeyToRevoke', undefined, 'Signing pubkey to revoke'),
+            help: t('screen.StakingForm.revokeSigningKeyHelp', undefined, 'The 64-character hex Ed25519 public key to stop signing hub actions for this address. Pre-filled with your most recent active delegation; change it to revoke a specific older key.'),
         },
-        resultNoun: 'revocation',
-        doneText: 'Revocation broadcast. The signing key will stop voting on your behalf once the network records the action.',
-        txidFallback: 'n/a',
+        resultNoun: t('screen.StakingForm.revocationNoun', undefined, 'revocation'),
+        doneText: t('screen.StakingForm.revocationBroadcast', undefined, 'Revocation broadcast. The signing key will stop voting on your behalf once the network records the action.'),
+        txidFallback: t('governance.detail.notAvailable', undefined, 'n/a'),
     },
     'contract:stake': {
         wire: 'STAKE',
         version: '3',
         software: 'contractStakeAction',
         hardware: 'contractStakeActionHw',
-        verb: 'Stake',
+        verb: t('components.confirmSummary.verbStake', undefined, 'Stake'),
         icon: Icon.StakeIcon,
         sectionIcon: Icon.StakeIcon,
-        formLabel: 'Contract stake',
-        submitLabel: () => 'Stake',
-        reviewTitle: 'Stake',
-        reviewLabel: 'Stake review',
-        reviewSubmit: 'Stake',
-        unsignedLabel: 'Create Unsigned Transaction',
-        failText: 'stake failed.',
+        formLabel: t('screen.StakingForm.contractStake', undefined, 'Contract stake'),
+        submitLabel: () => t('components.confirmSummary.verbStake', undefined, 'Stake'),
+        reviewTitle: t('components.confirmSummary.verbStake', undefined, 'Stake'),
+        reviewLabel: t('screen.StakingForm.stakeReview', undefined, 'Stake review'),
+        reviewSubmit: t('components.confirmSummary.verbStake', undefined, 'Stake'),
+        unsignedLabel: t('publishFile.review.createUnsigned', undefined, 'Create Unsigned Transaction'),
+        failText: t('screen.StakingForm.stakeFailedLower', undefined, 'stake failed.'),
         noAddress: STAKE_NO_ADDRESS,
         amount: 'contract',
-        amountHelp: "How much of the token to stake. Decimals must not exceed the token's precision.",
+        amountHelp: t('screen.StakingForm.contractStakeAmountHelp', undefined, "How much of the token to stake. Decimals must not exceed the token's precision."),
         key: {
-            label: 'Signing Key',
-            help: '64-character hex-encoded Ed25519 public key to associate with this stake. Re-staking with the same key tops up.',
+            label: t('screen.StakingForm.signingKeyTitle', undefined, 'Signing Key'),
+            help: t('screen.StakingForm.contractStakeSigningKeyHelp', undefined, '64-character hex-encoded Ed25519 public key to associate with this stake. Re-staking with the same key tops up.'),
         },
-        resultNoun: 'stake',
-        doneText: 'Stake submitted.',
-        txidFallback: '(pending)',
+        resultNoun: t('screen.StakingForm.stakeNoun', undefined, 'stake'),
+        doneText: t('screen.StakingForm.stakeSubmitted', undefined, 'Stake submitted.'),
+        txidFallback: t('screen.StakingForm.pendingParenthetical', undefined, '(pending)'),
     },
     'contract:unstake': {
         wire: 'UNSTAKE',
         version: '1',
         software: 'contractStakeAction',
         hardware: 'contractStakeActionHw',
-        verb: 'Unstake',
+        verb: t('components.confirmSummary.verbUnstake', undefined, 'Unstake'),
         icon: Icon.UnlinkIcon,
         sectionIcon: Icon.UnlinkIcon,
-        formLabel: 'Contract stake',
-        submitLabel: () => 'Unstake',
-        reviewTitle: 'Stake',
-        reviewLabel: 'Unstake review',
-        reviewSubmit: 'Unstake',
-        unsignedLabel: 'Create Unsigned Transaction',
-        failText: 'unstake failed.',
+        formLabel: t('screen.StakingForm.contractStake', undefined, 'Contract stake'),
+        submitLabel: () => t('components.confirmSummary.verbUnstake', undefined, 'Unstake'),
+        reviewTitle: t('components.confirmSummary.verbStake', undefined, 'Stake'),
+        reviewLabel: t('screen.StakingForm.unstakeReview', undefined, 'Unstake review'),
+        reviewSubmit: t('components.confirmSummary.verbUnstake', undefined, 'Unstake'),
+        unsignedLabel: t('publishFile.review.createUnsigned', undefined, 'Create Unsigned Transaction'),
+        failText: t('screen.StakingForm.unstakeFailedLower', undefined, 'unstake failed.'),
         noAddress: STAKE_NO_ADDRESS,
         amount: 'contract',
-        amountHelp: 'How much to unstake. Leave blank (or use Max) to unstake the full staked balance; the rest stays staked.',
+        amountHelp: t('screen.StakingForm.contractUnstakeAmountHelp', undefined, 'How much to unstake. Leave blank (or use Max) to unstake the full staked balance; the rest stays staked.'),
         key: {
-            label: 'Signing Key',
-            help: '64-character hex-encoded Ed25519 public key identifying which contract-stake to begin cooldown for.',
+            label: t('screen.StakingForm.signingKeyTitle', undefined, 'Signing Key'),
+            help: t('screen.StakingForm.contractUnstakeSigningKeyHelp', undefined, '64-character hex-encoded Ed25519 public key identifying which contract-stake to begin cooldown for.'),
         },
-        resultNoun: 'unstake',
-        doneText: 'Unstake submitted.',
-        txidFallback: '(pending)',
+        resultNoun: t('screen.StakingForm.unstakeNoun', undefined, 'unstake'),
+        doneText: t('screen.StakingForm.unstakeSubmitted', undefined, 'Unstake submitted.'),
+        txidFallback: t('screen.StakingForm.pendingParenthetical', undefined, '(pending)'),
     },
     'contract:delegate': {
         wire: 'DELEGATE',
         version: '1',
         software: 'contractStakeAction',
         hardware: 'contractStakeActionHw',
-        verb: 'Delegate',
+        verb: t('components.confirmSummary.verbDelegate', undefined, 'Delegate'),
         icon: Icon.KeyIcon,
         sectionIcon: Icon.KeyIcon,
-        formLabel: 'Contract stake',
-        submitLabel: () => 'Delegate Key',
-        reviewTitle: 'Stake',
-        reviewLabel: 'Delegate review',
-        reviewSubmit: 'Delegate',
-        unsignedLabel: 'Create Unsigned Transaction',
-        failText: 'delegate failed.',
+        formLabel: t('screen.StakingForm.contractStake', undefined, 'Contract stake'),
+        submitLabel: () => t('screen.StakingForm.delegateKey', undefined, 'Delegate Key'),
+        reviewTitle: t('components.confirmSummary.verbStake', undefined, 'Stake'),
+        reviewLabel: t('screen.StakingForm.delegateReview', undefined, 'Delegate review'),
+        reviewSubmit: t('components.confirmSummary.verbDelegate', undefined, 'Delegate'),
+        unsignedLabel: t('publishFile.review.createUnsigned', undefined, 'Create Unsigned Transaction'),
+        failText: t('screen.StakingForm.delegateFailedLower', undefined, 'delegate failed.'),
         noAddress: STAKE_NO_ADDRESS,
         amount: null,
         key: {
-            label: 'New Signing Key',
-            help: '64-character hex-encoded Ed25519 public key to rotate to. Generate one offline; this wallet does not auto-generate validator keys.',
+            label: t('screen.StakingForm.newSigningKeyTitle', undefined, 'New Signing Key'),
+            help: t('screen.StakingForm.contractDelegateSigningKeyHelp', undefined, "64-character hex-encoded Ed25519 public key to rotate to. Generate one offline; this wallet doesn't auto-generate validator keys."),
         },
-        resultNoun: 'delegation',
-        doneText: 'Delegation submitted.',
-        txidFallback: '(pending)',
+        resultNoun: t('screen.StakingForm.delegationNoun', undefined, 'delegation'),
+        doneText: t('screen.StakingForm.delegationSubmitted', undefined, 'Delegation submitted.'),
+        txidFallback: t('screen.StakingForm.pendingParenthetical', undefined, '(pending)'),
     },
 };
 
@@ -572,6 +615,7 @@ export function StakingForm({
         /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
     );
     const [password, setPassword] = useState('');
+    const keyProof = useStakingKeyProof();
 
     // --- Stage, pickers and errors -----------------------------------------
     const [stage, setStage] = useState(/** @type {'form' | 'review' | 'submitting' | 'done'} */ ('form'));
@@ -620,7 +664,7 @@ export function StakingForm({
             dropKey(['prefill', 'seed']);
             if (tickSeededRef.current && (next.kind !== 'contract' || next.contractActionIndex !== target.contractActionIndex)) {
                 tickSeededRef.current = false;
-                setTick('XCHAIN');
+                setTick('XCHAIN'); // i18n-ignore: protocol ticker
             }
         }
         setTarget(next);
@@ -679,8 +723,8 @@ export function StakingForm({
             .catch((err) => {
                 if (cancelled) return;
                 setLoadError(kindRef.current === 'contract'
-                    ? userFacingMessage(err, 'Failed to load addresses.')
-                    : readFailureMessage(err, 'load your staking addresses'));
+                    ? userFacingMessage(err, t('composeMessage.loadFailed', undefined, 'Failed to load addresses.'))
+                    : readFailureMessage(err, t('screen.StakingForm.loadStakingAddresses', undefined, 'load your staking addresses')));
             });
         return () => { cancelled = true; };
     }, [walletId, chainId, messaging]);
@@ -726,7 +770,7 @@ export function StakingForm({
                 if (cancelled) return;
                 const row = resp?.row || resp?.rows?.[0] || resp;
                 if (!row) {
-                    setContractLoadError('Could not load target contract metadata.');
+                    setContractLoadError(t('screen.StakingForm.couldNotLoadContractMetadata', undefined, "Couldn't load target contract metadata."));
                     return;
                 }
                 const cooldown = row.cooldown_blocks ?? row.COOLDOWN_BLOCKS ?? null;
@@ -741,7 +785,7 @@ export function StakingForm({
                 });
             })
             .catch((err) => {
-                if (!cancelled) setContractLoadError(readFailureMessage(err, 'load contract metadata'));
+                if (!cancelled) setContractLoadError(readFailureMessage(err, t('screen.StakingForm.loadContractMetadata', undefined, 'load contract metadata')));
             });
         return () => { cancelled = true; };
     }, [isContract, walletId, chainId, contractActionIndex, messaging]);
@@ -918,7 +962,7 @@ export function StakingForm({
             } catch (err) {
                 if (!cancelled) {
                     setPositions(null);
-                    setPositionsError(readFailureMessage(err, 'load the available staking balance'));
+                    setPositionsError(readFailureMessage(err, t('screen.StakingForm.loadAvailableStakingBalance', undefined, 'load the available staking balance')));
                 }
             }
         }
@@ -1093,7 +1137,11 @@ export function StakingForm({
                     || row?.DEACTIVATION_BLOCK != null
                 ));
                 if (needsHeight && (height == null || !Number.isFinite(Number(height)) || Number(height) < 0)) {
-                    setPrefillError('Could not verify which delegation is currently active. Enter the signing public key manually.');
+                    setPrefillError(t(
+                        'screen.StakingForm.activeDelegationUnknown',
+                        undefined,
+                        "Couldn't verify which delegation is currently active. Enter the signing public key manually.",
+                    ));
                     return;
                 }
                 const latest = latestEffectiveStakingRow(rows, height);
@@ -1105,7 +1153,11 @@ export function StakingForm({
             })
             .catch((err) => {
                 if (!cancelled) setPrefillError(
-                    `${readFailureMessage(err, 'load the current delegation')} Enter the signing public key manually.`,
+                    t(
+                        'screen.StakingForm.loadDelegationError',
+                        { error: readFailureMessage(err, t('screen.StakingForm.loadCurrentDelegation', undefined, 'load the current delegation')) },
+                        '{error} Enter the signing public key manually.',
+                    ),
                 );
             });
         return () => { cancelled = true; };
@@ -1246,61 +1298,65 @@ export function StakingForm({
     function checkNetworkStake() {
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
         if (feeStop) return [feeStop.formError, 'fee'];
-        if (!fromAddress) return ['No source address available.', 'from'];
+        if (!fromAddress) return [t('unbindForm.noSourceSelected', undefined, 'No source address available.'), 'from'];
         const amt = amount.trim();
-        if (!amt) return ['Enter an amount to stake.'];
-        if (!/^[0-9]+(\.[0-9]+)?$/.test(amt)) return ['Amount must be a positive number.'];
-        if (Number(amt) <= 0) return ['Amount must be greater than zero.'];
-        if ((amt.split('.')[1] || '').length > 8) return ['Amount can have at most 8 decimal places.'];
+        if (!amt) return [t('screen.StakingForm.enterAmountToStake', undefined, 'Enter an amount to stake.')];
+        if (!/^[0-9]+(\.[0-9]+)?$/.test(amt)) return [t('screen.DestroyForm.amountMustBeAPositiveNumber', undefined, 'Amount must be a positive number.')];
+        if (Number(amt) <= 0) return [t('screen.StakingForm.amountGreaterThanZero', undefined, 'Amount must be greater than zero.')];
+        if ((amt.split('.')[1] || '').length > 8) return [t('screen.StakingForm.amountEightDecimals', undefined, 'Amount can have at most 8 decimal places.')];
         if (tickAmtBalance != null && compareDecimalStrings(amt, tickAmtBalance) === 1) {
-            return [`Amount exceeds the ${formatWithThousands(tickAmtBalance)} XCHAIN available.`];
+            return [t('screen.StakingForm.amountExceedsXchainAvailable', { amount: formatWithThousands(tickAmtBalance) }, 'Amount exceeds the {amount} XCHAIN available.')];
         }
         const pk = signingPubkey.trim();
-        if (!pk) return ['Enter the signing public key.'];
-        if (!HEX64.test(pk)) return ['Signing public key must be exactly 64 hexadecimal characters (Ed25519).'];
+        if (!pk) return [t('screen.StakingForm.enterSigningPublicKey', undefined, 'Enter the signing public key.')];
+        if (!HEX64.test(pk)) return [t('screen.StakingForm.signingKey64Ed25519', undefined, 'Signing public key must be exactly 64 hexadecimal characters (Ed25519).')];
         return null;
     }
 
     function checkPosition() {
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
         if (feeStop) return [feeStop.formError, 'fee'];
-        if (!fromAddress) return ['No source address available.', 'from'];
+        if (!fromAddress) return [t('unbindForm.noSourceSelected', undefined, 'No source address available.'), 'from'];
         if (isUnstake) {
-            if (!HEX64.test(signingPubkey.trim())) return ['Signing public key must be exactly 64 hexadecimal characters.'];
+            if (!HEX64.test(signingPubkey.trim())) return [t('screen.StakingForm.signingKey64', undefined, 'Signing public key must be exactly 64 hexadecimal characters.')];
             if (selectedUnlockHeight !== null) {
-                return [`This stake cannot be unstaked until block ${formatWithThousands(String(selectedUnlockHeight))}.`];
+                return [t(
+                    'screen.StakingForm.stakeLockedUntilBlock',
+                    { height: formatWithThousands(String(selectedUnlockHeight)) },
+                    "This stake can't be unstaked until block {height}.",
+                )];
             }
         }
         if (!totalKnown) return [TOTAL_LOADING_MESSAGE[isUnstake ? 'unstake' : 'claim']];
         const normalized = positionParams.normalizedAmount;
-        if (!normalized) return ['Enter an amount.'];
-        if (!/^[0-9]+(\.[0-9]+)?$/.test(normalized)) return ['Amount must be a positive number.'];
-        if (compareAmounts(normalized, '0') !== 1) return ['Amount must be greater than zero.'];
+        if (!normalized) return [t('screen.StakingForm.enterAmount', undefined, 'Enter an amount.')];
+        if (!/^[0-9]+(\.[0-9]+)?$/.test(normalized)) return [t('screen.DestroyForm.amountMustBeAPositiveNumber', undefined, 'Amount must be a positive number.')];
+        if (compareAmounts(normalized, '0') !== 1) return [t('screen.StakingForm.amountGreaterThanZero', undefined, 'Amount must be greater than zero.')];
         if ((normalized.split('.')[1] || '').length > 8 || !positionParams.amountValid) {
-            return ['Amount can have at most 8 decimal places.'];
+            return [t('screen.StakingForm.amountEightDecimals', undefined, 'Amount can have at most 8 decimal places.')];
         }
         if (availableAmt != null && compareAmounts(normalized, availableAmt) === 1) {
-            return [`Amount exceeds the ${formatWithThousands(String(availableAmt))} XCHAIN available.`];
+            return [t('screen.StakingForm.amountExceedsXchainAvailable', { amount: formatWithThousands(String(availableAmt)) }, 'Amount exceeds the {amount} XCHAIN available.')];
         }
         return null;
     }
 
     function checkDelegation() {
-        if (!fromAddress) return ['No source address available.', 'from'];
+        if (!fromAddress) return [t('unbindForm.noSourceSelected', undefined, 'No source address available.'), 'from'];
         if (!descriptor?.coin || !descriptor?.networkKind || !isValidAddressForChain(
             fromAddress.address,
             descriptor.coin,
             descriptor.networkKind,
         )) {
-            return ['The selected source address is not valid for this network.', 'from'];
+            return [t('screen.ControllerBindForm.sourceInvalid', undefined, "The selected source address isn't valid for this network."), 'from'];
         }
         const pk = signingPubkey.trim();
         if (!pk) {
             return [currentAction === 'delegate'
-                ? 'Enter the new signing public key.'
-                : 'Enter the signing public key to revoke.'];
+                ? t('screen.StakingForm.enterNewSigningPublicKey', undefined, 'Enter the new signing public key.')
+                : t('screen.StakingForm.enterSigningKeyToRevoke', undefined, 'Enter the signing public key to revoke.')];
         }
-        if (!HEX64.test(pk)) return ['Signing pubkey must be exactly 64 hex characters (Ed25519 public key).'];
+        if (!HEX64.test(pk)) return [t('screen.StakingForm.signingPubkey64Hex', undefined, 'Signing pubkey must be exactly 64 hex characters (Ed25519 public key).')];
         // A revoke names a key already on chain, whatever it is; a new delegation must be able to sign.
         const keyStop = currentAction === 'delegate' ? signingKeyRefusal(pk) : null;
         if (keyStop) return [keyStop];
@@ -1312,35 +1368,38 @@ export function StakingForm({
     function checkContract() {
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
         if (feeStop) return [feeStop.formError, 'fee'];
-        if (!fromAddress) return ['No Bitcoin address available to stake from.', 'from'];
+        if (!fromAddress) return [t('screen.StakingForm.noBitcoinAddress', undefined, 'No Bitcoin address available to stake from.'), 'from'];
         if (!/^[1-9]\d*$/.test(String(contractActionIndex ?? '').trim())) {
-            return ['Contract ID must be a positive whole number.'];
+            return [t('screen.StakingForm.contractIdPositiveWhole', undefined, 'Contract ID must be a positive whole number.')];
         }
-        if (!contractMeta?.valid) return ['Target contract is not stakeable (no cooldown configured at deploy time).'];
+        if (!contractMeta?.valid) return [t('screen.StakingForm.contractNotStakeable', undefined, "Target contract isn't stakeable (no cooldown configured at deploy time).")];
         if (!actionParams.SIGNING_PUBKEY || !HEX64.test(actionParams.SIGNING_PUBKEY)) {
-            return [`${currentAction === 'delegate' ? 'The new signing key' : 'The signing key'} must be exactly 64 characters, using only the digits 0-9 and the letters a-f (upper or lower case).`];
+            const keyLabel = currentAction === 'delegate'
+                ? t('screen.StakingForm.theNewSigningKey', undefined, 'The new signing key')
+                : t('screen.StakingForm.theSigningKey', undefined, 'The signing key');
+            return [t('screen.StakingForm.signingKeyInvalidCharacters', { key: keyLabel }, '{key} must be exactly 64 characters, using only the digits 0-9 and the letters a-f (upper or lower case).')];
         }
-        if (!actionParams.TICK) return ['Token ticker is required.'];
+        if (!actionParams.TICK) return [t('screen.StakingForm.tokenTickerRequired', undefined, 'Token ticker is required.')];
         if (currentAction === 'stake') {
             if (!actionParams.AMOUNT || !/^[0-9]+(\.[0-9]+)?$/.test(actionParams.AMOUNT)
                 || compareAmounts(actionParams.AMOUNT, '0') !== 1) {
-                return ['Amount must be a positive decimal.'];
+                return [t('screen.StakingForm.amountPositiveDecimal', undefined, 'Amount must be a positive decimal.')];
             }
             const precisionError = tokenAmountPrecisionError(actionParams.AMOUNT, { divisibility: tokenDivisibility, tick });
             if (precisionError) return [precisionError];
             if (tickAmtBalance != null && compareAmounts(actionParams.AMOUNT, tickAmtBalance) === 1) {
-                return [`Amount exceeds the ${formatWithThousands(String(tickAmtBalance))} ${tick.trim().toUpperCase()} available.`];
+                return [t('screen.StakingForm.amountExceedsTokenAvailable', { amount: formatWithThousands(String(tickAmtBalance)), tick: tick.trim().toUpperCase() }, 'Amount exceeds the {amount} {tick} available.')];
             }
         }
         if (currentAction === 'unstake' && amount.trim() !== '') {
             const amt = amount.trim();
             if (!/^[0-9]+(\.[0-9]+)?$/.test(amt) || compareAmounts(amt, '0') !== 1) {
-                return ['Amount must be a positive decimal (or leave it blank to unstake everything).'];
+                return [t('screen.StakingForm.amountPositiveOrBlank', undefined, 'Amount must be a positive decimal (or leave it blank to unstake everything).')];
             }
             const precisionError = tokenAmountPrecisionError(amt, { divisibility: tokenDivisibility, tick });
             if (precisionError) return [precisionError];
             if (stakedAvailable != null && compareAmounts(amt, stakedAvailable) === 1) {
-                return [`Amount exceeds the ${formatWithThousands(String(stakedAvailable))} ${tick.trim().toUpperCase()} staked on this contract.`];
+                return [t('screen.StakingForm.amountExceedsContractStake', { amount: formatWithThousands(String(stakedAvailable)), tick: tick.trim().toUpperCase() }, 'Amount exceeds the {amount} {tick} staked on this contract.')];
             }
         }
         return null;
@@ -1357,10 +1416,15 @@ export function StakingForm({
                 : isPosition ? checkPosition()
                     : checkDelegation();
         if (stop) { fail(stop[0], stop[1] || 'main'); return; }
+        const proved = keyProof.prove({
+            plan: keyProofPlan({ isContract, isNetworkStake, currentAction, stakeMode }),
+            chainId, descriptor, source: fromAddress.address, params: { ...actionParams },
+        });
+        if (proved.error) { fail(proved.error); return; }
         setFormError(null);
         const request = isPosition
             ? { params: { ...actionParams }, full: positionParams.isWholeAmount, availableAmt: String(availableAmt) }
-            : { params: { ...actionParams } };
+            : { params: proved.params };
         setReviewRequest(request);
         if (singleEncode) { void openConfirmScreen(request); return; }
         setStage('review');
@@ -1370,7 +1434,7 @@ export function StakingForm({
     // byte-identical prebuilt PSBT. Reject is a calm no-op back to the form.
     async function openConfirmScreen(request) {
         if (!request?.params) {
-            fail('Enter an amount greater than zero, with at most 8 decimal places.');
+            fail(t('screen.StakingForm.enterValidAmount', undefined, 'Enter an amount greater than zero, with at most 8 decimal places.'));
             return;
         }
         if (demoGuard.blocked) { demoGuard.refuse?.(); return; }
@@ -1420,7 +1484,7 @@ export function StakingForm({
             ...(isPosition ? { full: positionParams.isWholeAmount, availableAmt: String(availableAmt) } : {}),
         } : null);
         if (!request?.params) {
-            fail('Enter an amount greater than zero, with at most 8 decimal places.');
+            fail(t('screen.StakingForm.enterValidAmount', undefined, 'Enter an amount greater than zero, with at most 8 decimal places.'));
             return;
         }
         if (!isWatcherMode && !isHwSource && (!signerReady && password.length === 0)) return;
@@ -1458,7 +1522,7 @@ export function StakingForm({
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
                 isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
                     : submitFailureMessage(err, {
                         chainId, coinTicker, fallback: err?.message || cfg.failText,
                     }),
@@ -1496,7 +1560,8 @@ export function StakingForm({
     const reviewing = stage === 'review' || stage === 'submitting';
     // The page title follows the Action field (its label: Stake, Unstake,
     // Claim, Delegate, Revoke); the review step keeps its own title.
-    const actionLabel = ACTIONS[kind].find((item) => item.id === currentAction)?.label || 'Stake';
+    const actionLabel = ACTIONS[kind].find((item) => item.id === currentAction)?.label
+        || t('components.confirmSummary.verbStake', undefined, 'Stake');
     const pageTitle = reviewing ? cfg.reviewTitle : actionLabel;
     // The window title names the same heading (U25).
     useDocumentTitleSection(pageTitle);
@@ -1505,7 +1570,9 @@ export function StakingForm({
             onBack={stage === 'review' ? leaveReview : onBack}
             nested={reviewing}
             backDisabled={stage === 'submitting' || actionConfirm.composing}
-            {...(isContract ? { backLabel: stage === 'review' ? 'Back to edit' : 'Back to contract' } : {})}
+            {...(isContract ? { backLabel: stage === 'review'
+                ? t('screen.StakingForm.backToEdit', undefined, 'Back to edit')
+                : t('screen.StakingForm.backToContract', undefined, 'Back to contract') } : {})}
             title={pageTitle}
         />
     );
@@ -1544,17 +1611,17 @@ export function StakingForm({
     }
 
     const targetField = {
-        label: 'Stake On',
+        label: t('screen.StakingForm.stakeOn', undefined, 'Stake On'),
         help: isContract
-            ? 'The contract this stake is locked in. Use the list icon to stake on another contract or on the network.'
-            : 'Validator staking: your XCHAIN backs the network on this chain and earns rewards. Use the list icon to stake on a contract instead.',
+            ? t('screen.StakingForm.contractTargetHelp', undefined, 'The contract this stake is locked in. Use the list icon to stake on another contract or on the network.')
+            : t('screen.StakingForm.validatorTargetHelp', undefined, 'Validator staking: your XCHAIN backs the network on this chain and earns rewards. Use the list icon to stake on a contract instead.'),
         onPick: () => setPickerStep('chooser'),
-        pickLabel: 'Choose what to stake on',
+        pickLabel: t('screen.StakingForm.chooseStakeTarget', undefined, 'Choose what to stake on'),
     };
     const actions = ACTIONS[kind];
     const toggle = isContract ? (
         <SegmentedControl
-            aria-label="Action"
+            aria-label={t('actionDetail.title', undefined, 'Action')}
             value={currentAction}
             onChange={switchAction}
             items={actions.map(({ id, label, Glyph }) => ({
@@ -1564,7 +1631,7 @@ export function StakingForm({
         />
     ) : (
         <IconSelect
-            label="Action"
+            label={t('actionDetail.title', undefined, 'Action')}
             help={NETWORK_ACTION_HELP}
             value={currentAction}
             onChange={switchAction}
@@ -1576,7 +1643,7 @@ export function StakingForm({
     // The load error, the loading line, the not-stakeable notice and every
     // result lay out through FormPage like the form itself, so no state
     // draws straight into the Screen box.
-    const pageLabel = isContract ? 'Contract stake' : cfg.formLabel;
+    const pageLabel = isContract ? t('screen.StakingForm.contractStake', undefined, 'Contract stake') : cfg.formLabel;
     const shownLoadError = loadError || (noAddress ? cfg.noAddress : null) || (isContract ? contractLoadError : null);
     if (shownLoadError) {
         return wrap(
@@ -1586,7 +1653,9 @@ export function StakingForm({
     if (!addressesByChain || (isContract && !contractMeta)) {
         return wrap(
             <FormPage label={pageLabel}>
-                <p className={styles.hint}>{isContract ? 'Loading…' : 'Loading addresses…'}</p>
+                <p className={styles.hint}>{isContract
+                    ? t('common.loading', undefined, 'Loading…')
+                    : t('execute.loadingAddresses', undefined, 'Loading addresses…')}</p>
             </FormPage>,
         );
     }
@@ -1596,9 +1665,7 @@ export function StakingForm({
                 label={pageLabel}
                 status={(
                     <StatusMessage variant="error">
-                        Contract #{contractActionIndex} is not stakeable. Its deploy
-                        transaction did not set a cooldown duration. Staking is only
-                        available on contracts that explicitly opted in at deploy time.
+                        {t('screen.StakingForm.notStakeableBody', { index: contractActionIndex }, "Contract #{index} isn't stakeable. Its deploy transaction did not set a cooldown duration. Staking is only available on contracts that explicitly opted in at deploy time.")}
                     </StatusMessage>
                 )}
             >
@@ -1606,7 +1673,7 @@ export function StakingForm({
                     never a dead end. */}
                 <TargetField
                     {...targetField}
-                    targetName={contractMeta.name || 'Unnamed contract'}
+                    targetName={contractMeta.name || t('screen.DeployContractForm.unnamedContract', undefined, 'Unnamed contract')}
                     detail={`#${contractActionIndex}`}
                 />
             </FormPage>,
@@ -1620,14 +1687,14 @@ export function StakingForm({
         // done screen below reports it as a completed action.
         if (result?.queued) {
             return wrap(
-                <FormPage label={`Queued ${cfg.resultNoun} transaction`}>
+                <FormPage label={t('screen.StakingForm.queuedTransaction', { resultNoun: cfg.resultNoun }, 'Queued {resultNoun} transaction')}>
                     <ResultScreen state="signed-not-broadcast" onDone={onBack} unsaved={result.unsaved} />
                 </FormPage>,
             );
         }
         if (result?.psbtHex && !txid) {
             return wrap(
-                <FormPage label={`Unsigned ${cfg.resultNoun} transaction`}>
+                <FormPage label={t('screen.StakingForm.unsignedTransaction', { resultNoun: cfg.resultNoun }, 'Unsigned {resultNoun} transaction')}>
                     <ResultScreen
                         state="unsigned"
                         result={result}
@@ -1639,15 +1706,15 @@ export function StakingForm({
         }
         return wrap(
             <FormPage
-                label={`${titleCase(cfg.resultNoun)} result`}
-                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>}
+                label={t('screen.StakingForm.actionResult', { resultNoun: titleCase(cfg.resultNoun) }, '{resultNoun} result')}
+                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done')}</Button>}
             >
                 <p className={styles.summary}>
                     {cfg.doneText}
-                    {isContract ? ' The transaction was broadcast; the network will record it shortly.' : null}
+                    {isContract ? t('screen.StakingForm.transactionBroadcast', undefined, ' The transaction was broadcast; the network will record it shortly.') : null}
                 </p>
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>Transaction ID</dt>
+                    <dt className={styles.detailsLabel}>{t('send.txid', undefined, 'Transaction ID')}</dt>
                     <dd className={styles.detailsValue}>{String(txid || cfg.txidFallback)}</dd>
                 </dl>
             </FormPage>,
@@ -1656,17 +1723,17 @@ export function StakingForm({
 
     const feeRow = (
         <>
-            <dt className={styles.detailsLabel}>Network fee</dt>
+            <dt className={styles.detailsLabel}>{t('send.networkFee', undefined, 'Network fee')}</dt>
             <dd className={styles.detailsValue}>
                 {feeEstimate
                     ? `${feeEstimate.coinAmount} ${coinTicker}${feeEstimate.rate ? ` (${feeEstimate.rate})` : ''}`
-                    : 'Estimate unavailable'}
+                    : t('screen.StakingForm.estimateUnavailable', undefined, 'Estimate unavailable')}
             </dd>
         </>
     );
     const networkRow = descriptor ? (
         <>
-            <dt className={styles.detailsLabel}>Network</dt>
+            <dt className={styles.detailsLabel}>{t('send.fields.chain', undefined, 'Network')}</dt>
             <dd className={styles.detailsValue}><ChainBadge descriptor={descriptor} size="sm" /></dd>
         </>
     ) : null;
@@ -1674,26 +1741,35 @@ export function StakingForm({
     function reviewBody(request) {
         const params = request.params || {};
         if (isNetworkStake) {
-            const verb = params.VERSION === '2' ? 'Top up' : 'Stake';
+            const verb = params.VERSION === '2'
+                ? t('screen.StakingForm.topUp', undefined, 'Top up')
+                : t('components.confirmSummary.verbStake', undefined, 'Stake');
             return {
-                summary: <>{verb} {params.AMOUNT} XCHAIN for signing public key{' '}{params.SIGNING_PUBKEY.slice(0, 12)}….</>,
+                summary: t(
+                    'screen.StakingForm.networkStakeSummary',
+                    { verb, amount: params.AMOUNT, signingPublicKey: params.SIGNING_PUBKEY.slice(0, 12) },
+                    '{verb} {amount} XCHAIN for signing public key {signingPublicKey}….',
+                ),
                 rows: (
                     <>
                         {networkRow}
-                        <dt className={styles.detailsLabel}>From</dt>
+                        <dt className={styles.detailsLabel}>{t('send.fields.from', undefined, 'From')}</dt>
                         <dd className={styles.detailsValue}><AddressText address={fromAddress.address} /></dd>
-                        <dt className={styles.detailsLabel}>Mode</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.StakingForm.mode', undefined, 'Mode')}</dt>
                         <dd className={styles.detailsValue}>
-                            {params.VERSION === '2' ? 'Top up an existing stake' : 'New stake'}
+                            {params.VERSION === '2'
+                                ? t('screen.StakingForm.topUpExistingStake', undefined, 'Top up an existing stake')
+                                : t('screen.StakingForm.newStake', undefined, 'New stake')}
                         </dd>
-                        <dt className={styles.detailsLabel}>Signing public key</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.StakingForm.signingPublicKey', undefined, 'Signing public key')}</dt>
                         <dd className={styles.detailsValue} style={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
                             {params.SIGNING_PUBKEY}
                         </dd>
-                        <dt className={styles.detailsLabel}>Amount</dt>
+                        <dt className={styles.detailsLabel}>{t('send.fields.amount', undefined, 'Amount')}</dt>
+                        {/* i18n-ignore: protocol ticker */}
                         <dd className={styles.detailsValue}>{params.AMOUNT} XCHAIN</dd>
-                        <dt className={styles.detailsLabel}>Activation</dt>
-                        <dd className={styles.detailsValue}>After 6 BTC blocks</dd>
+                        <dt className={styles.detailsLabel}>{t('screen.StakingForm.activation', undefined, 'Activation')}</dt>
+                        <dd className={styles.detailsValue}>{t('screen.StakingForm.afterSixBtcBlocks', undefined, 'After 6 BTC blocks')}</dd>
                         {feeRow}
                     </>
                 ),
@@ -1704,25 +1780,46 @@ export function StakingForm({
             return {
                 summary: isUnstake
                     ? (isPartial
-                        ? `Unstake ${formatWithThousands(params.AMOUNT)} XCHAIN from signing public key ${params.SIGNING_PUBKEY?.slice(0, 12)}. The rest stays staked; the unstaked amount returns after the cooldown.`
-                        : `Unstake signing public key ${params.SIGNING_PUBKEY?.slice(0, 12)}. The full active balance for this public key returns after the cooldown.`)
+                        ? t(
+                            'screen.StakingForm.partialUnstakeSummary',
+                            { amount: formatWithThousands(params.AMOUNT), signingPublicKey: params.SIGNING_PUBKEY?.slice(0, 12) },
+                            'Unstake {amount} XCHAIN from signing public key {signingPublicKey}. The rest stays staked; the unstaked amount returns after the cooldown.',
+                        )
+                        : t(
+                            'screen.StakingForm.fullUnstakeSummary',
+                            { signingPublicKey: params.SIGNING_PUBKEY?.slice(0, 12) },
+                            'Unstake signing public key {signingPublicKey}. The full active balance for this public key returns after the cooldown.',
+                        ))
                     : (isPartial
-                        ? `Claim ${formatWithThousands(params.AMOUNT)} XCHAIN of the pending staking rewards for this address; the rest stays pending.`
-                        : 'Claim all pending staking rewards for this address.'),
+                        ? t(
+                            'screen.StakingForm.partialClaimSummary',
+                            { amount: formatWithThousands(params.AMOUNT) },
+                            'Claim {amount} XCHAIN of the pending staking rewards for this address; the rest stays pending.',
+                        )
+                        : t('screen.StakingForm.fullClaimSummary', undefined, 'Claim all pending staking rewards for this address.')),
                 rows: (
                     <>
-                        <dt className={styles.detailsLabel}>Amount</dt>
+                        <dt className={styles.detailsLabel}>{t('send.fields.amount', undefined, 'Amount')}</dt>
                         <dd className={styles.detailsValue}>
                             {isPartial
-                                ? `${formatWithThousands(params.AMOUNT)} XCHAIN`
-                                : `${formatWithThousands(request.availableAmt)} XCHAIN (full ${isUnstake ? 'balance' : 'pending rewards'})`}
+                                ? t('screen.StakingForm.xchainAmount', { amount: formatWithThousands(params.AMOUNT) }, '{amount} XCHAIN')
+                                : t(
+                                    'screen.StakingForm.fullXchainAmount',
+                                    {
+                                        amount: formatWithThousands(request.availableAmt),
+                                        total: isUnstake
+                                            ? t('screen.StakingForm.balance', undefined, 'balance')
+                                            : t('screen.StakingForm.pendingRewards', undefined, 'pending rewards'),
+                                    },
+                                    '{amount} XCHAIN (full {total})',
+                                )}
                         </dd>
                         {networkRow}
-                        <dt className={styles.detailsLabel}>From</dt>
+                        <dt className={styles.detailsLabel}>{t('send.fields.from', undefined, 'From')}</dt>
                         <dd className={styles.detailsValue}><AddressText address={fromAddress.address} /></dd>
                         {isUnstake ? (
                             <>
-                                <dt className={styles.detailsLabel}>Signing public key</dt>
+                                <dt className={styles.detailsLabel}>{t('screen.StakingForm.signingPublicKey', undefined, 'Signing public key')}</dt>
                                 <dd className={styles.detailsValue} style={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
                                     {params.SIGNING_PUBKEY}
                                 </dd>
@@ -1737,15 +1834,17 @@ export function StakingForm({
             const shownPubkey = params.NEW_SIGNING_PUBKEY || params.SIGNING_PUBKEY;
             return {
                 summary: currentAction === 'delegate'
-                    ? `Delegate hub-signing authority to ${shownPubkey.slice(0, 12)}…`
-                    : `Revoke the delegated signing key ${shownPubkey.slice(0, 12)}…`,
+                    ? t('screen.StakingForm.delegateAuthoritySummary', { signingPublicKey: shownPubkey.slice(0, 12) }, 'Delegate hub-signing authority to {signingPublicKey}…')
+                    : t('screen.StakingForm.revokeKeySummary', { signingPublicKey: shownPubkey.slice(0, 12) }, 'Revoke the delegated signing key {signingPublicKey}…'),
                 rows: (
                     <>
                         {networkRow}
-                        <dt className={styles.detailsLabel}>From</dt>
+                        <dt className={styles.detailsLabel}>{t('send.fields.from', undefined, 'From')}</dt>
                         <dd className={styles.detailsValue}><AddressText address={fromAddress.address} /></dd>
                         <dt className={styles.detailsLabel}>
-                            {currentAction === 'delegate' ? 'New signing pubkey' : 'Signing pubkey'}
+                            {currentAction === 'delegate'
+                                ? t('screen.StakingForm.newSigningPubkey', undefined, 'New signing pubkey')
+                                : t('screen.StakingForm.signingPubkey', undefined, 'Signing pubkey')}
                         </dt>
                         <dd className={styles.detailsValue} style={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
                             {shownPubkey}
@@ -1756,44 +1855,52 @@ export function StakingForm({
             };
         }
         return {
-            summary: (
-                <>
-                    {cfg.verb}
-                    {currentAction === 'stake'
+            summary: t(
+                'screen.StakingForm.contractActionSummary',
+                {
+                    verb: cfg.verb,
+                    details: currentAction === 'stake'
                         ? ` ${params.AMOUNT} ${params.TICK}`
                         : currentAction === 'unstake' && params.AMOUNT !== undefined
                             ? ` ${params.AMOUNT} ${params.TICK}`
-                            : ` (${params.TICK})`}
-                    {' '}on contract #{contractActionIndex}.
-                </>
+                            : ` (${params.TICK})`,
+                    contractActionIndex,
+                },
+                '{verb}{details} on contract #{contractActionIndex}.',
             ),
             rows: (
                 <>
                     {networkRow}
-                    <dt className={styles.detailsLabel}>From</dt>
+                    <dt className={styles.detailsLabel}>{t('send.fields.from', undefined, 'From')}</dt>
                     <dd className={styles.detailsValue}><AddressText address={fromAddress.address} /></dd>
-                    <dt className={styles.detailsLabel}>{currentAction === 'delegate' ? 'New signing key' : 'Signing key'}</dt>
+                    <dt className={styles.detailsLabel}>{currentAction === 'delegate'
+                        ? t('screen.StakingForm.newSigningKey', undefined, 'New signing key')
+                        : t('screen.StakeDetail.signingKey', undefined, 'Signing key')}</dt>
                     <dd className={styles.detailsValue}>
                         <code style={{ fontSize: '0.8rem', wordBreak: 'break-all' }}>{params.SIGNING_PUBKEY}</code>
                     </dd>
                     {currentAction === 'stake' ? (
                         <>
-                            <dt className={styles.detailsLabel}>Amount</dt>
+                            <dt className={styles.detailsLabel}>{t('send.fields.amount', undefined, 'Amount')}</dt>
                             <dd className={styles.detailsValue}>{params.AMOUNT} {params.TICK}</dd>
                         </>
                     ) : null}
                     {currentAction === 'unstake' ? (
                         <>
-                            <dt className={styles.detailsLabel}>Amount</dt>
+                            <dt className={styles.detailsLabel}>{t('send.fields.amount', undefined, 'Amount')}</dt>
                             <dd className={styles.detailsValue}>
                                 {params.AMOUNT !== undefined
                                     ? `${params.AMOUNT} ${params.TICK}`
-                                    : `Full staked balance${stakedAvailable != null ? ` (${formatWithThousands(String(stakedAvailable))} ${params.TICK})` : ''}`}
+                                    : t(
+                                        'screen.StakingForm.fullStakedBalance',
+                                        { amount: stakedAvailable != null ? ` (${formatWithThousands(String(stakedAvailable))} ${params.TICK})` : '' },
+                                        'Full staked balance{amount}',
+                                    )}
                             </dd>
                         </>
                     ) : null}
-                    <dt className={styles.detailsLabel}>Cooldown</dt>
-                    <dd className={styles.detailsValue}>{contractMeta.cooldown} blocks</dd>
+                    <dt className={styles.detailsLabel}>{t('screen.DeployContractForm.cooldown', undefined, 'Cooldown')}</dt>
+                    <dd className={styles.detailsValue}>{t('screen.StakingForm.multipleBlocks', { blocks: contractMeta.cooldown }, '{blocks} blocks')}</dd>
                     {feeRow}
                     {currentAction === 'stake' ? (
                         <ContractConsentPanel
@@ -1804,13 +1911,13 @@ export function StakingForm({
                     ) : null}
                     {/* A contract slash can take a staker's whole balance, cooldown
                         included, so the warning says so in plain words. */}
-                    <dt className={styles.detailsLabel} style={{ color: 'var(--xc-danger-text)' }}>Penalty risk</dt>
+                    <dt className={styles.detailsLabel} style={{ color: 'var(--xc-danger-text)' }}>{t('screen.StakingForm.penaltyRisk', undefined, 'Penalty risk')}</dt>
                     <dd className={styles.detailsValue} style={{ color: 'var(--xc-danger-text)' }}>
-                        This contract can take some or all of your staked tokens as a penalty.
-                        {' '}Penalties are sent to{' '}
+                        {t('screen.StakingForm.penaltyWarning', undefined, 'This contract can take some or all of your staked tokens as a penalty.')}
+                        {' '}{t('screen.StakingForm.penaltiesSentTo', undefined, 'Penalties are sent to')}{' '}
                         {contractMeta.slashDestination
                             ? <AddressText address={contractMeta.slashDestination} />
-                            : 'the contract-configured destination'}.
+                            : t('screen.StakingForm.contractConfiguredDestination', undefined, 'the contract-configured destination')}.
                     </dd>
                 </>
             ),
@@ -1949,7 +2056,7 @@ export function StakingForm({
                 // A delegation names the chain by its badge; the others by name, as before.
                 chainLabel={isDelegation ? (descriptor ? <ChainBadge descriptor={descriptor} size="sm" /> : null) : (descriptor?.displayName || chainId)}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', { amount: feeEstimate.coinAmount, ticker: coinTicker }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -1977,7 +2084,7 @@ export function StakingForm({
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', undefined, 'From Address')}
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork
@@ -1990,7 +2097,7 @@ export function StakingForm({
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', undefined, 'From Address')}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={(cid) => { retargetNetwork(cid); setFormError(null); }}
@@ -2010,7 +2117,7 @@ export function StakingForm({
                 // A contract stake locks a token; the network coin cannot be staked.
                 kindFilter="tokens"
                 kindLocked
-                title="Select Token"
+                title={t('airdrop.picker.selectToken', undefined, 'Select Token')}
                 networkFilter={coinFromChainId(chainId)}
                 onSelect={(sel) => {
                     tickSeededRef.current = false;
@@ -2033,17 +2140,22 @@ export function StakingForm({
     const mainSummary = isContract
         ? (joinSummary(currentAction !== 'delegate' && amount.trim() ? `${amount.trim()} ${tickUpper}`.trim() : tickUpper) || null)
         : cfg.amount
-            ? (effectiveAmount ? formatWithThousands(String(effectiveAmount)) : 'No amount yet')
-            : (signingPubkey.trim() ? summaryAddress(signingPubkey.trim().toLowerCase()) : 'No key yet');
+            ? (effectiveAmount
+                ? formatWithThousands(String(effectiveAmount))
+                : t('screen.StakingForm.noAmountYet', undefined, 'No amount yet'))
+            : (signingPubkey.trim()
+                ? summaryAddress(signingPubkey.trim().toLowerCase())
+                : t('screen.StakingForm.noKeyYet', undefined, 'No key yet'));
     const mainSummaryUnit = !isContract && cfg.amount && effectiveAmount ? STAKING_TICK : undefined;
     const keyHelp = isNetworkUnstake
         ? (stakedKeys.length > 0
-            ? 'Filled in from your stake; edit only if you staked with a different key.'
-            : '64-character hex-encoded Ed25519 public key (the same one used to stake).')
+            ? t('screen.StakingForm.prefilledKeyHelp', undefined, 'Filled in from your stake; edit only if you staked with a different key.')
+            : t('screen.StakingForm.unstakeSigningKeyHelp', undefined, '64-character hex-encoded Ed25519 public key (the same one used to stake).'))
         : cfg.key?.help;
     const onKeyChange = (e) => {
         keyOriginRef.current = 'typed';
         setSigningPubkey(isContract ? e.target.value.trim() : e.target.value);
+        keyProof.reset();
         setFormError(null);
         setPrefillError(null);
     };
@@ -2076,11 +2188,11 @@ export function StakingForm({
                     chainId={chainId}
                     chainRegistry={chainRegistry}
                     lockNetwork
-                    networkHelp="The chain this contract lives on. It is fixed by the contract, so your address, the token and the fee are all on this network."
+                    networkHelp={t('screen.StakingForm.contractNetworkHelp', undefined, "The chain this contract lives on. It's fixed by the contract, so your address, the token and the fee are all on this network.")}
                     address={fromAddress?.address || null}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
-                    addressHelp="The address that stakes, unstakes or delegates, pays the network fee and signs."
+                    pickerLabel={t('send.source.choose', undefined, 'Choose source address')}
+                    addressHelp={t('screen.StakingForm.sourceAddressHelp', undefined, 'The address that stakes, unstakes or delegates, pays the network fee and signs.')}
                     missing={<FormNotice variant="error">{t('send.source.noAddress')}</FormNotice>}
                     revealKey={sectionErrorKey('from')}
                 />
@@ -2097,7 +2209,7 @@ export function StakingForm({
                         ? t('routes.stakeForm.fromHelp')
                         : isPosition ? t('routes.stakingAction.fromHelp') : t('routes.delegationAction.fromHelp')}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', undefined, 'Choose source address')}
                     revealKey={sectionErrorKey('from')}
                 />
             )}
@@ -2132,14 +2244,14 @@ export function StakingForm({
                 {isContract ? (
                     <TargetField
                         {...targetField}
-                        targetName={contractMeta.name || 'Unnamed contract'}
+                        targetName={contractMeta.name || t('screen.DeployContractForm.unnamedContract', undefined, 'Unnamed contract')}
                         detail={`#${contractActionIndex}`}
                         hint={contractCooldownHint(currentAction, contractMeta.cooldown, descriptor?.coin)}
                     />
                 ) : (
                     <TargetField
                         {...targetField}
-                        targetName="Validator staking"
+                        targetName={t('stakeNew.validatorTitle', undefined, 'Validator staking')}
                         detail={descriptor ? <ChainBadge descriptor={descriptor} size="sm" /> : null}
                         icon={<Icon.StakeIcon />}
                     />
@@ -2149,22 +2261,24 @@ export function StakingForm({
                     stake; the user can always override it. */}
                 {isNetworkStake ? (
                     <IconSelect
-                        label="Mode"
-                        help="New stake locks XCHAIN behind a signing key that has no stake yet. Top up adds XCHAIN to a signing key this address already staked. The wallet picks one from the signing public key; change it only to override."
-                        tag={detectStatus === 'new' || detectStatus === 'topup' ? 'Detected' : undefined}
+                        label={t('screen.StakingForm.mode', undefined, 'Mode')}
+                        help={t('screen.StakingForm.stakeModeHelp', undefined, 'New stake locks XCHAIN behind a signing key that has no stake yet. Top up adds XCHAIN to a signing key this address already staked. The wallet picks one from the signing public key; change it only to override.')}
+                        tag={detectStatus === 'new' || detectStatus === 'topup'
+                            ? t('screen.StakingForm.detected', undefined, 'Detected')
+                            : undefined}
                         value={stakeMode}
                         onChange={(value) => { setStakeMode(value); setFormError(null); }}
                         options={[
-                            { value: '1', label: 'New stake', icon: <Icon.PlusIcon /> },
-                            { value: '2', label: 'Top up an existing stake', icon: <Icon.StakeIcon /> },
+                            { value: '1', label: t('screen.StakingForm.newStake', undefined, 'New stake'), icon: <Icon.PlusIcon /> },
+                            { value: '2', label: t('screen.StakingForm.topUpExistingStake', undefined, 'Top up an existing stake'), icon: <Icon.StakeIcon /> },
                         ]}
                     />
                 ) : null}
 
                 {isContract ? (
                     <TokenField
-                        label="Token"
-                        help="The token staked in this contract. Stake and Unstake move this token; Delegate only rotates the signing key for the stake already there."
+                        label={t('send.fields.token', undefined, 'Token')}
+                        help={t('screen.StakingForm.contractTokenHelp', undefined, 'The token staked in this contract. Stake and Unstake move this token; Delegate only rotates the signing key for the stake already there.')}
                         value={tick && chainId ? { chainId, tick } : null}
                         onOpenPicker={() => setTokenPickerOpen(true)}
                     />
@@ -2172,7 +2286,7 @@ export function StakingForm({
 
                 {cfg.amount === 'balance' ? (
                     <AmountField
-                        label="Amount"
+                        label={t('send.fields.amount', undefined, 'Amount')}
                         help={cfg.amountHelp}
                         amount={amount}
                         tick={STAKING_TICK}
@@ -2182,13 +2296,13 @@ export function StakingForm({
                             : undefined}
                         maxDisabled={!tickAmtBalance}
                         balanceText={tickAmtBalance != null
-                            ? `${formatWithThousands(tickAmtBalance)} ${STAKING_TICK} available`
+                            ? t('execute.balanceAvailable', { amount: formatWithThousands(tickAmtBalance), tick: STAKING_TICK }, '{amount} {tick} available')
                             : null}
                     />
                 ) : null}
                 {cfg.amount === 'position' ? (
                     <AmountField
-                        label="Amount"
+                        label={t('send.fields.amount', undefined, 'Amount')}
                         help={cfg.amountHelp}
                         amount={effectiveAmount}
                         fiatAmount={fiatAmount}
@@ -2210,13 +2324,15 @@ export function StakingForm({
                         }}
                         maxDisabled={availableAmt == null}
                         balanceText={availableAmt != null
-                            ? `${formatWithThousands(String(availableAmt))} XCHAIN available`
-                            : positionsError ? 'Unavailable' : 'Loading…'}
+                            ? t('screen.StakingForm.xchainAvailable', { amount: formatWithThousands(String(availableAmt)) }, '{amount} XCHAIN available')
+                            : positionsError
+                                ? t('balances.unavailable', undefined, 'Unavailable')
+                                : t('common.loading', undefined, 'Loading…')}
                     />
                 ) : null}
                 {cfg.amount === 'contract' ? (
                     <AmountField
-                        label="Amount"
+                        label={t('send.fields.amount', undefined, 'Amount')}
                         help={cfg.amountHelp}
                         amount={amount}
                         tick={tick}
@@ -2232,10 +2348,10 @@ export function StakingForm({
                         maxDisabled={currentAction === 'stake' ? !tickAmtBalance : stakedAvailable == null}
                         balanceText={currentAction === 'stake'
                             ? (tickAmtBalance != null && tick
-                                ? `${formatWithThousands(tickAmtBalance)} ${String(tick).toUpperCase()} available`
+                                ? t('execute.balanceAvailable', { amount: formatWithThousands(tickAmtBalance), tick: String(tick).toUpperCase() }, '{amount} {tick} available')
                                 : null)
                             : (stakedAvailable != null && tick
-                                ? `${formatWithThousands(String(stakedAvailable))} ${String(tick).toUpperCase()} staked`
+                                ? t('screen.StakeDetail.amountStaked', { amount: formatWithThousands(String(stakedAvailable)), tick: String(tick).toUpperCase() }, '{amount} {tick} staked')
                                 : null)}
                     />
                 ) : null}
@@ -2243,7 +2359,7 @@ export function StakingForm({
                 {qualifyReadout ? (
                     <div style={{ marginBottom: '0.75rem' }}>
                         <p style={{ fontSize: '0.85rem', fontWeight: 600, margin: '0 0 0.5rem' }}>
-                            Capabilities this stake unlocks
+                            {t('screen.StakingForm.capabilitiesUnlocked', undefined, 'Capabilities this stake unlocks')}
                         </p>
                         <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                             {qualifyReadout.rows.map((r) => (
@@ -2268,9 +2384,12 @@ export function StakingForm({
                                         color: r.qualifies ? 'var(--xc-text)' : 'var(--xc-text-muted)',
                                     }}>
                                         {r.label}
-                                        <span className="sr-only">{r.qualifies ? ' (qualifies)' : ' (not yet)'}</span>
+                                        <span className="sr-only">{r.qualifies
+                                            ? t('screen.StakingForm.qualifiesParenthetical', undefined, ' (qualifies)')
+                                            : t('screen.StakingForm.notYetParenthetical', undefined, ' (not yet)')}</span>
                                     </span>
                                     <span style={{ color: 'var(--xc-text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                                        {/* i18n-ignore: protocol ticker */}
                                         {r.minStake} XCHAIN
                                     </span>
                                 </li>
@@ -2278,19 +2397,19 @@ export function StakingForm({
                         </ul>
                         <p style={{ fontSize: '0.75rem', color: 'var(--xc-text-muted)', margin: '0.5rem 0 0' }}>
                             {qualifyReadout.hasTopup
-                                ? `Based on your total stake of ${qualifyReadout.projected} XCHAIN for this public key, including this top-up. `
+                                ? <>{t('screen.StakingForm.totalStakeBasis', { amount: qualifyReadout.projected }, 'Based on your total stake of {amount} XCHAIN for this public key, including this top-up.')}{' '}</>
                                 : ''}
-                            Thresholds are set by network governance and can change.
+                            {t('screen.StakingForm.thresholdsCanChange', undefined, 'Thresholds are set by network governance and can change.')}
                         </p>
                     </div>
                 ) : null}
 
                 {isNetworkUnstake && stakedKeys.length > 1 ? (
                     <Select
-                        label="Staked signing public key"
+                        label={t('screen.StakingForm.stakedSigningPublicKey', undefined, 'Staked signing public key')}
                         value={stakedKeys.includes(signingPubkey) ? signingPubkey : ''}
                         onChange={onKeyChange}
-                        help="This address has stakes under more than one signing public key. Choose which one to unstake."
+                        help={t('screen.StakingForm.multipleSigningKeysHelp', undefined, 'This address has stakes under more than one signing public key. Choose which one to unstake.')}
                     >
                         {stakedKeys.map((k) => (
                             <Select.Option key={k} value={k} icon={<Icon.KeyIcon />}>{`${k.slice(0, 10)}…${k.slice(-8)}`}</Select.Option>
@@ -2302,7 +2421,7 @@ export function StakingForm({
                         label={cfg.key.label}
                         help={keyHelp}
                         hint={!isContract && !isNetworkStake && !isPosition && isWatcherMode
-                            ? 'Watch-only mode creates an unsigned transaction and cannot sign it.'
+                            ? t('screen.StakingForm.watchOnlyHint', undefined, "Watch-only mode creates an unsigned transaction and can't sign it.")
                             : undefined}
                         value={signingPubkey}
                         onChange={onKeyChange}
@@ -2315,11 +2434,14 @@ export function StakingForm({
                 {/* The detection line follows the key it reads. */}
                 {isNetworkStake && detectStatus !== 'idle' ? (
                     <p style={{ fontSize: '0.8rem', margin: '0.5rem 0 0', color: 'var(--xc-text-muted)' }}>
-                        {detectStatus === 'checking' && 'Checking the network for an existing stake…'}
-                        {detectStatus === 'new' && '✓ No existing stake for this public key. New stake is selected.'}
-                        {detectStatus === 'topup' && '✓ Existing stake found; defaulting to Top up. (Choose New stake to force-reject as duplicate.)'}
-                        {detectStatus === 'error' && 'Couldn\'t reach the network. Pick the mode manually; the network will reject if the wrong one is chosen.'}
+                        {detectStatus === 'checking' && t('screen.StakingForm.checkingExistingStake', undefined, 'Checking the network for an existing stake…')}
+                        {detectStatus === 'new' && t('screen.StakingForm.noExistingStake', undefined, '✓ No existing stake for this public key. New stake is selected.')}
+                        {detectStatus === 'topup' && t('screen.StakingForm.existingStakeFound', undefined, '✓ Existing stake found; defaulting to Top up. (Choose New stake to force-reject as duplicate.)')}
+                        {detectStatus === 'error' && t('screen.StakingForm.couldNotReachNetwork', undefined, "Couldn't reach the network. Pick the mode manually; the network will reject if the wrong one is chosen.")}
                     </p>
+                ) : null}
+                {keyProofPlan({ isContract, isNetworkStake, currentAction, stakeMode }) ? (
+                    <KeyProofField secret={keyProof.secret} onSecret={keyProof.setSecret} ready={keyProof.ready} />
                 ) : null}
             </FormSection>
         </FormFrame>,

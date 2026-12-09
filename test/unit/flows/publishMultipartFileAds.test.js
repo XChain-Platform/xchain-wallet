@@ -7,6 +7,11 @@
 // General Public License v3.0 or later; see LICENSE.md.
 
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../packages/core/src/flows/buildGuards/ownSpend.js',
+    async () => (await import('./buildGuards/guardStubs.js')).ownSpendStub());
+vi.mock('../../../packages/core/src/flows/buildGuards/multipartPiece.js',
+    async () => (await import('./buildGuards/guardStubs.js')).multipartPieceStub());
 import { publishMultipartFile } from '../../../packages/core/src/flows/publishMultipartFile.js';
 
 const SOURCE = {

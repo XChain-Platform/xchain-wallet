@@ -244,7 +244,7 @@ describe('ContactsList audited behavior', () => {
         expect(listedNames()).toEqual(['Alice', 'Zed']);
     });
 
-    it('does not let a late contact read from the previous wallet replace the new list', async () => {
+    it('doesn\'t let a late contact read from the previous wallet replace the new list', async () => {
         let resolveOld;
         const oldRead = new Promise((resolve) => { resolveOld = resolve; });
         const messaging = makeMessaging([]);
@@ -336,7 +336,7 @@ describe('ContactsList audited behavior', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Create contact' }));
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Could not save this contact. Try again.',
+            'Couldn\'t save this contact. Try again.',
         );
         expect(screen.queryByText(/Private storage payload detail|QuotaExceededError/)).toBeNull();
         expect(screen.getByLabelText('Name')).toHaveValue('Alice');
@@ -357,7 +357,7 @@ describe('ContactsList audited behavior', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Delete contact' }));
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Could not delete this contact. Try again.',
+            'Couldn\'t delete this contact. Try again.',
         );
         expect(screen.queryByText(/Private storage payload detail|QuotaExceededError/)).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Try again' }));

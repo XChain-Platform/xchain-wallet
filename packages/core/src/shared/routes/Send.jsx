@@ -50,6 +50,10 @@ import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx
 import { ResultScreen } from '../components/ResultScreen.jsx';
 import { WarningCard, WarningLine } from '../components/WarningCard.jsx';
 import { buildRecentDestinations } from '../../flows/recentDestinations.js';
+import {
+    invalidateAddressHistory,
+    readAddressHistory,
+} from '../utils/addressHistoryStore.js';
 import { addressValidationError, detectAddressCoin, isValidAddressForChain } from '../utils/addressValidation.js';
 import { neutralizeControlText, ZERO_WIDTH } from '../utils/textHardening.js';
 import { findLookalike } from '../utils/lookalike.js';
@@ -73,6 +77,11 @@ import '../../i18n/locales/en/firstPaint.js';
 import '../../i18n/locales/en/transactionStatus.js';
 import '../../i18n/locales/en/ui.js';
 import '../../i18n/locales/en/undoSend.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/pinned02.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useSettings } from '../hooks/useSettings.js';
@@ -101,9 +110,9 @@ import { isDemoWallet } from '../../flows/demoMode.js';
 import { exitDemoWallet } from '../utils/demoGraduation.js';
 import { DemoExitConfirm } from '../components/DemoExitConfirm.jsx';
 import { summarizeSendLegs, totalsByTick } from '../../flows/sendLegs.js';
+import { sendBatchCapacity } from '../../flows/sendBatchCapacity.js';
 import {
     addRecipient as addMultiRecipient,
-    MAX_MULTI_RECIPIENTS,
     newRecipientId,
     parseRecipientText,
     recipientListFitError,
@@ -224,7 +233,7 @@ export function getUnusualSendWarnings({
         if (!tick || compareDecimalStrings(balance, '0') !== 1) continue;
         const threshold = multiplyDecimalStrings(balance, '0.9');
         if (threshold !== null && compareDecimalStrings(total?.amount, threshold) === 1) {
-            warnings.push(`This sends more than 90% of your ${tick} balance.`);
+            warnings.push(t('screen.send.balanceWarning', { tick }, 'This sends more than 90% of your {tick} balance.'));
         }
     }
 
@@ -234,9 +243,7 @@ export function getUnusualSendWarnings({
         )?.amount;
         const threshold = multiplyDecimalStrings(sent, '0.1');
         if (threshold !== null && compareDecimalStrings(feeAmount, threshold) === 1) {
-            warnings.push(
-                `The network fee is more than 10% of the ${nativeTicker} amount you are sending.`,
-            );
+            warnings.push(t('screen.send.feeWarning', { ticker: nativeTicker }, 'The network fee is more than 10% of the {ticker} amount you are sending.'));
         }
     }
 
@@ -428,7 +435,11 @@ function utxoValueSats(utxo) {
 // first letter and cannot tell mainnet from testnet on the shared 'm'/'n'/'2'
 // leaders. Returns an error string, or null when the address is good (or when
 // there is not yet a chain to validate against).
-const COIN_DISPLAY = { bitcoin: 'Bitcoin', litecoin: 'Litecoin', dogecoin: 'Dogecoin' };
+const COIN_DISPLAY = {
+    bitcoin: t('screen.send.bitcoin', undefined, 'Bitcoin'),
+    litecoin: t('screen.send.litecoin', undefined, 'Litecoin'),
+    dogecoin: t('screen.send.dogecoin', undefined, 'Dogecoin'),
+};
 
 function destinationAddressError(address, descriptor) {
     const a = (address || '').trim();
@@ -439,7 +450,10 @@ function destinationAddressError(address, descriptor) {
         const detected = detectAddressCoin(a);
         if (detected && detected !== descriptor.coin) {
             const chainName = COIN_DISPLAY[descriptor.coin] || descriptor.coin;
-            return `This looks like a ${COIN_DISPLAY[detected] || detected} address, not a ${chainName} address.`;
+            return t('screen.send.wrongNetworkAddress', {
+                detected: COIN_DISPLAY[detected] || detected,
+                network: chainName,
+            }, 'This looks like a {detected} address, not a {network} address.');
         }
     }
     return addressValidationError(address, descriptor);
@@ -516,6 +530,7 @@ function pastedSecretKind(text, detected, chainRegistry) {
  *        the card's copy says as much. Omit to hide the action.
  * @param {() => void} [props.onReceive] navigate to Receive when this wallet has no funds
  *        on the selected chain
+ * @param {() => void} props.onOpenSendList navigate to the large-list Send view
  * @param {() => void} [props.onDone]
  *        Leaves a completed send for Home. Falls back to onBack for callers
  *        that do not distinguish completion from ordinary back navigation.
@@ -543,7 +558,7 @@ function pastedSecretKind(text, detected, chainRegistry) {
  *        page). While To still holds it, it is not the user's input: alone it
  *        saves no draft and Back asks nothing. Other openers' prefills stay input.
  */
-export function Send({ walletId, accountId, onBack, prefill = null, onDone, onChangeAsset, onViewHistory, onReceive, onHoldLinks, linkWaiting = false, onSessionStarted, title = null, formLead = null, draftView = 'send', presetTo = '' }) {
+export function Send({ walletId, accountId, onBack, prefill = null, onDone, onChangeAsset, onViewHistory, onReceive, onOpenSendList, onHoldLinks, linkWaiting = false, onSessionStarted, title = null, formLead = null, draftView = 'send', presetTo = '' }) {
     const { messaging, shell } = useMessaging();
     // A demo wallet probes nothing; its fixtures never touch a network.
     const { overall: reachabilityOverall, refresh: recheckReachability } = useReachability({
@@ -605,7 +620,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             setDemoExitConfirmOpen(false);
             onBack?.();
         } catch {
-            setDemoExitError('Could not exit demo mode. Please try again.');
+            setDemoExitError(t('screen.useDemoGuard.exitFailed', undefined, "Couldn't exit demo mode. Please try again."));
         } finally {
             setDemoExitBusy(false);
         }
@@ -624,7 +639,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const reportFailure = (err) => {
             console.error('Undo send cancellation failed:', err); // eslint-disable-line no-console
             showToast({
-                message: 'Could not cancel this send. It may still be broadcast.',
+                message: t('screen.send.cancelFailed', undefined, "Couldn't cancel this send. It may still be broadcast."),
                 variant: 'error',
             });
         };
@@ -635,7 +650,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 // unconfirmed until the send's own outcome arrives.
                 if (outcome && outcome.cancelled === false) {
                     clearUndoHold();
-                    showToast({ message: 'Checking whether the send was stopped.' });
+                    showToast({ message: t('screen.send.cancelChecking', undefined, 'Checking whether the send was stopped.') });
                 }
             }).catch(reportFailure);
         } catch (err) {
@@ -951,14 +966,14 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             setMultiRecipients(restored);
             setAdvancedText(v.advancedText);
             multiListEditedRef.current = false;
-            setSendMode('advanced');
+            setSendMode('advanced'); // i18n-ignore: internal send mode
         } else if (v.sendMode === 'multi' || restored.length > 1) {
             // A draft saved before the tabs kept its extra recipients as
             // rows under the first; they open as Multi's list, all of them.
             setMultiRecipients(restored);
             if (typeof v.advancedText === 'string') setAdvancedText(v.advancedText);
             multiListEditedRef.current = true;
-            setSendMode('multi');
+            setSendMode('multi'); // i18n-ignore: internal send mode
         }
         setDraftPending(true);
     }, [draft, cancelMax, settings?.fiatCurrency]);
@@ -1035,7 +1050,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 if (!Object.keys(byChain)[0]) {
                     setLoadError(hasAnyAddress(loadedByChain)
                         ? WATCH_ONLY_SIGNING_MESSAGE
-                        : 'This wallet has no addresses yet. Open Receive to create one.');
+                        : t('screen.send.noAddresses', undefined, 'This wallet has no addresses yet. Open Receive to create one.'));
                     return;
                 }
                 // §47 Cluster L FOLLOWUP 1: a chain already set (a prefill,
@@ -1048,7 +1063,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             })
             .catch(() => {
                 if (!cancelled) {
-                    setLoadError("Couldn't load addresses. Check your connection and try again.");
+                    setLoadError(t('screen.receive.addressesLoadFailed', undefined, "Couldn't load addresses. Check your connection and try again."));
                 }
             });
         return () => { cancelled = true; };
@@ -1136,7 +1151,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         let cancelled = false;
         Promise.all(
             ownAddrs.map((addr) =>
-                messaging.getAddressHistory({ chainId, address: addr })
+                readAddressHistory({ walletId, messaging, chainId, address: addr })
                     .then((response) => {
                         if (Array.isArray(response)) return response;
                         if (Array.isArray(response?.data)) return response.data;
@@ -1252,7 +1267,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             e.preventDefault();
             setPastedRecipient(null);
             setPasteHint(secretKind === 'wif'
-                ? 'That looks like a private key, not a payment address. To import it, open Settings and choose Import private key.'
+                ? t('screen.send.privateKeyPaste', undefined, 'That looks like a private key, not a payment address. To import it, open Settings and choose Import private key.')
                 : t('scan.error.mnemonic'));
         } else if (detected.type === 'bip21') {
             e.preventDefault();
@@ -1276,14 +1291,14 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             const requestChainId = uriLib.safeChainIdParam(chainParam) || schemeChainId;
             const requestDescriptor = requestChainId ? chainRegistry.get(requestChainId) : null;
             const requestError = parts.required.length > 0
-                ? 'This payment request requires a feature this wallet does not support.'
+                ? t('screen.send.paymentRequestUnsupportedFeature', undefined, "This payment request requires a feature this wallet doesn't support.")
                 : (chainParam !== undefined && (
                     !requestChainId
                     || !requestDescriptor
                     || String(requestDescriptor.uriScheme || '').toLowerCase() !== detected.scheme
                     || !(addressesByChain?.[requestChainId]?.length > 0)
                 )
-                    ? 'This payment request names a network this wallet cannot use.'
+                    ? t('screen.send.paymentRequestUnsupportedNetwork', undefined, "This payment request names a network this wallet can't use.")
                     : null);
             if (requestError) {
                 setPastedRecipient(null);
@@ -1312,7 +1327,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             else if (assetChanged) setAmount('');
             if (assetChanged) {
                 setFiatAmount('');
-                setAmountInputMode('coin');
+                setAmountInputMode('coin'); // i18n-ignore: internal amount input mode
                 if (chainChanged) {
                     setExtraLegs([]);
                     setPerRecipientToken(false);
@@ -1322,8 +1337,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 // A link that carries its own amount keeps it, so a notice saying
                 // the amount was cleared would contradict the field.
                 setAssetSwitchNotice(parts.amount ? null : (chainChanged
-                    ? 'Network changed. The amount and network fee were reset because they may not be valid on the new network.'
-                    : 'Token changed. The amount was cleared because the new token may use different decimal places.'));
+                    ? t('screen.send.networkReset', undefined, 'Network changed. The amount and network fee were reset because they may not be valid on the new network.')
+                    : t('screen.send.tokenReset', undefined, 'Token changed. The amount was cleared because the new token may use different decimal places.')));
             }
             if (nextTick !== tick) {
                 // Pasted text is the same untrusted-URI class as
@@ -1340,7 +1355,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             if (chainChanged) {
                 setChainId(requestChainId);
             }
-            setPasteHint('Payment details filled from the pasted payment link.');
+            setPasteHint(t('screen.send.paymentLinkFilled', undefined, 'Payment details filled from the pasted payment link.'));
         } else if (detected.type === 'xchain-uri') {
             e.preventDefault();
             // Route through the richer parser so the new coin-code form
@@ -1372,7 +1387,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             if (assetChanged) {
                 if (tokenChanged) setTick(nextTick);
                 setFiatAmount('');
-                setAmountInputMode('coin');
+                setAmountInputMode('coin'); // i18n-ignore: internal amount input mode
                 if (chainChanged) {
                     setExtraLegs([]);
                     setPerRecipientToken(false);
@@ -1382,8 +1397,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 // A link that carries its own amount keeps it, so a notice saying
                 // the amount was cleared would contradict the field.
                 setAssetSwitchNotice(intent.amount ? null : (chainChanged
-                    ? 'Network changed. The amount and network fee were reset because they may not be valid on the new network.'
-                    : 'Token changed. The amount was cleared because the new token may use different decimal places.'));
+                    ? t('screen.send.networkReset', undefined, 'Network changed. The amount and network fee were reset because they may not be valid on the new network.')
+                    : t('screen.send.tokenReset', undefined, 'Token changed. The amount was cleared because the new token may use different decimal places.')));
             }
             const safeMessage = intent.message ?? intent.label ?? intent.memo ?? '';
             setRequestMessage(safeMessage);
@@ -1392,7 +1407,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             if (linkChainId && linkChainId !== chainId) {
                 setChainId(linkChainId);
             }
-            setPasteHint('Payment details filled from the pasted payment link.');
+            setPasteHint(t('screen.send.paymentLinkFilled', undefined, 'Payment details filled from the pasted payment link.'));
         } else {
             e.preventDefault();
             setRequestMessage('');
@@ -1408,7 +1423,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         Promise.resolve().then(() => checkPasteIntegrity({ pastedText: text }))
             .then((res) => {
                 if (!mountedRef.current || pasteIntegritySeqRef.current !== integritySeq) return;
-                if (!res.ok) setPasteWarning(res.reason || 'The clipboard changed after you pasted. Check the address before sending.');
+                if (!res.ok) setPasteWarning(res.reason || t('screen.send.clipboardChanged', undefined, 'The clipboard changed after you pasted. Check the address before sending.'));
             })
             .catch(() => { /* silent */ });
     }, [addressesByChain, chainId, perRecipientToken, tick, cancelMax, memo, requestMessage]);
@@ -1444,10 +1459,14 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const hit = findLookalike({ address: trimmed, candidates: suggestions });
         if (!hit) return null;
         const sourceLabel = hit.match.source === 'contact'
-            ? `contact "${hit.match.label}"`
-            : 'an address you have sent to before';
+            ? t('screen.send.contactSource', { name: hit.match.label }, 'contact "{name}"')
+            : t('screen.send.recentSource', undefined, 'an address you have sent to before');
         const pct = Math.round(hit.score * 100);
-        return `Looks ${pct}% similar to ${sourceLabel}: ${hit.match.address}. Double-check this is the address you mean.`;
+        return t('screen.send.lookalikeWarning', {
+            percent: pct,
+            source: sourceLabel,
+            address: hit.match.address,
+        }, 'Looks {percent}% similar to {source}: {address}. Double-check this is the address you mean.');
     }, [lookalikeOn, toAddress, suggestions]);
 
     // §29.2 Max + §29.3 fiat toggle.
@@ -1566,8 +1585,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     // back is the fix, and discarding a list of addresses the user just entered
     // would be the worse failure.
     const nativeMultiSendBlock = isMultiSend && isNativeSend
-        ? `${tick.trim().toUpperCase()} can be sent to only one recipient at a time. `
-          + 'Remove the additional recipients or choose a token.'
+        ? t('screen.send.nativeMultiSend', { tick: tick.trim().toUpperCase() }, '{tick} can be sent to only one recipient at a time. Remove the additional recipients or choose a token.')
         : null;
 
     // dust floor on the RECIPIENT amount, refused here rather than at the node.
@@ -1595,10 +1613,11 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         if (sats === null || sats <= 0 || sats >= floor) return null;
         const ticker = nativeTickerFor(desc) || tick.trim().toUpperCase();
         const minimum = decimalStringFromSats(BigInt(floor), desc);
-        return `That amount is too small to send. The smallest ${ticker} payment the network will `
-            + `carry is ${minimum} ${ticker} (${formatWithThousands(String(floor))} sats), and anything `
-            + 'under that is refused by every node, so it can never arrive. Enter at least '
-            + `${minimum} ${ticker}.`;
+        return t('screen.send.dustAmount', {
+            ticker,
+            minimum,
+            sats: formatWithThousands(String(floor)),
+        }, 'That amount is too small to send. The smallest {ticker} payment the network will carry is {minimum} {ticker} ({sats} sats), and anything under that is refused by every node, so it can never arrive. Enter at least {minimum} {ticker}.');
     }, [isNativeSend, chainId, amount, tick]);
 
     // A value the code sets (Max, a payment link, a picker, a paste) never fires a field's
@@ -1627,7 +1646,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     // field in a mode it can no longer convert, so fall back to coin entry.
     useEffect(() => {
         if (!amountFiatRate && amountInputMode === 'fiat') {
-            setAmountInputMode('coin');
+            setAmountInputMode('coin'); // i18n-ignore: internal amount input mode
             setFiatAmount('');
         }
     }, [amountFiatRate, amountInputMode]);
@@ -1644,9 +1663,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         cancelMax();
         if (amount) setAmount('');
         setFiatAmount('');
-        setAmountInputMode('coin');
+        setAmountInputMode('coin'); // i18n-ignore: internal amount input mode
         setExtraLegs((rows) => rows.map((row) => (sharesToken(row) ? { ...row, amount: '' } : row)));
-        setAssetSwitchNotice('Token changed. The amount was cleared because the new token may use different decimal places.');
+        setAssetSwitchNotice(t('screen.send.tokenReset', undefined, 'Token changed. The amount was cleared because the new token may use different decimal places.'));
     }, [amount, extraLegs, perRecipientToken, tick, cancelMax]);
 
     // A network switch (Network field or From picker) moves the whole form to
@@ -1663,7 +1682,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const hadAmount = Boolean(amount) || extraLegs.length > 0;
         setAmount('');
         setFiatAmount('');
-        setAmountInputMode('coin');
+        setAmountInputMode('coin'); // i18n-ignore: internal amount input mode
         setExtraLegs([]);
         setPerRecipientToken(false);
         // Multi's rows were checked against the old network's addresses and
@@ -1680,9 +1699,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         setPasteHint(null);
         setPasteWarning(null);
         setAssetSwitchNotice(hadRecipients
-            ? 'Network changed. The recipients and network fee were reset because their addresses and assets belong to the old network.'
+            ? t('screen.send.recipientsReset', undefined, 'Network changed. The recipients and network fee were reset because their addresses and assets belong to the old network.')
             : hadAmount
-                ? 'Network changed. The amount and network fee were reset because they may not be valid on the new network.'
+                ? t('screen.send.networkReset', undefined, 'Network changed. The amount and network fee were reset because they may not be valid on the new network.')
                 : null);
     }, [chainId, amount, extraLegs, toAddress, cancelMax, multiRecipients]);
 
@@ -1764,7 +1783,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             : decimalStringFromSats(reduced, desc);
         cancelMax();
         setAmount(display);
-        setStage('form');
+        setStage('form'); // i18n-ignore: internal stage
     }, [amount, chainId, cancelMax]);
 
     // Latest-tick ref so the chainId effect below can preserve a
@@ -1860,7 +1879,13 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const poll = async () => {
             const requestId = ++sentStatusPollRef.current;
             const [historyRows, pendingRows, watermarkResult] = await Promise.all([
-                messaging.getAddressHistory({ chainId, address: source })
+                readAddressHistory({
+                    walletId,
+                    messaging,
+                    chainId,
+                    address: source,
+                    ttlMs: 0,
+                })
                     .then(rowsFrom)
                     .catch(() => []),
                 typeof messaging.getPendingTxsForAddress === 'function'
@@ -1940,8 +1965,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const chosenChange = advancedEntry.shown.change ? advancedEntry.change : '';
     const changeAddress = useMemo(() => (chosenChange ? { address: chosenChange } : null), [chosenChange]);
     const coinControlLabel = coinControlEnabled
-        ? `${selectedUtxos.length} selected input${selectedUtxos.length === 1 ? '' : 's'}`
-        : 'Automatic input selection';
+        ? t('screen.send.selectedInputs', { count: selectedUtxos.length }, '{count} selected {count, plural, one {input} other {inputs}}')
+        : t('screen.send.automaticInputs', undefined, 'Automatic input selection');
     const trimmedMemo = memo.trim();
     // The first problem with the memo as sent: its length, then unsafe characters.
     const memoTooLong = memoLengthError(trimmedMemo) || memoCharacterError(trimmedMemo);
@@ -1955,8 +1980,12 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             return {
                 summary: summarizeSendLegs(sendLegs),
                 details: sendLegs.map((leg, i) => ({
-                    label: `Recipient ${i + 1}`,
-                    value: `${formatWithThousands(leg.amount) || leg.amount} ${leg.tick.toUpperCase()} to ${leg.to}`,
+                    label: t('screen.send.recipientNumber', { number: i + 1 }, 'Recipient {number}'),
+                    value: t('screen.send.recipientValue', {
+                        amount: formatWithThousands(leg.amount) || leg.amount,
+                        tick: leg.tick.toUpperCase(),
+                        address: leg.to,
+                    }, '{amount} {tick} to {address}'),
                 })),
                 warnings: [],
             };
@@ -2161,8 +2190,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     // `gatedInfo` is non-null only for a tick with active gated content
     // (an 'ungated' probe result is never stored).
     const gatedMultiSendBlock = isMultiSend && gatedInfo
-        ? `${tick.trim().toUpperCase()} includes protected content. Each recipient needs a separate `
-          + 'unlock key, so send this token to one recipient at a time.'
+        ? t('screen.send.gatedMultiSend', { tick: tick.trim().toUpperCase() }, '{tick} includes protected content. Each recipient needs a separate unlock key, so send this token to one recipient at a time.')
         : null;
 
     // A matching coin or token payment to an open dispenser is a purchase, and
@@ -2261,10 +2289,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             if (!mountedRef.current || gatedProbeSeq.current !== seq) return;
             setGatedScanPassword('');
             if (!res || res.recoveredKeyHashes?.length === 0) {
-                setGatedScanError(
-                    'No unlock keys were found for this wallet. '
-                    + 'Ask the sender to send the token and its key to you again.',
-                );
+                setGatedScanError(t('screen.send.noUnlockKeys', undefined, 'No unlock keys were found for this wallet. Ask the sender to send the token and its key to you again.'));
             }
             // Re-probe either way so the banner reflects the vault state.
             const resp = await messaging.gatedSendReadiness({
@@ -2277,8 +2302,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             if (!mountedRef.current || gatedProbeSeq.current !== seq) return;
             const bad = err?.name === 'WrongPasswordError' || err?.name === 'InvalidPasswordError';
             setGatedScanError(bad
-                ? 'Incorrect password.'
-                : 'Could not recover unlock keys. Check your connection and try again.');
+                ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
+                : t('screen.send.keyRecoveryFailed', undefined, "Couldn't recover unlock keys. Check your connection and try again."));
         } finally {
             if (gatedProbeSeq.current === seq) gatedScanBusyRef.current = false;
             if (mountedRef.current && gatedProbeSeq.current === seq) setGatedScanBusy(false);
@@ -2423,12 +2448,12 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const coinControlChange = useMemo(() => {
         const ticker = nativeTickerFor(descriptor) || '';
         if (selectedUtxos.length === 0) return `0 ${ticker}`.trim();
-        if (!isNativeSend) return 'Calculated during review';
+        if (!isNativeSend) return t('screen.send.calculatedDuringReview', undefined, 'Calculated during review');
         const amountSats = exactSatsBigIntFromDecimalString(amount, descriptor);
         const feeSats = utxoValueSats({ value: feeEstimate?.sats });
-        if (amountSats === null || feeSats === null) return 'Enter an amount to estimate';
+        if (amountSats === null || feeSats === null) return t('screen.send.enterAmountEstimate', undefined, 'Enter an amount to estimate');
         const changeSats = selectedUtxoTotalSats - amountSats - feeSats;
-        if (changeSats < 0n) return 'Selected inputs do not cover this payment';
+        if (changeSats < 0n) return t('screen.send.inputsInsufficient', undefined, "Selected inputs don't cover this payment");
         return `${decimalStringFromSats(changeSats, descriptor)} ${ticker}`.trim();
     }, [amount, descriptor, feeEstimate?.sats, isNativeSend, selectedUtxoTotalSats, selectedUtxos.length]);
 
@@ -2474,7 +2499,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         if (amountUnits === null || balanceUnits === null || amountUnits <= balanceUnits) {
             return null;
         }
-        return 'Amount exceeds the available balance.';
+        return t('screen.send.amountExceedsBalance', undefined, 'Amount exceeds the available balance.');
     }, [amount, balancesHidden, balancesUnchecked, descriptor, isNativeSend, sourceBalance]);
 
     // A multi-recipient send spends the SUM of its legs, and each leg can sit
@@ -2490,7 +2515,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             const balance = held.find((entry) => entry.tick === total.tick);
             if (!balance) continue;
             if (compareDecimalStrings(total.amount, String(balance.amount ?? '0').trim()) === 1) {
-                return `The total ${total.tick} across all recipients exceeds the available balance.`;
+                return t('screen.send.totalExceedsBalance', { tick: total.tick }, 'The total {tick} across all recipients exceeds the available balance.');
             }
         }
         return null;
@@ -2556,10 +2581,16 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const activeRecipients = sendMode === 'multi'
         ? multiRecipients
         : (sendMode === 'advanced' ? advancedRecipients : null);
+    const multiSendCapacity = sendBatchCapacity({
+        chain: descriptor,
+        signerSupportsEnvelope: !isWatcherMode && !isDeviceAddressSource(fromAddress?.source),
+    });
     // One transaction's ceiling, said before review and never met by
     // splitting or dropping recipients.
     const recipientFitError = activeRecipients
-        ? recipientListFitError(activeRecipients, isNativeSend ? '' : memo.trim())
+        ? recipientListFitError(activeRecipients, isNativeSend ? '' : memo.trim(), {
+            capacity: multiSendCapacity,
+        })
         : null;
 
     // The list is projected onto the first-recipient fields and the extra
@@ -2569,7 +2600,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const projectRecipients = useCallback((list) => {
         const [first, ...rest] = list;
         cancelMax();
-        setAmountInputMode('coin');
+        setAmountInputMode('coin'); // i18n-ignore: internal amount input mode
         setFiatAmount('');
         setPastedRecipient(null);
         setToError(null);
@@ -2729,22 +2760,25 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     // box keeps what it had and the file field names the bad lines.
     const loadAdvancedFile = useCallback(({ name, text }) => {
         const parsed = parseRecipientText(text, recipientRules);
-        const label = name || 'The file';
+        const label = name || t('screen.send.theFile', undefined, 'The file');
         if (parsed.errors.length > 0) {
             setAdvancedFileName('');
-            setAdvancedFileError(`${label} was not loaded: ${parsed.errors.length === 1 ? 'one line is' : `${parsed.errors.length} lines are`} not a recipient. `
-                + parsed.errors.map((entry) => entry.message).join(' '));
+            setAdvancedFileError(t('screen.send.fileInvalid', {
+                label,
+                count: parsed.errors.length,
+            }, '{label} was not loaded: {count, plural, one {one line is} other {# lines are}} not a recipient.')
+                + ' ' + parsed.errors.map((entry) => entry.message).join(' '));
             return;
         }
         if (parsed.recipients.length === 0) {
             setAdvancedFileName('');
-            setAdvancedFileError(`${label} has no recipient lines.`);
+            setAdvancedFileError(t('screen.send.fileEmpty', { label }, '{label} has no recipient lines.'));
             return;
         }
         const content = withoutByteOrderMark(String(text)).replace(/\r\n?/g, '\n').trim();
         advancedFileTextRef.current = content;
         setAdvancedText(content);
-        setAdvancedFileName(name || 'CSV file');
+        setAdvancedFileName(name || t('screen.send.csvFile', undefined, 'CSV file'));
         setAdvancedFileError(null);
         setAdvancedChecked(false);
         multiListEditedRef.current = false;
@@ -2768,7 +2802,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         : (recipientFitError
             || amountBalanceError
             || (advancedParsed.recipients.length > 0
-                ? `${advancedParsed.recipients.length} of ${MAX_MULTI_RECIPIENTS} recipients: ${recipientTotalsText(advancedParsed.recipients).join(' + ')}.`
+                ? `${t('history.recipients.recipientCount', { count: advancedParsed.recipients.length })}: ${recipientTotalsText(advancedParsed.recipients).join(' + ')}.`
                 : null));
 
     const [otherAddressHasTick, setOtherAddressHasTick] = useState(
@@ -2809,10 +2843,36 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             setOtherAddressHasTick(hasTick);
             return undefined;
         }
-        Promise.all(others.map((address) =>
-            messaging.getAddressBalances(chainId, address.address)))
+        // Full wallets can answer this wallet-scoped token question with the
+        // existing chain batch. Native balances stay on the address route because
+        // it nets out coins held by queued sends. Watcher and signer reads also stay
+        // on that route because the aggregate route is unavailable in those modes.
+        // A failed batch stays unknown rather than fanning out one request per row.
+        const readOthersByAddress = () => Promise.all(others.map((address) =>
+            messaging.getAddressBalances(chainId, address.address)));
+        const balancesPromise = !isNativeSend && !isWatcherMode && !isSignerMode
+            && typeof messaging.getWalletBalances === 'function'
+            ? messaging.getWalletBalances(walletId, accountId, chainId).then((byChain) => {
+                const entries = byChain?.[chainId];
+                // Older hosts and minimal shell adapters can expose the method
+                // without supporting its result shape. Preserve their address
+                // route; a rejected supported batch still fails closed below.
+                if (!Array.isArray(entries)) return readOthersByAddress();
+                const byAddress = new Map(entries.map((entry) => [entry?.address, entry]));
+                const otherEntries = others.map((address) => byAddress.get(address.address));
+                if (otherEntries.some((entry) => !entry || entry.error || !entry.balances
+                    || (Array.isArray(entry.balances.unavailable)
+                        && entry.balances.unavailable.includes('tokens')))) return null;
+                return otherEntries.map((entry) => entry.balances);
+            })
+            : readOthersByAddress();
+        balancesPromise
             .then((balancesByAddress) => {
                 if (cancelled) return;
+                if (!Array.isArray(balancesByAddress)) {
+                    setOtherAddressHasTick(null);
+                    return;
+                }
                 const hasTick = balancesByAddress.some((sdkShape) => {
                     const balance = decoderLib.balancesFromSdk(sdkShape)
                         .find((row) => String(row.tick || '').toUpperCase() === tickUpper);
@@ -2826,7 +2886,10 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 if (!cancelled) setOtherAddressHasTick(null);
             });
         return () => { cancelled = true; };
-    }, [chainId, fromAddress, addressesByChain, tick, previewBalances, sourceBalance, messaging, isDemo]);
+    }, [
+        chainId, fromAddress, addressesByChain, tick, previewBalances, sourceBalance,
+        messaging, isDemo, isWatcherMode, isSignerMode, isNativeSend, walletId, accountId,
+    ]);
 
     // The asset picker is wallet-scoped, the funding is address-scoped, and this
     // is where they disagree. A WARNING rather than a refusal, deliberately: the only
@@ -2852,10 +2915,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             if (held === null || held > 0) return null;
         }
         if (otherAddressHasTick === false) {
-            return 'This wallet has no funds to send yet. Open Receive to add funds first.';
+            return t('screen.send.noFunds', undefined, 'This wallet has no funds to send yet. Open Receive to add funds first.');
         }
-        return `This address holds no ${tickUpper}. A send spends from one address, not from the `
-            + 'whole wallet, so pick the address that holds it in the From field above.';
+        return t('screen.send.sourceHasNoAsset', { tick: tickUpper }, 'This address holds no {tick}. A send spends from one address, not from the whole wallet, so pick the address that holds it in the From field above.');
     }, [previewBalances, sourceBalance, tick, otherAddressHasTick, sourceHalfUnavailable]);
 
     /**
@@ -2937,7 +2999,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 setMaxUnavailable(true);
                 setMaxNote(heldQuote?.coinsHeld
                     ? t('send.max.coinsHeld')
-                    : 'There is no spendable balance, so Max cannot create a payment.');
+                    : t('screen.send.noSpendableBalance', undefined, "There is no spendable balance, so Max can't create a payment."));
                 setMaxBusy(false);
                 return;
             }
@@ -2979,9 +3041,11 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                             amount: decimalStringFromSats(leftBehindSats, descriptor),
                             ticker: tickerUpper,
                         })
-                        : 'The selected network fee uses the available balance, so Max cannot create a payment.')
-                    : `The spendable balance after the selected network fee is below the ${decimalStringFromSats(floor, descriptor)} `
-                        + `${tickerUpper} dust minimum, so Max cannot create a payment.`);
+                        : t('screen.send.maxFeeUsesBalance', undefined, "The selected network fee uses the available balance, so Max can't create a payment."))
+                    : t('screen.send.maxBelowDust', {
+                        amount: decimalStringFromSats(floor, descriptor),
+                        ticker: tickerUpper,
+                    }, "The spendable balance after the selected network fee is below the {amount} {ticker} dust minimum, so Max can't create a payment."));
                 setMaxBusy(false);
                 return;
             }
@@ -2993,8 +3057,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     amount: decimalStringFromSats(leftBehindSats, descriptor),
                     ticker: tickerUpper,
                 })
-                : 'Max sends the spendable balance after the selected network fee. '
-                    + 'A coin amount that costs more to spend than it is worth may remain at this address.';
+                : t('screen.send.maxSpendable', undefined, "Max sends the spendable balance after the selected network fee. A coin amount that costs more to spend than it's worth may remain at this address.");
         } else {
             // A TOKEN balance is not satoshi-denominated and pays no coin fee out of itself,
             // so it is swept verbatim at the tick's own divisibility. The 8-dp sats path
@@ -3004,18 +3067,26 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 setMaxBusy(false);
                 return;
             }
-            const nativeTicker = nativeTickerFor(descriptor) || 'native coin';
+            const nativeTicker = nativeTickerFor(descriptor) || t('screen.sellOwnershipForm.nativeCoin', undefined, 'native coin');
             const feeAmount = feeEstimate?.coinAmount;
             const nativeAmount = nativeSourceBalance?.amount;
             const feeSats = feeAmount ? exactSatsBigIntFromDecimalString(feeAmount) : null;
             const nativeSats = nativeAmount ? exactSatsBigIntFromDecimalString(nativeAmount) : null;
             if (feeSats != null && nativeSats != null && nativeSats < feeSats) {
-                note = `Max sends the full ${tick.trim().toUpperCase()} balance without spending it on fees. `
-                    + `This address has ${formatWithThousands(nativeAmount)} ${nativeTicker}, below the estimated ${formatWithThousands(feeAmount)} `
-                    + `${nativeTicker} network fee.`;
+                note = t('screen.send.maxNoFeeFunds', {
+                    tick: tick.trim().toUpperCase(),
+                    amount: formatWithThousands(nativeAmount),
+                    nativeTicker,
+                    fee: formatWithThousands(feeAmount),
+                }, 'Max sends the full {tick} balance without spending it on fees. This address has {amount} {nativeTicker}, below the estimated {fee} {nativeTicker} network fee.');
             } else {
-                note = `Max sends the full ${tick.trim().toUpperCase()} balance and keeps the native coin `
-                    + `separate for the network fee${feeAmount ? ` (estimated ${formatWithThousands(feeAmount)} ${nativeTicker})` : ''}.`;
+                note = feeAmount
+                    ? t('screen.send.maxTokenWithFee', {
+                        tick: tick.trim().toUpperCase(),
+                        fee: formatWithThousands(feeAmount),
+                        ticker: nativeTicker,
+                    }, 'Max sends the full {tick} balance and keeps the native coin separate for the network fee (estimated {fee} {ticker}).')
+                    : t('screen.send.maxToken', { tick: tick.trim().toUpperCase() }, 'Max sends the full {tick} balance and keeps the native coin separate for the network fee.');
             }
         }
         if (requestId !== maxRequestRef.current) return;
@@ -3071,26 +3142,26 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         // the top lists every problem at once. Keys are field ids; 'form:' keys have no field.
         const problems = {};
         if (!chainId || !fromAddress) {
-            problems['send-from'] = 'Choose the address to send from.';
+            problems['send-from'] = t('screen.send.sourceRequired', undefined, 'Choose the address to send from.');
         }
         const listFieldId = sendMode === 'advanced' ? 'send-advanced-text' : 'send-multi-list';
         const multiRowProblems = sendMode === 'multi'
             ? multiRecipients.flatMap((row, index) => {
                 const rowErrors = validateRecipient(row, recipientRules);
                 const first = rowErrors.to || rowErrors.tick || rowErrors.amount;
-                return first ? [`Recipient ${index + 1}: ${first}`] : [];
+                return first ? [t('screen.send.recipientError', { number: index + 1, error: first }, 'Recipient {number}: {error}')] : [];
             })
             : [];
         if (sendMode === 'single') {
             const addressError = toAddress.trim() ? destinationAddressError(toAddress, descriptor) : null;
             if (!toAddress.trim()) {
-                problems['send-destination'] = 'Enter a recipient address.';
+                problems['send-destination'] = t('composeMessage.enterRecipient', undefined, 'Enter a recipient address.');
             } else if (addressError) {
                 setToError(addressError);
                 problems['send-destination'] = addressError;
             }
             if (!tick.trim()) {
-                problems['send-token'] = 'Choose a token.';
+                problems['send-token'] = t('screen.send.tokenRequired', undefined, 'Choose a token.');
             }
             const amt = String(amount).trim();
             // The field refuses typed digits past the asset's decimal places, but a payment link
@@ -3099,16 +3170,16 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             const amountDecimalLimit = sourceBalance?.divisibility
                 ?? (isNativeSend ? nativeDecimalsFor(descriptor) : null);
             if (!isPositiveDecimalAmount(amt)) {
-                problems['send-amount'] = 'Amount must be a positive number.';
+                problems['send-amount'] = t('screen.DestroyForm.amountMustBeAPositiveNumber', undefined, 'Amount must be a positive number.');
             } else if (Number.isInteger(amountDecimalLimit)
                 && (amt.split('.')[1] || '').length > amountDecimalLimit) {
-                problems['send-amount'] = `Amount can have at most ${amountDecimalLimit} decimal places.`;
+                problems['send-amount'] = t('screen.receive.amountPrecision', { count: amountDecimalLimit }, 'Amount can have at most {count} decimal places.');
             } else if (isNativeSend) {
                 // A native amount past 2^53 base units cannot be carried as a safe integer, so compose
                 // would drop it and the tamper check would report an output the user never approved.
                 const sats = exactSatsBigIntFromDecimalString(amt, descriptor);
                 if (sats !== null && sats > BigInt(Number.MAX_SAFE_INTEGER)) {
-                    problems['send-amount'] = 'Amount is too large to send.';
+                    problems['send-amount'] = t('screen.send.amountTooLarge', undefined, 'Amount is too large to send.');
                 }
             }
             if (!problems['send-amount'] && amountBalanceError) problems['send-amount'] = amountBalanceError;
@@ -3120,15 +3191,15 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 problems[index === 0 ? listFieldId : `form:advanced-line-${entry.line}`] = entry.message;
             });
         } else if (sendMode === 'multi' && (multiAddDraft || multiDraft)) {
-            if (multiAddDraft) problems[listFieldId] = 'Add or cancel the recipient you started.';
+            if (multiAddDraft) problems[listFieldId] = t('screen.send.finishAddingRecipient', undefined, 'Add or cancel the recipient you started.');
             if (multiDraft) {
                 problems[multiAddDraft ? 'form:multi-edit-draft' : listFieldId]
-                    = 'Update or collapse the recipient you are editing.';
+                    = t('screen.send.finishEditingRecipient', undefined, 'Update or collapse the recipient you are editing.');
             }
         } else if ((activeRecipients || []).length === 0) {
             problems[listFieldId] = sendMode === 'advanced'
-                ? 'Enter at least one recipient line: address, asset, amount.'
-                : 'Add at least one recipient.';
+                ? t('screen.send.recipientLineRequired', undefined, 'Enter at least one recipient line: address, asset, amount.')
+                : t('screen.send.recipientListRequired', undefined, 'Add at least one recipient.');
         } else if (sendMode === 'multi' && multiRowProblems.length > 0) {
             // A row is checked again here with what is known now: one added
             // before the balances loaded, one restored from a draft, or one
@@ -3146,7 +3217,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             // Something wrote the hidden first-recipient fields behind the
             // list: put the list back and say so, never compose the drift.
             projectRecipients(activeRecipients);
-            problems[listFieldId] = 'The recipients were refreshed. Check them and press Send again.';
+            problems[listFieldId] = t('screen.send.recipientsRefreshed', undefined, 'The recipients were refreshed. Check them and press Send again.');
         }
         const feeStop = problems['send-amount'] || problems['send-token']
             || (sendMode !== 'single' && problems[listFieldId])
@@ -3164,7 +3235,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             problems['send-memo'] = memoTooLong;
         }
         if (coinControlEnabled && selectedUtxos.length === 0) {
-            problems['form:inputs'] = 'Choose at least one payment input.';
+            problems['form:inputs'] = t('screen.send.paymentInputRequired', undefined, 'Choose at least one payment input.');
         }
         // PC-52: the extra recipients come only from Multi and Advanced, whose
         // rows passed the same address, asset and amount checks the first
@@ -3175,8 +3246,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         // reject the send anyway; stop it here with the recovery path
         // visible instead of surfacing a compose error later.
         if (gatedInfo?.state === 'blocked') {
-            problems['form:gated'] = `${tick.trim().toUpperCase()} includes protected content, but this wallet has none of its unlock keys. `
-                + 'Recover the keys below before sending.';
+            problems['form:gated'] = t('screen.send.gatedKeysMissing', { tick: tick.trim().toUpperCase() }, '{tick} includes protected content, but this wallet has none of its unlock keys. Recover the keys below before sending.');
         }
         if (gatedMultiSendBlock) problems['form:gatedMultisend'] = gatedMultiSendBlock;
         // §21.4: an un-acknowledged test-send warning stops the send here.
@@ -3184,8 +3254,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         // whole value of this gate is that it cannot be walked past by accident.
         // It judges a payment that is otherwise valid, so it speaks last.
         if (testSendGate && Object.keys(problems).length === 0) {
-            problems['form:testSend'] = 'This is your first payment to this address. Send a small test first, '
-                + 'or choose "Continue with the full amount" above.';
+            problems['form:testSend'] = t('screen.send.testSend', undefined, 'This is your first payment to this address. Send a small test first, or choose "Continue with the full amount" above.');
         }
         if (!form.validate(problems) || feeStop) return;
         // slice 1: with the flag on, sends go straight to the
@@ -3195,7 +3264,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             void openConfirmModal();
             return;
         }
-        setStage('review');
+        setStage('review'); // i18n-ignore: internal stage
     }
 
     const isHwSource = isDeviceAddressSource(fromAddress?.source);
@@ -3296,7 +3365,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 // PC-52: `legs` supersedes to/tick/amount host-side. Sent only for a
                 // real multi-recipient send so a single send composes the identical
                 // v0 bytes it always has.
-                ...(isMultiSend ? { legs: sendLegs } : {}),
+                ...(isMultiSend ? { legs: sendLegs, sendCapacity: multiSendCapacity } : {}),
                 ...(createUndoSendRequest(settings) || {}),
             };
             confirmSendSnapshotRef.current = createSendConfirmSnapshot({
@@ -3331,7 +3400,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 // as a PC-52 residual rather than silently mis-reserving).
                 reserve: {
                     tick: tick.trim(),
-                    amount: sendTotals.find((t) => t.tick === tick.trim().toUpperCase())?.amount
+                    amount: sendTotals.find((total) => total.tick === tick.trim().toUpperCase())?.amount
                         || String(amount).trim(),
                 },
                 compose: () => messaging.composeForConfirm(sendBase),
@@ -3390,13 +3459,14 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                         : dispatched;
                 },
             });
+            invalidateAddressHistory({ walletId, chainId });
             recordLastUsedChain(messaging, chainId);
             draft.clear();
             if (!mountedRef.current) {
                 reportUndoHandoffOutcome('sent');
                 return;
             }
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal stage
             haptic.success();
             setResult(res);
             clearUndoHold();
@@ -3413,8 +3483,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 clearUndoHold();
                 form.reset();
                 setPassword('');
-                setStage('form');
-                showToast({ message: 'Transaction cancelled.' });
+                setStage('form'); // i18n-ignore: internal stage
+                showToast({ message: t('screen.send.cancelled', undefined, 'Transaction cancelled.') });
                 return;
             }
             // Rejection returns to the intact draft without carrying a signing
@@ -3498,7 +3568,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         }
         submitInFlightRef.current = true;
         holdIncomingLinks();
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: internal stage
         setSubmitError(null);
         setSubmitErrorCause(null);
         try {
@@ -3525,7 +3595,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 ...(feePerKb != null ? { feePerKb } : {}),
                 // PC-52: multi-recipient legs, on the watcher and HW paths too
                 // (buildSendPsbt and the HW send handler take the same shape).
-                ...(isMultiSend ? { legs: sendLegs } : {}),
+                ...(isMultiSend ? { legs: sendLegs, sendCapacity: multiSendCapacity } : {}),
                 ...(!isWatcherMode ? (createUndoSendRequest(settings) || {}) : {}),
             };
             // §20 / G040: watcher mode encodes only. No password, no signer,
@@ -3544,10 +3614,11 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             } else {
                 res = await messaging.sendToken({ ...base, password });
             }
+            if (!isWatcherMode) invalidateAddressHistory({ walletId, chainId });
             recordLastUsedChain(messaging, chainId);
             draft.clear();
             if (!mountedRef.current) return;
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal stage
             haptic.success();
             setResult(res);
             setPassword('');
@@ -3561,7 +3632,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             if (isHwSignBack(err)) {
                 setSubmitError(null);
                 setSubmitErrorCause(null);
-                setStage('review');
+                setStage('review'); // i18n-ignore: internal stage
                 return;
             }
             if (isUserCancel) {
@@ -3571,8 +3642,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 setSubmitError(null);
                 setSubmitErrorCause(null);
                 setPassword('');
-                setStage('form');
-                showToast({ message: 'Transaction cancelled.' });
+                setStage('form'); // i18n-ignore: internal stage
+                showToast({ message: t('screen.send.cancelled', undefined, 'Transaction cancelled.') });
                 return;
             }
             if (panicRefusalMessage(err)) {
@@ -3580,12 +3651,12 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 setSubmitErrorCause(null);
                 setPanicNoticeKey((k) => k + 1);
                 setPassword('');
-                setStage('form');
+                setStage('form'); // i18n-ignore: internal stage
                 haptic.error();
                 return;
             }
             if (isBadPassword) {
-                setSubmitError('Incorrect password.');
+                setSubmitError(t('composeMessage.incorrectPassword', undefined, 'Incorrect password.'));
                 setSubmitErrorCause(null);
             } else {
                 console.error('Send failed:', err); // eslint-disable-line no-console
@@ -3598,7 +3669,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     setSubmitError(null);
                     setSubmitErrorCause(null);
                     setPassword('');
-                    setStage('form');
+                    setStage('form'); // i18n-ignore: internal stage
                     haptic.error();
                     return;
                 }
@@ -3606,7 +3677,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 setSubmitError(message);
                 setSubmitErrorCause(humanizeError(err, 'send').cause);
             }
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal stage
             haptic.error();
         } finally {
             submitInFlightRef.current = false;
@@ -3617,7 +3688,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         <PageHeader
             nested={stage === 'review' || stage === 'submitting'}
             onBack={stage === 'review'
-                ? () => { setSubmitError(null); setPassword(''); setStage('form'); }
+                ? () => { setSubmitError(null); setPassword(''); setStage('form'); } // i18n-ignore: internal stage
                 : leaveGuard.guardedOnBack}
             backDisabled={stage === 'submitting'}
             // Back returns to whichever page opened Send (G06), so it names no page.
@@ -3870,7 +3941,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             // A multi-recipient send names its high-level count in the hero;
             // the facts card has one exact summary row per asset.
             ...(snapshotMulti ? {
-                target: `${snapshotLegs.length} recipients`,
+                target: t('screen.send.recipientCount', { count: snapshotLegs.length }, '{count} recipients'),
                 recipients: snapshotLegs.map((leg) => ({ to: leg.to, tick: leg.tick.toUpperCase(), amount: leg.amount })),
                 totals: recipientTotalsText(snapshotLegs),
             } : {}),
@@ -3959,7 +4030,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const recipient = toAddress || null;
         const sendAnother = () => {
             cancelMax();
-            setStage('form');
+            setStage('form'); // i18n-ignore: internal stage
             setAmount('');
             setFiatAmount('');
             setToAddress('');
@@ -3973,9 +4044,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             setAdvancedText('');
             setAdvancedFileName('');
             multiListEditedRef.current = false;
-            setSendMode('single');
+            setSendMode('single'); // i18n-ignore: internal send mode
             setResult(null);
-            setContactSaveStage('idle');
+            setContactSaveStage('idle'); // i18n-ignore: internal contact-save stage
             setContactName('');
             setContactSaveError(null);
         };
@@ -3985,11 +4056,11 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             if (contactSaveBusyRef.current) return;
             const name = contactName.trim();
             if (!name) {
-                setContactSaveError('Enter a contact name.');
+                setContactSaveError(t('screen.send.contactNameRequired', undefined, 'Enter a contact name.'));
                 return;
             }
             contactSaveBusyRef.current = true;
-            setContactSaveStage('saving');
+            setContactSaveStage('saving'); // i18n-ignore: internal contact-save stage
             setContactSaveError(null);
             const entry = { chain: desc.coin, address: toAddress.trim(), label: '' };
             const existing = findContactByName(contacts, name);
@@ -4003,11 +4074,11 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                         ? current.map((contact) => contact.id === existing.id ? saved : contact)
                         : [...current, saved]);
                 }
-                setContactSaveStage('saved');
+                setContactSaveStage('saved'); // i18n-ignore: internal contact-save stage
             } catch {
                 if (!mountedRef.current) return;
-                setContactSaveError('Could not save this contact. Check your connection and try again.');
-                setContactSaveStage('editing');
+                setContactSaveError(t('screen.send.contactSaveFailed', undefined, "Couldn't save this contact. Check your connection and try again."));
+                setContactSaveStage('editing'); // i18n-ignore: internal contact-save stage
             } finally {
                 contactSaveBusyRef.current = false;
             }
@@ -4162,7 +4233,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                                 icon={<Icon.XIcon />}
                                 disabled={contactSaveStage === 'saving'}
                                 onClick={() => {
-                                    setContactSaveStage('idle');
+                                    setContactSaveStage('idle'); // i18n-ignore: internal contact-save stage
                                     setContactName('');
                                     setContactSaveError(null);
                                 }}
@@ -4188,7 +4259,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                         <Button
                             variant="secondary"
                             icon={<Icon.SaveIcon />}
-                            onClick={() => setContactSaveStage('editing')}
+                            onClick={() => setContactSaveStage('editing')} // i18n-ignore: internal contact-save stage
                         >
                             {t('send.saveRecipient.open')}
                         </Button>
@@ -4295,7 +4366,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             if (stage === 'submitting') return;
             setSubmitError(null);
             setPassword('');
-            setStage('form');
+            setStage('form'); // i18n-ignore: internal stage
         };
         return wrap(
             <FormPage
@@ -4310,7 +4381,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                             // would rewrite the first recipient behind its row.
                             sendMode === 'single' && submitErrorCause === 'insufficient_funds'
                                 && sourceBalance && parseFloat(sourceBalance.amount || '0') > 0
-                                ? { label: t('send.useMax'), onAction: () => { setStage('form'); onMax(); } }
+                                ? { label: t('send.useMax'), onAction: () => { setStage('form'); onMax(); } } // i18n-ignore: internal stage
                                 : undefined
                         }
                     >
@@ -4563,7 +4634,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         ? sendTotals.map((item) => `${formatWithThousands(item.amount)} ${item.tick}`).join(' + ')
         : (amount ? `${formatWithThousands(amount) || amount} ${tickUpper}`.trim() : tickUpper);
     const toSummary = sendMode !== 'single' && extraLegs.length > 0
-        ? `to ${extraLegs.length + 1} recipients`
+        ? t('screen.send.toRecipients', { count: extraLegs.length + 1 }, 'to {count} recipients')
         : toAddress.trim()
             ? <>{summaryLineWithAddress(t, 'send.summary.toAddress', 'address', toAddress)}{extraLegs.length > 0 ? ` +${extraLegs.length}` : ''}</>
             : '';
@@ -4788,6 +4859,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     onOpenContactsPicker={openContactsPicker}
                     divisibilityFor={recipientRules.decimalsFor || undefined}
                     maxFor={multiMaxFor}
+                    overTransactionLimit={Boolean(recipientFitError)}
+                    onOpenLargeList={onOpenSendList}
                     // The limit and the balance speak while the list is
                     // built, as the Single amount field's balance check does.
                     error={form.errorFor('send-multi-list')
@@ -4806,6 +4879,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     error={advancedLineErrors}
                     countLine={advancedNote}
                     overLimit={advancedNoteWarns}
+                    showLargeList={Boolean(recipientFitError)}
+                    onOpenLargeList={onOpenSendList}
                 />
             ) : null}
             {sendMode === 'single' ? (<>
@@ -5025,7 +5100,9 @@ function heldDivisibility(sdkShape, tickUpper) {
 // `help` adds a visible field-name row with the shared label-row InfoTip above the
 // icon button; without it the control stays the bare icon.
 export function AssetIconPicker({ chainId, tick, label, onOpen, error, help }) {
-    const accessibleName = tick ? `${label}: ${tick}. Change asset` : `${label}: Choose asset`;
+    const accessibleName = tick
+        ? t('screen.send.changeAssetLabel', { label, tick }, '{label}: {tick}. Change asset')
+        : t('screen.send.chooseAssetLabel', { label }, '{label}: Choose asset');
     return (
         <div className={styles.assetPickerControl}>
             {help ? (
@@ -5081,7 +5158,7 @@ export function SelectedTokenHero({ chainId, tick, descriptor, prefill, onChange
         ? {
             type: 'button',
             onClick: onChangeAsset,
-            'aria-label': `Change asset (currently ${heroName})`,
+            'aria-label': t('screen.send.changeAssetCurrent', { asset: heroName }, 'Change asset (currently {asset})'),
             className: `${buttonStyles.btn} ${buttonStyles.ghost} ${buttonStyles.lg} ${styles.heroIconWrap} ${styles.heroAsset} ${styles.heroIconWrapInteractive}`,
         }
         : { className: `${styles.heroIconWrap} ${styles.heroAsset}`, 'aria-hidden': 'true' };

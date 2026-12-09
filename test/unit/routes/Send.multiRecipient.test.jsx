@@ -435,16 +435,16 @@ describe('Send: Multi tab (PC-52)', () => {
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });
 
-    it('stops offering Add Recipient at the one-transaction limit and says why', async () => {
+    it('shows no empty count, then keeps adding and shows the recipient count', async () => {
         mount();
         await openMulti();
-        for (let i = 0; i < 10; i += 1) {
+        expect(screen.queryByTestId('send-multi-count')).toBeNull();
+        for (let i = 0; i < 11; i += 1) {
             await addRow({ to: i % 2 ? ALICE : BOB, tick: 'PEPE', amount: String(i + 1) });
         }
-        expect(screen.getAllByTestId('send-multi-row')).toHaveLength(10);
-        expect(screen.queryByRole('button', { name: /Add Recipient/ })).toBeNull();
-        expect(screen.getByTestId('send-multi-limit'))
-            .toHaveTextContent('One transaction carries at most 10 recipients. Send to anyone else in another payment.');
+        expect(screen.getAllByTestId('send-multi-row')).toHaveLength(11);
+        expect(screen.getByRole('button', { name: /Add Recipient/ })).toBeInTheDocument();
+        expect(screen.getByTestId('send-multi-count')).toHaveTextContent('11 recipients');
     });
 
     it('groups the per-asset totals on the watcher review, with one network fee', async () => {

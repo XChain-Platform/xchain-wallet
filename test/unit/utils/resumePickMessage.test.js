@@ -16,12 +16,12 @@ import {
 } from '../../../packages/core/src/shared/utils/resumePickMessage.js';
 
 const CASES = [
-    ['not_resumable', 'This upload has ended and cannot be continued.'],
+    ['not_resumable', 'This upload has ended and can\'t be continued.'],
     ['chain_mismatch', 'Switch to the network this upload started on.'],
     ['source_mismatch', 'Continue this upload from the address that started it.'],
     ['gate_mismatch', 'A gated upload continues only from Gated publish. A public one continues only from Publish file or Attach Artwork.'],
     ['file_mismatch', 'Choose the same file you started this upload with.'],
-    ['read_failed', 'The picked file could not be read. Choose it again.'],
+    ['read_failed', 'The picked file couldn\'t be read. Choose it again.'],
 ];
 
 describe('resumePickMessage mappings', () => {

@@ -11,6 +11,12 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../packages/core/src/shared/routes/Home.jsx';
+import '../../packages/core/src/shared/routes/Settings.jsx';
+import '../../packages/core/src/shared/routes/WalletPicker.jsx';
+import '../../packages/core/src/shared/routes/Onboarding.jsx';
+import '../../packages/core/src/shared/routes/CreateWallet.jsx';
+import '../../packages/core/src/shared/routes/ImportWallet.jsx';
 
 const PHRASE = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 const PASSWORD = 'correct horse battery staple';
@@ -70,6 +76,15 @@ vi.mock('../../packages/web/src/messaging.js', async (importOriginal) => ({
     reportAutoLock: undefined,
 }));
 
+// App reads the session and wallet list through the startup client before the
+// complete client loads, so those eager reads need the same host answers.
+vi.mock('../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
+    ...await importOriginal(),
+    getSessionStatus: host.getSessionStatus,
+    listWallets: host.listWallets,
+    listAccounts: host.listAccounts,
+}));
+
 import { App } from '../../packages/web/src/App.jsx';
 import { readActiveWallet } from '../../packages/core/src/shared/utils/activeWalletMemory.js';
 
@@ -97,8 +112,8 @@ async function createWallet() {
     // Create wallet is a lazy route, and Onboarding no longer warms the core
     // barrel at startup, so its first import in jsdom can outlast the default wait.
     fireEvent.change(await screen.findByLabelText('Wallet name', {}, { timeout: 20_000 }), { target: { value: 'Second Wallet' } });
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: PASSWORD } });
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: PASSWORD } });
+    fireEvent.change(screen.getByLabelText('Vault password'), { target: { value: PASSWORD } });
+    expect(screen.queryByLabelText('Confirm password')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Reveal Recovery Phrase' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /saved my recovery phrase/ }));
@@ -111,8 +126,8 @@ async function importWallet() {
     fireEvent.click(await screen.findByRole('button', { name: 'Import Wallet' }));
     fireEvent.change(await screen.findByLabelText('Recovery phrase'), { target: { value: PHRASE } });
     fireEvent.change(screen.getByLabelText('Wallet name'), { target: { value: 'Second Wallet' } });
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: PASSWORD } });
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: PASSWORD } });
+    fireEvent.change(screen.getByLabelText('Vault password'), { target: { value: PASSWORD } });
+    expect(screen.queryByLabelText('Confirm password')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
 }
 

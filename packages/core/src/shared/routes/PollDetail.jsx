@@ -59,6 +59,13 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/governance.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/tokenDetail.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/home.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/g13Staking.js';
+import '../../i18n/locales/en/screens/pinned08.js';
 import { decoder as decoderLib, registry as registryLib } from '@xchain-wallet/core';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
@@ -140,8 +147,12 @@ function votePollRef(vote) {
 
 function ballotRowText(row, options, isSplit) {
     const option = Number(row?.choice ?? row?.option_index);
-    const label = Number.isInteger(option) ? `${option}: ${options[option] ?? ''}` : 'Unknown option';
-    return isSplit ? `${label} (${String(row?.share ?? '0')} share)` : label;
+    const label = Number.isInteger(option)
+        ? `${option}: ${options[option] ?? ''}`
+        : t('screen.pollDetail.unknownOption', undefined, 'Unknown option');
+    return isSplit
+        ? t('screen.pollDetail.optionShare', { label, share: String(row?.share ?? '0') }, '{label} ({share} share)')
+        : label;
 }
 
 function ballotWeight(rows) {
@@ -240,7 +251,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
             setPoll(null);
             setResults(null);
             setCurrentHeight(null);
-            setLoadError('Poll number must be a positive whole number.');
+            setLoadError(t('screen.pollDetail.pollNumberInvalid', undefined, 'Poll number must be a positive whole number.'));
             return undefined;
         }
         let cancelled = false;
@@ -260,7 +271,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                     setPoll(null);
                     setResults(null);
                     setCurrentHeight(null);
-                    setLoadError('Poll not found.');
+                    setLoadError(t('screen.pollDetail.notFound', undefined, 'Poll not found.'));
                     return;
                 }
                 const height = heightResponse?.watermark == null || heightResponse.watermark === ''
@@ -289,8 +300,8 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
             } catch (err) {
                 if (!cancelled && firstLoad) {
                     setLoadError(
-                        explorerReadFailure(err, 'load this poll')?.message
-                        || userFacingMessage(err, 'Could not load this poll. Try again.'),
+                        explorerReadFailure(err, t('screen.pollDetail.loadAction', undefined, 'load this poll'))?.message
+                        || userFacingMessage(err, t('screen.pollDetail.loadFailed', undefined, "Couldn't load this poll. Try again.")),
                     );
                 }
             } finally {
@@ -541,7 +552,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         if (!terminal && !endPassed) return null;
         setPoll(row);
         if (usableHeight !== null) setCurrentHeight(usableHeight);
-        const err = new Error('This poll closed while the review was open. Nothing was sent.');
+        const err = new Error(t('screen.pollDetail.closedDuringReview', undefined, 'This poll closed while the review was open. Nothing was sent.'));
         err.name = OFFER_LIFECYCLE_REFUSAL;
         return err;
     }
@@ -581,11 +592,11 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
             });
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal stage identifier
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(submitFailureMessage(err, {
-                chainId, coinTicker, fallback: err?.message || 'Vote failed.',
+                chainId, coinTicker, fallback: err?.message || t('screen.pollDetail.voteFailed', undefined, 'Vote failed.'),
             }));
         }
     }
@@ -596,13 +607,13 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         if (isSplit) {
             const enteredShares = Object.values(splitShares).filter((share) => String(share).trim() !== '');
             if (enteredShares.some((share) => !/^\d+(?:\.\d+)?$/.test(String(share).trim()) || Number(share) <= 0)) {
-                return 'Each split share must be a positive plain number.';
+                return t('screen.pollDetail.splitInvalid', undefined, 'Each split share must be a positive plain number.');
             }
             if (enteredShares.length > maxSel) {
-                return `Choose no more than ${maxSel} option${maxSel === 1 ? '' : 's'}.`;
+                return t('screen.pollDetail.tooManyOptions', { count: maxSel }, 'Choose no more than {count} {count, plural, one {option} other {options}}.');
             }
         }
-        if (!buildBallot().length) return 'Choose at least one option.';
+        if (!buildBallot().length) return t('screen.pollDetail.optionRequired', undefined, 'Choose at least one option.');
         return null;
     }
 
@@ -624,14 +635,14 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         }
         setFormError(null);
         setEditingBallot(isSplit || maxSel > 1);
-        setStage('cast');
+        setStage('cast'); // i18n-ignore: internal stage identifier
     }
 
     // Back from Cast Vote: the poll page; the next row tap sets the choice.
     function backToPoll() {
         setFormError(null);
         setEditingBallot(false);
-        setStage('view');
+        setStage('view'); // i18n-ignore: internal stage identifier
     }
 
     function handleReview(event) {
@@ -644,11 +655,13 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         const valid = formErrors.validate({
             'form:poll-fee': feeStop?.formError,
             'poll-from-address': !fromAddress
-                ? 'No address on this network to vote from.'
+                ? t('screen.pollDetail.noVotingAddress', undefined, 'No address on this network to vote from.')
                 : (voteBalanceComparison !== null && voteBalanceComparison !== 1
-                    ? `This address must hold some ${poll.tick || 'governance token'} to vote.`
+                    ? t('screen.pollDetail.balanceRequired', {
+                        tick: poll.tick || t('screen.pollDetail.governanceToken', undefined, 'governance token'),
+                    }, 'This address must hold some {tick} to vote.')
                     : null),
-            'poll-ballot': options.length === 0 ? 'This poll has no voting options.' : ballotStop,
+            'poll-ballot': options.length === 0 ? t('screen.pollDetail.noOptions', undefined, 'This poll has no voting options.') : ballotStop,
             'poll-memo': memoError,
         });
         if (!valid || feeStop) {
@@ -657,7 +670,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         }
         setFormError(null);
         if (singleEncode) { openConfirmScreen(); return; }
-        setStage('review');
+        setStage('review'); // i18n-ignore: internal stage identifier
     }
 
     async function handleSubmit(event) {
@@ -665,7 +678,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         if (stage === 'submitting') return;
         if (!isWatcherMode && !isHwSource && (!signerReady && password.length === 0)) return;
         if (!isWatcherMode && isHwSource && hwStatus !== 'available') return;
-        setStage('submitting');
+        setStage('submitting'); // i18n-ignore: internal stage identifier
         setSubmitError(null);
         try {
             const params = { pollRef: pollIndex, ballot: buildBallot(), ...(memo.trim() && { memo: memo.trim() }) };
@@ -697,13 +710,13 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
             }
             setResult(res);
             setPassword('');
-            setStage('done');
+            setStage('done'); // i18n-ignore: internal stage identifier
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
-            setSubmitError(isBadPassword ? 'Incorrect password.' : submitFailureMessage(err, {
-                chainId, coinTicker, fallback: err?.message || 'Vote failed.',
+            setSubmitError(isBadPassword ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.') : submitFailureMessage(err, {
+                chainId, coinTicker, fallback: err?.message || t('screen.pollDetail.voteFailed', undefined, 'Vote failed.'),
             }));
-            setStage('review');
+            setStage('review'); // i18n-ignore: internal stage identifier
             if (!isWatcherMode && !isHwSource) { passwordRef.current?.focus(); passwordRef.current?.select(); }
         }
     }
@@ -719,11 +732,12 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     // Approve) takes the form away: the poll page returns, its refusal first.
     const pollClosedUnderCast = stage === 'cast' && Boolean(poll) && !isOpen;
     useEffect(() => {
-        if (pollClosedUnderCast) setStage('view');
+        if (pollClosedUnderCast) setStage('view'); // i18n-ignore: internal stage identifier
     }, [pollClosedUnderCast]);
     const showCast = stage === 'cast' && !pollClosedUnderCast;
 
     const header = (
+        // i18n-ignore: internal stage identifiers control navigation
         <PageHeader
             nested={stage === 'review' || stage === 'submitting' || showCast}
             onBack={stage === 'review'
@@ -751,13 +765,13 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
             <ListPage notices={<StatusMessage variant="error">{loadError}</StatusMessage>} />,
         );
     }
-    if (!poll) return wrap(<ListPage><p>Loading poll…</p></ListPage>);
+    if (!poll) return wrap(<ListPage><p>{t('screen.pollDetail.loading', undefined, 'Loading poll…')}</p></ListPage>);
 
     if (sourcePickerOpen) {
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"                walletId={walletId}
+                title={t('send.fromAddress', undefined, 'From Address')}                walletId={walletId}
                 chainId={chainId}
                 lockNetwork
                 onPick={(address) => {
@@ -773,7 +787,11 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         const txid = result?.txid || result?.tx_hash;
         const submittedBallot = buildBallot();
         const submittedChoice = isSplit
-            ? submittedBallot.map((entry) => `${entry.option}: ${options[entry.option] ?? ''} (${entry.share} share)`).join(' · ')
+            ? submittedBallot.map((entry) => t('screen.pollDetail.choiceShare', {
+                option: entry.option,
+                label: options[entry.option] ?? '',
+                share: entry.share,
+            }, '{option}: {label} ({share} share)')).join(' · ')
             : submittedBallot.map((option) => `${option}: ${options[option] ?? ''}`).join(' · ');
         // A queued result is SIGNED and not broadcast. The confirm
         // pipeline resolves that case rather than throwing, so without this
@@ -782,18 +800,18 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
             return wrap(<ResultScreen state="signed-not-broadcast" onDone={onBack} unsaved={result.unsaved} />);
         }
         if (result?.psbtHex && !txid) {
-            return wrap(<ResultScreen state="unsigned" result={result} onBuildAnother={() => setStage('view')} onDone={onBack} />);
+            return wrap(<ResultScreen state="unsigned" result={result} onBuildAnother={() => setStage('view')} onDone={onBack} />); // i18n-ignore: internal stage identifier
         }
         return wrap(
             <ListPage>
-                <p className={styles.summary}>Vote submitted. It counts once the network records it; voting weight is measured at the poll&apos;s close block.</p>
+                <p className={styles.summary}>{t('screen.pollDetail.submittedHint', undefined, "Vote submitted. It counts once the network records it; voting weight is measured at the poll's close block.")}</p>
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>Your choice</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.pollDetail.yourChoice', undefined, 'Your choice')}</dt>
                     <dd className={styles.detailsValue}>{submittedChoice}</dd>
-                    <dt className={styles.detailsLabel}>Transaction ID</dt>
-                    <dd className={styles.detailsValue}>{String(txid || 'n/a')}</dd>
+                    <dt className={styles.detailsLabel}>{t('send.txid', undefined, 'Transaction ID')}</dt>
+                    <dd className={styles.detailsValue}>{String(txid || t('governance.detail.notAvailable', undefined, 'n/a'))}</dd>
                 </dl>
-                <div className={styles.actions}><Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button></div>
+                <div className={styles.actions}><Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done')}</Button></div>
             </ListPage>,
         );
     }
@@ -809,7 +827,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     const closedAgo = !isOpen && blocksRemaining !== null && blocksRemaining < 0
         ? blocksDurationText(-blocksRemaining, blockSeconds)
         : null;
-    let whenText = closedAgo ? `Closed ${closedAgo} ago` : t('governance.detail.votingClosed');
+    let whenText = closedAgo ? t('screen.pollDetail.closedAgo', { time: closedAgo }, 'Closed {time} ago') : t('governance.detail.votingClosed');
     if (isOpen && blocksRemaining === 0) whenText = t('governance.detail.finalBlock');
     else if (isOpen && timeLeft) whenText = t('governance.detail.closesIn', { time: timeLeft });
     else if (isOpen) whenText = t('governance.closesAtBlock', { block: String(poll.end_block ?? t('governance.detail.notAvailable')) });
@@ -866,13 +884,15 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     // the close) live here rather than in the hero.
     const weightMode = poll.weight_mode || 'balance';
     const factRows = [
-        { key: 'end', label: 'Closes at block', value: String(poll.end_block ?? 'n/a') },
+        { key: 'end', label: t('screen.CreatePollForm.closesAtBlock', undefined, 'Closes at block'), value: String(poll.end_block ?? t('governance.detail.notAvailable', undefined, 'n/a')) },
         ...(blocksRemaining !== null ? [{
             key: 'window',
-            label: 'Voting window',
+            label: t('screen.pollDetail.votingWindow', undefined, 'Voting window'),
             value: blocksRemaining > 0
-                ? `${blocksRemaining} block${blocksRemaining === 1 ? '' : 's'} remaining`
-                : blocksRemaining === 0 ? 'Final voting block' : 'Voting closed',
+                ? t('screen.pollDetail.blocksRemaining', { count: blocksRemaining }, '{count} {count, plural, one {block} other {blocks}} remaining')
+                : blocksRemaining === 0
+                    ? t('governance.detail.finalBlock', undefined, 'Final voting block')
+                    : t('governance.detail.votingClosed', undefined, 'Voting closed'),
         }] : []),
         { key: 'counted', label: t('governance.detail.countedLabel'), value: t('governance.detail.countedValue') },
         ...(poll.source ? [{ key: 'creator', label: t('governance.detail.creator'), value: <AddressText address={String(poll.source)} /> }] : []),
@@ -899,8 +919,10 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         ...(poll.decide_threshold ? [{ key: 'decide', label: t('governance.detail.earlyDecide'), value: t('governance.detail.ofSupply', { share: percentOf(poll.decide_threshold) }) }] : []),
         ...(poll.poll_status === 'finalized' ? [{
             key: 'winner',
-            label: 'Winning option',
-            value: poll.winning_option !== null && poll.winning_option !== undefined ? `${poll.winning_option}: ${options[poll.winning_option] ?? ''}` : 'none',
+            label: t('screen.pollDetail.winningOption', undefined, 'Winning option'),
+            value: poll.winning_option !== null && poll.winning_option !== undefined
+                ? `${poll.winning_option}: ${options[poll.winning_option] ?? ''}`
+                : t('components.confirmSummary.none', undefined, 'none'),
         }] : []),
         ...(descriptor ? [{ key: 'chain', label: t('send.fields.chain'), value: <ChainBadge descriptor={descriptor} size="sm" showName={false} /> }] : []),
         ...(poll.block_index !== null && poll.block_index !== undefined && poll.block_index !== ''
@@ -918,7 +940,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     const yourVoteSection = (
         <section className={detailStyles.yourVote} aria-labelledby={yourVoteTitleId} data-poll-your-vote="">
             <div className={detailStyles.yourVoteHead}>
-                <h3 id={yourVoteTitleId}>Your vote</h3>
+                <h3 id={yourVoteTitleId}>{t('governance.detail.yourVoteLabel', undefined, 'Your vote')}</h3>
                 {isOpen && fromAddress && walletVotes !== null && !voteLoadError ? (
                     <Button
                         type="button"
@@ -928,17 +950,19 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                         onClick={() => {
                             const choice = Number(shownWalletBallot?.rows?.[0]?.choice ?? shownWalletBallot?.rows?.[0]?.option_index);
                             if (shownWalletBallot && Number.isInteger(choice)) voteFor(choice);
-                            else setTab('vote');
+                            else setTab('vote'); // i18n-ignore: internal tab identifier
                         }}
                     >
-                        {shownWalletBallot ? 'Change Vote' : 'Vote'}
+                        {shownWalletBallot
+                            ? t('screen.pollDetail.changeVote', undefined, 'Change Vote')
+                            : t('governance.detail.vote', undefined, 'Vote')}
                     </Button>
                 ) : null}
             </div>
             {walletVotes === null ? (
-                <p className={detailStyles.yourVoteQuiet}>Loading your vote…</p>
+                <p className={detailStyles.yourVoteQuiet}>{t('screen.pollDetail.loadingYourVote', undefined, 'Loading your vote…')}</p>
             ) : voteLoadError ? (
-                <p className={detailStyles.yourVoteQuiet}>Your vote could not be loaded.</p>
+                <p className={detailStyles.yourVoteQuiet}>{t('screen.pollDetail.voteLoadFailed', undefined, "Your vote couldn't be loaded.")}</p>
             ) : shownWalletBallot ? (
                 <>
                     <p className={detailStyles.youVoted} data-poll-you-voted="">
@@ -949,13 +973,13 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                         </span>
                     </p>
                     <p className={detailStyles.voteWeight}>
-                        Voting weight: {shownVoteWeight === null
-                            ? 'counted at close'
+                        {t('screen.pollDetail.votingWeight', undefined, 'Voting weight:')} {shownVoteWeight === null
+                            ? t('screen.pollDetail.countedAtClose', undefined, 'counted at close')
                             : `${formatDecimalAmount(shownVoteWeight)} ${poll.tick || ''}`.trim()}
                     </p>
                 </>
             ) : (
-                <p className={detailStyles.yourVoteQuiet}>No vote from this wallet.</p>
+                <p className={detailStyles.yourVoteQuiet}>{t('screen.pollDetail.noWalletVote', undefined, 'No vote from this wallet.')}</p>
             )}
         </section>
     );
@@ -1068,8 +1092,10 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
             lead={heroLead}
             leadMessage={heroLeadMessage}
             lines={chartLines}
-            chartLabel={hasSplit ? 'Frozen vote share by answer' : 'Vote shares are counted at the close block'}
-            chartRegionLabel="Vote shares from 0% to 100%"
+            chartLabel={hasSplit
+                ? t('screen.pollDetail.frozenShare', undefined, 'Frozen vote share by answer')
+                : t('screen.pollDetail.sharesAtClose', undefined, 'Vote shares are counted at the close block')}
+            chartRegionLabel={t('screen.pollDetail.chartLabel', undefined, 'Vote shares from 0% to 100%')}
             legend={{
                 label: t('governance.detail.shareOfEach'),
                 items: options.map((option, optionIndex) => ({
@@ -1103,7 +1129,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         <OutcomeResult
             verdict={verdict}
             icon={<Icon.VerifyIcon />}
-            title={poll.poll_status === 'finalized' ? 'Final Results' : t('governance.detail.results')}
+            title={poll.poll_status === 'finalized' ? t('screen.pollDetail.finalResults', undefined, 'Final Results') : t('governance.detail.results')}
             aside={votersText || undefined}
             rows={tally.entries.map((entry) => ({
                 key: entry.optionIndex,
@@ -1116,7 +1142,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                 value: `${entry.percent}%`,
                 winner: Boolean(winnerEntry) && winnerEntry.optionIndex === entry.optionIndex,
             }))}
-            winnerLabel="Winner"
+            winnerLabel={t('screen.pollDetail.winner', undefined, 'Winner')}
             empty={<p className={styles.hint}>{noTallyText}</p>}
         />
     );
@@ -1141,7 +1167,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                 // Fallback only: the composed PSBT's exact fee wins (§5.2.5).
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', { amount: feeEstimate.coinAmount, ticker: coinTicker }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -1173,7 +1199,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setSubmitError(null); setStage('cast'); }}
+                onReject={() => { setSubmitError(null); setStage('cast'); }} // i18n-ignore: internal stage identifier
                 decoded={legacyDecoded}
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
@@ -1188,7 +1214,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                     direction: 'none',
                     chainId,
                     address: fromAddress?.address,
-                    facts: [{ label: 'Your choice', value: shown }],
+                    facts: [{ label: t('screen.pollDetail.yourChoice', undefined, 'Your choice'), value: shown }],
                 }}
                 networkFee={feeEstimate?.coinAmount ? {
                     amount: String(feeEstimate.coinAmount), ticker: coinTicker, estimate: true,
@@ -1204,22 +1230,26 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         <>
             <div id="poll-ballot" role="group" aria-labelledby={ballotLabelId}>
                 <div className={detailStyles.ballotLabelRow}>
-                    <span id={ballotLabelId} className={styles.fromLabel}>{isSplit ? 'Split your weight across options' : `Choose up to ${maxSel} option${maxSel > 1 ? 's' : ''}`}</span>
-                    <InfoTip aria="About ballot choices"
-                        label={`Choose the option or options this address supports. A direct vote overrides any standing ${poll.tick || 'token'} delegation. Delegated weight counts only when the delegate votes, and it does not add another voter.`} />
+                    <span id={ballotLabelId} className={styles.fromLabel}>{isSplit
+                        ? t('screen.pollDetail.splitWeight', undefined, 'Split your weight across options')
+                        : t('screen.pollDetail.chooseUpTo', { count: maxSel }, 'Choose up to {count} {count, plural, one {option} other {options}}')}</span>
+                    <InfoTip aria={t('screen.pinned08.poll.ballotChoices', undefined, 'About ballot choices')}
+                        label={t('screen.pollDetail.choiceHelp', {
+                            tick: poll.tick || t('screen.pollDetail.token', undefined, 'token'),
+                        }, "Choose the option or options this address supports. A direct vote overrides any standing {tick} delegation. Delegated weight counts only when the delegate votes, and it doesn't add another voter.")} />
                 </div>
                 <div className={detailStyles.ballotOptions}>
                 {options.map((label, i) => (
                     isSplit ? (
                         <div key={i} className={detailStyles.splitOptionRow}>
                             <div className={detailStyles.splitOptionInput}>
-                                <Input label={`${i}: ${label}`} help="The positive share of this address's voting weight assigned to this option."
+                                <Input label={`${i}: ${label}`} help={t('screen.pinned08.poll.splitShareHelp', undefined, "The positive share of this address's voting weight assigned to this option.")}
                                     value={splitShares[i] || ''} inputMode="numeric"
                                     onChange={(e) => {
                                         formErrors.clear('poll-ballot');
                                         setSplitShares((prev) => ({ ...prev, [i]: e.target.value }));
                                     }}
-                                    placeholder="share" autoComplete="off" />
+                                    placeholder={t('screen.pollDetail.sharePlaceholder', undefined, 'share')} autoComplete="off" />
                             </div>
                         </div>
                     ) : (
@@ -1235,13 +1265,17 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                 ))}
                 </div>
             </div>
-            {options.length === 0 ? <p className={styles.hint}>This poll has no voting options.</p> : null}
+            {options.length === 0 ? <p className={styles.hint}>{t('screen.pollDetail.noOptions', undefined, 'This poll has no voting options.')}</p> : null}
         </>
     );
     const chosenText = (() => {
         const ballot = buildBallot();
         return isSplit
-            ? ballot.map((entry) => `${entry.option}: ${options[entry.option] ?? ''} (${entry.share} share)`)
+            ? ballot.map((entry) => t('screen.pollDetail.choiceShare', {
+                option: entry.option,
+                label: options[entry.option] ?? '',
+                share: entry.share,
+            }, '{option}: {label} ({share} share)'))
             : ballot.map((option) => `${option}: ${options[option] ?? ''}`);
     })();
 
@@ -1286,10 +1320,10 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                         addressId="poll-from-address"
                         formErrorKey="poll-from-address"
                         onOpenPicker={() => setSourcePickerOpen(true)}
-                        pickerLabel="Choose voting address"
-                        addressHelp="The address casting this ballot. Its governance-token balance determines this vote's weight."
+                        pickerLabel={t('screen.pollDetail.chooseAddress', undefined, 'Choose voting address')}
+                        addressHelp={t('screen.pinned08.poll.votingAddressHelp', undefined, "The address casting this ballot. Its governance-token balance determines this vote's weight.")}
                         missing={addressesByChain ? (
-                            <p className={styles.hint}>No address on this network. Use Receive to generate one, then vote.</p>
+                            <p className={styles.hint}>{t('screen.pollDetail.noAddress', undefined, 'No address on this network. Use Receive to generate one, then vote.')}</p>
                         ) : null}
                         revealKey={sectionErrorKey('from')}
                     />
@@ -1372,8 +1406,8 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     const tabItems = [
         isOpen
             ? { id: 'vote', label: t('governance.detail.vote'), icon: <Icon.ThumbsUpIcon /> }
-            : { id: 'result', label: 'Result', icon: <Icon.VerifyIcon /> },
-        { id: 'activity', label: 'Activity', icon: <Icon.HistoryIcon /> },
+            : { id: 'result', label: t('screen.pollDetail.result', undefined, 'Result'), icon: <Icon.VerifyIcon /> },
+        { id: 'activity', label: t('home.tabs.activity', undefined, 'Activity'), icon: <Icon.HistoryIcon /> },
         { id: 'details', label: t('tokenDetail.tabs.details'), icon: <Icon.InfoIcon /> },
     ];
     const hasRules = hasQuorum || Boolean(poll.min_voters) || Boolean(poll.min_vote_balance) || Boolean(poll.decide_threshold);
@@ -1410,10 +1444,10 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                 help sits only beside an editable field). */}
             <OutcomeList label={t('governance.detail.choiceList')} options={choiceOptions} />
             {options.length === 0 ? (
-                <p className={styles.hint}>This poll has no voting options.</p>
+                <p className={styles.hint}>{t('screen.pollDetail.noOptions', undefined, 'This poll has no voting options.')}</p>
             ) : addressesByChain && !fromAddress ? (
                 // The choice rows stay disabled with no address here, so the page says why.
-                <p className={styles.hint} data-poll-no-address="">No address on this network. Use Receive to generate one, then vote.</p>
+                <p className={styles.hint} data-poll-no-address="">{t('screen.pollDetail.noAddress', undefined, 'No address on this network. Use Receive to generate one, then vote.')}</p>
             ) : null}
             <FormStatusSlot status={formError ? <StatusMessage variant="error">{formError}</StatusMessage> : null} />
         </section>
@@ -1427,11 +1461,18 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         .sort((a, b) => Number(b?.action_index || 0) - Number(a?.action_index || 0));
     const activityPanel = (
         <>
-            {pollVotes === null ? <p className={styles.hint}>Loading votes…</p> : null}
-            {pollVotesFailed ? <StatusMessage variant="error">Could not load the votes on this poll.</StatusMessage> : null}
+            {pollVotes === null ? <p className={styles.hint}>{t('screen.pollDetail.loadingVotes', undefined, 'Loading votes…')}</p> : null}
+            {pollVotesFailed ? <StatusMessage variant="error">{t('screen.pollDetail.votesLoadFailed', undefined, "Couldn't load the votes on this poll.")}</StatusMessage> : null}
             {pollVotes !== null && !pollVotesFailed && recentVotes.length === 0 ? (
                 // The bet page's empty state, worded for votes.
-                <EmptyState data-poll-activity-empty="" title={isOpen ? 'No votes yet' : 'No votes'} body="Votes cast on this poll appear here." titleAs="p" />
+                <EmptyState
+                    data-poll-activity-empty=""
+                    title={isOpen
+                        ? t('screen.pollDetail.noVotesYet', undefined, 'No votes yet')
+                        : t('screen.pollDetail.noVotes', undefined, 'No votes')}
+                    body={t('screen.pollDetail.votesBody', undefined, 'Votes cast on this poll appear here.')}
+                    titleAs="p"
+                />
             ) : null}
             {recentVotes.length ? (
                 <OutcomeActivity
@@ -1449,9 +1490,9 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                             icon: <OutcomeMark tone={mark.tone} letter={mark.letter} shape="round" />,
                             meta: [
                                 ...(row?.source ? [{ key: 'source', text: String(row.source) }] : []),
-                                ...(ownAddresses.has(String(row?.source)) ? [{ key: 'mine', text: 'You', tone: 'mine' }] : []),
-                                { key: 'when', text: `block ${String(row?.block_index ?? 'n/a')}` },
-                                ...(invalid ? [{ key: 'status', text: 'Rejected', tone: 'danger' }] : []),
+                                ...(ownAddresses.has(String(row?.source)) ? [{ key: 'mine', text: t('screen.CreateBetFeedForm.you', undefined, 'You'), tone: 'mine' }] : []),
+                                { key: 'when', text: t('screen.StakeDetail.blockNumber', { block: String(row?.block_index ?? t('governance.detail.notAvailable', undefined, 'n/a')) }, 'block {block}') },
+                                ...(invalid ? [{ key: 'status', text: t('governance.detail.outcome.rejected', undefined, 'Rejected'), tone: 'danger' }] : []),
                             ],
                         };
                     })}
@@ -1459,7 +1500,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
             ) : null}
             {recentVotes.length >= POLL_VOTE_LIMIT ? (
                 <p className={styles.hint}>
-                    The read stopped at {POLL_VOTE_LIMIT} ballot rows, so some votes may not be listed.
+                    {t('screen.pollDetail.truncatedHint', { count: POLL_VOTE_LIMIT }, 'The read stopped at {count} ballot rows, so some votes may not be listed.')}
                 </p>
             ) : null}
         </>

@@ -29,6 +29,8 @@ import { formatWithThousands } from '../utils/amountFormat.js';
 import styles from './PsbtIntentPanel.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/remainder.js';
+import '../../i18n/locales/en/send.js';
 
 export function amountLabel(value, descriptor) {
     const smallestUnits = formatExactSats(value);
@@ -87,11 +89,15 @@ export function barePsbtSendPresentation({ decomposed, ownAddresses, chainDescri
         return {
             actionName: 'SEND',
             decoded: {
-                summary: `Send ${shownAmount} ${ticker} to ${recipient.to}.`,
+                summary: t(
+                    'screen.PsbtIntentPanel.sendSummary',
+                    { amount: shownAmount, ticker, to: recipient.to },
+                    'Send {amount} {ticker} to {to}.',
+                ),
                 details: [
-                    { label: 'Amount', value: shownAmount },
-                    { label: 'Token', value: ticker },
-                    { label: 'To', value: recipient.to },
+                    { label: t('send.fields.amount', {}, 'Amount'), value: shownAmount },
+                    { label: t('send.fields.token', {}, 'Token'), value: ticker },
+                    { label: t('send.fields.to', {}, 'To'), value: recipient.to },
                 ],
                 warnings: [],
             },

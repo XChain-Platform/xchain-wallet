@@ -1,0 +1,40 @@
+// Copyright © 2025–2026 Dankest, LLC
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+const messages = {
+    'txTimeline.transactionConfirmed': 'トランザクションが承認されました。',
+    'txTimeline.transactionStatus': 'トランザクションの状態',
+    'txTimeline.fullyProcessedAtBlock': '処理完了 · サービスはブロック{block, number}に到達しました',
+    'txTimeline.confirmedAtBlock': 'ブロック{block, number}で承認済み',
+    'txTimeline.mempool.seenLabel': 'ネットワークが保持中',
+    'txTimeline.mempool.seenSub': 'ノードが保持し、マイナーがブロックに含めるのを待っています',
+    'txTimeline.mempool.awaitingNetworkSub': '送信済みです。保持中と報告したノードはまだありません。報告まで1分ほどかかる場合があります',
+    'txTimeline.mempool.notSeenSub': 'このトランザクションを保持中と報告したノードはありません。ネットワークに届いていない可能性があります',
+    'txTimeline.mempool.failedLabel': '失敗',
+    'txTimeline.mempool.droppedSub': 'ネットワークからこのトランザクションの報告がなくなり、承認されませんでした',
+    'txTimeline.mempool.replacedLabel': '置換済み',
+    'txTimeline.mempool.replacedSub': 'このトランザクションを手数料の高いバージョンに置き換えました',
+    'txTimeline.mempool.localFailureSub': 'この送信はネットワークに届きませんでした。このトランザクションの詳細で失敗理由を確認し、問題を修正してからもう一度お試しください',
+    'txTimeline.mempool.acceptedLabel': '受理済み',
+    'txTimeline.mempool.acceptedSub': 'ブロックのマイニング時に取り込まれました',
+    'txTimeline.mempool.pendingBroadcastLabel': 'ブロードキャスト待ち',
+    'txTimeline.signed.label': '署名済み',
+    'txTimeline.signed.approved': '承認して署名済み',
+    'txTimeline.signed.notReached': '未到達: 先に送信が失敗しました',
+    'txTimeline.signed.waiting': '承認と署名をお待ちしています',
+    'txTimeline.broadcast.label': 'ブロードキャスト',
+    'txTimeline.broadcast.neverSent': '未送信',
+    'txTimeline.broadcast.notSentYet': 'まだ送信されていません',
+    'txTimeline.confirmed.label': '承認済み',
+    'txTimeline.processed.label': '処理済み',
+    'txTimeline.processed.noAction': 'このトランザクションについて、サービスに操作の記録はありません',
+    'txTimeline.processed.catchingUp': 'サービスはまだこのブロックに追いついていません',
+    'txTimeline.processed.searchable': '処理が完了し、検索できます',
+    'txTimeline.processed.waitingToConfirm': '処理できるようになるまで承認を待っています',
+    'txTimeline.state.complete': '完了',
+    'txTimeline.state.currentFailed': '現在の段階: 失敗',
+    'txTimeline.state.current': '現在の段階',
+    'txTimeline.state.notStarted': '未開始',
+};
+
+export default messages;

@@ -66,14 +66,7 @@ class FontScaleRenderTest {
                 ) {
                     BalancesScreen(
                         display = display,
-                        mode = mode,
-                        isTestNetwork = snapshot.network.isTest,
-                        unread = snapshot.inbox.count { !it.read },
-                        onModeChange = {},
-                        onAlerts = {},
-                        onReceive = {},
-                        onStatus = {},
-                        onRequest = null,
+                        onMenu = {},
                         text = ::text,
                     )
                 }
@@ -216,7 +209,7 @@ class FontScaleRenderTest {
     )
 
     @Composable
-    private fun text(key: String): String = balancesStrings[key]
+    private fun text(key: String): String = if (key == "w1.menu") "Menu" else balancesStrings[key]
         ?: alertsStrings[key]
         ?: error("Missing English watch string: $key")
 

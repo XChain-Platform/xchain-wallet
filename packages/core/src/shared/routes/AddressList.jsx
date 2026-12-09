@@ -39,10 +39,15 @@ import '../../i18n/locales/en/receive.js';
 import '../../i18n/locales/en/routes.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/confirmStandard.js';
+import '../../i18n/locales/en/ui.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/pinned16.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useRecordRevision } from '../hooks/useRecordRevision.js';
 import { useProtectedScreen } from '../utils/screenGuard.js';
-import { tickerForCoin } from '../../registry/coinTicker.js';
+import { tickerForCoin, tickerForDescriptor } from '../../registry/coinTicker.js';
 import { explorerPageUrl } from '../utils/explorerLinks.js';
 // View Address, the detail branch: this list owns its data and writes.
 import { AddressDetail } from './AddressDetail.jsx';
@@ -108,27 +113,33 @@ export function deleteAddressMessage({ record, holdings = [], balanceStatus = 'l
     if (balanceStatus !== 'loaded') {
         parts.push(t('addressList.balanceCheckWarning'));
     } else if (holdings.length > 0) {
-        parts.push(hidden ? 'It holds funds.' : `It holds ${holdings.join(', ')}.`);
+        parts.push(hidden
+            ? t('screen.AddressList.holdsFunds', undefined, 'It holds funds.')
+            : t('screen.AddressList.holdsAmounts', { amounts: holdings.join(', ') }, 'It holds {amounts}.'));
     }
     if (record?.role === 'dispenser') {
-        parts.push('It runs a dispenser, which this wallet cannot show or manage while the address is gone.');
+        parts.push(t('screen.AddressList.runsDispenser', undefined, "It runs a dispenser, which this wallet can't show or manage while the address is gone."));
     }
     if (active) {
-        parts.push('It is the active address; the lowest remaining address on the network takes over.');
+        parts.push(t('screen.AddressList.activeAddressWarning', undefined, "It's the active address; the lowest remaining address on the network takes over."));
     }
     if (last) {
-        parts.push('It is the only address on this network, so the network leaves the wallet until you add one.');
+        parts.push(t('screen.AddressList.onlyAddressWarning', undefined, "It's the only address on this network, so the network leaves the wallet until you add one."));
     }
     const derived = isDerivedSource(record?.source) && typeof record?.derivationPath === 'string';
     const onDevice = isDeviceAddressSource(record?.source);
     if (derived && onDevice) {
-        parts.push('Its key stays on your hardware wallet, so it is not lost: Add address > Generate re-derives the lowest missing address before any new one.');
+        parts.push(t('screen.AddressList.hardwareKeySafe', undefined, "Its key stays on your hardware wallet, so it isn't lost: Add address > Generate re-derives the lowest missing address before any new one."));
     } else if (derived) {
-        parts.push('Its key comes from your recovery phrase, so it is not lost: Add address > Generate re-derives the lowest missing address before any new one.');
+        parts.push(t(
+            'screen.AddressList.recoveryPhraseKeySafe',
+            undefined,
+            "Its key comes from your recovery phrase, so it isn't lost: Add address > Generate re-derives the lowest missing address before any new one.",
+        ));
     } else if (record?.source === 'watch-only') {
-        parts.push('Another phone holds its key, so this address can be added again from its address string.');
+        parts.push(t('screen.AddressList.watchOnlyKeySafe', undefined, 'Another phone holds its key, so this address can be added again from its address string.'));
     } else {
-        parts.push('An imported key is gone unless you have a separate backup.');
+        parts.push(t('screen.AddressList.importedKeyWarning', undefined, 'An imported key is gone unless you have a separate backup.'));
     }
     return parts.join(' ');
 }
@@ -253,7 +264,7 @@ export function AddressList({
         messaging.getAddressPreferences({ chainId: selected.chainId, address: selected.address })
             .then((p) => { if (!cancelled) setChainPrefs(p); })
             .catch((err) => {
-                if (!cancelled) setChainPrefsError(userFacingMessage(err, 'Preferences unavailable.'));
+                if (!cancelled) setChainPrefsError(userFacingMessage(err, t('screen.AddressList.preferencesUnavailable', undefined, 'Preferences unavailable.')));
             });
         return () => { cancelled = true; };
     }, [messaging, selected?.address, selected?.chainId, walletId]);
@@ -285,15 +296,17 @@ export function AddressList({
             byChain: null,
         }),
     );
+    const messagingRef = useRef(messaging);
+    messagingRef.current = messaging;
     useEffect(() => {
-        setBalanceRead({ status: 'loading', byChain: null });
-        if (!walletId || typeof messaging.getWalletBalances !== 'function') {
+        const currentMessaging = messagingRef.current;
+        if (!walletId || typeof currentMessaging.getWalletBalances !== 'function') {
             setBalanceRead({ status: 'failed', byChain: null });
             return undefined;
         }
         let cancelled = false;
         Promise.resolve()
-            .then(() => messaging.getWalletBalances(walletId, readAccountId))
+            .then(() => currentMessaging.getWalletBalances(walletId, readAccountId))
             .then((byChain) => {
                 if (cancelled) return;
                 const valid = byChain !== null && typeof byChain === 'object' && !Array.isArray(byChain)
@@ -306,7 +319,7 @@ export function AddressList({
                 if (!cancelled) setBalanceRead({ status: 'failed', byChain: null });
             });
         return () => { cancelled = true; };
-    }, [walletId, readAccountId, messaging]);
+    }, [walletId, readAccountId]);
 
     const balancesByChain = balanceRead.byChain;
 
@@ -357,11 +370,13 @@ export function AddressList({
         if (balanceRead.status !== 'loaded') return t('send.balance.unknown');
         if (balancesHidden) return '•••••';
         const d = chainRegistry.get(row.chainId);
-        const nativeTick = tickerForCoin(d?.coin);
+        const nativeTick = tickerForDescriptor(d);
         const nb = nativeByKey.get(`${row.chainId}:${String(row.address || '').toLowerCase()}`);
+        const unit = nb ? (nb.tick || nativeTick) : nativeTick;
+        if (!unit) return t('send.balance.unknown');
         return nb
-            ? `${formatAmount(nb.quantity, nb.divisibility)} ${nb.tick || nativeTick}`
-            : `0 ${nativeTick}`;
+            ? `${formatAmount(nb.quantity, nb.divisibility)} ${unit}`
+            : `0 ${unit}`;
     };
     // Every non-zero balance the cached wallet-balance read knows for a row,
     // native first then tokens, formatted like the list ("0.5 DOGE",
@@ -397,14 +412,14 @@ export function AddressList({
     // Human label for the address type, mirroring the toggle categories.
     const typeLabelFor = (row) => (
         row.multisig
-            ? 'Multisig'
+            ? t('addressList.detail.multisig', undefined, 'Multisig')
             : row.record?.role === 'change'
-                ? 'Change'
+                ? t('confirmStandard.change', undefined, 'Change')
                 : row.record?.source === 'imported-wif'
-                    ? 'Imported'
+                    ? t('screen.AddressList.imported', undefined, 'Imported')
                     : row.record?.source === 'hd'
-                        ? 'Normal'
-                        : 'Other'
+                        ? t('ui.feeSelector.normal', undefined, 'Normal')
+                        : t('home.wide.allocation.other', undefined, 'Other')
     );
 
     const [loadError, setLoadError] = useState(/** @type {string | null} */ (null));
@@ -453,11 +468,10 @@ export function AddressList({
     // on P2PKH. Two screens in one app disagreeing about a migrating user's
     // address format is the defect; the answer is the same resolver.
     const [walletFormat, setWalletFormat] = useState(undefined);
-    const addressScopeRef = useRef({ walletId, accountId, messaging });
+    const addressScopeRef = useRef({ walletId, accountId });
     if (addressScopeRef.current.walletId !== walletId
-        || addressScopeRef.current.accountId !== accountId
-        || addressScopeRef.current.messaging !== messaging) {
-        addressScopeRef.current = { walletId, accountId, messaging };
+        || addressScopeRef.current.accountId !== accountId) {
+        addressScopeRef.current = { walletId, accountId };
         // React retries this render with an empty scope, so no address,
         // balance, selection, or wallet format from another wallet commits.
         setAddressesByChain(null);
@@ -510,17 +524,17 @@ export function AddressList({
         if (wifBusy) return;
         setWifError(null);
         if (!wifFormErrors.validate({
-            'wif-network': !wifChainId ? 'Pick a network.' : null,
-            'wif-private-key': wifInput.trim().length === 0 ? 'Paste a WIF private key.' : null,
+            'wif-network': !wifChainId ? t('screen.SignMessageForm.pickANetwork', undefined, 'Pick a network.') : null,
+            'wif-private-key': wifInput.trim().length === 0 ? t('screen.AddressList.pasteWif', undefined, 'Paste a WIF private key.') : null,
             'wif-password': !signerReady && wifPassword.length === 0
-                ? 'Wallet password is required to encrypt the imported key.'
+                ? t('screen.AddressList.passwordRequired', undefined, 'Wallet password is required to encrypt the imported key.')
                 : null,
             'wif-warning-ack': !wifWarningAck
-                ? 'Please acknowledge the backup warning before importing.'
+                ? t('screen.AddressList.acknowledgeBackup', undefined, 'Please acknowledge the backup warning before importing.')
                 : null,
         })) return;
         if (typeof messaging.importWifRequest !== 'function') {
-            setWifError('Import WIF is not available in this shell.');
+            setWifError(t('screen.AddressList.importUnavailable', undefined, "Import WIF isn't available in this shell."));
             return;
         }
         setWifBusy(true);
@@ -542,8 +556,8 @@ export function AddressList({
                 wif: wifInput.trim(),
                 label: wifLabel.trim() || undefined,
             });
-            const importedAddress = r?.address?.address || '(unknown)';
-            setWifNotice(`Imported ${importedAddress}.`);
+            const importedAddress = r?.address?.address || t('screen.AddressList.unknown', undefined, '(unknown)');
+            setWifNotice(t('screen.AddressList.importedAddress', { address: importedAddress }, 'Imported {address}.'));
             if (typeof onExportBackup === 'function') setBackupPrompt(true);
             resetWifForm();
             setShowWifForm(false);
@@ -558,7 +572,7 @@ export function AddressList({
             // function the user has never heard of.
             setWifError(userFacingMessage(
                 err,
-                'Could not import that private key. Check the key and the network, then try again.',
+                t('screen.AddressList.importFailed', undefined, "Couldn't import that private key. Check the key and the network, then try again."),
             ));
         } finally {
             setWifBusy(false);
@@ -573,7 +587,11 @@ export function AddressList({
                 setAddressesByChain(byChain || {});
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Could not load the addresses for this wallet. Try again.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t(
+                    'screen.AddressList.loadFailed',
+                    undefined,
+                    "Couldn't load the addresses for this wallet. Try again.",
+                )));
             });
         return () => { cancelled = true; };
     }, [walletId, readAccountId, messaging, reloadKey]);
@@ -668,7 +686,7 @@ export function AddressList({
                         key: `${bitcoinChainId}:${m.address || m.multisigConfigId}:synthetic`,
                         chainId: bitcoinChainId,
                         address: m.address || '',
-                        label: 'Multisig receive',
+                        label: t('screen.AddressList.multisigReceive', undefined, 'Multisig receive'),
                         multisig: m,
                         record: null,
                     });
@@ -1008,10 +1026,10 @@ export function AddressList({
                             value={sourceFilter}
                             onChange={setSourceFilter}
                             options={[
-                                { value: 'all', label: 'All addresses', icon: <Icon.AddressIcon /> },
-                                { value: 'normal', label: 'Normal', icon: <Icon.KeyIcon /> },
-                                { value: 'imported', label: 'Imported', icon: <Icon.DownloadIcon /> },
-                                { value: 'misc', label: 'Misc', icon: <Icon.MoreIcon /> },
+                                { value: 'all', label: t('screen.AddressList.allAddresses', undefined, 'All addresses'), icon: <Icon.AddressIcon /> },
+                                { value: 'normal', label: t('ui.feeSelector.normal', undefined, 'Normal'), icon: <Icon.KeyIcon /> },
+                                { value: 'imported', label: t('screen.AddressList.imported', undefined, 'Imported'), icon: <Icon.DownloadIcon /> },
+                                { value: 'misc', label: t('screen.AddressList.misc', undefined, 'Misc'), icon: <Icon.MoreIcon /> },
                             ]}
                         />
                     </ListFilterMenu>
@@ -1055,7 +1073,9 @@ export function AddressList({
         if (selected.record?.addressType) {
             const type = selected.record.addressType;
             const prefix = addressTypeHint(d, type);
-            addressFormatText = prefix ? `${addressTypeLabel(type)} (starts with ${prefix})` : addressTypeLabel(type);
+            addressFormatText = prefix
+                ? t('screen.AddressList.formatWithPrefix', { format: addressTypeLabel(type), prefix }, '{format} (starts with {prefix})')
+                : addressTypeLabel(type);
         }
         const explorerUrl = explorerPageUrl({
             chainId: selected.chainId,
@@ -1074,7 +1094,7 @@ export function AddressList({
                 const result = await messaging.setAddressLabel(targetId, next);
                 const savedLabel = typeof result?.label === 'string'
                     ? result.label
-                    : (next || 'Address');
+                    : (next || t('addressList.detail.unlabelled', undefined, 'Address'));
                 setSelected((current) => (
                     current?.record?.id === targetId
                         ? { ...current, label: savedLabel, record: { ...current.record, label: savedLabel } }
@@ -1090,10 +1110,14 @@ export function AddressList({
                             : records,
                     ]),
                 ));
-                announce('Address label saved.');
+                announce(t('screen.AddressList.labelSaved', undefined, 'Address label saved.'));
                 return true;
             } catch (err) {
-                setLoadError(userFacingMessage(err, 'Could not save that label. Try again.'));
+                setLoadError(userFacingMessage(err, t(
+                    'screen.AddressList.labelSaveFailed',
+                    undefined,
+                    "Couldn't save that label. Try again.",
+                )));
                 return false;
             } finally {
                 setLabelSaving(false);
@@ -1118,21 +1142,21 @@ export function AddressList({
                 });
                 setSelected(null);
             } catch (err) {
-                setLoadError(userFacingMessage(err, 'Could not update address visibility. Try again.'));
+                setLoadError(userFacingMessage(err, t('screen.AddressList.visibilityFailed', undefined, "Couldn't update address visibility. Try again.")));
             } finally {
                 setVisibilitySaving(false);
             }
         };
         const removeAddress = async () => {
             if (!selected.record?.id || detailAction) return;
-            setDetailAction('delete');
+            setDetailAction('delete'); // i18n-ignore: internal state
             // Deleting is allowed even for the active or only address on a
             // chain: the active pointer falls back to the lowest remaining
             // index on its own, and removing the last record is the only
             // way to drop a chain from the wallet. The dialog says both.
             const onChain = (addressesByChain[selected.chainId] || []).filter((a) => a?.id);
             if (!(await confirmDialog.confirm({
-                title: 'Delete this address?',
+                title: t('screen.AddressList.deleteTitle', undefined, 'Delete this address?'),
                 message: deleteAddressMessage({
                     record: selected.record,
                     holdings: holdingsFor(selected),
@@ -1141,7 +1165,7 @@ export function AddressList({
                     active: isActiveRow(selected),
                     last: onChain.length === 1,
                 }),
-                confirmLabel: 'Delete',
+                confirmLabel: t('addressList.detail.delete', undefined, 'Delete'),
                 danger: true,
             }))) {
                 setDetailAction(null);
@@ -1152,7 +1176,7 @@ export function AddressList({
             // verbatim. Taken here rather than inside onAction because
             // `selected` is cleared the moment the delete lands.
             const snapshot = selected.record;
-            const snapshotLabel = snapshot.label || 'Address';
+            const snapshotLabel = snapshot.label || t('addressList.detail.unlabelled', undefined, 'Address');
             try {
                 await messaging.deleteAddress(snapshot.id);
                 setSelected(null);
@@ -1162,8 +1186,8 @@ export function AddressList({
                 // button that cannot work.
                 if (typeof messaging.restoreAddress === 'function') {
                     showToast({
-                        message: `${snapshotLabel} deleted`,
-                        actionLabel: 'Undo',
+                        message: t('screen.AddressList.deleted', { label: snapshotLabel }, '{label} deleted'),
+                        actionLabel: t('settings.connectedSites.undo', undefined, 'Undo'),
                         onAction: async () => {
                             try {
                                 const res = await messaging.restoreAddress(snapshot);
@@ -1174,26 +1198,30 @@ export function AddressList({
                                 // reloading a list that did not change.
                                 if (res && res.ok === false) {
                                     setLoadError(res.reason === 'address-already-present'
-                                        ? 'That address is already back in this wallet.'
-                                        : 'Could not restore that address.');
+                                        ? t('screen.AddressList.alreadyRestored', undefined, 'That address is already back in this wallet.')
+                                        : t('screen.AddressList.restoreFailed', undefined, "Couldn't restore that address."));
                                     return;
                                 }
                                 setReloadKey((k) => k + 1);
                             } catch (err) {
-                                setLoadError(userFacingMessage(err, 'Could not restore that address. Try again.'));
+                                setLoadError(userFacingMessage(err, t('screen.AddressList.restoreRetryFailed', undefined, "Couldn't restore that address. Try again.")));
                             }
                         },
                     });
                 }
             } catch (err) {
-                setLoadError(userFacingMessage(err, 'Could not delete that address. Try again.'));
+                setLoadError(userFacingMessage(err, t(
+                    'screen.AddressList.deleteFailed',
+                    undefined,
+                    "Couldn't delete that address. Try again.",
+                )));
             } finally {
                 setDetailAction(null);
             }
         };
         const setAsActive = async () => {
             if (!selected.record?.id || detailAction || typeof messaging.setActiveAddress !== 'function') return;
-            setDetailAction('use');
+            setDetailAction('use'); // i18n-ignore: internal state
             try {
                 await messaging.setActiveAddress(accountId, selected.chainId, selected.record.id, walletId);
                 // Choosing an address is choosing its chain: the action forms
@@ -1210,7 +1238,11 @@ export function AddressList({
                 // fixed, but any future rejection from this call arrives the
                 // same way - a flow name and an internal - so the copy is
                 // guarded here rather than left to the next one.
-                setLoadError(userFacingMessage(err, 'Could not switch to that address. Try again.'));
+                setLoadError(userFacingMessage(err, t(
+                    'screen.AddressList.switchFailed',
+                    undefined,
+                    "Couldn't switch to that address. Try again.",
+                )));
             } finally {
                 setDetailAction(null);
             }

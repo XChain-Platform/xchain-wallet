@@ -71,9 +71,9 @@ describe('bindingPollErrors', () => {
 
     it('refuses hostile method and callback argument text', () => {
         expect(bindingPollErrors({ ...VALID, callbackMethod: 'pay\u202eout' }))
-            .toContain('Method cannot contain text-direction control characters.');
+            .toContain("Method can't contain text-direction control characters.");
         expect(bindingPollErrors({ ...VALID, callbackParams: '["safe\u0000unsafe"]' }))
-            .toContain('Callback arguments cannot contain control characters.');
+            .toContain("Callback arguments can't contain control characters.");
     });
 
     it('requires the contract to be a contract number, not an address or name', () => {

@@ -44,7 +44,8 @@ const revokeRow = actionRow('network:revoke');
 assert.ok(delegateRow && revokeRow, 'StakingForm has network delegate and revoke action rows');
 assert.ok(/currentAction\s*===\s*['"]delegate['"]/.test(formSrc),
     'StakingForm branches on the delegate action');
-assert.ok(/verb:\s*'Delegate Signing Key'/.test(delegateRow) && /verb:\s*'Revoke Delegation'/.test(revokeRow),
+assert.ok(/get\s+verb\(\)\s*\{\s*return\s+t\([^;]*'Delegate Signing Key'\);\s*\}/.test(delegateRow)
+    && /get\s+verb\(\)\s*\{\s*return\s+t\([^;]*'Revoke Delegation'\);\s*\}/.test(revokeRow),
     'StakingForm names both verbs');
 assert.ok(/wire:\s*'DELEGATE'/.test(delegateRow) && /wire:\s*'DELEGATE'/.test(revokeRow),
     'Delegate and Revoke share the DELEGATE wire action');

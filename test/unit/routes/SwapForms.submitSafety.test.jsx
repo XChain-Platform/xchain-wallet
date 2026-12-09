@@ -171,7 +171,7 @@ describe('swap form submit safety', () => {
         });
     });
 
-    it('does not render the selected network kind in SellOwnershipForm', async () => {
+    it('doesn\'t render the selected network kind in SellOwnershipForm', async () => {
         render(
             <MessagingProvider shell="desktop" messaging={messaging(vi.fn())}>
                 <SellOwnershipForm walletId="w" onBack={() => {}} chainId={REGTEST} tick="ALPHA" />
@@ -224,8 +224,8 @@ describe('swap form submit safety', () => {
     it.each([
         ['over 250 characters', `${'😀'.repeat(125)}a`, /251 characters; the network accepts at most 250 characters/],
         // The shared action-text refusal answers first, before the memo's own check.
-        ['a bidirectional override', 'pay \u202etxt.exe', /Memo cannot contain text-direction control characters/],
-        ['a tab', 'a\tb', /Memo cannot contain control characters/],
+        ['a bidirectional override', 'pay \u202etxt.exe', /Memo can't contain text-direction control characters/],
+        ['a tab', 'a\tb', /Memo can't contain control characters/],
     ])('refuses a memo %s before composing', async (_label, memo, message) => {
         const composeForConfirm = vi.fn().mockResolvedValue({ psbt: 'aa00' });
         render(

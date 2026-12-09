@@ -49,8 +49,13 @@ for (const line of testnetEntries) {
         `TESTNET GENESIS INVARIANT VIOLATED: ${line} is not active from block 0`);
 }
 for (const line of entries.filter((l) => !/^'[a-z]+-testnet':/.test(l))) {
-    assert.match(line, /: null,?$/,
-        `ACTIVATION INVARIANT VIOLATED: ${line} pins a height outside a real activation decision`);
+    if (/^'[a-z]+-mainnet':/.test(line)) {
+        assert.match(line, /: 0,?$/,
+            `MAINNET ARMED INVARIANT VIOLATED: ${line} is not active from block 0`);
+    } else {
+        assert.match(line, /: null,?$/,
+            `ACTIVATION INVARIANT VIOLATED: ${line} pins a height outside a real activation decision`);
+    }
 }
 assert.match(activations, /export async function resolveGateMinAmountActive/, 'async resolver exported');
 
@@ -113,9 +118,15 @@ assert.match(form, /thresholdActive && gateMinAmount\.trim\(\)\s*\n?\s*\? \{ gat
 const content = read('packages', 'core', 'src', 'flows', 'gatedContent.js');
 assert.match(content, /row\.gate_min_amount \?\? row\.gateMinAmount/, 'listGatedFiles carries the threshold through');
 const detail = read('packages', 'core', 'src', 'shared', 'routes', 'TokenDetail.jsx');
-assert.match(detail, /Hold \{formatWithThousands\(f\.gateMinAmount \|\| '1'\)\}/,
+assert.match(detail, /t\('screen\.TokenDetail\.holdAmount', \{ amount: formatWithThousands\(f\.gateMinAmount \|\| '1'\) \}, 'Hold \{amount\}'\)/,
     'locked gallery tiles show the formatted hold-N requirement');
-assert.match(detail, /file\.gateMinAmount \? `at least \$\{file\.gateMinAmount\}` : 'at least 1'/,
+assert.equal(en['screen.TokenDetail.holdAmount'], 'Hold {amount}',
+    'locked gallery hold-N copy remains in the English dictionary');
+assert.match(detail, /file\.gateMinAmount[\s\S]{0,180}t\('screen\.TokenDetail\.atLeastAmount'[\s\S]{0,180}t\('screen\.TokenDetail\.atLeastOne'/,
     'locked-access copy names the real threshold');
+assert.equal(en['screen.TokenDetail.atLeastAmount'], 'at least {amount}',
+    'threshold amount copy remains in the English dictionary');
+assert.equal(en['screen.TokenDetail.atLeastOne'], 'at least 1',
+    'default threshold copy remains in the English dictionary');
 
 console.log('gated-threshold smoke: OK');

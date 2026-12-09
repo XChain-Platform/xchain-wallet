@@ -480,8 +480,16 @@ describe('Confirm Standard, every mapped kind', () => {
             decoded: { details: [{ label: 'To', value: 'bc1qcomposedmessage' }] },
             summary,
         }).address).toBe('bc1qcomposedmessage');
+        expect(confirmHeadline({
+            actionName: 'LIST',
+            decoded: { details: [{ label: 'Destination', value: 'bc1qcomposedowner' }] },
+            summary: { ...summary, kind: 'listTransfer' },
+        }).address).toBe('bc1qcomposedowner');
         expect(confirmHeadline({ actionName: 'SWEEP', decoded: null, summary }).address)
             .toBe('bc1qformdestination');
+        expect(confirmHeadline({
+            actionName: 'LIST', decoded: null, summary: { ...summary, kind: 'listTransfer' },
+        }).address).toBe('bc1qformdestination');
     });
 
     it('shows a token\'s locks as chips inside the facts card', () => {
@@ -606,9 +614,9 @@ describe('Confirm Standard, list transfer', () => {
         const { container, getByTestId } = render(<ConfirmActionModal {...props('listTransfer', {
             summary: transferSummary({ recipient: other }),
         })} />);
-        expect(getByTestId('confirm-address').getAttribute('title')).toBe(other);
+        expect(getByTestId('confirm-address').getAttribute('title')).toBe(ADDR);
+        expect(container.textContent).not.toContain(other);
         expect(shownCount(container, ADDR)).toBe(1);
-        expect(getByTestId('confirm-facts').textContent).toContain('Destination');
     });
 
     it('keeps "You can\'t undo this" as the short warning under a failed check', () => {

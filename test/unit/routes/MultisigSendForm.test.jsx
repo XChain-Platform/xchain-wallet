@@ -98,7 +98,7 @@ it('shows the Taproot limitation and disables starting', () => {
         />,
     );
 
-    expect(screen.getByText('Sending from a Taproot multisig is not available yet.')).toBeTruthy();
+    expect(screen.getByText('Sending from a Taproot multisig isn\'t available yet.')).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Start signing$/i })).toBeDisabled();
 });
 

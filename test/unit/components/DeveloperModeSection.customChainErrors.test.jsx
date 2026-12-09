@@ -78,6 +78,10 @@ describe('custom network error text', () => {
     it('drops the function-name prefix of the add path too', () => {
         expect(customChainErrorText(new Error('addCustomChain: invalid descriptor: id is required'), 'x'))
             .toBe('Invalid descriptor: id is required.');
+        expect(customChainErrorText(new Error('replaceCustomChain: "my-regtest" is not a registered custom network'), 'x'))
+            .toBe('"my-regtest" is not a registered custom network.');
+        expect(customChainErrorText(new Error('chainRegistry.replaceCustomChain: settings store unavailable'), 'x'))
+            .toBe('Settings store unavailable.');
         expect(customChainErrorText(new Error(''), 'Failed to remove custom network.'))
             .toBe('Failed to remove custom network.');
         expect(customChainErrorText(new Error('removeCustomChain: "bitcoin-mainnet" is a bundled chain and cannot be removed'), 'x'))

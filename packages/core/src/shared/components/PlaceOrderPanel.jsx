@@ -88,9 +88,14 @@ import styles from './MarketTrading.module.css';
 import ownStyles from './PlaceOrderPanel.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/pinned21b.js';
+import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/flows.js';
 import '../../i18n/locales/en/market.js';
 import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/screens/g01c.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
 import '../../i18n/locales/en/send.js';
 
 const chainRegistry = registryLib.defaultRegistry();
@@ -106,10 +111,10 @@ const PROTOCOL_COIN_TICKER = { bitcoin: 'BTC', litecoin: 'LTC', dogecoin: 'DOGE'
 // (omit EXPIRATION, since an empty field yields the protocol default,
 // not "never" - there is no on-wire perpetual expiration).
 const EXPIRATION_PRESETS = [
-    { id: '1d', label: '1 day', days: 1 },
-    { id: '1w', label: '1 week', days: 7 },
-    { id: '1m', label: '1 month', days: 30 },
-    { id: 'default', label: 'Default window', days: null },
+    { id: '1d', label: t('components.durationSlider.oneDay', {}, '1 day'), days: 1 },
+    { id: '1w', label: t('components.durationSlider.oneWeek', {}, '1 week'), days: 7 },
+    { id: '1m', label: t('components.durationSlider.oneMonth', {}, '1 month'), days: 30 },
+    { id: 'default', label: t('screen.PlaceOrderPanel.defaultWindow', {}, 'Default window'), days: null },
 ];
 
 /**
@@ -194,6 +199,7 @@ export function PlaceOrderPanel({
 
     useEffect(() => {
         panelVersionRef.current += 1;
+        // i18n-ignore: internal state identifier
         setStage('form');
         setSubmitError(null);
         setFormError(null);
@@ -208,6 +214,7 @@ export function PlaceOrderPanel({
         const handleEscape = (event) => {
             if (event.key !== 'Escape' || event.defaultPrevented) return;
             event.preventDefault();
+            // i18n-ignore: internal state identifier
             setStage('form');
         };
         window.addEventListener('keydown', handleEscape);
@@ -488,14 +495,14 @@ export function PlaceOrderPanel({
             divisibility: sizeAsset?.divisibility
                 ?? (tick1.toUpperCase() === coinTicker ? 8 : tick1Info?.divisibility),
             tick: tick1,
-            noun: 'Size',
+            noun: t('components.orderbookPanel.size', {}, 'Size'),
         })) return null;
         const totalAsset = assetFor(tick2);
         if (tokenAmountPrecisionError(total, {
             divisibility: totalAsset?.divisibility
                 ?? (tick2.toUpperCase() === coinTicker ? 8 : tick2Info?.divisibility),
             tick: tick2,
-            noun: 'Price and size total',
+            noun: t('screen.PlaceOrderPanel.priceAndSizeTotal', {}, 'Price and size total'),
         })) return null;
         const giveAmount = side === 'buy' ? total : size.trim();
         const giveAsset = side === 'buy' ? totalAsset : sizeAsset;
@@ -580,6 +587,7 @@ export function PlaceOrderPanel({
             if (panelVersion !== panelVersionRef.current) return;
             setResult(res);
             setPassword('');
+            // i18n-ignore: internal state identifier
             setStage('done');
             onOrderPlaced?.();
         } catch (err) {
@@ -591,8 +599,8 @@ export function PlaceOrderPanel({
                 chainId,
                 coinTicker,
                 mandatory: nativeFeeMandatory,
-                fallback: "Couldn't place this order. Something went wrong. Try again.",
-                verb: 'place this order',
+                fallback: t('screen.PlaceOrderPanel.placeOrderFailed', {}, "Couldn't place this order. Something went wrong. Try again."),
+                verb: t('screen.PlaceOrderPanel.placeThisOrder', {}, 'place this order'),
             }));
         }
     }
@@ -617,30 +625,34 @@ export function PlaceOrderPanel({
         // An order is signed from an address on THIS chain; without one there is
         // nothing to spend from and nothing to receive into.
         if (!fromAddress) {
-            setFormError('No address to sign from on this network. Use Receive first.');
+            setFormError(t('components.placeOrderPanel.noFromAddress', {}, 'No address to sign from on this network. Use Receive first.'));
             return;
         }
         // One token on both sides composes give X for get X, which consensus
         // accepts and whoever matches it profits from.
         if (String(tick1).trim().toUpperCase() === String(tick2).trim().toUpperCase()) {
-            setFormError('This market has the same token on both sides, so it cannot take an order.');
+            setFormError(t(
+                'screen.PlaceOrderPanel.sameTokenOnBothSides',
+                undefined,
+                "This market has the same token on both sides, so it can't take an order.",
+            ));
             return;
         }
         // Both legs are required: an order with one side blank has no price.
         if (!price.trim() || !size.trim()) {
-            setFormError('Price and size are required.');
+            setFormError(t('screen.PlaceOrderPanel.priceAndSizeRequired', {}, 'Price and size are required.'));
             return;
         }
         // The exact decimal multiplication is also the wire representation.
         // Reject syntax such as scientific notation that Number accepts but
         // the protocol amount encoder cannot serialize.
         if (!total) {
-            setFormError('Price and size must be positive numbers.');
+            setFormError(t('screen.PlaceOrderPanel.priceAndSizePositive', {}, 'Price and size must be positive numbers.'));
             return;
         }
         const priceFraction = price.trim().split('.')[1] || '';
         if (priceFraction.length > 18) {
-            setFormError('Price can have at most 18 decimal places.');
+            setFormError(t('screen.PlaceOrderPanel.pricePrecision', {}, 'Price can have at most 18 decimal places.'));
             return;
         }
         const sizeAsset = assetFor(tick1);
@@ -648,7 +660,7 @@ export function PlaceOrderPanel({
             divisibility: sizeAsset?.divisibility
                 ?? (tick1.toUpperCase() === coinTicker ? 8 : tick1Info?.divisibility),
             tick: tick1,
-            noun: 'Size',
+            noun: t('components.orderbookPanel.size', {}, 'Size'),
         });
         if (sizePrecisionError) {
             setFormError(sizePrecisionError);
@@ -659,7 +671,7 @@ export function PlaceOrderPanel({
             divisibility: totalAsset?.divisibility
                 ?? (tick2.toUpperCase() === coinTicker ? 8 : tick2Info?.divisibility),
             tick: tick2,
-            noun: 'Price and size total',
+            noun: t('screen.PlaceOrderPanel.priceAndSizeTotal', {}, 'Price and size total'),
         });
         if (totalPrecisionError) {
             setFormError(totalPrecisionError);
@@ -669,24 +681,28 @@ export function PlaceOrderPanel({
         const giveAmount = side === 'buy' ? total : size.trim();
         const giveAsset = side === 'buy' ? totalAsset : sizeAsset;
         if (giveAsset && compareAmounts(giveAmount, giveAsset.available) === 1) {
-            setFormError(`Give amount exceeds your available ${giveTick} balance of ${giveAsset.balance}.`);
+            setFormError(t('screen.CreateOrderForm.giveAmountExceedsBalance', {
+                ticker: giveTick,
+                balance: giveAsset.balance,
+            }, 'Give amount exceeds your available {ticker} balance of {balance}.'));
             return;
         }
         // undefined means the custom date box holds something unparseable;
         // null is the legitimate "never expires" preset and passes.
         const reviewExpiration = resolveExpirationUnix();
         if (reviewExpiration === undefined) {
-            setFormError('Pick a valid expiration date and time.');
+            setFormError(t('screen.CrossChainSwapForm.pickAValidExpirationDateAndTime', {}, 'Pick a valid expiration date and time.'));
             return;
         }
         // An expiration already in the past is dead on arrival at the indexer.
         if (typeof reviewExpiration === 'number' && reviewExpiration <= Math.floor(Date.now() / 1000)) {
-            setFormError('Expiration must be in the future.');
+            setFormError(t('screen.CrossChainSwapForm.expirationMustBeInTheFuture', {}, 'Expiration must be in the future.'));
             return;
         }
         setFormError(null);
         setSubmitError(null);
         if (singleEncode) { openConfirmScreen(); return; }
+        // i18n-ignore: internal state identifier
         setStage('review');
         // Focus the password field on the review screen so the user
         // can immediately start typing without an extra click.
@@ -698,6 +714,7 @@ export function PlaceOrderPanel({
     async function handleSubmit(event) {
         event.preventDefault();
         if (stage === 'submitting') return;
+        // i18n-ignore: internal state identifier
         setStage('submitting');
         setSubmitError(null);
         const panelVersion = panelVersionRef.current;
@@ -734,26 +751,28 @@ export function PlaceOrderPanel({
             if (panelVersion !== panelVersionRef.current) return;
             setResult(res);
             setPassword('');
+            // i18n-ignore: internal state identifier
             setStage('done');
             if (!isWatcherMode) onOrderPlaced?.();
         } catch (err) {
             if (panelVersion !== panelVersionRef.current) return;
             let errorMessage;
             if (err?.name === 'InvalidPasswordError') {
-                errorMessage = 'Incorrect password.';
+                errorMessage = t('composeMessage.incorrectPassword', {}, 'Incorrect password.');
             } else {
                 errorMessage = submitFailureMessage(err, {
                     chainId,
                     coinTicker,
                     mandatory: nativeFeeMandatory,
-                    fallback: "Couldn't place this order. Something went wrong. Try again.",
-                    verb: 'place this order',
+                    fallback: t('screen.PlaceOrderPanel.placeOrderFailed', {}, "Couldn't place this order. Something went wrong. Try again."),
+                    verb: t('screen.PlaceOrderPanel.placeThisOrder', {}, 'place this order'),
                 });
             }
             setSubmitError(errorMessage);
             // Return to review (not form) so the user sees the error
             // alongside their credentials without having to re-enter
             // the order details.
+            // i18n-ignore: internal state identifier
             setStage('review');
             if (!hw) {
                 passwordRef.current?.focus();
@@ -800,7 +819,10 @@ export function PlaceOrderPanel({
     const tooSmallForStep = () => {
         const step = sizeStepUnits(price, sizeDivisibility, totalDivisibility);
         const stepText = trimAmountTail(decimalFromBaseUnits(String(step), sizeDivisibility) ?? '');
-        setFormError(`At this price an amount goes in steps of ${stepText} ${tick1}, more than this share covers.`);
+        setFormError(t('screen.PlaceOrderPanel.shareTooSmall', {
+            step: stepText,
+            tick: tick1,
+        }, 'At this price an amount goes in steps of {step} {tick}, more than this share covers.'));
     };
     const fillPercent = (pct) => {
         setFormError(null);
@@ -815,7 +837,7 @@ export function PlaceOrderPanel({
         const available = assetFor(tick2)?.available;
         if (!available || available === '0') return;
         if (multiplyAmounts(price, '1') === null) {
-            setFormError('Enter a price first.');
+            setFormError(t('screen.PlaceOrderPanel.enterPriceFirst', {}, 'Enter a price first.'));
             return;
         }
         const next = floorSize(multiplyDecimalStrings(available, String(pct / 100)), price);
@@ -842,8 +864,16 @@ export function PlaceOrderPanel({
                 <ResultScreen
                     state="unsigned"
                     result={result}
-                    onBuildAnother={() => { setResult(null); setStage('form'); }}
-                    onDone={() => { setResult(null); setStage('form'); }}
+                    onBuildAnother={() => {
+                        setResult(null);
+                        // i18n-ignore: internal state identifier
+                        setStage('form');
+                    }}
+                    onDone={() => {
+                        setResult(null);
+                        // i18n-ignore: internal state identifier
+                        setStage('form');
+                    }}
                 />
             );
         }
@@ -869,6 +899,7 @@ export function PlaceOrderPanel({
                     actionLabel={t('components.placeOrderPanel.placeAnother')}
                     actionIcon={<Icon.PlusIcon />}
                     onAction={() => {
+                        // i18n-ignore: internal state identifier
                         setStage('form');
                         setPrice('');
                         setSize('');
@@ -895,7 +926,7 @@ export function PlaceOrderPanel({
     // Watch-only review uses the same Confirm Standard body as signed orders.
     if (stage === 'review' || stage === 'submitting') {
         const expirationLabel = expirationId === 'default'
-            ? 'Default window'
+            ? t('screen.PlaceOrderPanel.defaultWindow', {}, 'Default window')
             : (typeof expirationUnix === 'number'
                 ? new Date(expirationUnix * 1000).toLocaleString()
                 : (EXPIRATION_PRESETS.find((e) => e.id === expirationId)?.label ?? expirationId));
@@ -909,7 +940,11 @@ export function PlaceOrderPanel({
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setSubmitError(null); setStage('form'); }}
+                onReject={() => {
+                    setSubmitError(null);
+                    // i18n-ignore: internal state identifier
+                    setStage('form');
+                }}
                 decoded={legacyDecoded}
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
@@ -982,7 +1017,7 @@ export function PlaceOrderPanel({
         <>
             {gatedTicks.map((tick) => (
                 <FormNotice key={tick} variant="warning" role="alert">
-                    {gatedTickWarningCopy(tick, 'the order counterparty')}
+                    {gatedTickWarningCopy(tick, t('screen.PlaceOrderPanel.orderCounterparty', {}, 'the order counterparty'))}
                 </FormNotice>
             ))}
         </>
@@ -1157,8 +1192,12 @@ export function PlaceOrderPanel({
         const fillsNow = bestQuote && multiplyAmounts(price, '1') !== null
             && (side === 'buy' ? compareAmounts(price, bestQuote) >= 0 : compareAmounts(price, bestQuote) <= 0);
         const fillsText = fillsNow
-            ? (side === 'buy' ? 'Fills now at the best ask' : 'Fills now at the best bid')
-            : (side === 'buy' ? 'Waits on the book as a bid' : 'Waits on the book as an ask');
+            ? (side === 'buy'
+                ? t('screen.PlaceOrderPanel.fillsBestAsk', {}, 'Fills now at the best ask')
+                : t('screen.PlaceOrderPanel.fillsBestBid', {}, 'Fills now at the best bid'))
+            : (side === 'buy'
+                ? t('screen.PlaceOrderPanel.waitsAsBid', {}, 'Waits on the book as a bid')
+                : t('screen.PlaceOrderPanel.waitsAsAsk', {}, 'Waits on the book as an ask'));
         const atMarket = !swap && orderType === 'market';
         // One Swap | Limit | Market toggle (the shared segmented toggle). Swap
         // is the You pay / You get ticket; Limit and Market are the order form.
@@ -1316,7 +1355,12 @@ export function PlaceOrderPanel({
         const tradeSummary = joinSummary(
             swap ? t('components.placeOrderPanel.swap') : (atMarket ? t('components.placeOrderPanel.market') : t('components.placeOrderPanel.limit')),
             sizeShown ? `${trimAmountTail(sizeShown)} ${tick1}` : null,
-            !atMarket && multiplyAmounts(price, '1') ? `at ${trimAmountTail(price)} ${tick2}` : null,
+            !atMarket && multiplyAmounts(price, '1')
+                ? t('screen.PlaceOrderPanel.atPrice', {
+                    price: trimAmountTail(price),
+                    tick: tick2,
+                }, 'at {price} {tick}')
+                : null,
         );
         // The chips drop the unit first, then shorten "Fill now at"
         // as the row narrows (MarketTrading.module.css); the name stays whole.

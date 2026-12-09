@@ -11,12 +11,22 @@
 const REFUSED_FIELDS = ['legs', 'prebuiltPsbt', 'utxos', 'customOutputs', 'encoding'];
 const DROPPED_FIELDS = new Set(['fee', 'feePerKb', 'rbf']);
 
+export function normalizeSiteActionField(field) {
+    return String(field).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase();
+}
+
 export function screenSiteActionParams(params) {
     if (params === null || typeof params !== 'object') {
         return { ok: false, code: 'INVALID_PARAMS', fields: [] };
     }
 
-    const fields = REFUSED_FIELDS.filter((field) => field in params);
+    const available = [];
+    for (const field in params) available.push(field);
+    const fields = REFUSED_FIELDS.flatMap((refused) => {
+        const normalized = normalizeSiteActionField(refused);
+        const match = available.find((field) => normalizeSiteActionField(field) === normalized);
+        return match === undefined ? [] : [match];
+    });
     if (fields.length > 0) {
         return { ok: false, code: 'INVALID_PARAMS', fields };
     }

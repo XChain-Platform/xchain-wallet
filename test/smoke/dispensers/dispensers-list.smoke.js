@@ -41,7 +41,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { flows } from '../../../packages/core/src/index.js';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 import { surfacesEntry } from '../_action-entries.js';
+import { withEnglishCopy } from '../_localized-source.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -56,7 +58,8 @@ const detailPath = join(sharedRoutes, 'DispenserDetail.jsx');
 assert.ok(existsSync(listPath), 'DispensersList.jsx exists');
 assert.ok(existsSync(detailPath), 'DispenserDetail.jsx exists');
 
-const listSrc = readFileSync(listPath, 'utf8');
+const rawListSrc = readFileSync(listPath, 'utf8');
+const listSrc = withEnglishCopy(rawListSrc);
 const detailSrc = readFileSync(detailPath, 'utf8');
 
 // --- 1. Single-component exports --------------------------------------
@@ -110,7 +113,8 @@ assert.ok(
     'DispensersList surfaces the empty per-chain case',
 );
 assert.ok(
-    /Couldn't load some dispensers/.test(listSrc),
+    rawListSrc.includes("'screen.DispensersList.loadSomeFailed'")
+        && en['screen.DispensersList.loadSomeFailed'] === "Couldn't load some dispensers. Try again.",
     'DispensersList surfaces per-chain load errors without blocking other chains',
 );
 
@@ -157,7 +161,7 @@ assert.ok(
     'DispenserDetail signs cancel on the dispenserAction lane',
 );
 assert.ok(
-    /label="Close dispenser"[\s\S]{0,600}?variant="danger"/.test(detailSrc),
+    /label=(?:"Close dispenser"|\{t\('screen\.DispenserDetail\.closeDispenser', \{\}, "Close dispenser"\)\})[\s\S]{0,600}?variant="danger"/.test(detailSrc),
     'DispenserDetail close button uses the danger variant',
 );
 assert.ok(

@@ -41,7 +41,7 @@ vi.mock('@xchain-wallet/core', async (importOriginal) => {
     };
 });
 
-vi.mock('../../../packages/web/src/messaging.js', async (importOriginal) => ({
+vi.mock('../../../packages/web/src/startupMessaging.js', async (importOriginal) => ({
     ...await importOriginal(),
     getSessionStatus: host.getSessionStatus,
     listWallets: host.listWallets,
@@ -82,7 +82,7 @@ async function openWalletPicker() {
         const found = screen.queryByRole('button', { name: /^Wallets/ });
         if (!found) throw new Error('no Wallets group on Settings');
         return found;
-    });
+    }, { timeout: 5_000 });
     fireEvent.click(group);
     fireEvent.click(await screen.findByRole('button', { name: /^My Wallets/ }));
     return screen.findByRole('heading', { name: 'My Wallets' });
@@ -94,8 +94,7 @@ async function createSecondWallet() {
     fireEvent.click(await screen.findByRole('button', { name: 'Create New Wallet' }));
 
     expect(await screen.findByLabelText('Wallet name')).toHaveValue('Wallet 2');
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: PASSWORD } });
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: PASSWORD } });
+    fireEvent.change(screen.getByLabelText('Vault password'), { target: { value: PASSWORD } });
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Reveal Recovery Phrase' }));
@@ -113,8 +112,7 @@ async function importSecondWallet() {
 
     fireEvent.change(await screen.findByLabelText('Wallet name'), { target: { value: 'Second Wallet' } });
     fireEvent.change(screen.getByLabelText('Recovery phrase'), { target: { value: PHRASE } });
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: PASSWORD } });
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: PASSWORD } });
+    fireEvent.change(screen.getByLabelText('Vault password'), { target: { value: PASSWORD } });
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
 }

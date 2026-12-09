@@ -54,6 +54,10 @@ const formSrc = readFileSync(
     join(wsRoot, 'packages', 'core', 'src', 'shared', 'routes', 'PsbtSignForm.jsx'),
     'utf8',
 );
+const g11Src = readFileSync(
+    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'screens', 'g11.js'),
+    'utf8',
+);
 
 // ─── 1. signPsbtFlow accepts injected signer ────────────────────────────
 
@@ -174,8 +178,13 @@ assert.doesNotMatch(
 );
 assert.match(
     formSrc,
-    /Sign Transaction\s*<\/FormAction>/,
+    /\{t\('screen\.psbtSignForm\.title', undefined, 'Sign Transaction'\)\}\s*<\/FormAction>/,
     'submit button reads Sign Transaction on the hardware path too',
+);
+assert.match(
+    g11Src,
+    /'screen\.psbtSignForm\.title': 'Sign Transaction'/,
+    'submit button translation preserves Sign Transaction',
 );
 assert.match(
     formSrc,

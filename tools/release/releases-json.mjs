@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import {
     UPDATE_FEED_MAX_BYTES,
     parseReleaseFeed,
+    publishedUpdateTargetMatches,
 } from '../../packages/core/src/shared/releaseFeed.js';
 import { isInvokedDirectly } from './is-invoked-directly.mjs';
 
@@ -24,6 +25,11 @@ fit within the client's ${UPDATE_FEED_MAX_BYTES}-byte feed limit.
 export async function buildReleaseJson({ input, out, verifyServed, fetchImpl = globalThis.fetch }) {
     const source = JSON.parse(readFileSync(input, 'utf8'));
     const feed = parseReleaseFeed(source);
+    for (const [channel, entry] of Object.entries(feed.channels)) {
+        if (!publishedUpdateTargetMatches(channel, entry.version, entry.url)) {
+            throw new Error(`${channel} does not use its pinned update target`);
+        }
+    }
     if (verifyServed) await verifyServedManifest(feed.latest, verifyServed, fetchImpl);
     const json = `${JSON.stringify(sortKeys(feed), null, 2)}\n`;
     const bytes = Buffer.byteLength(json, 'utf8');

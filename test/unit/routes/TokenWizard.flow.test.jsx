@@ -101,7 +101,7 @@ describe('Issue Token form flow', () => {
 
         fireEvent.submit(issueForm());
 
-        await refusal('Description cannot contain control characters.');
+        await refusal("Description can't contain control characters.");
         expect(issueForm()).toBeTruthy();
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });
@@ -242,7 +242,7 @@ describe('Issue Token form flow', () => {
         });
         fireEvent.submit(issueForm());
 
-        await refusal('Description cannot contain text-direction control characters.');
+        await refusal("Description can't contain text-direction control characters.");
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });
 

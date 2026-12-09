@@ -22,6 +22,15 @@ const sdkRegistry = {
     }),
 };
 
+function sdkWithBalances(balances) {
+    return {
+        get: () => ({
+            getBalances: async () => [],
+            getAddress: async () => ({ address: SOURCE, balances }),
+        }),
+    };
+}
+
 function vaultWith(pending) {
     return { pendingTxs: { list: async () => pending } };
 }
@@ -65,5 +74,30 @@ describe('addressBalances nets unconfirmed sends', () => {
             sdkRegistry, chainRegistry, chainId: CHAIN_ID, address: SOURCE, vault,
         });
         expect(String(shape.native.quantity)).toBe('1000000000');
+    });
+
+    it('subtracts reported immature coinbase and preserves older responses', async () => {
+        const reported = await addressBalances({
+            sdkRegistry: sdkWithBalances({ confirmed: '150', immature: '50' }),
+            chainRegistry, chainId: CHAIN_ID, address: SOURCE, vault: vaultWith([]),
+        });
+        const omitted = await addressBalances({
+            sdkRegistry: sdkWithBalances({ confirmed: '150' }),
+            chainRegistry, chainId: CHAIN_ID, address: SOURCE, vault: vaultWith([]),
+        });
+        const invalid = await addressBalances({
+            sdkRegistry: sdkWithBalances({ confirmed: '150', immature: 'bad' }),
+            chainRegistry, chainId: CHAIN_ID, address: SOURCE, vault: vaultWith([]),
+        });
+        const excess = await addressBalances({
+            sdkRegistry: sdkWithBalances({ confirmed: '150', immature: '200' }),
+            chainRegistry, chainId: CHAIN_ID, address: SOURCE, vault: vaultWith([]),
+        });
+        expect(String(reported.native.quantity)).toBe('10000000000');
+        expect(String(reported.native.immatureQuantity)).toBe('5000000000');
+        expect(String(omitted.native.quantity)).toBe('15000000000');
+        expect(omitted.native).not.toHaveProperty('immatureQuantity');
+        expect(String(invalid.native.quantity)).toBe('15000000000');
+        expect(String(excess.native.quantity)).toBe('0');
     });
 });

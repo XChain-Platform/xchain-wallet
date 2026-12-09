@@ -64,6 +64,11 @@ import { contractCallFacts } from './contractCallFacts.js';
 import '../../i18n/locales/en/execute.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g07.js';
+import '../../i18n/locales/en/screens/g13Staking.js';
 import { isValidAddressForChain } from '../utils/addressValidation.js';
 import { tickerReferenceError } from '../utils/tickerGrammar.js';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
@@ -145,15 +150,15 @@ async function buildExecuteBatchParams({
 }
 
 function abiArgumentError(param, value, descriptor) {
-    const name = param?.name || 'Argument';
+    const name = param?.name || t('screen.ExecuteContractForm.argument', undefined, 'Argument');
     const type = String(param?.type || '').toLowerCase();
     const text = String(value ?? '').trim();
-    if (!text) return `${name} is required.`;
+    if (!text) return t('screen.ExecuteContractForm.argumentRequired', { name }, '{name} is required.');
     if (text.includes('|') || text.includes(';')) {
-        return `${name} cannot contain "|" or ";".`;
+        return t('screen.ExecuteContractForm.argumentDelimiters', { name }, '{name} can\'t contain "|" or ";".');
     }
     if (type === 'amount' && !isPositiveDecimal(text)) {
-        return `${name} must be a positive decimal amount.`;
+        return t('screen.ExecuteContractForm.positiveDecimalAmount', { name }, '{name} must be a positive decimal amount.');
     }
     if (type === 'amount') {
         const precisionError = tokenAmountPrecisionError(text, {
@@ -164,7 +169,10 @@ function abiArgumentError(param, value, descriptor) {
     }
     if (type === 'address' && (!descriptor?.coin || !descriptor?.networkKind
         || !isValidAddressForChain(text, descriptor.coin, descriptor.networkKind))) {
-        return `${name} must be a valid address for ${descriptor?.displayName || 'this network'}.`;
+        return t('screen.ExecuteContractForm.validAddressForNetwork', {
+            name,
+            network: descriptor?.displayName || t('send.rbf.thisChain', undefined, "this network"),
+        }, '{name} must be a valid address for {network}.');
     }
     if (type === 'tick') {
         // A ticker a call names must be one the chain could have coined; a
@@ -174,10 +182,10 @@ function abiArgumentError(param, value, descriptor) {
         if (tickError) return tickError;
     }
     if (type === 'number' && !/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) {
-        return `${name} must be a decimal number.`;
+        return t('screen.ExecuteContractForm.decimalNumber', { name }, '{name} must be a decimal number.');
     }
     if (type === 'bool' && text !== 'true' && text !== 'false') {
-        return `${name} must be true or false.`;
+        return t('screen.ExecuteContractForm.trueOrFalse', { name }, '{name} must be true or false.');
     }
     if (type === 'json') {
         try {
@@ -185,7 +193,7 @@ function abiArgumentError(param, value, descriptor) {
         } catch (err) {
             return userFacingMessage(
                 err,
-                `${name} contains invalid JSON. Check the syntax and try again.`,
+                t('screen.ExecuteContractForm.invalidJson', { name }, '{name} contains invalid JSON. Check the syntax and try again.'),
             );
         }
     }
@@ -319,13 +327,20 @@ export function ExecuteContractForm({
                 // operating address.
                 const sourceId = preferredSourceId(byChain?.[chainId] || [], active?.[chainId]);
                 if (!sourceId) {
-                    setLoadError('No address on this network can call the contract. Use Receive to generate one first.');
+                    setLoadError(t(
+                        'screen.ExecuteContractForm.noAddress',
+                        undefined,
+                        'No address on this network can call the contract. Use Receive to generate one first.',
+                    ));
                     return;
                 }
                 setFromAddressId(sourceId);
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(
+                    err,
+                    t('composeMessage.loadFailed', undefined, 'Failed to load addresses.'),
+                ));
             });
         return () => { cancelled = true; };
     }, [walletId, chainId, messaging]);
@@ -598,7 +613,7 @@ export function ExecuteContractForm({
                 chainId,
                 coinTicker,
                 mandatory: nativeFee.mandatory,
-                fallback: 'Contract call failed.',
+                fallback: t('screen.ExecuteContractForm.callFailed', undefined, 'Contract call failed.'),
             }));
         }
     }
@@ -650,11 +665,12 @@ export function ExecuteContractForm({
     // wire value is always a string.
     function abiPlaceholder(type) {
         switch (type) {
-            case 'number': return 'e.g. 42';
-            case 'amount': return 'e.g. 1.50000000';
-            case 'address': return 'address';
-            case 'tick': return 'e.g. XCHAIN';
-            case 'bool': return 'true or false';
+            case 'number': return t('screen.ExecuteContractForm.numberPlaceholder', undefined, 'e.g. 42');
+            case 'amount': return t('screen.ExecuteContractForm.amountPlaceholder', undefined, 'e.g. 1.50000000');
+            case 'address': return t('screen.ContractFundsForm.addressLower', undefined, 'address');
+            case 'tick': return t('screen.ExecuteContractForm.tickPlaceholder', undefined, 'e.g. XCHAIN');
+            case 'bool': return t('screen.ExecuteContractForm.boolPlaceholder', undefined, 'true or false');
+            // i18n-ignore: JSON syntax example, not prose
             case 'json': return '{"key":"value"}';
             default: return '';
         }
@@ -674,9 +690,12 @@ export function ExecuteContractForm({
         if (!fromAddress?.address || !/^[1-9]\d*$/.test(String(contractActionIndex ?? '').trim())) return false;
         if (!abiSpec) return false;
         if (!method.trim() || method.includes('|') || method.includes(';')) return false;
-        if (actionTextSafetyError(method, 'Method')) return false;
+        if (actionTextSafetyError(method, t('execute.method', undefined, 'Method'))) return false;
         if (abiArgumentErrors.some(Boolean)) return false;
-        if (paramsArray.some((param) => actionTextSafetyError(param, 'Parameter') || param.includes(';'))) {
+        if (paramsArray.some((param) => actionTextSafetyError(
+            param,
+            t('screen.ExecuteContractForm.parameter', undefined, 'Parameter'),
+        ) || param.includes(';'))) {
             return false;
         }
         if (hasDeposit) {
@@ -685,7 +704,7 @@ export function ExecuteContractForm({
             if (tokenAmountPrecisionError(quantity, {
                 divisibility: depositDivisibility,
                 tick: depositTick,
-                noun: 'Deposit amount',
+                noun: t('execute.depositAmount', undefined, 'Deposit amount'),
             })) return false;
             if (depositBalance != null && compareDecimalStrings(quantity, depositBalance) === 1) return false;
         }
@@ -753,11 +772,15 @@ export function ExecuteContractForm({
         // EXECUTE is signed from an address on this chain; without one there is
         // nothing to pay the call's fee from.
         if (!fromAddress) {
-            failIn('from', 'No source address available.');
+            failIn('from', t('unbindForm.noSourceSelected', undefined, 'No source address available.'));
             return;
         }
         if (!/^[1-9]\d*$/.test(String(contractActionIndex ?? '').trim())) {
-            failIn('call', 'Contract ID must be a positive whole number.');
+            failIn('call', t(
+                'screen.StakingForm.contractIdPositiveWhole',
+                undefined,
+                'Contract ID must be a positive whole number.',
+            ));
             return;
         }
         // The method comes only from the contract's declared list.
@@ -770,10 +793,14 @@ export function ExecuteContractForm({
             return;
         }
         if (method.includes('|') || method.includes(';')) {
-            failIn('call', 'Method name cannot contain "|" or ";".');
+            failIn('call', t(
+                'screen.ExecuteContractForm.methodNameDelimiters',
+                undefined,
+                'Method name can\'t contain "|" or ";".',
+            ));
             return;
         }
-        const methodSafetyError = actionTextSafetyError(method, 'Method');
+        const methodSafetyError = actionTextSafetyError(method, t('execute.method', undefined, "Method"));
         if (methodSafetyError) {
             failIn('call', methodSafetyError);
             return;
@@ -788,13 +815,18 @@ export function ExecuteContractForm({
         // boundaries. Nothing we can do about those except surface
         // clearly below.
         for (const p of paramsArray) {
-            const parameterSafetyError = actionTextSafetyError(p, 'Parameter');
+            const parameterSafetyError = actionTextSafetyError(
+                p,
+                t('screen.ExecuteContractForm.parameter', undefined, 'Parameter'),
+            );
             if (parameterSafetyError) {
                 failIn('call', parameterSafetyError);
                 return;
             }
             if (p.includes(';')) {
-                failIn('call', `Parameter "${p}" contains a semicolon, which is not allowed in parameters.`);
+                failIn('call', t('screen.ExecuteContractForm.parameterSemicolon', {
+                    parameter: p,
+                }, 'Parameter "{parameter}" contains a semicolon, which isn\'t allowed in parameters.'));
                 return;
             }
         }
@@ -802,18 +834,26 @@ export function ExecuteContractForm({
         // amount, or an amount with no token, has nothing it could send.
         if (hasDeposit) {
             if (!depositTick.trim()) {
-                failIn('deposit', 'Choose the token to deposit, or clear the deposit amount.');
+                failIn('deposit', t(
+                    'screen.ExecuteContractForm.chooseDepositToken',
+                    undefined,
+                    'Choose the token to deposit, or clear the deposit amount.',
+                ));
                 return;
             }
             const q = depositQuantity.trim();
             if (!isPositiveDecimal(q)) {
-                failIn('deposit', 'Deposit amount must be a positive number.');
+                failIn('deposit', t(
+                    'screen.ExecuteContractForm.depositAmountPositive',
+                    undefined,
+                    'Deposit amount must be a positive number.',
+                ));
                 return;
             }
             const precisionError = tokenAmountPrecisionError(q, {
                 divisibility: depositDivisibility,
                 tick: depositTick,
-                noun: 'Deposit amount',
+                noun: t('execute.depositAmount', undefined, "Deposit amount"),
             });
             if (precisionError) {
                 failIn('deposit', precisionError);
@@ -822,8 +862,10 @@ export function ExecuteContractForm({
             if (depositBalance != null && compareDecimalStrings(q, depositBalance) === 1) {
                 failIn(
                     'deposit',
-                    `Deposit amount exceeds the ${formatWithThousands(depositBalance)} `
-                    + `${depositTick.trim().toUpperCase()} available.`,
+                    t('screen.ExecuteContractForm.depositExceedsBalance', {
+                        amount: formatWithThousands(depositBalance),
+                        tick: depositTick.trim().toUpperCase(),
+                    }, 'Deposit amount exceeds the {amount} {tick} available.'),
                 );
                 return;
             }
@@ -903,12 +945,12 @@ export function ExecuteContractForm({
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
                 isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
                     : submitFailureMessage(err, {
                         chainId,
                         coinTicker,
                         mandatory: nativeFee.mandatory,
-                        fallback: 'Contract call failed.',
+                        fallback: t('screen.ExecuteContractForm.callFailed', undefined, 'Contract call failed.'),
                     }),
             );
             setStage('review');
@@ -979,8 +1021,10 @@ export function ExecuteContractForm({
             <ListPage>
                 <p className={styles.summary}>{t('execute.success')}</p>
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>{t('send.txid')}</dt>
-                    <dd className={styles.detailsValue}>{String(txid || '(none)')}</dd>
+                    <dt className={styles.detailsLabel}>{t('send.txid', undefined, 'Transaction ID')}</dt>
+                    <dd className={styles.detailsValue}>{String(
+                        txid || t('screen.ContractsList.noneParenthesized', undefined, '(none)'),
+                    )}</dd>
                 </dl>
                 <div className={styles.actions}>
                     <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done')}</Button>
@@ -1079,7 +1123,7 @@ export function ExecuteContractForm({
                     ? t('send.networkFeeValue', {
                         amount: feeEstimate.coinAmount,
                         ticker: coinTicker,
-                    }).trim()
+                    }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -1136,7 +1180,7 @@ export function ExecuteContractForm({
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title={t('send.fromAddress')}
+                title={t('send.fromAddress', undefined, 'From Address')}
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork
@@ -1150,7 +1194,7 @@ export function ExecuteContractForm({
     const sectionErrorKey = (section) => (formError && formErrorSection === section && reviewAttempt > 0 ? reviewAttempt : 0);
     const callSummary = method.trim()
         ? `${method.trim()}(${paramsArray.join(', ')})`
-        : 'No method yet';
+        : t('screen.ExecuteContractForm.noMethodYet', undefined, 'No method yet');
     const depositSummary = depositTick
         ? (depositQuantity.trim() ? `${depositQuantity.trim()} ${depositTick.toUpperCase()}` : depositTick.toUpperCase())
         : t('execute.noDeposit');
@@ -1188,7 +1232,7 @@ export function ExecuteContractForm({
                     addressLabel={t('execute.caller')}
                     addressHelp={t('execute.callerHelp')}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel={t('send.source.choose')}
+                    pickerLabel={t('send.source.choose', undefined, 'Choose source address')}
                     revealKey={sectionErrorKey('from')}
                 />
             )}
@@ -1234,9 +1278,16 @@ export function ExecuteContractForm({
                     {linkError ? <StatusMessage variant="error">{linkError}</StatusMessage> : null}
                     <Select
                         label={t('execute.method')}
-                        help={(abiSpec ? [abiSpec.summary, abiSpec.view ? '(declared read-only)' : null].filter(Boolean).join(' ') : '') || t(
+                        help={(abiSpec ? [
+                            abiSpec.summary,
+                            abiSpec.view ? t(
+                                'screen.ExecuteContractForm.declaredReadOnly',
+                                undefined,
+                                '(declared read-only)',
+                            ) : null,
+                        ].filter(Boolean).join(' ') : '') || t(
                             'execute.methodHelp'
-                        )}
+                        , undefined, "The contract method to call, from the methods the contract declares.")}
                         value={method}
                         onChange={(e) => e.target.value && selectAbiMethod(e.target.value)}
                     >
@@ -1248,7 +1299,10 @@ export function ExecuteContractForm({
                     {abiParams.map((p, i) => (
                         <div key={`${method}:${p.name}`} className={contractStyles.abiField}>
                             <Input
-                                label={`${p.name} (${p.type})`}
+                                label={t('screen.ExecuteContractForm.parameterLabel', {
+                                    name: p.name,
+                                    type: p.type,
+                                }, '{name} ({type})')}
                                 help={p.description || p.summary || t('execute.paramHelp', { name: p.name, type: p.type })}
                                 placeholder={abiPlaceholder(p.type)}
                                 inputMode={p.type === 'number' || p.type === 'amount' ? 'decimal' : undefined}
@@ -1268,7 +1322,7 @@ export function ExecuteContractForm({
                 <StatusMessage
                     variant="error"
                     recovery={{
-                        label: t('common.tryAgain'),
+                        label: t('common.tryAgain', undefined, 'Try Again'),
                         onAction: () => setAbiAttempt((n) => n + 1),
                     }}
                 >
@@ -1300,10 +1354,10 @@ export function ExecuteContractForm({
             {depositTick ? (
                 <>
                     <AmountField
-                        label={t('execute.depositAmount')}
+                        label={t('execute.depositAmount', undefined, 'Deposit amount')}
                         help={t('execute.depositHint', {
                             contract: contractActionIndex,
-                            chain: t('send.rbf.thisChain'),
+                            chain: t('send.rbf.thisChain', undefined, 'this network'),
                         })}
                         amount={depositQuantity}
                         tick={depositTick}

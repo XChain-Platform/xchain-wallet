@@ -299,7 +299,7 @@ export function PairSignerForm({
         setName(t('hardwareConnect.accounts.defaultName', { vendor: hardwareVendorName(v) }));
         formErrors.reset();
         setHelpOpen(false);
-        setStep('connect');
+        setStep('connect'); // i18n-ignore: pairing step identifier
         runPairing(v);
     }
 
@@ -583,7 +583,7 @@ export function PairSignerForm({
             setFinding(false);
             setChainWait({});
             setError(null);
-            setStep('connect');
+            setStep('connect'); // i18n-ignore: pairing step identifier
             return;
         }
         if (step === 'connect') {
@@ -593,7 +593,7 @@ export function PairSignerForm({
             setPairingInfo(null);
             setLiveSigner(null);
             setError(null);
-            setStep('choose');
+            setStep('choose'); // i18n-ignore: pairing step identifier
             return;
         }
         onBack();
@@ -727,7 +727,7 @@ export function PairSignerForm({
                         variant="success"
                         block
                         icon={<Icon.ArrowRightIcon />}
-                        onClick={() => setStep('accounts')}
+                        onClick={() => setStep('accounts')} // i18n-ignore: pairing step identifier
                     >
                         {t('hardwareConnect.connect.continue')}
                     </Button>

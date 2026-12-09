@@ -104,15 +104,16 @@ class RenderLandedScreensTest {
     fun rendersStatusAtBothSizes() {
         fixtures("snapshot-").forEach { fixture ->
             val snapshot = json.decodeFromString<Snapshot>(fixture.readText())
-            val rows = StatusRows.rows(
-                true,
-                snapshot.balancesAt,
-                snapshot.session,
-                false,
-                "1.0.0",
-            )
             renderCase("w8", fixture.name) {
-                StatusScreen(rows, {}, snapshot.builtAt, ::statusText)
+                StatusScreen(
+                    true,
+                    false,
+                    "1.0.0",
+                    snapshot.walletName,
+                    StatusRows.networkName(snapshot.network?.kind),
+                    {},
+                    ::statusText,
+                )
             }
         }
     }
@@ -186,19 +187,12 @@ class RenderLandedScreensTest {
 
     @Composable
     private fun statusText(key: String): String = mapOf(
-        "state.status" to "Status",
-        "state.phoneReachable" to "Phone reachable",
-        "state.lastSync" to "Last sync",
-        "state.session" to "Session",
+        "about.appName" to "XChain Wallet",
+        "about.phone" to "Phone",
+        "about.connected" to "Connected",
+        "about.notConnected" to "Not connected",
         "state.hideAmounts" to "Hide amounts",
         "state.version" to "Version",
-        "state.sessionUnknown" to "Session unknown",
-        "state.locked" to "Wallet locked on phone",
-        "state.unreachable" to "Phone not in range",
-        "state.ageJustNow" to "Updated just now",
-        "state.ageMinutes" to "Updated {n} min ago",
-        "state.ageHours" to "Updated {n} h ago",
-        "state.stale24h" to "Open XChain Wallet on your phone to refresh",
     ).getValue(key)
 
     private fun noticeText(notice: TokenDetailNotice?): String? = when (notice) {

@@ -475,13 +475,14 @@ describe('Edit Network', () => {
         addCustom();
         messaging.addCustomChain = vi.fn();
         messaging.replaceCustomChain = vi.fn()
-            .mockRejectedValue(new Error('addCustomChain: hub: must be a well-formed https/wss endpoint'));
+            .mockRejectedValue(new Error('replaceCustomChain: hub: must be a well-formed https/wss endpoint'));
         const onReturnTo = vi.fn();
         render(<CustomNetworkFormPage editChainId={CUSTOM_ID} onReturnTo={onReturnTo} />);
         fireEvent.change(screen.getByRole('textbox', { name: 'Network name' }), { target: { value: 'Broken Fork' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save Network' }));
 
         expect(await screen.findByText('Hub: must be a well-formed https/wss endpoint.')).toBeTruthy();
+        expect(screen.queryByText(/replaceCustomChain/i)).toBeNull();
         expect(messaging.replaceCustomChain).toHaveBeenCalledOnce();
         expect(messaging.addCustomChain).not.toHaveBeenCalled();
         expect(defaultRegistry().get(CUSTOM_ID)?.displayName).toBe('Pages Fork');

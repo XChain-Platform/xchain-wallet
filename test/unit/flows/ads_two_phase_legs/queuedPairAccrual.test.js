@@ -224,4 +224,23 @@ describe('a queued pair whose reveal is refused after the drain lands its commit
         expect(w.ads()).toMatchObject({ queued: '0.05', donated: '30', donationCount: 1 });
         expect(w.ads().reserved).toBeUndefined();
     });
+
+    it('settles a held envelope claim when a commit-landed reveal is discarded', async () => {
+        const w = wallet();
+        const row = await queuePair(w, ENVELOPE);
+        await w.vault.pendingTxs.put({ ...row, commitLanded: true, commitTxid: 'commit-txid' });
+        expect(await discardQueuedBroadcast({ vault: w.vault, pendingTxId: row.id })).toBe(true);
+        expect(w.ads()).toMatchObject({ queued: '0', donated: '30', donationCount: 1 });
+        expect(w.ads().reserved).toBeUndefined();
+        expect(w.row()).toMatchObject({ status: 'broadcast', txid: 'commit-txid' });
+    });
+
+    it('releases a held chunk claim when its commit-landed reveal is discarded', async () => {
+        const w = wallet();
+        const row = await queuePair(w, CHUNK);
+        await w.vault.pendingTxs.put({ ...row, commitLanded: true, commitTxid: 'commit-txid' });
+        expect(await discardQueuedBroadcast({ vault: w.vault, pendingTxId: row.id })).toBe(true);
+        expect(w.ads()).toMatchObject({ queued: '30', donated: '0', donationCount: 0 });
+        expect(w.ads().reserved).toBeUndefined();
+    });
 });

@@ -295,7 +295,7 @@ describe('TokenPicker asset visibility and filtering', () => {
         fireEvent.change(openSearch(), {
             target: { value: 'PEPE' },
         });
-        expect(await screen.findByText('Could not search all platform tokens. Try again.'))
+        expect(await screen.findByText('Couldn\'t search all platform tokens. Try again.'))
             .toBeInTheDocument();
         expect(screen.queryByText('No matching balances')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
@@ -343,7 +343,7 @@ describe('TokenPicker keyboard and return behavior', () => {
         expect(rows[0]).toHaveFocus();
     });
 
-    it('does not commit rows from the previous wallet while the next wallet loads', async () => {
+    it('doesn\'t commit rows from the previous wallet while the next wallet loads', async () => {
         let switchWallet;
         const sawStaleRows = vi.fn();
         const messaging = makeMessaging({

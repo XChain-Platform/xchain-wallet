@@ -55,23 +55,23 @@ function baseMessaging(overrides) {
 
 describe('betting history empty states', () => {
     // My predictions is a tab of Prediction markets (view 'bets').
-    it('does not call a failed My predictions read an empty history', async () => {
+    it('doesn\'t call a failed My predictions read an empty history', async () => {
         const utils = await mount(MyBetsTab, baseMessaging({
             betFeeds: () => Promise.resolve({ data: [] }),
             bets: () => Promise.reject(new Error('explorer unavailable')),
         }));
         const shown = utils.container.textContent || '';
-        expect(shown).toMatch(/could not load positions for any of your addresses/i);
+        expect(shown).toMatch(/couldn't load positions for any of your addresses/i);
         expect(shown).not.toMatch(/no positions yet/i);
     });
 
-    it('does not call a failed oracle market read an empty history', async () => {
+    it('doesn\'t call a failed oracle market read an empty history', async () => {
         const utils = await mount(OracleConsole, baseMessaging({
             betFeeds: () => Promise.reject(new Error('explorer unavailable')),
         }));
         const shown = utils.container.textContent || '';
-        expect(shown).toMatch(/could not load your markets/i);
-        expect(shown).not.toMatch(/have not created any prediction markets/i);
+        expect(shown).toMatch(/couldn't load your markets/i);
+        expect(shown).not.toMatch(/haven't created any prediction markets/i);
     });
 
     it('names an empty oracle list with prediction market copy', async () => {

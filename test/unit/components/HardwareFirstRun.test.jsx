@@ -119,7 +119,7 @@ describe('HardwareFirstRun', () => {
 
         typePasswords('long enough password', 'something else');
         fireEvent.click(screen.getByRole('button', { name: 'Create Wallet' }));
-        expect(await screen.findAllByText('Passwords do not match.')).not.toHaveLength(0);
+        expect(await screen.findAllByText('Passwords don\'t match.')).not.toHaveLength(0);
         expect(createHardwareWallet).not.toHaveBeenCalled();
     });
 

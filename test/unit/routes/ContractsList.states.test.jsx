@@ -82,7 +82,7 @@ describe('ContractsList states', () => {
         mount({ getAddressesByChain: vi.fn().mockRejectedValue(new Error('Wallet unavailable')) });
 
         // The raw error stays out of the UI; the screen shows fixed recovery copy.
-        expect(await screen.findByText('Could not load addresses. Try again.')).toBeInTheDocument();
+        expect(await screen.findByText('Couldn\'t load addresses. Try again.')).toBeInTheDocument();
         expect(screen.queryByText('Wallet unavailable')).toBeNull();
         expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
         expect(screen.queryByText('No supported address')).toBeNull();

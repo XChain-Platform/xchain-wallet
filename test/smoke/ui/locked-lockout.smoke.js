@@ -90,7 +90,7 @@ assert.match(
 );
 assert.match(
     lockedSrc,
-    /nextRemaining > 0\s*\? null\s*: 'Incorrect password\.'/,
+    /nextRemaining > 0\s*\? null\s*(?:\/\/[^\n]*\s*)?\s*: t\([^\n]*'Incorrect password\.'\)/,
     'field error yields to the live banner during lockout',
 );
 

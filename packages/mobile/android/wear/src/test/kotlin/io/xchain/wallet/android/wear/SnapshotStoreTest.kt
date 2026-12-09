@@ -3,9 +3,11 @@
 
 package io.xchain.wallet.android.wear
 
+import android.content.Context
 import io.xchain.wallet.android.wear.data.SnapshotFile
 import io.xchain.wallet.android.wear.data.SnapshotStore
 import io.xchain.wallet.android.wear.data.WatchAge
+import io.xchain.wallet.android.wear.data.WatchPrefs
 import java.io.File
 import java.nio.file.Files
 import kotlinx.serialization.json.jsonArray
@@ -17,12 +19,20 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
+@RunWith(RobolectricTestRunner::class)
 class SnapshotStoreTest {
+    private lateinit var context: Context
     private lateinit var directory: File
 
     @Before
     fun setUp() {
+        context = RuntimeEnvironment.getApplication()
+        context.deleteSharedPreferences(WatchPrefs.PREFS_NAME)
+        File(context.filesDir, SnapshotStore.DIRECTORY_NAME).deleteRecursively()
         directory = Files.createTempDirectory("snapshot-store-").toFile()
     }
 
@@ -37,8 +47,10 @@ class SnapshotStoreTest {
         val store = SnapshotStore(directory)
 
         assertNull(store.latest)
+        assertNull(store.snapshots.value)
         assertTrue(store.save(data))
         assertEquals("Daily wallet", store.latest?.get("walletName")?.jsonPrimitive?.content)
+        assertEquals(store.latest, store.snapshots.value)
         assertTrue(directory.resolve(SnapshotFile.FILE_NAME).isFile)
         assertEquals(store.latest, SnapshotStore(directory).latest)
     }
@@ -72,8 +84,19 @@ class SnapshotStoreTest {
 
         assertTrue(store.save(fixture("snapshot-disabled.json")))
         assertNull(store.latest)
+        assertNull(store.snapshots.value)
         assertFalse(directory.resolve(SnapshotFile.FILE_NAME).exists())
         assertNull(SnapshotStore(directory).latest)
+    }
+
+    @Test
+    fun disabledSnapshotPersistsWatchPreferenceWithoutBalanceData() {
+        val store = SnapshotStore(context)
+
+        assertTrue(store.save(fixture("snapshot-disabled.json")))
+
+        assertNull(SnapshotStore(context).latest)
+        assertFalse(WatchPrefs(context).watchEnabled)
     }
 
     @Test
@@ -85,6 +108,17 @@ class SnapshotStoreTest {
         assertFalse(store.save("{\"session\":\"locked\"}".toByteArray()))
         assertEquals(latest, store.latest)
         assertEquals(latest, SnapshotStore(directory).latest)
+    }
+
+    @Test
+    fun wipePublishesNullToTheObservable() {
+        val store = SnapshotStore(directory)
+        assertTrue(store.save(fixture("snapshot-empty.json")))
+        assertEquals(store.latest, store.snapshots.value)
+
+        assertTrue(store.wipe())
+
+        assertNull(store.snapshots.value)
     }
 
     private fun fixture(name: String): ByteArray =

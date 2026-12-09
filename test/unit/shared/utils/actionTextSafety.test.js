@@ -46,8 +46,8 @@ const HOSTILE_TEXT = [
 
 describe('actionTextSafetyError', () => {
     it.each(HOSTILE_TEXT)('refuses %s', (_name, character) => {
-        expect(actionTextSafetyError(`before${character}after`, 'Memo')).toMatch(/^Memo cannot contain/);
-        expect(memoLengthError(`before${character}after`)).toMatch(/^Memo cannot contain/);
+        expect(actionTextSafetyError(`before${character}after`, 'Memo')).toMatch(/^Memo can't contain/);
+        expect(memoLengthError(`before${character}after`)).toMatch(/^Memo can't contain/);
     });
 
     it('keeps tabs and line breaks in multi-line message and description text', () => {
@@ -82,8 +82,8 @@ describe('actionTextSafetyError', () => {
         ['bare variation selector', '️'],
         ['non-joiner next to an emoji', '\u{1F468}‌\u{1F469}'],
     ])('refuses a %s', (_name, text) => {
-        expect(actionTextSafetyError(text, 'Memo')).toMatch(/^Memo cannot contain/);
-        expect(actionTextSafetyError(text, 'Message')).toMatch(/^Message cannot contain/);
+        expect(actionTextSafetyError(text, 'Memo')).toMatch(/^Memo can't contain/);
+        expect(actionTextSafetyError(text, 'Message')).toMatch(/^Message can't contain/);
     });
 
     it('accepts ordinary printable Unicode, including natural right-to-left text', () => {

@@ -3,6 +3,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import {
+    addressBelongsToWallet,
     importedAddressIdsFor,
     importedAddressIdsForStrict,
     importedAddressIdsOfWallet,
@@ -69,5 +70,13 @@ describe('importedAddressIdsFor', () => {
         const get = vi.fn(async () => wallet);
         await expect(importedAddressIdsForStrict({ wallets: { get } }, 'wallet-1'))
             .resolves.toEqual(importedAddressIdsOfWallet(wallet));
+    });
+
+    it('never lets an imported-key id override an account link', () => {
+        const accounts = new Set(['own-account']);
+        const imported = new Set(['imported', 'smuggled']);
+        expect(addressBelongsToWallet({ id: 'imported', accountId: null }, accounts, imported)).toBe(true);
+        expect(addressBelongsToWallet({ id: 'hd', accountId: 'own-account' }, accounts, imported)).toBe(true);
+        expect(addressBelongsToWallet({ id: 'smuggled', accountId: 'foreign' }, accounts, imported)).toBe(false);
     });
 });

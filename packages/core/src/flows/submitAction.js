@@ -54,7 +54,7 @@ import {
 import { invalidateTokenInfoForAction } from '../shared/utils/tokenInfoCache.js';
 import { resolveChangeAddress } from './changeAddress.js';
 import { actionDisplayLabel } from '../shared/utils/actionDisplayLabel.js';
-import { importedAddressIdsFor } from './_importedAddressIds.js';
+import { addressBelongsToWallet, importedAddressIdsFor } from './_importedAddressIds.js';
 import { assertNoOfferCancelInFlight, assertReferencedOfferActionable } from './marketExpiry.js';
 import { withDefaultFeePerKb } from './feeEstimate.js';
 import { assertSafeActionText } from '../shared/utils/actionTextSafety.js';
@@ -603,7 +603,7 @@ export async function submitAction({
                 const accountIds = new Set(accounts.map((account) => account.id));
                 for (const address of addresses) {
                     if (address.chain !== descriptor.coin || address.network !== descriptor.networkKind) continue;
-                    if (accountIds.has(address.accountId) || importedIds.has(address.id)) {
+                    if (addressBelongsToWallet(address, accountIds, importedIds)) {
                         owned.add(address.address);
                     }
                 }

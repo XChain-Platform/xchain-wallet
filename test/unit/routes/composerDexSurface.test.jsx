@@ -147,7 +147,7 @@ describe('AdvancedActionsForm raw BATCH', () => {
     it('refuses a typed ORDER leg without the DEX surface and never composes it', async () => {
         const host = batchHost();
         await submitBatch({ hasDexSurface: false }, host);
-        expect(await screen.findByText(/not available in this build, including as BATCH steps/)).toBeTruthy();
+        expect(await screen.findByText(/aren't available in this build, including as BATCH steps/)).toBeTruthy();
         expect(host.composeForConfirm).not.toHaveBeenCalled();
     });
 
@@ -224,7 +224,7 @@ describe('ParallelComposer picker and prefill', () => {
             <ParallelComposer walletId="w" onBack={() => {}} hasDexSurface={false} initialRows={rows} />,
             sdkList(),
         );
-        expect(await screen.findByText('Row 1: Order is not available in this build.')).toBeTruthy();
+        expect(await screen.findByText('Row 1: Order isn\'t available in this build.')).toBeTruthy();
         cleanup();
 
         mount(<ParallelComposer walletId="w" onBack={() => {}} initialRows={rows} />, sdkList());
@@ -238,7 +238,7 @@ describe('ParallelComposer picker and prefill', () => {
             <ParallelComposer walletId="w" onBack={() => {}} hasDexSurface={false} initialRows={rows} />,
             vi.fn(async () => [...SDK_LIST, 'BATCH']),
         );
-        expect(await screen.findByText('Row 1: a BATCH step is not available in this build.')).toBeTruthy();
+        expect(await screen.findByText('Row 1: a BATCH step isn\'t available in this build.')).toBeTruthy();
         cleanup();
 
         mount(<ParallelComposer walletId="w" onBack={() => {}} initialRows={rows} />, vi.fn(async () => [...SDK_LIST, 'BATCH']));

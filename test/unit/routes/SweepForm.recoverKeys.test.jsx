@@ -79,7 +79,7 @@ describe('SweepForm key recovery errors', () => {
         const container = await runRecovery(new Error('recoverGatedKeysForTick: tick is required'));
 
         await waitFor(() => expect(container).toHaveTextContent(
-            'Could not recover unlock keys. Check your connection and try again.',
+            'Couldn\'t recover unlock keys. Check your connection and try again.',
         ));
         expect(container).not.toHaveTextContent(/recoverGatedKeysForTick|tick is required/);
     });

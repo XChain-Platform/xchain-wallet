@@ -27,6 +27,7 @@ import styles from './WatcherExport.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/g02b.js';
 
 /**
  * @param {object} props
@@ -42,10 +43,12 @@ export function WatcherExport({ result }) {
                 ? encodeBbqrPsbtFrames(psbtHex)
                 : encodeXcwChunks(psbtHex);
         } catch (e) {
-            return { error: userFacingMessage(e, 'Could not build the QR codes for this transaction.') };
+            return { error: userFacingMessage(e, t('screen.WatcherExport.qrBuildFailed', undefined, "Couldn't build the QR codes for this transaction.")) };
         }
     }, [psbtHex, qrFormat]);
-    const formatLabel = qrFormat === 'bbqr' ? 'BBQr (hex)' : 'XCW chunks';
+    const formatLabel = qrFormat === 'bbqr'
+        ? t('screen.WatcherExport.bbqrHex', undefined, 'BBQr (hex)')
+        : t('screen.WatcherExport.xcwChunks', undefined, 'XCW chunks');
     return (
         <div className={styles.body}>
             {result?.encoding ? (
@@ -94,8 +97,8 @@ export function WatcherExport({ result }) {
                     value={qrFormat}
                     onChange={setQrFormat}
                     options={[
-                        { value: 'xcw', label: 'XCW (this wallet)', icon: <Icon.WalletIcon /> },
-                        { value: 'bbqr', label: 'BBQr (Sparrow / Coldcard / SeedSigner)', icon: <Icon.ScanIcon /> },
+                        { value: 'xcw', label: t('screen.WatcherExport.xcwThisWallet', undefined, 'XCW (this wallet)'), icon: <Icon.WalletIcon /> },
+                        { value: 'bbqr', label: t('screen.WatcherExport.bbqrCompatibleWallets', undefined, 'BBQr (Sparrow / Coldcard / SeedSigner)'), icon: <Icon.ScanIcon /> },
                     ]}
                 />
             </div>

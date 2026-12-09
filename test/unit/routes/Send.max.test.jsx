@@ -216,13 +216,13 @@ describe('Send Max', () => {
         fireEvent.change(amount, { target: { value: '0.00000546' } });
         await prepareNativeMax();
 
-        await screen.findByText('The selected network fee uses the available balance, so Max cannot create a payment.');
+        await screen.findByText('The selected network fee uses the available balance, so Max can\'t create a payment.');
         expect(amount).toHaveValue('');
         // G130: Send stays enabled; a press answers with the Max note on the amount.
         expect(screen.getByRole('button', { name: /^Send$/ })).toBeEnabled();
         expect(screen.queryByRole('alert')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
         expect(await screen.findByRole('alert', { name: /form errors/i }))
-            .toHaveTextContent('The selected network fee uses the available balance, so Max cannot create a payment.');
+            .toHaveTextContent('The selected network fee uses the available balance, so Max can\'t create a payment.');
     });
 });

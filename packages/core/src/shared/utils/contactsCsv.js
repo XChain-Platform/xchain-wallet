@@ -1,3 +1,7 @@
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g16.js';
+import '../../i18n/locales/en/screens/pinned23.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -65,7 +69,7 @@ export function contactsToCsv(contacts) {
 export function contactsFromCsv(text, options = {}) {
     const rows = parseCsvRecords(text, { strict: true });
     const content = rows.filter(({ cells }) => cells.some((cell) => cell.trim() !== ''));
-    if (content.length === 0) throw new Error('The contacts CSV is empty.');
+    if (content.length === 0) throw new Error(t("screen.contactsCsv.theContactsCSVIsEmpty", {}, "The contacts CSV is empty."));
 
     const header = content[0];
     const names = header.cells.map((cell, index) => normalizeHeader(cell, index));
@@ -184,26 +188,33 @@ function normalizeHeader(cell, index) {
 }
 
 function validateRow(value, row, width) {
-    if (row.cells.length !== width) return `has ${row.cells.length} columns; expected ${width}.`;
-    if (!value.name?.trim()) return 'name is required.';
-    if (!value.chain?.trim()) return 'chain is required.';
-    if (!value.address?.trim()) return 'address is required.';
-    if (value.schemaVersion?.trim() && Number(value.schemaVersion) !== 1) return 'schemaVersion must be 1.';
+    if (row.cells.length !== width) return t('screen.contactsCsv.columnCount', {
+        count: row.cells.length, width,
+    }, 'has {count} columns; expected {width}.');
+    if (!value.name?.trim()) return t('screen.contactsCsv.nameRequired', {}, 'name is required.');
+    if (!value.chain?.trim()) return t('screen.contactsCsv.chainRequired', {}, 'chain is required.');
+    if (!value.address?.trim()) return t('screen.contactsCsv.addressRequired', {}, 'address is required.');
+    if (value.schemaVersion?.trim() && Number(value.schemaVersion) !== 1) return t('screen.contactsCsv.schemaVersion', {}, 'schemaVersion must be 1.');
     const address = value.address.trim();
-    if (!isValidAddressAnyNetwork(address)) return `"${address}" is not a valid supported address.`;
+    if (!isValidAddressAnyNetwork(address)) {
+        return t('screen.pinned23.unsupportedAddress', { address }, "\"{address}\" isn't a valid supported address.");
+    }
     const chain = value.chain.trim().toLowerCase();
     if (!['bitcoin', 'litecoin', 'dogecoin'].includes(chain)) {
-        return 'chain must be bitcoin, litecoin, or dogecoin.';
+        return t('screen.contactsCsv.invalidChain', {}, 'chain must be bitcoin, litecoin, or dogecoin.');
     }
     const addressCoin = detectAddressCoin(address);
     if (addressCoin && addressCoin !== chain) {
-        return `address belongs to ${addressCoin}, not ${chain}.`;
+        return t('screen.contactsCsv.chainMismatch', { addressCoin, chain }, 'address belongs to {addressCoin}, not {chain}.');
     }
     return null;
 }
 
 function failure(line, name, message) {
-    return { subject: name?.trim() || `Line ${line}`, message: `Line ${line}: ${message}` };
+    return {
+        subject: name?.trim() || t('screen.DeployContractForm.lineNumber', { line }, 'Line {line}'),
+        message: t('screen.DeployContractForm.validationErrorAtLine', { line, message }, 'Line {line}: {message}'),
+    };
 }
 
 function normalizedAddress(address) {

@@ -54,7 +54,7 @@ describe('fileAction input validation', () => {
         ['title', 'bad\u202etitle'],
         ['memo', 'bad\u200bmemo'],
     ])('rejects hostile invisible text in %s', async (field, value) => {
-        await expect(fileAction({ ...VALID, [field]: value })).rejects.toThrow(/cannot contain/);
+        await expect(fileAction({ ...VALID, [field]: value })).rejects.toThrow(/can't contain/);
     });
 
     it('rejects non-text optional metadata instead of silently dropping it', async () => {

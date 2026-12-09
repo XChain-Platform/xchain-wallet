@@ -30,6 +30,10 @@ import '../../i18n/locales/en/renameWallet.js';
 import '../../i18n/locales/en/settings.js';
 import '../../i18n/locales/en/walletDetails.js';
 import '../../i18n/locales/en/walletPicker.js';
+import '../../i18n/locales/en/hardwareManage.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g15.js';
+import '../../i18n/locales/en/screens/pinned07.js';
 import { walletOriginLabel } from '../utils/walletOriginLabel.js';
 import { walletModeLabel } from '../components/WalletModeField.jsx';
 import styles from './ActionsMenu.module.css';
@@ -99,7 +103,10 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
             await messaging.discoverAddresses({ walletId });
             setDiscoveryRun((n) => n + 1);
         } catch (err) {
-            setDiscoveryError(userFacingMessage(err, 'Could not check for used addresses. Try again.'));
+            setDiscoveryError(userFacingMessage(
+                err,
+                t('screen.Pinned07.addressCheckFailed', undefined, "Couldn't check for used addresses. Try again."),
+            ));
         } finally {
             setDiscoveryStarting(false);
         }
@@ -130,7 +137,11 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
             setExitConfirmOpen(false);
             if (typeof onExited === 'function') onExited();
         } catch (err) {
-            setExitError(userFacingMessage(err, 'Could not exit demo mode.'));
+            setExitError(userFacingMessage(err, t(
+                'screen.WalletDetails.exitDemoFailed',
+                undefined,
+                "Couldn't exit demo mode.",
+            )));
         } finally {
             setExitBusy(false);
         }
@@ -142,7 +153,11 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
             setWalletLoad({
                 walletId,
                 wallet: null,
-                error: 'messaging.listWallets is not available in this shell.',
+                error: t(
+                    'screen.WalletDetails.walletListUnavailable',
+                    undefined,
+                    "messaging.listWallets isn't available in this shell.",
+                ),
             });
             return undefined;
         }
@@ -154,7 +169,9 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
                 setWalletLoad({
                     walletId,
                     wallet: found || null,
-                    error: found ? null : 'Wallet not found.',
+                    error: found
+                        ? null
+                        : t('screen.WalletDetails.walletNotFound', undefined, 'Wallet not found.'),
                 });
             })
             .catch((err) => {
@@ -162,7 +179,11 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
                     setWalletLoad({
                         walletId,
                         wallet: null,
-                        error: userFacingMessage(err, 'Failed to load wallet.'),
+                        error: userFacingMessage(err, t(
+                            'screen.CrossChainSwapForm.failedToLoadWallet',
+                            undefined,
+                            'Failed to load wallet.',
+                        )),
                     });
                 }
             });
@@ -223,12 +244,16 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
         );
     }
 
-    const formatLabel = wallet.format === 'counterwallet-legacy' ? 'FreeWallet (Counterwallet legacy)' : 'BIP39';
+    const formatLabel = wallet.format === 'counterwallet-legacy'
+        ? t('screen.WalletDetails.freewalletLegacy', undefined, 'FreeWallet (Counterwallet legacy)')
+        : wallet.format === 'wif-only'
+            ? t('walletPicker.importedKey', undefined, 'Imported key')
+            : t('walletPicker.bip39', undefined, 'BIP39');
     const originLabel = walletOriginLabel(wallet.origin);
     const created = wallet.createdAt ? new Date(wallet.createdAt) : null;
     const createdLabel = created && !Number.isNaN(created.getTime())
         ? created.toLocaleString()
-        : 'N/A';
+        : t('screen.DeployContractForm.nA', undefined, 'N/A');
 
     const canCheckAddresses = !isDemo
         && wallet.origin !== 'demo'
@@ -237,8 +262,14 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
 
     const isActive = madeActive || wallet.id === activeWalletId;
     const walletModeText = walletModeLabel(wallet.walletMode);
-    const typeShort = wallet.format === 'counterwallet-legacy' ? 'Legacy' : wallet.format === 'wif-only' ? 'Imported key' : 'BIP39';
-    const accountsText = accountCount === null ? '…' : `${accountCount} ${accountCount === 1 ? 'account' : 'accounts'}`;
+    const typeShort = wallet.format === 'counterwallet-legacy'
+        ? t('walletPicker.legacy', undefined, 'Legacy')
+        : wallet.format === 'wif-only'
+            ? t('walletPicker.importedKey', undefined, 'Imported key')
+            : t('walletPicker.bip39', undefined, 'BIP39');
+    const accountsText = accountCount === null
+        ? '…'
+        : t('walletPicker.accountCount', { count: accountCount }, '{count, plural, one {# account} other {# accounts}}');
     // One ActionList row (G101): icon square, title, the line saying what it
     // does, and the chevron; a destructive row takes the danger tone.
     const actionRow = (key, label, IconC, onClick, extra = {}) => (
@@ -265,7 +296,7 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
                 {/* 8px inside the card (G80); the Active bubble is the one
                     My Wallets draws (G07). */}
                 <div className={listStyles.list} data-identity-card="" style={{ display: 'flex', flexDirection: 'row', justifyContent: 'flex-start', textAlign: 'start', gap: 'var(--xc-space-2)', alignItems: 'center', padding: 'var(--xc-space-2)' }}>
-                    <span aria-hidden="true" style={{ '--xc-avatar-shape': tileRadius(readWalletTile(wallet.id).shape), display: 'inline-flex' }}><IdentityAvatar name={wallet.name || 'Wallet'} text={walletTileText(wallet.name)} seed={wallet.id} context="list" variant="asset" tone={readWalletTile(wallet.id).colour} src={readWalletTile(wallet.id).image || null} /></span>
+                    <span aria-hidden="true" style={{ '--xc-avatar-shape': tileRadius(readWalletTile(wallet.id).shape), display: 'inline-flex' }}><IdentityAvatar name={wallet.name || t('settings.backup.walletFallback', undefined, 'Wallet')} text={walletTileText(wallet.name)} seed={wallet.id} context="list" variant="asset" tone={readWalletTile(wallet.id).colour} src={readWalletTile(wallet.id).image || null} /></span>
                     <div className={pickerStyles.identityText}>
                         <strong className={pickerStyles.identityName}>{wallet.name || t('walletPicker.unnamed')}</strong>
                         <span className={pickerStyles.identityMeta}>
@@ -282,10 +313,10 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
                             {/* One list card; the destructive row comes last, in red (G101). */}
                             <ActionList label={t('walletDetails.actionsList')}>
                                 {!isActive && typeof onMakeActive === 'function'
-                                    ? actionRow('active', 'Set as active wallet', Icon.CheckIcon, () => { onMakeActive(wallet); setMadeActive(true); }, { description: t('walletDetails.action.setActive') })
+                                    ? actionRow('active', t('hardwareManage.setActive', undefined, 'Set as active wallet'), Icon.CheckIcon, () => { onMakeActive(wallet); setMadeActive(true); }, { description: t('walletDetails.action.setActive') })
                                     : null}
                                 {onRename ? actionRow('rename', t('renameWallet.title'), Icon.PencilIcon, () => onRename(wallet), { description: t('walletDetails.action.rename') }) : null}
-                                {wallet.format !== 'wif-only' ? actionRow('phrase', 'Show recovery phrase', Icon.KeyIcon, () => (typeof onShowRecoveryPhrase === 'function' ? onShowRecoveryPhrase(wallet) : toSettings()), { description: t('walletDetails.action.recoveryPhrase') }) : null}
+                                {wallet.format !== 'wif-only' ? actionRow('phrase', t('screen.WalletDetails.showRecoveryPhrase', undefined, 'Show recovery phrase'), Icon.KeyIcon, () => (typeof onShowRecoveryPhrase === 'function' ? onShowRecoveryPhrase(wallet) : toSettings()), { description: t('walletDetails.action.recoveryPhrase') }) : null}
                                 {actionRow('backup', t('walletDetails.exportBackupAction'), Icon.DownloadIcon || Icon.CopyIcon, () => (typeof onExportBackup === 'function' ? onExportBackup(wallet) : toSettings()), { description: t('walletDetails.action.exportBackup') })}
                                 {canCheckAddresses ? actionRow('discover', t('addressDiscovery.action'), Icon.SearchIcon, handleCheckAddresses, { disabled: discoveryStarting, description: t('walletDetails.action.checkAddresses') }) : null}
                                 {wallet.format === 'counterwallet-legacy' && onMigrateToBip39
@@ -293,7 +324,7 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
                                     : null}
                                 {isDemo
                                     ? actionRow('exit-demo', t('walletDetails.exitDemo'), Icon.TrashIcon, () => { setExitError(null); setExitConfirmOpen(true); }, { danger: true, description: t('walletDetails.action.exitDemo') })
-                                    : actionRow('remove', 'Remove wallet', Icon.TrashIcon, () => (typeof onRemoveWallet === 'function' ? onRemoveWallet(wallet) : toSettings()), { danger: true, description: t('walletDetails.action.remove') })}
+                                    : actionRow('remove', t('settings.thisWallet.removeWallet', undefined, 'Remove wallet'), Icon.TrashIcon, () => (typeof onRemoveWallet === 'function' ? onRemoveWallet(wallet) : toSettings()), { danger: true, description: t('walletDetails.action.remove') })}
                             </ActionList>
                             {exitError && !exitConfirmOpen ? <StatusMessage variant="error">{exitError}</StatusMessage> : null}
                             {exitConfirmOpen ? (
@@ -316,10 +347,14 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
                         <Row
                             label={t('walletDetails.passphrase')}
                             value={!wallet.passphraseEnabled
-                                ? 'Disabled'
+                                ? t('screen.WalletDetails.passphraseDisabled', undefined, 'Disabled')
                                 : wallet.passphraseStored
-                                    ? 'Stored'
-                                    : 'Needs its passphrase once. Lock the wallet; the unlock screen will ask for it.'}
+                                    ? t('screen.WalletDetails.passphraseStored', undefined, 'Stored')
+                                    : t(
+                                        'screen.WalletDetails.passphraseNeeded',
+                                        undefined,
+                                        'Needs its passphrase once. Lock the wallet; the unlock screen will ask for it.',
+                                    )}
                         />
                         <Row label={t('accountPicker.title')} value={accountCount === null ? '…' : String(accountCount)} />
                         <Row label={t('walletDetails.created')} value={createdLabel} />
@@ -341,17 +376,33 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
 function formatDemoExpiry(expiry) {
     if (!expiry || typeof expiry.expiresAt !== 'number') return null;
     const remaining = expiry.expiresAt - Date.now();
-    if (remaining <= 0) return 'auto-wipe imminent';
+    if (remaining <= 0) return t(
+        'screen.WalletDetails.autoWipeImminent',
+        undefined,
+        'auto-wipe imminent',
+    );
     const minutes = Math.floor(remaining / 60_000);
     const hours = Math.floor(minutes / 60);
     if (hours >= 1) {
         const remMin = minutes % 60;
         return remMin > 0
-            ? `auto-wipes in ${hours}h ${remMin}m`
-            : `auto-wipes in ${hours}h`;
+            ? t(
+                'screen.WalletDetails.autoWipeHoursMinutes',
+                { hours, minutes: remMin },
+                'auto-wipes in {hours}h {minutes}m',
+            )
+            : t('screen.WalletDetails.autoWipeHours', { hours }, 'auto-wipes in {hours}h');
     }
-    if (minutes >= 1) return `auto-wipes in ${minutes}m`;
-    return 'auto-wipes in under a minute';
+    if (minutes >= 1) return t(
+        'screen.WalletDetails.autoWipeMinutes',
+        { minutes },
+        'auto-wipes in {minutes}m',
+    );
+    return t(
+        'screen.WalletDetails.autoWipeUnderMinute',
+        undefined,
+        'auto-wipes in under a minute',
+    );
 }
 
 function Row({ label, value }) {
@@ -366,7 +417,8 @@ function Row({ label, value }) {
 // The wallet tile's name, spelled so the tile always shows two
 // initials (a one-word name gives its first two letters).
 function tileName(name) {
-    const clean = String(name || 'Wallet').trim() || 'Wallet';
+    const fallback = t('settings.backup.walletFallback', undefined, 'Wallet');
+    const clean = String(name || fallback).trim() || fallback;
     const words = clean.split(/\s+/);
     return words.length > 1 ? clean : `${clean[0]} ${clean[1] || ''}`.trim();
 }

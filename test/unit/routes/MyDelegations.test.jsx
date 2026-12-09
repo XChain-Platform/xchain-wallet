@@ -169,7 +169,7 @@ describe('Delegate votes and the clear form', () => {
         }));
     });
 
-    it('refuses a clear whose address is not in the wallet', async () => {
+    it('refuses a clear whose address isn\'t in the wallet', async () => {
         mount(DelegateVoteForm, {
             mode: 'clear',
             walletId: 'wallet-1',
@@ -177,7 +177,7 @@ describe('Delegate votes and the clear form', () => {
             clear: { tick: 'TOK0', delegate: DELEGATE, address: 'bc1qnotminenotminenotminenotminenotmi' },
             onBack() {},
         }, messagingWith());
-        expect(await screen.findByText('This address is not in this wallet on this network.')).toBeInTheDocument();
+        expect(await screen.findByText('This address isn\'t in this wallet on this network.')).toBeInTheDocument();
     });
 });
 

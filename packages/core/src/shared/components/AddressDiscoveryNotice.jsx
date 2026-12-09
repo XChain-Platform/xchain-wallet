@@ -16,8 +16,10 @@ import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { useEffect, useRef, useState } from 'react';
 import { StatusMessage } from '@xchain-wallet/core/ui';
 import { useMessaging } from '../useMessaging.js';
+import { startVisiblePoll } from '../utils/visibleInterval.js';
 import { formatAndList, t } from '../../i18n/index.js';
 import '../../i18n/locales/en/addressDiscovery.js';
+import '../../i18n/locales/en/screens/pinned07.js';
 
 export const ADDRESS_DISCOVERY_POLL_MS = 1000;
 
@@ -81,7 +83,6 @@ export function AddressDiscoveryNotice({ onFinished, dismissOnLeave = false }) {
     useEffect(() => {
         if (typeof messaging?.addressDiscoveryStatus !== 'function') return undefined;
         let cancelled = false;
-        let timer = null;
         const poll = async () => {
             let next = null;
             try {
@@ -96,7 +97,6 @@ export function AddressDiscoveryNotice({ onFinished, dismissOnLeave = false }) {
             setJob(relevant);
             if (relevant?.status === 'running') {
                 watchedRunningRef.current = relevant.id;
-                timer = setTimeout(poll, ADDRESS_DISCOVERY_POLL_MS);
             } else if (relevant?.status === 'done' && (watchedRunningRef.current === relevant.id
                 // A scan that finished while this screen was closed: its
                 // addresses arrived after the screen's saved balance read.
@@ -104,11 +104,12 @@ export function AddressDiscoveryNotice({ onFinished, dismissOnLeave = false }) {
                 watchedRunningRef.current = null;
                 if (typeof onFinishedRef.current === 'function') onFinishedRef.current(relevant);
             }
+            return relevant?.status === 'running';
         };
-        void poll();
+        const stopPoll = startVisiblePoll(poll, ADDRESS_DISCOVERY_POLL_MS);
         return () => {
             cancelled = true;
-            if (timer) clearTimeout(timer);
+            stopPoll();
         };
     }, [messaging, generation, dismissOnLeave]);
 
@@ -129,7 +130,10 @@ export function AddressDiscoveryNotice({ onFinished, dismissOnLeave = false }) {
             await messaging.discoverAddresses(walletIds.length === 1 ? { walletId: walletIds[0] } : {});
             setGeneration((g) => g + 1);
         } catch (err) {
-            setRetryError(userFacingMessage(err, 'Could not check for used addresses. Try again.'));
+            setRetryError(userFacingMessage(
+                err,
+                t('screen.Pinned07.addressCheckFailed', undefined, "Couldn't check for used addresses. Try again."),
+            ));
         }
     }
 

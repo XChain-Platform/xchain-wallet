@@ -14,6 +14,10 @@ import { Screen, Icon, Input, PageHeader } from '@xchain-wallet/core/ui';
 import { FormAction, FormFrame } from '../components/formStandard/index.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/renameAccount.js';
+import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/settings.js';
+import '../../i18n/locales/en/screens/g02b.js';
+import '../../i18n/locales/en/screens/pinned22.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { NAME_MAX_LENGTH, hasVisibleText, nameKey, nameLength } from '../../util/display_name.js';
@@ -86,20 +90,20 @@ export function RenameAccountForm({ accountId, walletId, initialName = '', onBac
         if (busy) return;
         const trimmed = name.trim();
         if (!hasVisibleText(trimmed)) {
-            setError('Account name is required.');
+            setError(t('coSigner.look.nameRequired', undefined, 'Account name is required.'));
             return;
         }
         if (nameLength(trimmed) > NAME_MAX_LENGTH) {
-            setError(`Account name must be ${NAME_MAX_LENGTH} characters or fewer.`);
+            setError(t('coSigner.look.nameTooLong', { max: NAME_MAX_LENGTH }, 'Account name must be {max} characters or fewer.'));
             return;
         }
         if (accounts.some((account) => account?.id !== accountId
             && nameKey(account?.name) === nameKey(trimmed))) {
-            setError(`An account named "${trimmed}" already exists.`);
+            setError(t('screen.AddAccountForm.nameAlreadyExists', { name: trimmed }, 'An account named "{name}" already exists.'));
             return;
         }
         if (typeof messaging.renameAccount !== 'function') {
-            setError('messaging.renameAccount is not available in this shell.');
+            setError(t('screen.pinned22.renameAccountUnavailable', undefined, "messaging.renameAccount isn't available in this shell."));
             return;
         }
         setError(null);
@@ -143,7 +147,7 @@ export function RenameAccountForm({ accountId, walletId, initialName = '', onBac
                 {/* The current look tile, centred at the top. */}
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
                     <span style={{ '--xc-avatar-shape': tileRadius(tileShape), display: 'inline-flex' }}>
-                        <IdentityAvatar name={name || 'Account'} text={walletTileText(name)} seed={accountId} context="hero" variant="asset" tone={tileColour} src={tileImage} />
+                        <IdentityAvatar name={name || t('settings.thisWallet.account', undefined, 'Account')} text={walletTileText(name)} seed={accountId} context="hero" variant="asset" tone={tileColour} src={tileImage} />
                     </span>
                 </div>
                 <Input
@@ -157,7 +161,7 @@ export function RenameAccountForm({ accountId, walletId, initialName = '', onBac
                         edited.current = true;
                         setName(nextName);
                         setError(nameLength(nextName.trim()) > NAME_MAX_LENGTH
-                            ? `Account name must be ${NAME_MAX_LENGTH} characters or fewer.`
+                            ? t('coSigner.look.nameTooLong', { max: NAME_MAX_LENGTH }, 'Account name must be {max} characters or fewer.')
                             : null);
                     }}
                     autoComplete="off"

@@ -201,7 +201,7 @@ describe('fiat-priced dispenser, buyer view (D-144)', () => {
             .toBe(false);
     });
 
-    it('names the price a buyer actually has to meet, in the currency it is set in', async () => {
+    it('names the price a buyer actually has to meet, in the currency it\'s set in', async () => {
         // Saying nothing is not a fix for saying zero: a buyer who cannot learn
         // the price cannot pay it.
         mount(FIAT_DISPENSER);
@@ -278,7 +278,7 @@ describe('fiat-priced dispenser, buyer view (D-144)', () => {
         expect(await screen.findByText(/publishing no price/i)).toBeInTheDocument();
     });
 
-    it('does not quote another feed from the same oracle', async () => {
+    it('doesn\'t quote another feed from the same oracle', async () => {
         // One publisher may run many feeds; only the one matching this
         // dispenser's own tick and currency prices it. Quoting a sibling would
         // put another asset's price on this screen with total confidence.
@@ -377,7 +377,7 @@ describe('fiat-priced dispenser in the wide side panel', () => {
         expect(panel.getByText(OWNER)).toBeVisible();
         expect(panel.getByRole('button', { name: 'Copy Dispenser Payment Address' })).toBeVisible();
         expect(panel.getByText(/3 USD/)).toBeVisible();
-        expect(panel.getByText(/cannot size a fiat-priced payment/)).toBeVisible();
+        expect(panel.getByText(/can't size a fiat-priced payment/)).toBeVisible();
         expect(screen.queryByText('This dispenser has no price this wallet can pay.')).toBeNull();
     });
 
@@ -430,9 +430,9 @@ describe('fiat-priced dispenser in the wide side panel', () => {
         expect(within(buy).getByText(/payment made now would be refused and kept/i)).toBeVisible();
     });
 
-    it('keeps the plain notice for a dispenser that is not open', async () => {
+    it('keeps the plain notice for a dispenser that isn\'t open', async () => {
         mountEmbedded({ ...FIAT_DISPENSER, status: 'closed', current_status: 'closed' });
-        expect(await screen.findByText('This dispenser is not open, so it does not sell right now.')).toBeInTheDocument();
+        expect(await screen.findByText('This dispenser isn\'t open, so it doesn\'t sell right now.')).toBeInTheDocument();
         expect(screen.queryByText('Pay to buy')).toBeNull();
     });
 });

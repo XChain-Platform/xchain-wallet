@@ -105,7 +105,7 @@ describe('List form G130 refusal paths', () => {
 
         fireEvent.click(submit);
 
-        expect(await within(screen.getByLabelText('Form errors')).findByText(/owned by an address that is not in this wallet/)).toBeInTheDocument();
+        expect(await within(screen.getByLabelText('Form errors')).findByText(/owned by an address that isn't in this wallet/)).toBeInTheDocument();
         expect(document.getElementById('list-share-from')).toHaveAttribute('aria-invalid', 'true');
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });

@@ -19,7 +19,7 @@ describe('PollDetail vote-form rulings', () => {
         const form = source.slice(start);
         expect(form).toMatch(/^<FormFrame[\s\S]*?label=\{t\('governance\.detail\.castVoteTitle'\)\}[\s\S]*?\{t\('governance\.detail\.signVote'\)\}/);
         expect(form).toMatch(/<FromSection[\s\S]*?lockNetwork[\s\S]*?onOpenPicker=\{\(\) => setSourcePickerOpen\(true\)\}/);
-        expect(form).toMatch(/<FromSection[\s\S]*?addressHelp="The address casting this ballot\./);
+        expect(form).toMatch(/<FromSection[\s\S]*?addressHelp=\{t\('screen\.pinned08\.poll\.votingAddressHelp'/);
         expect(form).toMatch(/<FeeSection/);
         expect(form).not.toMatch(/<FeeSelector/);
         expect(source).toMatch(/<OwnAddressPickerScreen[\s\S]*?chainId=\{chainId\}[\s\S]*?lockNetwork/);
@@ -27,10 +27,10 @@ describe('PollDetail vote-form rulings', () => {
 
     it('labels the ballot group with help, gives split shares specific help, and draws the lone memo through MemoSection', () => {
         expect(source).toContain('<div id="poll-ballot" role="group" aria-labelledby={ballotLabelId}>');
-        expect(source).toContain('aria="About ballot choices"');
+        expect(source).toContain("aria={t('screen.pinned08.poll.ballotChoices'");
         expect(source).toContain('A direct vote overrides any standing');
         expect(source).not.toMatch(/<p[^>]*>A direct vote overrides/);
-        expect(source).toContain('help="The positive share of this address\'s voting weight assigned to this option."');
+        expect(source).toContain("help={t('screen.pinned08.poll.splitShareHelp'");
         expect(source).toMatch(/<MemoSection[\s\S]*?value=\{memo\}/);
     });
 
@@ -46,6 +46,6 @@ describe('PollDetail vote-form rulings', () => {
         expect(source).not.toContain('>Back</Button>');
         // Header Back walks review -> Cast Vote -> the poll -> the poll list.
         expect(source).toContain("onBack={stage === 'review'\n                ? () => { setSubmitError(null); setStage('cast'); }\n                : showCast ? backToPoll : onBack}");
-        expect(source).toContain('<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>');
+        expect(source).toContain('<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t(\'common.done\')}</Button>');
     });
 });

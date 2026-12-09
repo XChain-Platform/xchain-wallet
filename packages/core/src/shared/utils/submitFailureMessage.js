@@ -67,6 +67,8 @@ import { panicRefusalMessage } from '../safety/panicNotice.js';
 import { SIGNATURE_MISMATCH_MESSAGE } from '../../signers/verifyInputSignatures.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/flows.js';
+import '../../i18n/locales/en/screens/g16.js';
+import '../../i18n/locales/en/screens/pinned21.js';
 
 const NEXT_STEP_RE = /\b(?:add|check|choose|enter|give|reconnect|report|retry(?:ing)?|review|try|update|wait)\b/i;
 const SIGNER_CANCELLED_RE = /\b(?:user (?:cancelled|canceled)|(?:cancelled|canceled) (?:by the user|on (?:the )?device)|user rejected on (?:the )?device)\b/i;
@@ -81,7 +83,10 @@ function isSignerCancellation(err) {
 function compactActionableMessage(message) {
     const plain = message
         .replace(/,\s*quoting "[A-Z][A-Z0-9_]+"/g, '')
-        .replace(/; retrying\./g, '; wait before trying again.');
+        .replace(
+            /; retrying\./g,
+            t('screen.submitFailureMessage.waitBeforeTryingAgain', {}, '; wait before trying again.'),
+        );
     const sentences = plain.split(/(?<=[.!?])\s+/);
     if (sentences.length <= 2) return plain;
 
@@ -94,7 +99,13 @@ function compactActionableMessage(message) {
 
 function safeBuildMessage(message, generic) {
     const safe = userFacingMessage(message, generic);
-    const actionable = NEXT_STEP_RE.test(safe) ? safe : `${safe} Review the form and try again.`;
+    const actionable = NEXT_STEP_RE.test(safe)
+        ? safe
+        : t(
+            'screen.submitFailureMessage.reviewForm',
+            { message: safe },
+            '{message} Review the form and try again.',
+        );
     return compactActionableMessage(actionable);
 }
 
@@ -167,7 +178,11 @@ function isTamperDetected(err) {
  * The heading for a transaction that was signed and then failed to reach a
  * node. Shared by every queued done screen so they say one thing.
  */
-export const SIGNED_NOT_BROADCAST_TITLE = 'Signed. Not broadcast yet.';
+export const SIGNED_NOT_BROADCAST_TITLE = t(
+    'screen.submitFailureMessage.signedNotBroadcastTitle',
+    {},
+    'Signed. Not broadcast yet.',
+);
 
 /**
  * The sentence for a signed transaction that no node has taken. Shared with
@@ -182,18 +197,54 @@ export const SIGNED_NOT_BROADCAST_TITLE = 'Signed. Not broadcast yet.';
  * disagree.
  */
 export const SIGNED_NOT_BROADCAST_MESSAGE =
-    'Your transaction is signed but could not reach the network. It is waiting in the '
-    + 'queued-transactions banner and only goes out when you broadcast it from there; the '
-    + 'wallet reminds you when the network is back. Do not submit this again.';
+    t(
+        'screen.pinned21.submit.signedNotBroadcast',
+        undefined,
+        'Your transaction is signed but could not reach the network. It is waiting in the '
+            + 'queued-transactions banner and only goes out when you broadcast it from there; the '
+            + 'wallet reminds you when the network is back. Do not submit this again.',
+    );
 
 /**
  * The warning for a signed transaction that could not be saved to the queue
  * and exists only in the current window until the user preserves it.
  */
 export const SIGNED_NOT_BROADCAST_UNSAVED_WARNING =
-    'Your signed transaction could not be saved to the queue. It is held only in this window '
-    + 'and will be lost if the window closes. Broadcast it now from the queued-transactions '
-    + 'banner, or copy the signed bytes first.';
+    t(
+        'screen.pinned21.submit.signedNotBroadcastUnsaved',
+        undefined,
+        'Your signed transaction could not be saved to the queue. It is held only in this window '
+            + 'and will be lost if the window closes. Broadcast it now from the queued-transactions '
+            + 'banner, or copy the signed bytes first.',
+    );
+
+export function browserWalletStorageFailureMessage(reason) {
+    return t(
+        'screen.pinned21.wipe.browser',
+        {
+            reason: reason || t(
+                'screen.pinned21.wipe.browserNoReason',
+                undefined,
+                'the browser did not say why',
+            ),
+        },
+        "Couldn't clear the wallet data this browser stores: {reason}",
+    );
+}
+
+export function appWalletStorageFailureMessage(reason) {
+    return t(
+        'screen.pinned21.wipe.appFailure',
+        {
+            reason: reason || t(
+                'screen.pinned21.wipe.appNoReason',
+                undefined,
+                'the app did not say why',
+            ),
+        },
+        "Couldn't clear the wallet data this app stores on your computer: {reason}",
+    );
+}
 
 let queuedResultHandoff = null;
 
@@ -209,8 +260,11 @@ export function clearQueuedResultHandoff() {
     queuedResultHandoff = null;
 }
 
-const NETWORK_FEE_TOO_LOW_MESSAGE =
-    'The network rejected this transaction because its fee is too low.';
+const NETWORK_FEE_TOO_LOW_MESSAGE = t(
+    'screen.submitFailureMessage.networkFeeTooLow',
+    {},
+    'The network rejected this transaction because its fee is too low.',
+);
 
 function isCommitFeeTooLowBroadcast(err) {
     const message = err && typeof err === 'object'
@@ -242,21 +296,35 @@ export function chainGateErrorMessage(err) {
     if (!message) return null;
     let m = BITCOIN_ONLY_RE.exec(message);
     if (m) {
-        return `${actionDisplayLabel(m[1])} version ${m[2]} works only on Bitcoin. `
-            + 'Send it from a Bitcoin address, or remove that action.';
+        return t(
+            'screen.submitFailureMessage.bitcoinOnly',
+            { action: actionDisplayLabel(m[1]), version: m[2] },
+            '{action} version {version} works only on Bitcoin. Send it from a Bitcoin address, or remove that action.',
+        );
     }
     m = NOT_ON_BITCOIN_RE.exec(message);
     if (m) {
-        return `${actionDisplayLabel(m[1])} version ${m[2]} cannot be sent from a Bitcoin address. `
-            + 'Send it from an address on another network, or remove that action.';
+        return t(
+            'screen.pinned21.submit.notOnBitcoin',
+            { action: actionDisplayLabel(m[1]), version: m[2] },
+            '{action} version {version} cannot be sent from a Bitcoin address. '
+                + 'Send it from an address on another network, or remove that action.',
+        );
     }
     if (VALIDATOR_LANE_RE.test(message)) {
-        return 'Validator staking works only on Bitcoin. Send it from a Bitcoin address.';
+        return t(
+            'screen.submitFailureMessage.validatorBitcoinOnly',
+            {},
+            'Validator staking works only on Bitcoin. Send it from a Bitcoin address.',
+        );
     }
     m = NESTED_VERSION_RE.exec(message);
     if (m) {
-        return `A ${actionDisplayLabel(m[1])} step in this batch has no readable version. `
-            + 'Check the VERSION value in that step\'s parameters.';
+        return t(
+            'screen.submitFailureMessage.unreadableNestedVersion',
+            { action: actionDisplayLabel(m[1]) },
+            "A {action} step in this batch has no readable version. Check the VERSION value in that step's parameters.",
+        );
     }
     return null;
 }
@@ -285,8 +353,11 @@ export function isSpentCoinsRefusal(err) {
 
 const INTERRUPTED_CODES = new Set(['RUNTIME_DISCONNECTED', 'RUNTIME_NO_RESPONSE']);
 
-export const MAINNET_PRELAUNCH_MESSAGE =
-    'This action is not available on mainnet before launch. Nothing was signed. Switch to a test network to try it.';
+export const MAINNET_PRELAUNCH_MESSAGE = t(
+    'screen.submitFailureMessage.mainnetPrelaunch',
+    {},
+    "This action isn't available on mainnet before launch. Nothing was signed. Switch to a test network to try it.",
+);
 
 /**
  * The refusal the signing path raises for an XChain action on a mainnet chain
@@ -351,7 +422,11 @@ function isBackgroundInterrupted(err) {
 export function submitFailureMessage(
     err, { coinTicker, mandatory = false, chainId, networkKind, requiredNative, fallback = '', verb = 'complete this' } = {},
 ) {
-    const generic = `Couldn't ${verb}. Something went wrong. Try again.`;
+    const generic = t(
+        'screen.humanizeError.generic',
+        { verb },
+        "Couldn't {verb}. Something went wrong. Try again.",
+    );
     const protocolRefusal = protocolRefusalReason(err);
     if (protocolRefusal) return protocolRefusal;
     // A freeze refusal says so only when the user armed it; a duress-armed one
@@ -376,7 +451,11 @@ export function submitFailureMessage(
     if (hasUserCopyCode(err)) return userFacingMessage(String(/** @type {any} */ (err).message || '').trim(), generic);
     if (unknownSdkErrorCode(err)) return generic;
     if (isSignerCancellation(err)) {
-        return 'Signing was cancelled. Nothing was signed. Review the details and try again when you are ready.';
+        return t(
+            'screen.submitFailureMessage.signingCancelled',
+            {},
+            'Signing was cancelled. Nothing was signed. Review the details and try again when you are ready.',
+        );
     }
     // A device reply whose signatures do not verify: the sentence is the
     // wallet's own and says nothing was broadcast, which the form's fallback

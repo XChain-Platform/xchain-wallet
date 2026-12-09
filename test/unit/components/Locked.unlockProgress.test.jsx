@@ -110,7 +110,7 @@ describe('Locked unlock progress', () => {
 
         act(() => vi.advanceTimersByTime(2000));
         expect(screen.queryByText(/unlocking your wallet securely/i)).toBeNull();
-        expect(screen.getByText('Could not unlock the wallet. Close and reopen the app, then try again.')).toBeTruthy();
+        expect(screen.getByText('Couldn\'t unlock the wallet. Close and reopen the app, then try again.')).toBeTruthy();
     });
 
     it('clears and refocuses the password field after a failed attempt', async () => {
@@ -144,7 +144,7 @@ describe('Locked unlock progress', () => {
             await Promise.resolve();
         });
         // An unexpected failure shows the plain unlock copy, not the raw error.
-        expect(screen.getByText('Could not unlock the wallet. Close and reopen the app, then try again.')).toBeTruthy();
+        expect(screen.getByText('Couldn\'t unlock the wallet. Close and reopen the app, then try again.')).toBeTruthy();
 
         fireEvent.change(password, { target: { value: 'wallet password' } });
         await act(async () => {
@@ -154,7 +154,7 @@ describe('Locked unlock progress', () => {
         });
 
         expect(onUnlocked).toHaveBeenCalledOnce();
-        expect(screen.queryByText('Could not unlock the wallet. Close and reopen the app, then try again.')).toBeNull();
+        expect(screen.queryByText('Couldn\'t unlock the wallet. Close and reopen the app, then try again.')).toBeNull();
     });
 
     it('disarms the delayed explanation as soon as unlock succeeds', async () => {

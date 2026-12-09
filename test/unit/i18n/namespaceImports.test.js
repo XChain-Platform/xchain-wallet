@@ -24,17 +24,40 @@
 //     which the web build's i18nNamespacePlugin relies on to drop an unused
 //     module together with its namespace import.
 
+import { rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { parse } from '@babel/parser';
-import { describe, expect, it } from 'vitest';
+import {
+    afterAll,
+    beforeAll,
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest';
 
 import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 
 const namespaceSources = import.meta.glob(
-    ['../../../packages/core/src/i18n/locales/en/*.js', '!../../../packages/core/src/i18n/locales/en/index.js'],
+    [
+        '../../../packages/core/src/i18n/locales/en/*.js',
+        '../../../packages/core/src/i18n/locales/en/screens/*.js',
+        '!../../../packages/core/src/i18n/locales/en/index.js',
+        '!../../../packages/core/src/i18n/locales/en/screens/index.js',
+        '!../../../packages/core/src/i18n/locales/en/screens/zz-index-probe.test-only.js',
+        '!../../../packages/core/src/i18n/locales/en/screens/zz-missing-keys-probe.test-only.js',
+    ],
     { query: '?raw', import: 'default', eager: true },
 );
 const namespaceModules = import.meta.glob(
-    ['../../../packages/core/src/i18n/locales/en/*.js', '!../../../packages/core/src/i18n/locales/en/index.js'],
+    [
+        '../../../packages/core/src/i18n/locales/en/*.js',
+        '../../../packages/core/src/i18n/locales/en/screens/*.js',
+        '!../../../packages/core/src/i18n/locales/en/index.js',
+        '!../../../packages/core/src/i18n/locales/en/screens/index.js',
+        '!../../../packages/core/src/i18n/locales/en/screens/zz-index-probe.test-only.js',
+        '!../../../packages/core/src/i18n/locales/en/screens/zz-missing-keys-probe.test-only.js',
+    ],
     { import: 'default', eager: true },
 );
 const i18nIndexSource = import.meta.glob('../../../packages/core/src/i18n/index.js', {
@@ -52,14 +75,42 @@ const sources = import.meta.glob([
 const STARTUP_PREFIX_FILES = ['common', 'home', 'locked', 'onboarding', 'shell'];
 const ERROR_PREFIXES = ['loading', 'offline', 'reachability', 'routeNotFound', 'vaultUnavailable'];
 const STARTUP_FILES = [...STARTUP_PREFIX_FILES, 'errors', 'firstPaint'].sort();
+const probeFile = resolve(
+    'packages/core/src/i18n/locales/en/screens/zz-namespace-probe.test-only.js',
+);
+const probeKey = 'screen.Probe.key';
+const probeValue = 'Namespace count probe';
+const probeEnvironment = 'XCHAIN_I18N_NAMESPACE_COUNT_PROBE';
+const indexPath = '/packages/core/src/i18n/locales/en/index.js';
+const testPath = '/test/unit/i18n/namespaceImports.test.js';
+const isProbeImport = process.env[probeEnvironment] === '1';
 
-const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1, -'.js'.length);
+const nameOf = (path) => {
+    const name = path.slice(path.lastIndexOf('/') + 1, -'.js'.length);
+    return path.includes('/screens/') ? `screens/${name}` : name;
+};
 const short = (path) => path.replace(/^(\.\.\/)+/, '');
+export const namespaceSourceFiles = new Set(Object.keys(namespaceSources).map(nameOf));
 
-const fileOfKey = new Map();
+if (!isProbeImport) beforeAll(() => {
+    process.env[probeEnvironment] = '1';
+    writeFileSync(
+        probeFile,
+        `export default globalThis.process?.env.${probeEnvironment} ? { '${probeKey}': '${probeValue}' } : {};\n`,
+    );
+});
+
+if (!isProbeImport) afterAll(() => {
+    delete process.env[probeEnvironment];
+    rmSync(probeFile, { force: true });
+});
+
+export const fileOfKey = new Map();
 for (const [path, messages] of Object.entries(namespaceModules)) {
     for (const key of Object.keys(messages)) fileOfKey.set(key, nameOf(path));
 }
+export const namespaceKeyCount = Object.values(namespaceModules)
+    .reduce((total, messages) => total + Object.keys(messages).length, 0);
 const keys = Object.keys(en);
 // Every dotted prefix of a key (`settings.`, `settings.backup.`), so a module
 // that builds a key from a literal prefix is held to every key under it.
@@ -89,14 +140,26 @@ function keysNamedIn(source) {
     return named;
 }
 
-const NAMESPACE_IMPORT = /^import '(?:[^']*\/)?locales\/en\/(\w+)\.js';$/gm;
-const importedNamespaces = (source) => new Set([...source.matchAll(NAMESPACE_IMPORT)].map((m) => m[1]));
+const NAMESPACE_IMPORT = /^import '(?:[^']*\/)?locales\/en\/(?:(screens)\/)?([^/']+)\.js';$/gm;
+const importedNamespaces = (source) => new Set(
+    [...source.matchAll(NAMESPACE_IMPORT)]
+        .map(([, directory, base]) => (directory ? `${directory}/${base}` : base)),
+);
 
-describe('English namespace files', () => {
+if (!isProbeImport) describe('English namespace files', () => {
     it('hold every key exactly once', () => {
-        const total = Object.values(namespaceModules).reduce((n, m) => n + Object.keys(m).length, 0);
-        expect(total).toBe(keys.length);
+        expect(namespaceKeyCount).toBe(keys.length);
         expect(fileOfKey.size).toBe(keys.length);
+    });
+
+    it('keep aggregate counts aligned when a screen namespace is added', async () => {
+        vi.resetModules();
+        const probeModule = await import(`${testPath}?namespace-count-probe=${Date.now()}`);
+        const { en: enWithProbe } = await import(`${indexPath}?namespace-probe=${Date.now()}`);
+        expect(probeModule.namespaceKeyCount).toBe(Object.keys(enWithProbe).length);
+        expect(probeModule.fileOfKey.get(probeKey)).toBe('screens/zz-namespace-probe.test-only');
+        expect(probeModule.namespaceSourceFiles).toContain('screens/zz-namespace-probe.test-only');
+        expect(enWithProbe[probeKey]).toBe(probeValue);
     });
 
     it('keep each key in its own namespace file or in a startup file', () => {
@@ -105,7 +168,8 @@ describe('English namespace files', () => {
             const prefix = key.split('.')[0];
             const ok = file === prefix
                 || file === 'firstPaint'
-                || (file === 'errors' && ERROR_PREFIXES.includes(prefix));
+                || (file === 'errors' && ERROR_PREFIXES.includes(prefix))
+                || (prefix === 'screen' && file.startsWith('screens/'));
             const startupPrefix = STARTUP_PREFIX_FILES.includes(prefix) || ERROR_PREFIXES.includes(prefix);
             if (!ok || (startupPrefix && file === 'firstPaint')) misplaced.push(`${key} in ${file}.js`);
         }
@@ -114,7 +178,10 @@ describe('English namespace files', () => {
 
     it('register themselves into the shared store', () => {
         for (const [path, source] of Object.entries(namespaceSources)) {
-            expect(source, short(path)).toMatch(/^import \{ addEnglish \} from '\.\.\/\.\.\/store\.js';$/m);
+            const storePath = path.includes('/screens/') ? '../../../store.js' : '../../store.js';
+            expect(source, short(path)).toMatch(
+                new RegExp(`^import \\{ addEnglish \\} from '${storePath.replaceAll('.', '\\.')}';$`, 'm'),
+            );
             expect(source, short(path)).toMatch(/^addEnglish\(messages\);$/m);
         }
     });
@@ -125,7 +192,7 @@ describe('English namespace files', () => {
     });
 });
 
-describe('modules that render English keys', () => {
+if (!isProbeImport) describe('modules that render English keys', () => {
     // i18n/index.js is the loader: it imports the startup files on purpose.
     const modules = Object.entries(sources).filter(([path]) => !path.endsWith('core/src/i18n/index.js'));
 

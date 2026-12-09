@@ -23,6 +23,7 @@
 // separate FOLLOWUP and will route through the signer bridge.
 
 import { isDeviceAddressSource } from '../../schemas/constants.js';
+import { t } from '../../i18n/index.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CopyButton, Icon, Input, ListPage, PageHeader, Screen, StatusMessage, Textarea } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
@@ -48,6 +49,14 @@ import { pickDefaultChainId } from '../chainSelection.js';
 import { readFailureMessage } from '../utils/readFailureMessage.js';
 import { assertNoDeceptiveCharacters, hasHiddenControls } from '../../flows/signRiskClassifier.js';
 import { SIGN_IN_CHALLENGE_PREFIX } from '../../flows/signFlows.js';
+import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/verifySignature.js';
+import '../../i18n/locales/en/walletMenu.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned19.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
@@ -61,15 +70,15 @@ const chainRegistry = registryLib.defaultRegistry();
  */
 export function messageRefusalReason(message) {
     if (message.startsWith(SIGN_IN_CHALLENGE_PREFIX)) {
-        return `Messages that start with "${SIGN_IN_CHALLENGE_PREFIX}" are reserved for Login with XChain and cannot be signed here.`;
+        return t("screen.SignMessageForm.reservedLoginMessage", { prefix: SIGN_IN_CHALLENGE_PREFIX }, "Messages that start with \"{prefix}\" are reserved for Login with XChain and can't be signed here.");
     }
     if (hasHiddenControls(message)) {
-        return "This message has control characters that the signing form can't show. Remove them and try again.";
+        return t("screen.SignMessageForm.thisMessageHasControlCharactersThatTheSigningFormCanTSh", {}, "This message has control characters that the signing form can't show. Remove them and try again.");
     }
     try {
         assertNoDeceptiveCharacters({ message }, 'message');
     } catch {
-        return 'This message has invisible, look-alike or direction-control characters, which can hide what is signed. Remove them and try again.';
+        return t("screen.SignMessageForm.thisMessageHasInvisibleLookAlikeOrDirectionControlChara", {}, "This message has invisible, look-alike or direction-control characters, which can hide what is signed. Remove them and try again.");
     }
     return null;
 }
@@ -185,10 +194,10 @@ export function SignMessageForm({ walletId, onBack }) {
                 if (Object.keys(signingByChain).length === 0) {
                     const hardwareOnly = Object.values(signingAddressesByChain(byChain)).some((list) => list.length > 0);
                     setLoadError(hardwareOnly
-                        ? "Trezor and Ledger addresses can't sign messages here yet. Use a software address to sign a message."
+                        ? t("screen.SignMessageForm.trezorAndLedgerAddressesCanTSignMessagesHereYetUseASoft", {}, "Trezor and Ledger addresses can't sign messages here yet. Use a software address to sign a message.")
                         : hasAnyAddress(byChain)
                         ? WATCH_ONLY_SIGNING_MESSAGE
-                        : 'No addresses on any network yet. Use Receive to generate one before signing.');
+                        : t("screen.SignMessageForm.noAddressesOnAnyNetworkYetUseReceiveToGenerateOneBefore", {}, "No addresses on any network yet. Use Receive to generate one before signing."));
                     return;
                 }
                 // `byChain` is in address-creation order, so opening on its
@@ -202,7 +211,7 @@ export function SignMessageForm({ walletId, onBack }) {
                 }));
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(readFailureMessage(err, 'load your addresses'));
+                if (!cancelled) setLoadError(readFailureMessage(err, t('screen.DelegateVoteForm.loadYourAddresses', undefined, 'load your addresses')));
             });
         return () => { cancelled = true; };
     }, [walletId, messaging]);
@@ -262,10 +271,10 @@ export function SignMessageForm({ walletId, onBack }) {
         if (isUserRejection(err)) return;
         if (err?.name === 'InvalidPasswordError') {
             setPassword('');
-            setPasswordError('Incorrect password.');
+            setPasswordError(t("composeMessage.incorrectPassword", {}, "Incorrect password."));
             return;
         }
-        setError(readFailureMessage(err, 'sign this message'));
+        setError(readFailureMessage(err, t("screen.SignMessageForm.signThisMessage", {}, "sign this message")));
     }
 
     function handleSubmit(event) {
@@ -273,17 +282,17 @@ export function SignMessageForm({ walletId, onBack }) {
         if (signing || pendingRequestRef.current) return;
         setError(null);
         setPasswordError(null);
-        if (!chainId) { setError('Pick a network.'); return; }
-        if (!addressId || !selectedAddress) { setError('Pick an address.'); return; }
-        if (message.length === 0) { setError('Type a message to sign.'); return; }
+        if (!chainId) { setError(t("screen.SignMessageForm.pickANetwork", {}, "Pick a network.")); return; }
+        if (!addressId || !selectedAddress) { setError(t("screen.SignMessageForm.pickAnAddress", {}, "Pick an address.")); return; }
+        if (message.length === 0) { setError(t("screen.SignMessageForm.typeAMessageToSign", {}, "Type a message to sign.")); return; }
         const refusal = messageRefusalReason(message);
         if (refusal) { setError(refusal); return; }
         if (typeof messaging.signMessageRequest !== 'function') {
-            setError('Message signing is not available in this app.');
+            setError(t('screen.SignMessageForm.signingUnavailable', undefined, "Message signing isn't available in this app."));
             return;
         }
         if (!signerReady && password.length === 0) {
-            setPasswordError('Enter your wallet password.');
+            setPasswordError(t("locked.enterYourPassword", {}, "Enter your wallet password."));
             return;
         }
         const request = Object.freeze({
@@ -301,17 +310,14 @@ export function SignMessageForm({ walletId, onBack }) {
     }
 
     const header = (
-        <PageHeader onBack={onBack} backDisabled={signing} title="Sign Message" />
+        <PageHeader onBack={onBack} backDisabled={signing} title={t("screen.SignMessageForm.signMessage", {}, "Sign Message")} />
     );
 
     if (isWatcherMode) {
         return (
             <Screen variant={variant} header={header}>
                 <ListPage>
-                    <StatusMessage variant="status">
-                        This watch-only wallet cannot sign messages. Open the message on
-                        your offline signer to sign it.
-                    </StatusMessage>
+                    <StatusMessage variant="status">{t('screen.SignMessageForm.watchOnlyCannotSign', undefined, "This watch-only wallet can't sign messages. Open the message on your offline signer to sign it.")}</StatusMessage>
                 </ListPage>
             </Screen>
         );
@@ -331,13 +337,11 @@ export function SignMessageForm({ walletId, onBack }) {
         <DraftNotice
             onRestore={restoreDraft}
             onDiscard={discardSavedDraft}
-        >
-            You have an unfinished message draft.
-        </DraftNotice>
+        >{t("screen.SignMessageForm.youHaveAnUnfinishedMessageDraft", {}, "You have an unfinished message draft.")}</DraftNotice>
     ) : null;
 
     // The closed Message summary is the message's first line.
-    const messageSummary = message.trim() ? message.trim().split('\n')[0] : 'Not set';
+    const messageSummary = message.trim() ? message.trim().split('\n')[0] : t("addressPreferences.notSet", {}, "Not set");
 
     // The Wallet Form Standard. "Signing with" (closed) holds the Network and
     // the signing address; Message (open) holds the message, signature and
@@ -345,7 +349,7 @@ export function SignMessageForm({ walletId, onBack }) {
     // disabled prop locks both fields.
     const formBody = (
         <FormFrame
-            label="Sign message"
+            label={t("walletMenu.row.signMessage", {}, "Sign message")}
             onSubmit={handleSubmit}
             lead={draftBanner}
             status={error ? <StatusMessage variant="error">{error}</StatusMessage> : null}
@@ -355,13 +359,13 @@ export function SignMessageForm({ walletId, onBack }) {
                     loading={signing}
                     disabled={signing}
                 >
-                    {signing ? 'Signing...' : 'Sign Message'}
+                    {signing ? t("screen.SignMessageForm.signing", {}, "Signing…") : t("screen.SignMessageForm.signMessage", {}, "Sign Message")}
                 </FormAction>
             )}
             from={(
                 <FromSection
                     {...formSections.bind('from')}
-                    title="Signing with"
+                    title={t("components.confirmActionModal.signingWith", {}, "Signing with")}
                     chainId={chainId}
                     chainIds={chainIds}
                     chainRegistry={chainRegistry}
@@ -372,25 +376,25 @@ export function SignMessageForm({ walletId, onBack }) {
                         clearSignature();
                         if (error) setError(null);
                     }}
-                    networkHelp="The network for the address whose key signs this message. Changing it also changes the available signing addresses."
+                    networkHelp={t("screen.SignMessageForm.theNetworkForTheAddressWhoseKeySignsThisMessageChanging", {}, "The network for the address whose key signs this message. Changing it also changes the available signing addresses.")}
                     address={selectedAddress?.address || null}
-                    addressLabel="Signing address"
-                    addressHelp="The address whose key signs the message. Anyone can check the signature against this address."
+                    addressLabel={t("components.confirmActionModal.signingAddress", {}, "Signing address")}
+                    addressHelp={t("screen.SignMessageForm.theAddressWhoseKeySignsTheMessageAnyoneCanCheckTheSigna", {}, "The address whose key signs the message. Anyone can check the signature against this address.")}
                     onOpenPicker={() => setAddressPickerOpen(true)}
-                    pickerLabel="Choose address"
+                    pickerLabel={t("screen.SignMessageForm.chooseAddress", {}, "Choose address")}
                     // Only once the list has loaded and this network has none,
                     // so a slow read never opens the section for good.
                     missing={addressesByChain && chainId && addressOptions.length === 0 ? (
-                        <StatusMessage variant="error">No address on this network can sign messages.</StatusMessage>
+                        <StatusMessage variant="error">{t("screen.SignMessageForm.noAddressOnThisNetworkCanSignMessages", {}, "No address on this network can sign messages.")}</StatusMessage>
                     ) : null}
                 />
             )}
         >
-            <FormSection id="message" title="Message" icon={Icon.MessageIcon} {...formSections.bind('message')} summary={messageSummary}>
+            <FormSection id="message" title={t("verifySignature.message", {}, "Message")} icon={Icon.MessageIcon} {...formSections.bind('message')} summary={messageSummary}>
             <Textarea
                 id="sign-message-text"
-                label="Message"
-                help="The exact text to sign. Any change to it, even a space, makes the signature fail to verify."
+                label={t("verifySignature.message", {}, "Message")}
+                help={t("screen.SignMessageForm.theExactTextToSignAnyChangeToItEvenASpaceMakesTheSignat", {}, "The exact text to sign. Any change to it, even a space, makes the signature fail to verify.")}
                 value={message}
                 disabled={signing}
                 onChange={(e) => {
@@ -398,25 +402,25 @@ export function SignMessageForm({ walletId, onBack }) {
                     clearSignature();
                     if (error) setError(null);
                 }}
-                placeholder="Type the message you want to sign…"
+                placeholder={t("screen.SignMessageForm.typeTheMessageYouWantToSign", {}, "Type the message you want to sign…")}
                 rows={5}
-                aria-label="Message"
+                aria-label={t("verifySignature.message", {}, "Message")}
             />
             <div className={styles.signatureField}>
                 <div className={styles.signatureLabelRow}>
-                    <span className={styles.signatureLabel}>Signature</span>
+                    <span className={styles.signatureLabel}>{t("verifySignature.signature", {}, "Signature")}</span>
                 </div>
                 <div
                     className={styles.signatureBox}
                     role="textbox"
-                    aria-label="Signature"
+                    aria-label={t("verifySignature.signature", {}, "Signature")}
                     aria-readonly="true"
                 >
                     {signature ? (
                         <span className={styles.signatureCopy}>
                             <CopyButton
                                 value={signature}
-                                label="Copy Signature"
+                                label={t("screen.SignMessageForm.copySignature", {}, "Copy Signature")}
                                 iconOnly
                             />
                         </span>
@@ -425,7 +429,7 @@ export function SignMessageForm({ walletId, onBack }) {
                         className={signature ? styles.signatureText : styles.signaturePlaceholder}
                         dir="ltr"
                     >
-                        {signature || 'The signature appears here after you sign.'}
+                        {signature || t("screen.SignMessageForm.theSignatureAppearsHereAfterYouSign", {}, "The signature appears here after you sign.")}
                     </pre>
                 </div>
             </div>
@@ -433,8 +437,8 @@ export function SignMessageForm({ walletId, onBack }) {
                 <Input
                     id="sign-message-password"
                     type="password"
-                    label="Password"
-                    help="Your wallet password. It unlocks the key that signs this message and is not stored."
+                    label={t("common.password", {}, "Password")}
+                    help={t("screen.SignMessageForm.passwordHelp", {}, "Your wallet password. It unlocks the key that signs this message and isn't stored.")}
                     value={password}
                     error={passwordError}
                     autoComplete="current-password"
@@ -454,7 +458,7 @@ export function SignMessageForm({ walletId, onBack }) {
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="Sign with Address"
+                title={t("screen.SignMessageForm.signWithAddress", {}, "Sign with Address")}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={(nextChainId) => {

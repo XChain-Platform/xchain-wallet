@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest';
 
 const routeModules = import.meta.glob([
     '../../../packages/core/src/shared/routes/*.jsx',
+    // StakingForm.jsx renders the key-proof field; the module is not a route.
+    '!../../../packages/core/src/shared/routes/stakingKeyProof.jsx',
     // Split-out pieces of History.jsx are not routes; History.jsx renders them.
     '!../../../packages/core/src/shared/routes/HistoryDetailCard.jsx',
     '!../../../packages/core/src/shared/routes/HistoryEntryRow.jsx',
@@ -94,6 +96,7 @@ const ROUTES_RENDERED_BY_AXE = [
     'Home',
     'ImportWallet',
     'IssueTokenForm',
+    'LargeMultiSend',
     'LinkForm',
     'ListCreateForm',
     'ListDetail',

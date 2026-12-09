@@ -137,7 +137,7 @@ describe('SellOwnershipForm rendering', () => {
 
         fireEvent.change(screen.getByLabelText(/^Expires after/), { target: { value: '12' } });
         fireEvent.change(screen.getByLabelText('Memo'), { target: { value: 'bad|memo' } });
-        expect(await screen.findByRole('alert')).toHaveTextContent('Memo cannot contain "|" or ";".');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Memo can\'t contain "|" or ";".');
 
         // Picking a token and then changing the network clears the token, so
         // the form must refuse to review until a new price token is chosen.
@@ -153,7 +153,7 @@ describe('SellOwnershipForm rendering', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('Select a price token.');
     });
 
-    it('does not review a custom network fee that the builder would drop', async () => {
+    it('doesn\'t review a custom network fee that the builder would drop', async () => {
         mount(messagingWith());
         fireEvent.change(await screen.findByLabelText(/^Price/), { target: { value: '5' } });
         // The fee selector sits in the Fees section, closed on load.
@@ -228,7 +228,7 @@ describe('SellOwnershipForm rendering', () => {
         mount(messagingWith({
             getAddressesByChain: vi.fn().mockRejectedValue(new Error('vault_rpc shard=7 exploded')),
         }));
-        const message = await screen.findByText('Could not load your addresses. Check your connection and try again.');
+        const message = await screen.findByText('Couldn\'t load your addresses. Check your connection and try again.');
         expect(message).not.toHaveTextContent(/vault_rpc|shard/);
     });
 

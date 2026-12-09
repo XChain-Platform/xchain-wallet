@@ -5,6 +5,11 @@
 
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../packages/core/src/flows/buildGuards/ownSpend.js',
+    async () => (await import('./buildGuards/guardStubs.js')).ownSpendStub());
+vi.mock('../../../packages/core/src/flows/buildGuards/multipartPiece.js',
+    async () => (await import('./buildGuards/guardStubs.js')).multipartPieceStub());
 import { publishMultipartFile } from '../../../packages/core/src/flows/publishMultipartFile.js';
 import {
     createPendingFileUpload,

@@ -1289,6 +1289,26 @@ export function fileMultipart(opts) {
     return /** @type {any} */ (sendMessage('action.fileMultipart', opts));
 }
 
+/** Start a large multi-send job. */
+export function largeMultiSendStart(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.start', req));
+}
+
+/** Get a large multi-send job's status. */
+export function largeMultiSendStatus(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.status', req));
+}
+
+/** Resume a large multi-send job. */
+export function largeMultiSendResume(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.resume', req));
+}
+
+/** List large multi-send jobs for a wallet. */
+export function largeMultiSendList(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.list', req));
+}
+
 /** In-flight multi-part file uploads for a wallet. */
 export function listPendingFileUploads(req) {
     return /** @type {any} */ (sendMessage('pendingFileUploads.listForWallet', req));

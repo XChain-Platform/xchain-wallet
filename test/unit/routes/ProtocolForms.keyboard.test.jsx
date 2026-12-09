@@ -13,6 +13,7 @@ import { DelegateVoteForm } from '../../../packages/core/src/shared/routes/Deleg
 import { ListCreateForm } from '../../../packages/core/src/shared/routes/ListCreateForm.jsx';
 // The stake-form route: the one Staking form on validator staking.
 import { NetworkStakeRoute as StakeForm } from '../../helpers/stakingFormRoutes.jsx';
+import { KEY_PUB, KEY_SEED } from '../../helpers/signingKeyFixture.js';
 import { userEvent } from '../../helpers/userEvent.js';
 
 const CHAIN = 'bitcoin-mainnet';
@@ -242,7 +243,8 @@ describe('protocol form keyboard operation', () => {
         expect(utils.composeForConfirm).not.toHaveBeenCalled();
 
         fireEvent.change(amount, { target: { value: '25' } });
-        fireEvent.change(pubkey, { target: { value: 'a'.repeat(64) } });
+        fireEvent.change(pubkey, { target: { value: KEY_PUB } });
+        fireEvent.change(utils.getByLabelText('Signing key secret'), { target: { value: KEY_SEED } });
         pubkey.focus();
         await user.keyboard('{Enter}');
 

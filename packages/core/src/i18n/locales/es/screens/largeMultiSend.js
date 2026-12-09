@@ -1,0 +1,48 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC – https://dankest.llc
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+const messages = {
+    'screen.LargeMultiSend.availableAmount': 'Disponible: {amount} {tick}',
+    'screen.LargeMultiSend.batchNumber': 'Lote {batch}',
+    'screen.LargeMultiSend.chooseCsv': 'Elegir un archivo CSV',
+    'screen.LargeMultiSend.chooseCsvHelp': 'Usa un archivo CSV de dos columnas, dirección,importe, con un destinatario por fila.',
+    'screen.LargeMultiSend.confirmMessage': '¿Enviar {rows} filas a {recipients} destinatarios en unas {transactions} transacciones?',
+    'screen.LargeMultiSend.confirmSend': 'Confirmar envío',
+    'screen.LargeMultiSend.confirmTitle': 'Confirmar envío masivo',
+    'screen.LargeMultiSend.doneMessage': 'Se han completado todos los lotes.',
+    'screen.LargeMultiSend.duplicateGroups': 'Grupos de duplicados',
+    'screen.LargeMultiSend.error.load': 'No se pudieron cargar la dirección de envío ni los saldos. Inténtalo de nuevo.',
+    'screen.LargeMultiSend.error.request': 'No se pudo completar este envío masivo. Inténtalo de nuevo.',
+    'screen.LargeMultiSend.feeRate': 'Tasa de comisión',
+    'screen.LargeMultiSend.feeRateHelp': 'Esta tasa de comisión, en satoshis por byte virtual, se aplica a todos los lotes.',
+    'screen.LargeMultiSend.fileHint': 'Usa dirección,importe para el token seleccionado o dirección,token,importe para varios tokens.',
+    'screen.LargeMultiSend.fileInput': 'Archivo CSV de envío masivo',
+    'screen.LargeMultiSend.invalidRows': 'Filas no válidas',
+    'screen.LargeMultiSend.line': 'Línea',
+    'screen.LargeMultiSend.mergeDuplicates': 'Combinar duplicados',
+    'screen.LargeMultiSend.networkFee': 'Comisión de red estimada',
+    'screen.LargeMultiSend.noStoppedReason': 'La cartera no recibió ningún motivo.',
+    'screen.LargeMultiSend.openJob': 'Abrir tarea',
+    'screen.LargeMultiSend.paletteSubtitle': 'Envía una lista CSV en lotes reanudables',
+    'screen.LargeMultiSend.pageCount': 'Página {page} de {count}',
+    'screen.LargeMultiSend.pages': 'Páginas de destinatarios',
+    'screen.LargeMultiSend.previous': 'Anterior',
+    'screen.LargeMultiSend.problem': 'Problema',
+    'screen.LargeMultiSend.progressMessage': 'Enviando el lote {batch} de {count}.',
+    'screen.LargeMultiSend.resumeMessage': 'Hay un envío masivo sin terminar en el lote {batch} de {count}.',
+    'screen.LargeMultiSend.resumeTitle': 'Envío masivo en espera',
+    'screen.LargeMultiSend.reviewTable': 'Destinatarios de este archivo',
+    'screen.LargeMultiSend.reviewTitle': 'Revisar envío masivo',
+    'screen.LargeMultiSend.stoppedMessage': 'El lote {batch} se detuvo: {reason}',
+    'screen.LargeMultiSend.stoppedTitle': 'Envío masivo detenido',
+    'screen.LargeMultiSend.title': 'Envío masivo',
+    'screen.LargeMultiSend.tokenForFile': 'Token para un archivo de dos columnas',
+    'screen.LargeMultiSend.tokenForFileHelp': 'Este token se envía a todas las filas del archivo.',
+    'screen.LargeMultiSend.totalAgainstBalance': '{total} de {balance} disponibles',
+    'screen.LargeMultiSend.transactionCount': 'Transacciones estimadas',
+    'screen.LargeMultiSend.uploadIntro': 'Elige el token que usa un archivo de dos columnas y, después, selecciona o suelta el archivo CSV.',
+    'screen.LargeMultiSend.validRows': 'Filas válidas',
+};
+
+export default messages;

@@ -344,12 +344,14 @@ export async function addHardwareWallet(input) {
             index,
         }));
     }
+    // The wallet is new, so its labels start at #1 and count per chain
+    // across every account and address type: each one is unique in the
+    // wallet's address list.
     const labelCounts = new Map();
     const addresses = entries.map((entry) => {
         const account = accountByIndex.get(entry.accountIndex);
-        const countKey = `${account.id}|${entry.chainId}`;
-        const n = (labelCounts.get(countKey) ?? 0) + 1;
-        labelCounts.set(countKey, n);
+        const n = (labelCounts.get(entry.chainId) ?? 0) + 1;
+        labelCounts.set(entry.chainId, n);
         return {
             chainId: entry.chainId,
             address: createAddress({

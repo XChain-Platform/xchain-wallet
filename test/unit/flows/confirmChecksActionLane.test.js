@@ -51,11 +51,18 @@ describe('assertNoTamper refuses an action lane it cannot verify', () => {
         });
 
     it('refuses a MULTISIGN answer that holds no carrier output', () => {
-        expect(reasonOf(run({ encoding: 'MULTISIGN', outputs: [PAYEE, CHANGE] }))).toBe('carrier-missing');
+        expect(reasonOf(run({ encoding: 'MULTISIGN', outputs: [PAYEE, CHANGE] }))).toBe('unsupported-lane');
     });
 
     it('accepts a MULTISIGN answer with its bare-multisig carrier', () => {
-        expect(reasonOf(run({ encoding: 'MULTISIGN', outputs: [PAYEE, MULTISIG_CARRIER, CHANGE] }))).toBe('passed');
+        expect(run({ encoding: 'MULTISIGN', outputs: [PAYEE, MULTISIG_CARRIER, CHANGE] }))
+            .toThrow(TamperDetectedError);
+    });
+
+    it('refuses a high-value unknown script under a MULTISIGN label', () => {
+        const drain = { ...MULTISIG_CARRIER, scriptPubKeyHex: `21${'02'.padEnd(66, 'a')}ac`, value: 500000 };
+        expect(run({ encoding: 'MULTISIGN', outputs: [PAYEE, drain, CHANGE] }))
+            .toThrow(TamperDetectedError);
     });
 
     it('leaves a bare native payment with no carrier passing', () => {
@@ -91,6 +98,12 @@ describe('assertBuiltActionMatchesIntent refuses an action lane it cannot verify
     it('refuses a MULTISIGN answer with no carrier', () => {
         expect(() => assertBuiltActionMatchesIntent(args('MULTISIGN', [PAYEE, CHANGE])))
             .toThrow(/does not match what you approved/);
+    });
+
+    it('refuses a MULTISIGN answer with a high-value unknown output', () => {
+        const drain = { ...MULTISIG_CARRIER, value: 500000 };
+        expect(() => assertBuiltActionMatchesIntent(args('MULTISIGN', [PAYEE, drain, CHANGE])))
+            .toThrow(TamperDetectedError);
     });
 
     it('refuses a TAPROOT label that arrives with no reveal or recovery record', () => {

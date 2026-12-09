@@ -304,7 +304,7 @@ describe('AddressPreferencesForm races', () => {
     });
 
     const lateMemos = [
-        ['a|b', 'Memo cannot contain "|" or ";".'],
+        ['a|b', 'Memo can\'t contain "|" or ";".'],
         ['😀'.repeat(125) + 'a', 'Memo is 251 characters; the network accepts at most 250 characters.'],
     ];
     for (const [late, message] of lateMemos) {
@@ -416,11 +416,11 @@ describe('AddressPreferencesForm network reads', () => {
         // The raw TypeError stays in the collapsed Technical details only.
         const shown = alert.cloneNode(true);
         shown.querySelectorAll('details').forEach((node) => node.remove());
-        expect(shown).not.toHaveTextContent('Cannot read properties');
+        expect(shown).not.toHaveTextContent('Can\'t read properties');
         expect(target.composeForConfirm).not.toHaveBeenCalled();
     });
 
-    it('a prefill that never answers does not block Review', async () => {
+    it('a prefill that never answers doesn\'t block Review', async () => {
         let calls = 0;
         const { target } = mount({ prefs: () => { calls += 1; return calls === 1 ? new Promise(() => {}) : Promise.resolve(DEFAULTS); } });
         await screen.findByRole('button', { name: /^Update preferences$/i });

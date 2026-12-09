@@ -88,7 +88,8 @@ function harness({ encoding = 'OP_RETURN' } = {}) {
     // reads the descriptor's network kind; the native fee pin reads the SDK's
     // own network above, so the regtest fee destination still applies.
     const descriptor = {
-        coin: 'BTC',
+        // Use the canonical descriptor coin id so the release-pinned price floor applies.
+        coin: 'bitcoin',
         networkKind: 'mainnet',
         adsDonationAddress: DONATION.address,
         feeStrategy: { rbfSupported: true },

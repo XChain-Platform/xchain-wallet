@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".debug.DebugSurfaceActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <activity
+            android:name=".debug.DebugWatchActivity"
+            android:exported="true" />
+
+        <receiver
+            android:name=".debug.DebugSurfaceActivity$Receiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.xchain.wallet.android.wear.DEBUG_SURFACE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

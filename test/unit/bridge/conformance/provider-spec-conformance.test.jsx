@@ -217,6 +217,27 @@ describe('provider interface conformance', () => {
         await expect(provider.getSupportedChains()).resolves.toHaveLength(1);
     });
 
+    it('does not turn imported-key sign-in into a wildcard account grant', async () => {
+        const provider = new MockXChainProvider({
+            accounts: [
+                { id: 'account-1', name: 'One' },
+                { id: 'account-2', name: 'Two' },
+            ],
+            addresses: {
+                'bitcoin-regtest': [{
+                    id: 'imported', accountId: null, chain: 'bitcoin', network: 'regtest',
+                    addressType: 'p2wpkh', address: 'imported-address', label: 'Imported',
+                }],
+            },
+        });
+
+        await expect(provider.signIn({ appId: 'example' }))
+            .resolves.toEqual({ ok: false, error: 'ADDRESS_NOT_AUTHORIZED' });
+        await expect(provider.getAccounts()).rejects.toMatchObject({ code: 'NOT_CONNECTED' });
+        await expect(provider.getAddresses('bitcoin-regtest'))
+            .rejects.toMatchObject({ code: 'NOT_CONNECTED' });
+    });
+
     it('matches mock sign-in filters to the published parameters', async () => {
         const chains = ['bitcoin-regtest', 'litecoin-regtest'];
         const descriptors = chains.map((id) => BUNDLED_DESCRIPTORS.find((item) => item.id === id));
@@ -235,6 +256,8 @@ describe('provider interface conformance', () => {
         await expect(provider.signIn({ appId: 'example', chainId: 'litecoin-regtest' }))
             .resolves.toMatchObject({ ok: true, address: 'ltc-address', chainId: 'litecoin-regtest' });
         await expect(provider.signIn({ appId: 'example', chains: ['litecoin'] }))
+            .resolves.toMatchObject({ ok: true, address: 'ltc-address', chainId: 'litecoin-regtest' });
+        await expect(provider.signIn({ appId: 'example', chains: ['litecoin-regtest'] }))
             .resolves.toMatchObject({ ok: true, address: 'ltc-address', chainId: 'litecoin-regtest' });
         await expect(provider.signIn({ appId: 'example', chainId: 'dogecoin-regtest' }))
             .resolves.toEqual({ ok: false, error: 'ADDRESS_NOT_AUTHORIZED' });

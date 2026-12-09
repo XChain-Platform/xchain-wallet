@@ -24,7 +24,7 @@ function job(overrides) {
 afterEach(() => cleanup());
 
 describe('address discovery status line', () => {
-    it('reads progress, the count found, and the networks that did not finish', () => {
+    it('reads progress, the count found, and the networks that didn\'t finish', () => {
         expect(addressDiscoveryLine(job({ status: 'running', chainsTotal: 3, chainsDone: 1 })).text)
             .toBe('Checking for used addresses (1 of 3 networks checked)');
         expect(addressDiscoveryLine(job({ found: 2 })).text).toBe('Found 2 used addresses');
@@ -37,7 +37,7 @@ describe('address discovery status line', () => {
         expect(addressDiscoveryLine(null)).toBeNull();
     });
 
-    it('reads a reply that is not a scan snapshot as no scan', () => {
+    it('reads a reply that isn\'t a scan snapshot as no scan', () => {
         expect(addressDiscoveryLine({})).toBeNull();
         expect(addressDiscoveryLine({ id: 1, status: 'done' })).toBeNull();
         expect(addressDiscoveryLine('done')).toBeNull();
@@ -57,7 +57,7 @@ describe('address discovery status line', () => {
         );
 
         fireEvent.click(await screen.findByRole('button', { name: 'Try Again' }));
-        expect(await screen.findByText('Could not check for used addresses. Try again.')).toBeTruthy();
+        expect(await screen.findByText('Couldn\'t check for used addresses. Try again.')).toBeTruthy();
         expect(screen.queryByText(/message port closed/i)).toBeNull();
     });
 });
@@ -90,8 +90,8 @@ describe('Wallet details used-address check', () => {
     });
 
     it.each([
-        [new Error('The message port closed before a response was received.'), 'Could not check for used addresses. Try again.', /message port closed/i],
-        [new Error(''), 'Could not check for used addresses. Try again.', /^Error$/],
+        [new Error('The message port closed before a response was received.'), 'Couldn\'t check for used addresses. Try again.', /message port closed/i],
+        [new Error(''), 'Couldn\'t check for used addresses. Try again.', /^Error$/],
         [new Error('Unlock the wallet, then check for used addresses again.'), 'Unlock the wallet, then check for used addresses again.', null],
     ])('filters address-check start errors %#', async (error, expected, hidden) => {
         const messaging = {
@@ -110,7 +110,7 @@ describe('Wallet details used-address check', () => {
         if (hidden) expect(screen.queryByText(hidden)).toBeNull();
     });
 
-    it('is not offered on an imported-key wallet', async () => {
+    it('isn\'t offered on an imported-key wallet', async () => {
         const messaging = {
             listWallets: vi.fn(async () => [{ ...wallet, format: 'wif-only' }]),
             listAccounts: vi.fn(async () => []),
@@ -123,5 +123,8 @@ describe('Wallet details used-address check', () => {
         );
         await screen.findByText('Restored');
         expect(screen.queryByRole('button', { name: /^Check for Used Addresses/ })).toBeNull();
+        fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
+        expect(screen.getByText('Type', { selector: 'dt' }).nextElementSibling?.textContent)
+            .toBe('Imported key');
     });
 });

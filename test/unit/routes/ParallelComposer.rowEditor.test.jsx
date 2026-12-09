@@ -10,7 +10,7 @@
 // list keeps its Chain row.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
@@ -26,6 +26,18 @@ const FROM = {
     publicKey: '02'.padEnd(66, 'a'),
     derivationPath: "m/84'/0'/0'/0/0",
     source: 'hd',
+};
+const BTC_TESTNET = 'bitcoin-testnet';
+const DOGECOIN = 'dogecoin-mainnet';
+const BTC_TESTNET_FROM = {
+    ...FROM,
+    id: 'btc-testnet-address',
+    address: 'tb1q1234567890abcdefghijklmnopqrstuvwxyzab',
+};
+const DOGECOIN_FROM = {
+    ...FROM,
+    id: 'dogecoin-address',
+    address: 'D123456789012345678901234567890123',
 };
 
 afterEach(() => cleanup());
@@ -52,6 +64,50 @@ function mount(initialRows = [{ chainId: CHAIN_ID, action: 'SEND', params: { VER
 }
 
 describe('ParallelComposer row editor', () => {
+    it('keeps each row mounted while its network changes between Bitcoin and Dogecoin', async () => {
+        const addresses = {
+            [BTC_TESTNET]: [BTC_TESTNET_FROM],
+            [DOGECOIN]: [DOGECOIN_FROM],
+        };
+        const messaging = {
+            getAddressesByChain: vi.fn(async () => addresses),
+            getActiveAddresses: vi.fn(async () => ({
+                [BTC_TESTNET]: BTC_TESTNET_FROM,
+                [DOGECOIN]: DOGECOIN_FROM,
+            })),
+            listActions: vi.fn(async () => ['SEND']),
+            getSettings: vi.fn(async () => ({ walletMode: 'full' })),
+            signerReady: vi.fn(async () => ({ ready: true })),
+            validateAction: vi.fn(async () => ({ valid: true, errors: [] })),
+        };
+        render(
+            <MessagingProvider shell="web" messaging={messaging}>
+                <ParallelComposer
+                    walletId="wallet-network-change"
+                    onBack={() => {}}
+                    initialRows={[{ chainId: BTC_TESTNET, action: 'SEND', params: { VERSION: '0' } }]}
+                />
+            </MessagingProvider>,
+        );
+        await screen.findByDisplayValue(BTC_TESTNET_FROM.address);
+
+        const choose = async (rowIndex, network) => {
+            fireEvent.click(screen.getAllByRole('button', { name: /^Network:/ })[rowIndex]);
+            fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Select ${network}`) }));
+        };
+        await choose(0, 'Dogecoin');
+        await waitFor(() => expect(screen.getByDisplayValue(DOGECOIN_FROM.address)).toBeInTheDocument());
+        await choose(0, 'Bitcoin testnet');
+        await waitFor(() => expect(screen.getByDisplayValue(BTC_TESTNET_FROM.address)).toBeInTheDocument());
+
+        fireEvent.click(screen.getByRole('button', { name: 'Add Action' }));
+        expect(screen.getAllByDisplayValue(BTC_TESTNET_FROM.address)).toHaveLength(2);
+        await choose(1, 'Dogecoin');
+        await waitFor(() => expect(screen.getByDisplayValue(DOGECOIN_FROM.address)).toBeInTheDocument());
+        await choose(1, 'Bitcoin testnet');
+        await waitFor(() => expect(screen.getAllByDisplayValue(BTC_TESTNET_FROM.address)).toHaveLength(2));
+    });
+
     it('uses the network picker and named icon actions', async () => {
         mount();
         const form = await screen.findByRole('form', { name: 'Compose parallel actions' });
@@ -79,7 +135,7 @@ describe('ParallelComposer row editor', () => {
         expect(screen.getByText('The wallet address that signs this row and pays its network fee.')).toBeTruthy();
         expect(screen.getByText(/^The raw action this row sends\./)).toBeTruthy();
         expect(screen.getByText("A JSON object containing this action's fields, using the same format as Advanced action.")).toBeTruthy();
-        expect(screen.getByText(/queue is not atomic/)).toBeTruthy();
+        expect(screen.getByText(/queue isn't atomic/)).toBeTruthy();
     });
 
     it('waits to ask for an action until the user touches the row or submits the queue', async () => {

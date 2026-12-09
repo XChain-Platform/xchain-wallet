@@ -19,6 +19,9 @@
 import { Icon } from '@xchain-wallet/core/ui';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g10c.js';
+import '../../i18n/locales/en/screens/pinned19.js';
 import { deriveStatus, extractRows, fillStateOf, sideAmountText } from '../utils/orderView.js';
 import { TradeOwnerActionForm } from './TradeOwnerActionForm.jsx';
 
@@ -30,42 +33,49 @@ const isCanonicalActionIndex = (value, { allowZero = false } = {}) => (
 export const ORDER_KIND = {
     action: 'ORDER',
     indexParam: 'ORDER_ACTION_INDEX',
-    noun: 'Order',
-    lowerNoun: 'order',
+    noun: t('screen.CreateOrderForm.order', {}, 'Order'),
+    lowerNoun: t('screen.CreateOrderForm.orderLower', {}, 'order'),
     software: { cancel: 'cancelOrder', edit: 'editOrder' },
     hardware: { cancel: 'cancelOrderHw', edit: 'editOrderHw' },
     icon: Icon.MarketIcon,
-    indexLabel: 'Order',
+    indexLabel: t('screen.CreateOrderForm.order', {}, 'Order'),
     // Grouped for display ("250,000 PEPE"), full precision kept.
     sideText: (row, side) => sideAmountText(row[`${side}_tick`], row[`${side}_coin`], row[`${side}_amount`], row[`${side}_ownership`]),
     confirmVerb: (type) => (type === 'cancel'
         ? t('components.openOrdersPanel.cancelOrder2')
         : t('components.placeOrderPanel.editOrder')),
     help: {
-        network: 'The network this order lives on. Its change is sent and its fee paid on this network.',
-        from: 'The address that placed this order. Only it can edit or cancel the order, and it pays the network fee.',
-        expiration: 'The date and time this order stops matching. Leave it blank to keep the current expiration; changing it re-charges the expiration fee.',
-        allow: 'Only addresses on this list can match the order. Pick a list you own; a field you leave alone keeps the current list.',
-        block: 'Addresses on this list cannot match the order. Pick a list you own; a field you leave alone keeps the current list.',
+        network: t('screen.OrderActionPanel.networkHelp', {}, 'The network this order lives on. Its change is sent and its fee paid on this network.'),
+        from: t('screen.OrderActionPanel.fromHelp', {}, 'The address that placed this order. Only it can edit or cancel the order, and it pays the network fee.'),
+        expiration: t('screen.OrderActionPanel.expirationHelp', {}, 'The date and time this order stops matching. Leave it blank to keep the current expiration; changing it re-charges the expiration fee.'),
+        allow: t('screen.OrderActionPanel.allowListHelp', {}, 'Only addresses on this list can match the order. Pick a list you own; a field you leave alone keeps the current list.'),
+        block: t('screen.OrderActionPanel.blockListHelp', {}, "Addresses on this list can't match the order. Pick a list you own; a field you leave alone keeps the current list."),
     },
     resultCopy: {
-        cancel: 'The order will close and any escrow returns to you once the cancel confirms.',
-        edit: 'The order update will take effect once it confirms.',
+        cancel: t('screen.OrderActionPanel.cancelResultCopy', {}, 'The order will close and any escrow returns to you once the cancel confirms.'),
+        edit: t('screen.OrderActionPanel.editResultCopy', {}, 'The order update will take effect once it confirms.'),
     },
-    resultWhat: { cancel: 'order cancel', edit: 'order edit' },
+    resultWhat: {
+        cancel: t('screen.OrderActionPanel.orderCancel', {}, 'order cancel'),
+        edit: t('screen.OrderActionPanel.orderEdit', {}, 'order edit'),
+    },
     confirmChainLabel: 'none',
     validate({ isCancel, actionIndex, editParams, editHasChange, allowListIdx, blockListIdx }) {
-        if (!isCanonicalActionIndex(actionIndex)) return 'Order ID must be a positive whole number.';
+        if (!isCanonicalActionIndex(actionIndex)) {
+            return t('screen.OrderActionPanel.orderIdInvalidError', {}, 'Order ID must be a positive whole number.');
+        }
         if (isCancel) return null;
-        if (!editHasChange) return 'Change at least one field (expiration, allow-list, or block-list).';
+        if (!editHasChange) {
+            return t('screen.OrderActionPanel.noChangesError', {}, 'Change at least one field (expiration, allow-list, or block-list).');
+        }
         if (editParams.EXPIRATION && Number(editParams.EXPIRATION) <= Math.floor(Date.now() / 1000)) {
-            return 'Expiration must be a future date and time.';
+            return t('screen.CreateOrderForm.expirationInvalid', {}, 'Expiration must be a future date and time.');
         }
         if (allowListIdx && !isCanonicalActionIndex(allowListIdx, { allowZero: true })) {
-            return 'Allow-list ID must be a whole number.';
+            return t('screen.OrderActionPanel.allowListIdInvalidError', {}, 'Allow-list ID must be a whole number.');
         }
         if (blockListIdx && !isCanonicalActionIndex(blockListIdx, { allowZero: true })) {
-            return 'Block-list ID must be a whole number.';
+            return t('screen.OrderActionPanel.blockListIdInvalidError', {}, 'Block-list ID must be a whole number.');
         }
         return null;
     },
@@ -78,7 +88,7 @@ export const ORDER_KIND = {
             try {
                 response = await messaging.getOrderCancelsForAddress({ chainId, address: owner.address, fresh: true });
             } catch {
-                return 'Could not refresh this order. Try again.';
+                return t('screen.OrderActionPanel.refreshOrderError', {}, "Couldn't refresh this order. Try again.");
             }
             freshCancelledKeys = new Set();
             for (const cancel of extractRows(response)) {
@@ -92,15 +102,15 @@ export const ORDER_KIND = {
             try {
                 freshDetail = await messaging.getOrderDetail({ chainId, actionIndex, fresh: true });
             } catch {
-                return 'Could not refresh this order. Try again.';
+                return t('screen.OrderActionPanel.refreshOrderError', {}, "Couldn't refresh this order. Try again.");
             }
             const freshFill = fillStateOf(freshDetail);
             if (freshFill) {
                 const status = deriveStatus({ ...item, fill: freshFill }, freshCancelledKeys, Math.floor(Date.now() / 1000));
-                if (status !== 'open') return 'This order is not open. Refresh My orders and try again.';
+                if (status !== 'open') return t('screen.OrderActionPanel.orderNotOpenError', undefined, "This order isn't open. Refresh My orders and try again.");
             }
         }
-        if (freshCancelledKeys.has(item.key)) return 'This order is not open. Refresh My orders and try again.';
+        if (freshCancelledKeys.has(item.key)) return t('screen.OrderActionPanel.orderNotOpenError', undefined, "This order isn't open. Refresh My orders and try again.");
         return null;
     },
     // cancelOrder takes the memo as `memo`, editOrder as params.MEMO; a blank
@@ -108,7 +118,9 @@ export const ORDER_KIND = {
     submitExtra: ({ isCancel, actionIndex, editParams, memo }) => (isCancel
         ? { orderActionIndex: actionIndex, ...(memo ? { memo } : {}) }
         : { orderActionIndex: actionIndex, params: memo ? { ...editParams, MEMO: memo } : editParams }),
-    failFallback: (_err, isCancel) => `Could not ${isCancel ? 'cancel' : 'edit'} the order. Try again.`,
+    failFallback: (_err, isCancel) => (isCancel
+        ? t('screen.OrderActionPanel.cancelOrderError', undefined, "Couldn't cancel the order. Try again.")
+        : t('screen.OrderActionPanel.editOrderError', undefined, "Couldn't edit the order. Try again.")),
 };
 
 /**

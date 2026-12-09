@@ -67,6 +67,8 @@ import '../../i18n/locales/en/extension.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/execute.js';
 import '../../i18n/locales/en/actionWarnings.js';
+import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/screens/g01a.js';
 
 const OPEN_PHASES = new Set(['preflighting', 'ready', 'signing', 'rechecking', 'done', 'error', 'signed-not-broadcast']);
 const chainRegistry = defaultRegistry();
@@ -595,14 +597,14 @@ export function ConfirmActionModal({
         <div className={styles.hwNote} role="status" data-testid="confirm-notice">
             {userFacingMessage(
                 error,
-                'The request stopped because the wallet service returned no explanation.',
+                t('screen.ConfirmActionModal.walletServiceNoExplanation', {}, 'The request stopped because the wallet service returned no explanation.'),
             )}
         </div>
     ) : error ? (
         <StatusMessage variant="error" role="alert" testId="confirm-error" flush>
             {userFacingMessage(
                 error,
-                'The request stopped because the wallet service returned no explanation.',
+                t('screen.ConfirmActionModal.walletServiceNoExplanation', {}, 'The request stopped because the wallet service returned no explanation.'),
             )}
         </StatusMessage>
     ) : null;
@@ -774,10 +776,15 @@ export function ConfirmActionModal({
     ];
     const messageFacts = variant === 'message' ? [
         ...facts.filter((fact) => fact.key === 'wallet'),
-        ...(chainName ? [{ key: 'network', label: 'Network', value: chainName, testId: 'confirm-network' }] : []),
+        ...(chainName ? [{
+            key: 'network',
+            label: t('send.fields.chain', {}, 'Network'),
+            value: chainName,
+            testId: 'confirm-network',
+        }] : []),
         ...(head.address ? [{
             key: 'address',
-            label: 'Address',
+            label: t('addressPreferences.address', {}, 'Address'),
             value: head.address,
             address: true,
             testId: 'confirm-address',

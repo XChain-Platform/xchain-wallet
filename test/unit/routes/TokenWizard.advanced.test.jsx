@@ -162,13 +162,13 @@ describe('TokenWizard advanced disclosure (PC-06)', () => {
         });
 
         submit();
-        await findAlertWith('Max mint per address cannot be less than max mint per transaction.');
+        await findAlertWith("Max mint per address can't be less than max mint per transaction.");
         expect(composeForConfirm).not.toHaveBeenCalled();
     });
 
     it.each([
-        ['New owner address', /Transfer ownership address is not valid for the active network/i],
-        ['Send initial mint to', /Initial mint destination is not valid for the active network/i],
+        ['New owner address', /Transfer ownership address isn't valid for the active network/i],
+        ['Send initial mint to', /Initial mint destination isn't valid for the active network/i],
     ])('rejects an invalid %s address before composing', async (label, message) => {
         mountWizard();
         await driveToCustomDetails();

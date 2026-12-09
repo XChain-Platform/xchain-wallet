@@ -40,15 +40,15 @@ assert.match(
     /const typedConfirmOk = !needsTypedConfirm \|\| isExactTypedConfirmation\(typedConfirm, 'PUBLISH'\)/,
     'large moves require the shared exact-match typed confirm',
 );
-assert.match(form, /takes effect in 24 hours and cannot be withdrawn/, 'update timing rail present');
-assert.match(form, /will not price anything for 24 hours/, 'first-publish timing rail present');
+assert.match(form, /takes effect in 24 hours and can't be withdrawn/, 'update timing rail present');
+assert.match(form, /won't price anything for 24 hours/, 'first-publish timing rail present');
 assert.match(form, /pairConsumers/, 'consumers listed before signing');
 assert.match(form, /oracleConsumers/, 'consumer lookup wired');
 assert.match(form, /oracleFeeds/, 'published-pairs list wired');
 assert.match(form, /activationCountdownText/, 'effective-at countdown shown');
 // The fee is typed as a percent and converted to the protocol fraction on
 // submit, so the field no longer has to teach the fractional unit.
-assert.match(form, /infoLabel="Percent charged when/, 'fee field is entered as a percent');
+assert.match(form, /infoLabel=\{t\('screen\.OracleForm\.usageFeeInfo', undefined, 'Percent charged when/, 'fee field is entered as a percent');
 assert.match(form, /usage fee should be very small/, 'fee help says the usage fee should be very small');
 assert.match(form, /<StopSlider/, 'the usage fee is a stop slider');
 assert.match(form, /p\.FEE = usageFeePercentToFraction\(/, 'the percent becomes the protocol fraction on submit');
@@ -61,9 +61,9 @@ assert.match(form, /fee scales with escrow/, 'fee field explains how the charge 
 assert.ok(!/takes effect immediately/i.test(form), 'form never claims an immediate first publish');
 
 // "Could not check" must stay distinguishable from "nobody uses this oracle".
-assert.match(form, /The wallet could not check which dispensers use this oracle/,
+assert.match(form, /The wallet couldn't check which dispensers use this oracle/,
     'unsupported consumer lane is stated, not silently empty');
-assert.match(form, /label: 'Affected dispensers',[\s\S]{0,180}\? 'Could not check'/,
+assert.match(form, /label: t\('screen\.OracleForm\.affectedDispensers', undefined, 'Affected dispensers'\),[\s\S]{0,180}\? t\('screen\.OracleForm\.consumerCheckFailed', undefined, "Couldn't check"\)/,
     'consumer uncertainty is also present in the Confirm Standard facts card');
 assert.match(form, /warnings: \[\.\.\.\(decoded\.warnings \|\| \[\]\), \.\.\.publishWarnings\]/,
     'oracle safety rails are carried into the shared warning slot');

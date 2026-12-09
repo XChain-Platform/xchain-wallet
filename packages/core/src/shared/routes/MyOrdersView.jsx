@@ -37,6 +37,13 @@ import { deriveStatus, extractRows, fillStateOf, orderStatusLabel, sideAmountTex
 import { hasOrderCancelBroadcast, orderKey } from '../utils/orderCancelMarks.js';
 import { OrderRow } from './OrderRow.jsx';
 import { OrderDetail } from './OrderDetail.jsx';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/mySwaps.js';
+import '../../i18n/locales/en/palette.js';
+import '../../i18n/locales/en/screens/g10a.js';
+import '../../i18n/locales/en/screens/g13.js';
 import L from './ObligationsView.module.css';
 
 // The status helpers moved to utils/orderView.js; tests and callers still
@@ -142,11 +149,11 @@ export function MyOrdersView({ walletId, accountId, onBack, onCreateOrder, onOpe
             return Number.isFinite(expiration) && expiration > Math.floor(Date.now() / 1000);
         });
         if (!hasLiveExpiration()) return undefined;
-        const t = setInterval(() => {
+        const interval = setInterval(() => {
             setNowSec(Math.floor(Date.now() / 1000));
-            if (!hasLiveExpiration()) clearInterval(t);
+            if (!hasLiveExpiration()) clearInterval(interval);
         }, 30000);
-        return () => clearInterval(t);
+        return () => clearInterval(interval);
     }, [items]);
 
     const load = useCallback(async () => {
@@ -218,7 +225,7 @@ export function MyOrdersView({ walletId, accountId, onBack, onCreateOrder, onOpe
             setLoadError(null);
         } catch {
             if (requestId !== loadRequestId.current) return;
-            setLoadError('Could not load your orders. Try again.');
+            setLoadError(t('screen.MyOrdersView.loadFailed', {}, "Couldn't load your orders. Try again."));
             setItems([]);
         }
     }, [messaging, walletId, accountId]);
@@ -235,44 +242,50 @@ export function MyOrdersView({ walletId, accountId, onBack, onCreateOrder, onOpe
             query={query}
             onQueryChange={setQuery}
             active={statusFilter !== 'all' || sortBy !== 'newest'}
-            label="Filter orders"
-            searchPlaceholder="Search"
-            searchLabel="Search orders"
+            label={t('screen.MyOrdersView.filterOrders', {}, 'Filter orders')}
+            searchPlaceholder={t('routes.addressList.search', {}, 'Search')}
+            searchLabel={t('screen.MyOrdersView.searchOrders', {}, 'Search orders')}
         >
             {/* Filter-panel dropdowns carry no visible label; each option names itself. */}
             <Select
-                aria-label="Status"
+                aria-label={t('governance.statusFilter.label', {}, 'Status')}
                 size="md"
                 value={statusFilter}
                 onChange={(event) => setStatusFilter(event.target.value)}
             >
-                <Select.Option value="all" icon={<Icon.ListIcon />}>All statuses</Select.Option>
-                <Select.Option value="open" icon={<Icon.PlayIcon />}>Open</Select.Option>
-                <Select.Option value="filled" icon={<Icon.CheckIcon />}>Filled</Select.Option>
-                <Select.Option value="cancelled" icon={<Icon.XIcon />}>Closed</Select.Option>
-                <Select.Option value="expired" icon={<Icon.HistoryIcon />}>Expired</Select.Option>
+                <Select.Option value="all" icon={<Icon.ListIcon />}>{t('governance.statusFilter.all', {}, 'All statuses')}</Select.Option>
+                <Select.Option value="open" icon={<Icon.PlayIcon />}>{t('governance.statusFilter.open', {}, 'Open')}</Select.Option>
+                <Select.Option value="filled" icon={<Icon.CheckIcon />}>{t('components.openOrdersPanel.filled', {}, 'Filled')}</Select.Option>
+                <Select.Option value="cancelled" icon={<Icon.XIcon />}>{t('governance.statusFilter.closed', {}, 'Closed')}</Select.Option>
+                <Select.Option value="expired" icon={<Icon.HistoryIcon />}>{t('mySwaps.status.expired', {}, 'Expired')}</Select.Option>
             </Select>
             <Select
-                aria-label="Sort"
+                aria-label={t('home.filter.sort', {}, 'Sort')}
                 size="md"
                 value={sortBy}
                 onChange={(event) => setSortBy(event.target.value)}
             >
-                <Select.Option value="newest" icon={<Icon.HistoryIcon />}>Newest first</Select.Option>
-                <Select.Option value="oldest" icon={<Icon.ClockIcon />}>Oldest first</Select.Option>
-                <Select.Option value="expiring" icon={<Icon.PauseIcon />}>Expiring soonest</Select.Option>
+                <Select.Option value="newest" icon={<Icon.HistoryIcon />}>{t('screen.StakingList.newestFirst', {}, 'Newest first')}</Select.Option>
+                <Select.Option value="oldest" icon={<Icon.ClockIcon />}>{t('screen.StakingList.oldestFirst', {}, 'Oldest first')}</Select.Option>
+                <Select.Option value="expiring" icon={<Icon.PauseIcon />}>{t('screen.MyOrdersView.expiringSoonest', {}, 'Expiring soonest')}</Select.Option>
             </Select>
         </ListFilterMenu>
     );
     const header = (
         <PageHeader
             onBack={onBack}
-            title="My Orders"
+            title={t('palette.navMyOrders.title', {}, 'My Orders')}
             trailing={(
                 <>
                     {filterMenu}
                     {onCreateOrder ? (
-                        <Button variant="secondary" icon={<Icon.PlusIcon />} aria-label="New order" title="New order" onClick={onCreateOrder}>
+                        <Button
+                            variant="secondary"
+                            icon={<Icon.PlusIcon />}
+                            aria-label={t('screen.MyOrdersView.newOrder', {}, 'New order')}
+                            title={t('screen.MyOrdersView.newOrder', {}, 'New order')}
+                            onClick={onCreateOrder}
+                        >
                             {null}
                         </Button>
                     ) : null}
@@ -303,7 +316,7 @@ export function MyOrdersView({ walletId, accountId, onBack, onCreateOrder, onOpe
 
     if (items === null) {
         return wrap(
-            <div role="status" aria-label="Loading orders">
+            <div role="status" aria-label={t('screen.MyOrdersView.loading', {}, 'Loading orders')}>
                 <Skeleton.List rows={5} />
             </div>,
         );
@@ -314,8 +327,8 @@ export function MyOrdersView({ walletId, accountId, onBack, onCreateOrder, onOpe
     if (loadError || items.length === 0) {
         return wrap(
             <EmptyState
-                title="No orders yet"
-                body="Orders you place on the DEX show up here across every pair."
+                title={t('screen.MyOrdersView.emptyTitle', {}, 'No orders yet')}
+                body={t('screen.MyOrdersView.emptyBody', {}, 'Orders you place on the DEX show up here across every pair.')}
             />,
         );
     }
@@ -353,7 +366,13 @@ export function MyOrdersView({ walletId, accountId, onBack, onCreateOrder, onOpe
 
     // A filter or search with no matches reads as one plain empty state.
     if (shown.length === 0) {
-        return wrap(<EmptyState title="No matching orders" body="Change or clear the filter to see more." titleAs="p" />);
+        return wrap(
+            <EmptyState
+                title={t('screen.MyOrdersView.noMatchesTitle', {}, 'No matching orders')}
+                body={t('screen.MyOrdersView.noMatchesBody', {}, 'Change or clear the filter to see more.')}
+                titleAs="p"
+            />,
+        );
     }
     const open = (it) => {
         const ref = { chainId: it.chainId, actionIndex: String(it.row.action_index) };
@@ -362,7 +381,7 @@ export function MyOrdersView({ walletId, accountId, onBack, onCreateOrder, onOpe
     };
     return wrap(
         /* Safari needs an explicit list role because this class removes list styling. */
-        <ul className={L.list} role="list" aria-label="Orders">
+        <ul className={L.list} role="list" aria-label={t('screen.MyOrdersView.orders', {}, 'Orders')}>
             {shown.map((it) => (
                 <li key={it.key} className={L.item} data-order-row={it.key}>
                     <OrderRow item={it} status={statusOf(it)} onOpen={() => open(it)} />

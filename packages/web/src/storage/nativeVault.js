@@ -38,7 +38,6 @@ import {
     VaultCorruptError,
     VaultUnavailableError,
 } from '../../../core/src/storage/backend.js';
-import { bytesToBase64, base64ToBytes } from '../../../core/src/crypto/kdf.js';
 // The shell/plugin probe lives in core so the vault bridge and the clipboard
 // bridge ask the question the same way. Two hand-rolled copies of a
 // duck-type probe is the drift was filed about, and it would show up
@@ -47,6 +46,23 @@ import {
     getNativePlugin,
     isNativeShell as coreIsNativeShell,
 } from '@xchain-wallet/core/shared/nativeShell.js';
+
+function bytesToBase64(bytes) {
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return typeof btoa === 'function'
+        ? btoa(binary)
+        : globalThis.Buffer.from(binary, 'binary').toString('base64');
+}
+
+function base64ToBytes(value) {
+    const binary = typeof atob === 'function'
+        ? atob(value)
+        : globalThis.Buffer.from(value, 'base64').toString('binary');
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return bytes;
+}
 
 /** The plugin name registered natively (`@CapacitorPlugin(name = ...)`). */
 export const PLUGIN_NAME = 'XChainVault';

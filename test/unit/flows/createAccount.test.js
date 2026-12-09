@@ -36,14 +36,17 @@ const chainRegistry = {
     get: vi.fn((id) => DESCRIPTORS[id]),
 };
 
-function makeVault({ wallet = { id: 'wallet-1', format: 'bip39' }, accounts = [] } = {}) {
+function makeVault({ wallet = { id: 'wallet-1', format: 'bip39' }, accounts = [], addresses = [] } = {}) {
     return {
         wallets: { get: vi.fn().mockResolvedValue(wallet) },
         accounts: {
             findBy: vi.fn().mockResolvedValue(accounts),
             put: vi.fn().mockResolvedValue(undefined),
         },
-        addresses: { put: vi.fn().mockResolvedValue(undefined) },
+        addresses: {
+            put: vi.fn().mockResolvedValue(undefined),
+            list: vi.fn().mockResolvedValue(addresses),
+        },
     };
 }
 
@@ -162,6 +165,30 @@ describe('createAccount', () => {
             label: 'Primary',
         });
         expect(signer.lock).not.toHaveBeenCalled();
+        // An explicit label needs no read of the wallet's addresses.
+        expect(vault.addresses.list).not.toHaveBeenCalled();
+    });
+
+    it('numbers the first address of a new account on from the other accounts of the wallet', async () => {
+        const btc = (label, extra = {}) => ({
+            id: `a-${label}`, accountId: 'acct-0', chain: 'bitcoin', network: 'mainnet', label, ...extra,
+        });
+        const vault = makeVault({
+            accounts: [{ id: 'acct-0', walletId: 'wallet-1', index: 0 }],
+            addresses: [
+                btc('BTC Address #1', { addressType: 'p2wpkh' }),
+                btc('BTC Address #2', { addressType: 'p2pkh' }),
+                // Another wallet, another network and a custom label never count.
+                btc('BTC Address #9', { accountId: 'other-wallet-acct' }),
+                btc('BTC Address #8', { network: 'testnet' }),
+                { id: 'ltc-custom', accountId: 'acct-0', chain: 'litecoin', network: 'mainnet', label: 'LTC Address #2 savings' },
+            ],
+        });
+
+        const result = await createAccount(opts(vault, makeSigner()));
+
+        expect(result.addresses.map(({ address }) => address.label)).toEqual(['BTC Address #3', 'LTC Address #1']);
+        expect(vault.addresses.list).toHaveBeenCalledTimes(1);
     });
 
     it('unlocks and always locks a password-owned signer after derivation', async () => {

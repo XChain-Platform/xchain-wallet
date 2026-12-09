@@ -115,6 +115,7 @@ function scopeFor(key) {
             listeners: new Set(),
             version: 0,
             input: null,
+            tokenPrices: new Map(),
         };
         scopes.set(key, scope);
     }
@@ -187,7 +188,7 @@ async function walkTokenBatch(messaging, chainId, addresses, chain, { sinceMs, u
             until: untilMs === null ? undefined : Math.floor(untilMs / 1000),
             limit: WALLET_HISTORY_PAGE_LIMIT,
         });
-        if (!answer || !Array.isArray(answer.actions)) throw new Error('history: unexpected answer');
+        if (!answer || !Array.isArray(answer.actions)) throw new Error('history: unexpected answer'); // i18n-ignore: developer-only response error
         let reachedHeld = false;
         for (const action of answer.actions) {
             const index = String(action?.action_index ?? '');
@@ -244,7 +245,7 @@ async function walkNativeBatch(messaging, chainId, addresses, target, { sinceMs,
                     to_height: toHeight === null ? undefined : toHeight,
                     limit: NATIVE_HISTORY_PAGE_LIMIT,
                 });
-                if (!answer || !Array.isArray(answer.transactions)) throw new Error('native history: unexpected answer');
+                if (!answer || !Array.isArray(answer.transactions)) throw new Error('native history: unexpected answer'); // i18n-ignore: developer-only response error
                 const count = Number(answer.sync?.reorg_count);
                 if (Number.isFinite(count)) {
                     if (reorgCount !== null && count !== reorgCount) { restart = true; break; }
@@ -288,7 +289,7 @@ async function walkNativeBatch(messaging, chainId, addresses, target, { sinceMs,
         }
         return { reorgCount, truncatedAtMs: oldestMs, backfilling, historyFromHeight };
     }
-    throw new Error('native history: the tracker reorganized twice during one read');
+    throw new Error('native history: the tracker reorganized twice during one read'); // i18n-ignore: developer-only consistency error
 }
 
 // Whether a route that failed is still resting: a failed or refused read
@@ -421,15 +422,24 @@ async function loadPrices(chainId, ticks, interval, sinceMs, nowMs) {
     let coinOracle = null;
     // The coin rides in every call, so each call carries the oracle series
     // its DEX prices convert through.
-    for (const group of chunks(tokens, PRICE_HISTORY_ASSETS_MAX - 1)) {
-        let answer = null;
+    const answers = await Promise.all(chunks(tokens, PRICE_HISTORY_ASSETS_MAX - 1).map(async (group) => {
         try {
-            answer = await fetchPriceHistory({ chainCoin: descriptor.coin, assets: [coinTick, ...group], interval, from });
+            return await fetchPriceHistory({
+                chainCoin: descriptor.coin,
+                assets: [coinTick, ...group],
+                interval,
+                from,
+            });
         } catch {
             // A refused or failed read is held as no series for the same TTL,
             // so the tokens read as having no price history instead of being
             // asked for again on every update.
+            return null;
         }
+    }));
+    // Promise.all preserves group order, so the first oracle series still wins
+    // deterministically while the independent requests run together.
+    for (const answer of answers) {
         if (!answer) continue;
         for (const series of answer.series) {
             const points = series.points
@@ -582,13 +592,17 @@ export function useWalletHistory({
             });
             if (chain.backfilling) backfilling = true;
         }
-        const tokenPrices = new Map();
+        const priceEntries = [];
         for (const chainId of scope.chains.keys()) {
             for (const interval of ['hour', 'day']) {
                 const held = priceStore.get(`${chainId}|${interval}`);
-                if (held) tokenPrices.set(`${chainId}|${interval}`, held);
+                if (held) priceEntries.push([`${chainId}|${interval}`, held]);
             }
         }
+        const pricesChanged = scope.tokenPrices.size !== priceEntries.length
+            || priceEntries.some(([priceKey, held]) => scope.tokenPrices.get(priceKey) !== held);
+        if (pricesChanged) scope.tokenPrices = new Map(priceEntries);
+        const tokenPrices = scope.tokenPrices;
         /**
          * A chart range asks for its own span: older history and, for a daily
          * range, the daily price series. Safe to call while rendering: the

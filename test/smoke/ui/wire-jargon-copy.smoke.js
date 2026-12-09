@@ -128,7 +128,7 @@ assert.deepEqual(hits, [], 'user-facing copy carries wire jargon:\n' + hits.join
 const multisigCreate = readFileSync(join(SHARED, 'routes', 'MultisigCreate.jsx'), 'utf8');
 assert.doesNotMatch(multisigCreate, /Classic multi-signature|SegWit multi-signature|Taproot multi-signature/,
     'the Type dropdown uses the short Classic, SegWit and Taproot labels');
-assert.match(multisigCreate, /aria-label="Share Wallet as Cosigner"/,
+assert.match(multisigCreate, /aria-label=\{t\('multisig\.share\.title', \{\}, 'Share Wallet as Cosigner'\)\}/,
     'the cosigner sharing action uses plain copy');
 
 // The en dictionary follows its own pending-block convention: "the network", never the mempool.
@@ -138,11 +138,13 @@ const mempoolKeys = Object.keys(en).filter((key) => /mempool/i.test(String(en[ke
 assert.deepEqual(mempoolKeys, [], 'en copy names the mempool; say "the network" instead');
 
 // Labels in the en dictionary say "transaction ID" and "address number", never the developer shorthand.
-const shorthandKeys = Object.keys(en).filter((key) => /\btxid\b|derivation index/i.test(String(en[key])));
+// ICU placeholders are not shown to users.
+const visibleCopy = (value) => String(value).replace(/\{[^{}]*\}/g, '');
+const shorthandKeys = Object.keys(en).filter((key) => /\btxid\b|derivation index/i.test(visibleCopy(en[key])));
 assert.deepEqual(shorthandKeys, [], 'en copy carries "txid" or "derivation index"; say "transaction ID" or "address number"');
 
 // The cosigner share labels and instructions say "account public key" and "Another wallet", never "xpub".
-const xpubKeys = Object.keys(en).filter((key) => /\bxpub\b/i.test(String(en[key])));
+const xpubKeys = Object.keys(en).filter((key) => /\bxpub\b/i.test(visibleCopy(en[key])));
 assert.deepEqual(xpubKeys, [], 'en copy says "xpub"; say "account public key" or "Another wallet"');
 
 console.log(`wire-jargon-copy: ${files.length} shared sources and ${Object.keys(en).length} en strings clean`);

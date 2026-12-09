@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
 const compPath = join(wsRoot, 'packages', 'core', 'src', 'shared', 'components', 'RawPsbtViewer.jsx');
+const englishPath = join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'screens', 'g01c.js');
 const cssPath = join(wsRoot, 'packages', 'core', 'src', 'shared', 'components', 'RawPsbtViewer.module.css');
 const signPath = join(wsRoot, 'packages', 'core', 'src', 'shared', 'approval', 'SignApproval.jsx');
 const sendPath = join(wsRoot, 'packages', 'core', 'src', 'shared', 'routes', 'Send.jsx');
@@ -40,6 +41,7 @@ assert.ok(existsSync(compPath), 'RawPsbtViewer.jsx exists');
 assert.ok(existsSync(cssPath), 'RawPsbtViewer.module.css exists');
 
 const compSrc = readFileSync(compPath, 'utf8');
+const englishSrc = readFileSync(englishPath, 'utf8');
 const cssSrc = readFileSync(cssPath, 'utf8');
 const signSrc = readFileSync(signPath, 'utf8');
 const sendSrc = readFileSync(sendPath, 'utf8');
@@ -79,13 +81,18 @@ assert.match(compSrc, /copyText\(value\)/, 'copy uses the shared clipboard path'
 assert.match(compSrc, /Copy failed: clipboard unavailable/, 'copy failure is visible in plain words');
 assert.match(
     compSrc,
-    /copyLabel\('psbt', 'Unsigned Transaction Code'\)/,
+    /copyLabel\('psbt', (?:'Unsigned Transaction Code'|t\('screen\.RawPsbtViewer\.unsignedTransactionCode', \{\}, 'Unsigned Transaction Code'\))\)/,
     'PSBT copy button labels what it copies',
 );
 assert.match(
     compSrc,
-    /copyLabel\('fields', 'Action Fields'\)/,
+    /copyLabel\('fields', t\('screen\.RawPsbtViewer\.actionFields', \{\}, 'Action Fields'\)\)/,
     'action-fields copy button labels what it copies',
+);
+assert.match(
+    englishSrc,
+    /'screen\.RawPsbtViewer\.actionFields': 'Action Fields'/,
+    'action-fields copy label keeps its English dictionary value',
 );
 
 // CSS hooks for every visible piece.

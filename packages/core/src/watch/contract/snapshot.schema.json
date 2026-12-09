@@ -35,7 +35,9 @@
             "additionalProperties": false,
             "properties": {
                 "fiatText": { "type": "string" },
-                "unitsText": { "type": "string" }
+                "unitsText": { "type": "string" },
+                "changeText": { "type": "string", "maxLength": 16 },
+                "up": { "type": "boolean" }
             }
         },
         "rows": {

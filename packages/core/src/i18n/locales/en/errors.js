@@ -50,6 +50,18 @@ const messages = {
     'vaultUnavailable.wipeWarning':
         "Don't do this unless you have your recovery phrase or an encrypted backup file to hand.",
     'vaultUnavailable.wipeConfirm': 'Type WIPE to confirm',
+    'vaultUnavailable.removeDamagedDataRegion': 'Remove the damaged wallet data',
+    'vaultUnavailable.removeDamagedDataBody':
+        "This removes the damaged wallet data from this device so you can import your wallet again. It changes nothing on the blockchain. Without your recovery phrase it can't be undone.",
+    'vaultUnavailable.removeDamagedDataAction': 'Remove Damaged Data',
+    'vaultUnavailable.removeDamagedDataFailed':
+        "Couldn't remove the damaged wallet data. Try again, or restart the app and try once more.",
+    'vaultUnavailable.clearOldWalletRegion': 'Clear what is left of the old wallet',
+    'vaultUnavailable.clearOldWalletBody':
+        'This clears the remaining record of the old wallet on this device so you can import your wallet again from its recovery phrase. It changes nothing on the blockchain. If you would rather check first whether the data comes back, use Try Again.',
+    'vaultUnavailable.clearOldWalletAction': 'Clear and Start Over',
+    'vaultUnavailable.clearOldWalletFailed':
+        "Couldn't clear the old wallet data. Try again, or restart the app and try once more.",
 
     // --- incomplete wallet data (meta without the vault) ---------
     'vaultUnavailable.incomplete.title': 'This wallet’s data is incomplete',

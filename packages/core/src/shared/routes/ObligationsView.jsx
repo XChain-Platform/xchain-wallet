@@ -14,6 +14,12 @@ import {
 } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
 import { alertsAutopayCannotSign } from '../../i18n/locales/en/alerts.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/hardwareConnect.js';
+import '../../i18n/locales/en/market.js';
+import '../../i18n/locales/en/walletMenu.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g10b.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useCoinpayObligations } from '../hooks/useCoinpayObligations.js';
 import { useNetworkOffline } from '../hooks/useNetworkOffline.js';
@@ -146,14 +152,14 @@ function ScopedObligationsView({ walletId, activeAccountId, onPay, onBack }) {
     const header = (
         <PageHeader
             onBack={onBack}
-            title="Payments Due"
+            title={t('screen.ObligationsView.title', undefined, 'Payments Due')}
             trailing={showOffline ? null : (
                 <ListFilterMenu
                     query={query}
                     onQueryChange={setQuery}
-                    searchPlaceholder="Search"
-                    searchLabel="Search payments due"
-                    label="Filter payments due"
+                    searchPlaceholder={t('routes.addressList.search', undefined, 'Search')}
+                    searchLabel={t('screen.ObligationsView.searchLabel', undefined, 'Search payments due')}
+                    label={t('screen.ObligationsView.filterLabel', undefined, 'Filter payments due')}
                 />
             )}
         />
@@ -165,16 +171,13 @@ function ScopedObligationsView({ walletId, activeAccountId, onPay, onBack }) {
                 notices={(
                     <>
                         {autopayArmed ? (
-                            <p className={styles.hint}>
-                                Auto pay is armed for {autopayStatus.armed} order{autopayStatus.armed === 1 ? '' : 's'}:
-                                confirmed matches are paid automatically while the wallet stays unlocked.
-                            </p>
+                            <p className={styles.hint}>{t('screen.ObligationsView.autopayArmed', {
+                                count: autopayStatus.armed,
+                            }, 'Auto pay is armed for {count, plural, one {# order} other {# orders}}: confirmed matches are paid automatically while the wallet stays unlocked.')}</p>
                         ) : null}
                         {autopayDisarmed ? (
                             <StatusMessage variant="error" className={styles.hint}>
-                                Auto pay is disarmed: this wallet has auto pay orders but cannot sign
-                                right now. Unlock the wallet with your password to re-arm it, or pay
-                                matches manually from this queue.
+                                {t('screen.ObligationsView.autopayDisarmed', undefined, "Auto pay is disarmed: this wallet has auto pay orders but can't sign right now. Unlock the wallet with your password to re-arm it, or pay matches manually from this queue.")}
                             </StatusMessage>
                         ) : null}
                         {scanError && !offline ? (
@@ -182,31 +185,37 @@ function ScopedObligationsView({ walletId, activeAccountId, onPay, onBack }) {
                         ) : null}
                         {incomplete && !offline ? (
                             <StatusMessage variant="error" className={styles.hint}>
-                                Couldn't load every payment due. Older payments may be missing from this list.
+                                {t('screen.ObligationsView.incompleteError', undefined, "Couldn't load every payment due. Older payments may be missing from this list.")}
                             </StatusMessage>
                         ) : null}
                     </>
                 )}
             >
                 {showOffline ? (
-                    <OfflineEmptyState body="Payments due load when the connection returns." onRetry={recheck} />
+                    <OfflineEmptyState body={t('screen.ObligationsView.offlineBody', undefined, 'Payments due load when the connection returns.')} onRetry={recheck} />
                 ) : null}
 
                 {!showOffline && scanning && obligations.length === 0 ? (
-                    <p className={styles.hint}>Scanning for payments due…</p>
+                    <p className={styles.hint}>{t('screen.CoinpayForm.scanningPayments', undefined, 'Scanning for payments due…')}</p>
                 ) : null}
 
                 {!showOffline && !scanError && !incomplete && due.length === 0 && !(scanning && obligations.length === 0) ? (
-                    <EmptyState title="No payments due" body="Matched orders that need a coin payment appear here." />
+                    <EmptyState
+                        title={t('screen.ObligationsView.emptyTitle', undefined, 'No payments due')}
+                        body={t('screen.ObligationsView.emptyBody', undefined, 'Matched orders that need a coin payment appear here.')}
+                    />
                 ) : null}
 
                 {!showOffline && due.length > 0 && visible.length === 0 ? (
-                    <EmptyState title="No matching payments" body="Matching payments appear here after you change the search." />
+                    <EmptyState
+                        title={t('screen.ObligationsView.noMatchesTitle', undefined, 'No matching payments')}
+                        body={t('screen.ObligationsView.noMatchesBody', undefined, 'Matching payments appear here after you change the search.')}
+                    />
                 ) : null}
 
                 {visible.length > 0 ? (
                     /* Safari needs an explicit list role because this class removes list styling. */
-                    <ul className={styles.list} role="list" aria-label="Payments due">
+                    <ul className={styles.list} role="list" aria-label={t('walletMenu.row.paymentsDue', undefined, 'Payments due')}>
                         {visible.map((o) => (
                             <li key={rowKey(o)} className={styles.item}>
                                 <DueRow row={o} side={sides.sideFor(o)} onPay={onPay} />
@@ -230,8 +239,13 @@ function amountLabelFor(row) {
     // "0.5" is half a coin and "10" is ten coins (see obligationBaseUnits).
     const coinText = baseUnitsToCoinText(obligationBaseUnits(row.coinAmount));
     return coinText != null
-        ? `${coinText} ${ticker || 'coins'}`
-        : `${String(row.coinAmount ?? '?')} base units`;
+        ? t('hardwareConnect.accounts.amount', {
+            amount: coinText,
+            ticker: ticker || t('screen.CoinpayForm.coins', undefined, 'coins'),
+        }, '{amount} {ticker}')
+        : t('screen.CoinpayForm.baseUnits', {
+            amount: String(row.coinAmount ?? '?'),
+        }, '{amount} base units');
 }
 
 function coinTickerFor(chainId) {
@@ -361,7 +375,9 @@ function DueRing({ row, side }) {
             mark="clock"
             status={urgent ? 'at-risk' : 'open'}
             caption={time}
-            label={time ? `${time} left to pay` : 'No deadline reported'}
+            label={time
+                ? t('screen.ObligationsView.timeLeftToPay', { time }, '{time} left to pay')
+                : t('screen.ObligationsView.noDeadline', undefined, 'No deadline reported')}
         />
     );
 }
@@ -369,18 +385,18 @@ function DueRing({ row, side }) {
 function DueRow({ row, side, onPay }) {
     const descriptor = chainRegistry.get(row.chainId);
     const coinTick = coinTickerFor(row.chainId);
-    const pay = `Pay ${amountLabelFor(row)}`;
+    const pay = t('screen.ObligationsView.payAmount', { amount: amountLabelFor(row) }, 'Pay {amount}');
     const time = shortTimeLeft(row.secondsLeft);
     let title;
     if (side) {
-        title = `Buying ${boughtText(side)}`;
+        title = t('screen.ObligationsView.buyingAmount', { amount: boughtText(side) }, 'Buying {amount}');
     } else if (side === null) {
-        title = 'Buying tokens';
+        title = t('screen.ObligationsView.buyingTokens', undefined, 'Buying tokens');
     } else {
         // Still reading what this payment buys: say so, never a guess.
         title = (
             <span className={styles.titleLoading} data-loading="bought-side">
-                Buying
+                {t('market.trade.buying', undefined, 'Buying')}
                 <Skeleton shape="text" width="5em" className={styles.titleSkeleton} />
             </span>
         );
@@ -390,7 +406,12 @@ function DueRow({ row, side, onPay }) {
     else if (descriptor) leading = <ChainBadge descriptor={descriptor} size="sm" showName={false} />;
     const cannotSign = row.attention === 'autopay-cannot-sign';
     const attentionCopy = cannotSign ? alertsAutopayCannotSign : null;
-    const named = [typeof title === 'string' ? title : 'Buying', pay, attentionCopy, time ? `${time} left` : null]
+    const named = [
+        typeof title === 'string' ? title : t('market.trade.buying', undefined, 'Buying'),
+        pay,
+        attentionCopy,
+        time ? t('screen.ObligationsView.timeLeft', { time }, '{time} left') : null,
+    ]
         .filter(Boolean).join(', ');
     return (
         <ListRow

@@ -18,6 +18,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { createPortal } from 'react-dom';
 import { t } from '../../../i18n/index.js';
 import '../../../i18n/locales/en/common.js';
+import '../../../i18n/locales/en/screens/g01b.js';
 import '../../../i18n/locales/en/send.js';
 import '../../../i18n/locales/en/ui.js';
 import { defaultRegistry } from '../../../registry/index.js';
@@ -376,7 +377,14 @@ function CoinControl({ entry, entryKey, descriptor, ticker, disabled, coinsNote 
                                                     ) : null}
                                                 </span>
                                                 <small>
-                                                    <AddressText address={String(utxo?.txid || 'Unknown transaction')} size="sm" />
+                                                    <AddressText
+                                                        address={String(utxo?.txid || t(
+                                                            'screen.AdvancedSection.unknownTransaction',
+                                                            {},
+                                                            'Unknown transaction',
+                                                        ))}
+                                                        size="sm"
+                                                    />
                                                     :{utxo?.vout ?? '?'}
                                                 </small>
                                             </span>

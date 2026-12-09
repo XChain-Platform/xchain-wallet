@@ -134,12 +134,12 @@ describe('coin-paid dispenser priced below the dust floor', () => {
         expect(await buyButton()).toBeEnabled();
     });
 
-    it('says the dispenser cannot be bought from as priced when its escrow can never clear the floor', async () => {
+    it('says the dispenser can\'t be bought from as priced when its escrow can never clear the floor', async () => {
         mount(DUST_PRICED_SPARSE);
         await fillsInput();
         const block = await screen.findByTestId('buy-dust-block');
         expect(block).toHaveTextContent(
-            'This dispenser cannot be bought from as priced: every payment it can still '
+            'This dispenser can\'t be bought from as priced: every payment it can still '
             + 'pay out prices below the 0.001 DOGE minimum the network will relay.',
         );
         // No fill count fixes it: the floor is unreachable however Fills is set.

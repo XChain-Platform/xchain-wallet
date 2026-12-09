@@ -26,6 +26,7 @@ import { StatusMessage } from '../../ui/StatusMessage.jsx';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/demo.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/screens/g02b.js';
 import { isDemoWallet } from '../../flows/demoMode.js';
 import { demoMessaging } from '../../flows/demoFixtures.js';
 import { exitDemoWallet } from '../utils/demoGraduation.js';
@@ -92,7 +93,7 @@ export function useDemoGuard(walletId, { onBack } = {}) {
             setConfirmOpen(false);
             onBack?.();
         } catch {
-            setError('Could not exit demo mode. Please try again.');
+            setError(t('screen.useDemoGuard.exitFailed', undefined, "Couldn't exit demo mode. Please try again."));
         } finally {
             setBusy(false);
         }

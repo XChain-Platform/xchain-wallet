@@ -377,7 +377,7 @@ describe('wallet list metadata forms', () => {
                     state: { owner: 'bc1qother', edit_resolution_active: true, current_list: [MEMBER] },
                 })),
             });
-            expect(await screen.findByText(/is not an address in this wallet/i)).toBeTruthy();
+            expect(await screen.findByText(/isn't an address in this wallet/i)).toBeTruthy();
             const action = screen.getByRole('button', { name: 'Share List' });
             expect(action.disabled).toBe(false);
             fireEvent.click(action);

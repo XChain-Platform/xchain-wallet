@@ -18,11 +18,10 @@ import { useLearnMode } from '../hooks/useLearnMode.js';
 import styles from './LearnNote.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/g01b.js';
 
 const DOCS_URL = 'https://docs.xchain.io/components/wallet/security#sign-screen-safety-rails';
 const DISMISSED_KEY_PREFIX = 'xc:learn-note:dismissed:';
-const DISMISS_LABEL = 'Dismiss learn note';
-const LEARN_MORE_TEXT = 'Learn more';
 
 function dismissalKey(variant) {
     return `${DISMISSED_KEY_PREFIX}${variant}`;
@@ -52,16 +51,32 @@ export function LearnNote({ variant = 'action', chainLabel, title = t('component
 
     if (!enabled || dismissedKey === key || readDismissed(key)) return null;
 
-    // Callers may pass an icon element as the chain label; only text joins the sentence.
-    const network = typeof chainLabel === 'string' && chainLabel ? `the ${chainLabel} network` : 'the network';
     let body = children;
     if (!body) {
         if (variant === 'message') {
-            body = 'Only sign text you understand because its signature proves your approval without moving coins or paying a fee.';
+            body = t(
+                'screen.LearnNote.messageBody',
+                {},
+                'Only sign text you understand because its signature proves your approval without moving coins or paying a fee.',
+            );
         } else if (variant === 'psbt') {
-            body = 'Check every input and output before approving because another app, not your wallet, built this transaction.';
+            body = t(
+                'screen.LearnNote.psbtBody',
+                {},
+                'Check every input and output before approving because another app, not your wallet, built this transaction.',
+            );
+        } else if (typeof chainLabel === 'string' && chainLabel) {
+            body = t(
+                'screen.LearnNote.actionNetworkBody',
+                { chainLabel },
+                "Check the amounts and addresses before approving on the {chainLabel} network because a broadcast transaction can't be recalled.",
+            );
         } else {
-            body = `Check the amounts and addresses before approving on ${network} because a broadcast transaction cannot be recalled.`;
+            body = t(
+                'screen.LearnNote.actionBody',
+                {},
+                "Check the amounts and addresses before approving on the network because a broadcast transaction can't be recalled.",
+            );
         }
     }
 
@@ -81,12 +96,12 @@ export function LearnNote({ variant = 'action', chainLabel, title = t('component
             title={title}
             testId="learn-note"
             onDismiss={dismiss}
-            dismissLabel={DISMISS_LABEL}
+            dismissLabel={t('screen.LearnNote.dismissLearnNote', {}, 'Dismiss learn note')}
         >
             <p className={styles.body} data-learn-note-body="">
                 {body}{' '}
                 <a href={DOCS_URL} target="_blank" rel="noopener noreferrer">
-                    {LEARN_MORE_TEXT} <span aria-hidden="true">↗</span>
+                    {t('screen.LearnNote.learnMore', {}, 'Learn more')} <span aria-hidden="true">↗</span>
                 </a>
             </p>
         </Notice>

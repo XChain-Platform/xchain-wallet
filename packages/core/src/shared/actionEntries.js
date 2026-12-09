@@ -43,14 +43,23 @@
 
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/actionsMenu.js';
+import '../i18n/locales/en/home.js';
+import '../i18n/locales/en/issue.js';
+import '../i18n/locales/en/market.js';
+import '../i18n/locales/en/palette.js';
+import '../i18n/locales/en/routes.js';
+import '../i18n/locales/en/screens/g07.js';
+import '../i18n/locales/en/screens/g09.js';
+import '../i18n/locales/en/screens/g13.js';
+import '../i18n/locales/en/screens/g14.js';
+import '../i18n/locales/en/walletMenu.js';
 
 /**
  * @typedef {Object} ActionEntryDef
  * @property {string} id            Stable entry id, also the ActionsMenu key.
  * @property {string} handler       Name of the handler prop that arms it.
- * @property {string} [label]       Button label.
- * @property {string} [labelKey]    Translation key used in place of label.
- * @property {string} description   One-line explanation under the label.
+ * @property {string} labelKey      Translation key for the button label.
+ * @property {string} descriptionKey Translation key for the explanation.
  */
 
 /**
@@ -62,146 +71,146 @@ export const ACTION_ENTRY_DEFS = Object.freeze([
     {
         id: 'issue',
         handler: 'onIssue',
-        label: 'Issue token',
-        description: 'Choose a template for a new token, including full custom settings.',
+        labelKey: 'actionsMenu.issueLabel',
+        descriptionKey: 'actionsMenu.issueDescription',
     },
     {
         id: 'mint',
         handler: 'onMint',
-        label: 'Mint',
-        description: 'Mint additional supply of a token you own.',
+        labelKey: 'routes.manageToken.mint',
+        descriptionKey: 'actionsMenu.mintDescription',
     },
     {
         id: 'destroy',
         handler: 'onDestroy',
-        label: 'Destroy',
-        description: 'Burn part of your balance. This is irreversible.',
+        labelKey: 'routes.manageToken.destroy',
+        descriptionKey: 'actionsMenu.destroyDescription',
     },
     {
         id: 'sweep',
         handler: 'onSweep',
-        label: 'Sweep address',
-        description: 'Move every token balance and ownership from one address to a destination, optionally force-closing its open offers.',
+        labelKey: 'palette.createSweep.title',
+        descriptionKey: 'actionsMenu.sweepDescription',
     },
     {
         id: 'lock',
         handler: 'onLock',
-        label: 'Lock',
-        description: 'Permanently lock one or more settings on a token you own (supply, minting, description, and more).',
+        labelKey: 'screen.SleepForm.lock',
+        descriptionKey: 'actionsMenu.lockDescription',
     },
     {
         id: 'description',
         handler: 'onUpdateDescription',
-        label: 'Update description',
-        description: 'Change a token\'s on-chain description.',
+        labelKey: 'screen.TokenAdminForm.updateDescription',
+        descriptionKey: 'actionsMenu.descriptionDescription',
     },
     {
         id: 'transfer',
         handler: 'onTransferOwnership',
-        label: 'Transfer ownership',
-        description: 'Hand token ownership to another address.',
+        labelKey: 'issue.section.ownership',
+        descriptionKey: 'actionsMenu.transferDescription',
     },
     {
         id: 'broadcast',
         handler: 'onBroadcast',
-        label: 'Announce',
-        description: 'Publish text, oracle value, or feed reference on-chain.',
+        labelKey: 'routes.manageToken.broadcast',
+        descriptionKey: 'actionsMenu.broadcastDescription',
     },
     {
         id: 'oracle',
         handler: 'onPublishOraclePrice',
-        label: 'My oracle',
-        description: 'Publish what your token is worth in a currency so dispensers can sell at that rate.',
+        labelKey: 'walletMenu.row.myOracle',
+        descriptionKey: 'actionsMenu.oracleDescription',
     },
     {
         id: 'dispenser',
         handler: 'onCreateDispenser',
-        label: 'Create dispenser',
-        description: 'Open a vending machine that sells your token for coin or fiat.',
+        labelKey: 'walletMenu.row.createDispenser',
+        descriptionKey: 'actionsMenu.dispenserDescription',
     },
     {
         id: 'dispensers-list',
         handler: 'onMyDispensers',
         labelKey: 'actionsMenu.myDispensers',
-        description: 'Manage dispensers you have opened: view and cancel.',
+        descriptionKey: 'actionsMenu.dispensersListDescription',
     },
     {
         id: 'dispenser-explorer',
         handler: 'onBrowseDispensers',
-        label: 'Browse dispensers',
-        description: 'Search for open dispensers by token or address.',
+        labelKey: 'walletMenu.row.browseDispensers',
+        descriptionKey: 'actionsMenu.dispenserExplorerDescription',
     },
     {
         id: 'dividend',
         handler: 'onPayDividend',
-        label: 'Pay dividend',
-        description: 'Pay a dividend to all holders of a token, split proportionally by how much they hold.',
+        labelKey: 'screen.DividendForm.payDividend',
+        descriptionKey: 'actionsMenu.dividendDescription',
     },
     {
         id: 'airdrop',
         handler: 'onAirdrop',
-        label: 'Airdrop tokens',
-        description: 'Distribute a token to a pasted or uploaded list of addresses.',
+        labelKey: 'actionsMenu.airdropLabel',
+        descriptionKey: 'actionsMenu.airdropDescription',
     },
     {
         id: 'coinpay',
         handler: 'onPayCoinpay',
-        label: 'Pay for a matched order',
-        description: 'Finish a matched order by paying the coin side.',
+        labelKey: 'actionsMenu.coinpayLabel',
+        descriptionKey: 'actionsMenu.coinpayDescription',
     },
     {
         id: 'swap',
         handler: 'onSwap',
-        label: 'Swap tokens',
-        description: 'All-or-nothing token-pair swap (both sides complete together or neither does): no native coin, no follow-up payment needed.',
+        labelKey: 'walletMenu.row.swapTokens',
+        descriptionKey: 'actionsMenu.swapDescription',
     },
     {
         id: 'create-order',
         handler: 'onCreateOrder',
-        label: 'Create order',
-        description: 'Place an order to trade at the price you set, token for token or token for coin (such as BTC), with an optional expiry and allow/block lists.',
+        labelKey: 'walletMenu.row.createOrder',
+        descriptionKey: 'actionsMenu.createOrderDescription',
     },
     {
         id: 'my-orders',
         handler: 'onMyOrders',
-        label: 'My orders',
-        description: 'View, edit, and cancel your open orders across every pair.',
+        labelKey: 'walletMenu.row.myOrders',
+        descriptionKey: 'actionsMenu.myOrdersDescription',
     },
     {
         id: 'my-swaps',
         handler: 'onMySwaps',
-        label: 'My swaps',
-        description: 'View, edit, and cancel your open swaps across every pair.',
+        labelKey: 'walletMenu.row.mySwaps',
+        descriptionKey: 'actionsMenu.mySwapsDescription',
     },
     {
         id: 'publish-file',
         handler: 'onPublishFile',
-        label: 'Publish file',
-        description: 'Store a file on the chain: public, or encrypted so only holders of your token can open it.',
+        labelKey: 'walletMenu.row.publishFile',
+        descriptionKey: 'actionsMenu.publishFileDescription',
     },
     {
         id: 'link',
         handler: 'onLink',
-        label: 'Link cross-chain actions',
-        description: 'Connect two existing actions on different chains so History shows them as linked.',
+        labelKey: 'actionsMenu.linkLabel',
+        descriptionKey: 'actionsMenu.linkDescription',
     },
     {
         id: 'batch',
         handler: 'onBatch',
-        label: 'Batch',
-        description: 'Bundle several actions on one chain into a single transaction. Not all-or-nothing: each action confirms or fails on its own. Issue one new token plus as many of its subtokens as you like, mint each token at most once, and add at most one contract deploy, up to 250 actions; no nested batches.',
+        labelKey: 'walletMenu.row.batch',
+        descriptionKey: 'actionsMenu.batchDescription',
     },
     {
         id: 'cross-chain-swap',
         handler: 'onCrossChainSwap',
-        label: 'Cross-chain swap',
-        description: 'Open a swap that gives a token on one chain and gets a token on another. Both sides settle together (all-or-nothing) when a counterparty fills the offer.',
+        labelKey: 'walletMenu.row.crossChainSwap',
+        descriptionKey: 'actionsMenu.crossChainSwapDescription',
     },
     {
         id: 'cross-chain-order',
         handler: 'onCrossChainOrder',
-        label: 'Cross-chain order',
-        description: 'Place a limit order that gives a token on one chain and gets a token on another. It waits on the network\'s order book and fills automatically, possibly in parts.',
+        labelKey: 'walletMenu.row.crossChainOrder',
+        descriptionKey: 'actionsMenu.crossChainOrderDescription',
     },
     // The two XBRIDGE surfaces (ISSUE v7 settings, and the move itself).
     // Defined once here, not per shell, so the description cannot drift between
@@ -209,80 +218,80 @@ export const ACTION_ENTRY_DEFS = Object.freeze([
     {
         id: 'bridge-move',
         handler: 'onBridgeMove',
-        label: 'Move across chains',
-        description: 'Move a token to another chain. The credit on the far chain cannot be undone or redirected.',
+        labelKey: 'walletMenu.row.moveAcrossChains',
+        descriptionKey: 'actionsMenu.bridgeMoveDescription',
     },
     {
         id: 'bridge-settings',
         handler: 'onBridgeSettings',
-        label: 'Bridge settings',
-        description: 'Open a token you issued to the bridge, raise the confirmation depth it needs, or freeze both forever.',
+        labelKey: 'palette.createBridgeSettings.title',
+        descriptionKey: 'actionsMenu.bridgeSettingsDescription',
     },
     {
         id: 'multisig-create',
         handler: 'onMultisigCreate',
-        label: 'Create multisig',
-        description: 'Set up a shared wallet that requires multiple people to approve each payment. Bitcoin only at launch.',
+        labelKey: 'screen.MultisigCreate.labelCreateMultisig',
+        descriptionKey: 'actionsMenu.multisigCreateDescription',
     },
     {
         id: 'multisig-sign',
         handler: 'onMultisigSign',
-        label: 'Multisig sessions',
-        description: 'Collect approvals for a shared-wallet payment. Add your signature to complete or advance the signing round.',
+        labelKey: 'walletMenu.row.multisigSigning',
+        descriptionKey: 'actionsMenu.multisigSignDescription',
     },
     {
         id: 'governance-polls',
         handler: 'onVoteGovernance',
-        label: 'Governance',
-        description: 'Create and vote on token-weighted polls, and delegate your voting weight.',
+        labelKey: 'walletMenu.group.governance',
+        descriptionKey: 'actionsMenu.governancePollsDescription',
     },
     {
         id: 'bet-markets',
         handler: 'onBetting',
-        label: 'Prediction markets',
-        description: 'Browse prediction markets, buy and track positions, or run a market of your own as its oracle.',
+        labelKey: 'walletMenu.row.betting',
+        descriptionKey: 'actionsMenu.betMarketsDescription',
     },
     {
         id: 'cosigner-accounts',
         handler: 'onCoSignerAccounts',
-        label: 'Agent accounts',
-        description: 'Share a 2-of-2 address with an automated agent. This wallet co-signs each request that fits the policy you set. Bitcoin only at launch.',
+        labelKey: 'palette.navCoSignerAccounts.title',
+        descriptionKey: 'actionsMenu.cosignerAccountsDescription',
     },
     {
         id: 'contacts',
         handler: 'onContacts',
-        label: 'Contacts',
-        description: 'Local address book: label counterparties, quick-compose to saved recipients.',
+        labelKey: 'walletMenu.row.contacts',
+        descriptionKey: 'actionsMenu.contactsDescription',
     },
     {
         id: 'sign-message',
         handler: 'onSignMessage',
-        label: 'Sign message',
-        description: 'Sign an arbitrary message with one of your addresses to prove ownership.',
+        labelKey: 'walletMenu.row.signMessage',
+        descriptionKey: 'actionsMenu.signMessageDescription',
     },
     {
         id: 'verify-signature',
         handler: 'onVerifySignature',
-        label: 'Verify signature',
-        description: 'Verify a signature from any address, your own or someone else\'s.',
+        labelKey: 'walletMenu.row.verifySignature',
+        descriptionKey: 'actionsMenu.verifySignatureDescription',
     },
     {
         id: 'sign-psbt',
         handler: 'onSignPsbt',
-        label: 'Sign transaction',
-        description: 'Paste an unsigned transaction (hex / base64) and sign it with one of your keys.',
+        labelKey: 'walletMenu.row.signTransaction',
+        descriptionKey: 'actionsMenu.signPsbtDescription',
     },
     {
         id: 'lock-address',
         handler: 'onLockAddress',
-        label: 'Lock this address',
-        description: 'Safety freeze: block all actions from this address until a chosen block. One-way until it unlocks.',
+        labelKey: 'actionsMenu.lockAddressLabel',
+        descriptionKey: 'actionsMenu.lockAddressDescription',
     },
     {
         id: 'pair-signer',
         handler: 'onPairSigner',
-        label: 'Pair hardware wallet',
-        description: 'Add a Trezor or Ledger to this wallet.',
+        labelKey: 'actionsMenu.pairSignerLabel',
+        descriptionKey: 'actionsMenu.pairSignerDescription',
     },
 ]);
 
@@ -293,7 +302,7 @@ export const ACTION_ENTRY_DEFS = Object.freeze([
 export const ACTION_GROUPS = Object.freeze([
     {
         id: 'tokens',
-        label: 'Tokens',
+        labelKey: 'home.tabs.tokens',
         entryIds: Object.freeze([
             'issue', 'mint', 'destroy', 'sweep', 'lock', 'description',
             'transfer', 'broadcast', 'oracle', 'dispenser', 'dispensers-list',
@@ -302,14 +311,14 @@ export const ACTION_GROUPS = Object.freeze([
     },
     {
         id: 'markets',
-        label: 'Markets',
+        labelKey: 'market.listRegion',
         entryIds: Object.freeze([
             'coinpay', 'swap', 'create-order', 'my-orders', 'my-swaps',
         ]),
     },
     {
         id: 'workflows',
-        label: 'Publishing and multi-chain',
+        labelKey: 'actionsMenu.groupWorkflows',
         entryIds: Object.freeze([
             'publish-file', 'link', 'batch', 'cross-chain-swap',
             'cross-chain-order', 'bridge-move',
@@ -318,7 +327,7 @@ export const ACTION_GROUPS = Object.freeze([
     },
     {
         id: 'shared-control',
-        label: 'Communities and shared wallets',
+        labelKey: 'actionsMenu.groupSharedControl',
         entryIds: Object.freeze([
             'multisig-create', 'multisig-sign', 'governance-polls',
             'bet-markets', 'cosigner-accounts',
@@ -326,7 +335,7 @@ export const ACTION_GROUPS = Object.freeze([
     },
     {
         id: 'wallet-tools',
-        label: 'Wallet tools',
+        labelKey: 'actionsMenu.groupWalletTools',
         entryIds: Object.freeze([
             'contacts', 'sign-message', 'verify-signature', 'sign-psbt',
             'lock-address', 'pair-signer',
@@ -345,8 +354,6 @@ export const ACTION_GROUPS = Object.freeze([
 // Default FALSE, matching shellCapabilities.js: a shell opts IN to a
 // power it has. A default of true would silently promise Trezor support
 // to the next host that forgets to declare itself.
-const PAIR_SIGNER_LEDGER_ONLY = 'Add a Ledger to this wallet. Trezor pairing is available in the XChain web and desktop wallets.';
-
 /**
  * Build the Actions menu entries for a shell.
  *
@@ -370,12 +377,16 @@ export function buildActionEntries(handlers = {}, capabilities = {}) {
         .filter(({ def }) => def)
         .map(({ def, group }) => ({
             id: def.id,
-            label: def.labelKey ? t(def.labelKey) : def.label,
+            label: t(def.labelKey),
             description: def.id === 'pair-signer' && !pairsTrezor
-                ? PAIR_SIGNER_LEDGER_ONLY
-                : def.description,
+                ? t(
+                    'actionsMenu.pairSignerLedgerOnly',
+                    undefined,
+                    'Add a Ledger to this wallet. Trezor pairing is available in the XChain web and desktop wallets.',
+                )
+                : t(def.descriptionKey),
             group: group.id,
-            groupLabel: group.label,
+            groupLabel: t(group.labelKey),
             onSelect: handlers[def.handler],
         }))
         .filter((e) => typeof e.onSelect === 'function');

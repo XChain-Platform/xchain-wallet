@@ -19,6 +19,10 @@
 
 import { useEffect, useState } from 'react';
 import { EmptyState, FormPage, PageHeader, Screen, StatusMessage } from '@xchain-wallet/core/ui';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/g10c.js';
+import '../../i18n/locales/en/screens/pinned21.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { markOrderCancelBroadcast } from '../utils/orderCancelMarks.js';
 import { loadOrderDetail } from './OrderDetail.jsx';
@@ -48,24 +52,41 @@ export function OrderActionRoute({ type, walletId, accountId, chainId, actionInd
         return () => { cancelled = true; };
     }, [messaging, walletId, accountId, chainId, actionIndex]);
 
-    const title = type === 'edit' ? 'Edit Order' : 'Cancel Order';
-    const label = type === 'edit' ? 'Edit order' : 'Cancel order';
+    const title = type === 'edit'
+        ? t('components.placeOrderPanel.editOrder', {}, 'Edit Order')
+        : t('components.openOrdersPanel.cancelOrder2', {}, 'Cancel Order');
+    const label = type === 'edit'
+        ? t('screen.OrderActionForms.editOrderLabel', {}, 'Edit order')
+        : t('screen.OrderActionForms.cancelOrderLabel', {}, 'Cancel order');
     const page = (status, body = null) => (
         <Screen variant={variant} header={<PageHeader onBack={onBack} title={title} />}>
             <FormPage as="div" label={label} status={status}>{body}</FormPage>
         </Screen>
     );
 
-    if (data === undefined) return page(<StatusMessage variant="status">Loading order…</StatusMessage>);
+    if (data === undefined) {
+        return page(<StatusMessage variant="status">{t('screen.OrderActionForms.loadingOrder', {}, 'Loading order…')}</StatusMessage>);
+    }
     const item = data.item;
     // A failed read shows the plain not-found state, as Order detail does:
     // the reachability banner reports network trouble once (G91).
-    if (!item) return page(null, <EmptyState title="Order not found" body="It may not be indexed yet." />);
+    if (!item) {
+        return page(null, (
+            <EmptyState
+                title={t('screen.OrderActionForms.orderNotFoundTitle', {}, 'Order not found')}
+                body={t('screen.OrderActionForms.orderNotFoundBody', {}, 'It may not be indexed yet.')}
+            />
+        ));
+    }
     // Only the address that placed the order can sign its edit or cancel.
     if (!item.owner) {
         return page(
             <StatusMessage variant="error">
-                This order was placed by an address that is not in this wallet, so this wallet cannot change it.
+                {t(
+                    'screen.pinned21.order.notOwned',
+                    undefined,
+                    "This order was placed by an address that isn't in this wallet, so this wallet can't change it.",
+                )}
             </StatusMessage>,
         );
     }

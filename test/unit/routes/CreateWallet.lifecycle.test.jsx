@@ -172,7 +172,7 @@ describe('CreateWallet lifecycle guards', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Create Wallet' }));
 
         const error = await screen.findByRole('alert', { name: 'Form errors' });
-        expect(error).toHaveTextContent('Word 6 does not match your written copy.');
+        expect(error).toHaveTextContent('Word 6 doesn\'t match your written copy.');
         expect(error).not.toHaveTextContent('absent');
         // Only the wrong word is outlined; the right ones stay clean.
         expect(screen.getByLabelText('Word 6')).toHaveAttribute('aria-invalid', 'true');
@@ -187,7 +187,7 @@ describe('CreateWallet lifecycle guards', () => {
         expect(readActiveWallet()).toBe('wallet-1');
     });
 
-    it('does not persist a wallet when the flow is abandoned before verification', () => {
+    it('doesn\'t persist a wallet when the flow is abandoned before verification', () => {
         const importMnemonic = vi.fn();
         const view = render(wallet({ importMnemonic }));
         enterPasswordStep();
@@ -198,7 +198,7 @@ describe('CreateWallet lifecycle guards', () => {
         expect(readActiveWallet()).toBeNull();
     });
 
-    it('does not persist when the verification step has no quiz positions', async () => {
+    it('doesn\'t persist when the verification step has no quiz positions', async () => {
         mocks.pickQuizPositions.mockReturnValue([]);
         const importMnemonic = vi.fn();
         render(wallet({ importMnemonic }));
@@ -208,14 +208,14 @@ describe('CreateWallet lifecycle guards', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Create Wallet' }));
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'Recovery phrase verification could not start. Go back and try again.',
+            'Recovery phrase verification couldn\'t start. Go back and try again.',
         );
         expect(importMnemonic).not.toHaveBeenCalled();
         expect(mocks.nextPaint).not.toHaveBeenCalled();
     });
 
     it('recovers from a rejected paint wait without leaving the screen busy', async () => {
-        mocks.nextPaint.mockRejectedValue(new Error('Could not prepare wallet creation'));
+        mocks.nextPaint.mockRejectedValue(new Error('Couldn\'t prepare wallet creation'));
         const importMnemonic = vi.fn();
         render(wallet({ importMnemonic }));
         enterPasswordStep();
@@ -224,7 +224,7 @@ describe('CreateWallet lifecycle guards', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Create Wallet' }));
 
-        expect(await screen.findByRole('alert')).toHaveTextContent('Could not prepare wallet creation');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn\'t prepare wallet creation');
         expect(screen.getByRole('button', { name: 'Create Wallet' })).toBeEnabled();
         expect(importMnemonic).not.toHaveBeenCalled();
     });

@@ -239,7 +239,7 @@ describe('CoinpayForm Payment section', () => {
     it('marks an expired payment in the pill', async () => {
         mount(named, makeMessaging([obligation('648', '10', now() - 60)]));
         await screen.findByRole('form', { name: 'Selected payment' });
-        expect(screen.getByText('Time left').nextElementSibling.textContent).toBe('Expired, do not pay');
+        expect(screen.getByText('Time left').nextElementSibling.textContent).toBe('Expired, don\'t pay');
     });
 
     it('shows You get loading while the match is read, with You pay and the rows already drawn', async () => {
@@ -263,7 +263,7 @@ describe('CoinpayForm Payment section', () => {
         expect(screen.getByText('You pay', { selector: 'dt' })).toBeInTheDocument();
     });
 
-    it('hides You get rather than guess when the match does not fit this payment', async () => {
+    it('hides You get rather than guess when the match doesn\'t fit this payment', async () => {
         const messaging = mount(named, makeMessaging([obligation('648')], {
             getActionByIndex: vi.fn(() => Promise.resolve(matchDetail('648', { coinAmount: '9' }))),
         }));

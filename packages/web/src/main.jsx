@@ -12,6 +12,7 @@
 // the root `index.html`. Imports tokens.css once at the entry so the
 // design-token custom properties install on `:root` for every route.
 
+import './bootCsp.js';
 import { createRoot } from 'react-dom/client';
 import { defaultRegistry } from '../../core/src/registry/index.js';
 import { enableLocaleChunkRetry } from '../../core/src/i18n/index.js';
@@ -23,15 +24,15 @@ import {
     floorFailureMessage,
     floorStaleMessage,
 } from './platform/webviewFloor.js';
-import { BROKEN_SHELL_MESSAGE, nativeShellIsBroken } from './storage/nativeVault.js';
-import { installNativeKdfProvider } from './storage/nativeKdfProvider.js';
+import { BROKEN_SHELL_MESSAGE, hasNativeVault, nativeShellIsBroken } from './storage/nativeVault.js';
 import { installKeyboardViewport } from './platform/keyboardViewport.js';
 import { installShellErrorCapture } from './errorCapture.js';
 import { deferNonCriticalWork } from './deferNonCriticalWork.js';
 import { hideNativeSplash, NativeShellReady } from './platform/nativeShellReady.jsx';
 import { installNativeFontScale } from './platform/nativeFontScale.js';
 import { installNativeFold } from './platform/nativeFold.js';
-import { CHUNK_RETRY_DELAYS_MS } from './retryablePromise.js';
+import { chunkFailureClaimed, noteChunkFailure, recoverFailedChunk } from './chunkRecovery.js';
+import { importDevLocaleChunk } from './localeChunkRetry.js';
 
 logConsole.attach();
 
@@ -40,14 +41,21 @@ installShellErrorCapture();
 installNativeFontScale();
 installNativeFold();
 
-// The web app fetches its locale chunks over the network, so a chunk that
-// failed offline is retried under a fresh URL. Core hands this importer only
-// a same-origin .js chunk URL; the packaged extension never registers one.
-enableLocaleChunkRetry((url) => import(/* @vite-ignore */ url));
+// The dev server's chunks carry no integrity pin, so a failed locale chunk is
+// retried in the page under a fresh URL. A built page pins each chunk by its
+// exact URL, so it never registers this and recovers a locale chunk through
+// the pinned check in the preload handler below.
+if (import.meta.env.DEV) enableLocaleChunkRetry(importDevLocaleChunk);
 
 // Install before React mounts so every mobile KDF entry uses the native
-// provider, including callers that do not request session status first.
-try { installNativeKdfProvider(); } catch { /* core retains its JS fallback */ }
+// provider, including callers that do not request session status first. A
+// browser has no provider to install, so it does not load the KDF module here.
+if (hasNativeVault()) {
+    try {
+        const { installNativeKdfProvider } = await import('./storage/nativeKdfProvider.js');
+        installNativeKdfProvider();
+    } catch { /* core retains its JS fallback */ }
+}
 
 // §9.7 / G007: refresh chain descriptors from the hub's signed public
 // registry snapshot after the first screen paints. The signature must verify
@@ -119,59 +127,35 @@ function renderBlockingPanel(heading, message) {
     container.append(panel);
 }
 
-function failedChunkUrl(error) {
-    const candidates = [error?.url, error?.message, error?.stack, String(error || '')];
-    for (const candidate of candidates) {
-        if (typeof candidate !== 'string') continue;
-        const match = candidate.match(/(?:https?:\/\/|\/)[^\s"'`]+?\.(?:m?js|css)(?:\?[^\s"'`]*)?/i);
-        if (match) return match[0].replace(/[),.;]+$/, '');
-    }
-    return null;
-}
-
-const waitForChunkRetry = (delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs));
 let preloadRecoveryRunning = false;
+
+/**
+ * End a recovery that found no loadable chunk. A route screen that claimed
+ * the failure already shows its in-app card, so only an unclaimed failure
+ * replaces the app with the full-page load error.
+ */
+async function finishFailedRecovery(failure) {
+    if (await chunkFailureClaimed(failure)) {
+        preloadRecoveryRunning = false;
+        return;
+    }
+    renderBlockingPanel(
+        'XChain Wallet could not finish loading',
+        'Part of the wallet did not load. Reload the page to try again.',
+    );
+    hideNativeSplash();
+}
 
 // Vite emits this event when a lazy chunk or one of its preload dependencies
 // fails. A brief host-side rate limit should not immediately strand the app on
-// an error screen: request the failed asset again on a fresh module URL, then
-// restart boot after the browser has proved the chunk is available.
+// an error screen: verify the failed asset without executing it, then restart
+// boot so the browser imports JavaScript through the page's pinned URL.
 window.addEventListener('vite:preloadError', (event) => {
     event.preventDefault();
+    const failure = noteChunkFailure(event.payload);
     if (preloadRecoveryRunning) return;
     preloadRecoveryRunning = true;
-    const chunkUrl = failedChunkUrl(event.payload);
-    void (async () => {
-        if (!chunkUrl) throw event.payload || new Error('Failed chunk URL unavailable');
-        let lastError = event.payload;
-        for (let attempt = 0; attempt < CHUNK_RETRY_DELAYS_MS.length; attempt += 1) {
-            await waitForChunkRetry(CHUNK_RETRY_DELAYS_MS[attempt]);
-            try {
-                const retryUrl = new URL(chunkUrl, location.href);
-                if (retryUrl.origin !== location.origin) {
-                    throw new Error('Refusing to retry a chunk from another origin');
-                }
-                retryUrl.searchParams.set('xchain-preload-retry', String(attempt + 1));
-                if (retryUrl.pathname.endsWith('.css')) {
-                    const response = await fetch(retryUrl, { cache: 'no-store' });
-                    if (!response.ok) throw new Error(`Chunk retry returned HTTP ${response.status}`);
-                } else {
-                    await import(/* @vite-ignore */ retryUrl.href);
-                }
-                location.reload();
-                return;
-            } catch (error) {
-                lastError = error;
-            }
-        }
-        throw lastError;
-    })().catch(() => {
-        renderBlockingPanel(
-            'XChain Wallet could not finish loading',
-            'Part of the wallet did not load. Reload the page to try again.',
-        );
-        hideNativeSplash();
-    });
+    recoverFailedChunk(event.payload).catch(() => finishFailedRecovery(failure));
 });
 
 // A NATIVE shell whose vault plugin never registered.

@@ -31,14 +31,16 @@ describe('route intro copy', () => {
     it('keeps useful guidance in compact disclosures or field hints', () => {
         const oracle = readRoute('OracleForm.jsx');
         const pairing = readRoute('PairPartnerWallet.jsx');
+        const pairingCopy = readFileSync('packages/core/src/i18n/locales/en/screens/g10d.js', 'utf8');
         const roster = readRoute('ProjectRosterForm.jsx');
         const signer = readRoute('SignerSelectForm.jsx');
 
         const rosterCopy = readFileSync('packages/core/src/i18n/locales/en/projectRoster.js', 'utf8');
 
-        expect(oracle).toContain('help="Dispensers pricing in this currency can use this oracle."');
+        expect(oracle).toContain("help={t('screen.OracleForm.fiatHelp', undefined, 'Dispensers pricing in this currency can use this oracle.')}");
         expect(pairing).toContain('help={lane.help}');
-        expect(pairing).toContain('<Notice key="public-code" tone="info" title="Public Codes"');
+        expect(pairing).toContain("<Notice key=\"public-code\" tone=\"info\" title={t('screen.PairPartnerWallet.publicCodes'");
+        expect(pairingCopy).toContain('"screen.PairPartnerWallet.publicCodes": "Public Codes"');
         // The token list is a text field now (operator 2026-11-15), so its
         // guidance is that field's own help tip.
         expect(roster).toContain("help={t('projectRoster.tokensHelp'");
@@ -47,7 +49,9 @@ describe('route intro copy', () => {
     });
 
     it('retains irreversible-action and fee safety copy', () => {
-        expect(readRoute('ParallelComposer.jsx')).toContain('<strong>No rollback:</strong>');
+        expect(readRoute('ParallelComposer.jsx')).toContain(
+            "<strong>{t('screen.ParallelComposer.noRollbackLabel', undefined, 'No rollback:')}</strong>",
+        );
         expect(readFileSync('packages/core/src/i18n/locales/en/publishFile.js', 'utf8'))
             .toContain('Permanent: the published bytes live on-chain forever');
         expect(readRoute('OracleForm.jsx')).toContain('typedConfirmationCopy.oracle(');

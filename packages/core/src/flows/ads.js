@@ -75,6 +75,29 @@ export const ADS_RECIPIENT_ROLE = Object.freeze({
 // A payout waits this long for a price before the send goes out without one.
 export const ADS_PRICE_TIMEOUT_MS = 4000;
 
+// Keep release-pinned bounds well below ordinary market rates. If a market
+// crosses one, pause donations and keep the queue until the table is updated.
+export const ADS_MIN_PLAUSIBLE_RATE_BY_COIN = Object.freeze({
+    bitcoin: Object.freeze({
+        USD: 10000, EUR: 9000, GBP: 8000, JPY: 1500000, CNY: 70000, AUD: 15000,
+        CAD: 14000, CHF: 9000, INR: 800000, BRL: 50000, MXN: 180000, ZAR: 180000,
+    }),
+    litecoin: Object.freeze({
+        USD: 10, EUR: 9, GBP: 8, JPY: 1500, CNY: 70, AUD: 15,
+        CAD: 14, CHF: 9, INR: 800, BRL: 50, MXN: 180, ZAR: 180,
+    }),
+    dogecoin: Object.freeze({
+        USD: 0.01, EUR: 0.009, GBP: 0.008, JPY: 1.5, CNY: 0.07, AUD: 0.015,
+        CAD: 0.014, CHF: 0.009, INR: 0.8, BRL: 0.05, MXN: 0.18, ZAR: 0.18,
+    }),
+});
+
+/** Return the local lower bound for a coin and fiat pair, or null. */
+export function adsMinPlausibleRate(coin, currency) {
+    const rate = ADS_MIN_PLAUSIBLE_RATE_BY_COIN[coin]?.[currency];
+    return Number.isFinite(rate) && rate > 0 ? rate : null;
+}
+
 // A claim whose send never reached signing (its process ended mid-compose or
 // mid-sign) is let go after this long; a hardware prompt can hold a sign open
 // for minutes, so the window is generous.
@@ -249,7 +272,7 @@ export async function loadAdsRate({ descriptor, currency, settings, signal, time
  *
  * @typedef {Object} AdsPlan
  * @property {boolean} canSubmit          true when the built transaction should carry the output
- * @property {'ok'|'unknown-chain'|'test-network'|'ads-off'|'below-send-at'|'reserved'|'address-not-configured'|'no-price'|'dust'|'unaffordable'|'prebuilt'} reason
+ * @property {'ok'|'unknown-chain'|'test-network'|'ads-off'|'below-send-at'|'reserved'|'address-not-configured'|'no-price'|'implausible-price'|'dust'|'unaffordable'|'prebuilt'} reason
  * @property {number|string} donationAmount   the output value in the chain's smallest unit (0 when none)
  * @property {string|null} donationAddress
  * @property {string|null} donationFiat       the whole queue this output pays, in `currency`
@@ -278,6 +301,10 @@ export async function resolveAdsPayout({ settings, chainId, chainRegistry, sdk =
         rate = null;
     }
     if (!rate) return skip(ads, 'no-price');
+    const minimumRate = adsMinPlausibleRate(descriptor.coin, ads.currency);
+    if (minimumRate === null || !(Number(rate.rate) >= minimumRate)) {
+        return skip(ads, 'implausible-price');
+    }
 
     const decimals = nativeDecimalsFor(descriptor);
     const coinAmount = fiatToCoin(ads.queued, rate, decimals);

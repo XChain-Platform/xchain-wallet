@@ -8,7 +8,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { parseReleaseFeed } from '../../packages/core/src/shared/releaseFeed.js';
+import {
+    UPDATE_LISTING_URLS,
+    parseReleaseFeed,
+} from '../../packages/core/src/shared/releaseFeed.js';
 import { buildReleaseJson } from './releases-json.mjs';
 
 const TOOL = fileURLToPath(new URL('./releases-json.mjs', import.meta.url));
@@ -18,7 +21,7 @@ const VALID = Object.freeze({
         web: { version: '1.2.2', url: 'https://wallet.xchain.io/' },
         chrome: {
             version: '1.2.1',
-            url: 'https://chromewebstore.google.com/detail/xchain-wallet/item-id',
+            url: UPDATE_LISTING_URLS.chrome,
         },
         'desktop-direct': {
             version: '1.2.3',
@@ -53,7 +56,7 @@ test('build writes valid, sorted JSON with two-space indentation and a trailing 
     assert.equal(actual, `{
   "channels": {
     "chrome": {
-      "url": "https://chromewebstore.google.com/detail/xchain-wallet/item-id",
+      "url": "${UPDATE_LISTING_URLS.chrome}",
       "version": "1.2.1"
     },
     "desktop-direct": {
@@ -88,6 +91,60 @@ test('build refuses a URL on a host the channel does not allow', () => {
     assert.equal(result.status, 1);
     assert.match(result.stderr, /invalid update target/);
     assert.equal(existsSync(out), false);
+});
+
+test('build refuses a different listing on an allowed store host', () => {
+    const { result, out } = runBuild({
+        ...VALID,
+        channels: {
+            chrome: {
+                version: '1.2.1',
+                url: new URL('/detail/attacker-extension-id', UPDATE_LISTING_URLS.chrome).href,
+            },
+        },
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /chrome.*pinned update target/i);
+    assert.equal(existsSync(out), false);
+});
+
+test('build refuses a store channel without a compiled listing', () => {
+    const { result, out } = runBuild({
+        ...VALID,
+        channels: {
+            firefox: {
+                version: '1.2.1',
+                url: 'https://addons.mozilla.org/firefox/addon/xchain-wallet/',
+            },
+        },
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /firefox.*pinned update target/i);
+    assert.equal(existsSync(out), false);
+});
+
+test('build refuses a noncanonical direct APK path', () => {
+    const { result, out } = runBuild({
+        ...VALID,
+        channels: {
+            'android-direct': {
+                version: '1.2.1',
+                url: 'https://downloads.xchain.io/wallet/android/attacker.apk',
+            },
+        },
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /android-direct.*pinned update target/i);
+    assert.equal(existsSync(out), false);
+});
+
+test('the checked-in release feed passes the pinned-target gate unchanged', async () => {
+    const input = fileURLToPath(new URL('./releases-feed.json', import.meta.url));
+    const { out } = fixture({});
+    const source = JSON.parse(readFileSync(input, 'utf8'));
+    await buildReleaseJson({ input, out });
+    const produced = JSON.parse(readFileSync(out, 'utf8'));
+    assert.deepEqual(produced.channels, source.channels);
 });
 
 test('build refuses a non-semver latest version', () => {

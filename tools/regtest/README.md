@@ -104,6 +104,7 @@ on the regtest host itself (localhost resolves natively there).
 | `down.sh` | Wrapper around `xchain-node stop` - exists so wallet test runners don't depend on the platform repo's exact stop command. | Scaffolding - runnable today. |
 | `wait-ready.sh` | Block until every required service responds within a timeout; used by `pnpm test:integration` to bring the stack up before running tests. | Scaffolding - runnable today. |
 | `multiSendRoundtrip.cjs` | PC-52 multi-recipient SEND round-trip: mints regtest XCHAIN, then sends to three recipients in ONE action with unequal amounts, composed through the wallet's own `flows/sendLegs.js`. Asserts per-recipient credits (not just `indexed: valid`), which is what tells "every leg landed" apart from the failure where leg 1 was emitted twice. | Runnable; validated 2026-07-26 (BTC regtest: `SEND\|1\|^1\|7\|…\|3\|…\|1\|…` on the P2SH chunk lane indexed valid, credits 7/3/1, sender debited 11; single-recipient control still OP_RETURN v0). |
+| `largeMultiSendProof.mjs` | Large-list proof drive using the wallet's `parseSendCsv`, `planBatches`, disk-backed `jobStore`, and `runJob`. Its interrupt worker exits 75 immediately after the selected batch is stored as signed. A new Node process discovers the plan from the store, resumes with only the store and CSV paths, and reconciles recipients with bulk balance reads. | Runnable on Bitcoin regtest and testnet. |
 | `roundtrip.cjs` | Reusable funded-signer round-trip driver (spec §14): funds a fresh key from the node wallet, then runs each action through create -> encode -> sign -> broadcast -> confirm -> read-back via the SDK, against the live indexer. Run after the tunnel is up. | Runnable; validated 2026-07-25 (LIST + max-size FILE index valid; SWEEP leg moves a real balance; CALLBACK leg mints free regtest XCHAIN, ISSUEs a token, sets the ISSUE v4 callback config, distributes, and executes CALLBACK - holder loses the token and gains XCHAIN, owner's supply restored; ORDER leg creates/edits/cancels an order and proves EXPIRATION is a Unix timestamp + cancel is ORDER v1, PC-17). |
 
 The round-trip driver delegates its live action legs to
@@ -127,6 +128,35 @@ have run `xchain-node start` first."
 | `XCHAIN_REGTEST_TIMEOUT_MS` | How long `wait-ready.sh` polls before failing. | `60000` |
 | `XCHAIN_REGTEST_PROBE_TIMEOUT_MS` | How long each `bootstrap.sh` probe waits before calling a service down; the explorer probe gets a third more, since it reads a body. Only bites when the base URL black-holes packets (an unreachable host, a dead SSH tunnel) rather than refusing the connection: then it is the whole cost of the run. Shorten it when only the failure path is wanted, as the smoke does. | `3000` |
 | `XCHAIN_REGTEST_VERBOSE` | When set, scripts emit one log line per probe. | unset |
+
+## Large multi-send proof
+
+Bring up the SSH tunnel above, then run the proof with a report path under
+`tmp/`. The default list has 17,000 unique P2PKH recipients with unequal
+integer amounts:
+
+```bash
+node tools/regtest/largeMultiSendProof.mjs \
+  --network regtest --rows 17000 --chain BTC \
+  --interrupt-after 1 --report tmp/large-multisend-regtest.md
+```
+
+The first worker writes the CSV and job store, funds and prepares its sender,
+then exits with code 75 after the requested batch is durably `signed` and
+before that batch broadcasts. The parent accepts only that exit code and starts
+a second worker. The second worker is not passed a plan or row count. It lists
+the disk store to discover the job and reads the CSV only for final
+reconciliation. The report records both worker process IDs, batch and txid
+counts, indexing time, each reconciliation failure, and the final PASS line.
+
+Testnet reads the recovery phrase inside each worker from
+`~/.xchain-release/k51-test-wallet.seed`; it is never logged or placed in an
+argument. Configure the release venue and its SSH funding route in the shell
+before running. Funding automation must remain guarded in one remote command
+by both the node's testnet-chain response and `validateaddress` success. The
+distribution wallet is used only when the sender's confirmed TBTC is below the
+job fee estimate. Recipient and sender token balances are reconciled through
+`getBalancesBatch`; the drive refuses to fall back to per-address reads.
 
 ## Per-test-suite procedure
 

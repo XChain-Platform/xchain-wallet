@@ -178,7 +178,7 @@ describe('PSBT review validation', () => {
 });
 
 describe('PSBT form input controls', () => {
-    it('reports an empty transaction code on the field and does not sign', async () => {
+    it('reports an empty transaction code on the field and doesn\'t sign', async () => {
         const messaging = mount();
         await screen.findByRole('button', { name: /Network: Bitcoin/, hidden: true });
 
@@ -248,7 +248,7 @@ describe('PSBT form input controls', () => {
             },
         });
         await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(1));
-        expect(screen.getByRole('alert').textContent).toMatch(/does not contain a valid PSBT/i);
+        expect(screen.getByRole('alert').textContent).toMatch(/doesn't contain a valid PSBT/i);
         expect(messaging.parsePsbtRequest).not.toHaveBeenCalled();
         expect(messaging.signPsbtUserInitiated).not.toHaveBeenCalled();
     });
@@ -391,7 +391,7 @@ describe('PSBT signature type review', () => {
         expect(psbtSighashError({ inputs: [inputWith(1, { scriptType: 'p2tr' })] }, OWN)).toMatch(/^Input 1 asks/);
     });
 
-    it('ignores an input the signing address does not own', () => {
+    it('ignores an input the signing address doesn\'t own', () => {
         expect(psbtSighashError({ inputs: [inputWith(2, { address: 'someone-else' })] }, OWN)).toBeNull();
     });
 

@@ -13,8 +13,16 @@ import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/execute.js';
 import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/unbindForm.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g13Staking.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned19b.js';
 // Network, From and the fee selector come from the standard FromSection and
 // FeeSection.
 import { Button, FormPage, Icon, PageHeader, Screen, StatusMessage } from '@xchain-wallet/core/ui';
@@ -144,8 +152,8 @@ export function ContractFundsForm({
     const signerReady = useSignerReady(walletId);
     const variant = screenVariantFor(shell);
     const isDeposit = mode === 'deposit';
-    const verb = isDeposit ? 'Deposit' : 'Withdraw';
-    const preposition = isDeposit ? 'to' : 'from';
+    const verb = isDeposit ? t('execute.deposit', {}, "Deposit") : t('coSigner.detail.withdraw', {}, "Withdraw");
+    const preposition = isDeposit ? t('screen.DelegateVoteForm.to', {}, "to") : t('components.openOrdersPanel.from', {}, "from");
 
     const [addressesByChain, setAddressesByChain] = useState(
         /** @type {Record<string, any[]> | null} */ (null),
@@ -188,13 +196,13 @@ export function ContractFundsForm({
                 // external), matching Send.
                 const sourceId = preferredSourceId(byChain?.[chainId] || [], active?.[chainId]);
                 if (!sourceId) {
-                    setLoadError('No address on this network. Use Receive to generate one first.');
+                    setLoadError(t('send.source.noAddress', {}, "No address on this network. Use Receive to generate one first."));
                     return;
                 }
                 setFromAddressId(sourceId);
             })
             .catch((err) => {
-                if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.'));
+                if (!cancelled) setLoadError(userFacingMessage(err, t('composeMessage.loadFailed', {}, "Failed to load addresses.")));
             });
         return () => { cancelled = true; };
     }, [walletId, chainId, messaging]);
@@ -329,7 +337,7 @@ export function ContractFundsForm({
         } catch (err) {
             if (isUserRejection(err)) return;
             setFormError(submitFailureMessage(err, {
-                chainId, coinTicker, fallback: err?.message || (verb + ' failed.'),
+                chainId, coinTicker, fallback: err?.message || t('screen.DelegateVoteForm.failed', { verb }, "{verb} failed."),
             }));
         }
     }
@@ -388,26 +396,26 @@ export function ContractFundsForm({
         if (withdrawRefused) return;
         if (!fromAddress) {
             setErrorSection('from');
-            setFormError('No source address available.');
+            setFormError(t('unbindForm.noSourceSelected', {}, "No source address available."));
             return;
         }
         if (!/^[1-9]\d*$/.test(String(contractActionIndex ?? '').trim())) {
-            setFormError('Contract ID must be a positive whole number.');
+            setFormError(t('screen.StakingForm.contractIdPositiveWhole', {}, "Contract ID must be a positive whole number."));
             return;
         }
         if (!tick.trim()) {
-            setFormError('Token ticker is required.');
+            setFormError(t('screen.StakingForm.tokenTickerRequired', {}, "Token ticker is required."));
             return;
         }
         const q = String(quantity).trim();
         if (!isPositiveDecimal(q)) {
-            setFormError('Quantity must be a positive decimal.');
+            setFormError(t('screen.ContractFundsForm.quantityError', {}, "Quantity must be a positive decimal."));
             return;
         }
         const precisionError = tokenAmountPrecisionError(q, {
             divisibility: tokenDivisibility,
             tick,
-            noun: 'Quantity',
+            noun: t('screen.ContractFundsForm.quantity', {}, "Quantity"),
         });
         if (precisionError) {
             setFormError(precisionError);
@@ -415,8 +423,10 @@ export function ContractFundsForm({
         }
         if (isDeposit && tickAmtBalance != null && compareDecimalStrings(q, tickAmtBalance) === 1) {
             setFormError(
-                `Only ${formatWithThousands(tickAmtBalance)} `
-                + `${String(tick).trim().toUpperCase()} is available to deposit.`,
+                t('screen.ContractFundsForm.depositBalanceError', {
+                    amount: formatWithThousands(tickAmtBalance),
+                    ticker: String(tick).trim().toUpperCase(),
+                }, "Only {amount} {ticker} is available to deposit."),
             );
             return;
         }
@@ -425,8 +435,10 @@ export function ContractFundsForm({
         // actually known (null = unread, so the chain stays the judge).
         if (!isDeposit && heldByContract != null && compareDecimalStrings(q, heldByContract) === 1) {
             setFormError(
-                `The contract only holds ${formatWithThousands(heldByContract)} `
-                + `${String(tick).trim().toUpperCase()}.`,
+                t('screen.ContractFundsForm.withdrawBalanceError', {
+                    amount: formatWithThousands(heldByContract),
+                    ticker: String(tick).trim().toUpperCase(),
+                }, "The contract only holds {amount} {ticker}."),
             );
             return;
         }
@@ -482,9 +494,9 @@ export function ContractFundsForm({
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
                 isBadPassword
-                    ? 'Incorrect password.'
+                    ? t('composeMessage.incorrectPassword', {}, "Incorrect password.")
                     : submitFailureMessage(err, {
-                        chainId, coinTicker, fallback: err?.message || (verb + ' failed.'),
+                        chainId, coinTicker, fallback: err?.message || t('screen.DelegateVoteForm.failed', { verb }, "{verb} failed."),
                     }),
             );
             setStage('review');
@@ -510,8 +522,8 @@ export function ContractFundsForm({
             backDisabled={stage === 'submitting'}
             // A fixed title; the contract is the main section's first field.
             title={stage === 'review' || stage === 'submitting'
-                    ? `Review ${verb}`
-                    : (isDeposit ? 'Deposit to Contract' : 'Withdraw from Contract')}
+                    ? t('screen.ContractFundsForm.reviewAction', { verb }, "Review {verb}")
+                    : (isDeposit ? t('screen.ContractFundsForm.depositTitle', {}, "Deposit to Contract") : t('screen.ContractFundsForm.withdrawTitle', {}, "Withdraw from Contract"))}
         />
     );
     const wrap = (children) => (
@@ -521,15 +533,15 @@ export function ContractFundsForm({
     if (loadError) {
         return wrap(
             <FormPage
-                label={`${verb} ${preposition} contract #${contractActionIndex}`}
+                label={t('screen.ContractFundsForm.contractLabel', { verb, preposition, index: contractActionIndex }, "{verb} {preposition} contract #{index}")}
                 status={<StatusMessage variant="error">{loadError}</StatusMessage>}
             />,
         );
     }
     if (!addressesByChain) {
         return wrap(
-            <FormPage label={`${verb} ${preposition} contract #${contractActionIndex}`}>
-                <p className={styles.hint}>Loading addresses…</p>
+            <FormPage label={t('screen.ContractFundsForm.contractLabel', { verb, preposition, index: contractActionIndex }, "{verb} {preposition} contract #{index}")}>
+                <p className={styles.hint}>{t('execute.loadingAddresses', {}, "Loading addresses…")}</p>
             </FormPage>,
         );
     }
@@ -554,15 +566,18 @@ export function ContractFundsForm({
         }
         return wrap(
             <FormPage
-                label={`${verb} broadcast`}
-                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>}
+                label={t('screen.ContractFundsForm.broadcastLabel', { verb }, "{verb} broadcast")}
+                actions={<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', undefined, 'Done')}</Button>}
             >
                 <p className={styles.summary}>
-                    {verb} broadcast. The network will credit the {isDeposit ? 'contract' : 'address'} shortly.
+                    {t('screen.ContractFundsForm.broadcastBody', {
+                        verb,
+                        destination: isDeposit ? t('screen.ContractFundsForm.contractLower', {}, "contract") : t('screen.ContractFundsForm.addressLower', {}, "address"),
+                    }, "{verb} broadcast. The network will credit the {destination} shortly.")}
                 </p>
                 <dl className={styles.detailsList}>
-                    <dt className={styles.detailsLabel}>Transaction ID</dt>
-                    <dd className={styles.detailsValue}>{String(txid || 'N/A')}</dd>
+                    <dt className={styles.detailsLabel}>{t('unbindForm.transactionId', {}, "Transaction ID")}</dt>
+                    <dd className={styles.detailsValue}>{String(txid || t('screen.DeployContractForm.nA', {}, "N/A"))}</dd>
                 </dl>
             </FormPage>,
         );
@@ -589,7 +604,7 @@ export function ContractFundsForm({
                 credentials={<p className={styles.hint}>{t('common.watcherBuildsUnsigned')}</p>}
                 credentialsReady
                 summary={{
-                    verb: isDeposit ? t('execute.deposit') : t('coSigner.detail.withdraw'),
+                    verb: isDeposit ? t('execute.deposit', {}, "Deposit") : t('coSigner.detail.withdraw', {}, "Withdraw"),
                     amount: actionParams.QUANTITY,
                     ticker: actionParams.TICK.toUpperCase(),
                     direction: isDeposit ? 'out' : 'in',
@@ -610,7 +625,7 @@ export function ContractFundsForm({
     if (actionConfirm.open) {
         // A deposit leaves the signer for the contract; a withdrawal comes back.
         const fundsSummary = {
-            verb: isDeposit ? t('execute.deposit') : t('coSigner.detail.withdraw'),
+            verb: isDeposit ? t('execute.deposit', {}, "Deposit") : t('coSigner.detail.withdraw', {}, "Withdraw"),
             ...(actionParams.QUANTITY && actionParams.TICK
                 ? { amount: actionParams.QUANTITY, ticker: actionParams.TICK.toUpperCase() }
                 : {}),
@@ -628,7 +643,7 @@ export function ContractFundsForm({
                 chainLabel={descriptor?.displayName || chainId}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', { amount: feeEstimate.coinAmount, ticker: coinTicker }, "Network fee: {amount} {ticker}").trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -663,7 +678,7 @@ export function ContractFundsForm({
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork
@@ -688,14 +703,14 @@ export function ContractFundsForm({
                 // Both directions move a token in or out of contract custody; the network coin is not a token.
                 kindFilter="tokens"
                 kindLocked
-                title="Select Token"
+                title={t('airdrop.picker.selectToken', {}, "Select Token")}
                 rows={isDeposit ? undefined : contractBalanceRows(contractBalances).map((row) => ({
                     chainId,
                     tick: String(row.tick).toUpperCase(),
                     quantity: String(row.quantity),
                 }))}
-                emptyTitle="No contract tokens"
-                emptyBody="Tokens held by this contract appear here."
+                emptyTitle={t('screen.ContractFundsForm.noContractTokens', {}, "No contract tokens")}
+                emptyBody={t('screen.ContractFundsForm.noContractTokensBody', {}, "Tokens held by this contract appear here.")}
                 networkFilter={coinFromChainId(chainId)}
                 onSelect={(sel) => {
                     setTick(String(sel.tick || '').toUpperCase());
@@ -715,7 +730,7 @@ export function ContractFundsForm({
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label={`${verb} ${preposition} contract`}
+            label={t('screen.ContractFundsForm.formLabel', { verb, preposition }, "{verb} {preposition} contract")}
             lead={isDeposit ? <OwnerWithdrawWarning ownerWithdraw={ownerWithdraw} /> : null}
             onSubmit={handleReview}
             data-form-standard={isDeposit ? 'contract-deposit' : 'contract-withdraw'}
@@ -747,13 +762,13 @@ export function ContractFundsForm({
                     chainId={chainId}
                     chainRegistry={chainRegistry}
                     lockNetwork
-                    networkHelp="The chain this contract lives on. It is fixed by the contract, so your address, the token and the fee are all on this network."
+                    networkHelp={t('screen.pinned19b.contractFundsNetworkHelp', undefined, "The chain this contract lives on. It's fixed by the contract, so your address, the token and the fee are all on this network.")}
                     address={fromAddress?.address || null}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', {}, "Choose source address")}
                     addressHelp={isDeposit
-                        ? 'The address that sends the tokens to the contract and pays the network fee.'
-                        : 'Your address that asks the contract to release the tokens and pays the network fee; the tokens arrive here.'}
+                        ? t('screen.ContractFundsForm.depositAddressHelp', {}, "The address that sends the tokens to the contract and pays the network fee.")
+                        : t('screen.ContractFundsForm.withdrawAddressHelp', {}, "Your address that asks the contract to release the tokens and pays the network fee; the tokens arrive here.")}
                     revealKey={errorKey('from')}
                 />
             )}
@@ -774,7 +789,7 @@ export function ContractFundsForm({
                 id="main"
                 // The main section names the action as a noun, so its
                 // header never reads the same as the Deposit / Withdraw button.
-                title={isDeposit ? 'Token Deposit' : 'Token Withdrawal'}
+                title={isDeposit ? t('screen.ContractFundsForm.tokenDeposit', {}, "Token Deposit") : t('screen.ContractFundsForm.tokenWithdrawal', {}, "Token Withdrawal")}
                 icon={isDeposit ? Icon.UploadIcon : Icon.DownloadIcon}
                 {...formSections.bind('main')}
                 revealKey={errorKey('main')}
@@ -782,28 +797,29 @@ export function ContractFundsForm({
                 summaryUnit={quantity && tickUpper ? tickUpper : undefined}
             >
             <TargetField
-                label="Contract"
+                label={t('execute.contract', {}, "Contract")}
                 help={isDeposit
-                    ? 'The contract the tokens go to. Use the list icon to pick another contract.'
-                    : 'The contract the tokens come out of. Use the list icon to pick another contract.'}
+                    ? t('screen.ContractFundsForm.depositContractHelp', {}, "The contract the tokens go to. Use the list icon to pick another contract.")
+                    : t('screen.ContractFundsForm.withdrawContractHelp', {}, "The contract the tokens come out of. Use the list icon to pick another contract.")}
                 targetName={contractFieldName(contractRow)}
                 detail={`#${contractActionIndex}`}
                 onPick={contractTarget.openPicker}
-                pickLabel="Choose another contract"
+                pickLabel={t('execute.pickContract', {}, "Choose another contract")}
             />
             <TokenField
+                // i18n-ignore: the field-order source marker requires a literal label
                 label="Token"
                 help={isDeposit
-                    ? 'The token to send into the contract. It leaves the From address and is held by the contract.'
-                    : 'The token to pull out of the contract. It is paid to the To address, and only if the contract permits it.'}
+                    ? t('screen.ContractFundsForm.depositTokenHelp', {}, "The token to send into the contract. It leaves the From address and is held by the contract.")
+                    : t('screen.ContractFundsForm.withdrawTokenHelp', {}, "The token to pull out of the contract. It's paid to the To address, and only if the contract permits it.")}
                 value={tick && chainId ? { chainId, tick } : null}
                 onOpenPicker={() => setTokenPickerOpen(true)}
             />
             <AmountField
-                label="Quantity"
+                label={t('screen.ContractFundsForm.quantity', {}, "Quantity")}
                 help={isDeposit
-                    ? 'Amount to send to the contract.'
-                    : 'Amount to pull out of the contract. Only succeeds if the contract permits it.'}
+                    ? t('screen.ContractFundsForm.depositAmountHelp', {}, "Amount to send to the contract.")
+                    : t('screen.ContractFundsForm.withdrawAmountHelp', {}, "Amount to pull out of the contract. Only succeeds if the contract permits it.")}
                 amount={quantity}
                 tick={tick}
                 divisibility={tokenDivisibility}
@@ -821,8 +837,15 @@ export function ContractFundsForm({
                     : undefined}
                 maxDisabled={!spendableBalance}
                 balanceText={spendableBalance != null && (tick)
-                    ? `${formatWithThousands(spendableBalance)} ${String(tick).toUpperCase()} `
-                        + `${isDeposit ? 'available' : 'held by the contract'}`
+                    ? isDeposit
+                        ? t('execute.balanceAvailable', {
+                            amount: formatWithThousands(spendableBalance),
+                            tick: String(tick).toUpperCase(),
+                        }, "{amount} {tick} available")
+                        : t('screen.ContractFundsForm.balanceHeldByContract', {
+                            amount: formatWithThousands(spendableBalance),
+                            tick: String(tick).toUpperCase(),
+                        }, "{amount} {tick} held by the contract")
                     : null}
             />
             </FormSection>

@@ -182,10 +182,10 @@ describe('ConfirmModal', () => {
     });
 
     it('uses visible content for its accessible name and description', () => {
-        setup({ message: 'This cannot be undone.' });
+        setup({ message: 'This can\'t be undone.' });
         const dialog = screen.getByRole('dialog');
         expect(dialog.getAttribute('aria-labelledby')).toBe(screen.getByText('Delete?').id);
-        expect(dialog.getAttribute('aria-describedby')).toBe(screen.getByText('This cannot be undone.').id);
+        expect(dialog.getAttribute('aria-describedby')).toBe(screen.getByText('This can\'t be undone.').id);
     });
 
     it('styles cancel secondary and confirm primary', () => {
@@ -210,9 +210,9 @@ describe('ConfirmModal', () => {
         expect(onCancel).not.toHaveBeenCalled();
     });
 
-    it('does not render an internal error code', () => {
+    it('doesn\'t render an internal error code', () => {
         setup({ error: 'ERR_STORAGE_WRITE' });
-        expect(screen.getByRole('alert')).toHaveTextContent('Could not complete this request. Try again.');
+        expect(screen.getByRole('alert')).toHaveTextContent('Couldn\'t complete this request. Try again.');
         expect(screen.getByRole('alert')).not.toHaveTextContent('ERR_STORAGE_WRITE');
     });
 });

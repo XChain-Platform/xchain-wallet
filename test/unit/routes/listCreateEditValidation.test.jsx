@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 describe('list create validation', () => {
-    it('does not silently omit an invalid address at review', async () => {
+    it('doesn\'t silently omit an invalid address at review', async () => {
         const messaging = messagingWith(BTC);
         mount(ListCreateForm, {
             walletId: 'wallet-1', chainId: BTC, initialType: '2', onBack() {},
@@ -262,12 +262,12 @@ describe('list edit validation and review', () => {
         });
     });
 
-    it('refuses an entry to remove that is not on the list with a field error', async () => {
+    it('refuses an entry to remove that isn\'t on the list with a field error', async () => {
         const messaging = mountRemoveList();
         fireEvent.click(await screen.findByRole('radio', { name: 'Remove' }));
         const remove = await screen.findByLabelText('Tokens');
         fireEvent.change(remove, { target: { value: 'DROPME, STRANGER' } });
-        expect((await screen.findAllByText(/Not on list #2700, so it cannot be removed: STRANGER\./)).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText(/Not on list #2700, so it can't be removed: STRANGER\./)).length).toBeGreaterThan(0);
         fireEvent.click(screen.getByRole('button', { name: 'Publish Fork' }));
         await waitFor(() => expect(screen.queryByText('Members after edit')).toBeNull());
         expect(messaging.buildActionPsbtRequest).not.toHaveBeenCalled();

@@ -73,6 +73,7 @@ import common from './common.js';
 import components from './components.js';
 import composeMessage from './composeMessage.js';
 import confirmStandard from './confirmStandard.js';
+import contacts from './contacts.js';
 import coSigner from './coSigner.js';
 import createOrder from './createOrder.js';
 import createWallet from './createWallet.js';
@@ -137,6 +138,57 @@ import walletMenu from './walletMenu.js';
 import walletPicker from './walletPicker.js';
 import watch from './watch.js';
 
+/**
+ * Merge screen namespace modules from a Vite glob or a directory on disk.
+ *
+ * @param {Record<string, unknown> | string | URL} dir
+ * @returns {Record<string, string>}
+ */
+export function loadScreenNamespaces(dir) {
+    if (typeof dir !== 'string' && !(dir instanceof URL)) {
+        return Object.assign(
+            {},
+            ...Object.values(dir || {}).map((module) => module?.default ?? module),
+        );
+    }
+
+    const nodeProcess = globalThis.process;
+    if (!nodeProcess?.getBuiltinModule) return {};
+    const { readdirSync } = nodeProcess.getBuiltinModule('node:fs');
+    const { createRequire } = nodeProcess.getBuiltinModule('node:module');
+    const directory = dir instanceof URL
+        ? dir
+        : new URL(`file://${dir.replace(/\/$/, '')}/`);
+    let names;
+    try {
+        names = readdirSync(directory, { withFileTypes: true })
+            .filter((entry) => entry.isFile() && entry.name.endsWith('.js'))
+            .map((entry) => entry.name)
+            .sort();
+    } catch (error) {
+        if (error?.code === 'ENOENT') return {};
+        throw error;
+    }
+    const require = createRequire(new URL('__screen_loader__.js', directory));
+    return Object.assign(
+        {},
+        ...names.map((name) => {
+            const module = require(`./${name}`);
+            return module?.default ?? module;
+        }),
+    );
+}
+
+let screenNamespaces;
+try {
+    screenNamespaces = loadScreenNamespaces(import.meta.glob('./screens/*.js', {
+        eager: true,
+        import: 'default',
+    }));
+} catch (_error) {
+    screenNamespaces = loadScreenNamespaces(new URL('./screens/', import.meta.url));
+}
+
 export const en = {
     ...accountPicker,
     ...actionDetail,
@@ -159,6 +211,7 @@ export const en = {
     ...components,
     ...composeMessage,
     ...confirmStandard,
+    ...contacts,
     ...coSigner,
     ...createOrder,
     ...createWallet,
@@ -222,6 +275,7 @@ export const en = {
     ...walletMenu,
     ...walletPicker,
     ...watch,
+    ...screenNamespaces,
 };
 
 // Default export so the lazy locale loader (`import.meta.glob(..., {

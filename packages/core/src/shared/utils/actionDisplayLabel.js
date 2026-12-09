@@ -1,3 +1,6 @@
+import '../../i18n/locales/en/screens/g16.js';
+import '../../i18n/locales/en/screens/g16Boot.js';
+import { t } from '../../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -21,70 +24,70 @@
 // CROSSCHAIN is the UI kind for a LINK whose two sides sit on different chains.
 
 const DISPLAY_MAP = /** @type {Record<string, string>} */ ({
-    SEND: 'Send',
-    RECEIVE: 'Receive',
-    ISSUE: 'Issue',
-    MINT: 'Mint',
-    DESTROY: 'Destroy',
-    SWEEP: 'Sweep',
-    DISPENSER: 'Dispenser',
-    DISPENSE: 'Dispense',
-    ORDER: 'Order',
-    SWAP: 'Swap',
-    DIVIDEND: 'Dividend',
-    BROADCAST: 'Announcement',
+    SEND: t("send.title", {}, "Send"),
+    RECEIVE: t("uri.intent.receive", {}, "Receive"),
+    ISSUE: t("screen.actionDisplayLabel.ISSUE", {}, "Issue"),
+    MINT: t("screen.actionDisplayLabel.MINT", {}, "Mint"),
+    DESTROY: t("screen.actionDisplayLabel.DESTROY", {}, "Destroy"),
+    SWEEP: t("screen.actionDisplayLabel.SWEEP", {}, "Sweep"),
+    DISPENSER: t("screen.actionDisplayLabel.DISPENSER", {}, "Dispenser"),
+    DISPENSE: t("screen.actionDisplayLabel.DISPENSE", {}, "Dispense"),
+    ORDER: t("screen.actionDisplayLabel.ORDER", {}, "Order"),
+    SWAP: t("screen.actionDisplayLabel.SWAP", {}, "Swap"),
+    DIVIDEND: t("screen.actionDisplayLabel.DIVIDEND", {}, "Dividend"),
+    BROADCAST: t("screen.actionDisplayLabel.BROADCAST", {}, "Announcement"),
     // A pasted, already-signed transaction pushed as it is; not the BROADCAST action.
-    BROADCAST_SIGNED_TX: 'Raw transaction',
-    MESSAGE: 'Message',
-    AIRDROP: 'Airdrop',
-    BATCH: 'Batch',
-    CALLBACK: 'Token recall',
-    COINPAY: 'Coin payment',
-    FILE: 'File',
-    LINK: 'Link',
-    CROSSCHAIN: 'Cross-chain link',
-    LIST: 'Recipient list',
-    PRICE: 'Price',
+    BROADCAST_SIGNED_TX: t("screen.actionDisplayLabel.BROADCASTSIGNEDTX", {}, "Raw transaction"),
+    MESSAGE: t("screen.actionDisplayLabel.MESSAGE", {}, "Message"),
+    AIRDROP: t("screen.actionDisplayLabel.AIRDROP", {}, "Airdrop"),
+    BATCH: t("screen.actionDisplayLabel.BATCH", {}, "Batch"),
+    CALLBACK: t("screen.actionDisplayLabel.CALLBACK", {}, "Token recall"),
+    COINPAY: t("screen.actionDisplayLabel.COINPAY", {}, "Coin payment"),
+    FILE: t("screen.actionDisplayLabel.FILE", {}, "File"),
+    LINK: t("screen.actionDisplayLabel.LINK", {}, "Link"),
+    CROSSCHAIN: t("screen.actionDisplayLabel.CROSSCHAIN", {}, "Cross-chain link"),
+    LIST: t("screen.actionDisplayLabel.LIST", {}, "Recipient list"),
+    PRICE: t("screen.actionDisplayLabel.PRICE", {}, "Price"),
     // Name SLEEP by all three things it does (lock an address, pause a token,
     // resume a paused token): a History row cannot tell them apart by name.
-    SLEEP: 'Lock, pause or resume',
-    COLLECT: 'Collect rewards',
-    DELEGATE: 'Delegate',
-    DEPLOY: 'Publish contract',
-    DEPOSIT: 'Deposit',
-    EXECUTE: 'Contract call',
-    STAKE: 'Stake',
-    UNSTAKE: 'Unstake',
-    WITHDRAW: 'Withdraw',
+    SLEEP: t("screen.actionDisplayLabel.SLEEP", {}, "Lock, pause or resume"),
+    COLLECT: t("screen.actionDisplayLabel.COLLECT", {}, "Collect rewards"),
+    DELEGATE: t("screen.actionDisplayLabel.DELEGATE", {}, "Delegate"),
+    DEPLOY: t("screen.actionDisplayLabel.DEPLOY", {}, "Publish contract"),
+    DEPOSIT: t("screen.actionDisplayLabel.DEPOSIT", {}, "Deposit"),
+    EXECUTE: t("screen.actionDisplayLabel.EXECUTE", {}, "Contract call"),
+    STAKE: t("screen.actionDisplayLabel.STAKE", {}, "Stake"),
+    UNSTAKE: t("screen.actionDisplayLabel.UNSTAKE", {}, "Unstake"),
+    WITHDRAW: t("screen.actionDisplayLabel.WITHDRAW", {}, "Withdraw"),
     // ADDRESS v0 sets fee and dispenser preferences; v1 binds or unbinds a
     // controller. A History row cannot distinguish the versions by name, so
     // use wording that is true of both. VOTE is an authorable governance action.
-    ADDRESS: 'Address settings',
-    VOTE: 'Vote',
+    ADDRESS: t("screen.actionDisplayLabel.ADDRESS", {}, "Address settings"),
+    VOTE: t("screen.actionDisplayLabel.VOTE", {}, "Vote"),
     // Validator and mirror-injected verbs the user never authors but the
     // indexer still returns for an address. The vendored action manifest
     // marks all eight indexerHandled + explorerRender, so History does
     // render them; unmapped they degrade to recased opcodes ("Xcall",
     // "Nodeproof", "Cross settle", "Rollcall").
-    ANCHOR: 'Network checkpoint',
-    ATTEST: 'Validator attestation',
-    NODEPROOF: 'Node proof',
-    LIST_SHARE: 'Shared list settlement',
+    ANCHOR: t("screen.actionDisplayLabel.ANCHOR", {}, "Network checkpoint"),
+    ATTEST: t("screen.actionDisplayLabel.ATTEST", {}, "Validator attestation"),
+    NODEPROOF: t("screen.actionDisplayLabel.NODEPROOF", {}, "Node proof"),
+    LIST_SHARE: t("screen.actionDisplayLabel.LISTSHARE", {}, "Shared list settlement"),
     // ROLLCALL closes a liveness epoch: one on-chain record of which
     // validators were present and which were absent. A holder only ever sees
     // it because a validator address they watch published or was named in it.
-    ROLLCALL: 'Validator roll call',
-    SLASH: 'Validator penalty',
-    XCALL: 'Cross-chain call',
-    XEXEC: 'Cross-chain execution',
-    XPOLICY: 'Bridge policy settlement',
-    CROSS_SETTLE: 'Cross-chain settlement',
+    ROLLCALL: t("screen.actionDisplayLabel.ROLLCALL", {}, "Validator roll call"),
+    SLASH: t("screen.actionDisplayLabel.SLASH", {}, "Validator penalty"),
+    XCALL: t("screen.actionDisplayLabel.XCALL", {}, "Cross-chain call"),
+    XEXEC: t("screen.actionDisplayLabel.XEXEC", {}, "Cross-chain execution"),
+    XPOLICY: t("screen.actionDisplayLabel.XPOLICY", {}, "Bridge policy settlement"),
+    CROSS_SETTLE: t("screen.actionDisplayLabel.CROSSSETTLE", {}, "Cross-chain settlement"),
     // XBRIDGE is one verb over four user versions (lock / burn) plus the two
     // mirror-injected settle legs, and a History row cannot tell them apart
     // from the name alone. "Bridge transfer" is the only wording true of all
     // six; the leg itself ("locked", "released") is on the action page, which
     // reads the version. Unmapped this recases to "Xbridge".
-    XBRIDGE: 'Bridge transfer',
+    XBRIDGE: t("screen.actionDisplayLabel.XBRIDGE", {}, "Bridge transfer"),
     // Lifecycle verbs the indexer emits when an open position closes out.
     // The user never authors them, but the vendored action manifest marks
     // each one indexerHandled + explorerRender, so they land in History
@@ -96,22 +99,22 @@ const DISPLAY_MAP = /** @type {Record<string, string>} */ ({
     // the wallet itself composed (ORDER -> ORDER_CANCEL in xchain-indexer
     // actions/order.js, and the dispenser/swap equivalents), so an owner who
     // cancels their own order reads the result in their own History.
-    BET: 'Buy prediction',
-    BET_EXPIRE: 'Prediction refunded',
-    BET_EDIT: 'Prediction updated',
-    COINPAY_EXPIRE: 'Coin payment expired',
-    DISPENSER_CANCEL: 'Dispenser cancelled',
-    DISPENSER_CLOSE: 'Dispenser closed',
-    DISPENSER_EDIT: 'Dispenser updated',
-    DISPENSER_EXPIRE: 'Dispenser expired',
-    ORDER_CANCEL: 'Order cancelled',
-    ORDER_EDIT: 'Order updated',
-    ORDER_EXPIRE: 'Order expired',
-    ORDER_MATCH: 'Order matched',
-    SWAP_CANCEL: 'Swap cancelled',
-    SWAP_EDIT: 'Swap updated',
-    SWAP_EXPIRE: 'Swap expired',
-    SWAP_MATCH: 'Swap matched',
+    BET: t("screen.actionDisplayLabel.BET", {}, "Buy prediction"),
+    BET_EXPIRE: t("screen.actionDisplayLabel.BETEXPIRE", {}, "Prediction refunded"),
+    BET_EDIT: t("screen.actionDisplayLabel.BETEDIT", {}, "Prediction updated"),
+    COINPAY_EXPIRE: t("screen.actionDisplayLabel.COINPAYEXPIRE", {}, "Coin payment expired"),
+    DISPENSER_CANCEL: t("screen.actionDisplayLabel.DISPENSERCANCEL", {}, "Dispenser cancelled"),
+    DISPENSER_CLOSE: t("screen.actionDisplayLabel.DISPENSERCLOSE", {}, "Dispenser closed"),
+    DISPENSER_EDIT: t("screen.actionDisplayLabel.DISPENSEREDIT", {}, "Dispenser updated"),
+    DISPENSER_EXPIRE: t("screen.actionDisplayLabel.DISPENSEREXPIRE", {}, "Dispenser expired"),
+    ORDER_CANCEL: t("screen.actionDisplayLabel.ORDERCANCEL", {}, "Order cancelled"),
+    ORDER_EDIT: t("screen.actionDisplayLabel.ORDEREDIT", {}, "Order updated"),
+    ORDER_EXPIRE: t("screen.actionDisplayLabel.ORDEREXPIRE", {}, "Order expired"),
+    ORDER_MATCH: t("screen.actionDisplayLabel.ORDERMATCH", {}, "Order matched"),
+    SWAP_CANCEL: t("screen.actionDisplayLabel.SWAPCANCEL", {}, "Swap cancelled"),
+    SWAP_EDIT: t("screen.actionDisplayLabel.SWAPEDIT", {}, "Swap updated"),
+    SWAP_EXPIRE: t("screen.actionDisplayLabel.SWAPEXPIRE", {}, "Swap expired"),
+    SWAP_MATCH: t("screen.actionDisplayLabel.SWAPMATCH", {}, "Swap matched"),
 });
 
 /**
@@ -156,6 +159,10 @@ export function hasActionDisplayLabel(name) {
  * @returns {string}
  */
 export function psbtActionSummary(parsed) {
-    const label = parsed?.action ? `XChain ${actionDisplayLabel(parsed.action)} action` : 'XChain action of unknown type';
-    return `Carries an ${label}`;
+    const label = parsed?.action
+        ? t('screen.actionDisplayLabel.knownPsbtAction', {
+            action: actionDisplayLabel(parsed.action),
+        }, 'XChain {action} action')
+        : t('screen.actionDisplayLabel.unknownPsbtAction', {}, 'XChain action of unknown type');
+    return t('screen.actionDisplayLabel.psbtSummary', { label }, 'Carries an {label}');
 }

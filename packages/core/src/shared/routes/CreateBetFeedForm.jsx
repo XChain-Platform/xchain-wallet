@@ -56,6 +56,18 @@ import styles from './IssueTokenForm.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/betCreate.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/issue.js';
+import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/gatedPublish.js';
+import '../../i18n/locales/en/history.js';
+import '../../i18n/locales/en/publishFile.js';
+import '../../i18n/locales/en/ui.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/pinned23.js';
 import { ResultScreen } from '../components/ResultScreen.jsx';
 import {
     formatWithThousands,
@@ -86,14 +98,14 @@ const MAX_CATEGORY = 64;
 // oracle still has to publish a result; past it, the chain refunds everyone.
 // 14 days is the protocol default (Counterparty parity).
 const WINDOW_PRESETS = [
-    { value: '86400', label: '1 day' },
-    { value: '259200', label: '3 days' },
-    { value: '604800', label: '7 days' },
-    { value: '1209600', label: '14 days (default)' },
-    { value: '2592000', label: '30 days' },
-    { value: '7776000', label: '90 days' },
-    { value: '31536000', label: '1 year' },
-    { value: 'custom', label: 'Custom' },
+    { value: '86400', label: t('components.durationSlider.oneDay', {}, '1 day') },
+    { value: '259200', label: t('screen.CreateBetFeedForm.threeDays', {}, '3 days') },
+    { value: '604800', label: t('history.filters.last7Days', {}, '7 days') },
+    { value: '1209600', label: t('screen.CreateBetFeedForm.fourteenDaysDefault', {}, '14 days (default)') },
+    { value: '2592000', label: t('history.filters.last30Days', {}, '30 days') },
+    { value: '7776000', label: t('screen.CreateBetFeedForm.ninetyDays', {}, '90 days') },
+    { value: '31536000', label: t('components.expiration.oneYear', {}, '1 year') },
+    { value: 'custom', label: t('ui.feeSelector.custom', {}, 'Custom') },
 ];
 
 // datetime-local string -> Unix seconds. DEADLINE is a wall-clock Unix
@@ -134,8 +146,8 @@ const OUTCOME_BAD_CHARS = /[,|;]|[\u0000-\u001f\u007f]/;
 // on a field nobody can see; From and Memo open in place in both views.
 const FIELD_SECTION = {
     from: 'from',
-    label: 'question',
-    description: 'question',
+    label: 'question', // i18n-ignore: section id
+    description: 'question', // i18n-ignore: section id
     category: 'question',
     outcomes: 'outcomes',
     notes: 'outcomes',
@@ -264,8 +276,8 @@ export function CreateBetFeedForm({
     // the user is reading it.
     const [nowSec, setNowSec] = useState(Math.floor(Date.now() / 1000));
     useEffect(() => {
-        const t = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 60000);
-        return () => clearInterval(t);
+        const intervalId = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 60000);
+        return () => clearInterval(intervalId);
     }, []);
 
     useEffect(() => {
@@ -280,11 +292,11 @@ export function CreateBetFeedForm({
                 if (cancelled) return;
                 setAddressesByChain(byChain || {});
                 const sourceId = preferredSourceId(byChain?.[chainId] || [], active?.[chainId]);
-                if (!sourceId) { setLoadError('No address on this network. Use Receive to generate one first.'); return; }
+                if (!sourceId) { setLoadError(t('send.source.noAddress', {}, 'No address on this network. Use Receive to generate one first.')); return; }
                 setLoadError(null);
                 setFromAddressId(sourceId);
             })
-            .catch((err) => { if (!cancelled) setLoadError(userFacingMessage(err, 'Failed to load addresses.')); });
+            .catch((err) => { if (!cancelled) setLoadError(userFacingMessage(err, t('composeMessage.loadFailed', {}, 'Failed to load addresses.'))); });
         return () => { cancelled = true; };
     }, [walletId, chainId, messaging]);
 
@@ -492,54 +504,54 @@ export function CreateBetFeedForm({
     // current view hides into sight.
     function validate() {
         const fail = (message, field) => ({ message, field });
-        if (!fromAddress) return fail('No address on this network to create a market from.', 'from');
-        if (!label.trim()) return fail('Give the market a question or title.', 'label');
+        if (!fromAddress) return fail(t('screen.CreateBetFeedForm.sourceAddressRequired', {}, 'No address on this network to create a market from.'), 'from');
+        if (!label.trim()) return fail(t('screen.CreateBetFeedForm.questionRequired', {}, 'Give the market a question or title.'), 'label');
         const safety = [
-            [actionTextSafetyError(label, 'Title'), 'label'],
-            [cleanOutcomes.map((outcome) => actionTextSafetyError(outcome, 'Outcome')).find(Boolean), 'outcomes'],
-            [actionTextSafetyError(description, 'Description'), 'description'],
-            [actionTextSafetyError(resolutionCriteria, 'Settlement rule'), 'criteria'],
-            [actionTextSafetyError(source, 'Result source'), 'source'],
-            [actionTextSafetyError(category, 'Category'), 'category'],
-            [outcomeNotes.map((note) => actionTextSafetyError(note, 'Outcome note')).find(Boolean), 'notes'],
+            [actionTextSafetyError(label, t('gatedPublish.titleField', {}, 'Title')), 'label'],
+            [cleanOutcomes.map((outcome) => actionTextSafetyError(outcome, t('screen.CreateBetFeedForm.outcomeNoun', {}, 'Outcome'))).find(Boolean), 'outcomes'],
+            [actionTextSafetyError(description, t('issue.section.description', {}, 'Description')), 'description'],
+            [actionTextSafetyError(resolutionCriteria, t('screen.CreateBetFeedForm.settlementRule', {}, 'Settlement rule')), 'criteria'],
+            [actionTextSafetyError(source, t('screen.CreateBetFeedForm.resultSource', {}, 'Result source')), 'source'],
+            [actionTextSafetyError(category, t('screen.CreateBetFeedForm.category', {}, 'Category')), 'category'],
+            [outcomeNotes.map((note) => actionTextSafetyError(note, t('screen.CreateBetFeedForm.outcomeNote', {}, 'Outcome note'))).find(Boolean), 'notes'],
             [memoLengthError(memo.trim()), 'memo'],
         ].find(([message]) => Boolean(message));
         if (safety) return fail(safety[0], safety[1]);
-        if (label.trim().length > MAX_LABEL) return fail(`The title is ${label.trim().length} characters; the limit is ${MAX_LABEL}.`, 'label');
-        if (!tick.trim()) return fail('Choose the token used to buy positions. Prediction markets are token-only: the network coin cannot be used.', 'tick');
-        if (cleanOutcomes.length !== outcomes.length) return fail('Fill in every outcome, or remove the empty one.', 'outcomes');
-        if (cleanOutcomes.length < 2) return fail('A market needs at least two outcomes.', 'outcomes');
-        if (cleanOutcomes.length > MAX_OUTCOMES) return fail(`A market can have at most ${MAX_OUTCOMES} outcomes.`, 'outcomes');
-        if (cleanOutcomes.some((o) => o.length > MAX_OUTCOME_LABEL)) return fail(`Each outcome label must be ${MAX_OUTCOME_LABEL} characters or fewer.`, 'outcomes');
-        if (cleanOutcomes.some((o) => OUTCOME_BAD_CHARS.test(o))) return fail('Outcome labels cannot contain a comma, a semicolon or a vertical bar.', 'outcomes');
-        if (new Set(cleanOutcomes).size !== cleanOutcomes.length) return fail('Two outcomes have the same label. Each one must be distinct.', 'outcomes');
-        if (!deadlineUnix) return fail('Pick when purchases close.', 'deadline');
-        if (deadlineUnix <= nowSec) return fail('Purchases must close in the future.', 'deadline');
-        if (deadlineUnix - nowSec > MAX_DEADLINE_HORIZON) return fail('Purchases must close within one year.', 'deadline');
-        if (!refundSeconds) return fail('Set how long you have to publish the result.', 'refund');
+        if (label.trim().length > MAX_LABEL) return fail(t('screen.CreateBetFeedForm.titleTooLong', { count: label.trim().length, max: MAX_LABEL }, 'The title is {count} characters; the limit is {max}.'), 'label');
+        if (!tick.trim()) return fail(t('screen.CreateBetFeedForm.tokenRequired', {}, "Choose the token used to buy positions. Prediction markets are token-only: the network coin can't be used."), 'tick');
+        if (cleanOutcomes.length !== outcomes.length) return fail(t('screen.CreateBetFeedForm.emptyOutcome', {}, 'Fill in every outcome, or remove the empty one.'), 'outcomes');
+        if (cleanOutcomes.length < 2) return fail(t('screen.CreateBetFeedForm.tooFewOutcomes', {}, 'A market needs at least two outcomes.'), 'outcomes');
+        if (cleanOutcomes.length > MAX_OUTCOMES) return fail(t('screen.CreateBetFeedForm.tooManyOutcomes', { max: MAX_OUTCOMES }, 'A market can have at most {max} outcomes.'), 'outcomes');
+        if (cleanOutcomes.some((o) => o.length > MAX_OUTCOME_LABEL)) return fail(t('screen.CreateBetFeedForm.outcomeTooLong', { max: MAX_OUTCOME_LABEL }, 'Each outcome label must be {max} characters or fewer.'), 'outcomes');
+        if (cleanOutcomes.some((o) => OUTCOME_BAD_CHARS.test(o))) return fail(t('screen.CreateBetFeedForm.outcomeCharacters', {}, "Outcome labels can't contain a comma, a semicolon or a vertical bar."), 'outcomes');
+        if (new Set(cleanOutcomes).size !== cleanOutcomes.length) return fail(t('screen.CreateBetFeedForm.duplicateOutcome', {}, 'Two outcomes have the same label. Each one must be distinct.'), 'outcomes');
+        if (!deadlineUnix) return fail(t('screen.CreateBetFeedForm.deadlineRequired', {}, 'Pick when purchases close.'), 'deadline');
+        if (deadlineUnix <= nowSec) return fail(t('screen.CreateBetFeedForm.deadlinePast', {}, 'Purchases must close in the future.'), 'deadline');
+        if (deadlineUnix - nowSec > MAX_DEADLINE_HORIZON) return fail(t('screen.CreateBetFeedForm.deadlineTooFar', {}, 'Purchases must close within one year.'), 'deadline');
+        if (!refundSeconds) return fail(t('screen.CreateBetFeedForm.publishWindowRequired', {}, 'Set how long you have to publish the result.'), 'refund');
         if (refundSeconds < MIN_REFUND_WINDOW || refundSeconds > MAX_REFUND_WINDOW) {
-            return fail('Time to publish the result must be between one hour and one year.', 'refund');
+            return fail(t('screen.CreateBetFeedForm.publishWindowInvalid', {}, 'Time to publish the result must be between one hour and one year.'), 'refund');
         }
         if (feePct.trim()) {
-            if (!/^\d+(\.\d{1,2})?$/.test(feePct.trim())) return fail('Your fee must be a number with at most two decimal places, as a percent of the pot.', 'fee');
-            if (Number(feePct.trim()) > MAX_FEE_PCT) return fail(`Your fee cannot exceed ${MAX_FEE_PCT}% of the pot.`, 'fee');
+            if (!/^\d+(\.\d{1,2})?$/.test(feePct.trim())) return fail(t('screen.CreateBetFeedForm.feeInvalid', {}, 'Your fee must be a number with at most two decimal places, as a percent of the pot.'), 'fee');
+            if (Number(feePct.trim()) > MAX_FEE_PCT) return fail(t('screen.CreateBetFeedForm.feeTooHigh', { max: MAX_FEE_PCT }, "Your fee can't exceed {max}% of the pot."), 'fee');
         }
         if (minAmount.trim()) {
             const min = /^(\d+)(?:\.(\d+))?$/.exec(minAmount.trim());
-            if (!min) return fail('The minimum purchase must be a positive amount.', 'min');
-            if ((min[2] || '').length > 18) return fail('The minimum purchase can have at most 18 decimal places.', 'min');
-            if ((min[1].replace(/^0+/, '').length || 1) > 47) return fail('The minimum purchase is too large.', 'min');
-            if (!/[1-9]/.test(`${min[1]}${min[2] || ''}`)) return fail('The minimum purchase must be a positive amount.', 'min');
+            if (!min) return fail(t('screen.CreateBetFeedForm.minimumPurchaseInvalid', {}, 'The minimum purchase must be a positive amount.'), 'min');
+            if ((min[2] || '').length > 18) return fail(t('screen.CreateBetFeedForm.minimumPurchasePrecision', {}, 'The minimum purchase can have at most 18 decimal places.'), 'min');
+            if ((min[1].replace(/^0+/, '').length || 1) > 47) return fail(t('screen.CreateBetFeedForm.minimumPurchaseTooLarge', {}, 'The minimum purchase is too large.'), 'min');
+            if (!/[1-9]/.test(`${min[1]}${min[2] || ''}`)) return fail(t('screen.CreateBetFeedForm.minimumPurchaseInvalid', {}, 'The minimum purchase must be a positive amount.'), 'min');
         }
-        if (allowList.trim() && !/^\d+$/.test(allowList.trim())) return fail('The allowed-addresses list must be a list number.', 'lists');
-        if (blockList.trim() && !/^\d+$/.test(blockList.trim())) return fail('The blocked-addresses list must be a list number.', 'lists');
+        if (allowList.trim() && !/^\d+$/.test(allowList.trim())) return fail(t('screen.CreateBetFeedForm.allowListInvalid', {}, 'The allowed-addresses list must be a list number.'), 'lists');
+        if (blockList.trim() && !/^\d+$/.test(blockList.trim())) return fail(t('screen.CreateBetFeedForm.blockListInvalid', {}, 'The blocked-addresses list must be a list number.'), 'lists');
         if (allowList.trim() && allowList.trim() === blockList.trim()) {
-            return fail('The same list is set as both allowed and blocked, so nobody could ever buy a position. Pick one.', 'lists');
+            return fail(t('screen.CreateBetFeedForm.sameList', {}, 'The same list is set as both allowed and blocked, so nobody could ever buy a position. Pick one.'), 'lists');
         }
-        if (description.trim().length > MAX_DESCRIPTION) return fail(`The description must be ${MAX_DESCRIPTION} characters or fewer.`, 'description');
-        if (resolutionCriteria.trim().length > MAX_RESOLUTION_CRITERIA) return fail(`The settlement rule must be ${MAX_RESOLUTION_CRITERIA} characters or fewer.`, 'criteria');
-        if (source.trim().length > MAX_SOURCE) return fail(`The result source must be ${MAX_SOURCE} characters or fewer.`, 'source');
-        if (category.trim().length > MAX_CATEGORY) return fail(`The category must be ${MAX_CATEGORY} characters or fewer.`, 'category');
+        if (description.trim().length > MAX_DESCRIPTION) return fail(t('screen.CreateBetFeedForm.descriptionTooLong', { max: MAX_DESCRIPTION }, 'The description must be {max} characters or fewer.'), 'description');
+        if (resolutionCriteria.trim().length > MAX_RESOLUTION_CRITERIA) return fail(t('screen.CreateBetFeedForm.settlementRuleTooLong', { max: MAX_RESOLUTION_CRITERIA }, 'The settlement rule must be {max} characters or fewer.'), 'criteria');
+        if (source.trim().length > MAX_SOURCE) return fail(t('screen.CreateBetFeedForm.resultSourceTooLong', { max: MAX_SOURCE }, 'The result source must be {max} characters or fewer.'), 'source');
+        if (category.trim().length > MAX_CATEGORY) return fail(t('screen.CreateBetFeedForm.categoryTooLong', { max: MAX_CATEGORY }, 'The category must be {max} characters or fewer.'), 'category');
         return null;
     }
 
@@ -613,7 +625,7 @@ export function CreateBetFeedForm({
             setFormError(submitFailureMessage(err, {
                 chainId,
                 coinTicker, mandatory: nativeFee.mandatory,
-                fallback: err?.message || 'Creating the market failed.',
+                fallback: err?.message || t('screen.CreateBetFeedForm.createFailed', {}, 'Creating the market failed.'),
             }));
         } finally {
             submitLockRef.current = false;
@@ -621,7 +633,7 @@ export function CreateBetFeedForm({
         }
     }
 
-    const header = <PageHeader onBack={onBack} title="Open a Market" />;
+    const header = <PageHeader onBack={onBack} title={t('screen.CreateBetFeedForm.openMarketTitle', {}, 'Open a Market')} />;
     const wrap = (children) => <Screen variant={variant} header={header}>{children}</Screen>;
 
     if (actionConfirm.open) {
@@ -640,7 +652,7 @@ export function CreateBetFeedForm({
                 chainLabel={descriptor?.displayName || chainId}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', { amount: feeEstimate.coinAmount, ticker: coinTicker }, 'Network fee: {amount} {ticker}').trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -659,7 +671,7 @@ export function CreateBetFeedForm({
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="Oracle Address"
+                title={t('screen.CreateBetFeedForm.oracleAddress', {}, 'Oracle Address')}
                 walletId={walletId}
                 chainId={chainId}
                 // Once an asset is picked it decides the network, so the oracle
@@ -681,7 +693,9 @@ export function CreateBetFeedForm({
                 addresses={addressesByChain?.[chainId] || []}
                 filterType="2"
                 walletId={walletId}
-                title={listPickerFor === 'allow' ? 'Choose Allow-List' : 'Choose Block-List'}
+                title={listPickerFor === 'allow'
+                    ? t('screen.CreateBetFeedForm.chooseAllowList', {}, 'Choose Allow-List')
+                    : t('screen.CreateBetFeedForm.chooseBlockList', {}, 'Choose Block-List')}
                 onSelect={(row) => {
                     const pick = { index: String(row.actionIndex), name: row.name };
                     if (listPickerFor === 'allow') { setAllowList(String(row.actionIndex)); setAllowPick(pick); }
@@ -698,7 +712,7 @@ export function CreateBetFeedForm({
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
-                title="Select Token"
+                title={t('airdrop.picker.selectToken', {}, 'Select Token')}
                 // No network pre-filter: the asset sets the network (the From
                 // section follows it), so the page lists every network.
                 // BET escrows a TOKEN. The native coin is not a legal
@@ -715,7 +729,7 @@ export function CreateBetFeedForm({
                     // half-switched.
                     if (sel.chainId && sel.chainId !== chainId) {
                         if (betChainIds.length > 0 && !betChainIds.includes(sel.chainId)) {
-                            setFormError('Prediction markets are not open on that network yet. Pick a token on another network.');
+                            setFormError(t('screen.pinned23.predictionMarketsUnavailable', undefined, "Prediction markets aren't open on that network yet. Pick a token on another network."));
                             setTokenPickerOpen(false);
                             return;
                         }
@@ -723,7 +737,7 @@ export function CreateBetFeedForm({
                         // address; a pick elsewhere would replace the form
                         // with the no-address page, so it is refused here.
                         if (!(addressesByChain?.[sel.chainId] || []).length) {
-                            setFormError('This wallet has no address on that network to open a market from. Use Receive to create one first.');
+                            setFormError(t('screen.CreateBetFeedForm.networkAddressMissing', {}, 'This wallet has no address on that network to open a market from. Use Receive to create one first.'));
                             setTokenPickerOpen(false);
                             return;
                         }
@@ -744,7 +758,7 @@ export function CreateBetFeedForm({
     if (loadError) {
         return wrap(<ListPage notices={<StatusMessage variant="error">{loadError}</StatusMessage>} />);
     }
-    if (!addressesByChain) return wrap(<ListPage><p className={styles.hint}>Loading addresses…</p></ListPage>);
+    if (!addressesByChain) return wrap(<ListPage><p className={styles.hint}>{t('execute.loadingAddresses', {}, 'Loading addresses…')}</p></ListPage>);
 
     if (result) {
         const txid = result?.txid || result?.tx_hash;
@@ -777,22 +791,21 @@ export function CreateBetFeedForm({
             <ListPage>
                 <ResultScreen
                     state="success"
-                    title="Market submitted."
-                    message={`Once the network records it, anyone holding ${tick} can buy a position, and it is yours to resolve after purchases close.`}
+                    title={t('screen.CreateBetFeedForm.submittedTitle', {}, 'Market submitted.')}
+                    message={t('screen.CreateBetFeedForm.submittedBody', { tick }, "Once the network records it, anyone holding {tick} can buy a position, and it's yours to resolve after purchases close.")}
                     onDone={onCreated || onBack}
                 >
                     <ul className={bet.resultFacts}>
                         <li>
                             <ListRow
-                                title="Transaction ID"
+                                title={t('send.txid', {}, 'Transaction ID')}
                                 trailing={<span className={bet.resultValue}>{String(txid || 'n/a')}</span>}
                             />
                         </li>
                     </ul>
                     <WarningCard data-bet-create-permanent="">
                         <WarningLine>
-                            The terms you just set are permanent: a market cannot be edited. If something is
-                            wrong, cancel it (everyone is refunded) and open a new one.
+                            {t('screen.CreateBetFeedForm.permanentTermsBody', {}, "The terms you just set are permanent: a market can't be edited. If something is wrong, cancel it (everyone is refunded) and open a new one.")}
                         </WarningLine>
                     </WarningCard>
                 </ResultScreen>
@@ -805,39 +818,42 @@ export function CreateBetFeedForm({
         if (!deadlineUnix || !refundSeconds) {
             return (
                 <p className={styles.hint}>
-                    Pick a closing time to see what this market costs. Short markets are free.
+                    {t('screen.CreateBetFeedForm.pickClosingTime', {}, 'Pick a closing time to see what this market costs. Short markets are free.')}
                 </p>
             );
         }
-        if (!quote) return <p className={styles.hint}>Working out the cost…</p>;
+        if (!quote) return <p className={styles.hint}>{t('screen.CreateBetFeedForm.calculatingCost', {}, 'Working out the cost…')}</p>;
         const days = Number(quote.days || 0);
         const billableDays = Number(quote.billableDays || 0);
         const freeDays = days - billableDays;
         // (b): a one-day market read "about 1 days". The counts here are
         // computed, so any of them can land on 1.
-        const dayWord = (n) => `${n} day${n === 1 ? '' : 's'}`;
+        const dayWord = (n) => t('screen.CreateBetFeedForm.dayCount', { count: n }, '{count, plural, one {# day} other {# days}}');
         if (quote.free) {
             return (
                 <p className={styles.hint}>
-                    <strong>Opening this market is free.</strong> It stays on the network for
-                    about {dayWord(days)}, and the first {dayWord(freeDays)} of any market cost nothing.
+                    <strong>{t('screen.CreateBetFeedForm.marketFree', {}, 'Opening this market is free.')}</strong>{' '}
+                    {t('screen.CreateBetFeedForm.freeCostBody', { days: dayWord(days), freeDays: dayWord(freeDays) }, 'It stays on the network for about {days}, and the first {freeDays} of any market cost nothing.')}
                 </p>
             );
         }
         return (
             <p className={styles.hint}>
-                <strong>Opening this market costs about {quote.fee} XCHAIN.</strong>
+                <strong>{t('screen.CreateBetFeedForm.marketCost', { fee: quote.fee }, 'Opening this market costs about {fee} XCHAIN.')}</strong>
                 {/* The schedule prices every chain in XCHAIN; paying in the coin
                     converts that figure at the current rate, so the quote is the
                     same number either way and only the settlement lane differs. */}
                 {nativeFee.payFeeInNativeCoin && coinTicker
-                    ? ` It is charged as the equivalent in ${coinTicker} at the rate when you submit.`
+                    ? t('screen.CreateBetFeedForm.nativeCharge', { ticker: coinTicker }, " It's charged as the equivalent in {ticker} at the rate when you submit.")
                     : ''}
-                {' '}It stays on the network for
-                about {dayWord(days)}: {freeDays} of those {freeDays === 1 ? 'is' : 'are'} free
-                and {billableDays} {billableDays === 1 ? 'is' : 'are'} charged.
-                {' '}The charge is measured to the refund deadline, not to when purchases close, so a longer
-                window to publish the result costs more.
+                {' '}{t('screen.CreateBetFeedForm.paidCostBody', {
+                    days: dayWord(days),
+                    freeDays,
+                    freeVerb: freeDays === 1 ? t('screen.CreateBetFeedForm.is', {}, 'is') : t('screen.CreateBetFeedForm.are', {}, 'are'),
+                    billableDays,
+                    billableVerb: billableDays === 1 ? t('screen.CreateBetFeedForm.is', {}, 'is') : t('screen.CreateBetFeedForm.are', {}, 'are'),
+                }, 'It stays on the network for about {days}: {freeDays} of those {freeVerb} free and {billableDays} {billableVerb} charged.')}
+                {' '}{t('screen.CreateBetFeedForm.chargeDeadlineBody', {}, 'The charge is measured to the refund deadline, not to when purchases close, so a longer window to publish the result costs more.')}
             </p>
         );
     })();
@@ -848,15 +864,15 @@ export function CreateBetFeedForm({
     const tickUpper = tick.trim().toUpperCase();
     const refundUnix = deadlineUnix && refundSeconds ? deadlineUnix + refundSeconds : null;
     const windowText = windowPreset === 'custom'
-        ? `${windowCustomDays || '?'} days`
+        ? t('screen.CreateBetFeedForm.customDays', { days: windowCustomDays || '?' }, '{days} days')
         : (WINDOW_PRESETS.find((p) => p.value === windowPreset)?.label || '').replace(' (default)', '');
-    const outcomeHelp = 'One possible result per row. Exactly one outcome can win: whoever backed it splits the whole pot, and if nobody backed it, everyone is refunded and you earn nothing.';
+    const outcomeHelp = t('screen.CreateBetFeedForm.outcomeHelp', {}, 'One possible result per row. Exactly one outcome can win: whoever backed it splits the whole pot, and if nobody backed it, everyone is refunded and you earn nothing.');
     const changeChain = (cid) => { setChainId(cid); setFromAddressId(null); };
 
     const questionField = (
         <Input
-            label="Question"
-            help="The question participants choose an outcome for, such as who wins a match."
+            label={t('screen.CreateBetFeedForm.question', {}, 'Question')}
+            help={t('screen.CreateBetFeedForm.questionHelp', {}, 'The question participants choose an outcome for, such as who wins a match.')}
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             autoComplete="off"
@@ -867,8 +883,8 @@ export function CreateBetFeedForm({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--xc-form-gap)' }}>
             {withLabel ? (
                 <span className={bet.groupLabel}>
-                    <span>Outcomes</span>
-                    <InfoTip label={outcomeHelp} aria="About Outcomes" />
+                    <span>{t('screen.CreateBetFeedForm.outcomes', {}, 'Outcomes')}</span>
+                    <InfoTip label={outcomeHelp} aria={t('screen.CreateBetFeedForm.aboutOutcomes', {}, 'About Outcomes')} />
                 </span>
             ) : null}
             {outcomes.map((o, i) => (
@@ -882,15 +898,15 @@ export function CreateBetFeedForm({
                         />
                         <Input
                             className={bet.outcomeInput}
-                            aria-label={`Outcome ${i + 1}`}
-                            placeholder={`Outcome ${i + 1}`}
+                            aria-label={t('screen.CreateBetFeedForm.outcomeNumber', { number: i + 1 }, 'Outcome {number}')}
+                            placeholder={t('screen.CreateBetFeedForm.outcomeNumber', { number: i + 1 }, 'Outcome {number}')}
                             value={o}
                             onChange={(e) => setOutcomeAt(i, e.target.value)}
                             autoComplete="off"
                             fieldAction={outcomes.length > 2 ? (
                                 <FieldIconButton
                                     icon={<Icon.XIcon />}
-                                    label={`Remove outcome ${i + 1}`}
+                                    label={t('screen.CreateBetFeedForm.removeOutcome', { number: i + 1 }, 'Remove outcome {number}')}
                                     onClick={() => removeOutcome(i)}
                                 />
                             ) : null}
@@ -900,7 +916,7 @@ export function CreateBetFeedForm({
             ))}
             {outcomes.length < MAX_OUTCOMES ? (
                 <Button type="button" variant="ghost" className={bet.addOutcome} icon={<Icon.PlusIcon />} onClick={addOutcome}>
-                    Add Outcome
+                    {t('screen.CreateBetFeedForm.addOutcome', {}, 'Add Outcome')}
                 </Button>
             ) : null}
             {withLabel ? null : <p className={bet.groupHint}>{outcomeHelp}</p>}
@@ -910,7 +926,7 @@ export function CreateBetFeedForm({
     const deadlineField = (fieldLabel) => (
         <Input
             label={fieldLabel}
-            help="Positions can be bought until this time. After it, you publish the winning outcome."
+            help={t('screen.CreateBetFeedForm.deadlineHelp', {}, 'Positions can be bought until this time. After it, you publish the winning outcome.')}
             type="datetime-local"
             value={deadlineInput}
             onChange={(e) => setDeadlineInput(e.target.value)}
@@ -920,8 +936,8 @@ export function CreateBetFeedForm({
     const assetField = (
         <TokenField
             // Token, not Asset: the network coin cannot be wagered.
-            label="Token"
-            help="The token used to buy positions in this market. Every purchase and payout uses this token. Prediction markets are token-only: the network coin cannot be used."
+            label={t('execute.tokenLabel', {}, 'Token')}
+            help={t('screen.CreateBetFeedForm.tokenHelp', {}, "The token used to buy positions in this market. Every purchase and payout uses this token. Prediction markets are token-only: the network coin can't be used.")}
             value={tick && chainId ? { chainId, tick } : null}
             onOpenPicker={() => setTokenPickerOpen(true)}
         />
@@ -929,16 +945,22 @@ export function CreateBetFeedForm({
 
     // One chip per defaulted or set term, read from live state.
     const termChips = [
-        refundUnix ? `Refund by ${shortDate(refundUnix)}` : `${windowText} to publish`,
-        feePct.trim() ? `Oracle fee ${feePct.trim()}%` : 'No oracle fee',
-        minAmount.trim() ? `Min purchase ${formatWithThousands(minAmount.trim())}${tickUpper ? ` ${tickUpper}` : ''}` : 'No minimum purchase',
-        'You are the oracle',
+        refundUnix
+            ? t('screen.CreateBetFeedForm.refundBy', { date: shortDate(refundUnix) }, 'Refund by {date}')
+            : t('screen.CreateBetFeedForm.publishWindow', { window: windowText }, '{window} to publish'),
+        feePct.trim()
+            ? t('screen.CreateBetFeedForm.oracleFee', { fee: feePct.trim() }, 'Oracle fee {fee}%')
+            : t('screen.CreateBetFeedForm.noOracleFee', {}, 'No oracle fee'),
+        minAmount.trim()
+            ? t('screen.CreateBetFeedForm.minimumPurchaseSummary', { amount: formatWithThousands(minAmount.trim()), ticker: tickUpper ? ` ${tickUpper}` : '' }, 'Min purchase {amount}{ticker}')
+            : t('screen.CreateBetFeedForm.noMinimumPurchase', {}, 'No minimum purchase'),
+        t('screen.CreateBetFeedForm.youAreOracle', {}, 'You are the oracle'),
         // No network chip; the network shows only in the From section.
     ];
-    if (description.trim() || resolutionCriteria.trim() || source.trim() || category.trim()) termChips.push('Details added');
-    if (outcomeNotes.some((n) => String(n || '').trim())) termChips.push('Outcome notes');
-    if (allowList.trim()) termChips.push(`Allow-list #${allowList.trim()}`);
-    if (blockList.trim()) termChips.push(`Block-list #${blockList.trim()}`);
+    if (description.trim() || resolutionCriteria.trim() || source.trim() || category.trim()) termChips.push(t('screen.CreateBetFeedForm.detailsAdded', {}, 'Details added'));
+    if (outcomeNotes.some((n) => String(n || '').trim())) termChips.push(t('screen.CreateBetFeedForm.outcomeNotes', {}, 'Outcome notes'));
+    if (allowList.trim()) termChips.push(t('screen.CreateBetFeedForm.allowListSummary', { number: allowList.trim() }, 'Allow-list #{number}'));
+    if (blockList.trim()) termChips.push(t('screen.CreateBetFeedForm.blockListSummary', { number: blockList.trim() }, 'Block-list #{number}'));
     // The Quick Default Terms section expands in place and reuses the Full
     // sections' own fields, minus the two Quick already shows above it
     // (Betting Closes leads Timing, the asset leads Money).
@@ -950,16 +972,14 @@ export function CreateBetFeedForm({
     const duplicatedNote = duplicated ? (
         <WarningCard className={bet.duplicatedNote} data-bet-duplicated-note="">
             <WarningLine>
-                Copied from market #{String(duplicateFeedIndex)}. Pick new dates, then check the terms:
-                the copy is a brand new market, and opening it pays the cost below again. Cancelling a
-                market does not refund what it cost to open.
+                {t('screen.CreateBetFeedForm.duplicatedMarketBody', { number: String(duplicateFeedIndex) }, "Copied from market #{number}. Pick new dates, then check the terms: the copy is a brand new market, and opening it pays the cost below again. Cancelling a market doesn't refund what it cost to open.")}
             </WarningLine>
         </WarningCard>
     ) : null;
     const marketSummary = joinSummary(
         label.trim() || null,
-        `${outcomes.length} outcomes`,
-        deadlineUnix ? `closes ${shortDate(deadlineUnix)}` : null,
+        t('screen.CreateBetFeedForm.outcomeCount', { count: outcomes.length }, '{count} outcomes'),
+        deadlineUnix ? t('screen.CreateBetFeedForm.closesSummary', { date: shortDate(deadlineUnix) }, 'closes {date}') : null,
         tickUpper || null,
     );
     const quickTermsFields = () => QUICK_TERMS_PARTS.map(([id, skip]) => {
@@ -971,16 +991,16 @@ export function CreateBetFeedForm({
     const quickView = () => (
         <>
             {/* The main section, open: the market itself. */}
-            <FormSection id="market" title="Market" icon={Icon.MarketIcon} {...bind('market')} summary={marketSummary}>
+            <FormSection id="market" title={t('components.placeOrderPanel.market', {}, 'Market')} icon={Icon.MarketIcon} {...bind('market')} summary={marketSummary}>
                 {duplicatedNote}
                 {questionField}
                 {outcomesGroup(true)}
-                {deadlineField('Closes')}
+                {deadlineField(t('screen.CreateBetFeedForm.closes', {}, 'Closes'))}
                 {assetField}
             </FormSection>
             <FormSection
                 id="terms"
-                title="Default Terms"
+                title={t('screen.CreateBetFeedForm.defaultTerms', {}, 'Default Terms')}
                 icon={Icon.FilterIcon}
                 summary={termChips.join(' · ')}
                 {...bind('terms')}
@@ -995,25 +1015,25 @@ export function CreateBetFeedForm({
             {/* The main section of Full, open; the rest start closed. */}
             <FormSection
                 id="question"
-                title="Market"
+                title={t('components.placeOrderPanel.market', {}, 'Market')}
                 icon={Icon.MarketIcon}
-                summary={label.trim() || 'Required'}
+                summary={label.trim() || t('screen.CreateBetFeedForm.required', {}, 'Required')}
                 {...bind('question')}
             >
                 {duplicatedNote}
                 {questionField}
                 <Textarea
-                    label="Description"
+                    label={t('issue.section.description', {}, 'Description')}
                     optional
-                    help="This rides on the chain with the market, so participants and every explorer see the same text. Write the settlement rule you will actually follow: it is what people will hold you to, and you cannot change it later."
+                    help={t('screen.CreateBetFeedForm.descriptionHelp', {}, "This rides on the chain with the market, so participants and every explorer see the same text. Write the settlement rule you will actually follow: it's what people will hold you to, and you can't change it later.")}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     rows={3}
                 />
                 <Input
-                    label="Category"
+                    label={t('screen.CreateBetFeedForm.category', {}, 'Category')}
                     optional
-                    help="E.g. sports, politics, weather. Used for browsing."
+                    help={t('screen.CreateBetFeedForm.categoryHelp', {}, 'E.g. sports, politics, weather. Used for browsing.')}
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     autoComplete="off"
@@ -1021,20 +1041,20 @@ export function CreateBetFeedForm({
             </FormSection>
             <FormSection
                 id="outcomes"
-                title="Outcomes"
+                title={t('screen.CreateBetFeedForm.outcomes', {}, 'Outcomes')}
                 icon={Icon.TokenListIcon}
-                summary={`${outcomes.length} outcomes`}
+                summary={t('screen.CreateBetFeedForm.outcomeCount', { count: outcomes.length }, '{count} outcomes')}
                 {...bind('outcomes')}
             >
                 {outcomesGroup(false)}
                 {cleanOutcomes.length > 0 ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--xc-form-gap)' }}>
-                        <span className={styles.fromLabel}>Notes per outcome <OptionalPill /></span>
+                        <span className={styles.fromLabel}>{t('screen.CreateBetFeedForm.notesPerOutcome', {}, 'Notes per outcome')} <OptionalPill /></span>
                         {cleanOutcomes.map((o, i) => (
                             <Input
                                 key={i}
                                 label={o}
-                                help="A note participants see beside this outcome, such as what counts as this result."
+                                help={t('screen.CreateBetFeedForm.outcomeNoteHelp', {}, 'A note participants see beside this outcome, such as what counts as this result.')}
                                 value={outcomeNotes[i] || ''}
                                 onChange={(e) => setOutcomeNoteAt(i, e.target.value)}
                                 autoComplete="off"
@@ -1045,16 +1065,18 @@ export function CreateBetFeedForm({
             </FormSection>
             <FormSection
                 id="timing"
-                title="Timing"
+                title={t('screen.CreateBetFeedForm.timing', {}, 'Timing')}
                 icon={Icon.ClockIcon}
-                summary={deadlineUnix ? `Closes ${shortDate(deadlineUnix)}` : 'Not set'}
+                summary={deadlineUnix
+                    ? t('screen.CreateBetFeedForm.closesCapitalized', { date: shortDate(deadlineUnix) }, 'Closes {date}')
+                    : t('addressPreferences.notSet', {}, 'Not set')}
                 {...bind('timing')}
             >
-                {deadlineField('Purchases Close')}
+                {deadlineField(t('screen.CreateBetFeedForm.purchasesClose', {}, 'Purchases Close'))}
                 <Select
-                    label="Time to Publish the Result"
-                    help="How long after purchases close you have to publish the winning outcome. If you publish nothing in this window, everyone is refunded. A longer window costs more, because the cost is measured to this deadline."
-                    hint={refundUnix ? `Past this window everyone is refunded. Refund by ${shortDate(refundUnix)}.` : undefined}
+                    label={t('screen.CreateBetFeedForm.publishTime', {}, 'Time to Publish the Result')}
+                    help={t('screen.CreateBetFeedForm.publishTimeHelp', {}, 'How long after purchases close you have to publish the winning outcome. If you publish nothing in this window, everyone is refunded. A longer window costs more, because the cost is measured to this deadline.')}
+                    hint={refundUnix ? t('screen.CreateBetFeedForm.refundHint', { date: shortDate(refundUnix) }, 'Past this window everyone is refunded. Refund by {date}.') : undefined}
                     value={windowPreset}
                     onChange={(e) => setWindowPreset(e.target.value)}
                 >
@@ -1062,8 +1084,8 @@ export function CreateBetFeedForm({
                 </Select>
                 {windowPreset === 'custom' ? (
                     <Input
-                        label="Days to Publish the Result"
-                        help="The number of days after purchases close that you have to publish the winning outcome."
+                        label={t('screen.CreateBetFeedForm.publishDays', {}, 'Days to Publish the Result')}
+                        help={t('screen.CreateBetFeedForm.publishDaysHelp', {}, 'The number of days after purchases close that you have to publish the winning outcome.')}
                         value={windowCustomDays}
                         onChange={(e) => setWindowCustomDays(e.target.value)}
                         inputMode="decimal"
@@ -1073,16 +1095,16 @@ export function CreateBetFeedForm({
             </FormSection>
             <FormSection
                 id="money"
-                title="Money"
+                title={t('screen.CreateBetFeedForm.money', {}, 'Money')}
                 icon={Icon.CoinsIcon}
-                summary={tickUpper || 'No token yet'}
+                summary={tickUpper || t('screen.CreateBetFeedForm.noTokenYet', {}, 'No token yet')}
                 {...bind('money')}
             >
                 {assetField}
                 <Input
-                    label="Minimum Purchase"
+                    label={t('screen.CreateBetFeedForm.minimumPurchase', {}, 'Minimum Purchase')}
                     optional
-                    help="Leave empty for no minimum. Useful because payouts round down: a tiny stake can win and still pay nothing."
+                    help={t('screen.CreateBetFeedForm.minimumPurchaseHelp', {}, 'Leave empty for no minimum. Useful because payouts round down: a tiny stake can win and still pay nothing.')}
                     value={formatWithThousands(minAmount)}
                     onChange={(e) => {
                         const raw = e.target.value;
@@ -1092,9 +1114,9 @@ export function CreateBetFeedForm({
                     autoComplete="off"
                 />
                 <Input
-                    label="Your Fee"
+                    label={t('screen.CreateBetFeedForm.yourFee', {}, 'Your Fee')}
                     optional
-                    help={`Your share of the pot, such as 1.5 for 1.5%, up to ${MAX_FEE_PCT}%. Paid only when you publish a result; cancelled, void, and expired markets pay nothing.`}
+                    help={t('screen.CreateBetFeedForm.yourFeeHelp', { max: MAX_FEE_PCT }, 'Your share of the pot, such as 1.5 for 1.5%, up to {max}%. Paid only when you publish a result; cancelled, void, and expired markets pay nothing.')}
                     value={formatWithThousands(feePct)}
                     onChange={(e) => {
                         const raw = e.target.value;
@@ -1106,48 +1128,48 @@ export function CreateBetFeedForm({
             </FormSection>
             <FormSection
                 id="oracle"
-                title="Oracle"
+                title={t('screen.CreateBetFeedForm.oracle', {}, 'Oracle')}
                 icon={Icon.VerifyIcon}
-                summary="You"
+                summary={t('screen.CreateBetFeedForm.you', {}, 'You')}
                 {...bind('oracle')}
             >
                 {/* The oracle address is the From address; it lives in the standard
                     From section above, with this help. */}
                 <Input
-                    label="Where the Result Comes From"
+                    label={t('screen.CreateBetFeedForm.resultSourceLabel', {}, 'Where the Result Comes From')}
                     optional
-                    help="A name or address people can check. Nothing here is fetched automatically; it is a note to participants, not a data feed."
+                    help={t('screen.CreateBetFeedForm.resultSourceHelp', {}, "A name or address people can check. Nothing here is fetched automatically; it's a note to participants, not a data feed.")}
                     value={source}
                     onChange={(e) => setSource(e.target.value)}
                     autoComplete="off"
                 />
                 <Textarea
-                    label="How the Result Will Be Decided"
+                    label={t('screen.CreateBetFeedForm.resultDecision', {}, 'How the Result Will Be Decided')}
                     optional
-                    help="The rule you follow, including what happens in an edge case such as a postponement or a tie."
+                    help={t('screen.CreateBetFeedForm.resultDecisionHelp', {}, 'The rule you follow, including what happens in an edge case such as a postponement or a tie.')}
                     value={resolutionCriteria}
                     onChange={(e) => setResolutionCriteria(e.target.value)}
                     rows={3}
                 />
                 <ListField
-                    label="Only These Addresses May Buy"
+                    label={t('screen.CreateBetFeedForm.allowList', {}, 'Only These Addresses May Buy')}
                     optional
-                    help="An address list you published in My Lists. Membership is checked when each position is bought, so later removals do not cancel existing positions."
-                    placeholder="None set"
+                    help={t('screen.CreateBetFeedForm.allowListHelp', {}, "An address list you published in My Lists. Membership is checked when each position is bought, so later removals don't cancel existing positions.")}
+                    placeholder={t('issue.listNoneSet', {}, 'None set')}
                     valueText={pickedListText(allowList, allowPick)}
                     onOpenPicker={() => setListPickerFor('allow')}
                     onClear={() => { setAllowList(''); setAllowPick(null); }}
-                    clearLabel="Clear allow list"
+                    clearLabel={t('screen.CreateBetFeedForm.clearAllowList', {}, 'Clear allow list')}
                 />
                 <ListField
-                    label="These Addresses May Not Buy"
+                    label={t('screen.CreateBetFeedForm.blockList', {}, 'These Addresses May Not Buy')}
                     optional
-                    help="An address list you published in My Lists. If an address is on both lists, it is blocked."
-                    placeholder="None set"
+                    help={t('screen.CreateBetFeedForm.blockListHelp', {}, "An address list you published in My Lists. If an address is on both lists, it's blocked.")}
+                    placeholder={t('issue.listNoneSet', {}, 'None set')}
                     valueText={pickedListText(blockList, blockPick)}
                     onOpenPicker={() => setListPickerFor('block')}
                     onClear={() => { setBlockList(''); setBlockPick(null); }}
-                    clearLabel="Clear block list"
+                    clearLabel={t('screen.CreateBetFeedForm.clearBlockList', {}, 'Clear block list')}
                 />
             </FormSection>
             {/* Network and the From (oracle) address live in the standard From
@@ -1157,24 +1179,26 @@ export function CreateBetFeedForm({
 
     // How the market will look once open, in the bet market's blue.
     // No bets exist yet, so every outcome shows an even split.
-    const previewLabels = outcomes.map((o, i) => o.trim() || `Outcome ${i + 1}`);
+    const previewLabels = outcomes.map((o, i) => o.trim() || t('screen.CreateBetFeedForm.outcomeNumber', { number: i + 1 }, 'Outcome {number}'));
     const evenPct = Math.round(100 / Math.max(1, previewLabels.length));
     // The preview is a closed standard section like every other group.
     const previewCard = (
-        <FormSection id="preview" title="Preview" icon={Icon.EyeIcon} summary="How it looks once open" {...bind('preview')}>
+        <FormSection id="preview" title={t('screen.CreateBetFeedForm.preview', {}, 'Preview')} icon={Icon.EyeIcon} summary={t('screen.CreateBetFeedForm.previewSummary', {}, 'How it looks once open')} {...bind('preview')}>
             <div className={bet.previewBody}>
                 <div className={bet.preview}>
                     <p className={bet.previewQuestion}>
-                        {label.trim() || <span className={bet.previewPlaceholder}>Your question shows here</span>}
+                        {label.trim() || <span className={bet.previewPlaceholder}>{t('screen.CreateBetFeedForm.questionPlaceholder', {}, 'Your question shows here')}</span>}
                     </p>
                     <div className={bet.previewMeta}>
                         <span className={bet.previewMetaItem}>
                             <Icon.ClockIcon aria-hidden="true" />
-                            {deadlineUnix ? `Closes ${shortDate(deadlineUnix)}` : 'Closing date not set'}
+                            {deadlineUnix
+                                ? t('screen.CreateBetFeedForm.closesCapitalized', { date: shortDate(deadlineUnix) }, 'Closes {date}')
+                                : t('screen.CreateBetFeedForm.closingDateNotSet', {}, 'Closing date not set')}
                         </span>
-                        {refundUnix ? <span>Refund by {shortDate(refundUnix)}</span> : null}
+                        {refundUnix ? <span>{t('screen.CreateBetFeedForm.refundBy', { date: shortDate(refundUnix) }, 'Refund by {date}')}</span> : null}
                     </div>
-                    <ul className={bet.previewOutcomes} aria-label="Outcomes in the preview">
+                    <ul className={bet.previewOutcomes} aria-label={t('screen.CreateBetFeedForm.previewOutcomes', {}, 'Outcomes in the preview')}>
                         {previewLabels.map((o, i) => (
                             <li key={i} className={bet.previewOutcome}>
                                 <span className={bet.previewOutcomeLabel} title={o}>{o}</span>
@@ -1193,12 +1217,12 @@ export function CreateBetFeedForm({
     return wrap(
         <FormFrame
             demoGuard={demoGuard}
-            label="Open a market"
+            label={t('screen.CreateBetFeedForm.openMarket', {}, 'Open a market')}
             onSubmit={submit}
             // The Quick | Full switch leads the form, 8px above From.
             view={view}
             onViewChange={setView}
-            viewLabel="Open a Market form view"
+            viewLabel={t('screen.CreateBetFeedForm.formView', {}, 'Open a Market form view')}
             // That market terms are permanent is the confirm screen's warnings
             // card; a watcher build has no confirm screen, so it shows here.
             status={[
@@ -1212,8 +1236,10 @@ export function CreateBetFeedForm({
                     disabled={submitting || actionConfirm.composing}
                 >
                     {actionConfirm.composing
-                        ? 'Preparing Review…'
-                        : isWatcherMode ? 'Create Unsigned Transaction' : 'Open Market'}
+                        ? t('screen.CreateBetFeedForm.preparingReview', {}, 'Preparing Review…')
+                        : isWatcherMode
+                            ? t('publishFile.review.createUnsigned', {}, 'Create Unsigned Transaction')
+                            : t('components.confirmSummary.verbOpenMarket', {}, 'Open Market')}
                 </FormAction>
             )}
             from={(
@@ -1227,11 +1253,11 @@ export function CreateBetFeedForm({
                     chainRegistry={chainRegistry}
                     onNetworkChange={changeChain}
                     lockNetwork={Boolean(tick.trim())}
-                    networkHelp="The chain the market is created on. It follows the token used to buy positions; your oracle address and the fees are on this network."
+                    networkHelp={t('screen.CreateBetFeedForm.networkHelp', {}, 'The chain the market is created on. It follows the token used to buy positions; your oracle address and the fees are on this network.')}
                     address={fromAddress?.address}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose oracle address"
-                    addressHelp="This address is the market: it is the only one that can publish the result or cancel, it collects your fee, and its record as an oracle is public. It cannot buy a position in its own market, because an oracle who could buy the result would decide the result."
+                    pickerLabel={t('screen.CreateBetFeedForm.chooseOracleAddress', {}, 'Choose oracle address')}
+                    addressHelp={t('screen.CreateBetFeedForm.oracleAddressHelp', {}, "This address is the market: it's the only one that can publish the result or cancel, it collects your fee, and its record as an oracle is public. It can't buy a position in its own market, because an oracle who could buy the result would decide the result.")}
                 />
             )}
             fee={(

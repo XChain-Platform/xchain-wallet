@@ -1,0 +1,77 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC – https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of XChain Platform. Licensed under the GNU Affero
+// General Public License v3.0 or later; see LICENSE.md. A commercial
+// license (without AGPL source-disclosure terms) is available -
+// contact legal@dankest.llc.
+
+const messages = {
+    'tokenDetail.rangeChange': 'Изменение за {range}. {change}',
+    'tokenDetail.tabs.label': 'Вид монеты или токена',
+    'tokenDetail.tabs.details': 'Сведения',
+    'tokenDetail.tabs.files': 'Файлы',
+    'tokenDetail.tabs.history': 'История',
+    'tokenDetail.history.label': 'История {tick}',
+    'tokenDetail.history.loading': 'Загрузка истории',
+    'tokenDetail.history.emptyTitle': 'Истории {tick} пока нет',
+    'tokenDetail.history.emptyBody': 'Отправки, получения и другие действия с {tick} появятся здесь.',
+    'tokenDetail.history.failedTitle': 'История недоступна',
+    'tokenDetail.history.failedBody': 'Не удалось прочитать ее прямо сейчас. Повторите попытку через минуту.',
+    'tokenDetail.history.noMatchTitle': 'Нет подходящей истории',
+    'tokenDetail.history.noMatchBody': 'Попробуйте другое имя, заметку, адрес или контрагента.',
+    'tokenDetail.actions.label': 'Действия для {tick}',
+    'tokenDetail.actions.send': 'Отправить',
+    'tokenDetail.actions.receive': 'Получить',
+    'tokenDetail.actions.exchange': 'Обменять',
+    'tokenDetail.actions.priceAlert': 'Оповещение о цене',
+    'tokenDetail.actions.explorerTitle': 'Открыть {tick} в обозревателе XChain',
+    'tokenDetail.actions.manage': 'Управление токеном',
+    'tokenDetail.actions.ownerHeading': 'Вы выпустили этот токен',
+    'tokenDetail.actions.needsNetwork': 'требуется подключение к сети.',
+    'tokenDetail.actions.needsBalance': 'требуется баланс {tick}.',
+    'tokenDetail.actions.needsPrice': 'требуется текущая цена.',
+    'tokenDetail.actions.needsSigner': 'требуется кошелек, который может подписывать; для этого кошелька подписывает другой телефон.',
+    'tokenDetail.actions.empty': 'Для этого актива нет доступных действий.',
+    'tokenDetail.actions.stopWatching': 'Прекратить отслеживание',
+    'tokenDetail.actions.listSaveFailed': 'Не удалось сохранить это изменение. Повторите попытку.',
+    'tokenDetail.actionDescriptions.stopWatching': 'Убрать {tick} из отслеживаемых токенов',
+    'tokenDetail.actionDescriptions.pin': 'Держать {tick} первым в разделе «Балансы»',
+    'tokenDetail.actionDescriptions.unpin': 'Больше не держать {tick} первым в разделе «Балансы»',
+    'tokenDetail.actionDescriptions.hide': 'Свернуть {tick} в разделе «Показать скрытые»',
+    'tokenDetail.actionDescriptions.unhide': 'Снова показывать {tick} в разделе «Балансы»',
+    'tokenDetail.actionDescriptions.send': 'Отправить {tick} на адрес или контакт',
+    'tokenDetail.actionDescriptions.receive': 'Показать адрес для получения {tick}',
+    'tokenDetail.actionDescriptions.exchange': 'Торговать {tick} на рынке',
+    'tokenDetail.actionDescriptions.priceAlert': 'Получить оповещение, когда цена {tick} изменится',
+    'tokenDetail.actionDescriptions.manage': 'Создать токены, заблокировать, распределить и многое другое для {tick}',
+    'tokenDetail.actionDescriptions.destroy': 'Сжечь часть вашего {tick} навсегда',
+    'tokenDetail.actionDescriptions.sweep': 'Перенести все балансы с одного адреса на другой',
+    'tokenDetail.actionDescriptions.dispenser': 'Продавать {tick} через раздатчик по вашей цене',
+    'tokenDetail.actionDescriptions.dispenserExplorer': 'Найти открытые раздатчики, продающие {tick}',
+    'tokenDetail.actionDescriptions.airdrop': 'Отправить {tick} по списку адресов',
+    'tokenDetail.actionDescriptions.swap': 'Обменять {tick} на другой токен за один шаг',
+    'tokenDetail.actionDescriptions.crossChainSwap': 'Обменять {tick} на токен в другой сети',
+    'tokenDetail.actionDescriptions.bridgeMove': 'Переместить {tick} в другую сеть',
+    'tokenDetail.actionDescriptions.mint': 'Увеличить выпуск {tick}',
+    'tokenDetail.actionDescriptions.lock': 'Заблокировать настройки {tick} навсегда',
+    'tokenDetail.actionDescriptions.description': 'Изменить описание {tick} в блокчейне',
+    'tokenDetail.actionDescriptions.transfer': 'Передать право владения {tick} другому адресу',
+    'tokenDetail.actionDescriptions.oracle': 'Опубликовать стоимость {tick} в какой-либо валюте',
+    'tokenDetail.actionDescriptions.dividend': 'Выплатить каждому держателю {tick} его долю',
+    'tokenDetail.actionDescriptions.bridgeSettings': 'Выбрать сети, в которые можно перемещать {tick}',
+    'tokenDetail.chart.price': 'График цены',
+    'tokenDetail.chart.value': 'График стоимости',
+    'tokenDetail.chart.balance': 'График баланса',
+    'tokenDetail.hero.showBalance': 'Показать баланс в {unit}',
+    'tokenDetail.hero.showValue': 'Показать стоимость в {unit}',
+    'tokenDetail.chart.valueOver': 'Стоимость за {range}',
+    'tokenDetail.chart.balanceOver': 'Баланс за {range}',
+    'tokenDetail.details.supplyCap': 'Предельный выпуск',
+    'tokenDetail.details.lockRow': 'Блокировка: {name}',
+    'tokenDetail.details.state': 'Состояние',
+};
+
+export default messages;

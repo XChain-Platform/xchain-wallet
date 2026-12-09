@@ -46,9 +46,9 @@ assert.ok(/Give and get networks must differ/.test(src),
     'CrossChainSwapForm rejects same-chain swaps and points users to Swap tokens');
 
 // Native-coin rule still enforced (DISPENSER lane, humanized copy).
-assert.ok(/cannot give/i.test(src),
+assert.ok(/(?:cannot give|t\('screen\.CrossChainSwapForm\.canTGiveUseForTokenToNative'[^\n]*"\{actionDisplayLabel\} can't give \{giveCoinTicker\}\. Use \{actionDisplayLabel2\} for token to native coin\."\))/i.test(src),
     'CrossChainSwapForm preserves the native-coin DISPENSER rule on the give side');
-assert.ok(/cannot get/i.test(src),
+assert.ok(/(?:cannot get|t\('screen\.CrossChainSwapForm\.canTGetUseForTokenToNative'[^\n]*"\{actionDisplayLabel\} can't get \{getCoinTicker\}\. Use \{actionDisplayLabel2\} for token to native coin\."\))/i.test(src),
     'CrossChainSwapForm preserves the native-coin DISPENSER rule on the get side');
 
 // Reuses the existing swapAction handler; no new core flow needed.
@@ -96,7 +96,7 @@ assert.ok(/Review Swap/.test(src),
     'CrossChainSwapForm header title says "Review Swap" in review/submitting stage');
 // The primary action names the swap outcome on every lane. The confirm lane
 // still composes once and signs only after Approve.
-assert.ok(/Preparing Cross-Chain Swap…'[\s\S]{0,80}: 'Create Cross-Chain Swap'/.test(src),
+assert.ok(/(?:Preparing Cross-Chain Swap…'[\s\S]{0,80}: 'Create Cross-Chain Swap'|t\('screen\.CrossChainSwapForm\.preparingCrossChainSwap', \{\}, "Preparing Cross-Chain Swap…"\)[\s\S]{0,120}: t\('screen\.CrossChainSwapForm\.createCrossChainSwap', \{\}, "Create Cross-Chain Swap"\))/.test(src),
     'CrossChainSwapForm labels its primary button "Create Cross-Chain Swap"');
 
 // §5.6 confirm lane: the cross-chain GET_ADDRESS is a destination on ANOTHER

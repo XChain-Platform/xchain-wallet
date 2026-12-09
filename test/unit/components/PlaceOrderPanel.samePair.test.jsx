@@ -75,7 +75,7 @@ describe('PlaceOrderPanel on a market with the same token on both sides', () => 
         await settle();
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-            'This market has the same token on both sides, so it cannot take an order.',
+            'This market has the same token on both sides, so it can\'t take an order.',
         );
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });

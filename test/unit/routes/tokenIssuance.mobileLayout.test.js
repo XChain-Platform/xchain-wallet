@@ -70,9 +70,9 @@ describe('token issuance mobile layout', () => {
         expect(issue).toMatch(/<FormFrame\b/);
 
         for (const source of [swap, order]) {
-            expect(source).toMatch(/<AddressField[\s\S]*?label="Receive at"/);
-            expect(source).toMatch(/<SectionHeader title="Cross-chain (?:swap|order) broadcast"/);
-            expect(source).toMatch(/<CopyButton value={txid} label="Copy Transaction ID"/);
+            expect(source).toMatch(/<AddressField[\s\S]*?label=\{t\('screen\.CrossChainOrderForm\.receiveAt2', \{\}, 'Receive at'\)\}/);
+            expect(source).toMatch(/<SectionHeader title=\{t\('screen\.CrossChain(?:Swap|Order)Form\.broadcastTitle', undefined, 'Cross-chain (?:swap|order) broadcast'\)\}/);
+            expect(source).toMatch(/<CopyButton value=\{txid\} label=\{t\('common\.copyTransactionId', undefined, 'Copy Transaction ID'\)\}/);
         }
     });
 

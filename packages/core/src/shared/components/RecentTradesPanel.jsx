@@ -240,5 +240,5 @@ function extractRows(resp) {
     if (Array.isArray(resp.data)) return resp.data;
     if (Array.isArray(resp.rows)) return resp.rows;
     if (Array.isArray(resp.history)) return resp.history;
-    throw new Error('getMarketHistory: malformed response');
+    throw new Error('getMarketHistory: malformed response'); // i18n-ignore: developer-only response error
 }

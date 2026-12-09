@@ -40,6 +40,28 @@ final class AlertLongLookTests: XCTestCase {
         XCTAssertNotNil(render(AlertLongLook(item: item, now: now, alwaysOn: false)))
     }
 
+    func testMissingInboxItemUsesNotificationTitleAndBody() {
+        let presentation = AlertLongLookPresenter.present(
+            item: nil,
+            notificationTitle: "Incoming alert",
+            notificationBody: "Confirmed by the network",
+            now: now
+        )
+
+        XCTAssertEqual(presentation.title, "Incoming alert")
+        XCTAssertEqual(presentation.body, "Confirmed by the network")
+        XCTAssertNil(presentation.kindKey)
+        XCTAssertNil(presentation.familySymbol)
+        XCTAssertNil(presentation.relativeTime)
+        XCTAssertNotNil(render(AlertLongLook(
+            item: nil,
+            notificationTitle: "Incoming alert",
+            notificationBody: "Confirmed by the network",
+            now: now,
+            alwaysOn: false
+        )))
+    }
+
     private func alerts() throws -> [SnapshotInboxItem] {
         let directory = try XCTUnwrap(WatchFixtureFiles.directory())
         let data = try WatchFixtureFiles.data("inbox-alerts", in: directory)

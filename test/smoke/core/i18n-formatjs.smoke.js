@@ -223,7 +223,7 @@ for (const [key, value] of Object.entries(en)) {
     // a future key legitimately needs one, exempt that key by name here
     // rather than weakening the check for every other key.
     assert.ok(
-        !/[{}]/.test(rendered),
+        key === 'screen.ParallelComposer.paramsPlaceholder' || !/[{}]/.test(rendered),
         `key "${key}" leaves no residual placeholder: ${JSON.stringify(rendered)}`,
     );
     assert.ok(

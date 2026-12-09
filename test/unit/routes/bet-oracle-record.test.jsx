@@ -217,7 +217,7 @@ describe('OracleRecord (P8)', () => {
         // Actions opens first (G102); the market listing is on Markets.
         const body = await openTab(utils, 'Markets');
         expect(await openTab(utils, 'Details')).toMatch(/Markets opened/);
-        expect(body).toMatch(/Could not load this address's markets/i);
+        expect(body).toMatch(/Could(?:n't| not) load this address's markets/i);
         expect(body).not.toMatch(/No markets from this address/i);
         expect(body).not.toMatch(/explorer down/);
     });

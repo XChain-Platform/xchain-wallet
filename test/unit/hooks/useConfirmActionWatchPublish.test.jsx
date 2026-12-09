@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Copyright © 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -91,7 +92,7 @@ describe('useConfirmAction watch request publication', () => {
         await act(async () => { await hook.result.current.approve({}); });
         await expect(confirmation).resolves.toEqual({ txid: 'ab'.repeat(32) });
         expect(watchBridge.sendSnapshot).toHaveBeenLastCalledWith(
-            expect.not.objectContaining({ request: expect.anything() }),
+            expect.objectContaining({ request: expect.objectContaining({ id: '' }) }),
         );
     });
 
@@ -110,7 +111,7 @@ describe('useConfirmAction watch request publication', () => {
 
         await expect(settled).resolves.toMatchObject({ reason: 'user-rejected' });
         expect(watchBridge.sendSnapshot).toHaveBeenLastCalledWith(
-            expect.not.objectContaining({ request: expect.anything() }),
+            expect.objectContaining({ request: expect.objectContaining({ id: '' }) }),
         );
     });
 
@@ -124,7 +125,7 @@ describe('useConfirmAction watch request publication', () => {
         publishHomeState({ ...HOME_STATE, session: 'locked' });
 
         expect(watchBridge.sendSnapshot).toHaveBeenLastCalledWith(
-            expect.not.objectContaining({ request: expect.anything() }),
+            expect.objectContaining({ request: expect.objectContaining({ id: '' }) }),
         );
         await act(async () => { await hook.result.current.reject(); });
         await settled;

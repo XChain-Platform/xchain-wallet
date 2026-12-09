@@ -40,6 +40,17 @@ const ALICE = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
 const BOB = 'bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3';
 const CAROL = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
 
+function NavigatingSend() {
+    const [view, setView] = React.useState('send');
+    return view === 'send'
+        ? React.createElement(Send, {
+            walletId: 'w',
+            onBack() {},
+            onOpenSendList: () => setView('send-list'),
+        })
+        : React.createElement('div', { 'data-testid': 'current-view' }, view);
+}
+
 function mount() {
     const base = {
         getAddressesByChain: vi.fn().mockResolvedValue({
@@ -75,7 +86,7 @@ function mount() {
         React.createElement(
             MessagingProvider,
             { shell: 'web', messaging },
-            React.createElement(Send, { walletId: 'w', onBack() {} }),
+            React.createElement(NavigatingSend),
         ),
     );
     return messaging;
@@ -144,7 +155,7 @@ describe('Send: Advanced tab', () => {
         await openAdvanced();
         type(`${ALICE},PEPE,100000\n${BOB},DANK,25.5\n${CAROL},PEPE,250`);
         const hint = document.getElementById('send-advanced-text-hint');
-        expect(hint).toHaveTextContent('3 of 10 recipients: 100,250 PEPE + 25.5 DANK.');
+        expect(hint).toHaveTextContent('3 recipients: 100,250 PEPE + 25.5 DANK.');
         expect(box()).toHaveAttribute('aria-describedby', expect.stringContaining(hint.id));
         expect(screen.queryByTestId('send-advanced-note')).toBeNull();
         send();
@@ -203,19 +214,30 @@ describe('Send: Advanced tab', () => {
         expect(screen.queryByRole('alert', { name: 'Form errors' })).toBeNull();
     });
 
-    it('says the one-transaction limit before review and refuses to send past it', async () => {
+    it('composes eleven recipients normally', async () => {
         const messaging = mount();
         await openAdvanced();
         const eleven = Array.from({ length: 11 }, (_, i) => `${i % 2 ? ALICE : BOB},PEPE,${i + 1}`).join('\n');
         type(eleven);
+        expect(document.getElementById('send-advanced-text-hint')).toHaveTextContent('11 recipients: 66 PEPE.');
+        send();
+        await waitFor(() => expect(messaging.composeForConfirm).toHaveBeenCalled());
+        expect(legsOf(messaging)).toHaveLength(11);
+    });
+
+    it('refuses a list too large for one transaction and opens the send-list view', async () => {
+        const messaging = mount();
+        await openAdvanced();
+        const amount = '9'.repeat(1000);
+        const oversized = Array.from({ length: 400 }, () => `${ALICE},PEPE,${amount}`).join('\n');
+        type(oversized);
         expect(document.getElementById('send-advanced-text-error')).toHaveTextContent(
-            'One transaction carries at most 10 recipients, and this list has 11. Remove 1 recipient, or send the rest in another payment.',
+            'This list of 400 recipients is too large for one transaction. Open large-list mode to send it in batches.',
         );
-        expect(box()).toHaveAttribute('aria-invalid', 'true');
-        expect(screen.queryByTestId('send-advanced-note')).toBeNull();
         send();
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
-        expect(screen.getAllByText(/at most 10 recipients, and this list has 11/).length).toBeGreaterThan(1);
+        fireEvent.click(screen.getByRole('button', { name: 'Open Large-List Mode' }));
+        expect(screen.getByTestId('current-view')).toHaveTextContent('send-list');
     });
 
     it('fills the box from a valid CSV file, header row and quoted amount included', async () => {

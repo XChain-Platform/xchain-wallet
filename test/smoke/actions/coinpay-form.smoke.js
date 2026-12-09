@@ -31,11 +31,14 @@
 
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { flows } from '../../../packages/core/src/index.js';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
 import { surfacesEntry } from '../_action-entries.js';
+import { withEnglishCopy } from '../_localized-source.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -97,7 +100,8 @@ await assert.rejects(
 
 const formPath = join(sharedRoutes, 'CoinpayForm.jsx');
 assert.ok(existsSync(formPath), 'CoinpayForm.jsx exists');
-const formSrc = readFileSync(formPath, 'utf8');
+const formSrc = withEnglishCopy(readFileSync(formPath, 'utf8'));
+const rawFormSrc = await readFile(formPath, 'utf8');
 assert.ok(/export function CoinpayForm\b/.test(formSrc), 'CoinpayForm is a named export');
 assert.ok(/messaging\.getCoinpayObligationsForAddress\s*\(/.test(formSrc),
     'CoinpayForm fans out messaging.getCoinpayObligationsForAddress');
@@ -136,9 +140,13 @@ assert.ok(/setStage\('review'\)/.test(formSrc),
 // The local review hands signing to the shared confirmation screen.
 // The review action is a Title Case verb with no amount or ticker.
 assert.ok(
-    /ownerLane\.isWatcherMode[\s\S]*?'Create Unsigned Transaction'[\s\S]*?: 'Pay'/.test(formSrc),
+    /\{ownerLane\.isWatcherMode\s*\?\s*t\('publishFile\.review\.createUnsigned'[\s\S]*?:\s*t\('components\.confirmSummary\.verbPay'/.test(rawFormSrc),
     'CoinpayForm continues from local review to confirmation for signing wallets',
 );
+assert.equal(en['publishFile.review.createUnsigned'], 'Create Unsigned Transaction',
+    'CoinpayForm watcher review action keeps its English copy');
+assert.equal(en['components.confirmSummary.verbPay'], 'Pay',
+    'CoinpayForm signing review action keeps its English copy');
 // handleSubmit must only be reachable from the review stage form.
 assert.ok(
     /stage\s*===\s*'submitting'\s*\|\|\s*ownerLane\.composing\)\s*return/.test(formSrc),

@@ -35,6 +35,8 @@ import { safeHttpUrl } from '../utils/externalUrl.js';
 import styles from './HwFirmwareBanner.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/screens/g01b.js';
+import '../../i18n/locales/en/screens/pinned19.js';
 
 const { checkFirmware } = signersLib;
 
@@ -65,17 +67,45 @@ export function HwFirmwareBanner({ signerInfo }) {
 
     const headline = severe
         ? verdict.status === 'vulnerable'
-            ? 'Update firmware before signing'
-            : 'Unsupported firmware'
+            ? t(
+                'screen.HwFirmwareBanner.updateFirmwareBeforeSigning',
+                {},
+                'Update firmware before signing',
+            )
+            : t('screen.HwFirmwareBanner.unsupportedFirmware', {}, 'Unsupported firmware')
         : verdict.status === 'outdated'
-        ? 'Firmware update recommended'
-        : 'Firmware status unknown';
+        ? t('screen.HwFirmwareBanner.firmwareUpdateRecommended', {}, 'Firmware update recommended')
+        : t('screen.HwFirmwareBanner.firmwareStatusUnknown', {}, 'Firmware status unknown');
 
     const action = verdict.status === 'unknown'
-        ? 'Check the installed version in the vendor app before signing. Reconnect and unlock the device after any update.'
+        ? t(
+            'screen.HwFirmwareBanner.checkInstalledVersion',
+            {},
+            'Check the installed version in the vendor app before signing. Reconnect and unlock the device after any update.',
+        )
         : verdict.status === 'outdated'
-        ? `Install ${verdict.recommended ? `version ${verdict.recommended} or newer` : 'the latest firmware'} with the vendor update tool, then reconnect and unlock the device.`
-        : `Do not sign yet. Install ${verdict.recommended ? `version ${verdict.recommended} or newer` : 'the latest firmware'} with the vendor update tool, then reconnect and unlock the device.`;
+        ? verdict.recommended
+            ? t(
+                'screen.HwFirmwareBanner.installRecommendedVersion',
+                { recommended: verdict.recommended },
+                'Install version {recommended} or newer with the vendor update tool, then reconnect and unlock the device.',
+            )
+            : t(
+                'screen.HwFirmwareBanner.installLatestFirmware',
+                {},
+                'Install the latest firmware with the vendor update tool, then reconnect and unlock the device.',
+            )
+        : verdict.recommended
+            ? t(
+                'screen.HwFirmwareBanner.doNotSignRecommendedFirmware',
+                { recommended: verdict.recommended },
+                "Don't sign yet. Install version {recommended} or newer with the vendor update tool, then reconnect and unlock the device.",
+            )
+            : t(
+                'screen.HwFirmwareBanner.doNotSignLatestFirmware',
+                {},
+                "Don't sign yet. Install the latest firmware with the vendor update tool, then reconnect and unlock the device.",
+            );
     const updateUrl = safeHttpUrl(verdict.updateUrl);
 
     return (

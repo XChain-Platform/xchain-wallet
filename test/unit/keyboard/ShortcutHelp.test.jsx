@@ -35,6 +35,12 @@ describe('ShortcutHelp', () => {
         expect(screen.getByText('Go to')).toBeTruthy();
     });
 
+    it('does not list the DEX shortcut when that surface is unavailable', () => {
+        render(<ShortcutHelp open onClose={() => {}} hasDexSurface={false} />);
+        expect(screen.queryByText('Go to DEX')).toBeNull();
+        expect(screen.getByText('Go to balances')).toBeTruthy();
+    });
+
     it('closes on Escape and on the close button', () => {
         const onClose = vi.fn();
         render(<ShortcutHelp open onClose={onClose} />);

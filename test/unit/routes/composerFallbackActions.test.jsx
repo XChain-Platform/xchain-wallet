@@ -145,7 +145,7 @@ describe('BatchComposerForm fallback action list', () => {
         // transaction's From row and pick the Litecoin address.
         fireEvent.click(screen.getByRole('button', { name: 'Change the network and From address of transaction 1' }));
         fireEvent.click(screen.getByRole('button', { name: 'Pick Litecoin source' }));
-        expect(await screen.findByText(/is not available on/)).toBeTruthy();
+        expect(await screen.findByText(/isn't available on/)).toBeTruthy();
         const action = screen.getByRole('button', { name: 'Review 1 Transaction' });
         expect(action.disabled).toBe(false);
         fireEvent.click(action);

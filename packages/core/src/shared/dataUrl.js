@@ -1,3 +1,5 @@
+import '../i18n/locales/en/screens/g16.js';
+import { t } from '../i18n/index.js';
 // Copyright © 2025-2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC - https://dankest.llc
 //
@@ -36,7 +38,7 @@ const DATA_URL_RE = /^data:([^,]*?)(;base64)?,(.*)$/s;
  */
 export function parseDataUrl(dataUrl) {
     const m = DATA_URL_RE.exec(String(dataUrl ?? ''));
-    if (!m) throw new Error('Not a data: URL');
+    if (!m) throw new Error(t("screen.dataUrl.notADataURL", {}, "Not a data: URL"));
     const [, meta, base64Flag, payload] = m;
     const type = (meta.split(';')[0] || 'text/plain').trim().toLowerCase();
 

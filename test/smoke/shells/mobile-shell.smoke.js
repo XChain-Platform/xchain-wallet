@@ -490,6 +490,43 @@ for (const plugin of [
         `${plugin} is registered before super.onCreate builds the bridge`,
     );
 }
+const contactsDir = join(
+    android, 'app', 'src', 'main', 'java', 'io', 'xchain', 'wallet', 'android', 'contacts',
+);
+const contactsBase = readFileSync(join(contactsDir, 'XChainContactsPlugin.java'), 'utf8');
+const contactsPick = readFileSync(join(contactsDir, 'XChainContactsPickPlugin.java'), 'utf8');
+assert.match(contactsBase, /@CapacitorPlugin\(name = "XChainContacts"\)/, 'base contacts plugin names XChainContacts');
+assert.match(contactsBase, /@PluginMethod\s+public void saveCard\(PluginCall call\)/, 'base contacts plugin exposes saveCard');
+assert.match(contactsBase, /new Intent\(Intent\.ACTION_CREATE_DOCUMENT\)/, 'saveCard opens the document creator');
+assert.match(contactsBase, /setType\("text\/vcard"\)/, 'saveCard identifies vCard content');
+assert.match(contactsBase, /addCategory\(Intent\.CATEGORY_OPENABLE\)/, 'saveCard requests an openable document');
+assert.match(contactsBase, /putExtra\(Intent\.EXTRA_TITLE, call\.getString\("fileName"\)\)/, 'saveCard supplies the file name');
+assertRelativeOrder(
+    contactsBase,
+    'call.getData().remove("text")',
+    'startActivityForResult(call, intent, "saveCardResult")',
+    true,
+    'saveCard removes text from restorable call data before launching the document creator',
+);
+assert.match(contactsPick, /@CapacitorPlugin\(name = "XChainContacts"\)/, 'the subclass repeats the annotation, which is not inherited');
+assert.match(contactsPick, /class XChainContactsPickPlugin extends XChainContactsPlugin/, 'pick plugin extends the base');
+assert.match(contactsPick, /static final boolean RELEASE_PROVEN = false;/, 'release proof flag starts false');
+assert.match(contactsPick, /startActivityForResult\(call, intent, "pickResult"\)/, 'pick goes through the activity result callback');
+assert.match(contactsPick, /catch \(SecurityException error\)[\s\S]{0,80}?call\.reject\("UNREADABLE", "UNREADABLE"\)/, 'unreadable rejects with a valueless code');
+assert.match(contactsPick, /put\("cancelled", true\)/, 'cancel resolves cancelled');
+assert.match(
+    mainActivity,
+    /FLAG_DEBUGGABLE\) != 0;\s*if \(debuggable \|\| XChainContactsPickPlugin\.RELEASE_PROVEN\) \{\s*registerPlugin\(XChainContactsPickPlugin\.class\);\s*\} else \{\s*registerPlugin\(XChainContactsPlugin\.class\);/,
+    'the pick plugin registers only when debuggable or release-proven, else the base',
+);
+assertRelativeOrder(
+    mainActivity,
+    'registerPlugin(XChainContactsPlugin.class)',
+    'super.onCreate(',
+    true,
+    'contacts plugin registers before the bridge is built',
+);
+assert.ok(!/READ_CONTACTS/.test(manifest), 'no contacts permission');
 assert.match(
     mainActivity,
     /BackgroundActivityWorker\.enqueue\(this\)/,

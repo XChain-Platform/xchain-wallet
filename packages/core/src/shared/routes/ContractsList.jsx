@@ -24,7 +24,13 @@ import { actionDisplayLabel } from '../utils/actionDisplayLabel.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { contractDisplayLabel, contractMetaOf } from './contractResponseShape.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/routes.js';
+import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/walletMenu.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g13.js';
+import '../../i18n/locales/en/screens/pinned17b.js';
 import styles from './ActionsMenu.module.css';
 import contractStyles from './ContractScreens.module.css';
 
@@ -153,7 +159,7 @@ export function ContractsList({
             })
             .catch(() => {
                 if (!cancelled) {
-                    setAddressesError('Could not load addresses. Try again.');
+                    setAddressesError(t('screen.ContractsList.addressesLoadFailed', undefined, "Couldn't load addresses. Try again."));
                 }
             });
         return () => { cancelled = true; };
@@ -201,7 +207,7 @@ export function ContractsList({
                 Promise.resolve()
                     .then(() => messaging.getContractsForSource({ chainId: cid, address: addr }))
                     .then((resp) => ({ addr, rows: extractRows(resp) }))
-                    .catch((err) => ({ addr, error: userFacingMessage(err, 'Failed to load contracts.') }))
+                    .catch((err) => ({ addr, error: userFacingMessage(err, t('screen.ContractsList.loadContractsFailed', {}, "Failed to load contracts.")) }))
             )).then((results) => {
                 if (cancelled) return;
                 const merged = [];
@@ -224,7 +230,7 @@ export function ContractsList({
                 if (cancelled) return;
                 setMyByChain((prev) => ({
                     ...prev,
-                    [cid]: { loading: false, rows: [], error: userFacingMessage(err, 'Failed to load contracts.') },
+                    [cid]: { loading: false, rows: [], error: userFacingMessage(err, t('screen.ContractsList.loadContractsFailed', {}, "Failed to load contracts.")) },
                 }));
             });
         }
@@ -259,13 +265,13 @@ export function ContractsList({
                     Promise.resolve()
                         .then(() => messaging.getDepositsForAddress({ chainId: cid, address: addr }))
                         .then((resp) => ({ kind: 'deposit', rows: extractRows(resp) }))
-                        .catch((err) => ({ error: userFacingMessage(err, 'Failed to load contract activity.') })),
+                        .catch((err) => ({ error: userFacingMessage(err, t('screen.ContractsList.loadActivityFailed', {}, "Failed to load contract activity.")) })),
                 );
                 ops.push(
                     Promise.resolve()
                         .then(() => messaging.getWithdrawalsForAddress({ chainId: cid, address: addr }))
                         .then((resp) => ({ kind: 'withdraw', rows: extractRows(resp) }))
-                        .catch((err) => ({ error: userFacingMessage(err, 'Failed to load contract activity.') })),
+                        .catch((err) => ({ error: userFacingMessage(err, t('screen.ContractsList.loadActivityFailed', {}, "Failed to load contract activity.")) })),
                 );
             }
             Promise.all(ops).then((results) => {
@@ -321,7 +327,7 @@ export function ContractsList({
                 if (cancelled) return;
                 setInteractionsByChain((prev) => ({
                     ...prev,
-                    [cid]: { loading: false, rows: [], error: userFacingMessage(err, 'Failed to load contracts.') },
+                    [cid]: { loading: false, rows: [], error: userFacingMessage(err, t('screen.ContractsList.loadContractsFailed', {}, "Failed to load contracts.")) },
                 }));
             });
         }
@@ -356,7 +362,7 @@ export function ContractsList({
                     if (cancelled) return;
                     setBrowseByChain((prev) => ({
                         ...prev,
-                        [cid]: { loading: false, rows: [], error: userFacingMessage(err, 'Failed to load contracts.') },
+                        [cid]: { loading: false, rows: [], error: userFacingMessage(err, t('screen.ContractsList.loadContractsFailed', {}, "Failed to load contracts.")) },
                     }));
                 });
         }
@@ -415,23 +421,25 @@ export function ContractsList({
     const header = (
         <PageHeader
             onBack={onBack}
-            backLabel="Back to home"
-            title="Contracts"
+            backLabel={t('screen.StakingList.backToHome', {}, "Back to home")}
+            title={t('walletMenu.row.contracts', {}, "Contracts")}
             trailing={addressesByChain && !addressesError && vmChainsWithAddresses.length > 0 ? (
                 <>
                     <ListFilterMenu
                         query={searchQuery}
                         onQueryChange={setSearchQuery}
                         active={chainFilter !== 'all'}
-                        label="Filter contracts"
-                        searchPlaceholder="Search"
+                        label={t('screen.ContractsList.filterContracts', {}, "Filter contracts")}
+                        searchPlaceholder={t('routes.addressList.search', {}, "Search")}
+                        // i18n-ignore: overwritten by the translated prop spread before render
                         searchLabel="Search contracts"
+                        {...{ searchLabel: t('screen.ContractsList.searchContracts', undefined, 'Search contracts') }}
                     >
                         {/* The standard Network field opens the full-screen
                             network list (operator ruling 2026-11-13). */}
                         <NetworkField
-                            label="Network"
-                            help="Shows only the contracts on the network you pick, or on every network."
+                            label={t('send.fields.chain', {}, "Network")}
+                            help={t('screen.ContractsList.networkHelp', {}, "Shows only the contracts on the network you pick, or on every network.")}
                             size="md"
                             value={chainFilter}
                             onChange={setChainFilter}
@@ -442,7 +450,7 @@ export function ContractsList({
                         />
                     </ListFilterMenu>
                     {onDeploy ? (
-                        <Button variant="secondary" icon={<Icon.PlusIcon />} aria-label="Publish contract" title="Publish contract" onClick={onDeploy}>
+                        <Button variant="secondary" icon={<Icon.PlusIcon />} aria-label={t('walletMenu.row.publishContract', undefined, 'Publish contract')} title={t('walletMenu.row.publishContract', {}, "Publish contract")} onClick={onDeploy}>
                             {null}
                         </Button>
                     ) : null}
@@ -470,15 +478,15 @@ export function ContractsList({
                 <ListDetailSplit
                     measureRef={layoutRef}
                     storageKey="contracts"
-                    resizeLabel="Resize the contracts list"
-                    resizeHint="Drag to resize the contracts list, or press Enter to reset."
+                    resizeLabel={t('screen.ContractsList.resizeList', {}, "Resize the contracts list")}
+                    resizeHint={t('screen.ContractsList.resizeListHint', {}, "Drag to resize the contracts list, or press Enter to reset.")}
                     layoutName="two-panel"
                     listHeader={toolbar}
                     list={listPage}
-                    listLabel="Contracts list"
+                    listLabel={t('screen.ContractsList.listLabel', {}, "Contracts list")}
                     detailLabel={selectedRow
                         ? contractDisplayLabel(selectedRow.row, selectedRow)
-                        : 'Contract detail'}
+                        : t('screen.ContractsList.contractDetail', {}, "Contract detail")}
                     detailBusy={!shownContract}
                     detailFallback={detailSkeleton}
                     detail={shownContract
@@ -506,7 +514,7 @@ export function ContractsList({
                 variant="error"
                 className={styles.entryDescription}
                 recovery={{
-                    label: 'Try Again',
+                    label: t('common.tryAgain', {}, "Try Again"),
                     onAction: () => {
                         setAddressesError(null);
                         setAddressesByChain(null);
@@ -520,7 +528,7 @@ export function ContractsList({
     }
     if (!addressesByChain) {
         return wrap(
-            <div role="status" aria-label="Loading contracts">
+            <div role="status" aria-label={t('screen.ContractsList.loadingContracts', {}, "Loading contracts")}>
                 <Skeleton.List rows={5} />
             </div>,
         );
@@ -528,8 +536,8 @@ export function ContractsList({
     if (vmChainsWithAddresses.length === 0) {
         return wrap(
             <EmptyState
-                title="No supported address"
-                body="Contracts require an address on a network that supports them."
+                title={t('screen.ContractsList.noSupportedAddress', {}, "No supported address")}
+                body={t('screen.ContractsList.noSupportedAddressBody', {}, "Contracts require an address on a network that supports them.")}
             />,
         );
     }
@@ -538,11 +546,11 @@ export function ContractsList({
     const toolbar = (
         <div className={contractStyles.tabsRow}>
             <Tabs
-                aria-label="Contract views"
+                aria-label={t('screen.ContractsList.contractViews', {}, "Contract views")}
                 items={[
-                    { id: 'all', label: <span className={contractStyles.tabLabel}><Icon.GridIcon />All</span> },
+                    { id: 'all', label: <span className={contractStyles.tabLabel}><Icon.GridIcon />{t('components.listPickerScreen.tabAll', {}, "All")}</span> },
                     { id: 'mine', label: <span className={contractStyles.tabLabel}><Icon.UserIcon />{t('routes.contractsList.myContracts')}</span> },
-                    { id: 'interactions', label: <span className={contractStyles.tabLabel}><Icon.DollarIcon />Interactions</span> },
+                    { id: 'interactions', label: <span className={contractStyles.tabLabel}><Icon.DollarIcon />{t('screen.ContractsList.interactions', {}, "Interactions")}</span> },
                 ]}
                 value={view}
                 onChange={setView}
@@ -556,7 +564,7 @@ export function ContractsList({
         .some((byChain) => Object.values(byChain).some((state) => state.rows?.length > 0));
     if (offline && !anyContractRows) {
         return wrap(
-            <OfflineEmptyState body="Contracts load when the connection returns." onRetry={recheck} />,
+            <OfflineEmptyState body={t('screen.ContractsList.offlineBody', {}, "Contracts load when the connection returns.")} onRetry={recheck} />,
             toolbar,
         );
     }
@@ -569,9 +577,9 @@ export function ContractsList({
         <StatusMessage
             variant="error"
             className={styles.entryDescription}
-            recovery={{ label: 'Try Again', onAction: retryContracts }}
+            recovery={{ label: t('common.tryAgain', {}, "Try Again"), onAction: retryContracts }}
         >
-            Couldn't load contracts. Try again.
+            {t('screen.ContractsList.loadContractsTryAgain', {}, "Couldn't load contracts. Try again.")}
         </StatusMessage>
     ) : null;
     // One list at a time, picked by the tab above it. Interactions is
@@ -584,8 +592,8 @@ export function ContractsList({
                 chains={activeChains}
                 statesByChain={myByChain}
                 searchQuery={searchQuery}
-                emptyTitle="No published contracts"
-                emptyText="Published contracts appear here after you publish one."
+                emptyTitle={t('screen.ContractsList.noPublishedContracts', {}, "No published contracts")}
+                emptyText={t('screen.ContractsList.noPublishedContractsBody', {}, "Published contracts appear here after you publish one.")}
                 onOpenContract={pickContract}
                 selectedContract={showPanel ? shownContract : null}
                 renderRow={contractRowParts}
@@ -597,8 +605,11 @@ export function ContractsList({
                 chains={activeChains}
                 statesByChain={interactionsByChain}
                 searchQuery={searchQuery}
-                emptyTitle="No contract interactions"
-                emptyText={`${actionDisplayLabel('DEPOSIT')} and ${actionDisplayLabel('WITHDRAW').toLowerCase()} actions appear here after one of your addresses interacts with a contract.`}
+                emptyTitle={t('screen.ContractsList.noContractInteractions', {}, "No contract interactions")}
+                emptyText={t('screen.ContractsList.noContractInteractionsBody', {
+                    deposit: actionDisplayLabel('DEPOSIT'),
+                    withdraw: actionDisplayLabel('WITHDRAW').toLowerCase(),
+                }, "{deposit} and {withdraw} actions appear here after one of your addresses interacts with a contract.")}
                 onOpenContract={pickContract}
                 selectedContract={showPanel ? shownContract : null}
                 renderRow={interactionRowParts}
@@ -610,8 +621,8 @@ export function ContractsList({
                 chains={activeChains}
                 statesByChain={browseByChain}
                 searchQuery={searchQuery}
-                emptyTitle="No contracts yet"
-                emptyText="Published and indexed contracts appear here after one is created."
+                emptyTitle={t('screen.ContractsList.noContractsYet', {}, "No contracts yet")}
+                emptyText={t('screen.ContractsList.noContractsYetBody', {}, "Published and indexed contracts appear here after one is created.")}
                 onOpenContract={pickContract}
                 selectedContract={showPanel ? shownContract : null}
                 renderRow={contractRowParts}
@@ -674,8 +685,8 @@ function ChainSection({
         <Section title={title}>
             {shown.length === 0 ? (readFailed ? null : (
                 <EmptyState
-                    title={filteredOut ? 'No matching contracts' : emptyTitle}
-                    body={filteredOut ? 'Try a different name or number.' : emptyText}
+                    title={filteredOut ? t('screen.ContractsList.noMatchingContracts', {}, "No matching contracts") : emptyTitle}
+                    body={filteredOut ? t('screen.ContractsList.noMatchingContractsBody', {}, "Try a different name or number.") : emptyText}
                     titleAs="p"
                 />
             )) : shown.map(({ cid, state, rows }) => (
@@ -702,9 +713,9 @@ function ChainGroup({
     // dividers, each ending in the standard chevron (G07, G97).
     const chainIconUrl = branding.chainIconSmallUrl(chainId);
     return (
-        <section aria-label={`Contracts on ${descriptor?.displayName || chainId}`}>
+        <section aria-label={t('screen.ContractsList.contractsOn', { network: descriptor?.displayName || chainId }, "Contracts on {network}")}>
             {state.loading ? (
-                <div role="status" aria-label={`Loading contracts on ${descriptor?.displayName || chainId}`}>
+                <div role="status" aria-label={t('screen.ContractsList.loadingContractsOn', { network: descriptor?.displayName || chainId }, "Loading contracts on {network}")}>
                     <Skeleton.List rows={3} />
                 </div>
             ) : (
@@ -724,7 +735,7 @@ function ChainGroup({
                                 <ListRow
                                     className={contractStyles.contractRow}
                                     data-xc-split-row={selectedContract ? '' : undefined}
-                                    aria-label={`Open ${contractDisplayLabel(row, { chainId, actionIndex: rowKey(row) })}`}
+                                    aria-label={t('screen.ContractsList.openContract', { contract: contractDisplayLabel(row, { chainId, actionIndex: rowKey(row) }) }, "Open {contract}")}
                                     aria-current={selected ? 'true' : undefined}
                                     onClick={() => onOpenContract(chainId, String(rowKey(row)))}
                                     chevron
@@ -752,7 +763,7 @@ function ChainGroup({
 /** A status word in sentence case for the row's pill ("ACTIVE" -> "Active"). */
 function statusText(value) {
     const text = String(value || '').trim().toLowerCase();
-    return text ? text.charAt(0).toUpperCase() + text.slice(1) : 'Unknown';
+    return text ? text.charAt(0).toUpperCase() + text.slice(1) : t('screen.StakingList.unknown', {}, "Unknown");
 }
 
 /** A live contract's status takes the success tint; every other status stays neutral. */
@@ -770,7 +781,7 @@ function contractRowParts(row, chainId) {
         subtitle: publisher ? (
             <span className={contractStyles.publisher}>
                 {/* An element, so AddressText's fit takes its width off the row. */}
-                <span>Published by</span>
+                <span>{t('screen.ContractHero.publishedBy', {}, "Published by")}</span>
                 <AddressText address={String(publisher)} fit focusable={false} />
             </span>
         ) : null,
@@ -782,7 +793,10 @@ function interactionRowParts(row, chainId) {
     const kinds = Array.from(row.kinds || []).sort().join(' + ');
     return {
         title: contractDisplayLabel(row, { chainId, actionIndex: row.contract_action_index }),
-        subtitle: `${kinds || '(none)'} · last block ${row.latestBlock || '?'}`,
+        subtitle: t('screen.ContractsList.lastBlock', {
+            kinds: kinds || t('screen.ContractsList.noneParenthesized', {}, "(none)"),
+            block: row.latestBlock || '?',
+        }, "{kinds} · last block {block}"),
         trailing: null,
     };
 }

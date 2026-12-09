@@ -31,9 +31,16 @@ import {
     flows as flowsLib,
 } from '@xchain-wallet/core';
 import '../../i18n/locales/en/balances.js';
+import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/issue.js';
 import '../../i18n/locales/en/routes.js';
 import '../../i18n/locales/en/send.js';
+import '../../i18n/locales/en/airdrop.js';
+import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned16.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { useSettings } from '../hooks/useSettings.js';
@@ -82,7 +89,7 @@ import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const NO_ACKNOWLEDGMENTS = new Set();
-const CALLBACK_PAYOUT_WARNING = 'The holder count and payout can change until the callback confirms. Holders can split balances across new addresses, so the final payout may be higher than shown.';
+const CALLBACK_PAYOUT_WARNING = t('screen.CallbackForm.payoutWarning', {}, "The holder count and payout can change until the callback confirms. Holders can split balances across new addresses, so the final payout may be higher than shown.");
 
 const PROTOCOL_COIN_TICKER = {
     bitcoin: 'BTC',
@@ -105,23 +112,27 @@ export function callbackTermsError(info, payoutDivisibility = null) {
     const callbackAmount = String(info?.callbackAmount ?? '').trim();
     const callbackBlock = String(info?.callbackBlock ?? '').trim();
     if (!callbackTick || !callbackAmount || !callbackBlock) {
-        return 'This token does not have a complete callback configuration.';
+        return t(
+            'screen.CallbackForm.incompleteConfiguration',
+            undefined,
+            "This token doesn't have a complete callback configuration.",
+        );
     }
-    const tickError = tickerReferenceError(callbackTick, { noun: 'Callback token' });
+    const tickError = tickerReferenceError(callbackTick, { noun: t('issue.callbackTick', {}, "Callback token") });
     if (tickError) return tickError;
     if (!POSITIVE_DECIMAL_RE.test(callbackAmount)
         || compareDecimalStrings(callbackAmount, '0') !== 1) {
-        return 'Callback payout per unit must be a positive number.';
+        return t('screen.CallbackForm.payoutPositiveError', {}, "Callback payout per unit must be a positive number.");
     }
     const precisionError = tokenAmountPrecisionError(callbackAmount, {
         divisibility: payoutDivisibility,
         tick: callbackTick,
-        noun: 'Callback payout per unit',
+        noun: t('screen.CallbackForm.payoutPerUnit', {}, "Callback payout per unit"),
     });
     if (precisionError) return precisionError;
     if (!WHOLE_NUMBER_RE.test(callbackBlock)
         || !Number.isSafeInteger(Number(callbackBlock))) {
-        return 'Callback block must be a whole block height within the supported range.';
+        return t('screen.CallbackForm.blockRangeError', {}, "Callback block must be a whole block height within the supported range.");
     }
     return null;
 }
@@ -195,8 +206,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
         initialChainId,
         initialFromAddress,
         lockedToken,
-        noAddressMessage:
-            'No addresses on any network yet. Use Receive to generate one before a callback.',
+        noAddressMessage: t('screen.CallbackForm.noAddresses', {}, "No addresses on any network yet. Use Receive to generate one before a callback."),
     });
 
     const [ticker, setTicker] = useState(initialTick || '');
@@ -403,7 +413,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
         const sourceValid = Boolean(fromAddress?.address && descriptor?.coin && descriptor?.networkKind
             && isValidAddressForChain(fromAddress.address, descriptor.coin, descriptor.networkKind));
         const memoValid = !/[|;]/.test(trimmedMemo) && !memoTooLong;
-        const tickerValid = Boolean(ticker) && !tickerReferenceError(ticker, { noun: 'Token ticker' });
+        const tickerValid = Boolean(ticker) && !tickerReferenceError(ticker, { noun: t('screen.CallbackForm.tokenTicker', {}, "Token ticker") });
         const termsValid = configComplete && !callbackTermsError(assetInfo, payoutDivisibility);
         if (!sourceValid || !tickerValid || !memoValid || !termsValid
             || issuerEligibility.pending || issuerEligibility.error || !blockReached) return null;
@@ -435,25 +445,25 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
         }));
     }, [stage, confirmModalOpen, actionParams, chainId]);
 
-    const paysText = `${cbAmount} ${cbTick} per unit of ${ticker}`;
+    const paysText = t('screen.CallbackForm.paysPerUnit', { amount: cbAmount, payoutTicker: cbTick, ticker }, "{amount} {payoutTicker} per unit of {ticker}");
     const blockText = cbBlock == null
         ? ''
         : `${String(cbBlock)}${currentHeight != null
-            ? (blockReached ? ' (reached)' : ` (current ${String(currentHeight)})`)
+            ? (blockReached ? t('screen.CallbackForm.reachedSuffix', {}, " (reached)") : t('screen.CallbackForm.currentSuffix', { height: String(currentHeight) }, " (current {height})"))
             : ''}`;
     const holdersText = summaryLoading && !summary
-        ? 'Loading…'
+        ? t('common.loading', {}, "Loading…")
         : summary
             ? `${(Number(summary.recipientCount) || 0).toLocaleString('en-US')}${summary.partial ? '+' : ''}`
-            : 'Unavailable';
+            : t('balances.unavailable', {}, "Unavailable");
     const payoutText = summary && summary.totalPayout != null
-        ? `${formatWithThousands(summary.totalPayout)} ${cbTick}${summary.partial ? ' (at least)' : ''}`
+        ? `${formatWithThousands(summary.totalPayout)} ${cbTick}${summary.partial ? t('screen.CallbackForm.atLeastSuffix', {}, " (at least)") : ''}`
         : '';
     const callbackFacts = [
-        ...(configComplete ? [{ label: 'Pays holders', value: paysText }] : []),
-        ...(blockText ? [{ label: 'Allowed from block', value: blockText }] : []),
-        { label: 'Holders to pay', value: holdersText === 'Unavailable' ? 'Could not check' : holdersText },
-        ...(payoutText ? [{ label: 'Total payout', value: payoutText }] : []),
+        ...(configComplete ? [{ label: t('screen.CallbackForm.paysHolders', {}, "Pays holders"), value: paysText }] : []),
+        ...(blockText ? [{ label: t('screen.CallbackForm.allowedFromBlock', {}, "Allowed from block"), value: blockText }] : []),
+        { label: t('screen.CallbackForm.holdersToPay', {}, "Holders to pay"), value: holdersText === t('balances.unavailable', {}, "Unavailable") ? t('screen.CallbackForm.couldNotCheck', {}, "Couldn't check") : holdersText },
+        ...(payoutText ? [{ label: t('screen.CallbackForm.totalPayout', {}, "Total payout"), value: payoutText }] : []),
     ];
     const quotedProtocolFee = normalizeProtocolFee(protocolFeeQuote);
     const reviewDecoded = useMemo(() => (decoded ? {
@@ -486,31 +496,31 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
             Every label and value holds one line; a long value truncates and
             keeps its full text in a title. Read-only facts carry no help icon. */}
         <dl className={`${facts.list} ${cbStyles.facts}`} data-callback-facts="">
-            <dt className={facts.label} title="Pays holders">Pays holders</dt>
+            <dt className={facts.label} title={t('screen.CallbackForm.paysHolders', {}, "Pays holders")}>{t('screen.CallbackForm.paysHolders', {}, "Pays holders")}</dt>
             <dd className={facts.value} title={paysText}>
                 {configComplete
                     ? paysText
                     : termsUnread
-                        ? t('balances.unavailable')
-                        : <em>No callback configured for {ticker || 'this token'}.</em>}
+                        ? t('balances.unavailable', {}, "Unavailable")
+                        : <em>{t('screen.CallbackForm.noCallbackConfigured', { ticker: ticker || t('components.giveGet.thisToken', {}, "this token") }, "No callback configured for {ticker}.")}</em>}
             </dd>
             {cbBlock != null ? (
                 <>
-                    <dt className={facts.label} title="Allowed from block">Allowed from block</dt>
+                    <dt className={facts.label} title={t('screen.CallbackForm.allowedFromBlock', {}, "Allowed from block")}>{t('screen.CallbackForm.allowedFromBlock', {}, "Allowed from block")}</dt>
                     <dd className={facts.value} title={blockText}>{blockText}</dd>
                 </>
             ) : null}
-            <dt className={facts.label} title="Holders to pay">Holders to pay</dt>
+            <dt className={facts.label} title={t('screen.CallbackForm.holdersToPay', {}, "Holders to pay")}>{t('screen.CallbackForm.holdersToPay', {}, "Holders to pay")}</dt>
             <dd className={facts.value} title={holdersText}>{holdersText}</dd>
             {summary && summary.totalPayout != null ? (
                 <>
-                    <dt className={facts.label} title="Total payout">Total payout</dt>
+                    <dt className={facts.label} title={t('screen.CallbackForm.totalPayout', {}, "Total payout")}>{t('screen.CallbackForm.totalPayout', {}, "Total payout")}</dt>
                     <dd className={facts.value} title={payoutText}>{payoutText}</dd>
                 </>
             ) : null}
         </dl>
         <p className={styles.hint} data-callback-estimate-hint="">
-            The holder count and payout are indicative: they can change until the callback confirms. Holders can split their balance across new addresses to inflate the payout you owe, so the final cost may be higher than shown.
+            {t('screen.CallbackForm.estimateHint', {}, "The holder count and payout are indicative: they can change until the callback confirms. Holders can split their balance across new addresses to inflate the payout you owe, so the final cost may be higher than shown.")}
         </p>
         </>
     );
@@ -600,7 +610,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
         setErrorSection('main');
         if (!chainId || !fromAddress) {
             setErrorSection('from');
-            setFormError('Pick a source address first.');
+            setFormError(t('screen.CreateOrderForm.sourceAddressRequired', {}, "Pick a source address first."));
             return false;
         }
         if (!descriptor?.coin || !descriptor?.networkKind || !isValidAddressForChain(
@@ -609,14 +619,18 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
             descriptor.networkKind,
         )) {
             setErrorSection('from');
-            setFormError('The selected source address is not valid for this network.');
+            setFormError(t(
+                'screen.CallbackForm.invalidSourceAddress',
+                undefined,
+                "The selected source address isn't valid for this network.",
+            ));
             return false;
         }
         if (!ticker) {
-            setFormError('No token selected.');
+            setFormError(t('screen.CallbackForm.noTokenError', {}, "No token selected."));
             return false;
         }
-        const tickerError = tickerReferenceError(ticker, { noun: 'Token ticker' });
+        const tickerError = tickerReferenceError(ticker, { noun: t('screen.CallbackForm.tokenTicker', {}, "Token ticker") });
         if (tickerError) {
             setFormError(tickerError);
             return false;
@@ -625,7 +639,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
             // A tick read before it was issued can sit cached as unknown, so
             // the refused tap asks again.
             invalidateTokenInfo(chainId, ticker);
-            setFormError(`Wait for the wallet to verify the current owner of ${ticker}.`);
+            setFormError(t('screen.CallbackForm.verifyOwner', { ticker }, "Wait for the wallet to verify the current owner of {ticker}."));
             return false;
         }
         if (issuerEligibility.error) {
@@ -643,7 +657,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
         const m = trimmedMemo;
         if (m.includes('|') || m.includes(';')) {
             setErrorSection('memo');
-            setFormError('Memo cannot contain "|" or ";".');
+            setFormError(t('screen.CrossChainOrderForm.memoCanTContainOr', {}, "Memo can't contain \"|\" or \";\"."));
             return false;
         }
         // Refuse a memo the indexer would reject before the form composes it.
@@ -660,15 +674,15 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
     async function refreshBeforeReview() {
         if (demoWallet) {
             if (!blockReached) {
-                return `Callback is not allowed until block ${String(cbBlock)}.`;
+                return t('screen.CallbackForm.notAllowedUntilBlock', { block: String(cbBlock) }, "Callback isn't allowed until block {block}.");
             }
             return null;
         }
         if (typeof messaging?.getTokenInfo !== 'function') {
-            return 'Could not refresh callback terms. Try again.';
+            return t('screen.CallbackForm.refreshTermsError', {}, "Couldn't refresh callback terms. Try again.");
         }
         if (typeof messaging?.getIndexerWatermark !== 'function') {
-            return 'Could not refresh the current block height. Try again.';
+            return t('screen.CallbackForm.refreshHeightError', {}, "Couldn't refresh the current block height. Try again.");
         }
         try {
             const [freshInfo, watermark] = await Promise.all([
@@ -682,7 +696,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
                 ? await messaging.getTokenInfo({ chainId, tick: freshTick, demo: false, fresh: true })
                 : null;
             if (freshTick && !freshPayoutInfo) {
-                return 'Could not refresh the callback payout token. Try again.';
+                return t('screen.CallbackForm.refreshPayoutTokenError', {}, "Couldn't refresh the callback payout token. Try again.");
             }
             const freshDivisibility = Number.isInteger(Number(freshPayoutInfo?.divisibility))
                 && Number(freshPayoutInfo.divisibility) >= 0
@@ -692,26 +706,29 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
             const freshTermsError = callbackTermsError(freshInfo, freshDivisibility);
             if (freshTermsError) return freshTermsError;
             if (!sameCallbackTerms(assetInfo, freshInfo)) {
-                return 'Callback terms changed since this form opened. Return to token details and reopen the callback.';
+                return t('screen.CallbackForm.termsChangedError', {}, "Callback terms changed since this form opened. Return to token details and reopen the callback.");
             }
             if (!freshInfo.creator
                 || String(freshInfo.creator).toLowerCase() !== String(fromAddress.address).toLowerCase()) {
-                return 'The selected source address is not the current token owner.';
+                return t('screen.CallbackForm.ownerChangedError', {}, "The selected source address isn't the current token owner.");
             }
             const height = Number(watermark?.watermark);
             if (!Number.isSafeInteger(height) || height < 0) {
-                return 'Could not refresh the current block height. Try again.';
+                return t('screen.CallbackForm.refreshHeightError', {}, "Couldn't refresh the current block height. Try again.");
             }
             setCurrentHeight(height);
             const freshBlock = Number(freshInfo.callbackBlock);
             if (height < freshBlock) {
-                return `Callback is not allowed until block ${String(freshBlock)}. The network is at ${String(height)}.`;
+                return t('screen.CallbackForm.blockPending', {
+                    block: String(freshBlock),
+                    height: String(height),
+                }, "Callback isn't allowed until block {block}. The network is at {height}.");
             }
             if (typeof messaging?.tokenHolderSummary !== 'function') {
-                return 'Could not refresh the callback payout. Try again.';
+                return t('screen.CallbackForm.refreshPayoutError', {}, "Couldn't refresh the callback payout. Try again.");
             }
             if (typeof messaging?.getWalletBalances !== 'function') {
-                return 'Could not refresh the payout-token balance. Try again.';
+                return t('screen.CallbackForm.refreshPayoutBalanceError', {}, "Couldn't refresh the payout-token balance. Try again.");
             }
             const [freshSummary, balancesByChain] = await Promise.all([
                 messaging.tokenHolderSummary({
@@ -724,7 +741,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
                 messaging.getWalletBalances(walletId, undefined, undefined, { fresh: true }),
             ]);
             if (!freshSummary || freshSummary.totalPayout == null) {
-                return 'Could not refresh the callback payout. Try again.';
+                return t('screen.CallbackForm.refreshPayoutError', {}, "Couldn't refresh the callback payout. Try again.");
             }
             const payoutBalance = tokenBalanceAt(
                 balancesByChain,
@@ -733,14 +750,18 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
                 freshInfo.callbackTick,
             );
             if (payoutBalance == null) {
-                return 'Could not refresh the payout-token balance. Try again.';
+                return t('screen.CallbackForm.refreshPayoutBalanceError', {}, "Couldn't refresh the payout-token balance. Try again.");
             }
             const payoutComparison = compareDecimalStrings(freshSummary.totalPayout, payoutBalance);
             if (payoutComparison == null) {
-                return 'Could not refresh the callback payout. Try again.';
+                return t('screen.CallbackForm.refreshPayoutError', {}, "Couldn't refresh the callback payout. Try again.");
             }
             if (payoutComparison === 1) {
-                return `This address holds only ${formatWithThousands(payoutBalance)} ${freshInfo.callbackTick}. The current callback payout is ${formatWithThousands(freshSummary.totalPayout)} ${freshInfo.callbackTick}.`;
+                return t('screen.CallbackForm.insufficientPayoutBalanceError', {
+                    balance: formatWithThousands(payoutBalance),
+                    payout: formatWithThousands(freshSummary.totalPayout),
+                    ticker: freshInfo.callbackTick,
+                }, "This address holds only {balance} {ticker}. The current callback payout is {payout} {ticker}.");
             }
             // A capped holder page sums only the holders it lists, so its
             // payout is a floor. The indexer refuses a CALLBACK whose full
@@ -748,12 +769,19 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
             // floor within balance proves nothing and Approve stops here.
             if (freshSummary.partial !== false) {
                 setSummary(freshSummary);
-                return `The callback payout is at least ${formatWithThousands(freshSummary.totalPayout)} ${freshInfo.callbackTick}, and this wallet cannot read every holder, so it cannot confirm this address holds enough ${freshInfo.callbackTick} to cover it.`;
+                return t('screen.CallbackForm.partialPayoutUnverifiable', {
+                    payout: formatWithThousands(freshSummary.totalPayout),
+                    ticker: freshInfo.callbackTick,
+                }, "The callback payout is at least {payout} {ticker}, and this wallet can't read every holder, so it can't confirm this address holds enough {ticker} to cover it.");
             }
             setSummary(freshSummary);
             return null;
         } catch {
-            return 'Could not refresh callback terms, block height, and payout. Try again.';
+            return t(
+                'screen.CallbackForm.refreshFailed',
+                undefined,
+                "Couldn't refresh callback terms, block height, and payout. Try again.",
+            );
         }
     }
 
@@ -822,9 +850,9 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setSubmitError(
-                isBadPassword ? 'Incorrect password.' : submitFailureMessage(err, {
+                isBadPassword ? t('composeMessage.incorrectPassword', {}, "Incorrect password.") : submitFailureMessage(err, {
                     chainId,
-                    coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || 'Callback failed.',
+                    coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || t('screen.CallbackForm.callbackFailed', {}, "Callback failed."),
                 }),
             );
             setStage('review');
@@ -849,7 +877,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
                 ? () => { setSubmitError(null); setStage('form'); }
                 : onBack}
             backDisabled={stage === 'submitting' || refreshing}
-            title={stage === 'review' || stage === 'submitting' ? 'Review Token Recall' : 'Recall Tokens'}
+            title={stage === 'review' || stage === 'submitting' ? t('screen.CallbackForm.reviewTitle', {}, "Review Token Recall") : t('components.confirmSummary.verbExecuteCallback', {}, "Recall Tokens")}
         />
     );
     const wrap = (children) => (
@@ -863,7 +891,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
         return wrap(<StatusMessage variant="error">{loadError}</StatusMessage>);
     }
     if (!addressesByChain || !chainId) {
-        return wrap(<p className={styles.hint}>Loading…</p>);
+        return wrap(<p className={styles.hint}>{t('common.loading', {}, "Loading…")}</p>);
     }
 
     if (stage === 'done') {
@@ -877,26 +905,25 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
         // confirming and no holder is being paid yet.
         if (result?.queued) {
             return wrap(
-                <ResultScreen state="signed-not-broadcast" onDone={onBack} what="token recall" unsaved={result?.unsaved} />,
+                <ResultScreen state="signed-not-broadcast" onDone={onBack} what={t('screen.CallbackForm.tokenRecallLower', {}, "token recall")} unsaved={result?.unsaved} />,
             );
         }
         return wrap(
             <>
-                <h2 className={styles.successTitle}>Token recall broadcast</h2>
+                <h2 className={styles.successTitle}>{t('screen.CallbackForm.broadcastTitle', {}, "Token recall broadcast")}</h2>
                 {txid ? (
                     <>
-                        <p className={styles.successLabel}>Transaction ID</p>
+                        <p className={styles.successLabel}>{t('send.txid', {}, "Transaction ID")}</p>
                         <code className={styles.txid}>{txid}</code>
                     </>
                 ) : (
-                    <p className={styles.hint}>Broadcast complete.</p>
+                    <p className={styles.hint}>{t('issue.broadcastComplete', {}, "Broadcast complete.")}</p>
                 )}
                 <p className={styles.hint}>
-                    All {ticker} supply returns to your address and holders are paid in {cbTick}
-                    {' '}once this confirms and indexes.
+                    {t('screen.CallbackForm.broadcastBody', { ticker, payoutTicker: cbTick }, "All {ticker} supply returns to your address and holders are paid in {payoutTicker} once this confirms and indexes.")}
                 </p>
                 <div className={styles.actions}>
-                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>Done</Button>
+                    <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', {}, "Done")}</Button>
                 </div>
             </>,
         );
@@ -925,7 +952,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
                     <>
                         <p className={styles.hint}>{t('common.watcherBuildsUnsigned')}</p>
                         <Input
-                            label="Type RECALL to confirm"
+                            label={t('screen.CallbackForm.typeRecall', {}, "Type RECALL to confirm")}
                             help={t('common.typedConfirmationHint', { word: 'RECALL' })}
                             value={typedConfirm}
                             onChange={(event) => setTypedConfirm(event.target.value)}
@@ -936,7 +963,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
                     </>
                 )}
                 summary={{
-                    verb: t('components.confirmSummary.verbExecuteCallback'),
+                    verb: t('components.confirmSummary.verbExecuteCallback', {}, "Recall Tokens"),
                     ...(actionParams.TICK ? { ticker: String(actionParams.TICK).toUpperCase() } : {}),
                     direction: 'none',
                     chainId,
@@ -961,7 +988,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
             <ActionConfirmScreen
                 confirmAction={{ ...confirmAction, composed: confirmComposed }}
                 summary={{
-                    verb: t('components.confirmSummary.verbExecuteCallback'),
+                    verb: t('components.confirmSummary.verbExecuteCallback', {}, "Recall Tokens"),
                     ...(actionParams.TICK ? { ticker: String(actionParams.TICK).toUpperCase() } : {}),
                     direction: 'none',
                     chainId,
@@ -971,7 +998,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
                 screenVariant={variant}
                 feeEstimate={feeEstimate}
                 feeText={feeEstimate?.coinAmount
-                    ? `Network fee: ${feeEstimate.coinAmount} ${coinTicker}`.trim()
+                    ? t('send.networkFeeValue', { amount: feeEstimate.coinAmount, ticker: coinTicker }, "Network fee: {amount} {ticker}").trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -982,7 +1009,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
                     : (signerReady || password.length > 0)) && typedConfirmOk}
                 extraCredentials={(
                     <Input
-                        label='Type "RECALL" to confirm'
+                        label={t('screen.CallbackForm.typeRecallQuoted', {}, "Type \"RECALL\" to confirm")}
                         help={t('common.typedConfirmationHint', { word: 'RECALL' })}
                         value={typedConfirm}
                         onChange={(e) => setTypedConfirm(e.target.value)}
@@ -1003,7 +1030,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
         return (
             <OwnAddressPickerScreen
                 variant={variant}
-                title="From Address"
+                title={t('send.fromAddress', {}, "From Address")}
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={handleChainChange}
@@ -1025,7 +1052,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
                 // CALLBACK recalls a token's supply; the network coin cannot be called back.
                 kindFilter="tokens"
                 kindLocked
-                title="Select Token"
+                title={t('airdrop.picker.selectToken', {}, "Select Token")}
                 onSelect={(selection) => {
                     const nextChainId = String(selection.chainId || chainId || '');
                     setTicker(String(selection.tick || ''));
@@ -1047,7 +1074,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
     return wrapForm(
         <FormFrame
             demoGuard={demoGuard}
-            label="Recall tokens"
+            label={t('routes.manageToken.executeCallback', {}, "Recall tokens")}
             onSubmit={handleReview}
             data-form-standard="execute-callback"
             status={[formError || issuerEligibility.error ? (
@@ -1062,7 +1089,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
                     // (no callback set, memo too long) shows in the slot.
                     disabled={refreshing || confirmAction.composing}
                 >
-                    Recall Tokens
+                    {t('components.confirmSummary.verbExecuteCallback', {}, "Recall Tokens")}
                 </FormAction>
             )}
             /* From holds the Network and the token owner's address. Network
@@ -1082,8 +1109,8 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
                     disabled={refreshing}
                     address={fromAddress?.address || null}
                     onOpenPicker={() => setSourcePickerOpen(true)}
-                    pickerLabel="Choose source address"
-                    addressHelp="The token owner's address. Only the owner can run a callback, so this must be the address that owns the token."
+                    pickerLabel={t('send.source.choose', {}, "Choose source address")}
+                    addressHelp={t('screen.CallbackForm.addressHelp', {}, "The token owner's address. Only the owner can run a callback, so this must be the address that owns the token.")}
                     missing={(
                         <FormNotice variant="error">
                             {t('send.source.noAddress')}
@@ -1113,7 +1140,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
         >
             <FormSection
                 id="main"
-                title="Callback"
+                title={t('issue.section.callback', {}, "Callback")}
                 icon={Icon.ContractIcon}
                 {...formSections.bind('main')}
                 revealKey={errorKey('main')}
@@ -1122,8 +1149,8 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
             {(
                 <TokenField
                     id="callback-token"
-                    error={attempted && !ticker ? 'Pick the token whose callback to run.' : undefined}
-                    label="Token"
+                    error={attempted && !ticker ? t('screen.CallbackForm.pickTokenError', {}, "Pick the token whose callback to run.") : undefined}
+                    label={t('send.fields.token', {}, "Token")}
                     help={t('routes.callback.tokenHelp')}
                     value={ticker && chainId ? { chainId, tick: ticker } : null}
                     onOpenPicker={() => setTokenPickerOpen(true)}
@@ -1133,11 +1160,13 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
 
             {/* The facts sit directly in the section, no card of their own. */}
             {previewBlock}
-            {summaryLoading ? <p className={styles.hint}>Loading holder preview…</p> : null}
+            {summaryLoading ? <p className={styles.hint}>{t('screen.CallbackForm.loadingPreview', {}, "Loading holder preview…")}</p> : null}
             {termsUnread || !configComplete ? null : !blockReached ? (
                 <FormNotice variant="warning" role="alert">
-                    {`Callback is not allowed yet. It becomes available at block ${cbBlock == null ? '' : String(cbBlock)}`
-                        + `${currentHeight != null ? ` (network is at ${String(currentHeight)})` : ''}.`}
+                    {t('screen.CallbackForm.notAllowedYet', {
+                        block: cbBlock == null ? '' : String(cbBlock),
+                        network: currentHeight != null ? t('screen.CallbackForm.networkHeightSuffix', { height: String(currentHeight) }, " (network is at {height})") : '',
+                    }, "Callback isn't allowed yet. It becomes available at block {block}{network}.")}
                 </FormNotice>
             ) : null}
             </FormSection>
@@ -1146,7 +1175,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
             <MemoSection
                 {...formSections.bind('memo')}
                 revealKey={errorKey('memo')}
-                summary={trimmedMemo || 'None'}
+                summary={trimmedMemo || t('send.advanced.none', {}, "None")}
                 maxLength={MAX_MEMO_LENGTH}
                 error={memoTooLong || undefined}
                 value={memo}

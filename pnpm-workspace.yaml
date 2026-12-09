@@ -58,14 +58,20 @@ overrides:
   '@electron/asar>minimatch': ^3.1.5
   'glob@7>minimatch': ^3.1.5
   'minimatch@3>brace-expansion': ^1.1.21
-  minimatch: ^11.0.9
+  minimatch: ^11.0.10
   glob: ^14.0.6
   'xcode>uuid': ^11.1.1
-  tar: ^7.5.7
+  # tar 8 is a promise/web-stream rewrite with no Node streams; node-gyp 12.4.0
+  # (via @electron/rebuild) pipes the headers download into tar.extract(), which
+  # tar 8 rejects. Stay on 7.x at the floor that closes GHSA node-tar path-reservation DoS.
+  tar: ^7.5.24
   # GHSA-8vv3-6qpc-gpw6 (merkle node duplication validates a forged transaction list):
   # the Ledger libraries resolve the 5.x line, patched in 5.2.1; the shells pin 6.1.8.
   bitcoinjs-lib@5: ^5.2.1
-  ws: ^8.20.1
+  # GHSA-37g9-w4hg-h9qr: ws >=8.0.0 <8.23.0 answers every ping with an unbounded
+  # automatic pong, so a peer can exhaust memory. It arrives under the SDK in all
+  # three shells; 8.23.0 is the patched floor.
+  ws: ^8.23.0
   # Two advisories stack here, and the SECOND one supersedes the first:
   #   GHSA-3jxr-9vmj-r5cp / CVE-2026-13149 - exponential-time expansion of
   #     consecutive non-expanding {} groups. Patched in 5.0.7.
@@ -121,6 +127,8 @@ overrides:
   http-cache-semantics: ^4.3.0
   # GHSA-6qxp-vccf-f47h: high advisory in the MCP SDK that xchain-sdk pulls in; patched in 1.31.0.
   '@modelcontextprotocol/sdk': ^1.31.0
+  # GHSA-ghv9-86vm-4v8m: command injection in cross-spawn, patched in 7.1.0.
+  cross-spawn: ^7.1.0
   'undici@6': ^6.29.1
   'undici@7': ^7.29.1
   # GHSA-xjj6-f33q-929c and siblings: high undici advisories in the desktop

@@ -116,9 +116,9 @@ export function HardwareWalletDetails({
     // was. The next visit reads the status again.
     const reconnect = () => {
         Promise.resolve(onReconnect(wallet, signer)).then((opened) => {
-            if (opened === true) setSignerStatus('available');
-            else if (opened === false) setSignerStatus('disconnected');
-        }, () => setSignerStatus('disconnected'));
+            if (opened === true) setSignerStatus('available'); // i18n-ignore: signer status identifier
+            else if (opened === false) setSignerStatus('disconnected'); // i18n-ignore: signer status identifier
+        }, () => setSignerStatus('disconnected')); // i18n-ignore: signer status identifier
     };
 
     const count = accountCount ?? accountRecords?.length ?? 0;

@@ -35,11 +35,20 @@ import {
     tickerForDescriptor,
 } from '../../registry/coinTicker.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/g09.js';
+import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/hardwareConnect.js';
+import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/multisig.js';
+import '../../i18n/locales/en/screens/pinned23.js';
 import { useMessaging } from '../useMessaging.js';
 
 const chainRegistry = registryLib.defaultRegistry();
-const TAPROOT_MESSAGE = 'Sending from a Taproot multisig is not available yet.';
+const TAPROOT_MESSAGE = t(
+    'screen.pinned23.taprootMultisigUnavailable',
+    { brand: 'Taproot' },
+    "Sending from a {brand} multisig isn't available yet.",
+);
 
 function amountToBaseUnits(raw, descriptor) {
     const value = String(raw || '').trim();
@@ -84,7 +93,7 @@ export function MultisigSendForm({
             .then((rows) => {
                 if (!cancelled) setResolved((rows || []).find((row) => row.multisigConfigId === multisigConfigId) || null);
             })
-            .catch((err) => { if (!cancelled) setError(userFacingMessage(err, 'Could not load this multisig.')); });
+            .catch((err) => { if (!cancelled) setError(userFacingMessage(err, t('screen.MultisigSendForm.couldNotLoadThisMultisig', {}, "Couldn't load this multisig."))); });
         return () => { cancelled = true; };
     }, [walletId, chainId, multisigConfigId, multisig, messaging]);
 
@@ -106,11 +115,11 @@ export function MultisigSendForm({
         event.preventDefault();
         if (busy || taproot || !resolved) return;
         if (!formErrors.validate({
-            'multisig-send-to': !to.trim() ? 'Enter the destination address.' : null,
+            'multisig-send-to': !to.trim() ? t('screen.MultisigSendForm.destinationRequiredError', {}, 'Enter the destination address.') : null,
             'multisig-send-amount': !amountSats || amountSats <= 0n
-                ? `Enter an amount above 0 ${tickerForDescriptor(descriptor)}.`
+                ? t('screen.MultisigSendForm.amountRequiredError', { ticker: tickerForDescriptor(descriptor) }, 'Enter an amount above 0 {ticker}.')
                 : null,
-            'form:fee': !feeRate ? 'Choose a network fee.' : null,
+            'form:fee': !feeRate ? t('screen.MultisigSendForm.feeRequiredError', {}, 'Choose a network fee.') : null,
         })) return;
         const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: selectedEstimate });
         // A custom-fee refusal opens the Network fee section.
@@ -132,7 +141,7 @@ export function MultisigSendForm({
             });
             onSessionStarted?.(session?.id);
         } catch (err) {
-            setError(userFacingMessage(err, 'Could not start the signing session.'));
+            setError(userFacingMessage(err, t('screen.MultisigSendForm.couldNotStartTheSigningSession', {}, "Couldn't start the signing session.")));
         } finally {
             setBusy(false);
         }
@@ -141,8 +150,8 @@ export function MultisigSendForm({
     // Closed-section summary, "0.001 BTC to bc1q...0a2".
     const ticker = tickerForDescriptor(descriptor);
     const paymentSummary = joinSummaryParts([
-        amount.trim() ? `${amount.trim()} ${ticker}` : null,
-        to.trim() ? <>to <SummaryAddress address={to.trim()} /></> : null,
+        amount.trim() ? t('hardwareConnect.accounts.amount', { amount: amount.trim(), ticker }, '{amount} {ticker}') : null,
+        to.trim() ? <>{t('screen.DelegateVoteForm.to', {}, 'to')}{' '}<SummaryAddress address={to.trim()} /></> : null,
     ], ' ') || null;
 
     // The standard order. From (closed) holds the network, which the
@@ -151,7 +160,7 @@ export function MultisigSendForm({
     return wrapPage(
         <FormFrame
             id="multisig-send-form"
-            label="Send from multisig"
+            label={t('screen.MultisigSendForm.labelSendFromMultisig', {}, 'Send from multisig')}
             onSubmit={submit}
             errors={formErrors}
             status={error ? <FormNotice variant="error">{error}</FormNotice> : null}
@@ -160,9 +169,7 @@ export function MultisigSendForm({
                     icon={<Icon.SendIcon />}
                     loading={busy}
                     disabled={taproot || !resolved}
-                >
-                    Start Signing
-                </FormAction>
+                >{t('screen.MultisigSendForm.startSigning', {}, 'Start Signing')}</FormAction>
             )}
             from={(
                 <FromSection
@@ -174,7 +181,7 @@ export function MultisigSendForm({
                     address={resolved?.address || null}
                     addressHelp={t('multisig.send.fromHelp')}
                     onOpenPicker={onChangeSource}
-                    pickerLabel="Choose source address"
+                    pickerLabel={t('send.source.choose', {}, 'Choose source address')}
                     detail={resolved ? t('multisig.send.needsSignatures', { threshold: resolved.threshold, cosignerCount: resolved.cosignerCount }) : null}
                 />
             )}
@@ -197,7 +204,7 @@ export function MultisigSendForm({
         >
             <FormSection
                 id="payment"
-                title="Payment"
+                title={t('send.section.payment', {}, 'Payment')}
                 icon={Icon.SendIcon}
                 {...formSections.bind('payment')}
                 summary={paymentSummary}
@@ -205,7 +212,7 @@ export function MultisigSendForm({
                 {taproot ? <FormNotice variant="warning">{TAPROOT_MESSAGE}</FormNotice> : null}
                 <AddressField
                     id="multisig-send-to"
-                    label="To"
+                    label={t('send.fields.to', {}, 'To')}
                     help={t('multisig.send.toHelp')}
                     value={to}
                     onChange={(event) => setTo(event.target.value)}
@@ -213,7 +220,7 @@ export function MultisigSendForm({
                 />
                 <Input
                     id="multisig-send-amount"
-                    label={`Amount (${ticker})`}
+                    label={t('screen.MultisigSendForm.labelAmount', { ticker: ticker }, 'Amount ({ticker})')}
                     help={t('multisig.send.amountHelp')}
                     inputMode="decimal"
                     value={amount}

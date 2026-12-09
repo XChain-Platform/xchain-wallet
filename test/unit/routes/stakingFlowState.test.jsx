@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { typeCustomRate } from '../../helpers/customNetworkFee.js';
+import { KEY_PUB, KEY_SEED } from '../../helpers/signingKeyFixture.js';
 import { StakeDetail } from '../../../packages/core/src/shared/routes/StakeDetail.jsx';
 import { StakeNew } from '../../../packages/core/src/shared/routes/StakeNew.jsx';
 // The staking routes render the one Staking form on their target and action.
@@ -24,7 +25,7 @@ import listRowStyles from '../../../packages/core/src/ui/ListRow.module.css';
 
 const CHAIN = 'bitcoin-mainnet';
 const ADDRESS = 'bc1qexampleexampleexampleexampleexampleex';
-const PUBKEY = 'a'.repeat(64);
+const PUBKEY = KEY_PUB;
 const WATCHER_HINT = 'Another phone signs for this wallet: this prepares the transaction for it. Sign it there, then bring the signed transaction to a wallet that can broadcast it.';
 const VALID_ADDRESS = 'bc1qdevmockabcdef';
 const ADDRESS_ROW = {
@@ -328,6 +329,7 @@ describe('stake amount and review state', () => {
         );
         fireEvent.change(await screen.findByLabelText(/^Amount/), { target: { value: '1.23000000' } });
         fireEvent.change(screen.getByLabelText('Signing public key'), { target: { value: PUBKEY } });
+        fireEvent.change(screen.getByLabelText('Signing key secret'), { target: { value: KEY_SEED } });
         fireEvent.click(screen.getByRole('button', { name: /^Review stake$/i }));
         expect(await screen.findByText(/Stake 1.23000000 XCHAIN for signing public key/)).toBeInTheDocument();
         expect(screen.getByText('After 6 BTC blocks')).toBeInTheDocument();
@@ -536,8 +538,9 @@ describe('delegation validation and review state', () => {
                 getSettings: vi.fn().mockResolvedValue({ walletMode: 'watcher' }),
             }),
         );
-        const key = 'B'.repeat(64);
+        const key = KEY_PUB.toUpperCase();
         fireEvent.change(await screen.findByLabelText('New signing pubkey'), { target: { value: key } });
+        fireEvent.change(screen.getByLabelText('Signing key secret'), { target: { value: KEY_SEED } });
         fireEvent.click(screen.getByRole('button', { name: /^Review delegate signing key$/i }));
 
         expect(await screen.findByText(key.toLowerCase())).toBeInTheDocument();
@@ -629,6 +632,7 @@ describe.each([320, 360])('staking layout at %ipx', (width) => {
             );
             fireEvent.change(await screen.findByLabelText(/^Amount/), { target: { value: '1' } });
             fireEvent.change(screen.getByLabelText('Signing public key'), { target: { value: PUBKEY } });
+            fireEvent.change(screen.getByLabelText('Signing key secret'), { target: { value: KEY_SEED } });
             fireEvent.click(screen.getByRole('button', { name: /^Review stake$/i }));
             expect(await screen.findByRole('form', { name: /^Review stake$/i })).toBeInTheDocument();
             expect(screen.getByRole('button', { name: /^Create Unsigned Transaction$/ })).toBeEnabled();

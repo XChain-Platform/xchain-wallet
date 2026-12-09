@@ -88,7 +88,7 @@ describe('AddAccountForm error copy', () => {
     it('explains a shell without account creation in plain words', async () => {
         messaging.createAccount = undefined;
 
-        expect(await submitAndReadError('Adding accounts is not available in this shell.')).toBeTruthy();
+        expect(await submitAndReadError('Adding accounts isn\'t available in this shell.')).toBeTruthy();
         expect(document.body.textContent).not.toMatch(/messaging\.createAccount/);
     });
 });

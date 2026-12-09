@@ -296,7 +296,7 @@ describe('RenameWalletForm submission', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
 
         expect(await screen.findByText(
-            'messaging.renameWallet is not available in this shell.',
+            'messaging.renameWallet isn\'t available in this shell.',
         )).toBeTruthy();
         expect(props.onRenamed).not.toHaveBeenCalled();
     });

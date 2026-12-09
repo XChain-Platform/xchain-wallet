@@ -246,9 +246,9 @@ describe('addressValidationError', () => {
         ['one word', 'notanaddress'],
         ['too short', '1abc'],
         ['punctuation', 'hello, world!'],
-    ])('says text that is not an address (%s) is not a valid address', (_name, address) => {
+    ])('says text that isn\'t an address (%s) isn\'t a valid address', (_name, address) => {
         expect(addressValidationError(address, descriptor('bitcoin', 'mainnet')))
-            .toBe('This is not a valid address.');
+            .toBe('This isn\'t a valid address.');
     });
 });
 
@@ -279,7 +279,7 @@ describe('detectAddressChain', () => {
         expect(p2sh.candidates.sort()).toEqual(['bitcoin', 'dogecoin', 'litecoin']);
     });
 
-    it('returns null for a string that is not an address', () => {
+    it('returns null for a string that isn\'t an address', () => {
         expect(detectAddressChain('')).toBeNull();
         expect(detectAddressChain('not an address')).toBeNull();
         expect(detectAddressChain(legacy(0x00).slice(0, -1))).toBeNull();
@@ -356,7 +356,7 @@ describe('strings far longer than any address', () => {
         expect(detectAddressChain(blob)).toBeNull();
         expect(detectAddressCoin(blob)).toBeNull();
         expect(addressValidationError(blob, { coin: 'bitcoin', networkKind: 'mainnet' }))
-            .toBe('This is not a valid address.');
+            .toBe('This isn\'t a valid address.');
         expect(performance.now() - started).toBeLessThan(1000);
     });
 

@@ -43,9 +43,13 @@ import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex } from '@noble/hashes/utils';
 import { wordlist as englishWordlist } from '@scure/bip39/wordlists/english';
 import { COUNTERWALLET_WORDLIST } from '../crypto/counterwallet-wordlist.js';
+import { RECENT_ERRORS_LIMIT } from './shellErrorCapture.js';
 
-const RECENT_ERRORS_LIMIT = 50;
-const ERROR_MESSAGE_LIMIT = 500;
+export {
+    createErrorRingBuffer,
+    installShellErrorCapture,
+} from './shellErrorCapture.js';
+
 const REDACTED_HASH_PREFIX_LEN = 8;
 const REDACTED = '[REDACTED]';
 const BIP39_WORDS = new Set(englishWordlist);
@@ -221,71 +225,6 @@ export async function diagnosticDump(opts = {}) {
         generatedAt: new Date().toISOString(),
     };
     return sanitizeDiagnosticValue(dump);
-}
-
-/**
- * Ring-buffer helper for the shell's error hook. Shells register a
- * global 'error' / 'unhandledrejection' handler (§50.4) that calls
- * `buffer.record(err)`; `buffer.list()` feeds `recentErrors` into
- * `diagnosticDump`. Capacity defaults to {@link RECENT_ERRORS_LIMIT}.
- *
- * @param {{ capacity?: number }} [opts]
- */
-export function createErrorRingBuffer(opts = {}) {
-    const capacity = Math.max(1, Math.floor(opts.capacity ?? RECENT_ERRORS_LIMIT));
-    /** @type {DiagnosticError[]} */
-    const entries = [];
-    return {
-        /**
-         * @param {unknown} err
-         * @param {string} [phase]
-         */
-        record(err, phase) {
-            const message = err && err.message ? String(err.message) : String(err);
-            const kind = err && err.name ? String(err.name) : 'Error';
-            entries.push({
-                at: new Date().toISOString(),
-                kind,
-                message: message.slice(0, ERROR_MESSAGE_LIMIT),
-                ...(phase ? { phase } : {}),
-            });
-            while (entries.length > capacity) entries.shift();
-        },
-        /** @returns {DiagnosticError[]} */
-        list() {
-            return entries.slice();
-        },
-        clear() {
-            entries.length = 0;
-        },
-    };
-}
-
-/**
- * Register the global 'error' and 'unhandledrejection' listeners on a
- * shell realm so crashes land in `buffer`. Safe on targets without
- * `addEventListener`. Returns an uninstall function.
- *
- * @param {{ addEventListener?: Function, removeEventListener?: Function } | null | undefined} target
- * @param {{ record: (err: unknown, phase?: string) => void }} buffer
- * @returns {() => void}
- */
-export function installShellErrorCapture(target, buffer) {
-    if (!target || typeof target.addEventListener !== 'function' || !buffer) {
-        return () => {};
-    }
-    const onError = (ev) => {
-        try { buffer.record(ev?.error ?? ev?.message ?? 'Error', 'error'); } catch { /* never throw from a crash hook */ }
-    };
-    const onRejection = (ev) => {
-        try { buffer.record(ev?.reason ?? 'unhandledrejection', 'unhandledrejection'); } catch { /* never throw from a crash hook */ }
-    };
-    target.addEventListener('error', onError);
-    target.addEventListener('unhandledrejection', onRejection);
-    return () => {
-        target.removeEventListener?.('error', onError);
-        target.removeEventListener?.('unhandledrejection', onRejection);
-    };
 }
 
 function sanitizeSigner(s) {

@@ -10,6 +10,14 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState, Icon, ListPage, PageHeader, Screen, SectionHeader, Select, StatusMessage } from '@xchain-wallet/core/ui';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/addressList.js';
+import '../../i18n/locales/en/coSigner.js';
+import '../../i18n/locales/en/governance.js';
+import '../../i18n/locales/en/market.js';
+import '../../i18n/locales/en/screens/g05.js';
+import '../../i18n/locales/en/screens/g10c.js';
+import '../../i18n/locales/en/screens/g13.js';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
 import { ActionsDetailsToggle } from '../components/ActionsDetailsToggle.jsx';
 import { ListFilterMenu } from '../components/ListFilterMenu.jsx';
@@ -44,11 +52,12 @@ function unwrap(resp) {
 
 /** Each list state's pill word, Status option and icon. */
 const STATUS_META = {
-    open: { label: 'Open', pill: local.chipOpen, Glyph: Icon.ZapIcon },
-    resolving: { label: 'Resolving', pill: local.chipPending, Glyph: Icon.ClockIcon },
-    resolved: { label: 'Resolved', pill: local.chipSettled, Glyph: Icon.CheckIcon },
-    refunded: { label: 'Refunded', pill: local.chipRefunded, Glyph: Icon.IncomingIcon },
+    open: { label: t('governance.statusFilter.open', {}, 'Open'), pill: local.chipOpen, Glyph: Icon.ZapIcon },
+    resolving: { label: t('screen.OracleRecord.resolving', {}, 'Resolving'), pill: local.chipPending, Glyph: Icon.ClockIcon },
+    resolved: { label: t('screen.OracleRecord.resolved', {}, 'Resolved'), pill: local.chipSettled, Glyph: Icon.CheckIcon },
+    refunded: { label: t('screen.OracleRecord.refunded', {}, 'Refunded'), pill: local.chipRefunded, Glyph: Icon.IncomingIcon },
 };
+const Status = t('governance.statusFilter.label', {}, 'Status');
 
 function num(v) {
     const n = Number(v || 0);
@@ -122,13 +131,13 @@ export function OracleRecord({ chainId, address, onOpenMarket, onBack, walletId,
         setRecord(null);
         setError(null);
         if (typeof messaging.betOracle !== 'function') {
-            setError('This wallet build cannot read oracle records.');
+            setError(t('screen.OracleRecord.unsupportedRecordReadError', {}, 'This wallet build can\'t read oracle records.'));
             return undefined;
         }
         messaging.betOracle({ chainId, address })
             .then((resp) => { if (!cancelled) setRecord(unwrap(resp) || {}); })
             .catch((err) => {
-                if (!cancelled) setError(userFacingMessage(err, 'Failed to load the oracle record.'));
+                if (!cancelled) setError(userFacingMessage(err, t('screen.OracleRecord.loadRecordError', {}, 'Failed to load the oracle record.')));
             });
         return () => { cancelled = true; };
     }, [chainId, address, messaging]);
@@ -214,29 +223,33 @@ export function OracleRecord({ chainId, address, onOpenMarket, onBack, walletId,
             query={query}
             onQueryChange={setQuery}
             active={statusFilter !== 'all'}
-            label="Filter markets"
-            searchPlaceholder="Search"
-            searchLabel="Search markets"
+            label={t('screen.OracleRecord.filterMarkets', {}, 'Filter markets')}
+            searchPlaceholder={t('routes.addressList.search', {}, 'Search')}
+            searchLabel={t('screen.OracleRecord.searchMarkets', {}, 'Search markets')}
         >
             {/* The themed dropdown with an icon per option, never radios (G119). */}
             <Select
-                label="Status"
+                label={Status}
                 size="md"
                 value={statusFilter}
                 onChange={(event) => setStatusFilter(event.target.value)}
             >
-                <Select.Option value="all" icon={<Icon.ListIcon />}>{`All statuses (${statusCounts.all})`}</Select.Option>
+                <Select.Option value="all" icon={<Icon.ListIcon />}>
+                    {t('screen.OracleRecord.allStatusesCount', { count: statusCounts.all }, 'All statuses ({count})')}
+                </Select.Option>
                 {ORACLE_MARKET_STATUSES.map((kind) => {
                     const { label, Glyph } = STATUS_META[kind];
                     return (
-                        <Select.Option key={kind} value={kind} icon={<Glyph />}>{`${label} (${statusCounts[kind]})`}</Select.Option>
+                        <Select.Option key={kind} value={kind} icon={<Glyph />}>
+                            {t('screen.OracleRecord.statusCount', { label, count: statusCounts[kind] }, '{label} ({count})')}
+                        </Select.Option>
                     );
                 })}
             </Select>
         </ListFilterMenu>
     ) : null;
 
-    const header = <PageHeader onBack={onBack} title="Oracle Record" trailing={filterMenu} />;
+    const header = <PageHeader onBack={onBack} title={t('screen.OracleRecord.title', {}, 'Oracle Record')} trailing={filterMenu} />;
     const wrap = (children) => (
         <Screen variant={variant} header={header}>
             <ListPage>{children}</ListPage>
@@ -250,7 +263,7 @@ export function OracleRecord({ chainId, address, onOpenMarket, onBack, walletId,
             </>,
         );
     }
-    if (!record) return wrap(<p>Loading record…</p>);
+    if (!record) return wrap(<p>{t('screen.OracleRecord.loadingRecord', {}, 'Loading record…')}</p>);
 
     const counts = record.counts || {};
     const settled = num(counts.resolved);
@@ -286,14 +299,20 @@ export function OracleRecord({ chainId, address, onOpenMarket, onBack, walletId,
         const body = (
             <>
                 <span className={local.marketTitle}>
-                    {neutralizeControlText(m.label, { maxLength: 250 }) || '(untitled market)'}
+                    {neutralizeControlText(m.label, { maxLength: 250 }) || t('screen.OracleRecord.untitledMarket', {}, '(untitled market)')}
                 </span>
                 <span className={local.marketMeta}>
                     <span className={`${local.chip} ${meta ? meta.pill : local.chipRefunded}`} data-market-status={kind || 'unknown'}>
-                        {meta ? meta.label : (m.feed_status ? String(m.feed_status) : 'Unknown')}
+                        {meta ? meta.label : (m.feed_status ? String(m.feed_status) : t('screen.StakingList.unknown', {}, 'Unknown'))}
                     </span>
-                    <span>#{String(m.action_index)} · {m.tick || 'n/a'}</span>
-                    {date ? <span>{kind === 'open' ? 'Closes' : 'Closed'} {date}</span> : null}
+                    <span>#{String(m.action_index)} · {m.tick || t('governance.detail.notAvailable', {}, 'n/a')}</span>
+                    {date ? (
+                        <span>
+                            {kind === 'open'
+                                ? t('screen.CreateBetFeedForm.closesCapitalized', { date }, 'Closes {date}')
+                                : t('screen.OracleRecord.closedDate', { date }, 'Closed {date}')}
+                        </span>
+                    ) : null}
                 </span>
             </>
         );
@@ -315,13 +334,19 @@ export function OracleRecord({ chainId, address, onOpenMarket, onBack, walletId,
         if (marketsError) {
             return (
                 <StatusMessage variant="error">
-                    Could not load this address&apos;s markets.
+                    {t('screen.OracleRecord.couldnTLoadAddressMarketsError', {}, "Couldn't load this address's markets.")}
                 </StatusMessage>
             );
         }
-        if (!markets) return <p className={styles.hint}>Loading markets…</p>;
+        if (!markets) return <p className={styles.hint}>{t('screen.OracleRecord.loadingMarkets', {}, 'Loading markets…')}</p>;
         if (markets.length === 0) {
-            return <EmptyState title="No markets yet" body="Markets created by this address on this network appear here." titleAs="p" />;
+            return (
+                <EmptyState
+                    title={t('screen.OracleRecord.noMarketsTitle', {}, 'No markets yet')}
+                    body={t('screen.OracleRecord.noMarketsBody', {}, 'Markets created by this address on this network appear here.')}
+                    titleAs="p"
+                />
+            );
         }
         return null;
     };
@@ -330,14 +355,20 @@ export function OracleRecord({ chainId, address, onOpenMarket, onBack, walletId,
     const marketsPanel = listState() || (
         <>
             {visibleRows.length === 0 ? (
-                <EmptyState title="No matching markets" body="Change the search or the Status filter to see more." titleAs="p" />
+                <EmptyState
+                    title={t('screen.OracleRecord.noMatchingMarketsTitle', {}, 'No matching markets')}
+                    body={t('screen.OracleRecord.noMatchingMarketsBody', {}, 'Change the search or the Status filter to see more.')}
+                    titleAs="p"
+                />
             ) : (
-                <ul className={local.marketList} aria-label="Oracle markets" ref={listRef}>
+                <ul className={local.marketList} aria-label={t('screen.OracleRecord.oracleMarketsLabel', {}, 'Oracle markets')} ref={listRef}>
                     {visibleRows.map((m) => marketItem(m))}
                 </ul>
             )}
             {partial ? (
-                <p className={styles.hint}>Showing the latest {rows.length} of this address&apos;s {listed} markets.</p>
+                <p className={styles.hint}>
+                    {t('screen.OracleRecord.showingLatestMarkets', { loaded: rows.length, listed }, "Showing the latest {loaded} of this address's {listed} markets.")}
+                </p>
             ) : null}
         </>
     );
@@ -347,8 +378,8 @@ export function OracleRecord({ chainId, address, onOpenMarket, onBack, walletId,
     const firstMarket = (() => {
         let first = Infinity;
         for (const m of rows) {
-            const t = Number(m?.timestamp);
-            if (Number.isFinite(t) && t > 0 && t < first) first = t;
+            const timestamp = Number(m?.timestamp);
+            if (Number.isFinite(timestamp) && timestamp > 0 && timestamp < first) first = timestamp;
         }
         return Number.isFinite(first) ? shortDate(first) : null;
     })();
@@ -356,25 +387,33 @@ export function OracleRecord({ chainId, address, onOpenMarket, onBack, walletId,
     const detailsPanel = (
         <>
             <dl className={betLocal.facts}>
-                {factRow('Oracle address', <span className={betLocal.factAddress}>{address}</span>)}
-                {factRow('Markets opened', total)}
-                {factRow('Still running', active)}
-                {pending > 0 ? factRow('Awaiting its result', pending) : null}
-                {factRow('Settled with a result', settled)}
-                {factRow('Settled with nobody on the winning side', voided, 'Everyone refunded')}
-                {factRow('Cancelled by the oracle', cancelled, 'Everyone refunded')}
+                {factRow(t('screen.OracleRecord.oracleAddress', {}, 'Oracle address'), <span className={betLocal.factAddress}>{address}</span>)}
+                {factRow(t('screen.OracleRecord.marketsOpened', {}, 'Markets opened'), total)}
+                {factRow(t('screen.OracleRecord.stillRunning', {}, 'Still running'), active)}
+                {pending > 0 ? factRow(t('screen.OracleRecord.awaitingItsResult', {}, 'Awaiting its result'), pending) : null}
+                {factRow(t('screen.OracleRecord.settledWithResult', {}, 'Settled with a result'), settled)}
+                {factRow(t('screen.OracleRecord.settledWithNobodyWinning', {}, 'Settled with nobody on the winning side'), voided, t('screen.OracleRecord.everyoneRefunded', {}, 'Everyone refunded'))}
+                {factRow(t('screen.OracleRecord.cancelledByOracle', {}, 'Cancelled by the oracle'), cancelled, t('screen.OracleRecord.everyoneRefunded', {}, 'Everyone refunded'))}
                 {/* The failure mode a bettor most needs to see, so it is named
                     plainly and never averaged into a success rate. */}
-                {factRow('Left to expire with no result', expired, 'Everyone refunded')}
-                {firstMarket ? factRow(partial ? 'Oldest loaded market' : 'First market', firstMarket) : null}
-                {feeText ? factRow('Oracle fee', `${feeText} of the pot`) : null}
+                {factRow(t('screen.OracleRecord.leftToExpire', {}, 'Left to expire with no result'), expired, t('screen.OracleRecord.everyoneRefunded', {}, 'Everyone refunded'))}
+                {firstMarket ? factRow(
+                    partial
+                        ? t('screen.OracleRecord.oldestLoadedMarket', {}, 'Oldest loaded market')
+                        : t('screen.OracleRecord.firstMarket', {}, 'First market'),
+                    firstMarket,
+                ) : null}
+                {feeText ? factRow(
+                    t('screen.OracleRecord.oracleFee', {}, 'Oracle fee'),
+                    t('screen.OracleRecord.feeOfPot', { fee: feeText }, '{fee} of the pot'),
+                ) : null}
             </dl>
 
-            <SectionHeader title="Fees earned" />
+            <SectionHeader title={t('screen.OracleRecord.feesEarned', {}, 'Fees earned')} />
             {fees.length === 0 ? (
                 <EmptyState
-                    title="No settlement fees yet"
-                    body="Fees paid to this address for settling markets appear here."
+                    title={t('screen.OracleRecord.noSettlementFeesTitle', {}, 'No settlement fees yet')}
+                    body={t('screen.OracleRecord.noSettlementFeesBody', {}, 'Fees paid to this address for settling markets appear here.')}
                     titleAs="p"
                 />
             ) : (
@@ -382,27 +421,31 @@ export function OracleRecord({ chainId, address, onOpenMarket, onBack, walletId,
                     <dl className={betLocal.facts}>
                         {fees.map((f, i) => (
                             <div key={i} className={betLocal.factRow}>
-                                <dt className={betLocal.factLabel}>{f.tick || 'unknown token'}</dt>
+                                <dt className={betLocal.factLabel}>{f.tick || t('screen.OracleRecord.unknownToken', {}, 'unknown token')}</dt>
                                 <dd className={betLocal.factValue}>{String(f.amount)}</dd>
                             </div>
                         ))}
                     </dl>
                     <p className={styles.hint}>
-                        Taken out of the pot when a market settles, at the fee the market was created
-                        with. An oracle earns nothing from a market it cancels, voids, or lets expire.
+                        {t('screen.OracleRecord.feesEarnedHint', {}, 'Taken out of the pot when a market settles, at the fee the market was created with. An oracle earns nothing from a market it cancels, voids, or lets expire.')}
                     </p>
                 </>
             )}
 
             {/* Required by the spec's trust model, not optional decoration. */}
             <div role="note" className={local.note}>
-                <strong>This record is not a guarantee.</strong>
+                <strong>
+                    {t('screen.OracleRecord.recordNotGuarantee', {
+                        isWord: t('screen.CreateBetFeedForm.is', {}, 'is'),
+                        guaranteeState: 'negative',
+                    }, 'This record {isWord} {guaranteeState, select, negative {not} other {}} a guarantee.')}
+                </strong>
                 <p>
-                    Nothing is staked behind a prediction market. This history belongs to one address, and
-                    anyone can start again from a new one, so an empty or short record means
-                    <em> unknown</em>, not <em>safe</em>. If an oracle never publishes a result you get
-                    your stake back once the refund window passes, but who wins is the oracle&apos;s
-                    call and nobody can overrule it.
+                    {t('screen.OracleRecord.trustNoteBeforeUnknown', {}, 'Nothing is staked behind a prediction market. This history belongs to one address, and anyone can start again from a new one, so an empty or short record means')}
+                    <em>{t('screen.OracleRecord.unknownEmphasis', {}, ' unknown')}</em>
+                    {t('screen.OracleRecord.trustNoteBetweenEmphasis', {}, ', not ')}
+                    <em>{t('screen.OracleRecord.safeEmphasis', {}, 'safe')}</em>
+                    {t('screen.OracleRecord.trustNoteAfterSafe', {}, ". If an oracle never publishes a result you get your stake back once the refund window passes, but who wins is the oracle's call and nobody can overrule it.")}
                 </p>
             </div>
         </>
@@ -418,40 +461,46 @@ export function OracleRecord({ chainId, address, onOpenMarket, onBack, walletId,
             return;
         }
         setQuery('');
-        setStatusFilter('open');
-        setView('markets');
+        setStatusFilter('open'); // i18n-ignore: internal market status value
+        setView('markets'); // i18n-ignore: internal section identifier
         setTimeout(() => listRef.current?.querySelector('button')?.focus(), 0);
     };
     const onCopy = async () => {
         const { ok } = await copyText(address);
         setCopied(ok ? 'copied' : 'failed');
         clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = setTimeout(() => setCopied('idle'), 1500);
+        copyTimerRef.current = setTimeout(() => setCopied('idle'), 1500); // i18n-ignore: internal copy state value
     };
     const actionsPanel = (
-        <ActionList label="Oracle actions">
+        <ActionList label={t('screen.OracleRecord.oracleActionsLabel', {}, 'Oracle actions')}>
             {openRows.length > 0 && onOpenMarket ? (
                 <ActionListItem
                     icon={<Icon.ZapIcon />}
-                    title="Buy a position"
+                    title={t('screen.OracleRecord.buyPosition', {}, 'Buy a position')}
                     description={openRows.length === 1
-                        ? 'Open the market offering positions'
-                        : `Choose one of ${openRows.length} markets offering positions`}
+                        ? t('screen.OracleRecord.openMarketOfferingPositions', {}, 'Open the market offering positions')
+                        : t('screen.OracleRecord.chooseMarketOfferingPositions', { count: openRows.length }, 'Choose one of {count} markets offering positions')}
                     onClick={onPlaceBet}
                 />
             ) : null}
             <ActionListItem
                 icon={copied === 'copied' ? <Icon.CheckIcon /> : <Icon.CopyIcon />}
-                title={copied === 'copied' ? 'Copied' : copied === 'failed' ? 'Copy failed' : 'Copy address'}
-                description="Copy this oracle's address"
+                title={copied === 'copied'
+                    ? t('addressList.detail.copied', {}, 'Copied')
+                    : copied === 'failed'
+                        ? t('screen.OracleRecord.copyFailed', {}, 'Copy failed')
+                        : t('coSigner.detail.copyAddress', {}, 'Copy address')}
+                description={t('screen.OracleRecord.copyOracleAddress', {}, "Copy this oracle's address")}
                 onClick={onCopy}
                 chevron={false}
             />
             {isOwnOracle && pending > 0 ? (
                 <ActionListItem
                     icon={<Icon.CheckIcon />}
-                    title={`Resolve (${pending})`}
-                    description={`Post the result of ${pending === 1 ? 'the market' : `${pending} markets`} awaiting it`}
+                    title={t('screen.OracleRecord.resolveCount', { count: pending }, 'Resolve ({count})')}
+                    description={pending === 1
+                        ? t('screen.OracleRecord.postMarketResult', {}, 'Post the result of the market awaiting it')
+                        : t('screen.OracleRecord.postMarketsResult', { count: pending }, 'Post the result of {count} markets awaiting it')}
                     onClick={onResolvePending}
                 />
             ) : null}
@@ -463,11 +512,11 @@ export function OracleRecord({ chainId, address, onOpenMarket, onBack, walletId,
         <>
             <OracleRecordHero chainId={chainId} address={address} name={contactName} record={record} markets={marketsError ? [] : markets} />
             <ActionsDetailsToggle
-                label="Oracle sections"
+                label={t('screen.OracleRecord.oracleSectionsLabel', {}, 'Oracle sections')}
                 view={view}
                 onViewChange={setView}
                 actions={actionsPanel}
-                extra={{ id: 'markets', label: 'Markets', icon: <Icon.MarketIcon />, panel: marketsPanel }}
+                extra={{ id: 'markets', label: t('market.listRegion', {}, 'Markets'), icon: <Icon.MarketIcon />, panel: marketsPanel }}
                 details={detailsPanel}
             />
         </>,
