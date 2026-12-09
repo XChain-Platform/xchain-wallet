@@ -209,8 +209,9 @@ describe('autoLockState when session storage refuses a write', () => {
 });
 
 describe('autoLockState when session storage refuses a read', () => {
+    let store;
     beforeEach(async () => {
-        installSessionArea();
+        store = installSessionArea();
         // A saved write drops any copy an earlier refusal left in this worker,
         // the state a freshly restarted worker starts from.
         await clearAutoLockState();
@@ -223,5 +224,25 @@ describe('autoLockState when session storage refuses a read', () => {
 
     it('still arms over an unreadable record with a full idle window', async () => {
         expect(await applyAutoLockSignal({ armed: true, idleMs: 60_000 }, 5000)).toEqual({ saved: true });
+    });
+
+    it('keeps an armed record when a stamped disarm cannot read it', async () => {
+        const armed = { armed: true, idleMs: 60_000, lastActivity: 2000, armedAt: 2000 };
+        store.set('xchain:autolock', armed);
+
+        expect(await applyAutoLockSignal({ armed: false, issuedAt: 1000 }, 3000)).toEqual({ saved: true });
+        expect(store.get('xchain:autolock')).toBe(armed);
+    });
+});
+
+describe('autoLockState when a stamped disarm finds a malformed record', () => {
+    it('keeps the malformed record for the fail-closed alarm path', async () => {
+        const store = installSessionArea();
+        const malformed = { armed: true, idleMs: 0, lastActivity: 1 };
+        store.set('xchain:autolock', malformed);
+
+        expect(await applyAutoLockSignal({ armed: false, issuedAt: 1000 }, 3000)).toEqual({ saved: true });
+        expect(store.get('xchain:autolock')).toBe(malformed);
+        await expect(readAutoLockState()).rejects.toBeInstanceOf(AutoLockStateMalformedError);
     });
 });

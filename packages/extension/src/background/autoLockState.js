@@ -124,8 +124,8 @@ export async function readAutoLockState() {
     return state;
 }
 
-// The read the writers below start from; an unreadable record reads as absent
-// there, since each of them writes a whole record anyway.
+// Let full-record arm and activity writers recover over an unreadable record.
+// A stamped disarm reads directly below so it never erases an unknown arm.
 async function readForUpdate() {
     try {
         return await readAutoLockState();
@@ -161,8 +161,9 @@ async function writeAutoLockState(next) {
  * A disarm issued before the arm on record changes nothing: it is a retry
  * that reached the worker after a newer arm, typically one the Locked screen
  * sent while the worker had no host and that landed after the unlock rebuilt
- * it. An arm is never refused on its stamp, so a clock set backwards can
- * only keep a session armed, never leave one disarmed.
+ * it. A stamped disarm that cannot read the record also changes nothing, so
+ * the alarm keeps failing closed. An arm is never refused on its stamp, so a
+ * clock set backwards can only keep a session armed, never leave one disarmed.
  *
  * @param {{ armed: boolean, idleMs?: number, activity?: boolean, issuedAt?: number }} signal
  * @param {number} now
@@ -172,7 +173,12 @@ export async function applyAutoLockSignal(signal, now) {
     const issuedAt = Number.isFinite(signal?.issuedAt) ? Number(signal.issuedAt) : null;
     if (!signal || signal.armed !== true) {
         if (issuedAt !== null) {
-            const current = await readForUpdate();
+            let current;
+            try {
+                current = await readAutoLockState();
+            } catch {
+                return { saved: true };
+            }
             if (current?.armed && typeof current.armedAt === 'number' && issuedAt < current.armedAt) {
                 return { saved: true };
             }
