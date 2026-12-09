@@ -61,6 +61,19 @@ export function indexSpaceSharedAcrossTypes(format) {
 }
 
 /**
+ * Resolve the rule for one account from an already-read wallet format.
+ *
+ * @param {'bip39' | 'counterwallet-legacy' | 'wif-only' | undefined} format
+ * @param {{ account?: { id?: string, index?: number }, addresses?: any[], signerKind?: string }} context
+ * @returns {boolean}
+ */
+export function indexSpaceSharedForAccountFormat(
+    format, { account, addresses = [], signerKind } = {},
+) {
+    return usesLegacySeedDerivation(format, { account, addresses, signerKind });
+}
+
+/**
  * Same, resolved from the persisted Wallet record. A read error propagates
  * because guessing per-type spaces can re-issue a legacy wallet's held key
  * under another address encoding.
@@ -89,5 +102,5 @@ export async function indexSpaceSharedForAccount(
 ) {
     if (!walletId || typeof vault?.wallets?.get !== 'function') return false;
     const wallet = await vault.wallets.get(walletId);
-    return usesLegacySeedDerivation(wallet?.format, { account, addresses, signerKind });
+    return indexSpaceSharedForAccountFormat(wallet?.format, { account, addresses, signerKind });
 }

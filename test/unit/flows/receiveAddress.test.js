@@ -12,7 +12,7 @@
 // 'trezor'/'ledger') so hardware accounts allocate index+1 instead of
 // colliding at 0. Runs against an in-memory vault + a fake signer.
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { receiveAddress } from '../../../packages/core/src/flows/receiveAddress.js';
 import { createAddress } from '../../../packages/core/src/schemas/address.js';
 
@@ -466,6 +466,22 @@ describe('receiveAddress index space by wallet format', () => {
         await expect(receiveAddress(
             base(vault, signer, { addressType: 'p2wpkh' }),
         )).rejects.toThrow('read failed');
+        expect(signer.calls).toHaveLength(0);
+        expect(await vault.addresses.list()).toHaveLength(1);
+    });
+
+    it('propagates a transient first wallet lookup failure without retrying', async () => {
+        const vault = makeVault({ accounts: [ACCOUNT_A], addresses: [LEGACY_ADDR] });
+        const readError = new Error('transient read failed');
+        vault.wallets = {
+            get: vi.fn()
+                .mockRejectedValueOnce(readError)
+                .mockResolvedValue({ id: 'w1', format: 'counterwallet-legacy' }),
+        };
+        const signer = makeSigner('software');
+
+        await expect(receiveAddress(base(vault, signer))).rejects.toBe(readError);
+        expect(vault.wallets.get).toHaveBeenCalledTimes(1);
         expect(signer.calls).toHaveLength(0);
         expect(await vault.addresses.list()).toHaveLength(1);
     });

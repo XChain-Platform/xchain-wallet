@@ -41,7 +41,7 @@ import { hardwareWalletRecord, refuseHardwareWallet } from './hardwareWallet.js'
 import { tickerForCoin } from '../registry/coinTicker.js';
 import {
     defaultAddressTypeForAccount,
-    indexSpaceSharedForAccount,
+    indexSpaceSharedForAccountFormat,
 } from './_addressIndexSpace.js';
 import { sdkSupportedAddressTypes } from './sdkAddressTypes.js';
 import { assertSignerOwnsAccount } from './addressCustody/accountCustody.js';
@@ -145,12 +145,9 @@ export async function dispenserAddress({
     if (!descriptor) {
         throw new Error(`dispenserAddress: unknown chain "${chainId}"`);
     }
-    let walletRecord;
-    try {
-        walletRecord = await vault.wallets?.get(walletId);
-    } catch {
-        walletRecord = undefined;
-    }
+    const walletRecord = typeof vault.wallets?.get === 'function'
+        ? await vault.wallets.get(walletId)
+        : null;
 
     // Find the matching Account. Prefer `accountId` when supplied; fall
     // back to (walletId, index) lookup so legacy callers still work.
@@ -190,7 +187,7 @@ export async function dispenserAddress({
             `dispenserAddress: addressType "${type}" not supported on ${chainId}`,
         );
     }
-    const sharedIndexSpace = await indexSpaceSharedForAccount(vault, walletId, {
+    const sharedIndexSpace = indexSpaceSharedForAccountFormat(walletRecord?.format, {
         account, addresses: allAddresses, signerKind: providedSigner?.kind,
     });
     const held = new Set();

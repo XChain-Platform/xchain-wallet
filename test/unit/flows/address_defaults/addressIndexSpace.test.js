@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
     indexSpaceSharedAcrossTypes,
     indexSpaceSharedForAccount,
+    indexSpaceSharedForAccountFormat,
     indexSpaceSharedForWallet,
 } from '../../../../packages/core/src/flows/_addressIndexSpace.js';
 
@@ -92,6 +93,20 @@ describe('indexSpaceSharedForAccount', () => {
         await expect(indexSpaceSharedForAccount(vault, 'wallet-1', {
             account, addresses: [{ accountId: account.id, source: 'ledger' }],
         })).resolves.toBe(false);
+    });
+});
+
+describe('indexSpaceSharedForAccountFormat', () => {
+    const account = { id: 'account-1', index: 0 };
+
+    it.each([
+        ['counterwallet-legacy', {}, true],
+        ['bip39', {}, false],
+        [undefined, {}, false],
+        ['counterwallet-legacy', { signerKind: 'trezor' }, false],
+        ['counterwallet-legacy', { account: { id: 'account-2', index: 1 } }, false],
+    ])('resolves %s with context %j as %s', (format, context, expected) => {
+        expect(indexSpaceSharedForAccountFormat(format, { account, ...context })).toBe(expected);
     });
 });
 
