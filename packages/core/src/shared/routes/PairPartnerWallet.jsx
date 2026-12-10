@@ -8,6 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
+import { CAMERA_SCAN_ENABLED } from '../cameraScan.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     FieldIconButton, FieldNote,
@@ -621,7 +622,7 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                         autoComplete="off"
                         spellCheck={false}
                         disabled={busy}
-                        fieldAction={(
+                        fieldAction={CAMERA_SCAN_ENABLED ? (
                             <FieldIconButton
                                 icon={<Icon.QrCodeIcon />}
                                 label={scanning
@@ -638,7 +639,7 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                                 }}
                                 disabled={busy}
                             />
-                        )}
+                        ) : undefined}
                     />
                     </FormSection>
                 </FormPage>

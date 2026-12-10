@@ -80,6 +80,11 @@ assert.equal(config.mas.extendInfo.ITSAppUsesNonExemptEncryption, iosValue,
 assert.equal(config.mac.extendInfo?.ITSAppUsesNonExemptEncryption, undefined,
     'the key is on the store build only; the Developer ID build has no export question');
 
+// Read before the merge below: deepAssign folds the store block into the mac
+// extendInfo object in place.
+assert.match(config.mac.extendInfo.NSCameraUsageDescription, /QR/i,
+    'the direct-download mac target keeps its camera text');
+
 let effectiveMas = null;
 if (requireFromLib) {
     const { deepAssign } = requireFromLib('builder-util-runtime');
@@ -90,8 +95,8 @@ if (requireFromLib) {
 }
 assert.equal(effectiveMas.extendInfo.ITSAppUsesNonExemptEncryption, false,
     'the effective store Info.plist carries ITSAppUsesNonExemptEncryption false');
-assert.equal(effectiveMas.extendInfo.NSCameraUsageDescription, config.mac.extendInfo.NSCameraUsageDescription,
-    'the effective store Info.plist still carries the camera text it inherits from mac');
+assert.ok(effectiveMas.extendInfo.NSCameraUsageDescription == null,
+    'the effective store Info.plist carries no camera text (Apple review 2.4.5(i))');
 
 // --- 2. Store build retains the current merge setting --------------------
 
@@ -145,5 +150,5 @@ for (const where of ['mac', 'win', 'linux']) {
 
 console.log('OK: desktop MAS build smoke (ITSAppUsesNonExemptEncryption false as on iOS, '
     + 'iOS bundle id on the store build only, '
-    + 'camera text inherited, ASAR crawl resolves, mergeASARs setting retained, '
+    + 'no camera text on the store build, ASAR crawl resolves, mergeASARs setting retained, '
     + 'no retired native-binding exclusion)');

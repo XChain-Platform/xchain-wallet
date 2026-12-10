@@ -51,8 +51,8 @@ describe('desktop macOS packaging', () => {
         ]);
     });
 
-    it('grants the QR camera to the sandboxed Mac App Store app', () => {
-        expect(trueEntitlements('entitlements.mas.plist')).toContain(
+    it('grants no camera to the sandboxed Mac App Store app (Apple review 2.4.5(i))', () => {
+        expect(trueEntitlements('entitlements.mas.plist')).not.toContain(
             'com.apple.security.device.camera',
         );
     });

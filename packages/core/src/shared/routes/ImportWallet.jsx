@@ -8,6 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
+import { CAMERA_SCAN_ENABLED } from '../cameraScan.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProtectedScreen } from '../utils/screenGuard.js';
 import {
@@ -1383,7 +1384,7 @@ export function ImportWallet({
                     rows={3}
                     disabled={busy}
                     aria-describedby={detectedPhraseFormat === 'bip39' || detectedPhraseFormat === 'counterwallet' ? 'xc-mnemonic-status' : undefined}
-                    fieldAction={(
+                    fieldAction={CAMERA_SCAN_ENABLED ? (
                         <FieldIconButton
                             icon={<Icon.QrCodeIcon />}
                             label={scanning ? t('importWallet.cancelScan') : t('importWallet.scanQr')}
@@ -1395,7 +1396,7 @@ export function ImportWallet({
                             disabled={busy}
                             aria-pressed={scanning}
                         />
-                    )}
+                    ) : undefined}
                 />
                 {detectedPhraseFormat === 'bip39' || detectedPhraseFormat === 'counterwallet' ? (
                     <div id="xc-mnemonic-status" className={styles.phraseMeta} aria-live="polite">
