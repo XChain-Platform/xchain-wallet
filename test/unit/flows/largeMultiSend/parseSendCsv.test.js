@@ -1,7 +1,6 @@
 // Copyright (c) 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
 import { base58check } from '@scure/base';
 import { sha256 } from '@noble/hashes/sha2';
@@ -36,26 +35,33 @@ function generatedCsv(rowCount) {
     )).join('\n');
 }
 
+function minimumCpuUsage(input, parse) {
+    const results = [parse(input)];
+    let minimum = Number.POSITIVE_INFINITY;
+    for (let attempt = 0; attempt < 7; attempt += 1) {
+        const started = process.cpuUsage();
+        const result = parse(input);
+        const elapsed = process.cpuUsage(started);
+        results.push(result);
+        minimum = Math.min(minimum, elapsed.user + elapsed.system);
+    }
+    return { minimum, results };
+}
+
 function expectParseScaling(buildInput, parse) {
     const smallInput = buildInput(4_250);
     const largeInput = buildInput(17_000);
-    const retained = [parse(smallInput)];
-    const medianOfSeven = (input) => {
-        const timings = [];
-        for (let attempt = 0; attempt < 7; attempt += 1) {
-            const started = performance.now();
-            const result = parse(input);
-            const elapsed = performance.now() - started;
-            retained.push(result);
-            timings.push(elapsed);
-        }
-        timings.sort((a, b) => a - b);
-        return timings[3];
-    };
-
-    const largeElapsed = medianOfSeven(largeInput);
-    const smallElapsed = medianOfSeven(smallInput);
-    expect(largeElapsed / Math.max(smallElapsed, 1)).toBeLessThan(12);
+    const small = minimumCpuUsage(smallInput, parse);
+    const large = minimumCpuUsage(largeInput, parse);
+    for (const result of small.results) {
+        expect(result.invalid).toEqual([]);
+        expect(result.rows).toHaveLength(4_250);
+    }
+    for (const result of large.results) {
+        expect(result.invalid).toEqual([]);
+        expect(result.rows).toHaveLength(17_000);
+    }
+    expect(large.minimum / Math.max(small.minimum, 1)).toBeLessThan(10);
 }
 
 describe('parseSendCsv', () => {

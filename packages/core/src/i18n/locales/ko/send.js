@@ -68,6 +68,7 @@ const messages = {
     'send.advanced.dustTitle': "{sats} 사토시 더스트 기준 미만",
     'send.advanced.summaryLabel': "코인 제어 요약",
     'send.advanced.selectedTotal': "선택한 총액",
+    'send.advanced.valueUnknown': '값을 알 수 없음',
     'send.advanced.approxChange': "예상 거스름돈",
     'send.advanced.changeHelp': "이 거래에서 남은 네이티브 코인이 돌아갈 주소입니다. 자동은 지불 주소로 돌려보내며, 거스름돈 주소 순환이 켜져 있으면 새 주소로 보냅니다.",
     'send.advanced.freshChange': "새 주소",

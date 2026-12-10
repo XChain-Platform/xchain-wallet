@@ -27,6 +27,13 @@ import {
     shapeFromReads,
 } from '@xchain-wallet/core/flows/balances.js';
 import { clearSigningSecret, saveSigningSecret } from './signingSecretSession.js';
+import {
+    bumpSessionGeneration,
+    claimSessionGeneration,
+    currentSessionGeneration,
+    ownsSessionGeneration,
+    releaseSessionGeneration,
+} from './sessionGeneration.js';
 import { resolveBackupPointerContent } from './backupPointerResolver.js';
 
 /**
@@ -79,6 +86,7 @@ export function handleWalletCreateWithMnemonic(request, deps) {
 }
 
 async function createWithMnemonic(request, deps) {
+    const operationGeneration = currentSessionGeneration();
     const password = /** @type {any} */ (request)?.password;
     if (typeof password !== 'string' || password.length === 0) {
         throw new Error('wallet.create: password is required');
@@ -125,6 +133,7 @@ async function createWithMnemonic(request, deps) {
             mnemonic = result.mnemonic;
             if (deps.signerPool) {
                 pooled = true;
+                claimSessionGeneration(deps.signerPool, operationGeneration);
                 await deps.signerPool.populate({
                     vault,
                     password,
@@ -141,17 +150,19 @@ async function createWithMnemonic(request, deps) {
         }
 
         await deps.metaBackend.save({ kdfParams });
-        await deps.sessionBackend.save(masterKey);
-        await saveSigningSecret(deps.signingSecretBackend, password);
+        if (!(await commitOnboardingSession(deps, masterKey, password, operationGeneration))) {
+            if (pooled) lockOnboardingPool(deps, operationGeneration);
+            return { locked: true };
+        }
         startPhraseRecoveryReconcile(deps, masterKey, password);
     } catch (err) {
         // A create that fails after pooling opens no session, so no unlocked
         // signer may stay behind in the background's pool.
         if (pooled) {
-            try { deps.signerPool.lockAll(); } catch { /* best-effort */ }
+            lockOnboardingPool(deps, operationGeneration);
         }
         if (isVaultConflict(err)) throw walletExistsError();
-        await discardPartialWallet(deps);
+        await rollbackOnboarding(deps, operationGeneration);
         throw err;
     } finally {
         masterKey.fill(0);
@@ -167,6 +178,7 @@ export function handleWalletImport(request, deps) {
 }
 
 async function importWallet(request, deps) {
+    const operationGeneration = currentSessionGeneration();
     const password = /** @type {any} */ (request)?.password;
     const mnemonic = /** @type {any} */ (request)?.mnemonic;
     const wif = /** @type {any} */ (request)?.wif;
@@ -249,12 +261,13 @@ async function importWallet(request, deps) {
         }
 
         await deps.metaBackend.save({ kdfParams });
-        await deps.sessionBackend.save(masterKey);
-        await saveSigningSecret(deps.signingSecretBackend, password);
+        if (!(await commitOnboardingSession(deps, masterKey, password, operationGeneration))) {
+            return { locked: true };
+        }
         startPhraseRecoveryReconcile(deps, masterKey, password);
     } catch (err) {
         if (isVaultConflict(err)) throw walletExistsError();
-        await discardPartialWallet(deps);
+        await rollbackOnboarding(deps, operationGeneration);
         throw err;
     } finally {
         masterKey.fill(0);
@@ -336,6 +349,7 @@ export function handleWalletImportBackup(request, deps) {
 }
 
 async function importBackupFresh(request, deps) {
+    const operationGeneration = currentSessionGeneration();
     const req = /** @type {any} */ (request) ?? {};
     const password = req.password;
     const backupPassword = req.backupPassword;
@@ -406,6 +420,7 @@ async function importBackupFresh(request, deps) {
             if (deps.signerPool && deps.chainRegistry && deps.sdkRegistry) {
                 try {
                     pooled = true;
+                    claimSessionGeneration(deps.signerPool, operationGeneration);
                     await deps.signerPool.populate({
                         vault,
                         password,
@@ -422,8 +437,10 @@ async function importBackupFresh(request, deps) {
         }
 
         await deps.metaBackend.save({ kdfParams });
-        await deps.sessionBackend.save(masterKey);
-        await saveSigningSecret(deps.signingSecretBackend, password);
+        if (!(await commitOnboardingSession(deps, masterKey, password, operationGeneration))) {
+            if (pooled) lockOnboardingPool(deps, operationGeneration);
+            return { locked: true };
+        }
         // The restored wallet was re-sealed under fresh params and its key lent
         // here, so the record needs no second derivation of it.
         startPhraseRecoveryReconcile(deps, masterKey, password,
@@ -432,10 +449,10 @@ async function importBackupFresh(request, deps) {
         // A restore that fails after pooling opens no session, so no unlocked
         // signer may stay behind in the background's pool.
         if (pooled) {
-            try { deps.signerPool.lockAll(); } catch { /* best-effort */ }
+            lockOnboardingPool(deps, operationGeneration);
         }
         if (isVaultConflict(err)) throw walletExistsError();
-        await discardPartialWallet(deps);
+        await rollbackOnboarding(deps, operationGeneration);
         throw err;
     } finally {
         masterKey.fill(0);
@@ -471,6 +488,7 @@ export function handleWalletCreateHardware(request, deps) {
 }
 
 async function createHardware(request, deps) {
+    const operationGeneration = currentSessionGeneration();
     const req = /** @type {any} */ (request) ?? {};
     const password = req.password;
     if (typeof password !== 'string' || password.length === 0) {
@@ -499,12 +517,13 @@ async function createHardware(request, deps) {
         }
 
         await deps.metaBackend.save({ kdfParams });
-        await deps.sessionBackend.save(masterKey);
-        await saveSigningSecret(deps.signingSecretBackend, password);
+        if (!(await commitOnboardingSession(deps, masterKey, password, operationGeneration))) {
+            return { locked: true };
+        }
         startPhraseRecoveryReconcile(deps, masterKey, password);
     } catch (err) {
         if (isVaultConflict(err)) throw walletExistsError();
-        await discardPartialWallet(deps);
+        await rollbackOnboarding(deps, operationGeneration);
         throw err;
     } finally {
         masterKey.fill(0);
@@ -779,6 +798,51 @@ function isVaultConflict(err) {
     return err?.name === 'VaultConflictError';
 }
 
+async function clearOwnedOnboardingResource(resource, operationGeneration) {
+    if (!ownsSessionGeneration(resource, operationGeneration)) return;
+    try {
+        await resource.clear();
+    } catch {
+        // A stale cleanup must not replace the operation's original result.
+    } finally {
+        releaseSessionGeneration(resource, operationGeneration);
+    }
+}
+
+async function clearOwnedOnboardingSession(deps, operationGeneration) {
+    await clearOwnedOnboardingResource(deps.sessionBackend, operationGeneration);
+    await clearOwnedOnboardingResource(deps.signingSecretBackend, operationGeneration);
+}
+
+async function commitOnboardingSession(deps, masterKey, password, operationGeneration) {
+    if (currentSessionGeneration() !== operationGeneration) return false;
+    claimSessionGeneration(deps.sessionBackend, operationGeneration);
+    claimSessionGeneration(deps.signingSecretBackend, operationGeneration);
+    await deps.sessionBackend.save(masterKey);
+    if (currentSessionGeneration() !== operationGeneration) {
+        await clearOwnedOnboardingSession(deps, operationGeneration);
+        return false;
+    }
+    await saveSigningSecret(deps.signingSecretBackend, password);
+    if (currentSessionGeneration() === operationGeneration) return true;
+    await clearOwnedOnboardingSession(deps, operationGeneration);
+    return false;
+}
+
+function lockOnboardingPool(deps, operationGeneration) {
+    if (!ownsSessionGeneration(deps.signerPool, operationGeneration)) return;
+    try { deps.signerPool.lockAll(); } catch { /* best-effort */ }
+    releaseSessionGeneration(deps.signerPool, operationGeneration);
+}
+
+async function rollbackOnboarding(deps, operationGeneration) {
+    if (currentSessionGeneration() === operationGeneration) {
+        await discardPartialWallet(deps);
+        return;
+    }
+    await clearOwnedOnboardingSession(deps, operationGeneration);
+}
+
 /**
  * Remove what a failed create / import / fresh-restore wrote. These lanes write
  * the blob once, at their save, so a kdfParams, session or signing-secret save
@@ -797,6 +861,7 @@ function isVaultConflict(err) {
  * @param {{ storageBackend: { clear?: () => Promise<void> }, metaBackend: { clear?: () => Promise<void> }, sessionBackend?: { clear?: () => Promise<void> }, signingSecretBackend?: { clear: () => Promise<void> } | null }} deps
  */
 async function discardPartialWallet(deps) {
+    bumpSessionGeneration();
     const clears = [
         () => (typeof deps.sessionBackend?.clear === 'function' ? deps.sessionBackend.clear() : undefined),
         () => clearSigningSecret(deps.signingSecretBackend),

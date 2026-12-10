@@ -96,6 +96,7 @@ import { BottomTabBar } from '@xchain-wallet/core/shared/components/BottomTabBar
 // so those route components are not in the bundle at all and every entry point
 // below goes with them: each one is wired only when DEX_SURFACE_ENABLED.
 import { DEX_SURFACE_ENABLED, renderDexRoute } from './surfaces/dex.jsx';
+import { useBettingSurface } from './surfaces/betting.jsx';
 import { buildWalletAlerts } from '@xchain-wallet/core/shared/walletAlerts.js';
 // Both notices open after first paint, so the dialog and its styles load on demand.
 import { NoticeModalOnDemand as NoticeModal } from '@xchain-wallet/core/shared/components/onDemandOverlays.js';
@@ -260,13 +261,6 @@ const ContractFundsForm = lazyRoute(() => import('@xchain-wallet/core/shared/rou
 const ControllerBindForm = lazyRoute(() => import('@xchain-wallet/core/shared/routes/ControllerBindForm.jsx'), 'ControllerBindForm');
 const UnbindForm = lazyRoute(() => import('@xchain-wallet/core/shared/routes/UnbindForm.jsx'), 'UnbindForm');
 const GovernancePolls = lazyRoute(() => import('@xchain-wallet/core/shared/routes/GovernancePolls.jsx'), 'GovernancePolls');
-const BetFeedsList = lazyRoute(() => import('@xchain-wallet/core/shared/routes/BetFeedsList.jsx'), 'BetFeedsList');
-const BetFeedDetail = lazyRoute(() => import('@xchain-wallet/core/shared/routes/BetFeedDetail.jsx'), 'BetFeedDetail');
-const CreateBetFeedForm = lazyRoute(() => import('@xchain-wallet/core/shared/routes/CreateBetFeedForm.jsx'), 'CreateBetFeedForm');
-// My bets and My markets are Bet Markets tabs (BetFeedsList draws the oracle
-// console itself); every link to them opens Bet Markets on that tab.
-const BET_AREA_VIEWS = new Set(['bet-markets', 'bet-market-detail', 'bet-oracle-record', 'bet-create']);
-const OracleRecord = lazyRoute(() => import('@xchain-wallet/core/shared/routes/OracleRecord.jsx'), 'OracleRecord');
 const CreatePollForm = lazyRoute(() => import('@xchain-wallet/core/shared/routes/CreatePollForm.jsx'), 'CreatePollForm');
 const PollDetail = lazyRoute(() => import('@xchain-wallet/core/shared/routes/PollDetail.jsx'), 'PollDetail');
 const DelegateVoteForm = lazyRoute(() => import('@xchain-wallet/core/shared/routes/DelegateVoteForm.jsx'), 'DelegateVoteForm');
@@ -814,23 +808,9 @@ function AppInner({ pwaInstall }) {
     const [governanceRef, setGovernanceRef] = useState(
         /** @type {{ chainId: string, pollIndex?: string | number, clear?: { tick: string, delegate: string, address: string } } | null} */ (null),
     );
-    // Betting navigation. `duplicateFeedIndex` carries the cancel-and-recreate
-    // path: markets are immutable, so a corrected market is a NEW market
-    // pre-filled from the old one.
-    const [betRef, setBetRef] = useState(
-        /** @type {{ chainId: string, feedIndex?: string | number, duplicateFeedIndex?: string | number } | null} */ (null),
-    );
-    // Bet Markets' tab (All | My bets | My markets), held here so a market
-    // opened from a tab comes back to it, and so a link (the palette, a
-    // resolve prompt) can open Bet Markets on a given tab.
-    const [betTab, setBetTab] = useState('all');
-    // Unwinds to Bet Markets when the user came through it, so a market
-    // created or settled from a detail page never leaves that page to Back into.
-    const landOnBetTab = nav.land;
-    const openBetTab = useCallback((tab) => { setBetTab(tab); landOnBetTab('bet-markets'); }, [landOnBetTab]);
-    useEffect(() => {
-        if (!BET_AREA_VIEWS.has(unlockedView)) setBetTab('all');
-    }, [unlockedView]);
+    // The betting surface's view state and entry points. Its own module, so a
+    // build that hides the surface carries none of it (surfaces/betting.jsx).
+    const betting = useBettingSurface({ unlockedView, setUnlockedView, land: nav.land });
     const [stakingRef, setStakingRef] = useState(
         /** @type {{ kind: 'validator' | 'contract', chainId: string, address: string, contractActionIndex?: string } | null} */ (null),
     );
@@ -1360,7 +1340,7 @@ function AppInner({ pwaInstall }) {
             sellNameRef,
             contractRef,
             governanceRef,
-            betRef,
+            ...betting.capture(),
             stakingRef,
             activeMarket,
         }),
@@ -1392,7 +1372,7 @@ function AppInner({ pwaInstall }) {
             setSellNameRef(ctx.sellNameRef);
             setContractRef(ctx.contractRef);
             setGovernanceRef(ctx.governanceRef);
-            setBetRef(ctx.betRef);
+            betting.restore(ctx);
             setStakingRef(ctx.stakingRef);
             setActiveMarket(ctx.activeMarket);
         },
@@ -2413,65 +2393,11 @@ function AppInner({ pwaInstall }) {
             if (unlockedView === 'multisig-share' && activeWalletId) {
                 return <MultisigCosignerShare walletId={activeWalletId} onBack={goBack} />;
             }
-            // Bet Markets and a market opened on its own route share the wide
-            // split. Narrow content keeps the list, then the standalone detail.
-            const renderBetDetail = (ref, extra = {}) => (
-                <BetFeedDetail
-                    walletId={activeWalletId}
-                    chainId={ref.chainId}
-                    feedIndex={ref.feedIndex}
-                    onOpenOracle={(chainId, address) => { setBetRef({ ...ref, chainId, oracleAddress: address }); setUnlockedView('bet-oracle-record'); }}
-                    onDuplicate={(chainId, feedIndex) => { setBetRef({ chainId, duplicateFeedIndex: feedIndex }); setUnlockedView('bet-create'); }}
-                    onBack={goBack}
-                    {...extra}
-                />
-            );
-            if (unlockedView === 'bet-markets' || unlockedView === 'bet-market-detail') {
-                if ((unlockedView === 'bet-markets' && activeWalletId) || (unlockedView === 'bet-market-detail' && activeWalletId && betRef)) {
-                    return (
-                        <BetFeedsList
-                            walletId={activeWalletId}
-                            view={betTab}
-                            onViewChange={setBetTab}
-                            onOpenMarket={(chainId, feedIndex) => { setBetRef({ chainId, feedIndex }); setUnlockedView('bet-market-detail'); }}
-                            onCreate={(chainId) => { setBetRef({ chainId }); setUnlockedView('bet-create'); }}
-                            onBack={goBack}
-                            selectedMarket={betRef}
-                            onSelectMarket={setBetRef}
-                            renderMarket={(ref) => renderBetDetail(ref, { embedded: true })}
-                            renderMarketPage={unlockedView === 'bet-market-detail'
-                                ? (ref, page) => renderBetDetail(ref, { measureRef: page.measureRef })
-                                : undefined}
-                        />
-                    );
-                }
-            }
-            // Who is running this market, and what their record is. Reached from a
-            // market rather than the menu: it is a check you make about one oracle,
-            // and it needs the address as its subject.
-            if (unlockedView === 'bet-oracle-record' && activeWalletId && betRef?.oracleAddress) {
-                return (
-                    <OracleRecord
-                        chainId={betRef.chainId}
-                        address={betRef.oracleAddress}
-                        walletId={activeWalletId}
-                        /* Resolve sends the oracle to Bet Markets on My markets. */
-                        onResolvePending={() => openBetTab('markets')}
-                        onOpenMarket={(chainId, feedIndex) => { setBetRef({ chainId, feedIndex }); setUnlockedView('bet-market-detail'); }}
-                        onBack={goBack}
-                    />
-                );
-            }
-            if (unlockedView === 'bet-create' && activeWalletId && betRef) {
-                return (
-                    <CreateBetFeedForm
-                        walletId={activeWalletId}
-                        chainId={betRef.chainId}
-                        duplicateFeedIndex={betRef.duplicateFeedIndex}
-                        onBack={goBack}
-                        onCreated={() => openBetTab('markets')}
-                    />
-                );
+            // The betting surface (surfaces/betting.jsx); null for any other
+            // view, and null for every view in a build that hides it.
+            {
+                const bettingRoute = betting.renderRoute(unlockedView, { activeWalletId, goBack });
+                if (bettingRoute) return bettingRoute;
             }
             if (unlockedView === 'governance-polls' && activeWalletId) {
                 return (
@@ -3205,7 +3131,7 @@ function AppInner({ pwaInstall }) {
                             } : undefined,
                             onCoSignerAccounts: hasBtcAddress ? () => setUnlockedView('cosigner-accounts') : undefined,
                             onVoteGovernance: hasGovernanceAddress ? () => setUnlockedView('governance-polls') : undefined,
-                            onBetting: () => setUnlockedView('bet-markets'),
+                            ...betting.menuHandlers,
                             onContacts: () => setUnlockedView('contacts'),
                             onSignMessage: () => setUnlockedView('sign-message'),
                             onVerifySignature: () => setUnlockedView('verify-signature'),
@@ -3612,7 +3538,7 @@ function AppInner({ pwaInstall }) {
                 refresh,
                 scan: () => setGlobalScannerOpen(true),
                 switchWallet: handleOpenWalletPicker,
-                openBetTab: (tab) => { setBetTab(tab); palette.navigate('bet-markets'); },
+                ...betting.paletteHandlers(palette.navigate),
                 openHelp: () => setShortcutHelpOpen(true),
                 hasBtcAddress,
                 hasVmAddress,

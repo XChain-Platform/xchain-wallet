@@ -131,6 +131,14 @@ function wrappers(file) {
             if (name && !out.has(name)) out.set(name, { params: null, type: null });
         }
     }
+    // `export * from './x.js'` brings in a sibling module's wrappers whole
+    // (the web and desktop shells re-export their bettingMessaging.js, which
+    // an apple-store build swaps for an empty twin).
+    for (const [, from] of src.matchAll(/^export \* from '(\.\/[^']+)';$/gm)) {
+        for (const [name, info] of wrappers(join(dirname(file), from))) {
+            if (!out.has(name)) out.set(name, info);
+        }
+    }
     return out;
 }
 

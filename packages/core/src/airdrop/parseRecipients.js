@@ -203,8 +203,8 @@ export function isRecipientForChain(addr, chain) {
  * `options.anyCoins` is the opt-in for address LISTs once token-policy
  * inheritance is active: an address for any of those coins on the chain's own
  * network counts as valid, the rule the indexer applies to LIST TYPE=2 items.
- * Only the list create and fork forms pass it; AIRDROP and list transfers stay
- * strict, because they pay or move on the list's own coin.
+ * Keep pasted AIRDROP recipients and list transfers strict. Treat strict results
+ * for existing TYPE=2 lists as information because every stored member is paid.
  *
  * @param {string[]} candidates
  * @param {{ coin?: string, network?: string, networkKind?: string } | null} [chain]

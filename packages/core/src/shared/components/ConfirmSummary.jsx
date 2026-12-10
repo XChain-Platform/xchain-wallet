@@ -25,6 +25,7 @@ import { formatDisplayAmount } from '../utils/amountFormat.js';
 import { neutralizeControlText } from '../utils/textHardening.js';
 import { PREFLIGHT_CHECK_STATES, preflightCheckState } from '../utils/preflightCheckState.js';
 import { t } from '../../i18n/index.js';
+import { BETTING_OUT_VERBS } from '../bettingProtocol.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/firstPaint.js';
 import '../../i18n/locales/en/verifySignature.js';
@@ -62,7 +63,7 @@ const TARGET_MAX = 120;
  */
 
 const IN_VERBS = /^(mint|issue|receive|claim|unstake|redeem|withdraw)$/i;
-const OUT_VERBS = /^(send|destroy|burn|sweep|pay|buy|bet|stake|give|airdrop|dividend|transfer)$/i;
+const OUT_VERBS = new RegExp(`^(${['send', 'destroy', 'burn', 'sweep', 'pay', 'buy', ...BETTING_OUT_VERBS, 'stake', 'give', 'airdrop', 'dividend', 'transfer'].join('|')})$`, 'i');
 
 /** @param {string} verb */
 export function directionForVerb(verb) {

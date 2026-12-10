@@ -50,6 +50,7 @@ import {
     walletLockAction, walletMenuRow, walletMenuRowLabel, walletMenuRowVisible,
 } from '../walletMenu.js';
 import { NavSurfaceContext } from './navSurface.js';
+import { BETTING_SIDEBAR_TITLE_KEYS } from '../bettingSurface.js';
 import { CollapseHandle } from './CollapseHandle.jsx';
 import {
     NoticesRouteContext,
@@ -128,7 +129,7 @@ export const navItem = (id) => {
         markets: 'components.leftNav.exchangeDex',
         'my-tokens': 'components.leftNav.myTokens',
         'governance-polls': 'components.leftNav.governance',
-        'bet-markets': 'components.leftNav.bettingMarkets',
+        ...BETTING_SIDEBAR_TITLE_KEYS,
     };
     const labelKey = sidebarLabelKeys[id] || row.labelKey;
     return {

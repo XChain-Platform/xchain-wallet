@@ -37,7 +37,8 @@ release validates the staged dir with play-upload-check first, uploads both
 bundles in one edit, sets both tracks to a staged rollout, validates and
 commits. --dry-run stops before the commit and deletes the edit.
 If Play rejects a staged fraction on the wear track, wear alone falls back to a
-full (completed) release and the output says so.
+full (completed) release and the output says so. If the wear track has never had
+a release, its first release is always completed, since Play cannot stage it.
 The service-account key is read from PLAY_API_KEY_PATH, default
 ~/.xchain-release/play-api-key.json. The key and token are never printed.
 `;
@@ -197,14 +198,23 @@ async function release(api, opts, { check, readFile: read, out }) {
         if (!phone.ok) throw fail(`${PHONE_TRACK} track update`, phone);
         out(`${PHONE_TRACK}: ${name} inProgress fraction ${fraction} code ${codes.phone}`);
 
-        let wear = await api.call('PUT', `${edit}/tracks/${WEAR_TRACK}`, { json: { track: WEAR_TRACK, releases: staged(codes.wear) } });
-        if (wear.ok) {
-            out(`${WEAR_TRACK}: ${name} inProgress fraction ${fraction} code ${codes.wear}`);
+        // Play refuses a staged rollout as the first release on a track, but only at
+        // edit:validate, so a track with no release yet is set to completed up front.
+        const wearHasRelease = tracks.some((t) => t.track === WEAR_TRACK && (t.releases ?? []).some((r) => (r.versionCodes ?? []).length > 0));
+        if (!wearHasRelease) {
+            const first = await api.call('PUT', `${edit}/tracks/${WEAR_TRACK}`, { json: { track: WEAR_TRACK, releases: [{ name, status: 'completed', versionCodes: [codes.wear] }] } });
+            if (!first.ok) throw fail(`${WEAR_TRACK} track update`, first);
+            out(`${WEAR_TRACK}: ${name} completed (first release on the track cannot be staged) code ${codes.wear}`);
         } else {
-            out(`${WEAR_TRACK}: Play rejected staged fraction (${wear.status}); falling back to completed for wear only`);
-            wear = await api.call('PUT', `${edit}/tracks/${WEAR_TRACK}`, { json: { track: WEAR_TRACK, releases: [{ name, status: 'completed', versionCodes: [codes.wear] }] } });
-            if (!wear.ok) throw fail(`${WEAR_TRACK} track update`, wear);
-            out(`${WEAR_TRACK}: ${name} completed (full release, fallback) code ${codes.wear}`);
+            let wear = await api.call('PUT', `${edit}/tracks/${WEAR_TRACK}`, { json: { track: WEAR_TRACK, releases: staged(codes.wear) } });
+            if (wear.ok) {
+                out(`${WEAR_TRACK}: ${name} inProgress fraction ${fraction} code ${codes.wear}`);
+            } else {
+                out(`${WEAR_TRACK}: Play rejected staged fraction (${wear.status}); falling back to completed for wear only`);
+                wear = await api.call('PUT', `${edit}/tracks/${WEAR_TRACK}`, { json: { track: WEAR_TRACK, releases: [{ name, status: 'completed', versionCodes: [codes.wear] }] } });
+                if (!wear.ok) throw fail(`${WEAR_TRACK} track update`, wear);
+                out(`${WEAR_TRACK}: ${name} completed (full release, fallback) code ${codes.wear}`);
+            }
         }
 
         const valid = await api.call('POST', `${edit}:validate`);

@@ -43,11 +43,24 @@
 //        venue with counterparties and an order book.
 //   OUT: `sell-name`, an ownership transfer priced in coin, reached only from
 //        a token you already own.
-//   OUT: `bet-markets` and the betting lane. Gambling is a DIFFERENT review
-// guideline (5.3) with a different answer, and scopes this to
-//        the DEX lane. If that answer comes back "hide it too", it is a
-//        `betting` entry in HIDDEN_SURFACES plus a `surfaces/betting.jsx`
-//        twin pair - the mechanism does not change.
+//   OUT: `bet-markets` and the betting lane. That is the `betting` surface
+//        below, a separate decision.
+//
+// THE BETTING SURFACE (operator ruling 2026-12-09, after Apple rejected iOS
+// 0.343.1 under guideline 2.5.19 for "sports betting functionality"). It is
+// hidden in `apple-store`, the profile the iPhone/iPad app and the Mac App
+// Store app build with, and nowhere else: Google Play, the web wallet, the
+// extension and the direct-download desktop builds keep it. It replaces the
+// 2026-09-09 ruling that betting ships in every build.
+//
+// It is wider than one route module, because the betting lane reaches the
+// shell in several places: its routes and view state (`surfaces/betting.jsx`),
+// the palette, menu, title and navigation entries (core `bettingSurface.js`),
+// the messaging client (`bettingMessaging.js` in the web and desktop shells),
+// the host routes (`bettingHostRoutes.js`) and the flows barrel
+// (`flows/bettingFlows.js`). Each has a `.hidden` twin listed in
+// SURFACE_TWINS, and the copy it renders is dropped from every locale by
+// `surfaceBuild.js` using SURFACE_LOCALE_KEYS.
 //
 /** Profile names are owned by `src/csp.js`; imported so the two cannot drift. */
 import { BUILD_PROFILES, DEFAULT_BUILD_PROFILE } from '../csp.js';
@@ -55,7 +68,7 @@ import { BUILD_PROFILES, DEFAULT_BUILD_PROFILE } from '../csp.js';
 export { BUILD_PROFILES, DEFAULT_BUILD_PROFILE };
 
 /** Every surface that CAN be hidden. A name with no twin pair is a build error. */
-export const SURFACES = Object.freeze(['dex']);
+export const SURFACES = Object.freeze(['dex', 'betting']);
 
 /**
  * Surfaces each profile compiles OUT. Subtractive, like the CSP beside it: a
@@ -67,6 +80,7 @@ export const SURFACES = Object.freeze(['dex']);
 export const HIDDEN_SURFACES = Object.freeze({
     default: Object.freeze([]),
     store: Object.freeze([]),
+    'apple-store': Object.freeze(['betting']),
 });
 
 /**
@@ -100,6 +114,12 @@ export const SURFACE_VIEWS = Object.freeze({
         'cancel-order',
         'cross-chain-swap',
         'cross-chain-order',
+    ]),
+    betting: Object.freeze([
+        'bet-markets',
+        'bet-market-detail',
+        'bet-oracle-record',
+        'bet-create',
     ]),
 });
 
@@ -137,6 +157,129 @@ export const SURFACE_MODULES = Object.freeze({
         'shared/routes/CrossChainSwapForm.jsx',
         'shared/routes/CrossChainOrderForm.jsx',
     ]),
+    // Every betting screen and the flows behind them. Shared pieces the
+    // governance polls reuse (BetMarketCard.jsx's QuestionCard, the card and
+    // list stylesheets, the outcome layout, betOutcomeLabels.js for confirm
+    // text) are not listed; tree-shaking drops their betting-only exports.
+    betting: Object.freeze([
+        'shared/routes/BetFeedsList.jsx',
+        'shared/routes/BetFeedDetail.jsx',
+        'shared/routes/CreateBetFeedForm.jsx',
+        'shared/routes/BetMarketHero.jsx',
+        'shared/routes/betMarketSeries.js',
+        'shared/routes/OracleRecord.jsx',
+        'shared/routes/OracleRecordHero.jsx',
+        'shared/routes/oracleRecordSeries.js',
+        'shared/routes/OracleConsole.jsx',
+        'shared/components/BetMyBetsPanel.jsx',
+        'flows/betActions.js',
+        'flows/betQueries.js',
+    ]),
+});
+
+/**
+ * The modules each surface swaps for a `.hidden` twin when it is hidden,
+ * as paths under `packages/`. The twin sits beside the module with `.hidden`
+ * before the extension, exports the same names, and imports none of the
+ * surface. `surfaceBuild.js` swaps them by RESOLVED path, so every importer,
+ * whatever specifier it uses, gets the twin.
+ *
+ * @type {Record<string, readonly string[]>}
+ */
+export const SURFACE_TWINS = Object.freeze({
+    dex: Object.freeze(['web/src/surfaces/dex.jsx']),
+    betting: Object.freeze([
+        'web/src/surfaces/betting.jsx',
+        'core/src/shared/bettingSurface.js',
+        'core/src/shared/bettingProtocol.js',
+        'core/src/decoder/bettingDecoder.js',
+        'core/src/flows/bettingFlows.js',
+        'extension/src/background/bettingHostRoutes.js',
+        'web/src/bettingMessaging.js',
+        'desktop/renderer/bettingMessaging.js',
+    ]),
+});
+
+/**
+ * The copy a hidden surface takes out of every locale.
+ *
+ * `prefixes` and `keys` name the surface's own strings; a build that hides
+ * the surface drops those entries from each locale module. `shared` names
+ * keys under those prefixes that screens OUTSIDE the surface also render
+ * (the list pickers on the trade forms reuse the market form's "Choose
+ * Allow-List"); they are kept. `rename` moves a kept key out of a namespace
+ * whose name is itself surface vocabulary, in the locale entry and at every
+ * call site alike, so the shared copy survives without the old name.
+ *
+ * `modules` names locale modules that are wholly the surface's, dropped from
+ * every locale index.
+ *
+ * @type {Record<string, { prefixes: readonly string[], keys: readonly string[], shared: readonly string[], rename: Readonly<Record<string, string>>, modules: readonly string[] }>}
+ */
+export const SURFACE_LOCALE_KEYS = Object.freeze({
+    dex: Object.freeze({ prefixes: Object.freeze([]), keys: Object.freeze([]), shared: Object.freeze([]), rename: Object.freeze({}), modules: Object.freeze([]) }),
+    betting: Object.freeze({
+        prefixes: Object.freeze([
+            'actionWarnings.marketCancel.',
+            'actionWarnings.marketCreate.',
+            'actionWarnings.marketResolve.',
+            'betCreate.',
+            'components.betMarketCard.',
+            'palette.navBetOracleConsole.',
+            'palette.navBetting.',
+            'palette.navMyBets.',
+            'screen.actionDisplayLabel.BET',
+            'screen.BetFeedDetail.',
+            'screen.BetFeedsList.',
+            'screen.BetMarketCard.',
+            'screen.BetMarketHero.',
+            'screen.BetMyBetsPanel.',
+            'screen.betOutcomeLabels.',
+            'screen.CreateBetFeedForm.',
+            'screen.OracleConsole.',
+            'screen.OracleRecord.',
+            'screen.OracleRecordHero.',
+        ]),
+        keys: Object.freeze([
+            'actionsMenu.betMarketsDescription',
+            'components.confirmSummary.verbPlaceBet',
+            'components.leftNav.bettingMarkets',
+            'screen.pinned22.predictionMarketsLoadFailed',
+            'screen.pinned23.predictionMarketsUnavailable',
+            'walletMenu.row.betting',
+        ]),
+        shared: Object.freeze([
+            // The governance polls' QuestionCard donut falls back to these.
+            'components.betMarketCard.noBets',
+            'components.betMarketCard.oddsInside',
+            'screen.betOutcomeLabels.namedOutcome',
+            'screen.betOutcomeLabels.outcome',
+            'screen.betOutcomeLabels.outcomeValue',
+            'screen.CreateBetFeedForm.chooseAllowList',
+            'screen.CreateBetFeedForm.chooseBlockList',
+            'screen.CreateBetFeedForm.clearAllowList',
+            'screen.CreateBetFeedForm.clearBlockList',
+            'screen.CreateBetFeedForm.customDays',
+            'screen.CreateBetFeedForm.noTokenYet',
+            'screen.CreateBetFeedForm.oracle',
+            'screen.CreateBetFeedForm.preparingReview',
+            'screen.CreateBetFeedForm.question',
+            'screen.CreateBetFeedForm.you',
+            'screen.OracleConsole.cancelNoun',
+            'screen.OracleRecord.filterMarkets',
+            'screen.OracleRecord.oracleAddress',
+            'screen.OracleRecord.searchMarkets',
+        ]),
+        rename: Object.freeze({
+            'components.betMarketCard.noBets': 'components.questionCardCopy.empty',
+            'components.betMarketCard.oddsInside': 'components.questionCardCopy.inside',
+            'screen.betOutcomeLabels.': 'screen.outcomeLabelCopy.',
+            'screen.CreateBetFeedForm.': 'screen.sharedFormCopy.',
+        }),
+        // Locale modules that hold nothing but the surface's copy, dropped
+        // from every locale index whole.
+        modules: Object.freeze(['betCreate']),
+    }),
 });
 
 /**

@@ -16,8 +16,8 @@ describe('deriveExtensionVersion', () => {
         expect(deriveExtensionVersion('12.34.56')).toBe('12.34.56');
     });
 
-    it('maps an rc prerelease to a lower four-segment manifest version', () => {
-        expect(deriveExtensionVersion('12.34.56-rc.789')).toBe('0.12.34.789');
+    it('maps an rc prerelease patch into the fourth manifest segment', () => {
+        expect(deriveExtensionVersion('12.34.56-rc.7')).toBe('0.12.34.5607');
     });
 
     it('maps a beta below its stable release', () => {
@@ -26,6 +26,36 @@ describe('deriveExtensionVersion', () => {
 
         expect(beta).toBe('0.0.298.1');
         expect(compareChromeVersions(beta, stable)).toBeLessThan(0);
+    });
+
+    it('keeps patch-zero prerelease versions unchanged', () => {
+        expect(deriveExtensionVersion('0.342.0-beta.1')).toBe('0.0.342.1');
+        expect(deriveExtensionVersion('1.0.0-rc.2')).toBe('0.1.0.2');
+    });
+
+    it('keeps prereleases unique and ordered across patches', () => {
+        const walletVersions = [
+            '0.333.0-beta.1',
+            '0.333.0-beta.99',
+            '0.333.1-beta.1',
+            '0.333.1-beta.99',
+            '0.333.2-beta.1',
+            '0.333.654-beta.99',
+            '0.334.0-beta.1',
+        ];
+        const manifestVersions = walletVersions.map(deriveExtensionVersion);
+
+        expect(new Set(manifestVersions).size).toBe(manifestVersions.length);
+        for (let i = 1; i < manifestVersions.length; i += 1) {
+            expect(compareChromeVersions(manifestVersions[i - 1], manifestVersions[i])).toBeLessThan(0);
+        }
+        expect(deriveExtensionVersion('0.333.1-beta.1')).toBe('0.0.333.101');
+    });
+
+    it('bounds prerelease lanes so adjacent patches cannot collide', () => {
+        expect(() => deriveExtensionVersion('1.2.3-beta.100')).toThrowError(/at most 99/);
+        expect(() => deriveExtensionVersion('1.2.3-rc.789')).toThrowError(/at most 99/);
+        expect(() => deriveExtensionVersion('1.2.655-beta.1')).toThrowError(/patch must be at most 654/);
     });
 
     it('maps a respin above its stable release', () => {

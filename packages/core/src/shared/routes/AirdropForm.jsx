@@ -544,8 +544,8 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
         return () => { cancelled = true; };
     }, [sourceMode, listActionIndex, chainId, messaging]);
 
-    // The picked address list's members that this chain's coin and network can't
-    // receive. Large lists are classified in bounded chunks.
+    // Identify stored members outside the airdrop coin for an informational notice.
+    // The network still credits every stored TYPE=2 member.
     const [existingChainCheck, setExistingChainCheck] = useState(
         /** @type {{ items: string[], coin: string, network: string, invalid: string[] } | null} */
         (null),
@@ -1061,9 +1061,8 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                     }, "This token's allow or block list excludes {excludedCount} of these addresses, and the network pays {excludedCount, plural, one {it} other {them}} nothing. As the lists stand now, this airdrop pays {paidCount}. The lists can change before the airdrop confirms, so Max and the balance check still cover all {listedCount} listed addresses. The excluded {excludedCount, plural, one {address} other {addresses}}: {addresses}.")
                     : null;
 
-    // Count the picked list's members this chain can't receive. The confirm page
-    // states the result once as a neutral notice. Do not enter review before this
-    // settles: otherwise Confirm can briefly omit the notice and allow approval.
+    // Count stored members outside this coin and explain that they are still paid.
+    // Wait for the check so Confirm cannot briefly omit the notice.
     const existingChainCheckPending = sourceMode === 'existing'
         && existingListDetail?.kind === 'address'
         && !existingListDetail.loading
@@ -1083,7 +1082,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
         if (sourceMode !== 'existing' || !check || check.items !== existingListDetail?.items
             || check.coin !== recipientCoin || check.network !== recipientNetwork) return null;
         return check.invalid.length > 0
-            ? t('airdrop.otherChain.notice', { count: check.invalid.length })
+            ? t('airdrop.otherChain.paidNotice', { count: check.invalid.length })
             : null;
     }, [sourceMode, existingChainCheck, existingListDetail, recipientCoin, recipientNetwork]);
 

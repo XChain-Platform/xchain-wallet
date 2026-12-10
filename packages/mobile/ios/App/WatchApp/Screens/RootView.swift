@@ -183,6 +183,7 @@ struct RootView: View {
             }
         }
         .task { model.activate() }
+        .task { await debugStartScreen() }
         .onOpenURL { url in
             guard let entryPoint = WatchScreenGraph.entryPoint(url: url) else { return }
             navigate(to: entryPoint)
@@ -191,6 +192,28 @@ struct RootView: View {
             navigate(to: entryPoint)
         }
     }
+
+#if DEBUG
+    // Listing screenshots only: the watch has no way to be tapped from a script,
+    // so screenshots.sh launches it with `-WatchStartScreen receive|token|menu|coins`
+    // (coins is read by BalancesModeModel.launchDefault)
+    // and the REAL screen (real snapshot, no fixture) is pushed once the phone's
+    // snapshot has arrived. Compiled out of Release.
+    private func debugStartScreen() async {
+        let args = ProcessInfo.processInfo.arguments
+        guard let at = args.firstIndex(of: "-WatchStartScreen"), args.indices.contains(at + 1) else { return }
+        try? await Task.sleep(nanoseconds: 5_000_000_000)
+        switch args[at + 1] {
+        case "receive": path.append(WatchScreen.receive)
+        case "menu": path.append(WatchMenuSelection())
+        case "token":
+            if let id = model.snapshot?.rows.first?.id { path.append(BalanceSelection(id: id)) }
+        default: break
+        }
+    }
+#else
+    private func debugStartScreen() async {}
+#endif
 
     private func navigate(to entryPoint: WatchEntryPoint) {
         var destination = NavigationPath()

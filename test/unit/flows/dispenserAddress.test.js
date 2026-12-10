@@ -14,7 +14,7 @@
 // path shape, and the dispenser-counted label, against an in-memory vault
 // + a fake signer.
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { dispenserAddress } from '../../../packages/core/src/flows/dispenserAddress.js';
 import { createAddress } from '../../../packages/core/src/schemas/address.js';
 
@@ -391,6 +391,22 @@ describe('dispenserAddress index space by wallet format', () => {
         await expect(dispenserAddress(
             base(vault, signer, { addressType: 'p2wpkh' }),
         )).rejects.toThrow('read failed');
+        expect(signer.calls).toHaveLength(0);
+        expect(await vault.addresses.list()).toHaveLength(1);
+    });
+
+    it('propagates a transient first wallet lookup failure without retrying', async () => {
+        const vault = makeVault({ accounts: [ACCOUNT_A], addresses: [LEGACY_RECEIVE] });
+        const readError = new Error('transient read failed');
+        vault.wallets = {
+            get: vi.fn()
+                .mockRejectedValueOnce(readError)
+                .mockResolvedValue({ id: 'w1', format: 'counterwallet-legacy' }),
+        };
+        const signer = makeSigner();
+
+        await expect(dispenserAddress(base(vault, signer))).rejects.toBe(readError);
+        expect(vault.wallets.get).toHaveBeenCalledTimes(1);
         expect(signer.calls).toHaveLength(0);
         expect(await vault.addresses.list()).toHaveLength(1);
     });

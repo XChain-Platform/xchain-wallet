@@ -11,7 +11,7 @@
 import { parse } from '@babel/parser';
 import _traverse from '@babel/traverse';
 import { IntlMessageFormat } from 'intl-messageformat';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
     formatOrList,
@@ -29,6 +29,7 @@ const traverse = _traverse.default || _traverse;
 const TEST_LOCALE = 'unit-partial';
 const TRANSLATION_KEY = /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+$/;
 const TRANSLATION_LITERAL = /['"`][a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+['"`]/;
+const TRANSLATION_CALL = /(?:^|[^\w$])t\(/m;
 const URL_HOST = /^(?:[a-z0-9-]+\.)+(?:com|io|org)$/i;
 const pendingWatchKeys = new Map([
     ['watch.checkYourPhone', 'WD-266'],
@@ -90,13 +91,27 @@ const sharedSourceFiles = new Set(Object.keys(packageKeySources).filter(
     (file) => file.startsWith(SHARED_SOURCE_PREFIX),
 ));
 
-function translationUsage(source, acceptsInjectedTranslator = false) {
-    // Most package files cannot contain a translation key or import t. Avoid
-    // paying for a Babel parse until the raw source can contribute to either.
-    if (!TRANSLATION_LITERAL.test(source) && !source.includes('/i18n/index.js')) {
-        return { importsT: false, keys: new Set() };
+function mayContainTranslationUsage(source) {
+    return TRANSLATION_CALL.test(source)
+        || TRANSLATION_LITERAL.test(source)
+        || source.includes('/i18n/index.js');
+}
+
+// Each package source is parsed at most once per test file; the usage scan,
+// the prefilter audit and the placeholder audit all read the same tree.
+const parsedPackageSources = new Map();
+
+function parsedSource(source) {
+    let ast = parsedPackageSources.get(source);
+    if (!ast) {
+        ast = parse(source, { sourceType: 'module', plugins: ['jsx'] });
+        parsedPackageSources.set(source, ast);
     }
-    const ast = parse(source, { sourceType: 'module', plugins: ['jsx'] });
+    return ast;
+}
+
+function parseTranslationUsage(source, acceptsInjectedTranslator = false) {
+    const ast = parsedSource(source);
     let importsT = false;
     const keys = new Set();
 
@@ -133,6 +148,11 @@ function translationUsage(source, acceptsInjectedTranslator = false) {
     };
 }
 
+function translationUsage(source, acceptsInjectedTranslator = false) {
+    if (!mayContainTranslationUsage(source)) return { importsT: false, keys: new Set() };
+    return parseTranslationUsage(source, acceptsInjectedTranslator);
+}
+
 function missingTranslationKeys(keys, dictionary) {
     return [...keys].filter((key) => typeof dictionary[key] !== 'string').sort();
 }
@@ -141,7 +161,14 @@ function unreferencedTranslationKeys(keys, referencedKeys, pendingKeys = new Map
     return keys.filter((key) => !referencedKeys.has(key) && !pendingKeys.has(key));
 }
 
+const messageVariableCache = new Map();
+
 function messageVariables(message) {
+    if (!messageVariableCache.has(message)) messageVariableCache.set(message, parseMessageVariables(message));
+    return messageVariableCache.get(message);
+}
+
+function parseMessageVariables(message) {
     const names = new Set();
     const visit = (elements) => {
         for (const element of elements) {
@@ -244,29 +271,100 @@ function namesFromObjectExpression(node, scope, seen = new Set()) {
     return names;
 }
 
-function placeholderCallViolations(file, source) {
-    const ast = parse(source, { sourceType: 'module', plugins: ['jsx'] });
+// A call can only be flagged when a literal equal to an English key that
+// carries a placeholder reaches it, so one alternation over those keys
+// bounds which sources need the scoped traversal.
+const placeholderKeyLiteral = new RegExp(
+    `['"\`](?:${Object.entries(en)
+        .filter(([, message]) => typeof message === 'string' && messageVariables(message).size > 0)
+        .map(([key]) => key.replaceAll('.', '\\.'))
+        .join('|')})['"\`]`,
+);
+
+function mayHavePlaceholderCalls(source) {
+    return /\bt\s*\(/.test(source) && placeholderKeyLiteral.test(source);
+}
+
+function childNodes(node) {
+    const children = [];
+    for (const value of Object.values(node)) {
+        for (const item of Array.isArray(value) ? value : [value]) {
+            if (item && typeof item.type === 'string') children.push(item);
+        }
+    }
+    return children;
+}
+
+function isTranslationCall(node) {
+    return node.type === 'CallExpression'
+        && node.callee.type === 'Identifier'
+        && node.callee.name === 't';
+}
+
+// Identifiers and member chains resolve through Babel scope bindings; a call
+// built only from literals, conditionals and inline objects does not.
+function needsScope(node) {
+    if (!node) return false;
+    if (node.type === 'ConditionalExpression') {
+        return needsScope(node.consequent) || needsScope(node.alternate);
+    }
+    if (node.type === 'LogicalExpression') return needsScope(node.left) || needsScope(node.right);
+    return node.type === 'Identifier' || node.type === 'MemberExpression';
+}
+
+function translationCalls(ast) {
+    const calls = [];
+    const pending = [ast.program];
+    while (pending.length > 0) {
+        const node = pending.pop();
+        if (isTranslationCall(node)) calls.push(node);
+        pending.push(...childNodes(node));
+    }
+    return calls;
+}
+
+const NO_BINDINGS = { getBinding: () => undefined };
+
+function placeholderViolationsForCall(file, node, scope) {
     const violations = [];
     let checkedCalls = 0;
+    for (const key of keysFromExpression(node.arguments[0], scope)) {
+        const required = messageVariables(en[key]);
+        if (required.size === 0) continue;
+        checkedCalls += 1;
+        const supplied = namesFromObjectExpression(node.arguments[1], scope);
+        const missing = supplied === null
+            ? [...required]
+            : [...required].filter((name) => !supplied.has(name));
+        if (missing.length === 0) continue;
+        const line = node.loc?.start.line ?? '?';
+        violations.push(`${file}:${line} t('${key}') does not supply {${missing.join('}, {')}}`);
+    }
+    return { checkedCalls, violations };
+}
 
-    traverse(ast, {
-        CallExpression(path) {
-            if (path.node.callee.type !== 'Identifier' || path.node.callee.name !== 't') return;
-            const keys = keysFromExpression(path.node.arguments[0], path.scope);
-            for (const key of keys) {
-                const required = messageVariables(en[key]);
-                if (required.size === 0) continue;
-                checkedCalls += 1;
-                const supplied = namesFromObjectExpression(path.node.arguments[1], path.scope);
-                const missing = supplied === null
-                    ? [...required]
-                    : [...required].filter((name) => !supplied.has(name));
-                if (missing.length === 0) continue;
-                const line = path.node.loc?.start.line ?? '?';
-                violations.push(`${file}:${line} t('${key}') does not supply {${missing.join('}, {')}}`);
-            }
-        },
-    });
+function placeholderCallViolations(file, source) {
+    const ast = parsedSource(source);
+    const violations = [];
+    let checkedCalls = 0;
+    const record = (result) => {
+        checkedCalls += result.checkedCalls;
+        violations.push(...result.violations);
+    };
+
+    // The scoped traversal crawls every binding in the file, so it runs only
+    // for a source holding a call whose arguments need a binding to resolve.
+    const calls = translationCalls(ast);
+    const scoped = calls.some((call) => needsScope(call.arguments[0]) || call.arguments[1]?.type === 'Identifier');
+    if (scoped) {
+        traverse(ast, {
+            CallExpression(path) {
+                if (isTranslationCall(path.node)) record(placeholderViolationsForCall(file, path.node, path.scope));
+            },
+        });
+    } else {
+        for (const call of calls) record(placeholderViolationsForCall(file, call, NO_BINDINGS));
+    }
 
     return { checkedCalls, violations };
 }
@@ -284,11 +382,12 @@ function unbalancedBrace(message) {
 
 let packageTranslationUsage;
 
-beforeAll(() => {
-    packageTranslationUsage = new Map(Object.entries(packageKeySources).map(([file, source]) => (
+function getPackageTranslationUsage() {
+    packageTranslationUsage ??= new Map(Object.entries(packageKeySources).map(([file, source]) => (
         [file, translationUsage(source, true)]
     )));
-});
+    return packageTranslationUsage;
+}
 
 beforeEach(async () => {
     if (getLocale() !== 'en') await setLocale('en');
@@ -299,6 +398,10 @@ afterAll(async () => {
 });
 
 describe('formatOrList', () => {
+    it('does not parse package translation usage before a test needs it', () => {
+        expect(packageTranslationUsage).toBeUndefined();
+    });
+
     it('joins accepted word counts as an English "or" list and leaves one value bare', () => {
         expect(formatOrList([12, 15, 18, 21, 24])).toBe('12, 15, 18, 21, or 24');
         expect(formatOrList([12])).toBe('12');
@@ -450,12 +553,24 @@ describe('translations', () => {
             .toEqual(["fixture.js:3 t('send.networkFeeValue') does not supply {ticker}"]);
     });
 
+    it('reports a table-driven translation call that omits a required placeholder', () => {
+        const source = `
+            const t = () => {};
+            const COPY = { fee: 'send.networkFeeValue' };
+            const params = { amount: '0.1' };
+            t(COPY.fee, params);
+        `;
+
+        expect(placeholderCallViolations('fixture-scoped.js', source).violations)
+            .toEqual(["fixture-scoped.js:5 t('send.networkFeeValue') does not supply {ticker}"]);
+    });
+
     it('supplies every English placeholder at every statically keyed t() call', () => {
         const violations = [];
         let checkedCalls = 0;
 
         for (const [file, source] of Object.entries(packageSources)) {
-            if (!/\bt\s*\(/.test(source)) continue;
+            if (!mayHavePlaceholderCalls(source)) continue;
             const result = placeholderCallViolations(file, source);
             checkedCalls += result.checkedCalls;
             violations.push(...result.violations);
@@ -1150,11 +1265,60 @@ describe('translations', () => {
         )).toEqual(['watch.unclaimed']);
     });
 
+    it('does not prefilter a package source with translation usage', () => {
+        const mismatchedFiles = [];
+        let skippedFiles = 0;
+
+        for (const [file, source] of Object.entries(packageKeySources)) {
+            // A source the filter keeps is scanned by the same full parse, so
+            // only a skipped source can disagree with it.
+            if (mayContainTranslationUsage(source)) continue;
+            skippedFiles += 1;
+            const fullUsage = parseTranslationUsage(source, true);
+            const filteredUsage = translationUsage(source, true);
+            if (fullUsage.importsT !== filteredUsage.importsT || fullUsage.keys.size !== filteredUsage.keys.size) {
+                mismatchedFiles.push(file);
+            }
+        }
+
+        expect(mismatchedFiles).toEqual([]);
+        expect(skippedFiles).toBeGreaterThan(0);
+    });
+
+    it('does not skip a placeholder audit for a source holding a placeholder key literal', () => {
+        const placeholderKeys = new Set(Object.entries(en)
+            .filter(([, message]) => typeof message === 'string' && messageVariables(message).size > 0)
+            .map(([key]) => key));
+        const skippedWithKey = [];
+        let skippedFiles = 0;
+
+        for (const [file, source] of Object.entries(packageSources)) {
+            if (mayHavePlaceholderCalls(source)) continue;
+            skippedFiles += 1;
+            const pending = [parsedSource(source).program];
+            while (pending.length > 0) {
+                const node = pending.pop();
+                const value = node.type === 'StringLiteral' ? node.value
+                    : node.type === 'TemplateLiteral' ? node.quasis[0]?.value.cooked : null;
+                if (value !== null && placeholderKeys.has(value)) skippedWithKey.push(file);
+                for (const child of Object.values(node)) {
+                    for (const item of Array.isArray(child) ? child : [child]) {
+                        if (item && typeof item.type === 'string') pending.push(item);
+                    }
+                }
+            }
+        }
+
+        expect(skippedFiles).toBeGreaterThan(0);
+        expect(skippedWithKey).toEqual([]);
+    });
+
     it('keeps English keys synchronized with package source', () => {
         const translatedFiles = [];
         const usedKeys = new Set();
+        const usageByFile = getPackageTranslationUsage();
 
-        for (const [file, usage] of packageTranslationUsage) {
+        for (const [file, usage] of usageByFile) {
             if (!sharedSourceFiles.has(file)) continue;
             if (!usage.importsT) continue;
             translatedFiles.push(file);
@@ -1170,7 +1334,7 @@ describe('translations', () => {
         expect(missingTranslationKeys(usedKeys, en)).toEqual([]);
 
         const referencedKeys = new Set(usedKeys);
-        for (const usage of packageTranslationUsage.values()) {
+        for (const usage of usageByFile.values()) {
             for (const key of usage.keys) referencedKeys.add(key);
         }
 

@@ -132,19 +132,19 @@ describe('AirdropForm existing address list with another coin\'s members', () =>
 
         const confirm = await screen.findByTestId('confirm-modal');
         const notice = within(confirm).getByTestId('confirm-summary-notice');
-        expect(notice).toHaveTextContent("Before you approve: 1 address on this list belongs to another coin network, so the airdrop can't deliver to it.");
+        expect(notice).toHaveTextContent('Before you approve: 1 address on this list belongs to another coin network. The network still credits this airdrop to it and charges you for it.');
         expect(notice).toHaveAttribute('role', 'note');
         expect(notice).toHaveAttribute('data-tone', 'info');
         expect(notice.closest('[data-testid="confirm-facts"]')).toBeNull();
         expect(notice.closest('[role="alert"], [data-variant="warning"], [data-variant="error"]')).toBeNull();
         expect(screen.queryByTestId('confirm-action-warning')).toBeNull();
-        expect(document.body.textContent).not.toMatch(/charges|fees|still pays|in total/i);
+        expect(document.body.textContent).toMatch(/still credits this airdrop to it and charges you for it/i);
     });
 
     it('uses plural grammar and the right count on Confirm', async () => {
         await reviewAirdrop([SOURCE, LITECOIN, LITECOIN_TWO]);
         expect(screen.getByTestId('confirm-summary-notice')).toHaveTextContent(
-            "Before you approve: 2 addresses on this list belong to another coin network, so the airdrop can't deliver to them.",
+            'Before you approve: 2 addresses on this list belong to another coin network. The network still credits this airdrop to them and charges you for them.',
         );
     });
 

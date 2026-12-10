@@ -1,0 +1,99 @@
+// Copyright © 2025-2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC - https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of XChain Platform. Licensed under the GNU Affero
+// General Public License v3.0 or later; see LICENSE.md. A commercial
+// license (without AGPL source-disclosure terms) is available -
+// contact legal@dankest.llc.
+
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { siblingCheckout, skipOrFail } from '../../helpers/siblingCheckout.js';
+import registry from '../../fixtures/indexer-protocol-gates.json' with { type: 'json' };
+import { FILE_MULTIPART_ACTIVATION_TIME } from '../../../packages/core/src/flows/fileSizeLimits.js';
+import {
+    LIST_EDIT_REMOVE_ACTIVATION_TIMES,
+    VOTE_BINDING_MINIMUMS_TIMES,
+    VOTE_CALLBACK_TIMELOCK_TIMES,
+} from '../../../packages/core/src/flows/protocolActivations.js';
+import { KEY_PROOF_ACTIVATION_HEIGHTS } from '../../../packages/core/src/flows/signingKeyCheck.js';
+
+const COINS = { bitcoin: 'BTC', litecoin: 'LTC', dogecoin: 'DOGE' };
+
+function gateValues(source, gateName) {
+    const escaped = gateName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = new RegExp(`addGate\\('${escaped}',\\s*'[^']+',\\s*\\{([\\s\\S]*?)\\}\\);`).exec(source);
+    expect(match, `${gateName} is absent from the indexer registry`).toBeTruthy();
+    const values = new Map();
+    const entry = /(?:'([^']+)'|([A-Za-z]+)):\s*(UNARMED|UNPINNED|[\d_]+)/g;
+    for (const item of match[1].matchAll(entry)) {
+        values.set(item[1] || item[2], /^\d/.test(item[3]) ? Number(item[3].replaceAll('_', '')) : null);
+    }
+    return values;
+}
+
+function expandedGate(source, gateName) {
+    const values = gateValues(source, gateName);
+    return Object.fromEntries(Object.entries(COINS).flatMap(([coin, ticker]) => (
+        ['mainnet', 'testnet', 'regtest'].map((network) => [
+            `${coin}-${network}`,
+            values.has(`${ticker}:${network}`) ? values.get(`${ticker}:${network}`) : values.get(network),
+        ])
+    )));
+}
+
+function legacyTimes(source, name) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = new RegExp(`\\['${escaped}',\\s*'[^']+',\\s*([\\d_]+),\\s*([\\d_]+),\\s*([\\d_]+),`).exec(source);
+    expect(match, `${name} is absent from the indexer registry`).toBeTruthy();
+    const times = match.slice(1, 4).map((value) => Number(value.replaceAll('_', '')));
+    return Object.fromEntries(Object.keys(COINS).flatMap((coin) => (
+        ['mainnet', 'testnet', 'regtest'].map((network, index) => [`${coin}-${network}`, times[index]])
+    )));
+}
+
+describe('wallet protocol gates conform to the indexer registry', () => {
+    it('matches the pinned per-chain KEY_PROOF heights', () => {
+        expect(KEY_PROOF_ACTIVATION_HEIGHTS).toEqual(
+            registry['stake_key_proof_activation.STAKE_KEY_PROOF_ACTIVATION'],
+        );
+    });
+
+    it('matches the pinned per-chain list edit removal times', () => {
+        expect(LIST_EDIT_REMOVE_ACTIVATION_TIMES).toEqual(
+            registry['list_edit_remove_activation.LIST_EDIT_REMOVE_ACTIVATION'],
+        );
+    });
+
+    it.each([
+        ['VOTE_BINDING_MINIMUMS', VOTE_BINDING_MINIMUMS_TIMES],
+        ['VOTE_CALLBACK_TIMELOCK', VOTE_CALLBACK_TIMELOCK_TIMES],
+    ])('matches the pinned %s times', (name, walletTimes) => {
+        expect(walletTimes).toEqual(registry[name]);
+    });
+
+    it('matches the pinned FILE_MULTIPART network times', () => {
+        expect(FILE_MULTIPART_ACTIVATION_TIME).toEqual(registry.FILE_MULTIPART);
+    });
+
+    it('keeps the pinned copy aligned with an available indexer sibling', (ctx) => {
+        const root = resolve('..', 'xchain-indexer', 'src', 'protocol_changes');
+        const sibling = siblingCheckout(process.cwd(), root);
+        if (!skipOrFail(ctx, sibling, 'the pinned protocol gate registry guard')) return;
+        const source = (name) => readFileSync(join(sibling.path, name), 'utf8');
+        expect(registry['stake_key_proof_activation.STAKE_KEY_PROOF_ACTIVATION']).toEqual(expandedGate(
+            source('gates_7.js'), 'stake_key_proof_activation.STAKE_KEY_PROOF_ACTIVATION',
+        ));
+        expect(registry['list_edit_remove_activation.LIST_EDIT_REMOVE_ACTIVATION']).toEqual(expandedGate(
+            source('gates_4.js'), 'list_edit_remove_activation.LIST_EDIT_REMOVE_ACTIVATION',
+        ));
+        expect(registry.VOTE_BINDING_MINIMUMS).toEqual(legacyTimes(source('changes_1.js'), 'VOTE_BINDING_MINIMUMS'));
+        expect(registry.VOTE_CALLBACK_TIMELOCK).toEqual(legacyTimes(source('changes_1.js'), 'VOTE_CALLBACK_TIMELOCK'));
+        const multipart = /const FILE_MULTIPART_TESTNET_TIME\s*=\s*([\d_]+);/.exec(source('flag_times.js'));
+        expect(multipart, 'FILE_MULTIPART_TESTNET_TIME is absent from the indexer registry').toBeTruthy();
+        expect(registry.FILE_MULTIPART.testnet).toBe(Number(multipart[1].replaceAll('_', '')));
+    });
+});

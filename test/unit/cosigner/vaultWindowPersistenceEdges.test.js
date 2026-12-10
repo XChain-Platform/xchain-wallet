@@ -99,7 +99,7 @@ describe('buildAccountWindowStore edge cases', () => {
                 async put(next) { current = next; },
             },
         };
-        await createVaultWindowPersistence(vault, current.id).write({
+        await createVaultWindowPersistence(vault, current.id, {}, { now: () => now }).write({
             version: 1,
             entries: [{ t: now, action: 'SEND', amount: '2' }],
             lastSeen: now,
@@ -171,7 +171,7 @@ describe('buildAccountWindowStore edge cases', () => {
             now: () => now,
         });
         expect(preview.policyOk).toBe(true);
-        expect(current.window.coverageStart).toBe(now - 25 * hour);
+        expect(current.window.coverageStart).toBe(now - 24 * hour);
 
         const store = buildAccountWindowStore({ vault, account: current, now: () => now });
         await expect(passiveCoSign({
@@ -203,6 +203,35 @@ describe('buildAccountWindowStore edge cases', () => {
             request: { psbt: 'aa' },
             now: () => now,
         })).rejects.toThrow(/does not span/);
+    });
+
+    it('refuses a small widening after migrating a legacy window', async () => {
+        const hour = 3600 * 1000;
+        const now = 72 * hour;
+        let current = account({
+            policy: { allowedActions: ['SEND'], maxPerWindow: { hours: 24 } },
+            window: {
+                version: 1,
+                entries: [{ t: now - 20 * hour, action: 'SEND', amount: '1' }],
+                lastSeen: now - 1000,
+            },
+        });
+        const vault = {
+            coSignerAccounts: {
+                async get() { return current; },
+                async put(next) { current = next; },
+            },
+        };
+
+        await buildAccountWindowStore({ vault, account: current, now: () => now }).load();
+        expect(current.window.coverageStart).toBe(now - 24 * hour);
+        current = {
+            ...current,
+            policy: { allowedActions: ['SEND'], maxPerWindow: { hours: 30 } },
+        };
+
+        await expect(buildAccountWindowStore({ vault, account: current, now: () => now }).load())
+            .rejects.toThrow(/does not span/);
     });
 
     it('refuses a duration that reaches before known coverage', async () => {
@@ -249,7 +278,7 @@ describe('buildAccountWindowStore edge cases', () => {
         await expect(reopened.load()).resolves.toBeUndefined();
     });
 
-    it('counts retained entries after a low-level write and window lengthening', async () => {
+    it('refuses a low-level legacy write after window lengthening', async () => {
         const now = 72 * 3600 * 1000;
         let current = account();
         const vault = {
@@ -258,7 +287,7 @@ describe('buildAccountWindowStore edge cases', () => {
                 async put(next) { current = next; },
             },
         };
-        await createVaultWindowPersistence(vault, current.id).write({
+        await createVaultWindowPersistence(vault, current.id, {}, { now: () => now }).write({
             version: 1,
             entries: [
                 { t: now - 10 * 3600 * 1000, action: 'SEND', amount: '1' },
@@ -269,8 +298,6 @@ describe('buildAccountWindowStore edge cases', () => {
         current = { ...current, policy: { maxPerWindow: { hours: 48 } } };
 
         const store = buildAccountWindowStore({ vault, account: current, now: () => now });
-        await store.load();
-
-        expect(store.snapshot().count).toBe(1);
+        await expect(store.load()).rejects.toThrow(/does not span/);
     });
 });

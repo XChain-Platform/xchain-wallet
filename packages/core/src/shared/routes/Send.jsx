@@ -93,6 +93,7 @@ import { useConfirmAction } from '../hooks/useConfirmAction.js';
 import { createSendConfirmSnapshot } from './send/confirmSnapshot.js';
 import { isHwSignBack } from '../../signers/hardwareSession.js';
 import { prebuiltPsbtFromComposed } from '../../flows/prebuiltPsbtFromComposed.js';
+import { exactSats, sumExactSats } from '../../flows/psbtNetworkFee.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { UndoSendToast } from '../components/UndoSendToast.jsx';
 import { PanicFreezeNotice, PanicPasswordGate, SigningReadyNote } from '../safety/PanicFreezeNotice.jsx';
@@ -415,15 +416,6 @@ function restoredRecipients(values) {
             amount: text(leg.amount),
         })),
     ];
-}
-
-function utxoValueSats(utxo) {
-    try {
-        const value = BigInt(utxo?.value ?? 0);
-        return value >= 0n ? value : null;
-    } catch {
-        return null;
-    }
 }
 
 // Validate the destination against the chain the SEND will be broadcast on.
@@ -1959,7 +1951,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const coinControlEnabled = advancedEntry.shown.coins && advancedEntry.coinControl;
     const selectedUtxos = useMemo(() => selectedUtxosOf(advancedEntry), [advancedEntry]);
     const selectedUtxoTotalSats = useMemo(
-        () => selectedUtxos.reduce((total, utxo) => total + (utxoValueSats(utxo) ?? 0n), 0n),
+        () => sumExactSats(selectedUtxos.map((utxo) => utxo?.value)),
         [selectedUtxos],
     );
     const chosenChange = advancedEntry.shown.change ? advancedEntry.change : '';
@@ -2450,8 +2442,11 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         if (selectedUtxos.length === 0) return `0 ${ticker}`.trim();
         if (!isNativeSend) return t('screen.send.calculatedDuringReview', undefined, 'Calculated during review');
         const amountSats = exactSatsBigIntFromDecimalString(amount, descriptor);
-        const feeSats = utxoValueSats({ value: feeEstimate?.sats });
-        if (amountSats === null || feeSats === null) return t('screen.send.enterAmountEstimate', undefined, 'Enter an amount to estimate');
+        if (amountSats === null) return t('screen.send.enterAmountEstimate', undefined, 'Enter an amount to estimate');
+        const feeSats = exactSats(feeEstimate?.sats);
+        if (selectedUtxoTotalSats === null || feeSats === null) {
+            return t('screen.send.calculatedDuringReview', undefined, 'Calculated during review');
+        }
         const changeSats = selectedUtxoTotalSats - amountSats - feeSats;
         if (changeSats < 0n) return t('screen.send.inputsInsufficient', undefined, "Selected inputs don't cover this payment");
         return `${decimalStringFromSats(changeSats, descriptor)} ${ticker}`.trim();

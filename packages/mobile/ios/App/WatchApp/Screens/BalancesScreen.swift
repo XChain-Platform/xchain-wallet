@@ -104,7 +104,7 @@ struct BalancesScreen: View {
         open: @escaping (WatchScreen) -> Void,
         onShown: @escaping () -> Void = { WatchEventLog.screenShown(.balances) },
         phoneLink: any PhoneRefreshing = LivePhoneRefresh(),
-        modeModel: BalancesModeModel = BalancesModeModel(),
+        modeModel: BalancesModeModel = BalancesModeModel.launchDefault(),
         iconData: @escaping (String) -> Data? = { _ in nil }
     ) {
         self.iconData = iconData

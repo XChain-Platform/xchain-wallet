@@ -1,6 +1,9 @@
+import '../../i18n/locales/en/actionDetail.js';
 import '../../i18n/locales/en/screens/g16.js';
 import '../../i18n/locales/en/screens/g16Boot.js';
 import { t } from '../../i18n/index.js';
+import { BETTING_REFUSED_ACTIONS } from '../bettingProtocol.js';
+import { bettingActionLabels } from '../bettingSurface.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -99,9 +102,9 @@ const DISPLAY_MAP = /** @type {Record<string, string>} */ ({
     // the wallet itself composed (ORDER -> ORDER_CANCEL in xchain-indexer
     // actions/order.js, and the dispenser/swap equivalents), so an owner who
     // cancels their own order reads the result in their own History.
-    BET: t("screen.actionDisplayLabel.BET", {}, "Buy prediction"),
-    BET_EXPIRE: t("screen.actionDisplayLabel.BETEXPIRE", {}, "Prediction refunded"),
-    BET_EDIT: t("screen.actionDisplayLabel.BETEDIT", {}, "Prediction updated"),
+    // The betting family's labels come from shared/bettingProtocol.js, empty
+    // in a build that hides the surface.
+    ...bettingActionLabels(t),
     COINPAY_EXPIRE: t("screen.actionDisplayLabel.COINPAYEXPIRE", {}, "Coin payment expired"),
     DISPENSER_CANCEL: t("screen.actionDisplayLabel.DISPENSERCANCEL", {}, "Dispenser cancelled"),
     DISPENSER_CLOSE: t("screen.actionDisplayLabel.DISPENSERCLOSE", {}, "Dispenser closed"),
@@ -130,6 +133,11 @@ export function actionDisplayLabel(name) {
     if (!name) return '';
     const key = String(name).trim().toUpperCase();
     if (DISPLAY_MAP[key]) return DISPLAY_MAP[key];
+    // A family this build does not carry (its _EXPIRE / _EDIT rows included)
+    // reads as a plain action rather than a humanized protocol name.
+    if (BETTING_REFUSED_ACTIONS.some((family) => key === family || key.startsWith(`${family}_`))) {
+        return t('actionDetail.title', {}, 'Action');
+    }
     // Fallback: "FOO_BAR" → "Foo bar".
     const words = String(name).trim().toLowerCase().replace(/[_-]+/g, ' ');
     return words.charAt(0).toUpperCase() + words.slice(1);

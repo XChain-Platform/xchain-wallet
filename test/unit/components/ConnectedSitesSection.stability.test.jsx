@@ -384,36 +384,39 @@ describe('ConnectedSitesSection settings controls', () => {
             [blockedErr, "Couldn't reconnect this site because it's blocked. Unblock it before reconnecting."],
             [new Error('sites.restore: site.id is required'), "Couldn't save this change on this device. Try again."],
         ]) {
-            toast.show.mockClear();
-            let connected = [site];
-            let finishInitialLoad;
-            const initialLoad = new Promise((resolve) => { finishInitialLoad = resolve; });
-            messaging.listConnectedSites = vi.fn()
-                .mockReturnValueOnce(initialLoad)
-                .mockImplementation(async () => connected);
-            messaging.deleteConnectedSite = vi.fn(async () => { connected = []; });
-            messaging.restoreConnectedSite = vi.fn(async () => { throw refusal; });
-            let reportToast;
-            const toastShown = new Promise((resolve) => { reportToast = resolve; });
-            toast.show.mockImplementationOnce(reportToast);
-            render(<ConnectedSitesSection />);
-            await act(async () => { finishInitialLoad(connected); });
-            fireEvent.click(screen.getByText('Example dApp').closest('button'));
-            fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
-            fireEvent.click(screen.getByRole('button', { name: 'Disconnect site' }));
-            const shownToast = await toastShown;
-            await act(async () => { await shownToast.onAction(); });
+            try {
+                toast.show.mockClear();
+                let connected = [site];
+                let finishInitialLoad;
+                const initialLoad = new Promise((resolve) => { finishInitialLoad = resolve; });
+                messaging.listConnectedSites = vi.fn()
+                    .mockReturnValueOnce(initialLoad)
+                    .mockImplementation(async () => connected);
+                messaging.deleteConnectedSite = vi.fn(async () => { connected = []; });
+                messaging.restoreConnectedSite = vi.fn(async () => { throw refusal; });
+                let reportToast;
+                const toastShown = new Promise((resolve) => { reportToast = resolve; });
+                toast.show.mockImplementationOnce(reportToast);
+                render(<ConnectedSitesSection />);
+                await act(async () => { finishInitialLoad(connected); });
+                fireEvent.click(screen.getByText('Example dApp').closest('button'));
+                fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+                fireEvent.click(screen.getByRole('button', { name: 'Disconnect site' }));
+                const shownToast = await toastShown;
+                await act(async () => { await shownToast.onAction(); });
 
-            expect(messaging.restoreConnectedSite).toHaveBeenCalledWith({ site });
-            expect(toast.show).toHaveBeenCalledTimes(1);
-            const notice = screen.getByText(text);
-            const list = screen.getByText('No sites connected yet');
-            expect(notice.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
-                'the refusal notice sits above the page content').toBeTruthy();
-            expect(document.body.textContent).not.toMatch(/Connected sites unavailable|sites\.restore/);
-            fireEvent.click(screen.getByRole('radio', { name: 'Options' }));
-            expect(screen.queryByText(text)).toBeNull();
-            cleanup();
+                expect(messaging.restoreConnectedSite).toHaveBeenCalledWith({ site });
+                expect(toast.show).toHaveBeenCalledTimes(1);
+                const notice = await screen.findByText(text);
+                const list = await screen.findByText('No sites connected yet');
+                expect(notice.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+                    'the refusal notice sits above the page content').toBeTruthy();
+                expect(document.body.textContent).not.toMatch(/Connected sites unavailable|sites\.restore/);
+                fireEvent.click(screen.getByRole('radio', { name: 'Options' }));
+                expect(screen.queryByText(text)).toBeNull();
+            } finally {
+                cleanup();
+            }
         }
     });
 

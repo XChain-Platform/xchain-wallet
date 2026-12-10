@@ -1,7 +1,7 @@
 {
     "name": "xchain-wallet",
     "description": "Self-custodial multi-chain wallet for the XChain Platform (browser, Chrome extension, and desktop)",
-    "version": "0.344.0",
+    "version": "0.344.1",
     "private": true,
     "type": "module",
     "license": "AGPL-3.0-or-later",
@@ -27,6 +27,7 @@
         "test:unit:coverage": "vitest run --config test/vitest/unit.config.js --coverage",
         "test:smoke": "node test/smoke/_run-smokes.js",
         "test:tools": "node --test \"tools/**/*.test.mjs\"",
+        "test:apple-store": "node tools/build-reproduce/apple-store-betting.mjs",
         "test:integration": "vitest run --config test/vitest/integration.config.js",
         "test:integration:watch": "vitest --config test/vitest/integration.config.js",
         "test:integration:regtest": "bash tools/regtest/test-integration.sh",

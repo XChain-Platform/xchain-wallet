@@ -131,13 +131,14 @@ describe('broadcast.queue.enqueue books a donation step when its bytes land', ()
         expect(h.ads().queued).toBe('0');
     });
 
-    it('stores no verdict when the PendingTx store cannot be read', async () => {
+    it('refuses admission when the durable queued-spend inventory cannot be read', async () => {
         const h = makeHost({ findByThrows: true });
         const res = await h.enqueue();
-        expect(res.ok, JSON.stringify(res.error ?? {})).toBe(true);
-        expect(res.result.adsCommit).toBeUndefined();
-        await h.land(res.result.id);
+
+        expect(res.ok).toBe(false);
+        expect(res.error.name).toBe('QueuedSendCheckFailedError');
         expect(h.ads().queued).toBe('0');
+        expect(h.snapshots).toEqual([]);
     });
 
     it('stores no verdict when a PendingTx owner appears during the settings read', async () => {

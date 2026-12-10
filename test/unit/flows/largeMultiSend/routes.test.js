@@ -91,6 +91,9 @@ function fakeRuntime() {
             broadcasts.push(hex);
             network.add(hex.replace('signed-', 'txid-'));
         }),
+        getTxBlock: vi.fn(async (txid) => (
+            network.has(txid) ? { block_height: 10 } : null
+        )),
     };
     const signer = {
         kind: 'ledger',
@@ -179,7 +182,7 @@ describe('large multi-send host routes', () => {
             state: 'complete',
             batchIndex: 0,
             batchCount: 1,
-            batches: [{ index: 0, state: 'broadcast', txids: ['txid-action-psbt-0'] }],
+            batches: [{ index: 0, state: 'confirmed', txids: ['txid-action-psbt-0'] }],
             stoppedReason: null,
         });
     });

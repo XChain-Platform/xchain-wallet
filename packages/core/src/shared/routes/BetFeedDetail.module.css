@@ -329,7 +329,7 @@
 /* The held line under Bet and the "You bet" lines on Result. */
 /* The Bet tab: the outcome list, the line under it, the status slot and
    what this wallet holds, 8px apart. */
-.betPanel {
+.buyPanel {
     display: flex;
     flex-direction: column;
     gap: var(--xc-space-2);

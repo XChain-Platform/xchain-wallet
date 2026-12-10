@@ -16,7 +16,7 @@ const messages = {
     'airdrop.summary.addresses': '{count} {count, plural, one {endereço} other {endereços}}',
     'airdrop.summary.each': '{amount} {tick} para cada um',
     'airdrop.action.reviewRecipients': 'Revisar destinatários',
-    'airdrop.otherChain.notice': 'Antes de aprovar: {count, plural, one {# endereço} other {# endereços}} desta lista {count, plural, one {pertence} other {pertencem}} a outra rede de moedas, portanto a distribuição não poderá ser entregue {count, plural, one {a ele} other {a eles}}.',
+    'airdrop.otherChain.paidNotice': 'Antes de aprovar: {count, plural, one {# endereço} other {# endereços}} desta lista {count, plural, one {pertence} other {pertencem}} a outra rede de moedas. A rede ainda credita esta distribuição {count, plural, one {a ele} other {a eles}} e cobra de você por {count, plural, one {ele} other {eles}}.',
     'airdrop.from.networkHelp': 'A blockchain em que a distribuição é registrada. O endereço de origem, o token, os destinatários e as taxas ficam nesta rede.',
     'airdrop.from.addressHelp': 'O endereço que envia a distribuição. Ele precisa ter o token e paga as taxas.',
     'airdrop.section.airdrop': 'Distribuição',

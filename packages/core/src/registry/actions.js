@@ -24,11 +24,15 @@
 //      not which forms the UI renders. Bound to the manifest's
 //      userEncodable-without-walletForm slice by the same conformance guard.
 
+import { BETTING_ACTIONS, BETTING_REFUSED_ACTIONS } from '../shared/bettingProtocol.js';
+
 export const COMMON_ACTIONS = /** @type {const} */ ([
     'ADDRESS',
     'AIRDROP',
     'BATCH',
-    'BET',
+    // The betting family (shared/bettingProtocol.js), absent where the build
+    // hides the surface.
+    ...BETTING_ACTIONS,
     'BROADCAST',
     'CALLBACK',
     'COINPAY',
@@ -312,8 +316,12 @@ export const DEX_ACTIONS = Object.freeze(['ORDER', 'SWAP']);
  * @returns {boolean}
  */
 export function isActionOfferedInBuild(action, { hasDexSurface = true } = {}) {
+    const name = String(action || '').trim().toUpperCase();
+    // A family the build compiled out with its surface is never offered,
+    // whatever the caller says about DEX (shared/bettingProtocol.js).
+    if (BETTING_REFUSED_ACTIONS.includes(name)) return false;
     if (hasDexSurface !== false) return true;
-    return !DEX_ACTIONS.includes(String(action || '').trim().toUpperCase());
+    return !DEX_ACTIONS.includes(name);
 }
 
 /**
@@ -329,7 +337,8 @@ export function isActionOfferedInBuild(action, { hasDexSurface = true } = {}) {
  */
 export function isActionDataOfferedInBuild({ action, params } = {}, build = {}) {
     if (!isActionOfferedInBuild(action, build)) return false;
-    if (build.hasDexSurface !== false) return true;
+    const dexHidden = build.hasDexSurface === false;
+    if (!dexHidden && BETTING_REFUSED_ACTIONS.length === 0) return true;
     if (String(action || '').trim().toUpperCase() !== 'BATCH') return true;
     const texts = Object.values(params || {}).flat().filter((v) => typeof v === 'string');
     for (const text of texts) {
@@ -337,7 +346,8 @@ export function isActionDataOfferedInBuild({ action, params } = {}, build = {}) 
             // Skip any pasted BATCH|<version>| prefix so the real first leg is read.
             const fields = leg.split('|').map((f) => f.replace(/["'\s]/g, '').toUpperCase());
             while (fields[0] === 'BATCH') fields.splice(0, 2);
-            if (DEX_ACTIONS.includes(fields[0])) return false;
+            if (dexHidden && DEX_ACTIONS.includes(fields[0])) return false;
+            if (BETTING_REFUSED_ACTIONS.includes(fields[0])) return false;
         }
     }
     return true;

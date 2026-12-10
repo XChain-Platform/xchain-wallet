@@ -23,7 +23,7 @@ const messages = {
     'airdrop.summary.addresses': "{count} {count, plural, one {주소} other {주소}}",
     'airdrop.summary.each': "{amount} {tick}씩",
     'airdrop.action.reviewRecipients': "수신자 검토",
-    'airdrop.otherChain.notice': "승인하기 전: 이 목록의 {count, plural, one {주소 #개가} other {주소 #개가}} 다른 코인 네트워크에 {count, plural, one {속해 있어} other {속해 있어}} 에어드랍을 {count, plural, one {해당 주소에 전달할 수 없습니다} other {해당 주소들에 전달할 수 없습니다}}.",
+    'airdrop.otherChain.paidNotice': '승인하기 전: 이 목록의 {count, plural, one {주소 #개가} other {주소 #개가}} 다른 코인 네트워크에 {count, plural, one {속해 있습니다} other {속해 있습니다}}. 네트워크는 {count, plural, one {해당 주소} other {해당 주소들}}에도 에어드랍을 적립하고 {count, plural, one {그 주소만큼} other {그 주소들만큼}} 사용자에게 청구합니다.',
     'airdrop.from.networkHelp': "에어드랍이 기록되는 체인입니다. 보내는 주소, 토큰, 수신자와 수수료가 모두 이 네트워크에 있어야 합니다.",
     'airdrop.from.addressHelp': "에어드랍을 보내는 주소입니다. 토큰을 보유하고 수수료를 지불해야 합니다.",
     'airdrop.section.airdrop': "에어드랍",

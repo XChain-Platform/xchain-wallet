@@ -27,6 +27,7 @@ repo="$(cd "$pkg/../.." && pwd)"
 project="$pkg/ios/App/App.xcodeproj"
 outdir="$pkg/screenshots"
 bundle_id="io.xchain.wallet.ios"
+watch_bundle_id="io.xchain.wallet.ios.watch"
 
 # Defaults chosen as the LARGEST current iPhone and iPad, because App Store
 # Connect derives smaller sizes from the largest set but never the reverse.
@@ -39,6 +40,8 @@ else
     devices=("iPhone 17 Pro Max" "iPad Pro 13-inch (M5)")
     duo_devices=("XC iPhone Duo")
     capture_watches=1
+    # WATCH_ONLY=1 re-shoots just the two watch sets, for a watch-only fix.
+    if [ "${WATCH_ONLY:-}" = "1" ]; then devices=(); duo_devices=(); fi
 fi
 
 if [ ! -d "$project" ]; then
@@ -47,13 +50,13 @@ if [ ! -d "$project" ]; then
     exit 1
 fi
 
-# The listing must show the app users actually get, which is the `store`
-# profile with its store CSP and no sourcemaps. If `HIDDEN_SURFACES.store`
-# ever hides a surface, a `default` screenshot would advertise a feature the
-# shipped app lacks; today both profiles carry the same product surfaces.
+# The listing must show the app users actually get, which is the
+# `apple-store` profile: the store CSP, no sourcemaps, and no betting surface
+# (operator ruling 2026-12-09, after App Review 2.5.19). A `default` or
+# `store` screenshot could advertise betting, which the shipped app lacks.
 if [ "${SKIP_BUILD:-}" != "1" ]; then
-    echo "screenshots: building the web shell at the store profile"
-    ( cd "$repo" && XCHAIN_BUILD_PROFILE=store pnpm --filter @xchain-wallet/web build >/dev/null )
+    echo "screenshots: building the web shell at the apple-store profile"
+    ( cd "$repo" && XCHAIN_BUILD_PROFILE=apple-store pnpm --filter @xchain-wallet/web build >/dev/null )
     ( cd "$repo" && pnpm --filter @xchain-wallet/mobile sync:ios >/dev/null )
 fi
 
@@ -65,19 +68,19 @@ fi
 # a surface the shipped store build compiles out, which is the exact §2.3
 # problem the profile exists to prevent, and nothing about the screenshots
 # looked wrong. A wrong-profile set is worse than no set.
-# Since 2026-10-09 the store build hides no surface; this check remains the
-# guard for its CSP, sourcemap setting and any future registry change.
+# Since 2026-12-09 the App Store build hides the betting surface; this check
+# is the guard for that, its CSP, sourcemap setting and any registry change.
 stamp="$pkg/www/build-profile.txt"
 if [ ! -f "$stamp" ]; then
     echo "screenshots: no build-profile stamp at $stamp; the bundle was never staged" >&2
     exit 1
 fi
 profile="$(tr -d '[:space:]' < "$stamp")"
-if [ "$profile" != "store" ]; then
+if [ "$profile" != "apple-store" ]; then
     echo "screenshots: staged bundle is profile '$profile', refusing to shoot a listing set." >&2
-    echo "  A '$profile' build has the wrong CSP, sourcemap setting and profile stamp." >&2
-    echo "  Re-run without SKIP_BUILD=1, or stage a store build by hand:" >&2
-    echo "    XCHAIN_BUILD_PROFILE=store pnpm --filter @xchain-wallet/web build" >&2
+    echo "  A '$profile' build has the wrong surfaces, CSP, sourcemap setting or profile stamp." >&2
+    echo "  Re-run without SKIP_BUILD=1, or stage an apple-store build by hand:" >&2
+    echo "    XCHAIN_BUILD_PROFILE=apple-store pnpm --filter @xchain-wallet/web build" >&2
     echo "    pnpm --filter @xchain-wallet/mobile sync:ios" >&2
     exit 1
 fi
@@ -187,6 +190,8 @@ done
 if [ "$capture_watches" = 1 ]; then
     for watch_case in "XC Watch 49mm:422:514" "XC Watch 41mm:352:430"; do
         IFS=: read -r watch_name watch_width watch_height <<< "$watch_case"
+        # WATCH_ONLY_NAME="41mm" re-shoots a single watch size.
+        case "$watch_name" in *"${WATCH_ONLY_NAME:-}"*) ;; *) continue ;; esac
         pair_data="$(xcrun simctl list pairs -j | WATCH_NAME="$watch_name" node -e '
             const data = JSON.parse(require("fs").readFileSync(0));
             const matches = Object.entries(data.pairs || {}).filter(([, p]) =>
@@ -202,22 +207,59 @@ if [ "$capture_watches" = 1 ]; then
         watch_slug="$(echo "$watch_name" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-')"
         watch_dest="$outdir/$watch_slug"
         rm -rf "$watch_dest"; mkdir -p "$watch_dest"
-        xcrun simctl pair_activate "$pair_id"
+        # Already-active is the normal state on a second run and exits nonzero.
+        xcrun simctl pair_activate "$pair_id" >/dev/null 2>&1 || true
         xcrun simctl boot "$phone_udid" >/dev/null 2>&1 || true
         xcrun simctl boot "$watch_udid" >/dev/null 2>&1 || true
         xcrun simctl bootstatus "$phone_udid" -b >/dev/null
         xcrun simctl bootstatus "$watch_udid" -b >/dev/null
         xcrun simctl uninstall "$phone_udid" "$bundle_id" >/dev/null 2>&1 || true
 
+        xcrun simctl status_bar "$watch_udid" override --time 9:41 >/dev/null 2>&1 \
+            || echo "screenshots: the watch status bar could not be pinned to 9:41" >&2
+
+        # The phone harness alone leaves the watch on its clock face: nothing
+        # installs or opens the watch app, so a bare `simctl io screenshot`
+        # photographs the time. Build once, install the embedded watch app, and
+        # launch it afresh before every shot so each image is the running app.
+        watch_dd="${WATCH_DERIVED_DATA:-$repo/tmp/screenshots-watch-dd}"
         result="$(mktemp -d)/run.xcresult"
-        xcodebuild test -project "$project" -scheme AppUITests -destination "id=$phone_udid" \
-            -resultBundlePath "$result" -only-testing:AppUITests/ScreenshotTests/testCaptureListingScreenshots \
+        xcodebuild build-for-testing -project "$project" -scheme AppUITests -destination "id=$phone_udid" \
+            -derivedDataPath "$watch_dd" > "$watch_dest/build.log" 2>&1 \
+            || { echo "screenshots: build failed; see $watch_dest/build.log" >&2; exit 1; }
+        watch_app="$watch_dd/Build/Products/Debug-iphonesimulator/App.app/Watch/WatchApp.app"
+        [ -d "$watch_app" ] || { echo "screenshots: no embedded watch app at $watch_app" >&2; exit 1; }
+        # The companion installer can race the phone app's reinstall and answer
+        # "Uninstall requested"; retry until the watch app is really there.
+        for attempt in 1 2 3 4 5 6; do
+            xcrun simctl install "$watch_udid" "$watch_app" >/dev/null 2>&1 && break
+            [ "$attempt" = 6 ] && { echo "screenshots: could not install the watch app" >&2; exit 1; }
+            sleep 5
+        done
+        xcrun simctl launch --terminate-running-process "$watch_udid" "$watch_bundle_id" >/dev/null
+        xcodebuild test-without-building -project "$project" -scheme AppUITests -destination "id=$phone_udid" \
+            -derivedDataPath "$watch_dd" -resultBundlePath "$result" \
+            -only-testing:AppUITests/ScreenshotTests/testCaptureListingScreenshots \
             > "$watch_dest/xcodebuild.log" 2>&1 &
         harness_pid=$!
-        for scene in 01-balances 02-receive 03-send 04-settings; do
-            while kill -0 "$harness_pid" 2>/dev/null && ! grep -Fq "SCREENSHOT: $scene" "$watch_dest/xcodebuild.log"; do sleep 1; done
-            grep -Fq "SCREENSHOT: $scene" "$watch_dest/xcodebuild.log" || break
+        # The phone harness paces the loop with its four SCREENSHOT cues
+        # (01-balances ... 04-settings); each cue shoots one watch scene. The
+        # watch has no Send or Settings shot: the set is balances in list view,
+        # balances in coin view, receive and a token detail. The watch cannot be
+        # tapped from a script, so a DEBUG launch argument opens each real screen.
+        for cue_scene in 01-balances:01-balances-list:balances 02-receive:02-balances-coins:coins 03-send:03-receive:receive 04-settings:04-token-detail:token; do
+            IFS=: read -r cue scene start_screen <<< "$cue_scene"
+            while kill -0 "$harness_pid" 2>/dev/null && ! grep -Fq "SCREENSHOT: $cue" "$watch_dest/xcodebuild.log"; do sleep 1; done
+            grep -Fq "SCREENSHOT: $cue" "$watch_dest/xcodebuild.log" || break
+            # A phone-app reinstall can make the companion service drop the watch app.
+            xcrun simctl get_app_container "$watch_udid" "$watch_bundle_id" >/dev/null 2>&1 \
+                || xcrun simctl install "$watch_udid" "$watch_app" >/dev/null 2>&1 || true
+            xcrun simctl launch --terminate-running-process "$watch_udid" "$watch_bundle_id" \
+                -WatchStartScreen "$start_screen" >/dev/null
+            sleep 12
             xcrun simctl io "$watch_udid" screenshot "$watch_dest/$scene.png"
+            # App Store Connect refuses an alpha channel on a screenshot.
+            magick "$watch_dest/$scene.png" -background black -alpha remove -alpha off "$watch_dest/$scene.png"
         done
         set +e; wait "$harness_pid"; status=$?; set -e
         if [ "$status" -ne 0 ]; then
@@ -257,7 +299,7 @@ const pinPath = join(outdir, 'capture-pin.json');
 const pin = JSON.parse(readFileSync(pinPath));
 const cases = [['xc-watch-49mm', 422, 514], ['xc-watch-41mm', 352, 430]];
 for (const [dir, width, height] of cases) {
-    for (const scene of ['01-balances', '02-receive', '03-send', '04-settings']) {
+    for (const scene of ['01-balances-list', '02-balances-coins', '03-receive', '04-token-detail']) {
         const name = `${dir}/${scene}.png`;
         const bytes = readFileSync(join(outdir, name));
         const header = pngHeader(bytes);

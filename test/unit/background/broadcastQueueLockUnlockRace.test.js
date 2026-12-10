@@ -32,7 +32,7 @@ const W = 'w1';
 const KEY = 'xchain.broadcastQueue';
 const SIGNED_E = signedTxFor({ inputs: [{ type: 'p2wpkh' }] });
 const SIGNED_F = signedTxFor({
-    inputs: [{ type: 'p2wpkh' }],
+    inputs: [{ type: 'p2wpkh', txid: '02'.repeat(32) }],
     outputs: [{ script: `0014${'dd'.repeat(20)}`, value: 89_000 }],
 });
 
@@ -121,7 +121,7 @@ function openVault(table, hold = null) {
  * the host gets its own adapter and state, which is the per-host negative control.
  */
 function makeHost({ vault, broadcastTx, store }) {
-    const tracker = trackerFor(SIGNED_E.prevouts, networks.regtest);
+    const tracker = trackerFor([...SIGNED_E.prevouts, ...SIGNED_F.prevouts], networks.regtest);
     const sdk = {
         encoder: { broadcastTx, getUTXOs: tracker.getUTXOs },
         wallet: { getBitcoinNetwork: () => networks.regtest },

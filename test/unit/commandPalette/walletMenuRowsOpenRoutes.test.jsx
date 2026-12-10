@@ -107,13 +107,15 @@ const read = (path) => readFileSync(join(process.cwd(), path), 'utf8');
 const SHELLS = [
     {
         name: 'web',
-        files: ['packages/web/src/App.jsx', 'packages/web/src/surfaces/dex.jsx'],
+        // The default profile mounts the betting surface; the apple-store
+        // profile swaps it for betting.hidden.jsx and drops the menu row.
+        files: ['packages/web/src/App.jsx', 'packages/web/src/surfaces/dex.jsx', 'packages/web/src/surfaces/betting.jsx'],
         handler: 'handleMenuSelect',
         opens: 'palette.navigate(view);',
     },
     {
         name: 'desktop',
-        files: ['packages/desktop/renderer/App.jsx'],
+        files: ['packages/desktop/renderer/App.jsx', 'packages/web/src/surfaces/betting.jsx'],
         handler: 'handleShellSelect',
         opens: 'palette.navigate(view);',
     },
@@ -213,7 +215,10 @@ describe('grouped full menu', () => {
         });
 
         it.each(ROWS.map((row) => row.id).filter((id) => id !== 'home'))(`${shell.name}: mounts the %s route`, (id) => {
-            const mounted = sources.some((source) => source.includes(`unlockedView === '${id}'`));
+            // A surface module after the App.jsx (dex.jsx, betting.jsx) may route
+            // through renderRoute(view), so it mounts a view as `view === 'id'`.
+            const mounted = sources.some((source, index) => source.includes(`unlockedView === '${id}'`)
+                || (index > 0 && source.includes(`view === '${id}'`)));
             expect(mounted, `${shell.name} renders ${id}`).toBe(true);
         });
 

@@ -18,12 +18,14 @@
 // Rule (chosen to keep `version` monotonic across each release cut):
 //
 //     wallet M.m.p             →  M.m.p       (stable, 3 segments)
-//     wallet M.m.p-{rc,beta}.N →  0.M.m.N     (prerelease, 4 segments)
+//     wallet M.m.p-{rc,beta}.N →  0.M.m.(p*100+N) (prerelease, 4 segments)
 //     wallet M.m.p-respin.N    →  M.m.p.N     (respin, 4 segments)
 //
 // Properties:
 //  - Prereleases sort below their stable release for the wallet's supported
 //    release trains, including the current 0.MINOR.PATCH train.
+//  - Prereleases remain unique and ordered across patches when the patch is
+//    0–654 and the lane number is 1–99.
 //  - A respin adds a positive fourth segment, so it sorts above stable.
 //  - Successive candidates and respins increase with N.
 //
@@ -80,6 +82,12 @@ export function deriveExtensionVersion(walletVersion) {
         throw new Error(`deriveExtensionVersion: ${lane}-number must be at least 1`);
     }
     if (lane === 'respin') return [...base, laneNumber].join('.');
+    if (laneNumber > 99) {
+        throw new Error(`deriveExtensionVersion: ${lane}-number must be at most 99`);
+    }
+    if (base[2] > 654) {
+        throw new Error(`deriveExtensionVersion: patch must be at most 654 for a ${lane} prerelease`);
+    }
 
-    return [0, base[0], base[1], laneNumber].join('.');
+    return [0, base[0], base[1], base[2] * 100 + laneNumber].join('.');
 }

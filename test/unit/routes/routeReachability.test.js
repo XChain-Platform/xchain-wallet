@@ -24,6 +24,8 @@ import {
     WALLET_MENU_GROUPS,
     WALLET_TAB_BAR_IDS,
 } from '../../../packages/core/src/shared/walletMenu.js';
+import { BETTING_VIEWS, BETTING_WALLET_MENU_ROWS } from '../../../packages/core/src/shared/bettingSurface.js';
+import * as HIDDEN_BETTING from '../../../packages/core/src/shared/bettingSurface.hidden.js';
 
 const read = (path) => readFileSync(join(process.cwd(), path), 'utf8');
 
@@ -41,9 +43,15 @@ const IN_PAGE_LINKS = {
     settings: ['connected-sites'],
 };
 
+// The default profile's shells. Web and the direct-download desktop renderer
+// both mount the betting surface (web/src/surfaces/betting.jsx), so its
+// routes count here; the apple-store profile swaps in betting.hidden.jsx,
+// which the Apple case below reads instead.
+const BETTING_SURFACE = 'packages/web/src/surfaces/betting.jsx';
+const BETTING_SURFACE_HIDDEN = 'packages/web/src/surfaces/betting.hidden.jsx';
 const SHELLS = [
-    { name: 'web', files: ['packages/web/src/App.jsx', 'packages/web/src/surfaces/dex.jsx'] },
-    { name: 'desktop', files: ['packages/desktop/renderer/App.jsx'] },
+    { name: 'web', files: ['packages/web/src/App.jsx', 'packages/web/src/surfaces/dex.jsx', BETTING_SURFACE] },
+    { name: 'desktop', files: ['packages/desktop/renderer/App.jsx', BETTING_SURFACE] },
     { name: 'extension', files: ['packages/extension/src/popup/App.jsx'] },
 ];
 
@@ -58,12 +66,20 @@ const BLOCK_RE = /if \(\s*unlockedView (?:===|!==) '[a-z0-9-]+'/g;
 // calls it, never to the block it happens to sit after.
 const HELPER_RE = /const (render[A-Z]\w*) = \(/g;
 
-/** The route switch of one source file: the IIFE in an App.jsx, or a whole surface module. */
+// A surface module whose renderRoute(view) takes the view as an argument
+// (betting.jsx) opens its blocks with `if (view === 'x')`. Only whole surface
+// modules read this form; an App.jsx route switch keeps `unlockedView`.
+const SURFACE_BLOCK_RE = /if \(\s*(?:unlockedView|view) (?:===|!==) '[a-z0-9-]+'/g;
+
+/**
+ * The route switch of one source file: the IIFE in an App.jsx, or a whole
+ * surface module, with the block and condition patterns that read it.
+ */
 function routeSwitch(source) {
     const start = source.indexOf('const routeNode = (() => {');
-    if (start < 0) return source;
+    if (start < 0) return { body: source, blockRe: SURFACE_BLOCK_RE, viewRe: /\b(?:unlockedView|view) === '([a-z0-9-]+)'/g };
     const end = source.indexOf('})();', start);
-    return source.slice(start, end);
+    return { body: source.slice(start, end), blockRe: BLOCK_RE, viewRe: /unlockedView === '([a-z0-9-]+)'/g };
 }
 
 /** Edges source view -> target view, read block by block from the route switch. */
@@ -79,8 +95,8 @@ function tapEdges(files) {
         return targets;
     };
     for (const file of files) {
-        const body = routeSwitch(read(file));
-        const starts = [...body.matchAll(BLOCK_RE)].map((match) => match.index);
+        const { body, blockRe, viewRe } = routeSwitch(read(file));
+        const starts = [...body.matchAll(blockRe)].map((match) => match.index);
         // Each helper runs from its definition to the next route block.
         const helpers = [...body.matchAll(HELPER_RE)].map((match) => {
             const end = starts.find((at) => at > match.index) ?? body.length;
@@ -101,7 +117,7 @@ function tapEdges(files) {
             // The `!== 'home'` guard returns RouteNotFound; what follows it is Home.
             const sources = condition.includes("!== 'home'")
                 ? ['home']
-                : [...condition.matchAll(/unlockedView === '([a-z0-9-]+)'/g)].map((match) => match[1]);
+                : [...condition.matchAll(viewRe)].map((match) => match[1]);
             const targets = linksIn(block);
             for (const helper of helpers) {
                 if (new RegExp(`\\b${helper.name}\\(`).test(block)) targets.push(...helper.targets);
@@ -113,12 +129,16 @@ function tapEdges(files) {
     return edges;
 }
 
-function reachable(edges) {
+/**
+ * Every view reachable by taps from the shell's roots. `dropRoots` names menu
+ * rows a profile compiles out (the apple-store build's betting row).
+ */
+function reachable(edges, { dropRoots = [] } = {}) {
     const roots = [
         'home',
         ...WALLET_TAB_BAR_IDS,
         ...WALLET_MENU_GROUPS.flatMap((group) => group.rows.map((row) => row.id)),
-    ];
+    ].filter((id) => !dropRoots.includes(id));
     const seen = new Set(roots);
     const queue = [...roots];
     while (queue.length) {
@@ -172,6 +192,19 @@ describe('every page is linked from somewhere a user can tap', () => {
             expect(ROUTE_REGISTRY[id], id).toBeDefined();
             expect(String(reason).trim(), id).not.toBe('');
         }
+    });
+
+    // The apple-store profile (iOS App Store and the Mac App Store `mas`
+    // target) swaps betting.jsx for betting.hidden.jsx and bettingSurface.js
+    // for its hidden twin, whose menu rows are empty. No bet view may be
+    // reachable there, from the menu or from any link in the shell.
+    it.each(SHELLS.filter((shell) => shell.files.includes(BETTING_SURFACE)))('apple-store $name: no bet view is reachable by taps', (shell) => {
+        const files = shell.files.map((file) => (file === BETTING_SURFACE ? BETTING_SURFACE_HIDDEN : file));
+        const seen = reachable(tapEdges(files), { dropRoots: BETTING_WALLET_MENU_ROWS.map((row) => row.id) });
+        expect(BETTING_VIEWS.length).toBeGreaterThan(0);
+        for (const id of BETTING_VIEWS) expect(seen.has(id), `${id} is reachable in the apple-store ${shell.name} shell`).toBe(false);
+        expect(HIDDEN_BETTING.BETTING_WALLET_MENU_ROWS).toEqual([]);
+        expect(HIDDEN_BETTING.BETTING_VIEWS).toEqual([]);
     });
 
     for (const shell of SHELLS) {

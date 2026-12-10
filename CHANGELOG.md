@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.344.1] - 2026-12-09
+
+### Added
+- The App Store listing has Apple Watch screenshots.
+
+### Changed
+- The App Store builds for iPhone, iPad and Mac leave out betting.
+
 ## [0.344.0] - 2026-11-30
 
 ### Added
@@ -99,6 +107,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Custom servers are checked before they are saved and work under the web wallet's security policy.
 - A screen whose code fails its integrity check shows an in-app card instead of a blank page.
 - Stored airdrop recipients match the way the network compares addresses.
+- Existing-list airdrop notices state that indexed foreign-coin members are credited and charged.
+- Legacy cosigner windows retain the pre-edit policy duration and refuse widened coverage until enough history exists.
+- Receive and dispenser address allocation propagates wallet-read failures and derives index space from one consistent wallet record.
+- Single-WIF import rechecks wallet and address collisions and writes both linked records in one guarded save.
+- Extension prerelease versions encode patch and lane without collisions or decreases across patch releases.
+- A stamped auto-lock disarm leaves state unchanged when its saved arm cannot be read safely.
+- Broadcast admission reuses only the identical signed transaction claim, and Send and coin control refuse unknown or invalid UTXO values instead of treating them as zero.
 
 ### Security
 - Taproot envelope publishes verify both the approved action and the exact payload before any reveal is signed.

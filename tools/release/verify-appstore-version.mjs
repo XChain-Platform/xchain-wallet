@@ -229,10 +229,10 @@ export function bundleIdFromProject(wsRoot = WS_ROOT) {
 }
 
 /**
- * Which rated capabilities the STORE build actually ships.
+ * Which rated capabilities the APP STORE build actually ships.
  *
- * Derived from the same two inputs §16 uses - HIDDEN_SURFACES for the store
- * profile, and the route module that proves the capability exists - so the
+ * Derived from the same two inputs §16 uses - HIDDEN_SURFACES for the
+ * `apple-store` profile, and the route module that proves the capability exists - so the
  * runbook guard and this gate cannot disagree about what is in the binary. A
  * capability is exempt from its declaration only if there is a mechanism that
  * removes it AND that mechanism is on for the store profile; checking the
@@ -246,7 +246,10 @@ export async function shippedCapabilities(wsRoot = WS_ROOT) {
     const registry = await import(
         pathToFileURL(join(wsRoot, 'packages', 'web', 'src', 'surfaces', 'registry.js')).href
     );
-    const hidden = registry.HIDDEN_SURFACES.store ?? [];
+    // The App Store binary is built at the `apple-store` profile (the iPhone
+    // and iPad app and the Mac App Store app), not the `store` profile Google
+    // Play shares; betting is compiled out of it (ruling 2026-12-09).
+    const hidden = registry.HIDDEN_SURFACES['apple-store'] ?? [];
     const all = registry.SURFACES;
     const ships = (surface, evidenceRel) => {
         const compiledOut = all.includes(surface) && hidden.includes(surface);
@@ -584,7 +587,7 @@ export function classifyVersionRecord(record, ships, pinned = null, tag = null) 
             ));
         }
     } else {
-        checks.push(ok('age-gambling', 'the betting lane is compiled out of the store profile'));
+        checks.push(ok('age-gambling', 'the betting lane is compiled out of the apple-store profile'));
     }
 
     // --- where the version stands ----------------------------------------

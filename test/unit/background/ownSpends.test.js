@@ -79,7 +79,7 @@ const SOURCE_UTXOS = [
     { txid: 'cc'.repeat(32), vout: 1, value: 50000 },
 ];
 
-function makeHost() {
+function makeHost(sourceUtxos = SOURCE_UTXOS) {
     return createBackgroundHost({
         broadcastQueueStorage: null,
         signThrottleStorage: null,
@@ -125,7 +125,7 @@ function makeHost() {
                 encoder: {
                     broadcastTx: broadcastTxMock,
                     createTx: createTxMock,
-                    getUTXOs: async () => ({ utxos: SOURCE_UTXOS.map((row) => ({ ...row })) }),
+                    getUTXOs: async () => ({ utxos: sourceUtxos.map((row) => ({ ...row })) }),
                 },
             }),
         },
@@ -679,6 +679,22 @@ describe('the available line on the Send form', () => {
         expect(await available(host)).toBe('50000');
     });
 
+    it.each([
+        ['a missing', undefined],
+        ['a fractional number', 0.001],
+        ['a fractional string', '0.001'],
+        ['a negative', -5],
+    ])('keeps the whole balance when a free coin has %s value', async (_label, value) => {
+        queueTheSend();
+        const free = { ...SOURCE_UTXOS[1] };
+        if (value === undefined) delete free.value;
+        else free.value = value;
+        const host = makeHost([SOURCE_UTXOS[0], free]);
+
+        await host.handle(sendRequest('psbt-a', 'recipient-one', '0.0003'));
+        expect(await available(host)).toBe('150000');
+    });
+
     it('offers nothing while other sends hold every coin', async () => {
         queueTheSend();
         sendTokenMock.mockResolvedValueOnce({ txid: 'tx-c' });
@@ -715,6 +731,17 @@ describe('claims kept in a store', () => {
 
         const after = createOwnSpendLedger({ store });
         await expect(after.claim('bitcoin-mainnet', coin)).rejects.toMatchObject({ name: 'InputsAlreadySpentError' });
+    });
+
+    it('permits identical signed bytes after a worker restart strands their claim', async () => {
+        const store = memoryStore();
+        const before = createOwnSpendLedger({ store });
+        await before.claim('bitcoin-mainnet', coin, { txid: 'signed-a' });
+
+        const after = createOwnSpendLedger({ store });
+        await expect(after.claim('bitcoin-mainnet', coin, { txid: 'signed-a' })).resolves.toBeTruthy();
+        await expect(after.claim('bitcoin-mainnet', coin, { txid: 'signed-b' }))
+            .rejects.toMatchObject({ name: 'InputsAlreadySpentError' });
     });
 
     it('keeps a claim made while the stored claims are still loading', async () => {

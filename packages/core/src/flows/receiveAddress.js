@@ -31,7 +31,7 @@ import { hardwareWalletRecord, refuseHardwareWallet } from './hardwareWallet.js'
 import { HardwareAddressMismatchError } from './verifyReceiveAddress.js';
 import {
     defaultAddressTypeForAccount,
-    indexSpaceSharedForAccount,
+    indexSpaceSharedForAccountFormat,
 } from './_addressIndexSpace.js';
 import { sdkSupportedAddressTypes } from './sdkAddressTypes.js';
 import { assertSignerOwnsAccount } from './addressCustody/accountCustody.js';
@@ -176,16 +176,11 @@ async function deriveReceiveAddress({
     if (!descriptor) {
         throw new Error(`receiveAddress: unknown chain "${chainId}"`);
     }
-    let walletFormat;
-    let walletOrigin;
-    let walletRecord = null;
-    try {
-        walletRecord = await vault.wallets?.get(walletId);
-        walletFormat = walletRecord?.format;
-        walletOrigin = walletRecord?.origin;
-    } catch {
-        walletFormat = undefined;
-    }
+    const walletRecord = typeof vault.wallets?.get === 'function'
+        ? await vault.wallets.get(walletId)
+        : null;
+    const walletFormat = walletRecord?.format;
+    const walletOrigin = walletRecord?.origin;
     // A demo wallet's addresses never go to an explorer: the demo now lands
     // on mainnet, so the "ever funded?" probe would hand a throwaway address
     // to a public mainnet explorer. Unknown funding takes the fresh frontier.
@@ -226,7 +221,7 @@ async function deriveReceiveAddress({
             `receiveAddress: addressType "${type}" not supported on ${chainId}`,
         );
     }
-    const sharedIndexSpace = await indexSpaceSharedForAccount(vault, walletId, {
+    const sharedIndexSpace = indexSpaceSharedForAccountFormat(walletFormat, {
         account, addresses: allAddresses, signerKind: providedSigner?.kind,
     });
     const held = new Set();

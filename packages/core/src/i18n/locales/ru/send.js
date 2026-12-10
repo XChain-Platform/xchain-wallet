@@ -63,6 +63,7 @@ const messages = {
     "send.advanced.dustTitle": "Ниже порога пыли в {sats} сатоши",
     "send.advanced.summaryLabel": "Сводка по контролю монет",
     "send.advanced.selectedTotal": "Итого выбрано",
+    'send.advanced.valueUnknown': 'Значение неизвестно',
     "send.advanced.approxChange": "Примерная сдача",
     "send.advanced.changeHelp": "Адрес, на который вернется остаток собственной монеты сети. При автоматическом выборе остаток возвращается на адрес отправителя или на новый адрес, если включена ротация адресов сдачи.",
     "send.advanced.freshChange": "новый адрес",

@@ -176,7 +176,10 @@ xr_list_update_info() {
 # The build profiles a release may contain (rails §3 owns the
 # list). Adding a third is a spec change, not an implementation choice,
 # because every reader of a manifest has to know what the name means.
-XR_PROFILES=(default store)
+#
+# `apple-store` (operator ruling 2026-12-09) is `store` less the betting
+# surface, for the two Apple App Store apps only.
+XR_PROFILES=(default store apple-store)
 
 # The RELEASE SETS a declaration row can belong to (§7.5).
 #
@@ -428,7 +431,9 @@ xr_assert_store_profile_buildable() {
     here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     while IFS= read -r name; do
         [[ -z "$name" ]] && continue
-        [[ "$(xr_profile_for "$name" "$expected")" == "store" ]] && has_store=1
+        case "$(xr_profile_for "$name" "$expected")" in
+            store|apple-store) has_store=1 ;;
+        esac
     done < <(xr_list_artifacts "$dir" | grep .)
     [[ "$has_store" -eq 0 ]] && return 0
 

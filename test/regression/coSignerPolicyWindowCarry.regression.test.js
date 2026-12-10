@@ -8,9 +8,8 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// Regression: a policy edit keeps the agent account's spending window. A cap
-// removed and added back still counts the approvals made before, and a new
-// window length re-reads the kept entries against the new hours.
+// Regression: Preserve counted approvals across policy edits, and refuse a widened
+// window until the stored history spans its duration.
 
 import { describe, it, expect } from 'vitest';
 import { updateCoSignerAccount } from '../../packages/core/src/flows/updateCoSignerAccount.js';
@@ -46,11 +45,12 @@ async function openVaultWithAccount() {
 
 async function seedWindow(vault, id, ages) {
     const entries = ages.map((age) => ({ t: NOW - age, action: 'SEND', tick: 'XCHAIN', amount: '1', txid: null }));
-    await createVaultWindowPersistence(vault, id).write({ version: 1, entries, lastSeen: NOW - 1000 });
+    await createVaultWindowPersistence(vault, id, {}, { now: () => NOW })
+        .write({ version: 1, entries, lastSeen: NOW - 1000 });
 }
 
 async function setPolicy(vault, id, policy) {
-    await updateCoSignerAccount({ vault, id, patch: { policy } });
+    await updateCoSignerAccount({ vault, id, patch: { policy }, now: () => NOW });
     return vault.coSignerAccounts.get(id);
 }
 
@@ -97,7 +97,7 @@ describe('agent account spending window across policy edits', () => {
         expect(await windowCount(vault, stored)).toBe(1);
     });
 
-    it('counts kept entries inside a lengthened window', async () => {
+    it('refuses a lengthened window until retained history spans it', async () => {
         const { vault, record } = await openVaultWithAccount();
         await seedWindow(vault, record.id, [10 * HOUR, 60 * HOUR]);
 
@@ -106,6 +106,6 @@ describe('agent account spending window across policy edits', () => {
             maxPerWindow: { hours: 48, maxActions: 1 },
         });
 
-        expect(await windowCount(vault, stored)).toBe(1);
+        await expect(windowCount(vault, stored)).rejects.toThrow(/does not span/);
     });
 });

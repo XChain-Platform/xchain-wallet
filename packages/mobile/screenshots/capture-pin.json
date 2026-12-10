@@ -2,11 +2,11 @@
     "_comment": "Written by tools/release/verify-listing-assets.mjs (--write --set ios), normally from the end of a successful packages/mobile/scripts/screenshots.sh run. Records WHICH BUILD the store listing images depict, which their pixel dimensions cannot say. Do not hand-edit: a pin that was not written by a capture is a claim about a capture nobody watched.",
     "set": "ios",
     "capturedFrom": {
-        "commit": "88f36c7fa8130bdb2ebb9c19c5b638e67b855f44",
-        "version": "0.342.1",
-        "how": "derived"
+        "commit": "d2471c3bbe199bf01a499f6933cfc96e869d91a6",
+        "version": "0.344.0",
+        "how": "capture"
     },
-    "observedAt": "2026-11-19T17:01:35.783Z",
+    "observedAt": "2026-12-09T15:39:23.827Z",
     "assets": {
         "iphone-17-pro-max/01-balances.png": {
             "sha256": "4fdca312dc3e56472065ece0400d0928c62a19ef24ed2f12ee53900108aca999",
@@ -55,6 +55,54 @@
             "width": 2064,
             "height": 2752,
             "shows": "iPad 13\": Settings"
+        },
+        "xc-watch-49mm/01-balances-list.png": {
+            "sha256": "eaa088168cb17102d79f2ca12e789f6b25e60e92157dded54df9f812ace930dc",
+            "width": 422,
+            "height": 514,
+            "shows": "Watch Ultra 4 49mm: 01-balances-list"
+        },
+        "xc-watch-49mm/02-balances-coins.png": {
+            "sha256": "cce9d6316e9eab862b73b8b18e81a7e2bb85c1bd86460712ec8c51323b992c15",
+            "width": 422,
+            "height": 514,
+            "shows": "Watch Ultra 4 49mm: 02-balances-coins"
+        },
+        "xc-watch-49mm/03-receive.png": {
+            "sha256": "22f6a4a6f491282f24e085e5a8735cff2c4f3221d4cf8324af2399384747b167",
+            "width": 422,
+            "height": 514,
+            "shows": "Watch Ultra 4 49mm: 03-receive"
+        },
+        "xc-watch-49mm/04-token-detail.png": {
+            "sha256": "4a85b3ef34e7220bc3d252f5cc5efd6201bccd523e3bc445c1af417380a7cde4",
+            "width": 422,
+            "height": 514,
+            "shows": "Watch Ultra 4 49mm: 04-token-detail"
+        },
+        "xc-watch-41mm/01-balances-list.png": {
+            "sha256": "655c586920a3d2433b5a9ebab2b2c7f8d036f431f5a7bea3e47aa61bd5a8ab2b",
+            "width": 352,
+            "height": 430,
+            "shows": "Watch Series 9 41mm: 01-balances-list"
+        },
+        "xc-watch-41mm/02-balances-coins.png": {
+            "sha256": "bcda09a9bc9fd9f86dcda5d134d0d42d26f60063d3d276489679b086bce20a86",
+            "width": 352,
+            "height": 430,
+            "shows": "Watch Series 9 41mm: 02-balances-coins"
+        },
+        "xc-watch-41mm/03-receive.png": {
+            "sha256": "96d4831dd247f73dc3fccedb727044536bd1564890e801933fc4e705881c1b28",
+            "width": 352,
+            "height": 430,
+            "shows": "Watch Series 9 41mm: 03-receive"
+        },
+        "xc-watch-41mm/04-token-detail.png": {
+            "sha256": "6218996f1a0f7dbad3e55849cbef378dca8ac387dc03c507e165054d6e21a586",
+            "width": 352,
+            "height": 430,
+            "shows": "Watch Series 9 41mm: 04-token-detail"
         }
     }
 }

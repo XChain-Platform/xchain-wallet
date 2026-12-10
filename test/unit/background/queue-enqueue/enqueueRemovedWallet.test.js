@@ -108,6 +108,9 @@ describe('a renderer enqueue for a removed wallet', () => {
         expect(res.error.message).toMatch(/wallet was removed/);
         expect(idsInBlob(h.saves)).not.toContain(GONE);
         expect((await h.call('broadcast.queue.list', { walletId: GONE })).result).toEqual([]);
+
+        const kept = await h.enqueue(KEPT);
+        expect(kept.ok, JSON.stringify(kept.error ?? {})).toBe(true);
     });
 
     it('still queues for a wallet that was not removed', async () => {

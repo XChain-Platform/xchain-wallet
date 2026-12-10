@@ -33,7 +33,12 @@ const read = (...p) => readFileSync(join(wsRoot, ...p), 'utf8');
 
 // --- 1. the host route ------------------------------------------------
 
-const hostSrc = read('packages', 'extension', 'src', 'background', 'createBackgroundHost.js');
+// The betting routes live in bettingHostRoutes.js; the host registers them
+// through registerBettingHostRoutes (the apple-store and Mac App Store hosts
+// register none).
+const createHostSrc = read('packages', 'extension', 'src', 'background', 'createBackgroundHost.js');
+assert.match(createHostSrc, /registerBettingHostRoutes\(\{/, 'the host registers the betting routes');
+const hostSrc = read('packages', 'extension', 'src', 'background', 'bettingHostRoutes.js');
 assert.match(hostSrc, /host\.register\('action\.bet\.composeForConfirm'/,
     'the BET compose route is registered');
 assert.match(hostSrc, /sdk\.betting\[builder\]\(req\?\.params\)/,
@@ -64,10 +69,12 @@ for (const route of ['action.createMarket', 'action.placeBet', 'action.resolveMa
 
 // --- 3. all three shells expose the same surface ----------------------
 
+// The web and desktop shells keep their bet wrappers in bettingMessaging.js,
+// which their messaging.js re-exports whole.
 for (const [shell, ...p] of [
     ['extension', 'packages', 'extension', 'src', 'popup', 'messaging.js'],
-    ['web', 'packages', 'web', 'src', 'messaging.js'],
-    ['desktop', 'packages', 'desktop', 'renderer', 'messaging.js'],
+    ['web', 'packages', 'web', 'src', 'bettingMessaging.js'],
+    ['desktop', 'packages', 'desktop', 'renderer', 'bettingMessaging.js'],
 ]) {
     const src = read(...p);
     assert.match(src, /export function composeBetForConfirm\(opts\)/,
@@ -189,10 +196,14 @@ assert.match(actionsSrc, /actionData: \{ action: 'BET', params \}/,
 
 // --- 8. the confirm screen decodes BET rather than falling back --------
 
+// The BET describer is the betting surface's decoder module (an empty twin
+// in the apple-store build); decodeAction calls it before its fallback.
 const decoderSrc = read('packages', 'core', 'src', 'decoder', 'actionDecoder.js');
-assert.match(decoderSrc, /if \(action === 'BET'\)/,
-    'decodeAction has a BET branch, so a BET confirm is not raw params');
-assert.match(decoderSrc, /function decodeBet\(/, 'the BET decoder exists');
+assert.match(decoderSrc, /const bettingDecoded = decodeBettingAction\(action, p, chainSuffix/,
+    'decodeAction asks the BET describer first, so a BET confirm is not raw params');
+const bettingDecoderSrc = read('packages', 'core', 'src', 'decoder', 'bettingDecoder.js');
+assert.match(bettingDecoderSrc, /export function decodeBettingAction\(/, 'the BET decoder exists');
+assert.match(bettingDecoderSrc, /if \(action !== 'BET'\) return null;/, 'the BET decoder answers only BET');
 
 // --- 9. the create form composes through the route, and prices the market ---
 
@@ -248,12 +259,22 @@ for (const route of ['BetFeedDetail', 'OracleConsole', 'CreateBetFeedForm']) {
 
 // --- 11. the shells route the whole family, and BET is authorable --------
 
+// The default web and desktop builds route the family through the betting
+// surface (web/src/surfaces/betting.jsx) their App.jsx mounts; the
+// apple-store build swaps it for an empty twin.
+const bettingSurfaceSrc = read('packages', 'web', 'src', 'surfaces', 'betting.jsx');
 for (const [shell, ...p] of [
     ['extension', 'packages', 'extension', 'src', 'popup', 'App.jsx'],
     ['web', 'packages', 'web', 'src', 'App.jsx'],
     ['desktop', 'packages', 'desktop', 'renderer', 'App.jsx'],
 ]) {
-    const src = read(...p);
+    const appSrc = read(...p);
+    if (shell !== 'extension') {
+        assert.match(appSrc, /useBettingSurface\(\{ unlockedView, setUnlockedView, land: /,
+            `${shell}: App.jsx mounts the betting surface`);
+        assert.match(appSrc, /\.\.\.betting\.menuHandlers/, `${shell}: the menu takes the surface's handlers`);
+    }
+    const src = shell === 'extension' ? appSrc : `${appSrc}\n${bettingSurfaceSrc}`;
     // My bets and My markets (the oracle console) are BetFeedsList tabs that
     // BetFeedsList draws itself, so neither has a component of its own here.
     for (const c of ['BetFeedsList', 'BetFeedDetail', 'CreateBetFeedForm', 'OracleRecord']) {
@@ -287,8 +308,13 @@ for (const [shell, ...p] of [
     const reg = read('packages', 'core', 'src', 'registry', 'actions.js');
     const commonIdx = reg.indexOf('export const COMMON_ACTIONS');
     const protocolIdx = reg.indexOf('export const PROTOCOL_ONLY_ACTIONS');
-    assert.ok(reg.slice(commonIdx, protocolIdx).includes("'BET'"),
+    // COMMON_ACTIONS spreads the betting protocol module's BETTING_ACTIONS,
+    // which names BET in a default build and nothing in the apple-store twin.
+    assert.ok(reg.slice(commonIdx, protocolIdx).includes('...BETTING_ACTIONS'),
         'BET is an authorable action now that it has a form');
+    assert.match(read('packages', 'core', 'src', 'shared', 'bettingProtocol.js'),
+        /export const BETTING_ACTIONS = Object\.freeze\(\['BET'\]\);/,
+        'the betting protocol module names BET for the authoring list');
     assert.ok(!reg.slice(protocolIdx).includes("'BET'"),
         'BET is no longer listed as protocol-only');
 

@@ -203,8 +203,9 @@ assert.match(
 );
 {
     // BET composes host-side through its own route (the builder runs there), so
-    // that route is the only place the flag can enter the previewed PSBT.
-    const host = read('packages', 'extension', 'src', 'background', 'createBackgroundHost.js');
+    // that route is the only place the flag can enter the previewed PSBT. The
+    // betting routes live in bettingHostRoutes.js, which the host calls.
+    const host = read('packages', 'extension', 'src', 'background', 'bettingHostRoutes.js');
     const idx = host.indexOf("host.register('action.bet.composeForConfirm'");
     assert.ok(idx !== -1, 'the BET compose route exists');
     assert.match(

@@ -42,6 +42,7 @@ export class CoSignerAccountNotFoundError extends Error {
  * @property {import('../schemas/coSignerAccount.js').CoSignerAccountPolicy} [patch.policy]
  * @property {Array<{ address?: string, script?: string, maxValue?: number }>} [patch.allowedOutputs]
  * @property {{ name: string, policy: object, allowedOutputs: object[] }} [patch.expectedEditable]
+ * @property {() => number} [now]
  */
 
 /**
@@ -49,17 +50,18 @@ export class CoSignerAccountNotFoundError extends Error {
  * @returns {Promise<import('../schemas/coSignerAccount.js').CoSignerAccount>}
  */
 export async function updateCoSignerAccount(opts = {}) {
-    const { vault, id, patch = {} } = opts;
+    const { vault, id, patch = {}, now } = opts;
+    const readNow = typeof now === 'function' ? now : Date.now;
 
     if (!vault || !vault.coSignerAccounts) throw new Error('updateCoSignerAccount: vault is required');
     if (typeof id !== 'string' || id.length === 0) throw new Error('updateCoSignerAccount: id is required');
 
     // The read-validate-write below holds the account lock so a co-sign decision
     // persisting its window entry cannot overwrite the edit, or be overwritten by it.
-    return withAccountLock(id, () => applyUpdate(vault, id, patch));
+    return withAccountLock(id, () => applyUpdate(vault, id, patch, readNow));
 }
 
-async function applyUpdate(vault, id, patch) {
+async function applyUpdate(vault, id, patch, readNow) {
     const existing = await vault.coSignerAccounts.get(id);
     if (!existing) throw new CoSignerAccountNotFoundError(id);
 
@@ -74,12 +76,18 @@ async function applyUpdate(vault, id, patch) {
         }
     }
 
-    // Keep the spending window across a policy edit (a reset would re-open the
-    // budget, and the entries are the approval record). The kept entries are
-    // re-read against the hours in force at the next decision, so a longer window
-    // counts only what is still stored: an entry the old, shorter window already
-    // pruned is gone, and approvals made while no cap was set were never recorded.
+    // Preserve provable coverage under the pre-edit duration; uncapped approvals were never recorded.
+    // Refuse a later widening until the stored history spans the new duration.
     const next = { ...existing, updatedAt: new Date().toISOString() };
+    const oldHours = existing.policy?.maxPerWindow?.hours;
+    if (existing.window && typeof existing.window === 'object'
+        && !Object.prototype.hasOwnProperty.call(existing.window, 'coverageStart')
+        && Number.isFinite(oldHours) && oldHours > 0) {
+        next.window = {
+            ...existing.window,
+            coverageStart: Math.max(0, readNow() - oldHours * 3600 * 1000),
+        };
+    }
 
     if (patch.name !== undefined) {
         if (typeof patch.name !== 'string' || patch.name.trim().length === 0) {

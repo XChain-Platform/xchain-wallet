@@ -1,5 +1,6 @@
 import '../../i18n/locales/en/screens/g16Boot.js';
 import { t } from '../../i18n/index.js';
+import { BETTING_VIEWS, bettingViewTitles } from '../bettingSurface.js';
 // Copyright (c) 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -32,8 +33,7 @@ const KNOWN_ROUTES = new Set([
     'add-wallet', 'add-account', 'wallet-picker', 'account-picker',
     'account-details', 'wallet-details', 'wallet-rename', 'account-rename', 'sign-message',
     'verify-signature', 'sign-psbt', 'settings', 'connected-sites', 'alerts',
-    'menu', 'bet-markets', 'bet-market-detail', 'bet-oracle-record',
-    'bet-create', 'governance-polls',
+    'menu', ...BETTING_VIEWS, 'governance-polls',
     'governance-create-poll', 'governance-poll-detail',
     'governance-delegate', 'governance-delegations', 'governance-clear-delegation',
 ]);
@@ -80,7 +80,7 @@ function routeLabels() {
     'governance-polls': t("screen.useDocumentTitle.governancePolls", {}, "Governance Polls"),
     'governance-delegations': t("screen.useDocumentTitle.governanceDelegations", {}, "My Delegations"),
     'governance-clear-delegation': t("screen.useDocumentTitle.governanceClearDelegation", {}, "Clear Vote Delegation"),
-    'bet-markets': t("components.leftNav.bettingMarkets", {}, "Prediction markets"),
+    ...bettingViewTitles(t),
     // The window title names the page header's title (U25).
     wizard: t("screen.useDocumentTitle.issue", {}, "Issue Token"),
     issue: t("screen.useDocumentTitle.issue", {}, "Issue Token"),

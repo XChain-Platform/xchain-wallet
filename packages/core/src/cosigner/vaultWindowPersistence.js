@@ -63,13 +63,8 @@ export function createVaultWindowPersistence(vault, accountId, expectedScope = {
     const readNow = typeof now === 'function' ? now : Date.now;
     const coverageStart = () => Math.max(0, readNow() - hours * 3600 * 1000);
 
-    function legacyCoverageStart(state, policyHours) {
-        const earliestEntry = Array.isArray(state?.entries) ? state.entries.reduce((earliest, entry) => (
-            Number.isFinite(entry?.t) ? Math.min(earliest, entry.t) : earliest
-        ), Number.POSITIVE_INFINITY) : Number.POSITIVE_INFINITY;
-        const observedAt = Number.isFinite(earliestEntry) ? earliestEntry
-            : (Number.isFinite(state?.lastSeen) ? state.lastSeen : readNow());
-        return Math.max(0, observedAt - policyHours * 3600 * 1000);
+    function legacyCoverageStart(policyHours) {
+        return Math.max(0, readNow() - policyHours * 3600 * 1000);
     }
 
     function writtenCoverageStart(acct, state) {
@@ -84,7 +79,7 @@ export function createVaultWindowPersistence(vault, accountId, expectedScope = {
         if (Object.prototype.hasOwnProperty.call(state, 'coverageStart')) return state.coverageStart;
         const policyHours = acct.policy?.maxPerWindow?.hours;
         if (!Number.isFinite(policyHours) || policyHours <= 0) return undefined;
-        return legacyCoverageStart(state, policyHours);
+        return legacyCoverageStart(policyHours);
     }
 
     async function read() {
@@ -92,7 +87,7 @@ export function createVaultWindowPersistence(vault, accountId, expectedScope = {
         const state = acct.window ?? null;
         if (!tracksCoverage || state === null) return state;
         if (!Object.prototype.hasOwnProperty.call(state, 'coverageStart')) {
-            const start = legacyCoverageStart(state, hours);
+            const start = legacyCoverageStart(hours);
             if (!Number.isFinite(start) || start < 0) {
                 throw new Error('window coverage boundary is invalid');
             }

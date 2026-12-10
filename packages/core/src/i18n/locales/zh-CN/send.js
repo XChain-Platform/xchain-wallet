@@ -61,6 +61,7 @@ const messages = {
     'send.advanced.dustTitle': '低于 {sats} 聪的粉尘阈值',
     'send.advanced.summaryLabel': '币控制摘要',
     'send.advanced.selectedTotal': '所选总额',
+    'send.advanced.valueUnknown': '数值未知',
     'send.advanced.approxChange': '预计找零',
     'send.advanced.changeHelp': '此交易剩余的原生币将退回此处。自动模式会退回付款地址；启用找零地址轮换时则退回新地址。',
     'send.advanced.freshChange': '新地址',

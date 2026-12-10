@@ -72,6 +72,10 @@ function singleHarness(overrides = {}) {
             delete: vi.fn(async () => true),
         },
     };
+    vault.putManyGuarded = vi.fn(async (buildEntries) => {
+        const entries = buildEntries({ wallets: [], addresses: [] });
+        for (const entry of entries) await entry.store.put(entry.record);
+    });
     return {
         vault,
         args: {
@@ -167,18 +171,30 @@ describe('importSingleWif persistence edges', () => {
         expect(addressCollision.vault.addresses.put).not.toHaveBeenCalled();
     });
 
-    it('reports both the original write failure and a rollback failure', async () => {
+    it('propagates an atomic write failure without manual rollback', async () => {
         const { args, vault } = singleHarness();
-        vault.wallets.put.mockRejectedValue(new Error('wallet write failed'));
-        vault.wallets.delete.mockRejectedValue(new Error('wallet rollback failed'));
+        vault.putManyGuarded.mockRejectedValue(new Error('save failed'));
 
         const error = await importSingleWif(args).catch((caught) => caught);
 
-        expect(error).toBeInstanceOf(AggregateError);
-        expect(error.message).toBe('importSingleWif: persistence and rollback failed');
-        expect(error.errors.map(({ message }) => message))
-            .toEqual(['wallet write failed', 'wallet rollback failed']);
-        expect(error.cause.message).toBe('wallet write failed');
+        expect(error.message).toBe('save failed');
+        expect(vault.wallets.put).not.toHaveBeenCalled();
+        expect(vault.addresses.put).not.toHaveBeenCalled();
+        expect(vault.wallets.delete).not.toHaveBeenCalled();
+        expect(vault.addresses.delete).not.toHaveBeenCalled();
+    });
+
+    it('refuses a collision visible only during the guarded write', async () => {
+        const { args, vault } = singleHarness();
+        vault.putManyGuarded.mockImplementation(async (buildEntries) => {
+            const entries = buildEntries({ wallets: [], addresses: [] });
+            const wallet = entries.find((entry) => entry.store === vault.wallets).record;
+            return buildEntries({ wallets: [wallet], addresses: [] });
+        });
+
+        await expect(importSingleWif(args)).rejects.toThrow(/wallet id collision/);
+        expect(vault.wallets.put).not.toHaveBeenCalled();
+        expect(vault.addresses.put).not.toHaveBeenCalled();
     });
 });
 

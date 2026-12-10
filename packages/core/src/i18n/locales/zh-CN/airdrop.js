@@ -17,7 +17,7 @@ const messages = {
     'airdrop.summary.addresses': '{count} {count, plural, one {个地址} other {个地址}}',
     'airdrop.summary.each': '每个地址 {amount} {tick}',
     'airdrop.action.reviewRecipients': '检查接收方',
-    'airdrop.otherChain.notice': '批准前请确认：此列表中有 {count, plural, one {# 个地址} other {# 个地址}}{count, plural, one {属于} other {属于}}另一个币网络，因此空投无法发送给{count, plural, one {该地址} other {这些地址}}。',
+    'airdrop.otherChain.paidNotice': '批准前请确认：此列表中有 {count, plural, one {# 个地址} other {# 个地址}}{count, plural, one {属于} other {属于}}另一个币网络。网络仍会向{count, plural, one {该地址} other {这些地址}}记入空投，并向你收取{count, plural, one {该地址} other {这些地址}}的相应费用。',
     'airdrop.from.networkHelp': '记录空投的链。发送地址、代币、接收方和费用都在此网络上。',
     'airdrop.from.addressHelp': '发送空投的地址。该地址必须持有代币，并支付费用。',
     'airdrop.section.airdrop': '空投',

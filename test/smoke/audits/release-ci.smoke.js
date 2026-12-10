@@ -414,9 +414,13 @@ assert.match(ios,
 assert.ok(ios.includes("test \"$(xcodebuild -version)\" = $'Xcode 27.2\\nBuild version 27B52'"),
     'the iOS lane refuses an Xcode installation whose version or build drifts');
 
-assert.ok(/XCHAIN_BUILD_PROFILE:\s*store/.test(ios),
-    'the iOS lane must build the web shell at the `store` profile, or the ipa '
-    + 'has the wrong CSP, sourcemap setting and profile stamp');
+// The App Store ipa is the apple-store profile: the store rail without
+// betting (operator ruling 2026-12-09, after Apple's 2.5.19 rejection).
+assert.ok(/XCHAIN_BUILD_PROFILE:\s*apple-store/.test(ios),
+    'the iOS lane must build the web shell at the `apple-store` profile, or the ipa '
+    + 'has the wrong CSP, sourcemap setting, profile stamp or surfaces');
+assert.ok(/XCHAIN_MOBILE_RELEASE_PROFILE:\s*apple-store/.test(ios),
+    'the iOS lane stages the bundle against the `apple-store` profile');
 
 assert.ok(/ASC_KEY_ID:\s*\$\{\{\s*secrets\.APPLE_API_KEY_ID/.test(ios),
     'the iOS lane reads the ASC key id into env, which is what its steps gate on');

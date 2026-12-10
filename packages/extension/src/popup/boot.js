@@ -15,10 +15,20 @@
 // long as the whole wallet took to compile, which on a busy machine left the
 // toolbar icon highlighted with nothing on screen (operator 2026-11-21).
 //
-// A dynamic import does not hold the load, so the popup opens at its fixed
-// size (popup-size.js) with the boot screen's logo and progress bar while the
-// wallet loads behind it. A failed import rejects unhandled, which
-// popup-size.js turns into the "couldn't start" notice.
+// A dynamic import started before the load event still holds it: the build
+// turns import('./main.jsx') into a preload that appends a modulepreload link
+// for every wallet chunk (about 15 MB unminified) and a stylesheet link for
+// every wallet CSS file, and Chrome counts each of those fetches against the
+// page's first load. Measured on a loaded machine (issue #135), the popup
+// stayed hidden for as long as the whole wallet took to fetch and parse.
+//
+// So the wallet import starts only after the load event: the page's first
+// load is then just this file and the boot screen, Chrome shows the popup at
+// its fixed size (popup-size.js) with the logo and progress bar at once, and
+// the wallet loads behind it. setTimeout rather than requestAnimationFrame,
+// because a hidden document (the popup before Chrome shows it, a background
+// tab) runs no frames. A failed import rejects unhandled, which popup-size.js
+// turns into the "couldn't start" notice.
 //
 // The side panel tells the worker it is open before the wallet bundle loads,
 // so a reloading panel reconnects quickly and the toolbar icon keeps toggling
@@ -26,4 +36,13 @@
 if (globalThis.location?.pathname?.endsWith('/sidepanel.html')) {
     import('./sidePanelPresence.js').then((m) => m.holdSidePanelPresence(), () => {});
 }
-import('./main.jsx');
+
+function loadWallet() {
+    import('./main.jsx');
+}
+
+if (document.readyState === 'complete') {
+    loadWallet();
+} else {
+    window.addEventListener('load', () => { setTimeout(loadWallet, 0); }, { once: true });
+}
