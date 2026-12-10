@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.344.2] - 2026-12-10
+
 ### Added
 - Websites can ask the web, extension, desktop, Android and iOS wallets to sign in or sign, and the wallet returns the result to the site.
 - Site requests show the requesting site, requested accounts and addresses, and a dedicated approval screen before anything is signed.
@@ -52,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Contact profiles are kept in wallet backups and when contacts are imported again.
 
 ### Fixed
+- Desktop apps start again after the 0.344 update.
 - Send keeps its recipient, amount, open sections and accessible labels when a foldable phone opens or closes.
 - Contacts keep their filter, selected detail and open confirmation when a foldable phone changes posture.
 - Home uses a split layout only when a foldable screen has enough book-style width.
