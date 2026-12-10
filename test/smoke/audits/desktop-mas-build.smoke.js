@@ -130,6 +130,20 @@ for (const where of ['files', 'mac', 'mas', 'linux', 'win']) {
         + 'tiny-secp256k1 exception');
 }
 
+// --- 5. The store build uses the iOS bundle id, the rest keep their own ---
+
+assert.equal(config.appId, 'io.xchain.wallet.desktop',
+    'the top-level appId (dmg, win, linux) stays the desktop id');
+assert.equal(config.mas.appId, 'io.xchain.wallet.ios',
+    'mas.appId is the iOS bundle id; the desktop id is rejected by App Store Connect (90055)');
+assert.equal(effectiveMas.appId, 'io.xchain.wallet.ios',
+    'the effective mas config resolves to the iOS bundle id');
+for (const where of ['mac', 'win', 'linux']) {
+    assert.equal(config[where]?.appId, undefined,
+        `${where}.appId is unset so it inherits the desktop id (and mas, merged over mac, can override it)`);
+}
+
 console.log('OK: desktop MAS build smoke (ITSAppUsesNonExemptEncryption false as on iOS, '
+    + 'iOS bundle id on the store build only, '
     + 'camera text inherited, ASAR crawl resolves, mergeASARs setting retained, '
     + 'no retired native-binding exclusion)');

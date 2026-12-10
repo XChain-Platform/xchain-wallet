@@ -723,6 +723,11 @@ jobs:
       # produce the `.pkg` the channel ships. Gated on the Apple Distribution
       # cert, which is a DIFFERENT certificate from the Developer ID one
       # above and does not exist yet, so this stays inert until it does.
+      # The store integer for the tag, the same formula the iOS build uses,
+      # exported for the electron-builder config's mas.bundleVersion.
+      - name: Derive the Mac App Store bundle version
+        if: env.MAS_CSC_LINK != ''
+        run: echo "MAS_BUNDLE_VERSION=$(node packages/mobile/scripts/version.js "${GITHUB_REF_NAME}" | cut -d' ' -f1)" >> "$GITHUB_ENV"
       - name: Build the Mac App Store package (opt-in, §13)
         if: env.MAS_CSC_LINK != ''
         # The mas lane is NOT-SHIPPED in tools/release/shipped-lanes.txt, so
@@ -765,6 +770,8 @@ jobs:
         # gate reading the config agreed with it. Same defect family as the
         # `--mac` with no target above, and as the missing `--` separator
         # that made every lane build one architecture.
+        # The bundle id (io.xchain.wallet.ios) is set in the config's mas
+        # block; the store integer (MAS_BUNDLE_VERSION) comes from the step above.
         run: pnpm -C packages/desktop dist --mac mas --universal
       - name: Drop delta metadata and build byproducts
         run: rm -f packages/desktop/dist/*.blockmap packages/desktop/dist/builder-debug.yml
