@@ -17,7 +17,6 @@
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/walletMenu.js';
 import { BETTING_WALLET_MENU_ROWS } from './bettingSurface.js';
-import { CAMERA_SCAN_ENABLED } from './cameraScan.js';
 
 /**
  * @typedef {'spendable' | 'dex' | 'vm' | 'btc' | 'governance'} WalletMenuGate
@@ -62,7 +61,7 @@ export const WALLET_MENU_GROUPS = Object.freeze([
             { id: 'send', labelKey: 'walletMenu.row.send', icon: 'SendIcon', gate: 'spendable' },
             { id: 'receive', labelKey: 'walletMenu.row.receive', icon: 'ReceiveIcon', gate: 'spendable' },
             { id: 'history', labelKey: 'walletMenu.row.history', icon: 'HistoryIcon' },
-            { id: 'scan', labelKey: 'walletMenu.row.scan', icon: 'ScanIcon', gate: 'camera' },
+            { id: 'scan', labelKey: 'walletMenu.row.scan', icon: 'ScanIcon' },
             { id: 'addresses', labelKey: 'walletMenu.row.addresses', icon: 'AddressIcon' },
             { id: 'settings', labelKey: 'walletMenu.row.settings', icon: 'GearIcon' },
         ],
@@ -189,8 +188,6 @@ export function walletMenuRowVisible(row, gates = {}) {
     const passes = (gate) => {
         switch (gate) {
             case 'spendable': return !gates.isSignerMode;
-            // Camera scanning is compiled out of the Mac App Store app.
-            case 'camera': return CAMERA_SCAN_ENABLED;
             case 'dex': return gates.hasDexSurface !== false;
             case 'vm': return Boolean(gates.hasVmAddress);
             case 'btc': return Boolean(gates.hasBtcAddress);

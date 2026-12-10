@@ -46,12 +46,6 @@ const RENDERER_PROFILE = process.env.XCHAIN_BUILD_MAS === '1'
     ? APPLE_STORE_BUILD_PROFILE
     : DEFAULT_BUILD_PROFILE;
 
-// The Mac App Store renderer also drops camera QR scanning: Apple review ruled
-// the camera unneeded (guideline 2.4.5(i)) and entitlements.mas.plist grants
-// none. The apple-store profile is shared with the iOS app, which keeps the
-// camera, so this rides on the same switch as the profile but is its own flag.
-const MAC_APP_STORE_RENDERER = process.env.XCHAIN_BUILD_MAS === '1';
-
 const profileStampPlugin = {
     name: 'xchain-desktop-profile-stamp',
     apply: 'build',
@@ -152,7 +146,7 @@ export default defineConfig({
         },
     },
     plugins: [
-        ...surfaceBuildPlugins(RENDERER_PROFILE, { macAppStore: MAC_APP_STORE_RENDERER }),
+        ...surfaceBuildPlugins(RENDERER_PROFILE),
         profileStampPlugin,
         polyfillShimResolver,
         react(),

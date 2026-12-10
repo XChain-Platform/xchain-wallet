@@ -8,7 +8,6 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { CAMERA_SCAN_ENABLED } from '../cameraScan.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { base58check, bech32 } from '@scure/base';
 import { sha256 } from '@noble/hashes/sha2';
@@ -1220,7 +1219,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
                     onChange={(e) => setPasteInput(e.target.value)}
                     rows={6}
                     style={{ width: '100%', fontFamily: 'monospace', fontSize: '0.75rem' }}
-                    fieldAction={CAMERA_SCAN_ENABLED ? (
+                    fieldAction={(
                         <FieldIconButton
                             icon={<Icon.QrCodeIcon />}
                             label={scannerOpen
@@ -1230,7 +1229,7 @@ export function MultisigSigningSession({ walletId, onBack, initialSessionId, ini
                             onClick={() => setScannerOpen((v) => !v)}
                             disabled={busy}
                         />
-                    ) : undefined}
+                    )}
                 />
                 <p className={styles.hint}>{t('screen.MultisigSigningSession.framesReceivedCount', {
                     received: collectorState.receivedCount,
@@ -1593,7 +1592,7 @@ function OpenSigningLinkPage({ variant, initialValue, autoOpen, busy, demoGuard,
                     value={value}
                     onChange={(event) => setValue(event.target.value)}
                     autoComplete="off"
-                    fieldAction={CAMERA_SCAN_ENABLED ? (
+                    fieldAction={(
                         <FieldIconButton
                             icon={<Icon.QrCodeIcon />}
                             label={scannerOpen ? t('multisig.signingLink.stopScan') : t('multisig.signingLink.scan')}
@@ -1601,7 +1600,7 @@ function OpenSigningLinkPage({ variant, initialValue, autoOpen, busy, demoGuard,
                             onClick={() => setScannerOpen((open) => !open)}
                             disabled={busy}
                         />
-                    ) : undefined}
+                    )}
                 />
             </FormPage>
         </Screen>

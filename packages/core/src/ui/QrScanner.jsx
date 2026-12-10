@@ -9,7 +9,6 @@
 // contact legal@dankest.llc.
 
 import { useContext, useEffect, useRef, useState } from 'react';
-import { CAMERA_SCAN_ENABLED } from '../shared/cameraScan.js';
 import { Button } from './Button.jsx';
 import { FormNotice } from './FormNotice.jsx';
 import { FormNotices } from './formNoticeSlot.js';
@@ -349,7 +348,7 @@ function NativeCameraScan({ scanner, onFrame, alt }) {
     );
 }
 
-function CameraQrScanner({
+export function QrScanner({
     onFrame: onFrameHandler,
     autoStart = true,
     width = 320,
@@ -683,13 +682,4 @@ function CameraQrScanner({
             )}
         </div>
     );
-}
-
-/**
- * The camera scanner, or nothing in a build without camera scanning (the Mac
- * App Store app, see shared/cameraScan.js). Every scan screen already hides
- * its own scan button there; this keeps a stray mount from opening a camera.
- */
-export function QrScanner(props) {
-    return CAMERA_SCAN_ENABLED ? <CameraQrScanner {...props} /> : null;
 }

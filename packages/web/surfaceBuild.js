@@ -37,7 +37,6 @@ import {
     SURFACE_LOCALE_KEYS,
     SURFACE_MODULES,
     SURFACE_TWINS,
-    MAC_APP_STORE_TWINS,
     hiddenSurfacesFor,
 } from './src/surfaces/registry.js';
 
@@ -77,18 +76,11 @@ export function surfaceAliasesFor(profile) {
  * skipSelf hands the work to the normal chain and inspects the answer.
  *
  * @param {string} profile
- * @param {{ macAppStore?: boolean }} [options] macAppStore also swaps the
- *   Mac App Store only twins (MAC_APP_STORE_TWINS), whatever the profile.
  * @returns {import('vite').Plugin}
  */
-export function surfaceTwinPlugin(profile, { macAppStore = false } = {}) {
+export function surfaceTwinPlugin(profile) {
     const hidden = hiddenSurfacesFor(profile);
     const twins = new Map();
-    if (macAppStore) {
-        for (const path of MAC_APP_STORE_TWINS) {
-            twins.set(posix(resolvePath(PACKAGES_ROOT, path)), resolvePath(PACKAGES_ROOT, twinPathOf(path)));
-        }
-    }
     for (const surface of hidden) {
         for (const path of SURFACE_TWINS[surface] ?? []) {
             twins.set(posix(resolvePath(PACKAGES_ROOT, path)), resolvePath(PACKAGES_ROOT, twinPathOf(path)));
@@ -98,7 +90,7 @@ export function surfaceTwinPlugin(profile, { macAppStore = false } = {}) {
         name: 'xchain-hidden-surface-guard',
         enforce: 'pre',
         async resolveId(source, importer, options) {
-            if (hidden.length === 0 && twins.size === 0) return null;
+            if (hidden.length === 0) return null;
             const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
             if (!resolved || resolved.external) return null;
             const id = posix(resolved.id);
@@ -255,9 +247,8 @@ export function surfaceLocalePlugin(profile) {
 /**
  * Every surface plugin a shell build needs, in order.
  * @param {string} profile
- * @param {{ macAppStore?: boolean }} [options]
  * @returns {import('vite').Plugin[]}
  */
-export function surfaceBuildPlugins(profile, options) {
-    return [surfaceTwinPlugin(profile, options), surfaceLocalePlugin(profile)];
+export function surfaceBuildPlugins(profile) {
+    return [surfaceTwinPlugin(profile), surfaceLocalePlugin(profile)];
 }

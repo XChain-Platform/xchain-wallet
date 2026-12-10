@@ -124,19 +124,6 @@ export const SURFACE_VIEWS = Object.freeze({
 });
 
 /**
- * Modules the Mac App Store renderer alone swaps for a `.hidden` twin, as
- * paths under `packages/`. Apple review ruled the camera unneeded there
- * (guideline 2.4.5(i)), so camera QR scanning is compiled out of that build.
- * It cannot ride on the `apple-store` profile, which the iOS app shares and
- * which keeps the camera. Swapped by `surfaceTwinPlugin` when the desktop
- * config passes `{ macAppStore: true }` (XCHAIN_BUILD_MAS=1); the one flag
- * module is read by every scan entry point.
- */
-export const MAC_APP_STORE_TWINS = Object.freeze([
-    'core/src/shared/cameraScan.js',
-]);
-
-/**
  * Route components a hidden surface must not drag into the bundle.
  *
  * The alias swap is what removes them; this list is what PROVES it removed

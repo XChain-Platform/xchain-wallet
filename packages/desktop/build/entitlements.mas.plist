@@ -47,6 +47,10 @@
     <key>com.apple.security.device.usb</key>
     <true/>
 
+    <!-- The shared QrScanner opens a video stream through getUserMedia. -->
+    <key>com.apple.security.device.camera</key>
+    <true/>
+
     <!-- Encrypted-vault backup export and restore, and PSBT files for the
          air-gapped signing flow. Scoped to files the USER picks in a save
          or open panel; the app gets no ambient filesystem access. -->
@@ -58,9 +62,6 @@
            - files.downloads.read-write : the save panel already covers it
            - print                     : nothing prints
            - network.server            : the wallet never listens
-           - device.camera             : Apple review (guideline 2.4.5(i))
-                                         ruled it unneeded for this build,
-                                         so QR scanning is hidden here
            - cs.allow-jit / allow-unsigned-executable-memory : hardened
              runtime keys, meaningless under the sandbox, and a review flag
     -->

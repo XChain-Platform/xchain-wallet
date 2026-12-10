@@ -22,8 +22,7 @@
 // vault from a casual scan. Address / BIP21 / xchain-uri / PSBT-hex
 // drive the four supported routes.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { CAMERA_SCAN_ENABLED } from '../cameraScan.js';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import {
     Button,
     FieldNote,
@@ -67,7 +66,7 @@ const PASTE_HELP = t('screen.scanRoute.pasteHelp', undefined, 'Paste an xchain: 
  *   contact form), so its Back stays even under a nav-linked route
  * @param {string} [props.titleId]
  */
-function ScanRouteBody({ onClassified, onBack, chainRegistry, embedded = false, nested = false, titleId }) {
+export function ScanRoute({ onClassified, onBack, chainRegistry, embedded = false, nested = false, titleId }) {
     const generatedHeadingId = useId();
     const headingId = titleId || generatedHeadingId;
     const [paste, setPaste] = useState('');
@@ -332,19 +331,4 @@ function ScanRouteBody({ onClassified, onBack, chainRegistry, embedded = false, 
             </FormPage>
         </Screen>
     );
-}
-
-/**
- * Where a build without camera scanning (the Mac App Store app, see
- * shared/cameraScan.js) sends a scan view that still arrives from a restored
- * session or a link: straight back, to Home or the screen it came from.
- */
-function ScanRouteRedirect({ onBack }) {
-    useEffect(() => { onBack?.(); }, [onBack]);
-    return null;
-}
-
-/** @param {Parameters<typeof ScanRouteBody>[0]} props */
-export function ScanRoute(props) {
-    return CAMERA_SCAN_ENABLED ? <ScanRouteBody {...props} /> : <ScanRouteRedirect onBack={props.onBack} />;
 }

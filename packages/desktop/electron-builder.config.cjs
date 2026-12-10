@@ -997,14 +997,9 @@ const config = {
         // per build instead of in a dialog per version. The same answer the
         // iOS app gives in packages/mobile/ios/App/App/Info.plist: the
         // wallet uses only standard, exempt cryptography. deepAssign merges
-        // this into mac.extendInfo; the camera text is nulled out below.
+        // this into mac.extendInfo, so the camera text stays.
         extendInfo: {
             ITSAppUsesNonExemptEncryption: false,
-            // The store build asks for no camera (Apple review 2.4.5(i)),
-            // so it must not carry the mac target's usage text. null wins
-            // over the inherited string in deepAssign, and electron-builder
-            // deletes null keys from the written Info.plist.
-            NSCameraUsageDescription: null,
         },
         // Keep the v0.343.1 store-build behavior until ASAR merging is
         // deliberately re-enabled. pnpm-workspace.yaml now keeps
