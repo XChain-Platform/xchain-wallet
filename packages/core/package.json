@@ -23,6 +23,7 @@
         "./signerFactories": "./src/signerFactories/index.js",
         "./signers": "./src/signers/index.js",
         "./signers/*": "./src/signers/*",
+        "./site_request/inAppApprovals.js": "./src/site_request/inAppApprovals.js",
         "./uri/*": "./src/uri/*",
         "./storage/*": "./src/storage/*"
     },
