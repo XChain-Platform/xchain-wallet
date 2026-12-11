@@ -114,6 +114,15 @@ describe('isAlreadyOnNetworkRejection', () => {
         })).toBe(true);
     });
 
+    it('matches both Bitcoin Core wordings for a txid that already confirmed', () => {
+        expect(isAlreadyOnNetworkRejection(new Error('Transaction already in block chain'))).toBe(true);
+        expect(isAlreadyOnNetworkRejection(Object.assign(
+            new Error('Encoder RPC error: Transaction outputs already in utxo set'),
+            { name: 'SDKEncoderError', code: 'ENCODER_RPC_ERROR' },
+        ))).toBe(true);
+        expect(classifyBroadcastFailure(new Error('Transaction outputs already in utxo set'))).toBe('permanent');
+    });
+
     it('matches SDKEncoderError details for TX_ALREADY_IN_CHAIN', () => {
         expect(isAlreadyOnNetworkRejection(sdkEncoderError({
             rpcError: {

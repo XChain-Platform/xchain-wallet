@@ -81,16 +81,19 @@ const SPEND_CONFLICT_PATTERNS = [
     /too\s+many\s+potential\s+replacements/i,
 ];
 
+// The node already holds THIS txid: in its mempool, or confirmed. Bitcoin Core
+// names the confirmed case "Transaction already in block chain" before v22 and
+// "Transaction outputs already in utxo set" from v22 on (RPC code -27 for both).
+const ALREADY_ON_NETWORK_PATTERN = /txn-already-known|txn-already-in-mempool|already\s+in\s+(?:the\s+)?(?:block\s*chain|utxo\s+set)/i;
+
 // Inputs spent or missing, a conflict in the mempool, or a confirmed
 // conflicting tx: the signed tx is dead and only a re-compose (new inputs)
 // can succeed.
 const PERMANENT_PATTERNS = [
     ...SPEND_CONFLICT_PATTERNS,
-    // These two mean THIS txid reached a node (outputs already in the UTXO set, or
-    // in its mempool); submitWithSigner and the queue lanes check isAlreadyOnNetworkRejection first.
-    /txn-already-known/i,
-    /txn-already-in-mempool/i,
-    /already\s+in\s+(?:the\s+)?block\s*chain/i,
+    // This txid already reached a node, so these bytes never need sending again;
+    // submitWithSigner and the queue lanes check isAlreadyOnNetworkRejection first.
+    ALREADY_ON_NETWORK_PATTERN,
     orderedSubstringMatcher('conflict', 'confirmed', { secondStartsWord: true }),
     // A dust output is a property of the signed BYTES, not of the node's mood: every node
     // on every relay policy rejects the same transaction, so re-queuing it retries forever.
@@ -179,8 +182,7 @@ export function isSpendConflictRejection(err) {
  */
 export function isAlreadyOnNetworkRejection(err) {
     return hasAlreadyOnNetworkDetails(err)
-        || /txn-already-known|txn-already-in-mempool|already\s+in\s+(?:the\s+)?block\s*chain/i
-            .test(extractReason(err));
+        || ALREADY_ON_NETWORK_PATTERN.test(extractReason(err));
 }
 
 function hasAlreadyOnNetworkDetails(err) {

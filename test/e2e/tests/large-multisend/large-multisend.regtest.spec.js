@@ -297,8 +297,9 @@ test.describe('large multi-send on regtest', () => {
                 expect(text).toContain('large multisend regtest: PASS');
                 expect(text).toContain(`recipients=${ROW_COUNT} credited_once=${ROW_COUNT}`);
             } else {
+                const shortfall = (result?.failures ?? []).slice(0, 10).join('; ');
                 expect(result?.recipients ?? result?.recipientCount).toBe(ROW_COUNT);
-                expect(result?.credited_once ?? result?.creditedOnce).toBe(ROW_COUNT);
+                expect(result?.credited_once ?? result?.creditedOnce, shortfall).toBe(ROW_COUNT);
                 expect(result?.failures ?? []).toHaveLength(0);
             }
         });

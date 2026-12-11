@@ -424,6 +424,40 @@ describe('runJob', () => {
             .toEqual(['confirmed', 'confirmed', 'confirmed']);
     });
 
+    it('resumes past a signed funding wave that confirmed while the job was interrupted', async () => {
+        const h = harness({ crashHex: 'signed-funding' });
+        await expect(runJob(h.options)).rejects.toThrow('process crashed after relay accepted the tx');
+        expect(h.store.value().batches.every((batch) => batch.fundingState === 'signed')).toBe(true);
+
+        // Bitcoin Core 22 and later word a re-send of a confirmed txid this way, and the
+        // SDK wraps the encoder's JSON-RPC error without structured reason data.
+        h.encoder.broadcastTx.mockImplementation(async (hex) => {
+            h.broadcasts.push(hex);
+            if (hex === 'signed-funding') {
+                throw Object.assign(
+                    new Error('Encoder RPC error: Transaction outputs already in utxo set'),
+                    {
+                        name: 'SDKEncoderError',
+                        code: 'ENCODER_RPC_ERROR',
+                        details: {
+                            method: 'broadcast_tx',
+                            rpcError: { code: -32603, message: 'Transaction outputs already in utxo set' },
+                            context: null,
+                        },
+                    },
+                );
+            }
+            h.network.add(hex);
+        });
+        const result = await runJob(h.options);
+
+        expect(result.status).toBe('complete');
+        expect(h.createTx.mock.calls.filter(([request]) => request.customOutputs)).toHaveLength(1);
+        expect(actionBroadcasts(h)).toEqual(['signed-0', 'signed-1', 'signed-2']);
+        expect(h.store.value().batches.map((batch) => batch.state))
+            .toEqual(['confirmed', 'confirmed', 'confirmed']);
+    });
+
     it('stops before signing when the composed action differs by one byte', async () => {
         const h = harness({ mismatchAt: 0 });
         const result = await runJob(h.options);
