@@ -80,6 +80,11 @@ assert.equal(config.mas.extendInfo.ITSAppUsesNonExemptEncryption, iosValue,
 assert.equal(config.mac.extendInfo?.ITSAppUsesNonExemptEncryption, undefined,
     'the key is on the store build only; the Developer ID build has no export question');
 
+// Read before the merge below: deepAssign folds the store block into the mac
+// extendInfo object in place.
+assert.match(config.mac.extendInfo.NSCameraUsageDescription, /QR/i,
+    'the direct-download mac target keeps its camera text');
+
 let effectiveMas = null;
 if (requireFromLib) {
     const { deepAssign } = requireFromLib('builder-util-runtime');
@@ -90,8 +95,8 @@ if (requireFromLib) {
 }
 assert.equal(effectiveMas.extendInfo.ITSAppUsesNonExemptEncryption, false,
     'the effective store Info.plist carries ITSAppUsesNonExemptEncryption false');
-assert.equal(effectiveMas.extendInfo.NSCameraUsageDescription, config.mac.extendInfo.NSCameraUsageDescription,
-    'the effective store Info.plist still carries the camera text it inherits from mac');
+assert.ok(effectiveMas.extendInfo.NSCameraUsageDescription == null,
+    'the effective store Info.plist carries no camera text (Apple review 2.4.5(i))');
 
 // --- 2. Store build retains the current merge setting --------------------
 
@@ -130,6 +135,20 @@ for (const where of ['files', 'mac', 'mas', 'linux', 'win']) {
         + 'tiny-secp256k1 exception');
 }
 
+// --- 5. The store build uses the iOS bundle id, the rest keep their own ---
+
+assert.equal(config.appId, 'io.xchain.wallet.desktop',
+    'the top-level appId (dmg, win, linux) stays the desktop id');
+assert.equal(config.mas.appId, 'io.xchain.wallet.ios',
+    'mas.appId is the iOS bundle id; the desktop id is rejected by App Store Connect (90055)');
+assert.equal(effectiveMas.appId, 'io.xchain.wallet.ios',
+    'the effective mas config resolves to the iOS bundle id');
+for (const where of ['mac', 'win', 'linux']) {
+    assert.equal(config[where]?.appId, undefined,
+        `${where}.appId is unset so it inherits the desktop id (and mas, merged over mac, can override it)`);
+}
+
 console.log('OK: desktop MAS build smoke (ITSAppUsesNonExemptEncryption false as on iOS, '
-    + 'camera text inherited, ASAR crawl resolves, mergeASARs setting retained, '
+    + 'iOS bundle id on the store build only, '
+    + 'no camera text on the store build, ASAR crawl resolves, mergeASARs setting retained, '
     + 'no retired native-binding exclusion)');

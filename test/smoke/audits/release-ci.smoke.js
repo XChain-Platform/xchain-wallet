@@ -411,6 +411,10 @@ assert.deepEqual(toolchain.xcode, {
 assert.match(ios,
     /xcode-select --switch \/Applications\/Xcode_27\.2\.app\/Contents\/Developer/,
     'the iOS lane selects the Xcode installation pinned by toolchain.json');
+assert.match(ios, /runs-on:\s*xcode-27\b/,
+    'the iOS lane runs on the xcode-27 image, the only hosted image that carries Xcode 27.x');
+assert.match(ios, /Installed Xcodes:/,
+    'the iOS lane lists the installed Xcodes when the pinned one is absent');
 assert.ok(ios.includes("test \"$(xcodebuild -version)\" = $'Xcode 27.2\\nBuild version 27B52'"),
     'the iOS lane refuses an Xcode installation whose version or build drifts');
 

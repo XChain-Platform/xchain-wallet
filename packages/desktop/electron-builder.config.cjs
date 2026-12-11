@@ -184,6 +184,10 @@ const buildMas = process.env.XCHAIN_BUILD_MAS === '1' && !isStaging;
 // it to renderer/dist/build-profile.txt; the mas beforePack reads it back.
 const MAS_RENDERER_PROFILE = 'apple-store';
 
+// Bundle id of the iOS app (apple id 6798476360) whose universal-purchase
+// record carries the Mac App Store build.
+const MAS_APP_ID = 'io.xchain.wallet.ios';
+
 function assertMasRendererProfile(distDir) {
     const stampPath = join(distDir, 'build-profile.txt');
     const stamp = existsSync(stampPath) ? readFileSync(stampPath, 'utf8').split('\n')[0].trim() : null;
@@ -955,6 +959,18 @@ const config = {
         // not reintroduce it on a channel whose whole point is that it
         // goes somewhere else.
         artifactName: 'xchain-wallet-${version}-${arch}-mas.${ext}',
+        // The macOS app ships as the universal-purchase half of the iOS
+        // App Store record, so the store bundle must carry the iOS bundle
+        // id. With the desktop id App Store Connect rejects the upload
+        // (error 90055). The override lives here, not on the command line,
+        // so no build can forget it; dmg, win and linux keep the top-level
+        // appId because only this block is deep-assigned for the mas target.
+        appId: MAS_APP_ID,
+        // The store integer for this release (packages/mobile/scripts/
+        // version.js, first field), passed in by the build step. Left
+        // unset on a local smoke, where electron-builder falls back to the
+        // package version.
+        ...(process.env.MAS_BUNDLE_VERSION ? { bundleVersion: process.env.MAS_BUNDLE_VERSION } : {}),
         entitlements: 'build/entitlements.mas.plist',
         entitlementsInherit: 'build/entitlements.mas.inherit.plist',
         hardenedRuntime: false,
@@ -981,9 +997,14 @@ const config = {
         // per build instead of in a dialog per version. The same answer the
         // iOS app gives in packages/mobile/ios/App/App/Info.plist: the
         // wallet uses only standard, exempt cryptography. deepAssign merges
-        // this into mac.extendInfo, so the camera text stays.
+        // this into mac.extendInfo; the camera text is nulled out below.
         extendInfo: {
             ITSAppUsesNonExemptEncryption: false,
+            // The store build asks for no camera (Apple review 2.4.5(i)),
+            // so it must not carry the mac target's usage text. null wins
+            // over the inherited string in deepAssign, and electron-builder
+            // deletes null keys from the written Info.plist.
+            NSCameraUsageDescription: null,
         },
         // Keep the v0.343.1 store-build behavior until ASAR merging is
         // deliberately re-enabled. pnpm-workspace.yaml now keeps

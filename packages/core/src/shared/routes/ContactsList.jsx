@@ -12,6 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { AddressField, AddressText, Button, ChainBadge, EmptyState, FieldIconButton, FormPage, Icon, Input, ListPage, ListRow, NetworkField, PageHeader, Screen, Select, Skeleton, StatusMessage, Textarea, useFormErrors } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
 import { copyText } from '../clipboard.js';
+import { CAMERA_SCAN_ENABLED } from '../cameraScan.js';
 import { tickerForDescriptor } from '../../registry/coinTicker.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useToast } from '../components/ToastHost.jsx';
@@ -1058,8 +1059,8 @@ export function ContactsList({ walletId, onSend, onSendMessage, onBack, scanPref
                 <AddressField
                     label={t('addressPreferences.address', {}, "Address")}
                     help={CONTACT_ADDRESS_HELP}
-                    icon="scan"
-                    onIconClick={() => { setScanForAddress(true); setMode('scan'); }}
+                    icon={CAMERA_SCAN_ENABLED ? 'scan' : undefined}
+                    onIconClick={CAMERA_SCAN_ENABLED ? () => { setScanForAddress(true); setMode('scan'); } : undefined}
                     value={addAddrValue}
                     onChange={(ev) => { setAddAddrValue(ev.target.value); setAddAddrChain(null); setAddAddrError(null); }}
                     error={addAddrError}

@@ -42,6 +42,7 @@
 // until the SHA-256-verified payload is reassembled; BBQr / hex /
 // base64 frames pass straight through to the paste pipeline.
 
+import { CAMERA_SCAN_ENABLED } from '../cameraScan.js';
 import { isDeviceAddressSource } from '../../schemas/constants.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1543,7 +1544,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                         onChange={(e) => { setPasted(e.target.value); if (error) setError(null); }}
                         placeholder={t('screen.psbtSignForm.codePlaceholder', undefined, 'Paste the transaction code (it starts with 70736274ff or cHNid), or drop a .psbt file')}
                         rows={6}
-                        fieldAction={(
+                        fieldAction={CAMERA_SCAN_ENABLED ? (
                             <FieldIconButton
                                 icon={<Icon.QrCodeIcon />}
                                 label={scannerOpen
@@ -1553,7 +1554,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                                 onClick={() => { setScannerOpen((open) => !open); if (error) setError(null); }}
                                 disabled={busy}
                             />
-                        )}
+                        ) : undefined}
                         // The shared field draws the box and keeps the text
                         // clear of the scan icon; only the code font is local.
                         className={artifactStyles.codeInput}

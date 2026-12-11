@@ -33,8 +33,8 @@ assert.deepEqual(trueEntitlements('entitlements.mac.plist'), [
     'com.apple.security.device.camera',
 ]);
 assert.ok(
-    trueEntitlements('entitlements.mas.plist').includes('com.apple.security.device.camera'),
-    'the sandboxed MAS build grants camera access',
+    !trueEntitlements('entitlements.mas.plist').includes('com.apple.security.device.camera'),
+    'the sandboxed MAS build grants no camera access (Apple review 2.4.5(i))',
 );
 
 for (const [platform, icon] of [

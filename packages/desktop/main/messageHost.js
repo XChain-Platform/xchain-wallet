@@ -26,7 +26,7 @@
 // the Node-level smoke tests all resolve it the same way.
 import { createFileRefResolver } from '@xchain-wallet/core/flows/fileRefSource.js';
 import { createBackgroundHost } from '@xchain-wallet/extension/src/background/createBackgroundHost.js';
-import { createInAppApprovals } from '../../core/src/site_request/inAppApprovals.js';
+import { createInAppApprovals } from '@xchain-wallet/core/site_request/inAppApprovals.js';
 import { createPickedFileRefKind } from './pickedFileRefKind.js';
 
 const inAppApprovals = createInAppApprovals();

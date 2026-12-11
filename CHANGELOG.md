@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.344.2] - 2026-12-10
+
+### Fixed
+- Desktop apps start again after the 0.344 update.
+
 ## [0.344.1] - 2026-12-09
 
 ### Added

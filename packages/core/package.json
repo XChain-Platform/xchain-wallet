@@ -1,6 +1,6 @@
 {
     "name": "@xchain-wallet/core",
-    "version": "0.344.1",
+    "version": "0.344.2",
     "license": "AGPL-3.0-or-later",
     "private": true,
     "description": "Platform-agnostic components, state, SDK integration, and signer implementations for XChain Wallet",
@@ -23,6 +23,7 @@
         "./signerFactories": "./src/signerFactories/index.js",
         "./signers": "./src/signers/index.js",
         "./signers/*": "./src/signers/*",
+        "./site_request/inAppApprovals.js": "./src/site_request/inAppApprovals.js",
         "./uri/*": "./src/uri/*",
         "./storage/*": "./src/storage/*"
     },

@@ -723,6 +723,11 @@ jobs:
       # produce the `.pkg` the channel ships. Gated on the Apple Distribution
       # cert, which is a DIFFERENT certificate from the Developer ID one
       # above and does not exist yet, so this stays inert until it does.
+      # The store integer for the tag, the same formula the iOS build uses,
+      # exported for the electron-builder config's mas.bundleVersion.
+      - name: Derive the Mac App Store bundle version
+        if: env.MAS_CSC_LINK != ''
+        run: echo "MAS_BUNDLE_VERSION=$(node packages/mobile/scripts/version.js "${GITHUB_REF_NAME}" | cut -d' ' -f1)" >> "$GITHUB_ENV"
       - name: Build the Mac App Store package (opt-in, §13)
         if: env.MAS_CSC_LINK != ''
         # The mas lane is NOT-SHIPPED in tools/release/shipped-lanes.txt, so
@@ -765,6 +770,8 @@ jobs:
         # gate reading the config agreed with it. Same defect family as the
         # `--mac` with no target above, and as the missing `--` separator
         # that made every lane build one architecture.
+        # The bundle id (io.xchain.wallet.ios) is set in the config's mas
+        # block; the store integer (MAS_BUNDLE_VERSION) comes from the step above.
         run: pnpm -C packages/desktop dist --mac mas --universal
       - name: Drop delta metadata and build byproducts
         run: rm -f packages/desktop/dist/*.blockmap packages/desktop/dist/builder-debug.yml
@@ -1073,7 +1080,9 @@ jobs:
   mobile-ios:
     needs: verify-tag
     if: github.event_name == 'push'
-    runs-on: macos-latest
+    # Xcode 27.x exists only on the xcode-27 runner image; macos-latest is
+    # macOS 26 and carries Xcode 26.x, so the pinned 27.2 is absent there.
+    runs-on: xcode-27
     environment: release-signing
     env:
       # Presence of the key IS the "is Apple set up yet" switch. One
@@ -1090,6 +1099,11 @@ jobs:
           cache: pnpm
       - name: Select Xcode 27.2 (27B52)
         run: |
+          if [ ! -d /Applications/Xcode_27.2.app/Contents/Developer ]; then
+            echo "Xcode 27.2 (27B52) is not installed on this runner. Installed Xcodes:" >&2
+            ls -d /Applications/Xcode*.app >&2
+            exit 1
+          fi
           sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
           test "$(xcodebuild -version)" = $'Xcode 27.2\nBuild version 27B52'
       - run: pnpm install --frozen-lockfile
