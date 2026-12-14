@@ -172,8 +172,10 @@ export function SignApproval({ id, kind, payload, onReject }) {
     const [error, setError] = useState(/** @type {string | null} */ (null));
     const [busy, setBusy] = useState(false);
     // A tap on Approve that could not go ahead (G130): its reason, shown at
-    // the top of the window while that reason still holds.
-    const [blockedTap, setBlockedTap] = useState(/** @type {string | null} */ (null));
+    // the top of the window while approval remains blocked.
+    const [blockedTap, setBlockedTap] = useState(
+        /** @type {{ key: string, text: string } | null} */ (null),
+    );
     const [expired, setExpired] = useState(false);
     useBackHandler(onReject, busy);
     const [signInChoice, setSignInChoice] = useState(0);
@@ -1000,7 +1002,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
         if (modeApprovalBlocked) return;
         const blocked = approveBlockReason();
         if (blocked) {
-            setBlockedTap(blocked.key);
+            setBlockedTap(blocked);
             if (blocked.key === 'credentials') {
                 setError(t('confirmStandard.blocked.passwordField'));
                 inputRef.current?.focus?.({ preventScroll: true });
@@ -1259,7 +1261,9 @@ export function SignApproval({ id, kind, payload, onReject }) {
     });
     const currentBlock = blockedTap ? approveBlockReason() : null;
     const anotherDeviceLogin = linkMode && Boolean(origin) && isAnotherDeviceLogin(linkRequest);
-    const shownApprovalBlock = currentBlock && currentBlock.key === blockedTap ? currentBlock : null;
+    const shownApprovalBlock = currentBlock && blockedTap
+        ? (currentBlock.key === 'checking' && blockedTap.key !== 'checking' ? blockedTap : currentBlock)
+        : null;
     const shownBlock = shownApprovalBlock || anotherDeviceLogin;
     const signInAsLabel = linkMode
         ? t('extension.sign.signInAs')
