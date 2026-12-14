@@ -150,7 +150,8 @@ function sent(batch) {
 }
 
 // Only a carrier in a block delivers its slice: a relayed carrier can still
-// drop out of the mempool, so a job with one stays listed for Resume.
+// drop out of the mempool, so a job with one stays listed while its wait
+// resends the stored bytes or stops the batch for the operator.
 function landed(batch) {
     return batch.state === 'confirmed' && !awaitsChunkReveal(batch);
 }

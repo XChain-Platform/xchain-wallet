@@ -308,6 +308,29 @@ describe('large multi-send host routes', () => {
         ]);
     });
 
+    it('keeps a batch resend count through the stored job, so a Resume cannot reset the cap', async () => {
+        const h = harness();
+        const { jobId } = await handleLargeMultiSendStart(request(), h.deps);
+        const [record] = await h.vault.pendingTxs.list();
+        const kind = Object.keys(record.params).find((name) => record.params[name]?.jobId === jobId);
+        Object.assign(record.params[kind].batches[0], {
+            state: 'broadcast',
+            resends: { 'txid-action-psbt-0': 2 },
+            absentSince: 1_700_000_000_000,
+            absentTxid: 'txid-action-psbt-0',
+        });
+        await h.vault.pendingTxs.put(record);
+
+        await handleLargeMultiSendResume({ walletId: 'wallet-1', jobId }, h.deps);
+        const [after] = await h.vault.pendingTxs.list();
+        expect(after.params[kind].batches[0]).toMatchObject({
+            state: 'confirmed',
+            resends: { 'txid-action-psbt-0': 2 },
+            absentSince: null,
+            absentTxid: null,
+        });
+    });
+
     it('joins a resume to the run already going for that job instead of starting a second', async () => {
         const h = harness();
         let release;

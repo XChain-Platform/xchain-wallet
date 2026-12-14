@@ -40,6 +40,7 @@ const key = (txid, vout) => `${txid}:${vout}`;
  * @param {number} [options.encoderLimit]  requests the encoder admits per window
  * @param {number} [options.encoderWindowMs]
  * @param {boolean} [options.autoMine]  mine the mempool whenever inclusion is asked
+ * @param {boolean} [options.txStatus]  answer get_tx_status, as encoders from v0.28 do
  */
 export function createFakeUtxoChain({
     source,
@@ -48,6 +49,7 @@ export function createFakeUtxoChain({
     encoderLimit = Infinity,
     encoderWindowMs = 60_000,
     autoMine = true,
+    txStatus = true,
 } = {}) {
     const psbts = new Map();
     const txs = new Map();
@@ -89,6 +91,37 @@ export function createFakeUtxoChain({
                 tx.block = height;
             }
         }
+    }
+
+    // The node forgets a transaction: mempool eviction, or a reorg that drops a
+    // mined one and then loses it from the mempool. Its inputs are free again.
+    function evict(txid) {
+        const tx = txs.get(txid);
+        if (!tx) return false;
+        for (const input of tx.inputs) spentBy.delete(key(input.txid, input.vout));
+        tx.outputs.forEach((_output, vout) => outputs.delete(key(txid, vout)));
+        txs.delete(txid);
+        return true;
+    }
+
+    // Another transaction, not the job's, spends an outpoint in the mempool.
+    let foreignCount = 0;
+    function spendElsewhere(point) {
+        foreignCount += 1;
+        const txid = `tx-foreign-${foreignCount}`;
+        spentBy.set(key(point.txid, point.vout), txid);
+        txs.set(txid, {
+            txid, role: 'foreign', inputs: [{ txid: point.txid, vout: point.vout }], outputs: [], block: null,
+        });
+        return txid;
+    }
+
+    // The encoder's get_tx_status answer: mempool, chain, or unknown once the
+    // node holds it in neither.
+    function statusOf(txid) {
+        const tx = txs.get(txid);
+        if (!tx) return { status: 'unknown' };
+        return { status: tx.block === null ? 'mempool' : 'chain' };
     }
 
     function anyUnspent(txid) {
@@ -232,6 +265,11 @@ export function createFakeUtxoChain({
             utxos: unspentFor(address).map(({ txid, vout, value }) => ({ txid, vout, value })),
         })),
         getFeeTiers: () => request('estimate_fee', [], async () => ({ high: { rate: 2 } })),
+        // The SDK client's generic call, for methods it has no wrapper for.
+        rpc: (method, params) => request(method, [params], async () => {
+            if (method === 'get_tx_status' && txStatus) return statusOf(params?.txid);
+            throw nodeRefusal('Method not found');
+        }),
     };
 
     const explorerCalls = [];
@@ -291,6 +329,8 @@ export function createFakeUtxoChain({
         explorerCalls,
         psbts,
         mineAll,
+        evict,
+        spendElsewhere,
         txs,
         roleOfPsbt: (id) => psbts.get(id)?.role ?? null,
         actionOfPsbt: (id) => psbts.get(id)?.action ?? null,

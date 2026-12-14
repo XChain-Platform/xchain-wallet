@@ -11,8 +11,9 @@ import {
 import { assertRevealInputsBound } from 'xchain-sdk/src/carrier/bind_reveal_inputs.js';
 import { hexToBytes } from '@noble/hashes/utils';
 import { matchFundingOutputs } from '../multipartFundingMatch.js';
-import { isAlreadyOnNetworkRejection } from '../broadcastPermanence.js';
+import { isAlreadyOnNetworkRejection, isSpendConflictRejection } from '../broadcastPermanence.js';
 import { checkEnvelopeReveal } from '../envelopeRevealCheck.js';
+import { checkInputLiveness } from '../inputLiveness.js';
 import {
     inclusionOf, indexedActionsOf, sendLegVerdictOf, utxoListOf,
 } from '../txInclusionProbe.js';
@@ -43,6 +44,37 @@ const FUNDING_CHANGE_TIMEOUT_MS = 120_000;
 const RECONCILE_READ_TIMEOUT_MS = 130_000;
 const FUNDING_UTXO_READ_TIMEOUT = Symbol('funding-utxo-read-timeout');
 
+// A relayed carrier the node later drops from its mempool never reaches a block,
+// so the wait for it resends its stored bytes. The encoder answers "unknown" only
+// once its tracker has committed the node's tip and the node's mempool misses the
+// transaction; a carrier waiting on a slow block reads "mempool", so block times
+// alone never start a resend, however long a BTC block takes. The bound covers a
+// node reloading its mempool after a restart, a reorg briefly returning
+// transactions, and a second node behind the encoder that has not seen the
+// carrier yet. Ten minutes (one BTC target interval, ten DOGE ones) outlasts all
+// three, and four reads (one per poll) keep one odd read from starting it. A read
+// that finds the carrier again restarts the count.
+export const EVICTED_ABSENT_READS = 4;
+export const EVICTED_ABSENT_MS = 10 * 60_000;
+// Resends of one transaction before its batch stops for the operator: a carrier
+// the node keeps dropping, or keeps refusing (a fee below the mempool minimum),
+// needs a decision the job cannot make, such as a fee bump.
+export const EVICTED_RESEND_LIMIT = 3;
+// Stop reasons for a batch whose evicted carrier the job will not resend.
+export const STOP_EVICTED_INPUT_SPENT = 'evicted-input-spent';
+export const STOP_EVICTED_FUNDING_MISSING = 'evicted-funding-missing';
+export const STOP_EVICTED_RESEND_LIMIT = 'evicted-resend-limit';
+// The reads that clear a resend (the funding outpoint, the commit) stayed
+// unanswered for another full bound, so the job cannot tell a resend is safe.
+export const STOP_EVICTED_INPUT_UNCHECKED = 'evicted-input-unchecked';
+
+const DEFAULT_CONFIRMATION_POLICY = Object.freeze({
+    pollMs: CONFIRMATION_POLL_MS,
+    absentReads: EVICTED_ABSENT_READS,
+    absentMs: EVICTED_ABSENT_MS,
+    resendLimit: EVICTED_RESEND_LIMIT,
+});
+
 function confirmationReader(sdk) {
     const encoderGetTxBlock = sdk?.encoder?.getTxBlock;
     if (typeof encoderGetTxBlock === 'function') {
@@ -72,6 +104,23 @@ function actionReader(sdk) {
     const getAction = sdk?.getAction;
     if (typeof getAction !== 'function') return null;
     return (actionIndex) => getAction.call(sdk, actionIndex);
+}
+
+// The encoder's get_tx_status, which the SDK reaches only through its generic call.
+function txStatusReader(sdk) {
+    const encoder = sdk?.encoder;
+    if (typeof encoder?.getTxStatus === 'function') return (txid) => encoder.getTxStatus(txid);
+    if (typeof encoder?.rpc === 'function') return (txid) => encoder.rpc('get_tx_status', { txid });
+    return null;
+}
+
+function confirmationPolicy(overrides) {
+    const policy = { ...DEFAULT_CONFIRMATION_POLICY };
+    for (const name of Object.keys(policy)) {
+        const value = overrides?.[name];
+        if (Number.isFinite(value) && value >= 0) policy[name] = value;
+    }
+    return policy;
 }
 
 async function abortable(read, signal) {
@@ -760,6 +809,168 @@ async function composeAndSign(ctx, batch) {
     return signed;
 }
 
+// 'mempool', 'chain', 'absent' (the encoder proved the node holds it in
+// neither), or null when the read tells nothing: an error, a 429, an encoder
+// without the method, or a view it could not prove.
+async function txPresence(ctx, txid) {
+    if (!ctx.readTxStatus || typeof txid !== 'string' || txid.length === 0) return null;
+    assertNotAborted(ctx.signal);
+    let value;
+    try {
+        value = await abortable(ctx.readTxStatus(txid), ctx.signal);
+    } catch {
+        if (ctx.signal?.aborted) throw abortError(ctx.signal);
+        return null;
+    }
+    const status = String(value?.status ?? '').toLowerCase();
+    if (status === 'mempool' || status === 'chain') return status;
+    return status === 'unknown' ? 'absent' : null;
+}
+
+function storedBytesFor(batch, txid) {
+    if (txid === batch.commitTxid && typeof batch.commitTxHex === 'string') return batch.commitTxHex;
+    if (txid === batch.revealTxid && typeof batch.revealTxHex === 'string') return batch.revealTxHex;
+    if (txid === (batch.txid ?? batch.txids?.at(-1))) return storedHex(batch);
+    return null;
+}
+
+// A reveal spends its commit's outputs; every other stored transaction of a
+// batch spends the batch's funding outpoint.
+function spendsCommit(batch, txid) {
+    return typeof batch.commitTxHex === 'string' && typeof batch.commitTxid === 'string'
+        && batch.commitTxid !== txid;
+}
+
+// Whether the funding outpoint a stored transaction spends is free: 'live',
+// 'spent' by another transaction, 'missing' with its funding transaction gone
+// too, or null while the reads cannot tell. The UTXO tracker lists an outpoint
+// only while nothing spends it, in the mempool or in a block, so a listed
+// outpoint means a resend can replace nothing.
+async function fundingInputState(ctx, batch, txid) {
+    const point = batch.fundingOutpoint;
+    if (!point || typeof point.txid !== 'string' || !Number.isInteger(point.vout)) return 'missing';
+    const encoder = ctx.pollEncoder;
+    if (typeof encoder?.getUTXOs !== 'function') return null;
+    const address = point.address ?? ctx.source.address;
+    assertNotAborted(ctx.signal);
+    let listed;
+    try {
+        listed = utxoListOf(await abortable(encoder.getUTXOs(address), ctx.signal));
+    } catch {
+        if (ctx.signal?.aborted) throw abortError(ctx.signal);
+        return null;
+    }
+    if (!listed) return null;
+    const { verdict } = checkInputLiveness({
+        inputs: [{ prevTxHash: point.txid, prevTxIndex: point.vout, address }],
+        utxosByAddress: { [address]: listed },
+    });
+    if (verdict === 'live') return 'live';
+    if (verdict !== 'spent') return null;
+    const funding = await txPresence(ctx, point.txid);
+    if (funding === 'absent') return 'missing';
+    if (funding === null) return null;
+    // The job's own transaction may have reached the node since the absent
+    // reads, and its spend hides the outpoint just as a conflict would.
+    return await txPresence(ctx, txid) === 'absent' ? 'spent' : null;
+}
+
+async function stopEvicted(ctx, batch, reason) {
+    await patchBatch(ctx, batch.index, {
+        state: 'stopped', stopReason: reason, absentSince: null, absentTxid: null,
+    });
+    await report(ctx.onProgress, 'stopped', { batchIndex: batch.index, reason });
+    return { stopped: true };
+}
+
+// Relays the stored bytes of an evicted transaction, and of its commit first
+// when that is gone too. Nothing is signed or rebuilt: the bytes are the ones
+// journaled before the first relay. Returns `sent: false` when a read could not
+// decide, so the next poll asks again.
+async function resendEvicted(ctx, batch, txid) {
+    let sends = [txid];
+    if (spendsCommit(batch, txid)) {
+        const commit = await txPresence(ctx, batch.commitTxid);
+        if (commit === null) return { batch, sent: false };
+        if (commit === 'absent') sends = [batch.commitTxid, txid];
+    }
+    const resends = { ...(batch.resends ?? {}) };
+    if (sends.some((id) => (resends[id] ?? 0) >= ctx.policy.resendLimit)) {
+        return stopEvicted(ctx, batch, STOP_EVICTED_RESEND_LIMIT);
+    }
+    if (!spendsCommit(batch, sends[0])) {
+        const input = await fundingInputState(ctx, batch, sends[0]);
+        if (input === null) return { batch, sent: false };
+        if (input === 'spent') return stopEvicted(ctx, batch, STOP_EVICTED_INPUT_SPENT);
+        if (input === 'missing') return stopEvicted(ctx, batch, STOP_EVICTED_FUNDING_MISSING);
+    }
+    let current = batch;
+    for (const id of sends) {
+        const txHex = storedBytesFor(current, id);
+        if (typeof txHex !== 'string' || txHex.length === 0) {
+            throw new Error(`runJob: batch ${batch.index} has no stored bytes for ${id}`);
+        }
+        resends[id] = (resends[id] ?? 0) + 1;
+        // The count is journaled before the relay, so a stop in between cannot reset it.
+        current = await patchBatch(ctx, batch.index, {
+            resends: { ...resends }, absentSince: null, absentTxid: null,
+        });
+        try {
+            await relay(ctx, txHex, id, { resend: true });
+        } catch (error) {
+            if (ctx.signal?.aborted) throw abortError(ctx.signal);
+            if (isSpendConflictRejection(error)) return stopEvicted(ctx, current, STOP_EVICTED_INPUT_SPENT);
+            await report(ctx.onProgress, 'resend-refused', {
+                batchIndex: batch.index, txid: id, reason: String(error?.message ?? error),
+            });
+            return { batch: current, sent: true };
+        }
+        await report(ctx.onProgress, 'evicted-resend', {
+            batchIndex: batch.index, txid: id, attempt: resends[id],
+        });
+        assertNotAborted(ctx.signal);
+    }
+    return { batch: current, sent: true };
+}
+
+// One status read per poll. The first absent read is journaled with its time,
+// so a stop and a Resume keep the clock; the read count starts over per run.
+// `watch` holds the run's absent reads and when the resend first went undecided.
+async function watchEviction(ctx, batch, txid, watch) {
+    const presence = await txPresence(ctx, txid);
+    if (presence === 'mempool' || presence === 'chain') {
+        watch.reads = 0;
+        watch.undecidedSince = null;
+        if (batch.absentSince == null && batch.absentTxid == null) return { batch };
+        return { batch: await patchBatch(ctx, batch.index, { absentSince: null, absentTxid: null }) };
+    }
+    if (presence !== 'absent') return { batch };
+    let current = batch;
+    if (current.absentTxid !== txid || !Number.isFinite(current.absentSince)) {
+        current = await patchBatch(ctx, batch.index, { absentSince: Date.now(), absentTxid: txid });
+    }
+    watch.reads += 1;
+    if (watch.reads < ctx.policy.absentReads || Date.now() - current.absentSince < ctx.policy.absentMs) {
+        return { batch: current };
+    }
+    const resent = await resendEvicted(ctx, current, txid);
+    if (resent.stopped) return resent;
+    if (resent.sent) {
+        watch.reads = 0;
+        watch.undecidedSince = null;
+        return { batch: resent.batch };
+    }
+    if (watch.undecidedSince === null) {
+        watch.undecidedSince = Date.now();
+        await report(ctx.onProgress, 'resend-undecided', { batchIndex: current.index, txid });
+    } else if (Date.now() - watch.undecidedSince >= ctx.policy.absentMs) {
+        return stopEvicted(ctx, current, STOP_EVICTED_INPUT_UNCHECKED);
+    }
+    return { batch: resent.batch };
+}
+
+// Resolves with the batch once its transaction is in a block, or null when the
+// batch stopped for the operator because an evicted carrier cannot be resent.
 async function waitForConfirmation(ctx, batch, { commit = false } = {}) {
     const txid = batch.txid ?? batch.txids?.at(-1);
     if (typeof txid !== 'string' || txid.length === 0) {
@@ -769,6 +980,8 @@ async function waitForConfirmation(ctx, batch, { commit = false } = {}) {
         throw new Error('runJob: SDK confirmation reader is required between batches');
     }
     await report(ctx.onProgress, 'waiting-confirmation', { batchIndex: batch.index, txid });
+    let current = batch;
+    const watch = { reads: 0, undecidedSince: null };
     while (true) {
         assertNotAborted(ctx.signal);
         let confirmation = null;
@@ -778,18 +991,29 @@ async function waitForConfirmation(ctx, batch, { commit = false } = {}) {
             if (ctx.signal?.aborted) throw abortError(ctx.signal);
         }
         if (inclusionOf(confirmation)) {
-            if (!commit) return waitForIndexerVerdict(ctx, batch, txid);
-            const confirmed = await patchBatch(ctx, batch.index, {
+            const clearAbsence = current.absentSince != null || current.absentTxid != null;
+            if (!commit) {
+                const mined = clearAbsence
+                    ? await patchBatch(ctx, current.index, { absentSince: null, absentTxid: null })
+                    : current;
+                return waitForIndexerVerdict(ctx, mined, txid);
+            }
+            const patch = {
                 state: 'broadcast',
                 commitConfirmed: true,
-                commitTxHex: batch.commitTxHex ?? batch.txHex,
-                commitTxid: batch.commitTxid ?? txid,
-            });
-            await report(ctx.onProgress, 'commit-confirmed', { batchIndex: batch.index, txid });
+                commitTxHex: current.commitTxHex ?? current.txHex,
+                commitTxid: current.commitTxid ?? txid,
+            };
+            if (clearAbsence) Object.assign(patch, { absentSince: null, absentTxid: null });
+            const confirmed = await patchBatch(ctx, current.index, patch);
+            await report(ctx.onProgress, 'commit-confirmed', { batchIndex: current.index, txid });
             assertNotAborted(ctx.signal);
             return confirmed;
         }
-        await wait(CONFIRMATION_POLL_MS, ctx.signal);
+        const watched = await watchEviction(ctx, current, txid, watch);
+        if (watched.stopped) return null;
+        current = watched.batch;
+        await wait(ctx.policy.pollMs, ctx.signal);
     }
 }
 
@@ -903,6 +1127,7 @@ async function composeAndSignChunkReveal(ctx, batch) {
     let current = batch;
     if (!current.commitConfirmed) {
         current = await waitForConfirmation(ctx, current, { commit: true });
+        if (!current) return null;
     }
     assertNotAborted(ctx.signal);
     const encoded = await ctx.sdk.encoder.spendP2sh(chunkRevealRequest(ctx, current));
@@ -948,10 +1173,13 @@ async function composeAndSignChunkReveal(ctx, batch) {
  * Run or resume an approved large multi-send job.
  *
  * @param {object} options
+ * @param {{ pollMs?: number, absentReads?: number, absentMs?: number, resendLimit?: number }} [options.confirmationPolicy]
+ *        a shorter poll or eviction bound for drills; the routes pass none
  * @returns {Promise<{status: 'complete'|'waiting'|'stopped'|'failed'|'needs-attention', job: object}>}
  */
 export async function runJob({
     job, store, reconcile, estimateFee, signer, sdk, onProgress, signal, encoderPacer,
+    confirmationPolicy: policyOverrides,
 }) {
     if (!job || !Array.isArray(job.batches)) throw new TypeError('runJob: invalid job');
     if (typeof reconcile !== 'function') throw new TypeError('runJob: reconcile is required');
@@ -976,6 +1204,8 @@ export async function runJob({
         pollEncoder: chainRead.encoder,
         onProgress, signal, source: sourceOf(current), verdicts: new Map(), rate: null,
         readConfirmation: confirmationReader(pacedSdk), readIndexer, readAction,
+        readTxStatus: txStatusReader(pacedSdk),
+        policy: confirmationPolicy(policyOverrides),
     };
     assertNotAborted(signal);
     const reconciled = await applyReconciliation(ctx);
@@ -1010,6 +1240,7 @@ export async function runJob({
             batch = await broadcastStored(ctx, batch, 'broadcast');
         }
         const settled = await waitForConfirmation(ctx, batch);
+        if (!settled) return { status: 'stopped', job: ctx.job };
         if (settled.state === 'failed' || settled.state === 'needs-attention') {
             return { status: settled.state, job: ctx.job };
         }
