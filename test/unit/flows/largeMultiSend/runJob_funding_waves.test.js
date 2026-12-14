@@ -24,6 +24,9 @@ vi.mock('xchain-sdk/src/carrier/bind_reveal_inputs.js', () => ({
 import { runJob } from '../../../../packages/core/src/flows/largeMultiSend/runJob.js';
 import { createFakeLargeMultiSendHost } from '../../../helpers/fakeLargeMultiSendHost.js';
 
+// Passes every encoder call straight through, for suites whose subject is not the budget.
+const unbudgeted = { call: (_method, invoke) => invoke() };
+
 const SOURCE = Object.freeze({
     address: 'bcrt1qfundingwavesource',
     publicKey: `02${'22'.repeat(32)}`,
@@ -129,6 +132,8 @@ async function harness({ batchCount = 25, getUTXOs } = {}) {
         sdk,
         signer,
         reconcile: vi.fn(async () => job.batches.map(() => null)),
+        // Two waves of batches need more than one minute's encoder budget; pacing has its own tests.
+        encoderPacer: unbudgeted,
         estimateFee: vi.fn(async (current) => ({
             batchValues: current.batches.map((_batch, index) => 1_200 + index),
         })),
@@ -161,7 +166,7 @@ describe('runJob funding waves', () => {
             expect(getUTXOs).toHaveBeenCalledTimes(1);
             expect(getUTXOs).toHaveBeenCalledWith(SOURCE.address);
 
-            await vi.advanceTimersByTimeAsync(999);
+            await vi.advanceTimersByTimeAsync(4_999);
             expect(fundingRequests(h.createTx)).toHaveLength(1);
             await vi.advanceTimersByTimeAsync(1);
 

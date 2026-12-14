@@ -255,6 +255,44 @@ describe('large multi-send host routes', () => {
             .resolves.toEqual({ jobs: [] });
     });
 
+    it('keeps a job whose P2SH commit went out without its reveal unfinished and listed', async () => {
+        const h = harness();
+        const build = h.sdk.encoder.createTx.getMockImplementation();
+        h.sdk.encoder.createTx.mockImplementation(async (input) => {
+            const built = await build(input);
+            return input.customOutputs ? built : { ...built, encoding: 'P2SH', carrierScripts: ['carrier'] };
+        });
+        h.sdk.encoder.spendP2sh = vi.fn(async () => {
+            throw Object.assign(new Error('Encoder returned HTTP 500 for method spend_p2sh'), {
+                code: 'ENCODER_HTTP_500',
+            });
+        });
+
+        await expect(handleLargeMultiSendStart(request(), h.deps)).rejects.toThrow(/spend_p2sh/);
+        expect(h.broadcasts).toEqual(['signed-funding-psbt', 'signed-action-psbt-0']);
+
+        const { jobs } = await handleLargeMultiSendList({ walletId: 'wallet-1' }, h.deps);
+        expect(jobs).toEqual([expect.objectContaining({
+            state: 'running',
+            batchIndex: 0,
+            batches: [{ index: 0, state: 'awaiting-reveal', txids: ['txid-action-psbt-0'] }],
+        })]);
+    });
+
+    it('keeps a job listed while its last carrier is relayed but not yet in a block', async () => {
+        const h = harness();
+        const { jobId } = await handleLargeMultiSendStart(request(), h.deps);
+        const [record] = await h.vault.pendingTxs.list();
+        const kind = Object.keys(record.params).find((name) => record.params[name]?.jobId === jobId);
+        record.params[kind].batches[0].state = 'broadcast';
+        await h.vault.pendingTxs.put(record);
+
+        await expect(handleLargeMultiSendStatus({ walletId: 'wallet-1', jobId }, h.deps))
+            .resolves.toMatchObject({ state: 'running', batchIndex: 0 });
+        const { jobs } = await handleLargeMultiSendList({ walletId: 'wallet-1' }, h.deps);
+        expect(jobs).toEqual([expect.objectContaining({ jobId, state: 'running' })]);
+    });
+
     it('resumes from the stored plan and reconciles without signing a paid batch again', async () => {
         const h = harness();
         const { jobId } = await handleLargeMultiSendStart(request(), h.deps);

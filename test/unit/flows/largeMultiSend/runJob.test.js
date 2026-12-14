@@ -28,6 +28,9 @@ import {
     runJob,
 } from '../../../../packages/core/src/flows/largeMultiSend/runJob.js';
 
+// Passes every encoder call straight through, for suites whose subject is not the budget.
+const unbudgeted = { call: (_method, invoke) => invoke() };
+
 const SOURCE = Object.freeze({
     address: 'bcrt1qmultisendsource',
     publicKey: `02${'11'.repeat(32)}`,
@@ -801,7 +804,8 @@ describe('runJob', () => {
             txid: 'txid-funding', vout: 24, value: 100_000,
         }]);
 
-        await runJob(h.options);
+        // 25 batches need more than one minute's encoder budget; pacing has its own tests.
+        await runJob({ ...h.options, encoderPacer: unbudgeted });
 
         const funding = h.encoder.createTx.mock.calls
             .map(([request]) => request)

@@ -8,6 +8,7 @@ import {
     LARGE_MULTI_SEND_JOB_KIND,
 } from './jobStore.js';
 import { estimateJobFee, planBatches } from './planBatches.js';
+import { createEncoderPacer } from './encoderPacing.js';
 import { reconcileJob } from './reconcileJob.js';
 import { runJob } from './runJob.js';
 
@@ -98,6 +99,15 @@ function sdkAtFeeRate(sdk, feeRate) {
 
 const runningJobs = new Map();
 
+// Jobs that share an SDK talk to one encoder client, so they share one request
+// budget.
+const encoderPacers = new WeakMap();
+
+function encoderPacerFor(sdk) {
+    if (!encoderPacers.has(sdk)) encoderPacers.set(sdk, createEncoderPacer());
+    return encoderPacers.get(sdk);
+}
+
 function execute(job, store, deps, requestedFeeRate) {
     const jobId = job?.jobId;
     if (runningJobs.has(jobId)) return runningJobs.get(jobId);
@@ -113,7 +123,8 @@ async function executeOnce(job, store, { sdkRegistry, signer, onProgress }, requ
     if (!Number.isFinite(feeRate) || feeRate <= 0) {
         throw new TypeError('largeMultiSend routes: stored feeRate must be positive');
     }
-    const sdk = sdkAtFeeRate(sdkFor(sdkRegistry, runnable.chain), feeRate);
+    const chainSdk = sdkFor(sdkRegistry, runnable.chain);
+    const sdk = sdkAtFeeRate(chainSdk, feeRate);
     return runJob({
         job: runnable,
         store: await runnerStore(store, runnable.jobId),
@@ -122,23 +133,40 @@ async function executeOnce(job, store, { sdkRegistry, signer, onProgress }, requ
         signer,
         sdk,
         onProgress,
+        encoderPacer: encoderPacerFor(chainSdk),
     });
+}
+
+// A P2SH or P2WSH batch carries its action in the reveal, so a commit out with
+// no reveal behind it has paid for a carrier and delivered nothing yet.
+function awaitsChunkReveal(batch) {
+    const encoding = String(batch?.encoding || '').toUpperCase();
+    return (encoding === 'P2SH' || encoding === 'P2WSH') && !batch.revealTxHex
+        && (batch.state === 'broadcast' || batch.state === 'confirmed');
+}
+
+function sent(batch) {
+    return (batch.state === 'broadcast' || batch.state === 'confirmed') && !awaitsChunkReveal(batch);
+}
+
+// Only a carrier in a block delivers its slice: a relayed carrier can still
+// drop out of the mempool, so a job with one stays listed for Resume.
+function landed(batch) {
+    return batch.state === 'confirmed' && !awaitsChunkReveal(batch);
 }
 
 function publicStatus(job) {
     const batches = job.batches.map((batch) => ({
         index: batch.index,
-        state: batch.state,
+        state: awaitsChunkReveal(batch) ? 'awaiting-reveal' : batch.state,
         txids: Array.isArray(batch.txids) ? [...batch.txids] : [],
     }));
     const stopped = job.batches.find((batch) => batch.state === 'stopped');
     const failed = job.batches.find((batch) => batch.state === 'failed');
     const attention = job.batches.find((batch) => batch.state === 'needs-attention');
-    const firstPending = job.batches.find((batch) => (
-        batch.state !== 'broadcast' && batch.state !== 'confirmed'
-    ));
+    const firstPending = job.batches.find((batch) => !sent(batch));
     // Complete means the indexer accepted every SEND, not that every carrier was mined.
-    const complete = job.batches.every((batch) => batch.state === 'confirmed');
+    const complete = job.batches.every(landed);
     let state = complete ? 'complete' : 'running';
     if (attention) state = 'needs-attention';
     if (stopped) state = 'stopped';

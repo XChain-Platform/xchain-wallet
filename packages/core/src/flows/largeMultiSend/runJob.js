@@ -18,6 +18,15 @@ import {
 } from '../txInclusionProbe.js';
 import { MAX_SEND_LEGS, sendBatchEncoderOptions } from '../sendBatchCapacity.js';
 import { assertSelfFundingBuild, assertSpendBound } from '../buildGuards/ownSpend.js';
+import {
+    abortError,
+    assertNotAborted,
+    createEncoderPacer,
+    RATE_LIMIT_MAX_ATTEMPTS,
+    rateLimitWaitSeconds,
+    wait,
+    withPacedEncoder,
+} from './encoderPacing.js';
 
 const MAX_FUNDING_OUTPUTS = 24;
 const CONFIRMATION_POLL_MS = 15_000;
@@ -26,37 +35,13 @@ const CONFIRMATION_POLL_MS = 15_000;
 export const INDEXER_VERDICT_TIMEOUT_MS = 30 * 60_000;
 export const OVER_SEND_CAP_REASON = 'LARGE_MULTI_SEND_BATCH_OVER_SEND_CAP';
 export const INDEXER_VERDICT_TIMEOUT_REASON = 'LARGE_MULTI_SEND_INDEXER_VERDICT_TIMEOUT';
-const FUNDING_CHANGE_POLL_MS = 1_000;
+// The encoder allows 60 requests a minute per client across every method, so a
+// once-a-second poll alone would spend the whole budget and refuse the next build.
+const FUNDING_CHANGE_POLL_MS = 5_000;
 const FUNDING_CHANGE_TIMEOUT_MS = 120_000;
+// Long enough for a reconcile read to sit out one Retry-After in the pacer.
+const RECONCILE_READ_TIMEOUT_MS = 130_000;
 const FUNDING_UTXO_READ_TIMEOUT = Symbol('funding-utxo-read-timeout');
-
-function abortError(signal) {
-    if (signal?.reason instanceof Error) return signal.reason;
-    if (typeof DOMException === 'function') {
-        return new DOMException('The job was cancelled.', 'AbortError');
-    }
-    return Object.assign(new Error('The job was cancelled.'), { name: 'AbortError' });
-}
-function assertNotAborted(signal) {
-    if (signal?.aborted) throw abortError(signal);
-}
-
-function wait(ms, signal) {
-    assertNotAborted(signal);
-    return new Promise((resolve, reject) => {
-        const timer = setTimeout(done, ms);
-        function done() {
-            signal?.removeEventListener('abort', cancelled);
-            resolve();
-        }
-        function cancelled() {
-            clearTimeout(timer);
-            signal?.removeEventListener('abort', cancelled);
-            reject(abortError(signal));
-        }
-        signal?.addEventListener('abort', cancelled, { once: true });
-    });
-}
 
 function confirmationReader(sdk) {
     const encoderGetTxBlock = sdk?.encoder?.getTxBlock;
@@ -115,11 +100,28 @@ async function report(onProgress, phase, data = {}) {
     if (typeof onProgress === 'function') await onProgress(phase, data);
 }
 
-async function relay(encoder, txHex) {
+async function minedTx(ctx, txid) {
+    if (typeof txid !== 'string' || txid.length === 0 || !ctx.readConfirmation) return false;
     try {
-        await encoder.broadcastTx(txHex);
+        return Boolean(inclusionOf(await abortable(ctx.readConfirmation(txid), ctx.signal)));
+    } catch {
+        if (ctx.signal?.aborted) throw abortError(ctx.signal);
+        return false;
+    }
+}
+
+// A node refuses a resent transaction it already mined once every output is
+// spent ("missing or spent"), so on a re-send a refusal for a txid a block
+// already carries is delivery, not failure. Any other refusal surfaces with the
+// bytes kept, and a first send never takes this path.
+async function relay(ctx, txHex, txid, { resend = false } = {}) {
+    try {
+        await ctx.sdk.encoder.broadcastTx(txHex);
     } catch (error) {
-        if (!isAlreadyOnNetworkRejection(error)) throw error;
+        if (isAlreadyOnNetworkRejection(error)) return;
+        if (ctx.signal?.aborted) throw abortError(ctx.signal);
+        if (resend && await minedTx(ctx, txid)) return;
+        throw error;
     }
 }
 
@@ -282,7 +284,7 @@ async function persistFundingWave(ctx, batches, outputs, signed) {
         batchIndexes: batches.map((batch) => batch.index), txid: signed.txid,
     });
     assertNotAborted(ctx.signal);
-    await relay(ctx.sdk.encoder, signed.txHex);
+    await relay(ctx, signed.txHex, signed.txid);
     const broadcast = new Map(batches.map((batch) => [batch.index, { fundingState: 'broadcast' }]));
     await patchBatches(ctx, broadcast);
     await report(ctx.onProgress, 'funding-broadcast', {
@@ -301,7 +303,7 @@ async function resumeFunding(ctx) {
     }
     for (const batches of pending.values()) {
         assertNotAborted(ctx.signal);
-        await relay(ctx.sdk.encoder, batches[0].fundingTxHex);
+        await relay(ctx, batches[0].fundingTxHex, batches[0].fundingTxid, { resend: true });
         const patches = new Map(batches.map((batch) => [batch.index, { fundingState: 'broadcast' }]));
         await patchBatches(ctx, patches);
         await report(ctx.onProgress, 'funding-rebroadcast', {
@@ -343,7 +345,7 @@ async function readFundingUtxos(ctx, getUTXOs, timeoutMs) {
         return await Promise.race([
             abortable(
                 Promise.resolve().then(() => getUTXOs.call(
-                    ctx.sdk.encoder,
+                    ctx.pollEncoder,
                     ctx.source.address,
                 )),
                 controller.signal,
@@ -356,25 +358,39 @@ async function readFundingUtxos(ctx, getUTXOs, timeoutMs) {
     }
 }
 
+// Polls once per FUNDING_CHANGE_POLL_MS. A 429 is not retried inside the read:
+// the poll sits out its Retry-After and that wait does not count against the
+// timeout, up to RATE_LIMIT_MAX_ATTEMPTS refusals.
 async function waitForFundingChange(ctx, wave) {
-    const getUTXOs = ctx.sdk?.encoder?.getUTXOs;
+    const getUTXOs = ctx.pollEncoder?.getUTXOs;
     if (typeof getUTXOs !== 'function') {
         throw new Error('runJob: sdk.encoder.getUTXOs is required between funding waves');
     }
-    const deadline = Date.now() + FUNDING_CHANGE_TIMEOUT_MS;
+    let deadline = Date.now() + FUNDING_CHANGE_TIMEOUT_MS;
+    let refusals = 0;
     while (true) {
         assertNotAborted(ctx.signal);
         const remaining = deadline - Date.now();
         if (remaining <= 0) break;
+        let pause = FUNDING_CHANGE_POLL_MS;
         try {
             const value = await readFundingUtxos(ctx, getUTXOs, remaining);
             if (value === FUNDING_UTXO_READ_TIMEOUT) break;
             if (hasFundingChange(value, wave)) return;
         } catch (error) {
             if (ctx.signal?.aborted) throw abortError(ctx.signal);
+            const seconds = rateLimitWaitSeconds(error);
+            if (seconds !== null && refusals < RATE_LIMIT_MAX_ATTEMPTS) {
+                refusals += 1;
+                pause = seconds * 1000;
+                deadline += pause;
+                await report(ctx.onProgress, 'rate-limited', {
+                    method: 'get_utxos', retryAfterSeconds: seconds, attempt: refusals,
+                });
+            }
         }
         const delay = deadline - Date.now();
-        if (delay > 0) await wait(Math.min(FUNDING_CHANGE_POLL_MS, delay), ctx.signal);
+        if (delay > 0) await wait(Math.min(pause, delay), ctx.signal);
     }
     throw new Error(
         `runJob: funding transaction ${wave.txid} change output did not appear in source UTXOs within ${FUNDING_CHANGE_TIMEOUT_MS}ms`,
@@ -456,32 +472,69 @@ function storedHex(batch) {
 }
 
 async function broadcastStored(ctx, batch, phase = 'rebroadcast') {
+    const resend = phase === 'rebroadcast';
     if (batch.commitTxHex && !batch.commitConfirmed) {
-        await relay(ctx.sdk.encoder, batch.commitTxHex);
+        await relay(ctx, batch.commitTxHex, batch.commitTxid, { resend });
     }
     const txHex = storedHex(batch);
     if (typeof txHex !== 'string' || txHex.length === 0) {
         throw new Error(`runJob: batch ${batch.index} has no stored signed transaction`);
     }
-    await relay(ctx.sdk.encoder, txHex);
     const txid = batch.txid ?? batch.txids?.at(-1);
+    await relay(ctx, txHex, txid, { resend });
     const updated = await patchBatch(ctx, batch.index, { state: 'broadcast', txid });
     await report(ctx.onProgress, phase, { batchIndex: batch.index, txid });
     assertNotAborted(ctx.signal);
     return updated;
 }
 
+function holdsSignedBytes(batch) {
+    const txHex = storedHex(batch);
+    return (batch.state === 'signed' || batch.state === 'broadcast')
+        && typeof txHex === 'string' && txHex.length > 0;
+}
+
+// A batch whose signed bytes are stored is re-sent from those bytes whenever the
+// reconciler cannot show its carrier landed, and is never stopped on a reading.
+// The chain reads see no mempool and the UTXO tracker hides an output spent in
+// the mempool, so a carrier waiting for its block reads "absent, funding spent"
+// exactly like a slice whose funding went elsewhere, and stopping on that would
+// strand a slice whose carrier may still land. The bytes are fixed
+// and spend only this batch's funding, so a re-send cannot pay twice: the node
+// answers already-known, or refuses a conflict, and that refusal surfaces. A
+// broadcast batch the reconciler cannot read simply waits for its block.
+function resendVerdict(batch, verdict) {
+    if (!holdsSignedBytes(batch)) return verdict;
+    if (batch.state === 'signed') return verdict === 'done' ? verdict : 'rebroadcast';
+    return verdict === 'stop' ? 'rebroadcast' : verdict;
+}
+
+async function markMinedCommits(ctx, verdicts) {
+    for (const batch of ctx.job.batches) {
+        if (verdicts.get(batch.index) !== 'rebroadcast' || batch.commitConfirmed
+            || typeof batch.commitTxHex !== 'string' || typeof batch.commitTxid !== 'string') continue;
+        if (await minedTx(ctx, batch.commitTxid)) {
+            await patchBatch(ctx, batch.index, { commitConfirmed: true });
+        }
+    }
+}
+
 async function applyReconciliation(ctx) {
-    const result = await ctx.reconcile(ctx.job, ctx.sdk);
+    const result = await ctx.reconcile(ctx.job, ctx.chainRead);
     const verdicts = verdictMap(result, ctx.job.batches);
     for (const batch of ctx.job.batches) {
-        if (verdicts.get(batch.index) === 'done'
+        const verdict = verdicts.get(batch.index);
+        if (verdict === 'done'
             && batch.state === 'signed'
             && isChunkEncoding(batch.encoding)
             && batch.revealTxHex) {
             verdicts.set(batch.index, 'rebroadcast');
+            continue;
         }
+        const resolved = resendVerdict(batch, verdict);
+        if (resolved !== verdict) verdicts.set(batch.index, resolved);
     }
+    await markMinedCommits(ctx, verdicts);
     const unresolved = ctx.job.batches.some((batch) => {
         const verdict = verdicts.get(batch.index);
         return (batch.state === 'signed' && (verdict ?? 'unknown') === 'unknown')
@@ -898,7 +951,7 @@ async function composeAndSignChunkReveal(ctx, batch) {
  * @returns {Promise<{status: 'complete'|'waiting'|'stopped'|'failed'|'needs-attention', job: object}>}
  */
 export async function runJob({
-    job, store, reconcile, estimateFee, signer, sdk, onProgress, signal,
+    job, store, reconcile, estimateFee, signer, sdk, onProgress, signal, encoderPacer,
 }) {
     if (!job || !Array.isArray(job.batches)) throw new TypeError('runJob: invalid job');
     if (typeof reconcile !== 'function') throw new TypeError('runJob: reconcile is required');
@@ -911,10 +964,18 @@ export async function runJob({
     }
 
     const current = await readJob(store, job);
+    // Every encoder request the job makes, reconcile reads included, draws on one
+    // budget. Reads that have their own retry or timeout (reconcile, the funding
+    // poll) get one attempt each and leave the wait to their caller.
+    const pacer = encoderPacer ?? createEncoderPacer();
+    const pacedSdk = withPacedEncoder(sdk, pacer, { signal, onProgress });
+    const chainRead = withPacedEncoder(sdk, pacer, { signal, attempts: 1 });
+    Object.defineProperty(chainRead, 'timeoutMs', { value: RECONCILE_READ_TIMEOUT_MS });
     const ctx = {
-        job: current, store, reconcile, estimateFee, signer, sdk,
+        job: current, store, reconcile, estimateFee, signer, sdk: pacedSdk, chainRead,
+        pollEncoder: chainRead.encoder,
         onProgress, signal, source: sourceOf(current), verdicts: new Map(), rate: null,
-        readConfirmation: confirmationReader(sdk), readIndexer, readAction,
+        readConfirmation: confirmationReader(pacedSdk), readIndexer, readAction,
     };
     assertNotAborted(signal);
     const reconciled = await applyReconciliation(ctx);

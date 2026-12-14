@@ -15,15 +15,46 @@ function requireChainRead(chainRead) {
     }
 }
 
+// The SDK answers "is this in a block" from two services. The encoder's tracker
+// knows every transaction in a block, a bare commit included; the explorer knows
+// only transactions that carry a decoded action, looked up by `tx_hash`. Neither
+// sees a mempool, so a transaction neither places in a block reads unknown here,
+// never absent.
+function sdkInclusionReader(chainRead) {
+    const encoder = chainRead.encoder;
+    const reads = [];
+    if (typeof encoder?.getTxBlock === 'function') {
+        reads.push((txid) => encoder.getTxBlock(txid));
+    } else if (typeof chainRead.getTxBlock === 'function') {
+        reads.push((txid) => chainRead.getTxBlock(txid));
+    }
+    if (typeof chainRead.getTransaction === 'function') {
+        reads.push((txid) => chainRead.getTransaction(txid, 'tx_hash'));
+    }
+    if (reads.length === 0) return null;
+    return async (txid) => {
+        for (const read of reads) {
+            let value;
+            try {
+                value = await read(txid);
+            } catch {
+                continue;
+            }
+            if (inclusionOf(value) || reportsMempool(value, txid)) return value;
+        }
+        return undefined;
+    };
+}
+
 function transactionReader(chainRead) {
     if (typeof chainRead === 'function') return chainRead;
-    for (const name of ['transaction', 'getTransaction', 'getTxBlock', 'inclusion', 'tx']) {
+    for (const name of ['transaction', 'inclusion', 'tx']) {
         if (typeof chainRead[name] === 'function') return chainRead[name].bind(chainRead);
     }
     if (chainRead.transactions && typeof chainRead.transactions === 'object') {
         return async (txid) => chainRead.transactions[txid] ?? null;
     }
-    return null;
+    return sdkInclusionReader(chainRead);
 }
 
 function utxoReader(chainRead) {
@@ -95,9 +126,12 @@ function observationOf(value, txid) {
     return absenceOf(value) ? 'absent' : 'unknown';
 }
 
+// The transaction that carries the action: the reveal once a chunk batch has
+// one, since its commit alone delivers nothing.
 function carrierTxid(job, batch) {
     const txids = Array.isArray(batch.txids) ? batch.txids : [];
     if (txids.length === 0) return null;
+    if (typeof batch.revealTxid === 'string' && txids.includes(batch.revealTxid)) return batch.revealTxid;
     const carrier = batch.carrier ?? job.approvedPlan?.carrier ?? job.carrier;
     return carrier === 'envelope' ? txids.at(-1) : txids[0];
 }
@@ -105,11 +139,11 @@ function carrierTxid(job, batch) {
 async function inclusionState(job, batch, chainRead) {
     const readTransaction = transactionReader(chainRead);
     const readMempool = mempoolReader(chainRead);
-    const txids = Array.isArray(batch.txids) ? batch.txids : [];
     const carrier = carrierTxid(job, batch);
     if (!readTransaction || !carrier) return 'unknown';
+    // Only the carrier decides the verdict, so only the carrier is read.
     const observations = new Map();
-    for (const txid of txids) {
+    for (const txid of [carrier]) {
         let observation;
         try {
             const transaction = await readWithTimeout(
