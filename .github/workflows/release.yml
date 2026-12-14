@@ -304,6 +304,22 @@ jobs:
       - name: Dev-mock gate
         run: bash tools/build-reproduce/check-no-dev-mock.sh
 
+      # A worker that cannot link still builds with exit 0, so only loading the
+      # built extension proves it starts: no exception from its first
+      # statement, its runtime and alarm listeners registered, and a popup
+      # that leaves the background-connection screen. The self-test first
+      # proves the probe goes red on this runner. The probe loads a copy of
+      # dist, so the zip below is built from untouched bytes.
+      - name: Install Playwright Chromium for the worker probe
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Extension service worker starts
+        env:
+          XCHAIN_REQUIRE_EXTENSION_DIST: "1"
+        run: |
+          node --import ./test/smoke/_english-source.mjs test/smoke/audits/sdk-wiring.smoke.js
+          node tools/build-reproduce/check-extension-worker.mjs --self-test
+          node tools/build-reproduce/check-extension-worker.mjs packages/extension/dist
+
       - name: Package web tarball
         run: |
           set -euo pipefail

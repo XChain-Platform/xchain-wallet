@@ -583,6 +583,10 @@ if (existsSync(join(extDist, 'manifest.json'))) {
         workerCode.includes('CONTRACT_LINT_FAILED') || workerCode.includes('ENCODER_NOT_CONFIGURED'),
         'the real SDK is bundled into the service worker graph, not left behind a chunk it cannot reach',
     );
+} else if (process.env.XCHAIN_REQUIRE_EXTENSION_DIST === '1') {
+    // Set by the steps that run this smoke right after the store build, where
+    // a missing dist would let the artifact half pass without running.
+    assert.fail('packages/extension/dist is not built, but XCHAIN_REQUIRE_EXTENSION_DIST=1 requires the worker-bundle checks');
 } else {
     console.log('  (skip: packages/extension/dist not built; worker-bundle checks not run)');
 }

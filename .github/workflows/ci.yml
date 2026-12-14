@@ -305,6 +305,18 @@ jobs:
         run: pnpm -r --if-present build
         env:
           NODE_OPTIONS: --max-old-space-size=6144
+      # The same worker-start gate release.yml runs before it zips the
+      # extension: the built service worker links and runs, registers its
+      # runtime and alarm listeners, and the popup reaches its ready state.
+      - name: Install Playwright Chromium for the worker probe
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Extension service worker starts
+        env:
+          XCHAIN_REQUIRE_EXTENSION_DIST: "1"
+        run: |
+          node --import ./test/smoke/_english-source.mjs test/smoke/audits/sdk-wiring.smoke.js
+          node tools/build-reproduce/check-extension-worker.mjs --self-test
+          node tools/build-reproduce/check-extension-worker.mjs packages/extension/dist
       - name: Desktop renderer boots and reaches wired Settings
         run: xvfb-run --auto-servernum env XCHAIN_REQUIRE_DESKTOP_RENDER=1 node test/smoke/shells/desktop-renders.smoke.js
       # A shipped bundle must not be able to reach the dev-mock SDK: it serves
