@@ -83,6 +83,8 @@ const POPUP_EXPRESSION = `({
 export function chromiumArgs({ profileDir }) {
     return [
         '--headless',
+        '--use-mock-keychain',
+        '--password-store=basic',
         '--no-sandbox',
         '--no-first-run',
         '--no-default-browser-check',

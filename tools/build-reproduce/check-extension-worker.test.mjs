@@ -79,6 +79,8 @@ test('Chromium runs headless, loads over the CDP pipe and resolves no host', () 
     const args = chromiumArgs({ profileDir: '/tmp/p' });
     assert.ok(args.includes(HOST_BLOCK_ARG), 'every host but loopback fails to resolve');
     assert.ok(args.includes('--headless'));
+    assert.ok(args.includes('--use-mock-keychain'), 'no macOS keychain prompt on a headless host');
+    assert.ok(args.includes('--password-store=basic'), 'no desktop keyring lookup on a headless host');
     assert.ok(args.includes('--remote-debugging-pipe'));
     assert.ok(args.includes('--enable-unsafe-extension-debugging'), 'Extensions.loadUnpacked needs it');
     assert.ok(args.includes('--user-data-dir=/tmp/p'));
