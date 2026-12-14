@@ -47,6 +47,7 @@ import { regtestSidecarPlugin } from '../web/regtestSidecar.js';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
 import { EXTENSION_ICON_SIZES, EXTENSION_ICON_SOURCE_DIR } from './iconConfig.js';
 import { serviceWorkerStaticImportsPlugin } from './serviceWorkerStaticImports.js';
+import { bundleGuardPlugin } from './bundleGuard.js';
 
 // Absolute paths for our workspace-local Node shims that xchain-sdk
 // pulls in at module load. Vite resolves these via resolve.alias below.
@@ -63,6 +64,16 @@ const zlibBrowserShim = fileURLToPath(
     new URL('../core/src/shims/zlib-browser.js', import.meta.url),
 );
 const startupThemeUrl = new URL('../web/public/theme-init.js', import.meta.url);
+
+/**
+ * Which build this run is. `scripts/build.mjs` runs the default `all` build,
+ * then a `worker` build of the service worker alone over the same dist/,
+ * replacing background.js with a self-contained file. Chrome refuses
+ * `import()` on ServiceWorkerGlobalScope, so the worker cannot share the
+ * lazily loaded chunks the pages use.
+ */
+const BUILD_PASS = process.env.XCHAIN_EXTENSION_PASS || 'all';
+const WORKER_ENTRY = 'background.js';
 
 const PRELOAD_HELPER_ID = '\0vite/preload-helper.js';
 const CORE_ENTRY_SUFFIX = '/packages/core/src/index.js';
@@ -188,7 +199,17 @@ const shimRequire = createRequire(import.meta.url);
 const polyfillShimResolver = {
     name: 'xchain-polyfill-shim-resolver',
     enforce: 'pre',
-    resolveId(source, importer) {
+    resolveId(source, importer, options) {
+        // The SDK's browser branch in bitcoinjs_compat/internals.js asks for
+        // `bitcoinjs-lib/src/cjs/<name>.cjs`, a path bitcoinjs-lib 7 does not
+        // export. Left alone it stays a bare specifier in the built chunks, which
+        // no extension context can resolve, so the worker never starts. The
+        // exported subpath names the same shipped CJS file (the web config
+        // aliases it the same way).
+        const cjsSubpath = /^bitcoinjs-lib\/src\/cjs\/(bufferutils|types)\.cjs$/.exec(source);
+        if (cjsSubpath) {
+            return this.resolve(`bitcoinjs-lib/src/${cjsSubpath[1]}`, importer, { ...options, skipSelf: true });
+        }
         if (source.startsWith('vite-plugin-node-polyfills/shims/')) {
             return shimRequire.resolve(source);
         }
@@ -332,6 +353,41 @@ function iconResizePlugin({ sourceDir, outDir, sizes }) {
     };
 }
 
+/**
+ * The worker build inlines modules whose styles only the pages use. Those
+ * styles land in a stylesheet nothing references, so the build drops it
+ * rather than shipping dead weight.
+ */
+function workerBuildDropsStylesPlugin() {
+    return {
+        name: 'xchain-worker-build-drops-styles',
+        apply: 'build',
+        enforce: 'post',
+        generateBundle(_options, bundle) {
+            if (BUILD_PASS !== 'worker') return;
+            for (const [fileName, item] of Object.entries(bundle)) {
+                if (item.type === 'asset' && fileName.endsWith('.css')) delete bundle[fileName];
+            }
+        },
+    };
+}
+
+/** Rollup inputs for `pass` (see BUILD_PASS). */
+function extensionInputs(pass) {
+    const worker = {
+        background: fileURLToPath(new URL('./src/background.js', import.meta.url)),
+    };
+    if (pass === 'worker') return worker;
+    return {
+        ...worker,
+        contentScript: fileURLToPath(new URL('./src/content/contentScript.js', import.meta.url)),
+        xchainProvider: fileURLToPath(new URL('./src/inject/xchainProvider.js', import.meta.url)),
+        popup: fileURLToPath(new URL('./popup.html', import.meta.url)),
+        approval: fileURLToPath(new URL('./approval.html', import.meta.url)),
+        sidepanel: fileURLToPath(new URL('./sidepanel.html', import.meta.url)),
+    };
+}
+
 export default defineConfig({
     define: {
         'require.main': 'undefined',
@@ -374,7 +430,8 @@ export default defineConfig({
     },
     build: {
         outDir: 'dist',
-        emptyOutDir: true,
+        // The worker build replaces background.js inside the first build's dist.
+        emptyOutDir: BUILD_PASS !== 'worker',
         target: 'es2022',
         sourcemap: false,
         minify: false,
@@ -394,14 +451,7 @@ export default defineConfig({
             ignore: ['bip174/src/lib/converter/tools', 'bip174/src/lib/converter/input/witnessUtxo'],
         },
         rollupOptions: {
-            input: {
-                background: fileURLToPath(new URL('./src/background.js', import.meta.url)),
-                contentScript: fileURLToPath(new URL('./src/content/contentScript.js', import.meta.url)),
-                xchainProvider: fileURLToPath(new URL('./src/inject/xchainProvider.js', import.meta.url)),
-                popup: fileURLToPath(new URL('./popup.html', import.meta.url)),
-                approval: fileURLToPath(new URL('./approval.html', import.meta.url)),
-                sidepanel: fileURLToPath(new URL('./sidepanel.html', import.meta.url)),
-            },
+            input: extensionInputs(BUILD_PASS),
             output: {
                 // Fixed output paths so manifest.json's string references
                 // survive bundling. The HTML-backed popup entry goes through
@@ -421,7 +471,8 @@ export default defineConfig({
                 },
                 chunkFileNames: 'chunks/[name]-[hash].js',
                 assetFileNames: 'assets/[name]-[hash][extname]',
-                manualChunks: coreManualChunks,
+                // One self-contained file: no chunks to import, lazy or not.
+                ...(BUILD_PASS === 'worker' ? { inlineDynamicImports: true } : { manualChunks: coreManualChunks }),
             },
         },
     },
@@ -432,6 +483,8 @@ export default defineConfig({
         // The service worker cannot import() a chunk; bundle the background
         // host's lazy loaders into it statically (see the plugin header).
         serviceWorkerStaticImportsPlugin(),
+        workerBuildDropsStylesPlugin(),
+        bundleGuardPlugin({ workerEntry: BUILD_PASS === 'worker' ? WORKER_ENTRY : undefined }),
         polyfillShimResolver,
         startupThemePlugin(),
         stampBuildProfilePlugin(),

@@ -559,31 +559,29 @@ assert.equal(
     'an explicitly empty injection falls back rather than dynamic-importing (the worker cannot)',
 );
 
-// Structural half: the BUILT service worker must load every dependency
-// statically. This is the artifact-level pin - the source can look right
-// while the bundler still emits an `import("./chunks/...")` the worker is
-// forbidden to execute, which is exactly how a later change shipped. Skipped when
-// dist/ is absent so the smoke stays runnable without a build.
-const bgDist = join(wsRoot, 'packages', 'extension', 'dist', 'background.js');
-if (existsSync(bgDist)) {
-    const built = readFileSync(bgDist, 'utf8');
-    // Block comments carry JSDoc `{import('./x.js').Type}` annotations, which
-    // are not executable. The build runs unminified, so every real statement
-    // is on its own line and stripping /* */ is enough to tell them apart.
-    const code = built.replace(/\/\*[\s\S]*?\*\//g, '');
-    const emittedDynamicImport = /(?<![\w."'])import\(\s*["']\.\//.exec(code);
-    assert.ok(
-        !emittedDynamicImport,
-        'built service worker must not dynamic-import a chunk (import() is disallowed on '
-        + `ServiceWorkerGlobalScope): found ${emittedDynamicImport?.[0]}`,
+// Structural half: the BUILT service worker, and every file it reaches by
+// static import, must hold no import() call expression and no module
+// specifier a browser cannot resolve. This is the artifact-level pin - the
+// source can look right while the bundler still emits an `import("./...")`
+// the worker is forbidden to execute, or a bare specifier that stops the
+// worker from starting at all. The check parses the built files (strings,
+// comments and JSDoc types are not calls) and starts from the worker the
+// built manifest.json names. Skipped when dist/ is absent so the smoke stays
+// runnable without a build.
+const extDist = join(wsRoot, 'packages', 'extension', 'dist');
+if (existsSync(join(extDist, 'manifest.json'))) {
+    const { auditBuiltWorker } = await import('../../../packages/extension/bundleGuard.js');
+    const audit = auditBuiltWorker(extDist);
+    assert.deepEqual(
+        audit.problems,
+        [],
+        'the built service worker graph must load in Chrome (import() is disallowed on '
+        + `ServiceWorkerGlobalScope; bare specifiers cannot resolve): ${audit.problems.join('; ')}`,
     );
+    const workerCode = audit.files.map((file) => readFileSync(join(extDist, file), 'utf8')).join('\n');
     assert.ok(
-        /^import [^\n]*from "\.\/chunks\//m.test(built),
-        'built service worker still loads its chunks via static imports',
-    );
-    assert.ok(
-        built.includes('CONTRACT_LINT_FAILED') || built.includes('ENCODER_NOT_CONFIGURED'),
-        'the real SDK is bundled INTO the worker entry, not behind a chunk it cannot reach',
+        workerCode.includes('CONTRACT_LINT_FAILED') || workerCode.includes('ENCODER_NOT_CONFIGURED'),
+        'the real SDK is bundled into the service worker graph, not left behind a chunk it cannot reach',
     );
 } else {
     console.log('  (skip: packages/extension/dist not built; worker-bundle checks not run)');

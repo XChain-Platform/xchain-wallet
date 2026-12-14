@@ -7,7 +7,7 @@
     "main": "./src/index.js",
     "type": "module",
     "scripts": {
-        "build": "vite build",
+        "build": "node scripts/build.mjs",
         "dev": "vite build --watch --mode development",
         "reproduce": "bash scripts/reproduce.sh",
         "audit:remote-code": "node scripts/remote-code-audit.mjs dist"
