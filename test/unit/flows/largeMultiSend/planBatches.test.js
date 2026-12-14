@@ -9,7 +9,6 @@ import { defaultRegistry } from '../../../../packages/core/src/registry/index.js
 import { compiledPayloadByteLen } from '../../../../packages/core/src/flows/envelopeSelection.js';
 import {
     estimateJobFee,
-    MAX_RECIPIENTS_PER_BLOCK,
     planBatches,
 } from '../../../../packages/core/src/flows/largeMultiSend/planBatches.js';
 import { quoteMultipartFile } from '../../../../packages/core/src/flows/multipartFilePlan.js';
@@ -60,7 +59,7 @@ function actionParams(input, batch) {
 }
 
 describe('large multi-send batch planning', () => {
-    it('plans 17,000 rows into three ordered BTC regtest envelope batches', () => {
+    it('plans 17,000 rows into seventeen ordered BTC regtest envelope batches', () => {
         const input = rows();
         const plan = planBatches({
             rows: input,
@@ -71,7 +70,7 @@ describe('large multi-send batch planning', () => {
 
         expect(plan.chain).toBe('bitcoin-regtest');
         expect(plan.carrier).toBe('envelope');
-        expect(plan.batches).toHaveLength(3);
+        expect(plan.batches).toHaveLength(17);
         let firstRow = 0;
         for (const [index, batch] of plan.batches.entries()) {
             expect(batch).toMatchObject({ index, firstRow });
@@ -98,16 +97,33 @@ describe('large multi-send batch planning', () => {
         expect(rowsFromPlan(plan)).toEqual(plainRows(input));
     });
 
-    it('never places more than 8,000 recipients in one block', () => {
-        const plan = planBatches({
-            rows: rows(MAX_RECIPIENTS_PER_BLOCK + 1),
-            chain: BTC,
-            from: FROM,
-            capacity: { carrier: 'envelope', maxBytes: Number.MAX_SAFE_INTEGER },
-        });
+    it('splits an 8,000-leg BTC envelope send into eight SENDs of 1,000 legs', () => {
+        // The launch airdrop shape: one tick, one unit each, which fits all 8,000
+        // legs in one envelope by bytes alone. The indexer refuses any SEND over
+        // 1,000 legs, so bytes must never be the only limit.
+        const input = Array.from({ length: 8_000 }, () => ({
+            address: ADDRESS, tick: 'XCHAIN', amount: '1',
+        }));
+        const capacity = sendBatchCapacity({ chain: BTC, signerSupportsEnvelope: true });
+        const plan = planBatches({ rows: input, chain: BTC, from: FROM, capacity });
 
-        expect(plan.batches.map((batch) => batch.rowCount))
-            .toEqual([MAX_RECIPIENTS_PER_BLOCK, 1]);
+        expect(plan.carrier).toBe('envelope');
+        expect(plan.batches.map((batch) => batch.rowCount)).toEqual(Array(8).fill(1000));
+        expect(plan.batches.map((batch) => batch.firstRow))
+            .toEqual([0, 1000, 2000, 3000, 4000, 5000, 6000, 7000]);
+    });
+
+    it('never places more than 1,000 legs in one SEND whatever the byte budget', () => {
+        for (const carrier of ['envelope', 'data']) {
+            const plan = planBatches({
+                rows: rows(2_001),
+                chain: BTC,
+                from: FROM,
+                capacity: { carrier, maxBytes: Number.MAX_SAFE_INTEGER },
+            });
+
+            expect(plan.batches.map((batch) => batch.rowCount)).toEqual([1000, 1000, 1]);
+        }
     });
 
     it('produces stable job ids and action strings for the same ordered rows', () => {

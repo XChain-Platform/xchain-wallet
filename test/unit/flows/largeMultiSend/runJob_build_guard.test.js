@@ -60,6 +60,15 @@ function harness({ fundingExtra = false, batchExtraOutput = false, batchExtraInp
     const createTx = fakeCreateTx(decoded, { fundingExtra, batchExtraOutput, batchExtraInput });
     const broadcasts = [];
     const sdk = {
+        getTransaction: vi.fn(async (txid) => ({
+            tx_hash: txid, block_index: 1, actions: [{ action_index: 1, status: 'valid' }],
+        })),
+        // The indexer records every planned leg valid.
+        getAction: vi.fn(async (actionIndex) => ({
+            action_index: actionIndex,
+            action: 'SEND',
+            sends: Array.from({ length: 10 }, () => ({ status: 'valid' })),
+        })),
         encoder: {
             createTx,
             getFeeTiers: vi.fn(async () => ({ high: { rate: 2 } })),

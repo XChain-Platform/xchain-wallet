@@ -65,7 +65,8 @@ function fakeVault() {
     };
 }
 
-function fakeRuntime() {
+// The indexer status of each leg of the two-row request below.
+function fakeRuntime({ legStatuses = ['valid', 'valid'] } = {}) {
     const composed = new Map();
     const network = new Set();
     const broadcasts = [];
@@ -109,12 +110,20 @@ function fakeRuntime() {
         transaction: vi.fn(async (txid) => (
             network.has(txid) ? { block_index: 10 } : null
         )),
+        getTransaction: vi.fn(async (txid) => (network.has(txid) ? {
+            tx_hash: txid, block_index: 10, actions: [{ action_index: 1, status: legStatuses[0] }],
+        } : null)),
+        getAction: vi.fn(async (actionIndex) => ({
+            action_index: actionIndex,
+            action: 'SEND',
+            sends: legStatuses.map((status) => ({ status })),
+        })),
     };
     return { broadcasts, sdk, signer };
 }
 
-function harness() {
-    const runtime = fakeRuntime();
+function harness(runtimeOptions) {
+    const runtime = fakeRuntime(runtimeOptions);
     const vault = fakeVault();
     return {
         ...runtime,
@@ -184,7 +193,42 @@ describe('large multi-send host routes', () => {
             batchCount: 1,
             batches: [{ index: 0, state: 'confirmed', txids: ['txid-action-psbt-0'] }],
             stoppedReason: null,
+            failedReason: null,
+            attentionReason: null,
         });
+    });
+
+    it('reports a SEND the indexer refused as a failed job, never complete', async () => {
+        const refusal = 'invalid: SEND (too many legs)';
+        const h = harness({ legStatuses: [refusal] });
+        const { jobId } = await handleLargeMultiSendStart(request(), h.deps);
+
+        await expect(handleLargeMultiSendStatus({ walletId: 'wallet-1', jobId }, h.deps))
+            .resolves.toEqual({
+                state: 'failed',
+                batchIndex: 0,
+                batchCount: 1,
+                batches: [{ index: 0, state: 'failed', txids: ['txid-action-psbt-0'] }],
+                stoppedReason: null,
+                failedReason: refusal,
+                attentionReason: null,
+            });
+        const listed = await handleLargeMultiSendList({ walletId: 'wallet-1' }, h.deps);
+        expect(listed.jobs.map((job) => job.state)).toEqual(['failed']);
+    });
+
+    it('reports a SEND with one refused leg as failed, though its first leg was credited', async () => {
+        const shortBalance = 'invalid: insufficient funds';
+        const h = harness({ legStatuses: ['valid', shortBalance] });
+        const { jobId } = await handleLargeMultiSendStart(request(), h.deps);
+
+        await expect(handleLargeMultiSendStatus({ walletId: 'wallet-1', jobId }, h.deps))
+            .resolves.toMatchObject({
+                state: 'failed',
+                batches: [{ index: 0, state: 'failed', txids: ['txid-action-psbt-0'] }],
+                failedReason: `1 of 2 legs refused (${shortBalance}); 1 credited`,
+            });
+        expect(h.sdk.getAction).toHaveBeenCalledWith(1);
     });
 
     it('lists only unfinished jobs for the requested wallet', async () => {
@@ -203,6 +247,8 @@ describe('large multi-send host routes', () => {
                     batchCount: 1,
                     batches: [{ index: 0, state: 'stopped', txids: [] }],
                     stoppedReason: 'LARGE_MULTI_SEND_ACTION_MISMATCH',
+                    failedReason: null,
+                    attentionReason: null,
                 }],
             });
         await expect(handleLargeMultiSendList({ walletId: 'another-wallet' }, h.deps))

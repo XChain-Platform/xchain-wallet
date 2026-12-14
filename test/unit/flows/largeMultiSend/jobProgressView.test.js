@@ -60,6 +60,42 @@ describe('jobProgressView', () => {
         expect(view.batchNumber).toBe(2);
     });
 
+    it('shows an indexer refusal in the stop banner and never as done', () => {
+        const view = jobProgressView(status({
+            state: 'failed',
+            batchIndex: 1,
+            batchCount: 3,
+            failedReason: 'invalid: SEND (too many legs)',
+            batches: [
+                { index: 0, state: 'confirmed', txids: [] },
+                { index: 1, state: 'failed', txids: [] },
+                { index: 2, state: 'planned', txids: [] },
+            ],
+        }));
+
+        expect(view.state).toBe('failed');
+        expect(view.done).toBe(false);
+        expect(view.stopped).toEqual({ batchNumber: 2, reason: 'invalid: SEND (too many legs)' });
+    });
+
+    it('shows a batch with no indexer verdict in the stop banner and never as done', () => {
+        const reason = 'LARGE_MULTI_SEND_INDEXER_VERDICT_TIMEOUT: no indexer verdict 30 minutes after the carrier was mined';
+        const view = jobProgressView(status({
+            state: 'needs-attention',
+            batchIndex: 0,
+            batchCount: 2,
+            attentionReason: reason,
+            batches: [
+                { index: 0, state: 'needs-attention', txids: [] },
+                { index: 1, state: 'planned', txids: [] },
+            ],
+        }));
+
+        expect(view.state).toBe('needs-attention');
+        expect(view.done).toBe(false);
+        expect(view.stopped).toEqual({ batchNumber: 1, reason });
+    });
+
     it('falls back to the top-level batch number for an unmarked stop', () => {
         const view = jobProgressView(status({
             state: 'stopped',

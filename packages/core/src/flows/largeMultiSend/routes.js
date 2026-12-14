@@ -132,16 +132,25 @@ function publicStatus(job) {
         txids: Array.isArray(batch.txids) ? [...batch.txids] : [],
     }));
     const stopped = job.batches.find((batch) => batch.state === 'stopped');
+    const failed = job.batches.find((batch) => batch.state === 'failed');
+    const attention = job.batches.find((batch) => batch.state === 'needs-attention');
     const firstPending = job.batches.find((batch) => (
         batch.state !== 'broadcast' && batch.state !== 'confirmed'
     ));
-    const complete = !firstPending;
+    // Complete means the indexer accepted every SEND, not that every carrier was mined.
+    const complete = job.batches.every((batch) => batch.state === 'confirmed');
+    let state = complete ? 'complete' : 'running';
+    if (attention) state = 'needs-attention';
+    if (stopped) state = 'stopped';
+    if (failed) state = 'failed';
     return {
-        state: stopped ? 'stopped' : (complete ? 'complete' : 'running'),
+        state,
         batchIndex: (firstPending ?? job.batches.at(-1))?.index ?? 0,
         batchCount: job.batches.length,
         batches,
         stoppedReason: stopped?.stopReason ?? stopped?.stoppedReason ?? null,
+        failedReason: failed?.failedReason ?? null,
+        attentionReason: attention?.attentionReason ?? null,
     };
 }
 

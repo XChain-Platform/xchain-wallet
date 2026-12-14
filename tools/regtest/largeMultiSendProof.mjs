@@ -272,6 +272,18 @@ function fakeRuntime({ network, storedJob = null }) {
     for (const batch of storedJob?.batches ?? []) {
         if (['broadcast', 'confirmed'].includes(batch.state)) apply(batch.actionString);
     }
+    // The fake explorer indexes each carrier as one valid SEND action, so the
+    // runner reads every leg back as valid.
+    const indexed = [];
+    const actionIndexByTxid = new Map();
+    const index = (txid, actionString) => {
+        if (!txid || !actionString || actionIndexByTxid.has(txid)) return;
+        indexed.push(actionString);
+        actionIndexByTxid.set(txid, indexed.length - 1);
+    };
+    for (const batch of storedJob?.batches ?? []) {
+        for (const txid of [batch.txid, ...(batch.txids ?? [])]) index(txid, batch.actionString);
+    }
     const broadcasts = [];
     let signCalls = 0;
     const sdk = {
@@ -295,7 +307,10 @@ function fakeRuntime({ network, storedJob = null }) {
             async broadcastTx(txHex) {
                 broadcasts.push(txHex);
                 const request = requestFor(txHex);
-                if (request.data) apply(request.data);
+                if (request.data) {
+                    apply(request.data);
+                    index(sha256(txHex).toString('hex'), request.data);
+                }
             },
         },
         wallet: {
@@ -318,6 +333,24 @@ function fakeRuntime({ network, storedJob = null }) {
             assertCarrierBinding({ psbt, actionString }) {
                 if (requestFor(psbt).data !== actionString) throw new Error('fake carrier mismatch');
             },
+        },
+        async getTransaction(txid) {
+            const actionIndex = actionIndexByTxid.get(txid);
+            return {
+                tx_hash: txid,
+                block_index: 1,
+                actions: actionIndex === undefined ? [] : [{ action_index: actionIndex, status: 'valid' }],
+            };
+        },
+        async getAction(actionIndex) {
+            const actionString = indexed[actionIndex];
+            return {
+                action_index: actionIndex,
+                action: 'SEND',
+                sends: actionRows(actionString ?? '').map((row) => ({
+                    destination: row.address, tick: row.tick, amount: row.amount, status: 'valid',
+                })),
+            };
         },
         async getBalancesBatch(addresses) {
             return Object.fromEntries(addresses.map((address) => [address, {

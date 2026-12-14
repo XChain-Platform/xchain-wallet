@@ -13,12 +13,19 @@ import { hexToBytes } from '@noble/hashes/utils';
 import { matchFundingOutputs } from '../multipartFundingMatch.js';
 import { isAlreadyOnNetworkRejection } from '../broadcastPermanence.js';
 import { checkEnvelopeReveal } from '../envelopeRevealCheck.js';
-import { inclusionOf, utxoListOf } from '../txInclusionProbe.js';
-import { sendBatchEncoderOptions } from '../sendBatchCapacity.js';
+import {
+    inclusionOf, indexedActionsOf, sendLegVerdictOf, utxoListOf,
+} from '../txInclusionProbe.js';
+import { MAX_SEND_LEGS, sendBatchEncoderOptions } from '../sendBatchCapacity.js';
 import { assertSelfFundingBuild, assertSpendBound } from '../buildGuards/ownSpend.js';
 
 const MAX_FUNDING_OUTPUTS = 24;
 const CONFIRMATION_POLL_MS = 15_000;
+// How long a mined carrier may wait for the indexer verdict, counted from the
+// first wait and kept across resumes, before the batch needs attention.
+export const INDEXER_VERDICT_TIMEOUT_MS = 30 * 60_000;
+export const OVER_SEND_CAP_REASON = 'LARGE_MULTI_SEND_BATCH_OVER_SEND_CAP';
+export const INDEXER_VERDICT_TIMEOUT_REASON = 'LARGE_MULTI_SEND_INDEXER_VERDICT_TIMEOUT';
 const FUNDING_CHANGE_POLL_MS = 1_000;
 const FUNDING_CHANGE_TIMEOUT_MS = 120_000;
 const FUNDING_UTXO_READ_TIMEOUT = Symbol('funding-utxo-read-timeout');
@@ -65,6 +72,21 @@ function confirmationReader(sdk) {
         return (txid) => getTransaction.call(sdk, txid, 'tx_hash');
     }
     return null;
+}
+
+// The explorer transaction record, which lists the actions the indexer
+// recorded for the transaction.
+function indexerReader(sdk) {
+    const getTransaction = sdk?.getTransaction;
+    if (typeof getTransaction !== 'function') return null;
+    return (txid) => getTransaction.call(sdk, txid, 'tx_hash');
+}
+
+// The explorer action record, which lists every SEND leg with its own status.
+function actionReader(sdk) {
+    const getAction = sdk?.getAction;
+    if (typeof getAction !== 'function') return null;
+    return (actionIndex) => getAction.call(sdk, actionIndex);
 }
 
 async function abortable(read, signal) {
@@ -472,14 +494,10 @@ async function applyReconciliation(ctx) {
 
     for (const batch of ctx.job.batches) {
         const verdict = verdicts.get(batch.index);
-        if (verdict === 'done' && batch.state !== 'confirmed') {
-            const state = ctx.readConfirmation ? 'broadcast' : 'confirmed';
-            await patchBatch(ctx, batch.index, { state });
-            if (state === 'confirmed') {
-                await report(ctx.onProgress, 'confirmed', {
-                    batchIndex: batch.index, txid: batch.txid,
-                });
-            }
+        if (verdict === 'done' && batch.state === 'signed') {
+            // On chain is not landed: the run loop still waits for the
+            // indexer verdict before the batch may read confirmed.
+            await patchBatch(ctx, batch.index, { state: 'broadcast' });
             assertNotAborted(ctx.signal);
         } else if (verdict === 'stop') {
             await patchBatch(ctx, batch.index, { state: 'stopped', stopReason: 'reconcile-stop' });
@@ -707,21 +725,110 @@ async function waitForConfirmation(ctx, batch, { commit = false } = {}) {
             if (ctx.signal?.aborted) throw abortError(ctx.signal);
         }
         if (inclusionOf(confirmation)) {
-            const patch = commit ? {
+            if (!commit) return waitForIndexerVerdict(ctx, batch, txid);
+            const confirmed = await patchBatch(ctx, batch.index, {
                 state: 'broadcast',
                 commitConfirmed: true,
                 commitTxHex: batch.commitTxHex ?? batch.txHex,
                 commitTxid: batch.commitTxid ?? txid,
-            } : { state: 'confirmed' };
-            const confirmed = await patchBatch(ctx, batch.index, patch);
-            await report(ctx.onProgress, commit ? 'commit-confirmed' : 'confirmed', {
-                batchIndex: batch.index, txid,
             });
+            await report(ctx.onProgress, 'commit-confirmed', { batchIndex: batch.index, txid });
             assertNotAborted(ctx.signal);
             return confirmed;
         }
         await wait(CONFIRMATION_POLL_MS, ctx.signal);
     }
+}
+
+// The indexer verdict on every leg of the batch's carrier, or null while the
+// indexer has not recorded one. A read error is no verdict.
+async function readIndexerVerdict(ctx, batch, txid) {
+    try {
+        const actionIndexes = indexedActionsOf(await abortable(ctx.readIndexer(txid), ctx.signal));
+        if (!actionIndexes) return null;
+        const records = [];
+        for (const actionIndex of actionIndexes) {
+            records.push(await abortable(ctx.readAction(actionIndex), ctx.signal));
+        }
+        return sendLegVerdictOf(records, batch.rowCount);
+    } catch {
+        if (ctx.signal?.aborted) throw abortError(ctx.signal);
+        return null;
+    }
+}
+
+function refusalReason(verdict) {
+    if (verdict.credited === 0) return verdict.status;
+    return `${verdict.refusedLegs.length} of ${verdict.legs} legs refused (${verdict.status}); `
+        + `${verdict.credited} credited`;
+}
+
+// Every leg valid confirms the batch. One refused leg fails it, recording
+// which legs were refused and how many were credited, so nothing reads it as
+// landed and nothing sends its credited legs again.
+async function settleIndexerVerdict(ctx, batch, txid, verdict) {
+    if (verdict.valid) {
+        const confirmed = await patchBatch(ctx, batch.index, { state: 'confirmed' });
+        await report(ctx.onProgress, 'confirmed', { batchIndex: batch.index, txid });
+        assertNotAborted(ctx.signal);
+        return confirmed;
+    }
+    const reason = refusalReason(verdict);
+    const failed = await patchBatch(ctx, batch.index, {
+        state: 'failed',
+        failedReason: reason,
+        refusedLegs: verdict.refusedLegs,
+        creditedLegs: verdict.credited,
+    });
+    await report(ctx.onProgress, 'failed', { batchIndex: batch.index, txid, reason });
+    return failed;
+}
+
+// A mined carrier is confirmed only once the indexer reports every leg valid.
+// Until then the batch stays broadcast, so a resume asks again. The wait is
+// bounded from its first start, across resumes: past the deadline the batch
+// needs attention, which never reads complete and is never sent again.
+async function waitForIndexerVerdict(ctx, batch, txid) {
+    let current = batch;
+    if (!Number.isFinite(current.indexerWaitSince)) {
+        current = await patchBatch(ctx, batch.index, { indexerWaitSince: Date.now() });
+    }
+    const deadline = current.indexerWaitSince + INDEXER_VERDICT_TIMEOUT_MS;
+    await report(ctx.onProgress, 'waiting-indexer', { batchIndex: batch.index, txid });
+    while (true) {
+        assertNotAborted(ctx.signal);
+        const verdict = await readIndexerVerdict(ctx, current, txid);
+        if (verdict) return settleIndexerVerdict(ctx, current, txid, verdict);
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+            const reason = `${INDEXER_VERDICT_TIMEOUT_REASON}: no indexer verdict `
+                + `${INDEXER_VERDICT_TIMEOUT_MS / 60_000} minutes after the carrier was mined`;
+            const held = await patchBatch(ctx, batch.index, {
+                state: 'needs-attention', attentionReason: reason,
+            });
+            await report(ctx.onProgress, 'needs-attention', { batchIndex: batch.index, txid, reason });
+            return held;
+        }
+        await wait(Math.min(CONFIRMATION_POLL_MS, remaining), ctx.signal);
+    }
+}
+
+// A batch planned before the SEND leg cap existed can carry more legs than
+// the indexer accepts in one SEND. It fails before anything is funded or
+// signed (or, signed but never relayed, before it is broadcast), since its
+// SEND is certain to be refused.
+async function refuseOverCapBatches(ctx) {
+    const over = ctx.job.batches.find((batch) => (
+        Number(batch.rowCount) > MAX_SEND_LEGS
+        && (batch.state === 'planned'
+            || (batch.state === 'signed' && ctx.verdicts.get(batch.index) === 'rebroadcast'))
+    ));
+    if (!over) return false;
+    const reason = `${OVER_SEND_CAP_REASON}: batch carries ${over.rowCount} legs, `
+        + `over the ${MAX_SEND_LEGS}-leg SEND cap`;
+    await patchBatch(ctx, over.index, { state: 'failed', failedReason: reason });
+    await report(ctx.onProgress, 'failed', { batchIndex: over.index, reason });
+    return true;
 }
 
 function chunkRevealRequest(ctx, batch) {
@@ -788,7 +895,7 @@ async function composeAndSignChunkReveal(ctx, batch) {
  * Run or resume an approved large multi-send job.
  *
  * @param {object} options
- * @returns {Promise<{status: 'complete'|'waiting'|'stopped', job: object}>}
+ * @returns {Promise<{status: 'complete'|'waiting'|'stopped'|'failed'|'needs-attention', job: object}>}
  */
 export async function runJob({
     job, store, reconcile, estimateFee, signer, sdk, onProgress, signal,
@@ -797,22 +904,33 @@ export async function runJob({
     if (typeof reconcile !== 'function') throw new TypeError('runJob: reconcile is required');
     if (typeof estimateFee !== 'function') throw new TypeError('runJob: estimateFee is required');
     if (!signer?.signPsbt || !sdk?.encoder) throw new TypeError('runJob: signer and SDK are required');
+    const readIndexer = indexerReader(sdk);
+    const readAction = actionReader(sdk);
+    if (!readIndexer || !readAction) {
+        throw new TypeError('runJob: SDK getTransaction and getAction are required to read the indexer verdict');
+    }
 
     const current = await readJob(store, job);
     const ctx = {
         job: current, store, reconcile, estimateFee, signer, sdk,
         onProgress, signal, source: sourceOf(current), verdicts: new Map(), rate: null,
-        readConfirmation: confirmationReader(sdk),
+        readConfirmation: confirmationReader(sdk), readIndexer, readAction,
     };
     assertNotAborted(signal);
     const reconciled = await applyReconciliation(ctx);
     if (reconciled) return { status: reconciled, job: ctx.job };
 
+    if (await refuseOverCapBatches(ctx)) return { status: 'failed', job: ctx.job };
+    // A failed job, or one that needs attention, funds and sends nothing more.
+    for (const halt of ['failed', 'needs-attention']) {
+        if (ctx.job.batches.some((batch) => batch.state === halt)) return { status: halt, job: ctx.job };
+    }
     await ensureFunding(ctx);
     for (const candidate of ctx.job.batches) {
         let batch = ctx.job.batches.find((item) => item.index === candidate.index);
         if (batch.state === 'confirmed' && !needsChunkReveal(batch)) continue;
         if (batch.state === 'stopped') return { status: 'stopped', job: ctx.job };
+        if (batch.state === 'failed') return { status: 'failed', job: ctx.job };
         assertNotAborted(signal);
 
         if (ctx.verdicts.get(batch.index) === 'rebroadcast') {
@@ -830,7 +948,10 @@ export async function runJob({
             if (!batch) return { status: 'stopped', job: ctx.job };
             batch = await broadcastStored(ctx, batch, 'broadcast');
         }
-        await waitForConfirmation(ctx, batch);
+        const settled = await waitForConfirmation(ctx, batch);
+        if (settled.state === 'failed' || settled.state === 'needs-attention') {
+            return { status: settled.state, job: ctx.job };
+        }
     }
     await report(onProgress, 'complete', { jobId: ctx.job.jobId });
     return { status: 'complete', job: ctx.job };

@@ -99,6 +99,15 @@ function harness({ carrier, addressType, chain }) {
     });
     const validateAddress = vi.fn(() => ({ valid: true, type: addressType }));
     const sdk = {
+        getTransaction: vi.fn(async (txid) => ({
+            tx_hash: txid, block_index: 1, actions: [{ action_index: 1, status: 'valid' }],
+        })),
+        // The indexer records every planned leg valid.
+        getAction: vi.fn(async (actionIndex) => ({
+            action_index: actionIndex,
+            action: 'SEND',
+            sends: Array.from({ length: 1 }, () => ({ status: 'valid' })),
+        })),
         encoder: {
             createTx,
             getFeeTiers: vi.fn(async () => ({ high: { rate: 2 } })),

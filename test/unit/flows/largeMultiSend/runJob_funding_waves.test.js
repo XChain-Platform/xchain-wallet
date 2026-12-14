@@ -102,6 +102,15 @@ async function harness({ batchCount = 25, getUTXOs } = {}) {
         ...(getUTXOs ? { getUTXOs } : {}),
     };
     const sdk = {
+        getTransaction: vi.fn(async (txid) => ({
+            tx_hash: txid, block_index: 1, actions: [{ action_index: 1, status: 'valid' }],
+        })),
+        // The indexer records every planned leg valid.
+        getAction: vi.fn(async (actionIndex) => ({
+            action_index: actionIndex,
+            action: 'SEND',
+            sends: Array.from({ length: 1 }, () => ({ status: 'valid' })),
+        })),
         encoder,
         wallet: {
             decomposePsbt: vi.fn(() => ({ inputs: [{}], outputs: [] })),

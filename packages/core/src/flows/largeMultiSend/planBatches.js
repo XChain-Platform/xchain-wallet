@@ -7,7 +7,7 @@ import { defaultRegistry } from '../../registry/index.js';
 import { compiledPayloadByteLen } from '../envelopeSelection.js';
 import { quoteMultipartFile } from '../multipartFilePlan.js';
 import { multipartQuoteLanes } from '../multipartQuoteLanes.js';
-import { legsThatFit } from '../sendBatchCapacity.js';
+import { legsThatFit, MAX_SEND_LEGS } from '../sendBatchCapacity.js';
 import { buildSendParams } from '../sendLegs.js';
 import { multipartPairSizes } from '../uploadMethod.js';
 import { variadicActionString } from '../variadicActionSize.js';
@@ -17,8 +17,6 @@ const FUNDING_TX_BASE_VBYTES = 192;
 const FUNDING_OUTPUT_VBYTES = 34;
 const STANDARD_CHUNK_BYTES = 476;
 const FEE_MARGIN = 1.25;
-
-export const MAX_RECIPIENTS_PER_BLOCK = 8_000;
 
 function chainIdOf(chain) {
     if (typeof chain === 'string') return chain.trim();
@@ -68,7 +66,7 @@ export function planBatches({ rows, chain, from, capacity } = {}) {
     const legs = rows.map(rowLeg);
     const batches = [];
     for (let firstRow = 0; firstRow < legs.length;) {
-        const candidates = legs.slice(firstRow, firstRow + MAX_RECIPIENTS_PER_BLOCK);
+        const candidates = legs.slice(firstRow, firstRow + MAX_SEND_LEGS);
         const rowCount = legsThatFit(candidates, capacity);
         if (rowCount === 0) {
             throw new RangeError(`planBatches: rows[${firstRow}] does not fit capacity.maxBytes`);

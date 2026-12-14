@@ -53,6 +53,85 @@ export function inclusionOf(res) {
     return { blockIndex: block, actionRecorded };
 }
 
+/** @param {unknown} res  the bare record or `{ data: record }` */
+function recordOf(res) {
+    const raw = /** @type {any} */ (res);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    return raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data) ? raw.data : raw;
+}
+
+const REFUSED_STATUS = /^(invalid|refused)\b/i;
+
+/**
+ * The action indexes an explorer transaction reply lists once the indexer
+ * has parsed the block. The status on each listed action is only a summary
+ * (a SEND reports its first leg's), so a caller reads each action by index
+ * for the per-leg verdict.
+ *
+ * @param {unknown} res  the bare record or `{ data: record }`
+ * @returns {number[] | null}  null until at least one action is listed and
+ *          every listed action carries its index
+ */
+export function indexedActionsOf(res) {
+    const data = recordOf(res);
+    if (!data || data.pending === true) return null;
+    const actions = Array.isArray(data.actions) ? data.actions : [];
+    if (actions.length === 0) return null;
+    // A decoded but unindexed action is listed with a null index.
+    const raw = actions.map((action) => action?.action_index);
+    if (raw.some((value) => value === null || value === undefined || String(value).trim() === '')) {
+        return null;
+    }
+    const indexes = raw.map(Number);
+    return indexes.every((index) => Number.isSafeInteger(index) && index >= 0) ? indexes : null;
+}
+
+/**
+ * The indexer's verdict on a SEND batch, from the explorer action record of
+ * each action its carrier holds. The indexer settles every SEND leg on its
+ * own and records a refused leg as `invalid: ...`, so one refused leg fails
+ * the batch whatever the first leg says; a SEND refused whole (over the leg
+ * cap) is recorded as a single refused leg. The batch is valid only when
+ * every recorded leg is valid. The indexer merges legs that share a
+ * destination and tick before recording them, so a batch can record fewer
+ * legs than it planned, never more.
+ *
+ * @param {unknown[]} records  one action reply per action in the carrier
+ * @param {number} plannedLegs  the legs the batch planned
+ * @returns {{ valid: true, legs: number }
+ *   | { valid: false, status: string, legs: number, refusedLegs: number[], credited: number }
+ *   | null}  null while a leg has no status or more legs are recorded than
+ *          the batch planned
+ */
+export function sendLegVerdictOf(records, plannedLegs) {
+    if (!Array.isArray(records) || records.length === 0) return null;
+    const statuses = [];
+    for (const record of records) {
+        const data = recordOf(record);
+        if (!data) return null;
+        const legs = Array.isArray(data.sends) && data.sends.length > 0 ? data.sends : [data];
+        for (const leg of legs) statuses.push(String(leg?.status ?? '').trim());
+    }
+    const refusedLegs = [];
+    statuses.forEach((status, position) => {
+        if (REFUSED_STATUS.test(status)) refusedLegs.push(position);
+    });
+    if (refusedLegs.length > 0) {
+        return {
+            valid: false,
+            status: statuses[refusedLegs[0]],
+            legs: statuses.length,
+            refusedLegs,
+            credited: statuses.filter((status) => lower(status) === 'valid').length,
+        };
+    }
+    if (!statuses.every((status) => lower(status) === 'valid')) return null;
+    if (Number.isSafeInteger(plannedLegs) && plannedLegs > 0 && statuses.length > plannedLegs) {
+        return null;
+    }
+    return { valid: true, legs: statuses.length };
+}
+
 /**
  * The UTXO list out of an encoder `get_utxos` reply, in either shape the
  * SDK client documents (`{ utxos: [...] }` today, a bare array on older

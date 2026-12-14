@@ -10,14 +10,20 @@ export const LARGE_MULTI_SEND_BATCH_STATES = Object.freeze([
     'broadcast',
     'confirmed',
     'stopped',
+    'failed',
+    'needs-attention',
 ]);
 
 const NEXT_STATES = Object.freeze({
-    planned: new Set(['signed', 'stopped']),
-    signed: new Set(['broadcast', 'confirmed', 'stopped']),
-    broadcast: new Set(['confirmed', 'stopped']),
+    // A stored batch over the SEND leg cap fails before it is signed or relayed.
+    planned: new Set(['signed', 'stopped', 'failed']),
+    signed: new Set(['broadcast', 'confirmed', 'stopped', 'failed']),
+    broadcast: new Set(['confirmed', 'stopped', 'failed', 'needs-attention']),
     confirmed: new Set(),
     stopped: new Set(),
+    failed: new Set(),
+    // Terminal: it never reads complete and is never sent again.
+    'needs-attention': new Set(),
 });
 
 const NETWORKS = new Set(['mainnet', 'testnet', 'regtest']);
@@ -261,6 +267,21 @@ export class LargeMultiSendJobStore {
     markConfirmed(jobId, batchIndex, { txids } = {}) {
         return this.transition(jobId, batchIndex, 'confirmed', {
             ...(txids === undefined ? {} : { txids: normalizeTxids(txids) }),
+        });
+    }
+
+    // The indexer refused the mined SEND (its status string is the reason),
+    // or a stored batch carries more legs than one SEND may.
+    markFailed(jobId, batchIndex, reason) {
+        return this.transition(jobId, batchIndex, 'failed', {
+            failedReason: reason == null ? null : String(reason),
+        });
+    }
+
+    // The carrier was mined but the indexer gave no verdict in time.
+    markNeedsAttention(jobId, batchIndex, reason) {
+        return this.transition(jobId, batchIndex, 'needs-attention', {
+            attentionReason: reason == null ? null : String(reason),
         });
     }
 

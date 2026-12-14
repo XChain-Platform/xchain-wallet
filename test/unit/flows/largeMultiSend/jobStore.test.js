@@ -89,8 +89,56 @@ describe('large multi-send job storage', () => {
         expect(backend.saves).toBe(6);
         expect(new Set(job.batches.map((batch) => batch.state))).toEqual(new Set(['confirmed', 'stopped']));
         expect(LARGE_MULTI_SEND_BATCH_STATES).toEqual([
-            'planned', 'signed', 'broadcast', 'confirmed', 'stopped',
+            'planned', 'signed', 'broadcast', 'confirmed', 'stopped', 'failed',
+            'needs-attention',
         ]);
+    });
+
+    it('records an indexer refusal of a broadcast batch as failed and final', async () => {
+        const vault = await openVault(new CountingBackend());
+        const store = createJobStore({ vault, walletId: 'wallet-1' });
+        await store.create(plan());
+        await store.setFundingOutpoint('job-1', 0, fundingOutpoint());
+        await store.markSigned('job-1', 0, { signedHex: '00', txids: [TXID] });
+        await store.markBroadcast('job-1', 0);
+
+        const job = await store.markFailed('job-1', 0, 'invalid: SEND (too many legs)');
+        expect(job.batches[0]).toMatchObject({
+            state: 'failed', failedReason: 'invalid: SEND (too many legs)',
+        });
+        await expect(store.markConfirmed('job-1', 0))
+            .rejects.toThrow(/cannot transition failed to confirmed/);
+    });
+
+    it('fails a planned batch before it is signed', async () => {
+        const vault = await openVault(new CountingBackend());
+        const store = createJobStore({ vault, walletId: 'wallet-1' });
+        await store.create(plan());
+
+        const job = await store.markFailed('job-1', 0, 'LARGE_MULTI_SEND_BATCH_OVER_SEND_CAP');
+        expect(job.batches[0]).toMatchObject({
+            state: 'failed', failedReason: 'LARGE_MULTI_SEND_BATCH_OVER_SEND_CAP',
+        });
+        await expect(store.markSigned('job-1', 0, { signedHex: '00', txids: [TXID] }))
+            .rejects.toThrow(/cannot transition failed to signed/);
+    });
+
+    it('holds a broadcast batch for attention and never moves it again', async () => {
+        const vault = await openVault(new CountingBackend());
+        const store = createJobStore({ vault, walletId: 'wallet-1' });
+        await store.create(plan());
+        await store.setFundingOutpoint('job-1', 0, fundingOutpoint());
+        await store.markSigned('job-1', 0, { signedHex: '00', txids: [TXID] });
+        await store.markBroadcast('job-1', 0);
+
+        const job = await store.markNeedsAttention('job-1', 0, 'no indexer verdict');
+        expect(job.batches[0]).toMatchObject({
+            state: 'needs-attention', attentionReason: 'no indexer verdict',
+        });
+        await expect(store.markBroadcast('job-1', 0))
+            .rejects.toThrow(/cannot transition needs-attention to broadcast/);
+        await expect(store.markConfirmed('job-1', 0))
+            .rejects.toThrow(/cannot transition needs-attention to confirmed/);
     });
 
     it('loads the approved plan and batch checkpoints through a fresh vault and store', async () => {

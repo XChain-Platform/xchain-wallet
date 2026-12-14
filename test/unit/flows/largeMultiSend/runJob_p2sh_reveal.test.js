@@ -77,6 +77,15 @@ function harness(initial = job()) {
         )),
     };
     const sdk = {
+        getTransaction: vi.fn(async (txid) => ({
+            tx_hash: txid, block_index: 1, actions: [{ action_index: 1, status: 'valid' }],
+        })),
+        // The indexer records every planned leg valid.
+        getAction: vi.fn(async (actionIndex) => ({
+            action_index: actionIndex,
+            action: 'SEND',
+            sends: Array.from({ length: 400 }, () => ({ status: 'valid' })),
+        })),
         encoder,
         wallet: {
             // The commit spends its funding output into one P2SH carrier plus change;

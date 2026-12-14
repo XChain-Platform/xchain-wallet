@@ -22,7 +22,7 @@ export function jobProgressView(status) {
     const batchNumber = batchCount === 0
         ? 0
         : Math.min(batchCount, Math.max(1, requestedBatch));
-    const state = ['running', 'stopped', 'complete'].includes(status.state)
+    const state = ['running', 'stopped', 'failed', 'needs-attention', 'complete'].includes(status.state)
         ? status.state
         : 'running';
     const txids = [];
@@ -40,9 +40,16 @@ export function jobProgressView(status) {
         });
     });
 
-    const stoppedBatch = state === 'stopped'
-        ? batches.find((batch) => batch?.state === 'stopped')
+    // An indexer refusal, or a verdict that never came, ends the job like a
+    // stop, so it shares the stop banner with its own reason.
+    const halted = state === 'stopped' || state === 'failed' || state === 'needs-attention';
+    const stoppedBatch = halted
+        ? batches.find((batch) => batch?.state === state)
         : null;
+    const reason = {
+        failed: status.failedReason,
+        'needs-attention': status.attentionReason,
+    }[state] ?? status.stoppedReason;
 
     return {
         jobId: nonEmptyString(status.jobId) ? status.jobId : null,
@@ -50,11 +57,11 @@ export function jobProgressView(status) {
         batchNumber,
         batchCount,
         done: state === 'complete',
-        stopped: state === 'stopped' ? {
+        stopped: halted ? {
             batchNumber: stoppedBatch
                 ? batchNumberFor(stoppedBatch, batchNumber)
                 : batchNumber,
-            reason: nonEmptyString(status.stoppedReason) ? status.stoppedReason : null,
+            reason: nonEmptyString(reason) ? reason : null,
         } : null,
         txids,
     };
