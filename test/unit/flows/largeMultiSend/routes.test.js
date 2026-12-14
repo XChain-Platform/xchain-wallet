@@ -331,6 +331,20 @@ describe('large multi-send host routes', () => {
         });
     });
 
+    it('runs the job from the address type the wallet recorded for its source', async () => {
+        const h = harness();
+        h.vault.addresses.findBy.mockImplementation(async (field, value) => (
+            field === 'address' && value === SOURCE.address ? [{ ...SOURCE, addressType: 'p2sh-p2wpkh' }] : []
+        ));
+        const { jobId } = await handleLargeMultiSendStart(request(), h.deps);
+        const [record] = await h.vault.pendingTxs.list();
+        const kind = Object.keys(record.params).find((name) => record.params[name]?.jobId === jobId);
+
+        expect(record.params[kind].executionSource).toMatchObject({
+            address: SOURCE.address, addressType: 'p2sh-p2wpkh',
+        });
+    });
+
     it('joins a resume to the run already going for that job instead of starting a second', async () => {
         const h = harness();
         let release;

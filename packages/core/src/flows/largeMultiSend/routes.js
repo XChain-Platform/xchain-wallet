@@ -51,6 +51,7 @@ async function executionSource({ vault }, walletId, from) {
             publicKey: address.publicKey,
             addressId: address.id,
             derivationPath: address.derivationPath,
+            addressType: address.addressType,
         };
     }
     throw new Error('largeMultiSend.start: source address record is required');

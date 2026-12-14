@@ -43,6 +43,13 @@ const FUNDING_CHANGE_TIMEOUT_MS = 120_000;
 // Long enough for a reconcile read to sit out one Retry-After in the pacer.
 const RECONCILE_READ_TIMEOUT_MS = 130_000;
 const FUNDING_UTXO_READ_TIMEOUT = Symbol('funding-utxo-read-timeout');
+// The encoder holds a build's inputs for five minutes, and the id that frees
+// them early travels only in the build reply. When that reply is lost a rebuild
+// is refused until the hold lapses, so a build sits the refusal out for one
+// hold plus a margin, at a widening interval, instead of failing the run.
+export const INPUTS_RESERVED_WAIT_MS = 6 * 60_000;
+const INPUTS_RESERVED_POLL_MS = Object.freeze([15_000, 30_000, 60_000]);
+const INPUTS_RESERVED_REFUSAL = /reserved by a transaction built in the last \d+ minutes|refusing to rebuild a transaction identical to one built in the last \d+ minutes/i;
 
 // A relayed carrier the node later drops from its mempool never reaches a block,
 // so the wait for it resends its stored bytes. The encoder answers "unknown" only
@@ -149,6 +156,35 @@ async function report(onProgress, phase, data = {}) {
     if (typeof onProgress === 'function') await onProgress(phase, data);
 }
 
+function isInputsReservedRefusal(error) {
+    const code = String(error?.code ?? error?.details?.code ?? '');
+    if (code === 'INPUT_RESERVED' || code === 'DUPLICATE_TRANSACTION') return true;
+    return INPUTS_RESERVED_REFUSAL.test(String(error?.message ?? ''));
+}
+
+// Runs an encoder build, waiting out a refusal that names inputs an earlier
+// build still holds. Builds run only while the journal holds no signed bytes
+// for them, so the held build was never signed or relayed and a rebuild cannot
+// pay twice.
+async function buildPastHeldInputs(ctx, method, build) {
+    const deadline = Date.now() + INPUTS_RESERVED_WAIT_MS;
+    for (let attempt = 1; ; attempt += 1) {
+        try {
+            return await build();
+        } catch (error) {
+            if (ctx.signal?.aborted) throw abortError(ctx.signal);
+            const remaining = deadline - Date.now();
+            if (!isInputsReservedRefusal(error) || remaining <= 0) throw error;
+            const step = INPUTS_RESERVED_POLL_MS[Math.min(attempt, INPUTS_RESERVED_POLL_MS.length) - 1];
+            const pause = Math.min(step, remaining);
+            await report(ctx.onProgress, 'inputs-reserved', {
+                method, attempt, retryInSeconds: Math.ceil(pause / 1000),
+            });
+            await wait(pause, ctx.signal);
+        }
+    }
+}
+
 async function minedTx(ctx, txid) {
     if (typeof txid !== 'string' || txid.length === 0 || !ctx.readConfirmation) return false;
     try {
@@ -226,8 +262,8 @@ function sourceAddressType(ctx) {
     const validate = owner?.validateAddress;
     if (typeof validate !== 'function') {
         const address = String(ctx.source.address || '').toLowerCase();
-        if (/^(bc|tb|bcrt|ltc|tltc)1q/.test(address)) return 'p2wpkh';
-        if (/^(bc|tb|bcrt|ltc|tltc)1p/.test(address)) return 'p2tr';
+        if (/^(bc|tb|bcrt|ltc|tltc|rltc)1q/.test(address)) return 'p2wpkh';
+        if (/^(bc|tb|bcrt|ltc|tltc|rltc)1p/.test(address)) return 'p2tr';
         return 'unknown';
     }
     try {
@@ -470,7 +506,7 @@ async function ensureFunding(ctx) {
         const wave = unfunded.slice(start, start + MAX_FUNDING_OUTPUTS);
         const values = wave.map((batch) => valueByIndex.get(batch.index));
         const request = multipartFundingEncoderOpts({ source: ctx.source, pieceValues: values, rate });
-        const encoded = await ctx.sdk.encoder.createTx(request);
+        const encoded = await buildPastHeldInputs(ctx, 'create_tx', () => ctx.sdk.encoder.createTx(request));
         assertSelfFundingBuild({
             decomposePsbt: (hex) => ctx.sdk.wallet.decomposePsbt(hex),
             psbtHex: encoded.psbt,
@@ -765,7 +801,7 @@ function batchEncoderOpts(ctx, batch, envelopeCommitHex) {
 
 async function composeAndSign(ctx, batch) {
     const request = batchEncoderOpts(ctx, batch);
-    let encoded = await ctx.sdk.encoder.createTx(request);
+    let encoded = await buildPastHeldInputs(ctx, 'create_tx', () => ctx.sdk.encoder.createTx(request));
     let commit = null;
     if (request.options.twoStepEnvelope === true) {
         const twoStepCommit = encoded;
@@ -773,9 +809,9 @@ async function composeAndSign(ctx, batch) {
             twoStepCommit: true,
         }))) return null;
         commit = await sign(ctx, encoded.psbt);
-        const reveal = await ctx.sdk.encoder.createTx(
+        const reveal = await buildPastHeldInputs(ctx, 'create_tx', () => ctx.sdk.encoder.createTx(
             batchEncoderOpts(ctx, batch, commit.txHex),
-        );
+        ));
         encoded = {
             ...encoded,
             envelope: reveal.envelope ?? encoded.envelope,
@@ -1130,7 +1166,9 @@ async function composeAndSignChunkReveal(ctx, batch) {
         if (!current) return null;
     }
     assertNotAborted(ctx.signal);
-    const encoded = await ctx.sdk.encoder.spendP2sh(chunkRevealRequest(ctx, current));
+    const encoded = await buildPastHeldInputs(
+        ctx, 'spend_p2sh', () => ctx.sdk.encoder.spendP2sh(chunkRevealRequest(ctx, current)),
+    );
     try {
         assertDataAction(ctx, current, {
             ...encoded,

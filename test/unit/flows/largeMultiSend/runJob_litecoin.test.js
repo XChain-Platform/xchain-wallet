@@ -141,6 +141,7 @@ describe('runJob envelope source selection on litecoin', () => {
     it.each([
         ['litecoin-mainnet', 'ltc1q'],
         ['litecoin-testnet', 'tltc1q'],
+        ['litecoin-regtest', 'rltc1q'],
     ])('reads a %s bech32 source as native SegWit when the SDK has no address validator', async (chainId, prefix) => {
         const { p2wpkh } = litecoinAddresses(chainId);
         expect(p2wpkh.startsWith(prefix)).toBe(true);
@@ -160,6 +161,22 @@ describe('runJob envelope source selection on litecoin', () => {
 
         expect(h.createTx).toHaveBeenCalledWith(expect.objectContaining({ options: ONE_CALL }));
         expect(validate).not.toHaveBeenCalled();
+    });
+
+    it('builds the two-step envelope for a nested SegWit source only from the type the wallet recorded', async () => {
+        const { sdkWallet } = litecoinAddresses('litecoin-mainnet');
+        const network = sdkWallet.getBitcoinNetwork();
+        const hash = createHash('sha256').update('nested-source').digest().subarray(0, 20);
+        const nested = bitcoin.payments.p2sh({ redeem: bitcoin.payments.p2wpkh({ hash, network }), network }).address;
+
+        const unrecorded = harness({ chainId: 'litecoin-mainnet', address: nested, wallet: sdkWallet });
+        await expect(runJob(unrecorded.options)).rejects.toThrow(/address type "p2sh" cannot carry a TAPROOT batch/);
+
+        const recorded = harness({
+            chainId: 'litecoin-mainnet', address: nested, wallet: sdkWallet, declaredType: 'p2sh-p2wpkh',
+        });
+        await expect(runJob(recorded.options)).resolves.toMatchObject({ status: 'complete' });
+        expect(recorded.createTx).toHaveBeenCalledWith(expect.objectContaining({ encoding: 'TAPROOT', options: TWO_STEP }));
     });
 
     it('keeps a litecoin P2PKH source on the standard lane when the signer cannot reveal an envelope', async () => {
