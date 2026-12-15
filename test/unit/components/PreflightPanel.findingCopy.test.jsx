@@ -131,6 +131,7 @@ describe('PreflightPanel warning copy (§5.2.4)', () => {
         expect(headline.textContent).not.toMatch(CODE_SHAPED);
         expect(headline.textContent).not.toMatch(INTERNAL_TERMS);
         expect(detail.textContent).toBe(DISPENSER_GIVE_AMOUNT.message);
+        expect(row.textContent).toBe(`${headline.textContent} ${detail.textContent}`);
     });
 
     it('keys the not-owner warning on the wire value the finding carries', () => {

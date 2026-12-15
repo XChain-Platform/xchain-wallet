@@ -147,8 +147,12 @@ describe('shared/utils/historyFilter', () => {
             expect(classifyEntryStatus(entry({ blockIndex: 0 }))).toBe('pending');
         });
 
-        it('returns failed when raw.status is invalid', () => {
-            expect(classifyEntryStatus(entry({ blockIndex: 100, raw: { status: 'invalid' } }))).toBe('failed');
+        it.each([
+            'invalid',
+            'invalid: TICK (length)',
+            '  InVaLiD: TICK (length)  ',
+        ])('returns failed when raw.status is %s', (status) => {
+            expect(classifyEntryStatus(entry({ blockIndex: 100, raw: { status } }))).toBe('failed');
         });
 
         it('returns failed when raw.valid is 0', () => {

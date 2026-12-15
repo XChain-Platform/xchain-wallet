@@ -30,6 +30,7 @@ import {
     applyHistoryFilters,
     classifyEntryStatus,
 } from '../../../packages/core/src/shared/utils/historyFilter.js';
+import { normalizeHistoryRow } from '../../../packages/core/src/shared/utils/historyRow.js';
 import { isEntryReplaceable } from '../../../packages/core/src/flows/rbfReplace.js';
 
 const CHAIN = 'litecoin-regtest';
@@ -212,6 +213,27 @@ describe('mergePendingEntries', () => {
             pending: [fromMempool()],
         });
         expect(out.pending).toHaveLength(0);
+    });
+
+    it('replaces a local pending row with a reason-qualified invalid explorer row as Failed', () => {
+        const explorerRow = normalizeHistoryRow({
+            action_index: 17,
+            action: 'ISSUE',
+            status: 'invalid: TICK (length)',
+            block_index: 7707,
+            tx_hash: 'DDEEFF',
+        }, { chainId: CHAIN, address: OURS });
+        const out = mergePendingEntries({
+            confirmed: [explorerRow],
+            pending: [fromLocal()],
+        });
+
+        expect(out.pending).toHaveLength(0);
+        expect(out.entries).toHaveLength(1);
+        expect(out.entries[0]).toBe(explorerRow);
+        expect(classifyEntryStatus(out.entries[0])).toBe('failed');
+        expect(isInFlightEntry(out.entries[0])).toBe(false);
+        expect(classifyEntryStatus(out.entries[0])).not.toBe('confirmed');
     });
 
     it('deduplicates one confirmed action returned for two wallet addresses', () => {
@@ -683,6 +705,12 @@ describe('isInFlightEntry and the settled order', () => {
             ['proved into a block', proved(new Date(NOW).toISOString()), NOW],
             ['indexed', indexed(SEC), NOW],
             ['indexed but rejected', indexed(SEC, { raw: { status: 'invalid' } }), NOW],
+            ['blockless reason-qualified rejection', {
+                chainId: CHAIN,
+                blockIndex: 0,
+                timestamp: NOW,
+                raw: { status: '  InVaLiD: TICK (length)  ' },
+            }, NOW],
             ['blockless with no meta', { chainId: CHAIN, blockIndex: 0, timestamp: NOW, raw: {} }, NOW],
         ];
         for (const [name, entry, at] of cases) {

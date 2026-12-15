@@ -403,7 +403,7 @@ export function PreflightPanel({ report, loading, acknowledged, onAcknowledge, b
                         return (
                         <li key={`${preflightFindingKey(f)}-${i}`} className={`${styles.finding} ${styles.findingError}`}>
                             <span className={styles.findingMsg}>{headline}</span>
-                            {detail ? <span className={styles.noticeDetail}>{detail}</span> : null}
+                            {detail ? <>{' '}<span className={styles.noticeDetail}>{detail}</span></> : null}
                             {preflightFindingHasOverride(f) ? (
                                 <Checkbox
                                     className={styles.ack}
@@ -432,7 +432,7 @@ export function PreflightPanel({ report, loading, acknowledged, onAcknowledge, b
                             >
                                 <span className={styles.findingMsg}>{headline}</span>
                                 {detail ? (
-                                    <span className={styles.noticeDetail}>{detail}</span>
+                                    <>{' '}<span className={styles.noticeDetail}>{detail}</span></>
                                 ) : null}
                             </li>
                         );
@@ -456,7 +456,7 @@ export function PreflightPanel({ report, loading, acknowledged, onAcknowledge, b
                             >
                                 <span className={styles.findingMsg}>{headline}</span>
                                 {detail ? (
-                                    <span className={styles.noticeDetail}>{detail}</span>
+                                    <>{' '}<span className={styles.noticeDetail}>{detail}</span></>
                                 ) : null}
                             </li>
                         );
@@ -474,7 +474,7 @@ export function PreflightPanel({ report, loading, acknowledged, onAcknowledge, b
                                 <li key={`${u.check}-${i}`} data-testid={`preflight-unverified-${u.check}`}>
                                     <span className={styles.findingMsg}>{headline}</span>
                                     {detail ? (
-                                        <span className={styles.noticeDetail}>{detail}</span>
+                                        <>{' '}<span className={styles.noticeDetail}>{detail}</span></>
                                     ) : null}
                                 </li>
                             );

@@ -149,7 +149,7 @@ function pointContent(point) {
     return (
         <>
             {point.text}
-            {point.detail ? <span className={styles.pointDetail}>{point.detail}</span> : null}
+            {point.detail ? <>{' '}<span className={styles.pointDetail}>{point.detail}</span></> : null}
         </>
     );
 }

@@ -588,8 +588,8 @@ export function pendingDisplayState(entry, nowMs, windows) {
 export function isInFlightEntry(entry, nowMs = Date.now()) {
     if (Number(entry?.blockIndex ?? 0) > 0) return false;
     const raw = entry?.raw || {};
-    const statusField = String(raw.status || raw.STATUS || '').toLowerCase();
-    if (statusField === 'invalid' || statusField === 'failed') return false;
+    const statusField = String(raw.status || raw.STATUS || '').trim().toLowerCase();
+    if (statusField === 'invalid' || statusField.startsWith('invalid:') || statusField === 'failed') return false;
     if (raw.valid === 0 || raw.valid === false) return false;
     if (!entry?.pending) return true;
     const state = pendingDisplayState(entry, nowMs);
