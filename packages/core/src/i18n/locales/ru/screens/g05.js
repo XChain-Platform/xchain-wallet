@@ -249,7 +249,7 @@ const messages = {
     "screen.CreateBetFeedForm.timing": "Сроки",
     "screen.CreateBetFeedForm.titleTooLong": "Название содержит {count} символов при ограничении {max}.",
     "screen.CreateBetFeedForm.tokenHelp": "Токен, используемый для покупки позиций на этом рынке. Все покупки и выплаты выполняются в этом токене. На рынках прогнозов используются только токены: монету сети использовать нельзя.",
-    "screen.CreateBetFeedForm.tokenRequired": "Выберите токен для покупки позиций. На рынках прогнозов используются только токены: монету сети использовать нельзя.",
+    "screen.CreateBetFeedForm.tokenRequired": "Выберите токен, который использует этот рынок. Все покупки и выплаты выполняются в этом токене, а монету сети использовать нельзя.",
     "screen.CreateBetFeedForm.tooFewOutcomes": "Для рынка нужны хотя бы два исхода.",
     "screen.CreateBetFeedForm.tooManyOutcomes": "У рынка может быть не более {max} исходов.",
     "screen.CreateBetFeedForm.you": "Вы",

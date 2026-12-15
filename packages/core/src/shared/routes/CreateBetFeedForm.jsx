@@ -518,7 +518,7 @@ export function CreateBetFeedForm({
         ].find(([message]) => Boolean(message));
         if (safety) return fail(safety[0], safety[1]);
         if (label.trim().length > MAX_LABEL) return fail(t('screen.CreateBetFeedForm.titleTooLong', { count: label.trim().length, max: MAX_LABEL }, 'The title is {count} characters; the limit is {max}.'), 'label');
-        if (!tick.trim()) return fail(t('screen.CreateBetFeedForm.tokenRequired', {}, "Choose the token used to buy positions. Prediction markets are token-only: the network coin can't be used."), 'tick');
+        if (!tick.trim()) return fail(t('screen.CreateBetFeedForm.tokenRequired', {}, "Choose the token this market uses. Every purchase and payout is in this token, and the network coin can't be used."), 'tick');
         if (cleanOutcomes.length !== outcomes.length) return fail(t('screen.CreateBetFeedForm.emptyOutcome', {}, 'Fill in every outcome, or remove the empty one.'), 'outcomes');
         if (cleanOutcomes.length < 2) return fail(t('screen.CreateBetFeedForm.tooFewOutcomes', {}, 'A market needs at least two outcomes.'), 'outcomes');
         if (cleanOutcomes.length > MAX_OUTCOMES) return fail(t('screen.CreateBetFeedForm.tooManyOutcomes', { max: MAX_OUTCOMES }, 'A market can have at most {max} outcomes.'), 'outcomes');

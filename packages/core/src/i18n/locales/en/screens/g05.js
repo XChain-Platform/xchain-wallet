@@ -251,7 +251,7 @@ const messages = {
     "screen.CreateBetFeedForm.timing": "Timing",
     "screen.CreateBetFeedForm.titleTooLong": "The title is {count} characters; the limit is {max}.",
     "screen.CreateBetFeedForm.tokenHelp": "The token used to buy positions in this market. Every purchase and payout uses this token. Prediction markets are token-only: the network coin can't be used.",
-    "screen.CreateBetFeedForm.tokenRequired": "Choose the token used to buy positions. Prediction markets are token-only: the network coin can't be used.",
+    "screen.CreateBetFeedForm.tokenRequired": "Choose the token this market uses. Every purchase and payout is in this token, and the network coin can't be used.",
     "screen.CreateBetFeedForm.tooFewOutcomes": "A market needs at least two outcomes.",
     "screen.CreateBetFeedForm.tooManyOutcomes": "A market can have at most {max} outcomes.",
     "screen.CreateBetFeedForm.you": "You",

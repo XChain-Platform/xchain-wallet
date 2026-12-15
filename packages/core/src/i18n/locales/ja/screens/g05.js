@@ -242,7 +242,7 @@ const messages = {
     "screen.CreateBetFeedForm.timing": "日程",
     "screen.CreateBetFeedForm.titleTooLong": "タイトルは{count}文字です。上限は{max}文字です。",
     "screen.CreateBetFeedForm.tokenHelp": "この市場でポジションの購入に使うトークンです。すべての購入と払い出しにこのトークンを使用します。予測市場はトークン専用で、ネットワークコインは使用できません。",
-    "screen.CreateBetFeedForm.tokenRequired": "ポジションの購入に使うトークンを選択してください。予測市場はトークン専用で、ネットワークコインは使用できません。",
+    "screen.CreateBetFeedForm.tokenRequired": "この市場で使用するトークンを選択してください。すべての購入と払い出しはこのトークンで行われ、ネットワークコインは使用できません。",
     "screen.CreateBetFeedForm.tooFewOutcomes": "市場には2つ以上の結果が必要です。",
     "screen.CreateBetFeedForm.tooManyOutcomes": "市場の結果は最大{max}件です。",
     "screen.CreateBetFeedForm.you": "あなた",

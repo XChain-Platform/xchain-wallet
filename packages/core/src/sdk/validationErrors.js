@@ -63,7 +63,7 @@ const NAMED = [
     [/label is required/i,
         'Give the market a question - this is what people see when they browse.'],
     [/tick is required/i,
-        'Choose the token used to buy positions.'],
+        "Choose the token this market uses. Every purchase and payout is in this token, and the network coin can't be used."],
     [/deadline is required/i,
         'Choose when purchases close.'],
     [/deadline must be a positive integer Unix timestamp/i,

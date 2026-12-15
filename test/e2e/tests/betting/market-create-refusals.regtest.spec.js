@@ -235,11 +235,11 @@ test.describe(`refusing a bad market, and the promise that it cannot be edited (
             // a user who reads the coin as bettable has misunderstood the whole
             // product, not mistyped a field.
             const main = await openValidForm(page, { label: `${RUN_TAG} notoken`, pickToken: false });
-            await expectRefusal(page, main, 'Choose the token used to buy positions.',
+            await expectRefusal(page, main, 'Choose the token this market uses.',
                 'a market with no wager token was not refused');
             await expect(page.getByRole('alert'),
                 'the refusal does not explain that the network coin cannot be wagered')
-                .toContainText("token-only: the network coin can't be used");
+                .toContainText("Every purchase and payout is in this token, and the network coin can't be used");
         });
 
         await test.step('a single outcome, which nobody could lose', async () => {

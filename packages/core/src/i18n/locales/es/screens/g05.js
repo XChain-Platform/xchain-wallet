@@ -249,7 +249,7 @@ const messages = {
     "screen.CreateBetFeedForm.timing": "Calendario",
     "screen.CreateBetFeedForm.titleTooLong": "El título tiene {count} caracteres; el límite es {max}.",
     "screen.CreateBetFeedForm.tokenHelp": "El token usado para comprar posiciones en este mercado. Todas las compras y pagos de ganancias usan este token. Los mercados de predicción solo admiten tokens: no se puede usar la moneda de la red.",
-    "screen.CreateBetFeedForm.tokenRequired": "Elige el token usado para comprar posiciones. Los mercados de predicción solo admiten tokens: no se puede usar la moneda de la red.",
+    "screen.CreateBetFeedForm.tokenRequired": "Elige el token que usa este mercado. Todas las compras y pagos de ganancias se realizan en este token, y no se puede usar la moneda de la red.",
     "screen.CreateBetFeedForm.tooFewOutcomes": "Un mercado necesita al menos dos resultados.",
     "screen.CreateBetFeedForm.tooManyOutcomes": "Un mercado puede tener {max} resultados como máximo.",
     "screen.CreateBetFeedForm.you": "Tú",

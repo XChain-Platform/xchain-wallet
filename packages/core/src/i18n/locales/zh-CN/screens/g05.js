@@ -249,7 +249,7 @@ const messages = {
     "screen.CreateBetFeedForm.timing": "时间安排",
     "screen.CreateBetFeedForm.titleTooLong": "标题有 {count} 个字符，上限为 {max} 个。",
     "screen.CreateBetFeedForm.tokenHelp": "此代币用于在该市场买入头寸。每次购买和收益派发都使用此代币。预测市场仅支持代币，不能使用网络币。",
-    "screen.CreateBetFeedForm.tokenRequired": "请选择用于买入头寸的代币。预测市场仅支持代币，不能使用网络币。",
+    "screen.CreateBetFeedForm.tokenRequired": "请选择此市场使用的代币。每次购买和收益派发都使用此代币，不能使用网络币。",
     "screen.CreateBetFeedForm.tooFewOutcomes": "市场至少需要两个结果选项。",
     "screen.CreateBetFeedForm.tooManyOutcomes": "市场最多可有 {max} 个结果选项。",
     "screen.CreateBetFeedForm.you": "您",

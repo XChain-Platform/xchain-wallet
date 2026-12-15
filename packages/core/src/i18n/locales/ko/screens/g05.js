@@ -249,7 +249,7 @@ const messages = {
     "screen.CreateBetFeedForm.timing": "일정",
     "screen.CreateBetFeedForm.titleTooLong": "제목은 {count}자이며 한도는 {max}자입니다.",
     "screen.CreateBetFeedForm.tokenHelp": "이 마켓에서 포지션을 구매하는 데 사용할 토큰입니다. 모든 구매와 지급에 이 토큰을 사용합니다. 예측 마켓은 토큰만 지원하므로 네트워크 코인을 사용할 수 없습니다.",
-    "screen.CreateBetFeedForm.tokenRequired": "포지션 구매에 사용할 토큰을 선택하세요. 예측 마켓은 토큰만 지원하므로 네트워크 코인을 사용할 수 없습니다.",
+    "screen.CreateBetFeedForm.tokenRequired": "이 마켓에서 사용할 토큰을 선택하세요. 모든 구매와 지급은 이 토큰으로 이루어지며, 네트워크 코인은 사용할 수 없습니다.",
     "screen.CreateBetFeedForm.tooFewOutcomes": "마켓에는 결과가 두 개 이상 필요합니다.",
     "screen.CreateBetFeedForm.tooManyOutcomes": "마켓에는 결과를 최대 {max}개까지 추가할 수 있습니다.",
     "screen.CreateBetFeedForm.you": "나",

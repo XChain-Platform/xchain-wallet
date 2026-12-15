@@ -249,7 +249,7 @@ const messages = {
     "screen.CreateBetFeedForm.timing": "التوقيت",
     "screen.CreateBetFeedForm.titleTooLong": "يتكون العنوان من {count} محرفا، والحد هو {max}.",
     "screen.CreateBetFeedForm.tokenHelp": "الرمز المميز المستخدم لشراء المراكز في هذا السوق. تستخدم كل عملية شراء ودفعة هذا الرمز المميز. أسواق التنبؤ للرموز المميزة فقط، ولا يمكن استخدام عملة الشبكة.",
-    "screen.CreateBetFeedForm.tokenRequired": "اختر الرمز المميز المستخدم لشراء المراكز. أسواق التنبؤ للرموز المميزة فقط، ولا يمكن استخدام عملة الشبكة.",
+    "screen.CreateBetFeedForm.tokenRequired": "اختر الرمز المميز الذي يستخدمه هذا السوق. تستخدم كل عملية شراء ودفعة هذا الرمز المميز، ولا يمكن استخدام عملة الشبكة.",
     "screen.CreateBetFeedForm.tooFewOutcomes": "يحتاج السوق إلى نتيجتين على الأقل.",
     "screen.CreateBetFeedForm.tooManyOutcomes": "يمكن أن يحتوي السوق على {max} نتيجة كحد أقصى.",
     "screen.CreateBetFeedForm.you": "أنت",
