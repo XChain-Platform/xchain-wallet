@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.344.1] - 2026-12-09
+
+### Added
+- The App Store listing has Apple Watch screenshots.
+
+### Changed
+- The App Store builds for iPhone, iPad and Mac leave out betting.
+
+## [0.344.0] - 2026-11-30
+
 ### Added
 - Websites can ask the web, extension, desktop, Android and iOS wallets to sign in or sign, and the wallet returns the result to the site.
 - Site requests show the requesting site, requested accounts and addresses, and a dedicated approval screen before anything is signed.
@@ -72,6 +82,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Trezor signing supplies complete previous transactions when a transaction mixes legacy and SegWit inputs.
 - Linux desktop packages load the native signing component that matches the installed architecture.
 - Queued transaction actions stack cleanly on narrow screens, and Retry shows the correct refresh icon.
+- Approve stays enabled when a pre-flight check blocks signing, and a blocked tap says why.
+- Agent account requests show a red Refuse and a green Approve, and Approve and Save say why when they cannot go ahead.
+- Gated multi-part publishing works again for files past the one-transaction size cap.
+- A multi-part upload that stops says why.
+- Linked multi-part artwork shows on token pages.
+- Scheduled actions project fees with the same rounding as the network.
+- The airdrop review waits for the recipient list check before it can be approved, and a failed holder-count lookup can be retried.
+- Airdrop recipient lists are checked more strictly.
+- Queued transactions survive restarts and are broadcast once, including multi-step reveals and duplicate transaction ids.
+- Resumed multi-part deliveries keep a stable booking after a restart.
+- Address labels restore from a backup and publish without collisions or loss.
+- Replacing a custom network keeps its other saved settings.
+- Signed messages use the address type of the chosen address.
+- The web wallet no longer shows duplicate install controls.
+- The license agreement page shows only the XChain logo, its title, the terms and Accept and continue, with no bars above it.
+- The watch app shows the latest balances as soon as it opens.
+- The watch receives balances published before the phone's watch link starts.
+- Watch settings, hidden amounts and the wallet name reach the watch.
+- Sending a test alert no longer clears balances on the watch.
 - The watch shows balances when no payment request is waiting.
 - The phone retries a watch update that failed to send.
 - Turning the watch off clears its complication summary, and hidden amounts stay hidden on complications.
@@ -92,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Website request links are bounded, throttled, single-use and expire before stale approvals can be replayed.
 - Website requests screen action parameters and avoid exposing rejection details to the requesting site.
 - Watch snapshots are protected on the phone, exclude private addresses and hide amounts in ambient mode.
+- Agent account spending limits refuse to sign when a widened window reaches past recorded spending, and accounts upgraded from 0.343 keep signing.
 - Bridge signing and co-sign lookups are limited to the wallet that owns them.
 - Signing, recovery and sync paths refuse hostile inputs.
 - Contact card imports are size-bounded and refuse malformed files.
