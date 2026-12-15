@@ -1045,6 +1045,10 @@ function friendlyRateLimitError(err, pausedSeconds = 0) {
 function wrapExplorerClient(explorer, limiter) {
     if (!explorer || typeof explorer !== 'object' || explorer.__xcRateLimited) return false;
     if (!explorer.client || typeof explorer.client.get !== 'function') return false;
+    // SDK 1.0.2+ joins identical GETs before the transport wrapper sees them.
+    // This layer must own joining so fresh and single-attempt reads keep their
+    // separate cache and retry policies while ordinary reads still share here.
+    if ('dedupeInFlight' in explorer) explorer.dedupeInFlight = false;
     const maxRetries = retryCount(explorer.retry);
     const initialClient = explorer.client;
     wrapExplorerAxios(initialClient, limiter, maxRetries, () => explorer.client === initialClient);

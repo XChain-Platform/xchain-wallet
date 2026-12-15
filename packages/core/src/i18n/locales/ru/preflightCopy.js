@@ -70,6 +70,8 @@ const messages = {
     "preflightCopy.unverified.issueLockRatchets": "Разрешают ли блокировки токена это изменение",
     "preflightCopy.unverified.issueBridgePolicyExclusion": "Разрешают ли правила моста и передачи токена это изменение.",
     "preflightCopy.unverified.sendRestrictions": "Правила передачи на токене и на обоих адресах",
+    "preflightCopy.unverified.sendRequiredFields": "Указаны ли токен, сумма и адрес назначения для каждой части SEND",
+    "preflightCopy.unverified.touchedKeyCap": "Не превышает ли число частей SEND в этом действии сетевой предел",
     "preflightCopy.unverified.destroyBridgeSupply": "Можно ли сжечь этот токен в этой сети",
     "preflightCopy.unverified.destroyRestrictions": "Правила сжигания для токена и вашего адреса",
     "preflightCopy.unverified.caretRefUnresolvable": "На какой адрес указывает краткий адрес",

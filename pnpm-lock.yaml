@@ -207,8 +207,8 @@ importers:
         specifier: ^8.12.2
         version: 8.12.3
       xchain-sdk:
-        specifier: npm:@dankest-llc/xchain-sdk@1.0.0
-        version: '@dankest-llc/xchain-sdk@1.0.0(@dankest-llc/xchain-connect@packages+connect)(typescript@5.9.3)'
+        specifier: npm:@dankest-llc/xchain-sdk@1.0.4
+        version: '@dankest-llc/xchain-sdk@1.0.4(@dankest-llc/xchain-connect@packages+connect)(typescript@5.9.3)'
     devDependencies:
       '@vitejs/plugin-react':
         specifier: ^4.3.0
@@ -256,8 +256,8 @@ importers:
         specifier: ^18.3.0
         version: 18.3.1(react@18.3.1)
       xchain-sdk:
-        specifier: npm:@dankest-llc/xchain-sdk@1.0.0
-        version: '@dankest-llc/xchain-sdk@1.0.0(@dankest-llc/xchain-connect@1.0.1)(typescript@5.9.3)'
+        specifier: npm:@dankest-llc/xchain-sdk@1.0.4
+        version: '@dankest-llc/xchain-sdk@1.0.4(@dankest-llc/xchain-connect@1.0.1)(typescript@5.9.3)'
     devDependencies:
       '@vitejs/plugin-react':
         specifier: ^4.3.0
@@ -339,8 +339,8 @@ importers:
         specifier: ^18.3.0
         version: 18.3.1(react@18.3.1)
       xchain-sdk:
-        specifier: npm:@dankest-llc/xchain-sdk@1.0.0
-        version: '@dankest-llc/xchain-sdk@1.0.0(@dankest-llc/xchain-connect@1.0.1)(typescript@5.9.3)'
+        specifier: npm:@dankest-llc/xchain-sdk@1.0.4
+        version: '@dankest-llc/xchain-sdk@1.0.4(@dankest-llc/xchain-connect@1.0.1)(typescript@5.9.3)'
     devDependencies:
       '@vitejs/plugin-basic-ssl':
         specifier: ^1.1.0
@@ -780,8 +780,8 @@ packages:
   '@dankest-llc/xchain-connect@1.0.1':
     resolution: {integrity: sha512-bngh3htSphJdfaQWLV4/XYS3bN0oJRQ4VUOlUsw1AkQySSF9nEshJq2ZO1sZpR0fqOmeBROxeVyTF/ruo4qybQ==}
 
-  '@dankest-llc/xchain-sdk@1.0.0':
-    resolution: {integrity: sha512-tBVqDMI3tBRM4zW3S0Atn4DipxducMz6zi6mWb7liCGoX0/XtAZR/LO8quF8l8lT0dfYYO8O1FOOGVq4zUqX8w==}
+  '@dankest-llc/xchain-sdk@1.0.4':
+    resolution: {integrity: sha512-Xdren3wO0Gaweb9DmiJQ+rOh7YLSx0dIqIXhYCwQGXZyiajU9j9U2GjliAaPw1eAS54OraPopmrCoCPVRnFETQ==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       '@dankest-llc/xchain-connect': ^1.0.0
@@ -1975,10 +1975,6 @@ packages:
     resolution: {integrity: sha512-A6o+yq7BvwlmLj4F0NC5f3XX109rRe5evxi368S9zil5voOtUfiqfiMCzZYKHk4k7iIJ3+NmcQW05Ar4CBlKyg==}
     engines: {node: '>=8.0.0'}
 
-  bitcoinjs-lib@7.0.4:
-    resolution: {integrity: sha512-aAPVW36PHKDodJbLMdKQiuPAmXt50BQPBQUvyZWZRYFI8lkdg8EqcklmT1t8X6izAJ74rhaHuOOqkbVlDtJrPg==}
-    engines: {node: '>=18.0.0'}
-
   bitcoinjs-lib@7.0.5:
     resolution: {integrity: sha512-xH24P1ile3QtyChzX1ITitcgpfZgDzG986gy1glbGXFsvcSnRX0P6p4m3nuTQfJ+j97va8py0leEK7xG8oxMqQ==}
     engines: {node: '>=18.0.0'}
@@ -2209,10 +2205,6 @@ packages:
 
   constants-browserify@1.0.0:
     resolution: {integrity: sha512-xFxOwqIzR/e1k1gLiWEophSCMqXcwVHIH7akf7b/vxcUeGunlj3hvZaaqxwHsTgn+IndtkQJgSztIDWeumWJDQ==}
-
-  content-disposition@1.1.0:
-    resolution: {integrity: sha512-5jRCH9Z/+DRP7rkvY83B+yGIGX96OYdJmzngqnw2SBSxqCFPd0w2km3s5iawpGX8krnwSGmF0FW5Nhr0Hfai3g==}
-    engines: {node: '>=18'}
 
   content-disposition@2.0.1:
     resolution: {integrity: sha512-e+H0ZXHSWYrENhQzw1LPuP4oF5MzVKmDU6d3hxlvaPEYLLg62MxtQNPRx4SYSuYJSBUgnQIG4HIN2tEtNv7Dog==}
@@ -2544,10 +2536,6 @@ packages:
     engines: {node: '>= 16'}
     peerDependencies:
       express: '>= 4.11'
-
-  express@5.2.1:
-    resolution: {integrity: sha512-hIS4idWWai69NezIdRt2xFVofaF4j+6INOpJlVOLDO8zXGpUVEVzIYk12UUi2JzjEzWL3IOAxcTubgz9Po0yXw==}
-    engines: {node: '>= 18'}
 
   express@5.3.0:
     resolution: {integrity: sha512-qCqy1xSoaugxOD4IVHb1ZWdkvCF2W3aE2okKouWj8VwJ+ztskSiXoBnCSJqfKT+cVPJhuJqe9YLbY425+Zh00g==}
@@ -4947,7 +4935,7 @@ snapshots:
   '@dankest-llc/xchain-connect@1.0.1':
     optional: true
 
-  '@dankest-llc/xchain-sdk@1.0.0(@dankest-llc/xchain-connect@1.0.1)(typescript@5.9.3)':
+  '@dankest-llc/xchain-sdk@1.0.4(@dankest-llc/xchain-connect@1.0.1)(typescript@5.9.3)':
     dependencies:
       '@bitcoinerlab/secp256k1': 2.0.0
       '@brandonblack/musig': 0.0.1-alpha.1
@@ -4981,7 +4969,7 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@dankest-llc/xchain-sdk@1.0.0(@dankest-llc/xchain-connect@packages+connect)(typescript@5.9.3)':
+  '@dankest-llc/xchain-sdk@1.0.4(@dankest-llc/xchain-connect@packages+connect)(typescript@5.9.3)':
     dependencies:
       '@bitcoinerlab/secp256k1': 2.0.0
       '@brandonblack/musig': 0.0.1-alpha.1
@@ -5592,7 +5580,7 @@ snapshots:
 
   '@ledgerhq/psbtv2@0.7.0(typescript@5.9.3)':
     dependencies:
-      bitcoinjs-lib: 7.0.4(typescript@5.9.3)
+      bitcoinjs-lib: 7.0.5(typescript@5.9.3)
       varuint-bitcoin: 2.0.1
     transitivePeerDependencies:
       - typescript
@@ -5620,8 +5608,8 @@ snapshots:
       cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.0
-      express: 5.2.1
-      express-rate-limit: 8.6.1(express@5.2.1)
+      express: 5.3.0
+      express-rate-limit: 8.6.1(express@5.3.0)
       hono: 4.13.18
       jose: 6.2.7
       json-schema-typed: 8.0.2
@@ -6226,18 +6214,6 @@ snapshots:
       typeforce: 1.18.0
       varuint-bitcoin: 1.1.2
 
-  bitcoinjs-lib@7.0.4(typescript@5.9.3):
-    dependencies:
-      '@noble/hashes': 1.8.0
-      bech32: 2.0.0
-      bip174: 3.0.1
-      bs58check: 4.0.0
-      uint8array-tools: 0.0.10
-      valibot: 1.5.0(typescript@5.9.3)
-      varuint-bitcoin: 2.0.1
-    transitivePeerDependencies:
-      - typescript
-
   bitcoinjs-lib@7.0.5(typescript@5.9.3):
     dependencies:
       '@noble/hashes': 1.8.0
@@ -6517,8 +6493,6 @@ snapshots:
   console-browserify@1.2.0: {}
 
   constants-browserify@1.0.0: {}
-
-  content-disposition@1.1.0: {}
 
   content-disposition@2.0.1: {}
 
@@ -6914,44 +6888,11 @@ snapshots:
 
   express-json-rpc-router@1.4.0: {}
 
-  express-rate-limit@8.6.1(express@5.2.1):
+  express-rate-limit@8.6.1(express@5.3.0):
     dependencies:
       debug: 4.4.3
-      express: 5.2.1
+      express: 5.3.0
       ip-address: 10.7.6
-    transitivePeerDependencies:
-      - supports-color
-
-  express@5.2.1:
-    dependencies:
-      accepts: 2.0.0
-      body-parser: 2.4.0
-      content-disposition: 1.1.0
-      content-type: 1.0.5
-      cookie: 0.7.2
-      cookie-signature: 1.2.2
-      debug: 4.4.3
-      depd: 2.0.0
-      encodeurl: 2.0.0
-      escape-html: 1.0.3
-      etag: 1.8.1
-      finalhandler: 2.1.1
-      fresh: 2.0.0
-      http-errors: 2.0.1
-      merge-descriptors: 2.0.0
-      mime-types: 3.0.2
-      on-finished: 2.4.1
-      once: 1.4.0
-      parseurl: 1.3.3
-      proxy-addr: 2.0.8
-      qs: 6.16.1
-      range-parser: 1.3.0
-      router: 2.2.0
-      send: 1.2.1
-      serve-static: 2.2.1
-      statuses: 2.0.2
-      type-is: 2.1.0
-      vary: 1.1.2
     transitivePeerDependencies:
       - supports-color
 

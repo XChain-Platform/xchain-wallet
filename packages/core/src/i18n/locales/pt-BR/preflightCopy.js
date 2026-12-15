@@ -65,6 +65,8 @@ const messages = {
     "preflightCopy.unverified.issueLockRatchets": "Se os bloqueios do token permitem esta alteração",
     "preflightCopy.unverified.issueBridgePolicyExclusion": "Se as regras de ponte e transferência do token permitem esta alteração",
     "preflightCopy.unverified.sendRestrictions": "Regras de transferência do token e dos dois endereços",
+    "preflightCopy.unverified.sendRequiredFields": "Se cada trecho SEND inclui um token, uma quantidade e um destino",
+    "preflightCopy.unverified.touchedKeyCap": "Se o número de trechos SEND desta ação está dentro do limite da rede",
     "preflightCopy.unverified.destroyBridgeSupply": "Se este token pode ser destruído nesta rede",
     "preflightCopy.unverified.destroyRestrictions": "Regras de queima do token e do seu endereço",
     "preflightCopy.unverified.caretRefUnresolvable": "Para qual endereço aponta uma referência curta de endereço",

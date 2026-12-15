@@ -68,6 +68,8 @@ const messages = {
     'preflightCopy.unverified.issueLockRatchets': '代币锁定设置是否允许此次更改',
     'preflightCopy.unverified.issueBridgePolicyExclusion': '代币的跨链桥和转移规则是否允许此次更改',
     'preflightCopy.unverified.sendRestrictions': '代币及两个地址的转移规则',
+    'preflightCopy.unverified.sendRequiredFields': '每个 SEND 项是否都包含代币、数量和目标地址',
+    'preflightCopy.unverified.touchedKeyCap': '此操作的 SEND 项数量是否在网络限制以内',
     'preflightCopy.unverified.destroyBridgeSupply': '此代币是否可以在此网络上销毁',
     'preflightCopy.unverified.destroyRestrictions': '代币和您地址上的销毁规则',
     'preflightCopy.unverified.caretRefUnresolvable': '短地址引用指向哪个地址',

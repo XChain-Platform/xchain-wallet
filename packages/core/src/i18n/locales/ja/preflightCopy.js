@@ -68,6 +68,8 @@ const messages = {
     'preflightCopy.unverified.issueLockRatchets': 'トークンのロックでこの変更が許可されているかどうか',
     'preflightCopy.unverified.issueBridgePolicyExclusion': 'トークンのブリッジと送金のルールでこの変更が許可されているかどうか',
     'preflightCopy.unverified.sendRestrictions': 'トークンと両方のアドレスに設定された送金ルール',
+    'preflightCopy.unverified.sendRequiredFields': '各 SEND レッグにトークン、数量、送信先が含まれているか',
+    'preflightCopy.unverified.touchedKeyCap': 'このアクションの SEND レッグ数がネットワークの上限以内か',
     'preflightCopy.unverified.destroyBridgeSupply': 'このトークンをこのネットワークでバーンできるかどうか',
     'preflightCopy.unverified.destroyRestrictions': 'トークンとあなたのアドレスに設定されたバーンのルール',
     'preflightCopy.unverified.caretRefUnresolvable': '短縮アドレス参照が指すアドレス',

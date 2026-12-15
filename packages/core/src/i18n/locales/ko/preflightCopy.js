@@ -75,6 +75,8 @@ const messages = {
     'preflightCopy.unverified.issueLockRatchets': "토큰 잠금에서 이 변경을 허용하는지",
     'preflightCopy.unverified.issueBridgePolicyExclusion': "토큰의 브리지 및 전송 규칙에서 이 변경을 허용하는지",
     'preflightCopy.unverified.sendRestrictions': "토큰과 두 주소의 전송 규칙",
+    'preflightCopy.unverified.sendRequiredFields': "각 SEND 항목에 토큰, 수량 및 대상 주소가 포함되어 있는지",
+    'preflightCopy.unverified.touchedKeyCap': "이 작업의 SEND 항목 수가 네트워크 제한 이내인지",
     'preflightCopy.unverified.destroyBridgeSupply': "이 네트워크에서 이 토큰을 파기할 수 있는지",
     'preflightCopy.unverified.destroyRestrictions': "토큰과 내 주소의 소각 규칙",
     'preflightCopy.unverified.caretRefUnresolvable': "짧은 주소 참조가 가리키는 주소",

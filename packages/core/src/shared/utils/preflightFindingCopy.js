@@ -183,6 +183,8 @@ const UNVERIFIED_KEYS = {
     ISSUE_LOCK_RATCHETS: 'preflightCopy.unverified.issueLockRatchets',
     ISSUE_BRIDGE_POLICY_EXCLUSION: 'preflightCopy.unverified.issueBridgePolicyExclusion',
     SEND_RESTRICTIONS: 'preflightCopy.unverified.sendRestrictions',
+    SEND_REQUIRED_FIELDS: 'preflightCopy.unverified.sendRequiredFields',
+    TOUCHED_KEY_CAP: 'preflightCopy.unverified.touchedKeyCap',
     DESTROY_BRIDGE_SUPPLY: 'preflightCopy.unverified.destroyBridgeSupply',
     DESTROY_RESTRICTIONS: 'preflightCopy.unverified.destroyRestrictions',
     CARET_REF_UNRESOLVABLE: 'preflightCopy.unverified.caretRefUnresolvable',

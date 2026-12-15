@@ -75,6 +75,8 @@ const messages = {
     'preflightCopy.unverified.issueLockRatchets': 'ما إذا كانت أقفال الرمز المميز تسمح بهذا التغيير',
     'preflightCopy.unverified.issueBridgePolicyExclusion': 'ما إذا كانت قواعد التجسير والنقل الخاصة بالرمز المميز تسمح بهذا التغيير',
     'preflightCopy.unverified.sendRestrictions': 'قواعد النقل على الرمز المميز وعلى كلا العنوانين',
+    'preflightCopy.unverified.sendRequiredFields': 'ما إذا كان كل جزء SEND يتضمن رمزًا ومبلغًا ووجهة',
+    'preflightCopy.unverified.touchedKeyCap': 'ما إذا كان عدد أجزاء SEND في هذا الإجراء ضمن حد الشبكة',
     'preflightCopy.unverified.destroyBridgeSupply': 'ما إذا كان من الممكن تدمير هذا الرمز المميز على هذه الشبكة',
     'preflightCopy.unverified.destroyRestrictions': 'قواعد الحرق على الرمز المميز وعلى عنوانك',
     'preflightCopy.unverified.caretRefUnresolvable': 'العنوان الذي يشير إليه مرجع العنوان المختصر',

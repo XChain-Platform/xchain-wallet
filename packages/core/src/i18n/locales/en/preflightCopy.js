@@ -83,6 +83,8 @@ const messages = {
     'preflightCopy.unverified.issueLockRatchets': "Whether the token's locks allow this change",
     'preflightCopy.unverified.issueBridgePolicyExclusion': "Whether the token's bridging and transfer rules allow this change",
     'preflightCopy.unverified.sendRestrictions': "Transfer rules on the token and on both addresses",
+    'preflightCopy.unverified.sendRequiredFields': 'Whether every SEND leg includes a token, amount and destination',
+    'preflightCopy.unverified.touchedKeyCap': "Whether this action's number of SEND legs stays within the network limit",
     'preflightCopy.unverified.destroyBridgeSupply': "Whether this token can be destroyed on this network",
     'preflightCopy.unverified.destroyRestrictions': "Burn rules on the token and on your address",
     'preflightCopy.unverified.caretRefUnresolvable': "Which address a short address reference points to",
