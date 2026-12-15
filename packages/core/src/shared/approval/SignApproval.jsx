@@ -1511,7 +1511,13 @@ function advisoryPreflightReport(report) {
                 delete data.status;
                 delete data.error;
             }
-            return { ...finding, overridable: true, ...(data ? { data } : {}) };
+            // A missing source makes state-dependent errors advisory, but it
+            // cannot make a time-invariant protocol refusal possible.
+            return {
+                ...finding,
+                overridable: data?.permanent === true ? false : true,
+                ...(data ? { data } : {}),
+            };
         }),
     };
 }
