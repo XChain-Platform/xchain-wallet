@@ -43,6 +43,7 @@
 import { ripemd160 } from '@noble/hashes/legacy';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { isBareOneOfThreeMultisigOutput } from './psbtCarrierOutput.js';
 
 /**
  * Non-overridable tamper error. Distinct from the SDK's SDKPreflightError:
@@ -114,7 +115,7 @@ export function sameSats(a, b) {
  *
  * @param {Object} args
  * @param {Array<{ address: string, value: number|string }>} [args.customOutputs]
- * @param {string} args.encoding   reported lane; MULTISIGN is retained only so the blocking check can refuse it
+ * @param {string} args.encoding   reported carrier lane
  * @param {{ address: string|null, value: number|string }|null} [args.adsOutput]   the automatic donation the build kept, when present (named on its own confirm line)
  * @param {number} [args.payloadByteLen]   byte length of the compiled action+rawData push, which decides the carrier allowance
  * @returns {{ addressed: Array<{ address: string, value: number|string, isAds: boolean }>, encoding: string, reportedEncoding: unknown, carrierAllowance: number, carrierExactCount: number|null }}
@@ -265,7 +266,7 @@ function carrierAllowanceFor(encoding) {
 // tolerated (a slot a compromised encoder could already inflate in value under
 // the documented residual-encoder-trust model, and which shows up in the
 // confirm page's total-debit line).
-const CHUNK_PAYLOAD_BYTES = { P2SH: 476, P2WSH: 476 };
+const CHUNK_PAYLOAD_BYTES = { P2SH: 476, P2WSH: 476, MULTISIGN: 60 };
 
 /**
  * How many carrier outputs the chosen encoding legitimately emits for a
@@ -303,6 +304,9 @@ function expectedCarrierAllowance(encoding, payloadByteLen) {
     if (!per) return 0;
     // Unknown size (legacy call sites/tests): keep the single-leg default.
     if (!Number.isFinite(payloadByteLen)) return 1;
+    if (enc === 'MULTISIGN') {
+        return Math.max(1, Math.ceil(Math.max(0, Number(payloadByteLen)) / per));
+    }
     // +16 covers the magic word + compiled push prefix; the trailing +1 keeps
     // report-only callers compatible. The blocking path enforces the exact
     // compiled-payload count after carrier-script verification.
@@ -331,6 +335,8 @@ function isCarrier(out, encoding) {
             return P2SH_TYPES.has(out.scriptType);
         case 'P2WSH':
             return P2WSH_TYPES.has(out.scriptType);
+        case 'MULTISIGN':
+            return isBareOneOfThreeMultisigOutput(out);
         default:
             return false;
     }
@@ -338,8 +344,8 @@ function isCarrier(out, encoding) {
 
 /**
  * Cross-check the decoded action bytes and inline payload against the intent.
- * Only meaningful for inline OP_RETURN encodings; for P2SH/P2WSH the params
- * are not in this PSBT (two-phase), so this returns { ok: true, skipped: true }.
+ * Applies to the inline OP_RETURN and MULTISIGN encodings. For P2SH/P2WSH the
+ * params are not in this PSBT, so this returns { ok: true, skipped: true }.
  *
  * @param {Object} args
  * @param {string} args.psbtHex
@@ -353,7 +359,8 @@ function isCarrier(out, encoding) {
  */
 export function checkActionByteMatch({ psbtHex, actionString, encoding, decodeActionFromPsbt,
                                        rawData, rawDataCompressed, rawDataMatches }) {
-    if (String(encoding || '').toUpperCase() !== 'OP_RETURN') {
+    const enc = String(encoding || '').toUpperCase();
+    if (enc !== 'OP_RETURN' && enc !== 'MULTISIGN') {
         return { ok: true, skipped: true };
     }
     const decoded = decodeActionFromPsbt(psbtHex);
@@ -362,6 +369,9 @@ export function checkActionByteMatch({ psbtHex, actionString, encoding, decodeAc
     }
     if (decoded.actionString !== actionString) {
         return { ok: false, reason: 'action-string-mismatch', decoded };
+    }
+    if (enc === 'MULTISIGN' && decoded.carrier !== 'MULTISIGN') {
+        return { ok: false, reason: 'carrier-mismatch', decoded };
     }
     if (rawData !== undefined) {
         if (typeof rawDataMatches !== 'function') {
@@ -404,7 +414,7 @@ export function checkCarrierScripts({ psbt, carrierScripts, encoding, actionStri
                                       network, callerIdentities, verifyCarrierScripts }) {
     // Encoding first, THEN wiring. A non-chunk encoding genuinely has nothing
     // to check here (inline OP_RETURN has its own byte-match), so skipping is
-    // honest. The blocking path refuses MULTISIGN before this point.
+    // honest. MULTISIGN is read back by checkActionByteMatch.
     const enc = String(encoding || '').toUpperCase();
     if (enc !== 'P2SH' && enc !== 'P2WSH') {
         return { ok: true, skipped: true };
@@ -432,8 +442,8 @@ export const ACTION_ENCODINGS = Object.freeze(['OP_RETURN', 'P2SH', 'P2WSH', 'MU
 // equality (the envelope pair, the phase-2 reveal). TAPROOT is safe to admit
 // only because both callers refuse an incomplete envelope before this runs,
 // and its carrier is checked as an addressed slot and by the reveal check.
-// OP_RETURN and the chunk lanes read their carrier out of the PSBT in their
-// own checks. MULTISIGN has no read-back check, so the wallet refuses it.
+// OP_RETURN, MULTISIGN and the chunk lanes read their carrier out of the PSBT
+// in their own checks.
 function assertKnownActionLane(expected, actionString) {
     if (typeof actionString !== 'string' || actionString.length === 0) return;
     const reported = expected.reportedEncoding !== undefined ? expected.reportedEncoding : expected.encoding;
@@ -441,7 +451,6 @@ function assertKnownActionLane(expected, actionString) {
         'The action encoded in the transaction does not match what you approved.',
         { reason, encoding: reported });
     if (!ACTION_ENCODINGS.includes(reported)) throw mismatch('unknown-encoding');
-    if (reported === 'MULTISIGN') throw mismatch('unsupported-lane');
 }
 
 function committedCarrierScript(encoding, scriptHex) {

@@ -16,6 +16,27 @@
     overflow-wrap: anywhere;
 }
 
+.intentDetails {
+    display: grid;
+    gap: var(--xc-space-2);
+    margin: 0;
+}
+
+.intentDetails div {
+    display: grid;
+    gap: var(--xc-space-1);
+}
+
+.intentDetails dt {
+    color: var(--xc-text-muted);
+    font-size: var(--xc-text-xs);
+}
+
+.intentDetails dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
 /* Collapsed raw decoder code under the undecoded alert: there for support,
    kept out of the sentence a signer reads. */
 .details {

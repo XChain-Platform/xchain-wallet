@@ -554,6 +554,25 @@ describe('SignApproval signPsbt intent', () => {
         expect(facts).toHaveTextContent('Pays to unidentified script 4');
         expect(facts).not.toHaveTextContent('unidentified script 1');
     });
+
+    it('labels a decoder-confirmed bare 1-of-3 carrier as XChain data', async () => {
+        const script = `5121${`02${'11'.repeat(32)}`}21${`03${'22'.repeat(32)}`}21${`02${'33'.repeat(32)}`}53ae`;
+        messaging.parsePsbt.mockResolvedValue({
+            ...DEFAULT_PARSED_PSBT,
+            action: { ...DEFAULT_PARSED_PSBT.action, carrier: 'MULTISIGN' },
+            decomposed: {
+                ...DEFAULT_PARSED_PSBT.decomposed,
+                outputs: [{ address: null, value: 800, scriptPubKeyHex: script }],
+            },
+        });
+        render(<SignApproval id="multisign-data-output" kind="signPsbt" payload={{
+            chainId: 'bitcoin-regtest', payload: { psbtHex: 'deadbeefcafe' },
+        }} onReject={() => {}} />);
+
+        const facts = await screen.findByTestId('confirm-facts');
+        expect(facts).toHaveTextContent('XChain data output');
+        expect(facts).not.toHaveTextContent('unidentified script');
+    });
 });
 
 describe('SignApproval 360x600 layout', () => {

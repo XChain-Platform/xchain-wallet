@@ -13,6 +13,8 @@
 // directly while external message requests retain their separate approval.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, act as domAct, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
@@ -35,6 +37,8 @@ const HD_ADDRESS = Object.freeze({
 
 // Any even-length hex normalizes; the host mock decides what it "contains".
 const PSBT_HEX = '70736274ff01000000';
+const MULTISIGN_SCRIPT = `5121${`02${'11'.repeat(32)}`}21${`03${'22'.repeat(32)}`}21${`02${'33'.repeat(32)}`}53ae`;
+const fixture = (name) => readFileSync(resolve('test/fixtures', name), 'utf8').trim();
 
 const DECOMPOSED = Object.freeze({
     inputs: [{ address: OWN, value: 100000 }],
@@ -125,7 +129,7 @@ describe('§5.5 PsbtSignForm routes through the PSBT confirm variant', () => {
         expect(calls.some((c) => c.method === 'signPsbtUserInitiated')).toBe(false);
     });
 
-    async function drive(parseResult, { openConfirm = true } = {}) {
+    async function drive(parseResult, { openConfirm = true, input = PSBT_HEX } = {}) {
         const { messaging, calls } = recordingMessaging({
             parsePsbtRequest: (args) => {
                 calls.push({ method: 'parsePsbtRequest', args });
@@ -142,7 +146,7 @@ describe('§5.5 PsbtSignForm routes through the PSBT confirm variant', () => {
             await drainMicrotasks();
         });
         await domAct(async () => {
-            typeIn(utils, 'Unsigned transaction code', PSBT_HEX);
+            typeIn(utils, 'Unsigned transaction code', input);
             await drainMicrotasks();
         });
         if (openConfirm) {
@@ -211,6 +215,77 @@ describe('§5.5 PsbtSignForm routes through the PSBT confirm variant', () => {
         expect(utils.getByTestId('psbt-action-intent')).toHaveTextContent('Carries an XChain Send action');
         // Nothing signed yet: opening the page is not authorizing.
         expect(calls.some((c) => c.method === 'signPsbtUserInitiated')).toBe(false);
+    });
+
+    it.each([
+        {
+            name: 'multisign-send.psbt.txt',
+            carrierOutputs: 3,
+            actionString: 'SEND|1|XCHAIN|50000000|1AirdropPLR7UaYMtMNN6tRhiVL39tdRrD|15000000|1ReserveD3HuFyyiNrs7FVN2S6wEJydND|5000000|1RewardsRQTXMAytLt4bBQvPEscKsSEXt',
+            summary: 'Send 70000000 XCHAIN to 3 recipients',
+            details: [
+                ['Recipient 1', '50000000 XCHAIN to 1AirdropPLR7UaYMtMNN6tRhiVL39tdRrD'],
+                ['Recipient 2', '15000000 XCHAIN to 1ReserveD3HuFyyiNrs7FVN2S6wEJydND'],
+                ['Recipient 3', '5000000 XCHAIN to 1RewardsRQTXMAytLt4bBQvPEscKsSEXt'],
+            ],
+        },
+        {
+            name: 'multisign-fund.psbt.txt',
+            carrierOutputs: 4,
+            actionString: 'SEND|1|XCHAIN|25000|1Verify1vi11HodauDsRcsKbzshUyasdW|25000|1Verify2BwbHv7ixwu7nUqpNcoZmMNEZ9|25000|1Verify3UbCvjygFEfFYDMY1pfvRUPiXF|25000|1Verify4AqdJ9Uup5F4rPY7LE92TC21fQ|25000|1Verify5mVLUKjGpSjJHQD5n86kyPM2M1',
+            summary: 'Send 125000 XCHAIN to 5 recipients',
+            details: [
+                ['Recipient 1', '25000 XCHAIN to 1Verify1vi11HodauDsRcsKbzshUyasdW'],
+                ['Recipient 2', '25000 XCHAIN to 1Verify2BwbHv7ixwu7nUqpNcoZmMNEZ9'],
+                ['Recipient 3', '25000 XCHAIN to 1Verify3UbCvjygFEfFYDMY1pfvRUPiXF'],
+                ['Recipient 4', '25000 XCHAIN to 1Verify4AqdJ9Uup5F4rPY7LE92TC21fQ'],
+                ['Recipient 5', '25000 XCHAIN to 1Verify5mVLUKjGpSjJHQD5n86kyPM2M1'],
+            ],
+        },
+    ])('shows SEND v1 legs from $name without a refusal', async (sample) => {
+        const input = fixture(sample.name);
+        const parsed = {
+            decomposed: {
+                inputs: [{ address: OWN, value: 1000000 }],
+                outputs: [
+                    ...Array.from({ length: sample.carrierOutputs }, () => ({
+                        address: null,
+                        value: 800,
+                        scriptType: 'unknown',
+                        scriptPubKeyHex: MULTISIGN_SCRIPT,
+                    })),
+                    { address: OWN, value: 990000 },
+                ],
+            },
+            action: {
+                actionString: sample.actionString,
+                action: 'SEND',
+                version: 1,
+                carrier: 'MULTISIGN',
+                carrierOutputs: sample.carrierOutputs,
+                summary: sample.summary,
+                details: sample.details.map(([label, value]) => ({ label, value })),
+                warnings: [],
+            },
+            actionDecodeReason: null,
+        };
+        const { utils, calls } = await drive(parsed, { input, openConfirm: false });
+
+        expect(calls.find((call) => call.method === 'parsePsbtRequest')?.args.psbtHex)
+            .toBe(Buffer.from(input, 'base64').toString('hex'));
+        expect(utils.getAllByTestId('psbt-sign-output').slice(0, sample.carrierOutputs)
+            .every((row) => row.textContent.includes('XChain data output'))).toBe(true);
+        await domAct(async () => {
+            fireEvent.click(findButton(utils, /Sign transaction/i));
+            await drainMicrotasks();
+        });
+        expect(utils.queryByTestId('confirm-refusal')).toBe(null);
+        expect(utils.getByTestId('psbt-action-name')).toHaveTextContent('SEND v1');
+        expect(utils.getByTestId('psbt-action-intent')).toHaveTextContent(sample.summary);
+        for (const [label, value] of sample.details) {
+            expect(utils.getByTestId('psbt-action-details')).toHaveTextContent(label);
+            expect(utils.getByTestId('psbt-action-details')).toHaveTextContent(value);
+        }
     });
 
     it('Reject returns to the form with the transaction and selections intact', async () => {

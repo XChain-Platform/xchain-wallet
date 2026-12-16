@@ -63,6 +63,7 @@ import {
     useFormErrors,
 } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
+import { isXChainDataOutput } from '../../flows/psbtCarrierOutput.js';
 // The Wallet Form Standard frame.
 import { FormAction, FormFrame, FormSection, FromSection, useFormSections } from '../components/formStandard/index.js';
 import { t } from '../../i18n/index.js';
@@ -1408,6 +1409,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 <strong>{t('screen.psbtSignForm.destinations', undefined, 'Where the coins go:')}</strong>
                 {decomposed.outputs.map((o, i) => {
                     const own = !!o.address && ownAddressSet.has(o.address);
+                    const xchainData = isXChainDataOutput(o, parsedAction);
                     const amount = nativeAmountLabel(o.value, chainDescriptor);
                     return (
                         <div
@@ -1422,7 +1424,9 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                                     whiteSpace: 'nowrap',
                                 }}
                             >
-                                {own
+                                {xchainData
+                                    ? 'XChain data output'
+                                    : own
                                     ? t('screen.psbtSignForm.change', undefined, 'Change (back to you)')
                                     : t('screen.ComposeMessage.recipient', undefined, 'Recipient')}
                             </span>
@@ -1671,7 +1675,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 ownAddresses={ownAddressSet}
                 signingAddress={selectedAddress?.address}
                 decodedAction={parsedAction
-                    ? { ...parsedAction, summary: psbtActionSummary(parsedAction) }
+                    ? { ...parsedAction, summary: parsedAction.summary || psbtActionSummary(parsedAction) }
                     : null}
                 decodeError={parsedActionReason}
                 // The refusal keys on the REASON, not merely on "no action":

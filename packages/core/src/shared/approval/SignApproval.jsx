@@ -69,6 +69,7 @@ import {
 } from '@xchain-wallet/core/shared/utils/confirmStandardModel.js';
 import { resolveFeeUnit, settingsCustomToDisplayRate } from '@xchain-wallet/core/flows/feeEstimate.js';
 import { exactNetworkFeeSats } from '@xchain-wallet/core/flows/psbtNetworkFee.js';
+import { isXChainDataOutput } from '@xchain-wallet/core/flows/psbtCarrierOutput.js';
 import { actionWarningIds, withoutCoveredWarnings } from '@xchain-wallet/core/flows/actionWarnings.js';
 import { WATCH_ONLY_SIGNING_MESSAGE } from '@xchain-wallet/core/shared/addressSelection.js';
 import { ApprovalHeader } from './ApprovalHeader.jsx';
@@ -1112,12 +1113,14 @@ export function SignApproval({ id, kind, payload, onReject }) {
                 ? !psbtIntent.ownAddresses.has(output.address)
                 : String(output?.value ?? '') !== '0'))
             .map(({ output, index }) => {
-                const destination = output?.address || `unidentified script ${index + 1}`;
+                const xchainData = isXChainDataOutput(output, psbtIntent.action);
+                const destination = output?.address
+                    || (xchainData ? 'XChain data output' : `unidentified script ${index + 1}`);
                 return {
                     key: `psbt-payment-${index}`,
                     label: output?.address === psbtIntent.feeDestination
                         ? `Service fee to ${destination}`
-                        : `Pays to ${destination}`,
+                        : (xchainData ? destination : `Pays to ${destination}`),
                     value: output?.value === undefined || output?.value === null
                         ? 'Unknown amount'
                         : amountLabel(output.value, descriptor),

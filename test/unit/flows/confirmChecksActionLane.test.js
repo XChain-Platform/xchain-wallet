@@ -20,16 +20,21 @@ import { assertBuiltActionMatchesIntent } from '../../../packages/core/src/flows
 const OWN = ['ownChangeAddr'];
 const PAYEE = { address: 'payee', scriptType: 'p2wpkh', scriptPubKeyHex: '0014dd', value: 5000 };
 const CHANGE = { address: 'ownChangeAddr', scriptPubKeyHex: '0014aa', scriptType: 'p2wpkh', value: 55000 };
-const MULTISIG_CARRIER = { address: null, scriptPubKeyHex: '5121aa', scriptType: 'unknown', value: 800 };
+const MULTISIG_CARRIER = {
+    address: null,
+    scriptPubKeyHex: `5121${`02${'11'.repeat(32)}`}21${`03${'22'.repeat(32)}`}21${`02${'33'.repeat(32)}`}53ae`,
+    scriptType: 'unknown',
+    value: 800,
+};
 const ACTION = 'SEND|0|JDOG|1|payee|memo';
 
-function run({ encoding, outputs, actionString = ACTION }) {
+function run({ encoding, outputs, actionString = ACTION, decoded = null }) {
     const expected = buildExpectedOutputs({ customOutputs: [{ address: 'payee', value: 5000 }], encoding });
     return () => assertNoTamper({
         psbtHex: 'built', expected, ownAddresses: OWN,
         decomposePsbt: () => ({ outputs }),
         actionString,
-        decodeActionFromPsbt: () => ({ ok: false, reason: 'no-op-return' }),
+        decodeActionFromPsbt: () => decoded || ({ ok: false, reason: 'no-op-return' }),
         psbt: 'built', carrierScripts: [],
         verifyCarrierScripts: () => ({ ok: false, reason: 'SCRIPTS_MISSING' }),
     });
@@ -51,12 +56,23 @@ describe('assertNoTamper refuses an action lane it cannot verify', () => {
         });
 
     it('refuses a MULTISIGN answer that holds no carrier output', () => {
-        expect(reasonOf(run({ encoding: 'MULTISIGN', outputs: [PAYEE, CHANGE] }))).toBe('unsupported-lane');
+        expect(reasonOf(run({ encoding: 'MULTISIGN', outputs: [PAYEE, CHANGE] }))).toBe('no-op-return');
     });
 
     it('accepts a MULTISIGN answer with its bare-multisig carrier', () => {
-        expect(run({ encoding: 'MULTISIGN', outputs: [PAYEE, MULTISIG_CARRIER, CHANGE] }))
-            .toThrow(TamperDetectedError);
+        expect(reasonOf(run({
+            encoding: 'MULTISIGN',
+            outputs: [PAYEE, MULTISIG_CARRIER, CHANGE],
+            decoded: { ok: true, actionString: ACTION, carrier: 'MULTISIGN' },
+        }))).toBe('passed');
+    });
+
+    it('refuses a bare-multisig output whose decoded carrier disagrees', () => {
+        expect(reasonOf(run({
+            encoding: 'MULTISIGN',
+            outputs: [PAYEE, MULTISIG_CARRIER, CHANGE],
+            decoded: { ok: true, actionString: ACTION, carrier: 'OP_RETURN' },
+        }))).toBe('carrier-mismatch');
     });
 
     it('refuses a high-value unknown script under a MULTISIGN label', () => {

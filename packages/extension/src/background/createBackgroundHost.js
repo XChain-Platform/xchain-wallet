@@ -1564,6 +1564,11 @@ function toSafeWallet(w) {
  * @property {string | null} action
  * @property {number | null} version
  * @property {object | null} params
+ * @property {string | null} carrier
+ * @property {number | null} carrierOutputs
+ * @property {string | null} summary
+ * @property {Array<{label:string,value:string}>} details
+ * @property {string[]} warnings
  */
 
 /**
@@ -5840,7 +5845,7 @@ export function createBackgroundHost(deps) {
         return { txid };
     });
 
-    host.register('psbt.parse', async (req, { sdkRegistry }) => {
+    host.register('psbt.parse', async (req, { sdkRegistry, chainRegistry }) => {
         const chainId = req?.chainId;
         const psbtHex = req?.psbtHex;
         if (typeof chainId !== 'string' || !chainId) {
@@ -5855,28 +5860,40 @@ export function createBackgroundHost(deps) {
         }
         const decomposed = sdk.wallet.decomposePsbt(psbtHex);
 
-        // Also decode the XChain action carried inside, so the
-        // PSBT confirm variant can show intent alongside the output set. This
-        // is strictly ADDITIVE and best-effort: decodeActionFromPsbt fails
-        // closed on the documented punts (P2SH/P2WSH, multi-leg, rest-fields),
-        // and a punt is a state to RENDER (loud "could not read the action"),
-        // never a reason to fail the parse. The output set is what a hostile
-        // PSBT steals with, and it decomposed fine.
+        // Decode the raw carrier for review. Co-signer policy intentionally
+        // rejects valid multi-leg actions that this first-party signer must show.
         let action = null;
         let actionDecodeReason = null;
         try {
-            const decoded = sdk.decoder && typeof sdk.decoder.decodeActionFromPsbt === 'function'
-                ? sdk.decoder.decodeActionFromPsbt(psbtHex)
+            const decoded = sdk.decoder && typeof sdk.decoder.decodeActionStringFromPsbt === 'function'
+                ? sdk.decoder.decodeActionStringFromPsbt(psbtHex)
                 : null;
             if (decoded && decoded.ok) {
                 const described = sdk.decoder.parse
-                    ? sdk.decoder.parse(decoded.actionString)
+                    ? sdk.decoder.parse(decoded.actionString, { carrier: decoded.carrier })
                     : null;
+                if (!described?.ok) {
+                    actionDecodeReason = described?.code || 'DECODE_FAILED';
+                    return { decomposed, action, actionDecodeReason };
+                }
+                let presentation = null;
+                try {
+                    presentation = typeof sdk.decoder.describe === 'function'
+                        ? sdk.decoder.describe(described, { chainId, chainRegistry })
+                        : null;
+                } catch {
+                    presentation = null;
+                }
                 action = {
                     actionString: decoded.actionString,
                     action: described?.action || decoded.action || null,
                     version: described?.version ?? null,
                     params: described?.params || null,
+                    carrier: decoded.carrier || null,
+                    carrierOutputs: decoded.carrierOutputs ?? null,
+                    summary: presentation?.summary || null,
+                    details: Array.isArray(presentation?.details) ? presentation.details : [],
+                    warnings: Array.isArray(presentation?.warnings) ? presentation.warnings : [],
                 };
             } else {
                 actionDecodeReason = (decoded && decoded.reason) || 'DECODE_FAILED';
