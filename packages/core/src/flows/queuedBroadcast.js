@@ -30,7 +30,6 @@
 import { createPendingTx, queuedRevealOf } from '../schemas/pendingTx.js';
 import { rawTxid } from '../signers/verifySignedTx.js';
 import { assertSigningAllowed } from './panicMode.js';
-import { assertMainnetActionAllowed } from './mainnetPrelaunch.js';
 import { classifyBroadcastFailure, isAlreadyOnNetworkRejection } from './broadcastPermanence.js';
 import { releaseAdsReservation, settleAdsReservation } from './ads.js';
 import {
@@ -277,13 +276,6 @@ export async function drainQueuedBroadcast({
                 `drainQueuedBroadcast: no registered chain for ${existing.chain}/${existing.network}`,
             );
         }
-        // A queued XChain action on *-mainnet stays queued (no mutation) until launch.
-        assertMainnetActionAllowed({
-            chainId,
-            source: existing.fromAddress,
-            actionData: { action: existing.action, params: existing.params },
-            descriptor: chainRegistry.get?.(chainId),
-        });
         const sdk = sdkRegistry.get(chainId);
 
         // Persist the in-flight status before the network call so a crash

@@ -29,7 +29,6 @@ import {
 } from '../../fixtures/wallet.js';
 import { selectNamedToken } from '../../fixtures/crossChain.js';
 import { enterDemoWallet } from '../../fixtures/responsive.js';
-import { startAfterMainnetLaunch } from '../../fixtures/clock/afterMainnetLaunch.js';
 
 const VIEWPORTS = [
     { width: 360, height: 800 },
@@ -399,7 +398,6 @@ test('the Locked screen and its Forgot Password page share the card rules at eve
 
 test('every card in the confirm stack is the same width at every size', async ({ page }) => {
     test.setTimeout(10 * 60 * 1000);
-    await startAfterMainnetLaunch(page);
     await createWallet(page);
     // Sign message signs in place with no approval page (ruling U92), so an
     // order review opens the confirm stack instead.

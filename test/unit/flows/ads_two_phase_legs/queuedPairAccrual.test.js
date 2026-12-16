@@ -24,7 +24,6 @@ const { submitAction } = await import('../../../../packages/core/src/flows/submi
 const { BroadcastFailedError } = await import('../../../../packages/core/src/sdk/submitWithSigner.js');
 const { bookQueuedCommitLeg } = await import('../../../../packages/core/src/flows/adsDelivery.js');
 const { drainQueuedBroadcast, discardQueuedBroadcast } = await import('../../../../packages/core/src/flows/queuedBroadcast.js');
-const { MAINNET_LAUNCH_EPOCH } = await import('../../../../packages/core/src/flows/mainnetPrelaunch.js');
 const { createDefaultSettings, validateSettings } = await import('../../../../packages/core/src/schemas/settings.js');
 const { validatePendingTx } = await import('../../../../packages/core/src/schemas/pendingTx.js');
 
@@ -100,15 +99,10 @@ async function queuePair(w, encoding, chainId = 'bitcoin-mainnet') {
 }
 
 async function drain(w, broadcastTx) {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(MAINNET_LAUNCH_EPOCH * 1000 + 1);
-    try {
-        return await drainQueuedBroadcast({
-            vault: w.vault, chainRegistry, pendingTxId: w.row().id,
-            sdkRegistry: { get: () => ({ encoder: { broadcastTx } }) },
-        });
-    } finally {
-        now.mockRestore();
-    }
+    return drainQueuedBroadcast({
+        vault: w.vault, chainRegistry, pendingTxId: w.row().id,
+        sdkRegistry: { get: () => ({ encoder: { broadcastTx } }) },
+    });
 }
 
 const revealRefused = (message) => async (hex) => {

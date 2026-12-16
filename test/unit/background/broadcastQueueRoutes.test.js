@@ -45,7 +45,6 @@ import { createBackgroundHost } from '../../../packages/extension/src/background
 import { createBroadcastQueueStorage } from '../../../packages/extension/src/background/broadcastQueueStorage.js';
 import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
-import { MAINNET_LAUNCH_EPOCH } from '../../../packages/core/src/flows/mainnetPrelaunch.js';
 import { legNotIndexedError, legMayBeOnChain } from '../../../packages/core/src/flows/deployLegWait.js';
 import { SIGNATURE_MISMATCH_MESSAGE } from '../../../packages/core/src/signers/verifyInputSignatures.js';
 import { signedTxFor, trackerFor } from '../../helpers/signedTx.js';
@@ -95,8 +94,6 @@ function adsSettings() {
 const MAIN = 'bitcoin-mainnet';
 // The verdict a queued entry carries for bytes that paid the $25 donation.
 const PAID = { chainId: MAIN, donationIncluded: true, donatedFiat: '25', currency: 'USD' };
-// An XChain action on a mainnet chain waits for launch; these cases run a day past it.
-const afterLaunch = () => vi.spyOn(Date, 'now').mockReturnValue((MAINNET_LAUNCH_EPOCH + 86_400) * 1000);
 const descriptorFor = (id) => (typeof id === 'string' && id.endsWith('-mainnet')
     ? { id: MAIN, coin: 'bitcoin', networkKind: 'mainnet', adsDonationAddress: 'bc1qdonate' }
     : { id: CHAIN, coin: 'bitcoin', networkKind: 'regtest', adsDonationAddress: 'bcrt1qdonate' });
@@ -1048,7 +1045,6 @@ describe('submitAction hands the queue what it needs to settle both halves', () 
             signPsbt: vi.fn(async ({ psbtHex }) => ({ txHex: `TX(${psbtHex})`, txid: 'txid-1' })),
         };
         const onBroadcastFailure = vi.fn(async () => {});
-        afterLaunch();
         try {
             await expect(submitAction({
                 vault,
@@ -1229,7 +1225,6 @@ describe('submitAction never retires a transaction the network already holds as 
     }
 
     it('settles a first broadcast the node already holds as broadcast and books ADS once', async () => {
-        afterLaunch();
         try {
             const h = landedSubmit({ chainId: MAIN, answers: [new Error('Encoder RPC error: txn-already-in-mempool')] });
             const result = await h.run();

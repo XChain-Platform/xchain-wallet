@@ -20,7 +20,6 @@ import {
 } from '../../fixtures/wallet.js';
 import { fieldByLabel, searchTokenPicker } from '../../fixtures/fields.js';
 import { kdfStepTimeout } from '../../timeout-budget.js';
-import { startAfterMainnetLaunch } from '../../fixtures/clock/afterMainnetLaunch.js';
 
 const VALID_BTC = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
 
@@ -125,7 +124,6 @@ test('kit navigation and filter controls work on populated routes', async ({ pag
 
 test('choice controls retain their values through order and Send review', async ({ page }) => {
     test.slow();
-    await startAfterMainnetLaunch(page);
     await createWallet(page);
 
     await test.step('Markets order assets and ownership checkbox survive a review round trip', async () => {

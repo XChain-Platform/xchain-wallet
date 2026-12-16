@@ -305,7 +305,6 @@ const messages = {
     "screen.preflightFindingKey.refusalReason": "Объект «{subject}» будет отклонён по следующей причине: {reason}.",
     "screen.preflightFindingKey.thisAction": "это действие",
     "screen.submitFailureMessage.bitcoinOnly": "Версия {version} действия «{action}» работает только в Bitcoin. Отправьте его с адреса Bitcoin или удалите это действие.",
-    "screen.submitFailureMessage.mainnetPrelaunch": "Это действие недоступно в основной сети до запуска. Ничего не подписано. Переключитесь на тестовую сеть, чтобы опробовать его.",
     "screen.submitFailureMessage.networkFeeTooLow": "Сеть отклонила эту транзакцию из-за слишком низкой комиссии.",
     "screen.submitFailureMessage.reviewForm": "{message} Проверьте форму и повторите попытку.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "Подписано. Ещё не передано в сеть.",

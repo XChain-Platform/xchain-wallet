@@ -25,7 +25,6 @@ import {
     reserveAdsPayout,
     returnAdsReservationToReview,
 } from '../../../packages/core/src/flows/ads.js';
-import { MAINNET_LAUNCH_EPOCH } from '../../../packages/core/src/flows/mainnetPrelaunch.js';
 import {
     createDefaultSettings,
     deflateSettings,
@@ -41,8 +40,7 @@ vi.mock('../../../packages/core/src/flows/priceLookup.js', async (importOriginal
     getFiatRate: vi.fn(() => ({ rate: 100000, stale: false, chainCoin: 'bitcoin', fiatCurrency: 'USD' })),
 }));
 
-// An XChain action on a mainnet chain waits for launch, so the clock reads a day past it.
-const NOW = (MAINNET_LAUNCH_EPOCH + 86_400) * 1000;
+const NOW = 1_700_000_000_000;
 beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(NOW); });
 afterEach(() => { vi.restoreAllMocks(); });
 

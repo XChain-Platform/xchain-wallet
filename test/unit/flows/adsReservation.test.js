@@ -12,8 +12,7 @@
 // bytes broadcast, released when they are dropped or refused for good, and a
 // claim whose owner is gone is judged against its PendingTx record.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAINNET_LAUNCH_EPOCH } from '../../../packages/core/src/flows/mainnetPrelaunch.js';
+import { describe, expect, it, vi } from 'vitest';
 import {
     ADS_RESERVATION_SIGNING_GRACE_MS,
     ADS_RESERVATION_TTL_MS,
@@ -314,10 +313,6 @@ describe('the core queued-broadcast lane settles and releases the claim', () => 
     });
     const chainRegistry = { chainIdFor: () => 'bitcoin-mainnet', get: () => ({ coin: 'bitcoin', networkKind: 'mainnet' }) };
     const sdkWith = (broadcastTx) => ({ get: () => ({ encoder: { broadcastTx } }) });
-    // A queued XChain action on mainnet waits for launch: run a day past it.
-    beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue((MAINNET_LAUNCH_EPOCH + 86_400) * 1000); });
-    afterEach(() => { vi.restoreAllMocks(); });
-
     it('a drained send that lands settles the claim', async () => {
         const w = wallet({ reserved: claim() }, [queued()]);
         const out = await drainQueuedBroadcast({ vault: w.vault, sdkRegistry: sdkWith(async () => ({ txid: 't' })), chainRegistry, pendingTxId: 'tx-a' });

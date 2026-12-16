@@ -298,7 +298,6 @@ const messages = {
     'screen.preflightFindingKey.refusalReason': '{subject}は{reason}という理由で拒否されます。',
     'screen.preflightFindingKey.thisAction': 'このアクション',
     'screen.submitFailureMessage.bitcoinOnly': '{action}のバージョン{version}はBitcoinでのみ使用できます。Bitcoinアドレスから送信するか、そのアクションを削除してください。',
-    'screen.submitFailureMessage.mainnetPrelaunch': 'このアクションは、正式公開前のメインネットでは利用できません。何も署名されていません。テストネットワークに切り替えてお試しください。',
     'screen.submitFailureMessage.networkFeeTooLow': 'ネットワーク手数料が低すぎるため、ネットワークがこのトランザクションを拒否しました。',
     'screen.submitFailureMessage.reviewForm': '{message} フォームを確認して、もう一度お試しください。',
     'screen.submitFailureMessage.signedNotBroadcastTitle': '署名済み。まだブロードキャストされていません。',

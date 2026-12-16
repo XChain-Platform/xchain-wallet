@@ -353,26 +353,6 @@ export function isSpentCoinsRefusal(err) {
 
 const INTERRUPTED_CODES = new Set(['RUNTIME_DISCONNECTED', 'RUNTIME_NO_RESPONSE']);
 
-export const MAINNET_PRELAUNCH_MESSAGE = t(
-    'screen.submitFailureMessage.mainnetPrelaunch',
-    {},
-    "This action isn't available on mainnet before launch. Nothing was signed. Switch to a test network to try it.",
-);
-
-/**
- * The refusal the signing path raises for an XChain action on a mainnet chain
- * before launch. Matched by name and code so the message survives the hop
- * through the extension background, which rebuilds errors from those two fields.
- *
- * @param {unknown} err
- * @returns {boolean}
- */
-function isMainnetPrelaunch(err) {
-    const e = /** @type {any} */ (err);
-    return Boolean(e && typeof e === 'object'
-        && (e.code === 'MAINNET_PRELAUNCH' || e.name === 'MainnetPrelaunchError'));
-}
-
 /**
  * A request the extension's service worker dropped by restarting, as the
  * messaging wrapper reports it. Matched by name and code so core does not
@@ -441,10 +421,6 @@ export function submitFailureMessage(
     // The host refused a send whose network is no longer the active one, at
     // Approve or after an Undo hold. Its sentence names the remedy.
     if (isActiveNetworkChanged(err)) return String(/** @type {any} */ (err).message).trim();
-    // A mainnet action refused before launch names the chain id and the word
-    // "prelaunch" in its own text, which the filters below reduce to the
-    // generic line. Nothing was signed, and the remedy is a test network.
-    if (isMainnetPrelaunch(err)) return MAINNET_PRELAUNCH_MESSAGE;
     // Errors the wallet raises with a sentence written for the user (a stale
     // donation, a changed fee, spent inputs, a refused cosigner reply) carry a
     // code the tail would otherwise reduce to the generic line.

@@ -21,7 +21,6 @@ import {
     deactivatePanicMode,
     PanicModeActiveError,
 } from '../../../packages/core/src/flows/panicMode.js';
-import { MAINNET_LAUNCH_EPOCH } from '../../../packages/core/src/flows/mainnetPrelaunch.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
 
 function memCollection(initial = []) {
@@ -412,15 +411,9 @@ describe('drainQueuedBroadcast: landed commit settlement', () => {
             } } }),
         };
 
-        const now = vi.spyOn(Date, 'now').mockReturnValue((MAINNET_LAUNCH_EPOCH + 1) * 1000);
-        let result;
-        try {
-            result = await drainQueuedBroadcast({
-                vault, sdkRegistry, chainRegistry: mainnetRegistry, pendingTxId: 'ptx-1',
-            });
-        } finally {
-            now.mockRestore();
-        }
+        const result = await drainQueuedBroadcast({
+            vault, sdkRegistry, chainRegistry: mainnetRegistry, pendingTxId: 'ptx-1',
+        });
 
         expect(result).toMatchObject({ broadcast: false, permanence: 'permanent' });
         expect(result.pendingTx).toMatchObject({

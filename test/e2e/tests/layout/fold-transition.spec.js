@@ -18,7 +18,6 @@ import { loadDuoViewports } from '../../fixtures/duoMeasured.js';
 import { foldPayloadFor, setNativeFold } from '../../fixtures/foldPublish.js';
 import { captureFoldState } from '../../fixtures/foldCapture.js';
 import { foldSurvivalFailures } from '../../fixtures/foldSurvival.js';
-import { startAfterMainnetLaunch } from '../../fixtures/clock/afterMainnetLaunch.js';
 
 async function palette(page, destination, query = destination) {
     await page.keyboard.press('ControlOrMeta+k');
@@ -42,7 +41,6 @@ test('an open confirm and its form values survive a Duo resize and the settle re
     const rotated = { ...measured, state: 'closed-landscape', width: measured.height, height: measured.width };
 
     await page.setViewportSize({ width: measured.width, height: measured.height });
-    await startAfterMainnetLaunch(page);
     await createWallet(page);
     await setNativeFold(page, foldPayloadFor(measured));
 

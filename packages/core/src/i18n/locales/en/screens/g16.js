@@ -300,7 +300,6 @@ const messages = {
     "screen.preflightFindingKey.refusalReason": "{subject} would be refused because {reason}.",
     "screen.preflightFindingKey.thisAction": "this action",
     "screen.submitFailureMessage.bitcoinOnly": "{action} version {version} works only on Bitcoin. Send it from a Bitcoin address, or remove that action.",
-    "screen.submitFailureMessage.mainnetPrelaunch": "This action isn't available on mainnet before launch. Nothing was signed. Switch to a test network to try it.",
     "screen.submitFailureMessage.networkFeeTooLow": "The network rejected this transaction because its fee is too low.",
     "screen.submitFailureMessage.reviewForm": "{message} Review the form and try again.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "Signed. Not broadcast yet.",

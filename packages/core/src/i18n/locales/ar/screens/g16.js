@@ -305,7 +305,6 @@ const messages = {
     "screen.preflightFindingKey.refusalReason": "سيرفض {subject} بسبب {reason}.",
     "screen.preflightFindingKey.thisAction": "هذا الإجراء",
     "screen.submitFailureMessage.bitcoinOnly": "لا يعمل الإصدار {version} من {action} إلا على Bitcoin. أرسله من عنوان Bitcoin، أو أزل ذلك الإجراء.",
-    "screen.submitFailureMessage.mainnetPrelaunch": "هذا الإجراء غير متاح على الشبكة الرئيسية قبل الإطلاق. لم يوقع شيء. بدل إلى شبكة اختبار لتجربته.",
     "screen.submitFailureMessage.networkFeeTooLow": "رفضت الشبكة هذه المعاملة لأن رسومها منخفضة جدا.",
     "screen.submitFailureMessage.reviewForm": "{message} راجع النموذج وحاول مجددا.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "تم التوقيع. لم يتم البث بعد.",

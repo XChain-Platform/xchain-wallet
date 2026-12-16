@@ -39,7 +39,6 @@ import {
     shouldAutoApproveSign,
 } from '@xchain-wallet/core/shared/utils/originAutoApprove.js';
 import { logConsole } from '@xchain-wallet/core/shared/utils/logConsole.js';
-import { assertMainnetActionAllowed } from '@xchain-wallet/core/flows/mainnetPrelaunch.js';
 import {
     CHAIN_GATED_ACTIONS,
     assertActionAllowedOnChain,
@@ -1462,17 +1461,6 @@ async function prepareGenericAction(req, deps, params, spendFromAddress) {
             throw bridgeError('UNSUPPORTED_ACTION', err?.message ?? actionName);
         }
     }
-    try {
-        assertMainnetActionAllowed({
-            chainId: req.chainId,
-            source: spendFromAddress,
-            actionData: { action: actionName, params: safeParams },
-            descriptor: deps.chainRegistry.get(req.chainId),
-        });
-    } catch (err) {
-        throw bridgeError('UNSUPPORTED_ACTION', err?.message ?? actionName);
-    }
-
     return {
         params: safeParams,
         fromSource: null,

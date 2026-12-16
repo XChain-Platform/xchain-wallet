@@ -102,7 +102,6 @@ import {
 } from '../../fixtures/wallet.js';
 import { kdfStepTimeout } from '../../timeout-budget.js';
 import { restoreBackupFile } from '../../fixtures/backupRestore.js';
-import { startAfterMainnetLaunch } from '../../fixtures/clock/afterMainnetLaunch.js';
 // Imported for its CONSTANTS, not to rebuild the envelope: the checked-in file
 // is the fixture, and reading its secrets from the one place that wrote them
 // means the two can never drift.
@@ -325,7 +324,6 @@ test.describe('a failed message key-request says why', () => {
         // passphrase is stored at setup, so it pools on the password alone
         // exactly like this one. What it cannot do is stand in for the test
         // above.
-        await startAfterMainnetLaunch(page);
         await createWallet(page, { password: PASSWORD, name: 'Ordinary Wallet' });
         await lockWallet(page);
         await unlockWallet(page, PASSWORD);

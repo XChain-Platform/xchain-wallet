@@ -54,22 +54,6 @@ const BASE_ARGS = (h) => ({
 
 describe('composeForConfirm', () => {
 
-    it('refuses a pre-launch mainnet action before encoder work', async () => {
-        vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
-        try {
-            const h = makeHarness();
-            h.chainRegistry.get = () => ({ coin: 'bitcoin', networkKind: 'mainnet' });
-            const args = { ...BASE_ARGS(h), chainId: 'bitcoin-mainnet' };
-            const error = await composeForConfirm(args).catch((err) => err);
-            expect(error.code).toBe('MAINNET_PRELAUNCH');
-            expect(h.createAction).not.toHaveBeenCalled();
-            expect(h.createTx).not.toHaveBeenCalled();
-        } finally {
-            vi.useRealTimers();
-        }
-    });
-
     it('runs createAction -> encoder.createTx and returns the composed PSBT + expectedOutputs', async () => {
         const h = makeHarness();
         const composed = await composeForConfirm(BASE_ARGS(h));

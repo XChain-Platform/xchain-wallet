@@ -19,7 +19,6 @@ import { networks } from 'bitcoinjs-lib';
 import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
 import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
 import { resolveAdsPayout } from '../../../packages/core/src/flows/ads.js';
-import { MAINNET_LAUNCH_EPOCH } from '../../../packages/core/src/flows/mainnetPrelaunch.js';
 import { _resetPriceLookupForTests, configureFiatRateSource } from '../../../packages/core/src/flows/priceLookup.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
 import { signedTxFor, trackerFor } from '../../helpers/signedTx.js';
@@ -205,8 +204,6 @@ const rateOf = (rate) => vi.fn(async () => ({ rate, stale: false }));
 beforeEach(() => {
     _resetPriceLookupForTests();
     configureFiatRateSource({ fetch: coingecko() });
-    // An XChain action on mainnet waits for launch: run a day past it.
-    vi.spyOn(Date, 'now').mockReturnValue((MAINNET_LAUNCH_EPOCH + 86_400) * 1000);
 });
 afterEach(() => {
     vi.restoreAllMocks();

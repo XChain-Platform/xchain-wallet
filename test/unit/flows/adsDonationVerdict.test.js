@@ -15,22 +15,17 @@
 // submit; booking from a fresh snapshot would take a donation off the queue for
 // a transaction carrying none, or keep a queue that was already paid.
 
-import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
 import { prebuiltPsbtFromComposed } from '../../../packages/core/src/flows/prebuiltPsbtFromComposed.js';
-import { MAINNET_LAUNCH_EPOCH } from '../../../packages/core/src/flows/mainnetPrelaunch.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
 
-// Only mainnet sends count for automatic donations, and an XChain action on a
-// mainnet chain waits for launch, so the clock reads a day past it.
+// Only mainnet sends count for automatic donations.
 const CHAIN = 'bitcoin-mainnet';
 const DONATE = 'bc1qdonate';
-beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue((MAINNET_LAUNCH_EPOCH + 86_400) * 1000); });
-afterEach(() => { vi.restoreAllMocks(); });
-
 // Over the send-at total: a submit-time resolution here would say "donate".
 function settingsOverSendAt() {
     const s = createDefaultSettings();
