@@ -99,6 +99,7 @@ async function buildWith(buildResult) {
     fireEvent.click(screen.getByRole('button', { name: 'Choose Select Give Token' }));
     fireEvent.click(screen.getByRole('button', { name: /Get token:/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Choose Select Get Token' }));
+    await screen.findByText('bc1qdevmock02ab');
     fireEvent.change(screen.getByLabelText('Give amount (ALPHA)'), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText('Get amount (BETA)'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create Cross-Chain Swap' }));
