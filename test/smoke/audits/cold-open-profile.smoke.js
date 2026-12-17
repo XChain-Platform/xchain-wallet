@@ -104,7 +104,7 @@ assert.ok(
     'the fan-out must scale with addresses; a constant here means the count was restated',
 );
 // Pin the batch step: one explorer read answers up to the batch maximum, and
-// omit the per-chain hub discovery removed by SDK 1.0.4.
+// omit the per-chain hub discovery absent from SDK 1.0.5.
 const balancesPerChain = (m) => m.byStep['wallet-balances'] / m.chains.length;
 const expectedPerChain = (n) => Math.ceil(n / BALANCES_BATCH_MAX_ADDRESSES);
 
@@ -168,7 +168,7 @@ for (const r of oneAddress.requests) {
 }
 
 // Accept registry-sync hub traffic only.
-// Reject the per-chain lazy discoveries removed by SDK 1.0.4.
+// Reject per-chain lazy discoveries absent from SDK 1.0.5.
 const hubRequests = oneAddress.requests.filter((r) => r.host.startsWith('hub.'));
 assert.ok(hubRequests.length > 0, 'the boot profile includes its chain-registry sync');
 assert.ok(hubRequests.every((r) => routeFamily(r) === 'chain-registry'),

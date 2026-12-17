@@ -644,7 +644,7 @@ export async function measureColdOpen({
         });
 
         // 2. Drive Home's balance aggregator across addresses and chains.
-        //    Send SDK 1.0.4 reads directly without a lazy hub discovery.
+        //    Send SDK 1.0.5 reads directly without a lazy hub discovery.
         step = 'wallet-balances';
         await walletBalances({
             vault,

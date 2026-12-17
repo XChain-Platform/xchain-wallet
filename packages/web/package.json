@@ -1,6 +1,6 @@
 {
     "name": "@xchain-wallet/web",
-    "version": "0.344.1",
+    "version": "0.344.2",
     "license": "AGPL-3.0-or-later",
     "private": true,
     "description": "Browser web-app shell for XChain Wallet",
@@ -22,7 +22,7 @@
         "qrcode": "^1.5.4",
         "react": "^18.3.0",
         "react-dom": "^18.3.0",
-        "xchain-sdk": "npm:@dankest-llc/xchain-sdk@1.0.4"
+        "xchain-sdk": "npm:@dankest-llc/xchain-sdk@1.0.5"
     },
     "devDependencies": {
         "@vitejs/plugin-basic-ssl": "^1.1.0",

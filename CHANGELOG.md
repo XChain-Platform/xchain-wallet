@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.344.2] - 2026-12-17
+
+### Changed
+- Multisign PSBTs show decoded actions when signing.
+- Wallet shells use xchain-sdk 1.0.5.
+
 ## [0.344.1] - 2026-12-09
 
 ### Added
