@@ -1028,6 +1028,22 @@ describe.skipIf(!sdkReady)('hub discovery on the real SDK', () => {
         expect(registryReads).toHaveLength(1);
     });
 
+    it('does not discover in the background for a pinned explorer', () => {
+        const sdk = hubSdk({ hubUrl: 'https://pinned-explorer.test' });
+        expect(sdk.explorer._readyHook).toBeNull();
+        expect(sdk.exactQuoteExplorer).toBeNull();
+    });
+
+    it('shares one registry fetch across wallet chain SDKs', async () => {
+        const get = vi.spyOn(sdkAxios, 'get').mockResolvedValue({ data: { descriptors: [] } });
+        const sdks = ['bitcoin-testnet', 'dogecoin-testnet', 'litecoin-testnet']
+            .map((network) => hubSdk({ network, hubUrl: 'https://cold-open.test' }));
+        await expect(Promise.all(sdks.map((sdk) => settlesWithin(sdk.ensureReady(), 2_000))))
+            .resolves.toEqual(['settled', 'settled', 'settled']);
+        const registryReads = get.mock.calls.filter(([url]) => String(url).includes('/chain-registry'));
+        expect(registryReads).toHaveLength(1);
+    });
+
     it('settles a keyed hub discovery without re-entering the wrapper', async () => {
         const sdk = hubSdk({ hubApiKey: 'unit-test-key' });
         const getAllConfig = vi.spyOn(sdk.hub, 'getAllConfig').mockResolvedValue({});
@@ -1044,7 +1060,7 @@ describe.skipIf(!sdkReady)('hub discovery on the real SDK', () => {
             .mockResolvedValue({ data: { descriptors: [] } });
         const sdk = new XChainSDK({
             network: 'bitcoin-regtest',
-            hubUrl: 'https://hub.test',
+            hubUrl: 'https://retry-hub.test',
             explorerUrl: 'https://explorer.test',
             encoderUrl: 'https://encoder.test',
             preflight: false,

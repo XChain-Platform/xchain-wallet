@@ -1165,15 +1165,15 @@ function isTransientHubError(err) {
         || /\b(?:network error|socket hang up|timed?\s*out|timeout of \d+ms exceeded)\b/i.test(detail);
 }
 
-// Fetch with the SDK's shared-discovery cache off: SDK 1.0.4+ calls this wrapper as that
-// cache's fetch, so re-entering it awaited its own pending entry and hung every encoder call.
-function uncachedDiscovery(hub, discover, args) {
-    const shared = hub._shareDiscovery;
-    hub._shareDiscovery = false;
+// Restore the SDK method while entering its shared cache so its fetch cannot call
+// this wrapper again and wait on the pending entry it is responsible for settling.
+function sharedDiscovery(hub, discover, args) {
+    const wrapped = hub.getDiscoveryConfig;
+    hub.getDiscoveryConfig = discover;
     try {
         return discover.apply(hub, args);
     } finally {
-        hub._shareDiscovery = shared;
+        hub.getDiscoveryConfig = wrapped;
     }
 }
 
@@ -1193,7 +1193,7 @@ function wrapHubClient(hub, limiter, maxRetries) {
             host = String(activeUrl || 'unknown');
         }
         return limiter.request(
-            host, null, () => uncachedDiscovery(this, discover, args), () => new Error('Hub is paused.'),
+            host, null, () => sharedDiscovery(this, discover, args), () => new Error('Hub is paused.'),
             maxRetries, undefined, isTransientHubError,
         );
     };
@@ -1217,6 +1217,15 @@ function wrapAssignableClient(sdk, property, wrap) {
     });
 }
 
+// Skip background discovery from explorer reads whose endpoint is already pinned.
+// Encoder readiness still discovers and applies every endpoint that was not pinned.
+function skipPinnedExplorerDiscovery(sdk) {
+    if (!sdk.options?.explorerUrl) return;
+    for (const explorer of [sdk.explorer, sdk.exactQuoteExplorer]) {
+        if (explorer && '_readyHook' in explorer) explorer._readyHook = null;
+    }
+}
+
 /**
  * Put an SDK instance's indexer, encoder and hub traffic behind the shared gate.
  *
@@ -1230,6 +1239,7 @@ function wrapAssignableClient(sdk, property, wrap) {
  */
 export function installSdkNetworkPolicy(sdk, limiter = sharedExplorerLimiter) {
     if (!sdk || typeof sdk !== 'object' || sdk.__xcExplorerRateLimit) return sdk;
+    skipPinnedExplorerDiscovery(sdk);
     wrapAssignableClient(sdk, 'explorer', (client) => wrapExplorerClient(client, limiter));
     wrapAssignableClient(sdk, 'encoder', (client) => wrapEncoderClient(client, limiter));
     const hubRetries = retryCount(sdk.options?.retry, limiter.opts.maxRetries);
