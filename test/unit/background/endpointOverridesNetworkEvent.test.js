@@ -35,7 +35,7 @@ function memCollection() {
     };
 }
 
-function makeHost({ hookThrows = false } = {}) {
+function makeHost({ hookThrows = false, hookPending = false } = {}) {
     const vault = {
         wallets: memCollection(),
         accounts: memCollection(),
@@ -65,6 +65,7 @@ function makeHost({ hookThrows = false } = {}) {
         onSdkEndpointsChanged: async (ids) => {
             if (hookThrows) throw new Error('boom');
             dropped.push(...ids);
+            if (hookPending) await new Promise(() => {});
         },
     });
     return { host, published, dropped };
@@ -108,5 +109,12 @@ describe('A saved endpoint override tells the shell to re-sync its sockets', () 
         expect(res.ok, JSON.stringify(res.error ?? {})).toBe(true);
         expect(logged).toHaveBeenCalledTimes(1);
         logged.mockRestore();
+    });
+
+    it('does not hold the saved response on a pending socket refresh', async () => {
+        const { host, dropped } = makeHost({ hookPending: true });
+        const res = await update(host, { sdkEndpoints: { [CHAIN]: customEntry('http://10.0.0.9:18080') } });
+        expect(res.ok, JSON.stringify(res.error ?? {})).toBe(true);
+        expect(dropped).toEqual([CHAIN]);
     });
 });

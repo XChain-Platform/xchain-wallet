@@ -643,11 +643,8 @@ export async function measureColdOpen({
             },
         });
 
-        // 2. Home's balance load: the aggregator every shell calls on mount,
-        //    and the term that multiplies by addresses and by chains at once.
-        //    Also the point where each chain's SDK runs its one-time lazy hub
-        //    discovery, which is why the hub takes more than the single
-        //    registry request above.
+        // 2. Drive Home's balance aggregator across addresses and chains.
+        //    Send SDK 1.0.4 reads directly without a lazy hub discovery.
         step = 'wallet-balances';
         await walletBalances({
             vault,

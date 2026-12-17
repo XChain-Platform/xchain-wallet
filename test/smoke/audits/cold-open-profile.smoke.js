@@ -103,15 +103,14 @@ assert.ok(
     fiveAddresses.total > oneAddress.total,
     'the fan-out must scale with addresses; a constant here means the count was restated',
 );
-// One explorer read answers up to BALANCES_BATCH_MAX_ADDRESSES addresses, so a
-// chain costs its hub discovery plus one read per batch. Pin the step function,
-// not a floor: the marginal cost of an address inside a batch is zero.
+// Pin the batch step: one explorer read answers up to the batch maximum, and
+// omit the per-chain hub discovery removed by SDK 1.0.4.
 const balancesPerChain = (m) => m.byStep['wallet-balances'] / m.chains.length;
-const expectedPerChain = (n) => 1 + Math.ceil(n / BALANCES_BATCH_MAX_ADDRESSES);
+const expectedPerChain = (n) => Math.ceil(n / BALANCES_BATCH_MAX_ADDRESSES);
 
 assert.equal(
     balancesPerChain(oneAddress), expectedPerChain(1),
-    'one address costs one hub discovery plus one batched explorer read, per chain',
+    'one address costs one batched explorer read per chain',
 );
 assert.equal(
     balancesPerChain(fiveAddresses), expectedPerChain(5),
@@ -168,11 +167,12 @@ for (const r of oneAddress.requests) {
     assert.ok(shippedHosts.has(r.host), `measured host ${r.host} is named by no shipped descriptor`);
 }
 
-// The hub takes MORE than the one chain-registry sync: every SDK instance runs
-// a lazy hub discovery before its first service call, invisible to the SDK's
-// own onRequest hook, which is why this tool intercepts at the socket.
+// Accept registry-sync hub traffic only.
+// Reject the per-chain lazy discoveries removed by SDK 1.0.4.
 const hubRequests = oneAddress.requests.filter((r) => r.host.startsWith('hub.'));
-assert.ok(hubRequests.length > 1, 'the hub takes the registry sync AND each chain\'s lazy discovery');
+assert.ok(hubRequests.length > 0, 'the boot profile includes its chain-registry sync');
+assert.ok(hubRequests.every((r) => routeFamily(r) === 'chain-registry'),
+    'balance reads add no hidden hub discovery');
 
 // The repeat load is MEASURED by running the poll, and it is genuinely
 // smaller: the registry sync is boot-only, discovery memoizes, and the proof

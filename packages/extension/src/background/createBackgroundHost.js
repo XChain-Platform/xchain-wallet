@@ -2758,12 +2758,13 @@ export function createBackgroundHost(deps) {
         if (patch && Object.prototype.hasOwnProperty.call(patch, 'sdkEndpoints')
             && typeof sdkRegistry?.applyEndpointOverridesFromSettings === 'function') {
             const applied = sdkRegistry.applyEndpointOverridesFromSettings(result);
-            // Live sockets were opened on the instances just dropped; a shell
-            // that holds them re-syncs here. A network event is not used: it
-            // remounts the popup's network state.
+            // Re-sync live sockets held by the dropped instances.
+            // Return before the socket handshake because web reload waits here.
             if (applied?.changed?.length > 0 && typeof onSdkEndpointsChanged === 'function') {
                 try {
-                    await onSdkEndpointsChanged(applied.changed);
+                    Promise.resolve(onSdkEndpointsChanged(applied.changed)).catch((err) => {
+                        console.error('[xchain] endpoint change follow-up failed:', err);
+                    });
                 } catch (err) {
                     console.error('[xchain] endpoint change follow-up failed:', err);
                 }
