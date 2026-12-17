@@ -1165,6 +1165,18 @@ function isTransientHubError(err) {
         || /\b(?:network error|socket hang up|timed?\s*out|timeout of \d+ms exceeded)\b/i.test(detail);
 }
 
+// Fetch with the SDK's shared-discovery cache off: SDK 1.0.4+ calls this wrapper as that
+// cache's fetch, so re-entering it awaited its own pending entry and hung every encoder call.
+function uncachedDiscovery(hub, discover, args) {
+    const shared = hub._shareDiscovery;
+    hub._shareDiscovery = false;
+    try {
+        return discover.apply(hub, args);
+    } finally {
+        hub._shareDiscovery = shared;
+    }
+}
+
 /** Hub discovery is a read even though keyed deployments use JSON-RPC POST. */
 function wrapHubClient(hub, limiter, maxRetries) {
     if (!hub || typeof hub !== 'object' || hub.__xcNetworkPolicy) return false;
@@ -1181,7 +1193,7 @@ function wrapHubClient(hub, limiter, maxRetries) {
             host = String(activeUrl || 'unknown');
         }
         return limiter.request(
-            host, null, () => discover.apply(this, args), () => new Error('Hub is paused.'),
+            host, null, () => uncachedDiscovery(this, discover, args), () => new Error('Hub is paused.'),
             maxRetries, undefined, isTransientHubError,
         );
     };

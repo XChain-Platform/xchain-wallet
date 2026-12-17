@@ -13,6 +13,7 @@
 // 429 carries. The last block drives the real SDK ExplorerClient so the SDK's
 // own error typing is part of what is proven.
 
+import { createRequire } from 'node:module';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
     EXPLORER_BACKGROUND_REQUEST,
@@ -30,7 +31,7 @@ import {
     rateLimitRetryAfterSeconds,
 } from '../../../packages/core/src/sdk/explorerErrors.js';
 import { serializeError, hydrateEnvelopeError } from '../../../packages/extension/src/background/MessageHost.js';
-import { requireSdkDeep, sdkInstalled } from '../../helpers/sdkDeepPaths.js';
+import { requireSdkDeep, resolveSdkDeep, sdkInstalled } from '../../helpers/sdkDeepPaths.js';
 
 const T0 = 1_760_000_000_000;
 
@@ -981,5 +982,76 @@ describe.skipIf(!sdkReady)('installed on the real SDK ExplorerClient', () => {
         const mock = { explorer: { get: async () => 1 } };
         installExplorerRateLimit(mock);
         expect(Object.getOwnPropertyDescriptor(mock, 'explorer')).toHaveProperty('value');
+    });
+});
+
+describe.skipIf(!sdkReady)('hub discovery on the real SDK', () => {
+    const sdkIndex = resolveSdkDeep('xchainSdkIndex').filename;
+    const { XChainSDK } = createRequire(sdkIndex)(sdkIndex);
+    // The SDK's hub fetches its registry with its own axios, so stub that one.
+    const sdkAxios = createRequire(sdkIndex)('axios');
+    const started = [];
+
+    afterEach(() => {
+        for (const sdk of started.splice(0)) sdk.stop();
+        vi.restoreAllMocks();
+    });
+
+    function hubSdk(options = {}) {
+        const sdk = new XChainSDK({
+            network: 'bitcoin-regtest',
+            hubUrl: 'https://hub.test',
+            explorerUrl: 'https://explorer.test',
+            encoderUrl: 'https://encoder.test',
+            preflight: false,
+            ...options,
+        });
+        started.push(sdk);
+        return installExplorerRateLimit(sdk, new HostRateLimiter({ random: () => 0 }));
+    }
+
+    async function settlesWithin(promise, ms) {
+        let timer;
+        const stalled = new Promise((resolve) => { timer = setTimeout(() => resolve('stalled'), ms); });
+        try {
+            return await Promise.race([promise.then(() => 'settled'), stalled]);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    it('settles the discovery every encoder call waits on, fetching the registry once', async () => {
+        const get = vi.spyOn(sdkAxios, 'get').mockResolvedValue({ data: { descriptors: [] } });
+        const sdk = hubSdk();
+        await expect(settlesWithin(sdk.ensureReady(), 2_000)).resolves.toBe('settled');
+        const registryReads = get.mock.calls.filter(([url]) => String(url).includes('/chain-registry'));
+        expect(registryReads).toHaveLength(1);
+    });
+
+    it('settles a keyed hub discovery without re-entering the wrapper', async () => {
+        const sdk = hubSdk({ hubApiKey: 'unit-test-key' });
+        const getAllConfig = vi.spyOn(sdk.hub, 'getAllConfig').mockResolvedValue({});
+        await expect(settlesWithin(sdk.ensureReady(), 2_000)).resolves.toBe('settled');
+        expect(getAllConfig).toHaveBeenCalledTimes(1);
+    });
+
+    it('still retries a transient hub failure through the shared gate', async () => {
+        const unavailable = Object.assign(new Error('Request failed with status code 503'), {
+            response: { status: 503, headers: {} },
+        });
+        const get = vi.spyOn(sdkAxios, 'get')
+            .mockRejectedValueOnce(unavailable)
+            .mockResolvedValue({ data: { descriptors: [] } });
+        const sdk = new XChainSDK({
+            network: 'bitcoin-regtest',
+            hubUrl: 'https://hub.test',
+            explorerUrl: 'https://explorer.test',
+            encoderUrl: 'https://encoder.test',
+            preflight: false,
+        });
+        started.push(sdk);
+        installExplorerRateLimit(sdk, new HostRateLimiter({ maxRetries: 1, baseBackoffMs: 1, random: () => 0 }));
+        await expect(settlesWithin(sdk.hub.getDiscoveryConfig(), 2_000)).resolves.toBe('settled');
+        expect(get).toHaveBeenCalledTimes(2);
     });
 });
