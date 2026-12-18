@@ -331,6 +331,7 @@ const messages = {
     'screen.HistoryDetailCard.received': '已接收',
     'screen.HistoryDetailCard.replaceFailed': '无法加速或取消此交易。请稍后重试。',
     'screen.HistoryDetailCard.replacementFees': '原费用：{oldFee} {ticker}。新费用：{newFee} {ticker}。额外成本：{additionalCost} {ticker}。',
+    'screen.HistoryDetailCard.cpfpFollowUp': '一笔返回此钱包的后续付款会支付额外费用。',
     'screen.HistoryDetailCard.replacementSent': '替代交易已发送：{hash}',
     'screen.HistoryDetailCard.resent': '已重新发送：{hash}',
     'screen.HistoryDetailCard.saveContactDescription': '将另一地址添加到联系人',

@@ -65,7 +65,6 @@ const messages = {
     'flows.rbf.noEntry': '差し替える項目がありません。',
     'flows.rbf.noHash': 'この項目にはトランザクションハッシュがありません。',
     'flows.rbf.alreadyConfirmed': 'すでに承認されています。',
-    'flows.rbf.actionUnsupported': '{action}アクションでは手数料を引き上げられません。',
     'flows.rbf.notAllowed': 'このトランザクションでは手数料の差し替えが許可されていません。',
     'flows.rbf.nothingToUndo': '取り消せるものがありません。',
     'flows.rbf.cancelConfirmed': '取り消しはすでに承認されています。',

@@ -343,12 +343,9 @@ function ActionDetailBody({
     const explorerLinks = explorerLinksFor(entry, settings);
     const receipt = transactionReceiptText(entry, { settings, balancesHidden });
 
-    // Speed Up and Cancel Transaction only while the send is still on its
-    // way and can be replaced. The hook already withdraws them from a
-    // confirmed, failed or replaced send; a send the network has not reported
-    // (or stopped reporting) keeps them, as the History card always has,
-    // because a higher-fee replacement is how the user gets it moving again.
-    const replaceOffered = rbf.available && !confirmed && !failure;
+    // Offer each fee-bump action only while the send is pending and its matching method is available.
+    const speedUpOffered = rbf.canSpeedUp && !confirmed && !failure;
+    const cancelOffered = rbf.canCancel && !confirmed && !failure;
     const replaceDisabled = rbf.busy !== null || !networkAvailable;
 
     const contactPeer = peerAddressOfEntry(entry);
@@ -375,7 +372,7 @@ function ActionDetailBody({
     // (the page's own buttons, then what the header menu held). Each row keeps
     // the guard and handler its button or menu row had.
     const actionItems = [];
-    if (replaceOffered) {
+    if (speedUpOffered) {
         actionItems.push({
             id: 'speed-up',
             icon: <Icon.ForwardIcon />,
@@ -482,7 +479,7 @@ function ActionDetailBody({
             },
         });
     }
-    if (replaceOffered) {
+    if (cancelOffered) {
         actionItems.push({
             id: 'cancel-transaction',
             icon: <Icon.XIcon />,

@@ -1,8 +1,12 @@
+// @vitest-environment node
+
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import fs from 'node:fs';
+import bitcoin from 'bitcoinjs-lib';
 import { describe, expect, it } from 'vitest';
 import { planCpfpChild, CpfpPlanError } from '../../../packages/core/src/flows/cpfpPlan.js';
 import { planSpeedUp, signalsReplaceability } from '../../../packages/core/src/flows/rbfPlan.js';
@@ -174,5 +178,157 @@ describe('planSpeedUp', () => {
         const none = parent();
         none.inputs.push({ ...none.inputs[0], prevTxHash: '55'.repeat(32), sequence: 0xfffffffe });
         expect(signalsReplaceability(none)).toBe(false);
+    });
+});
+
+const MAINNET_SOURCE = '1XChain3M4uRwcHqt4XuhVBUQ8cL4qQsA';
+const MAINNET_CHANGE = '76a91405b63ec8f5c59316055e3922d974a4fcb795f01888ac';
+
+function prevoutFromPsbtInput(input, index) {
+    const previous = bitcoin.Transaction.fromBuffer(input.nonWitnessUtxo);
+    return {
+        script: previous.outs[index].script,
+        value: previous.outs[index].value,
+    };
+}
+
+function decomposedParent(tx, prevout, changeVout) {
+    return {
+        inputs: tx.ins.map((input, index) => ({
+            prevTxHash: Buffer.from(input.hash).reverse().toString('hex'),
+            prevTxIndex: input.index,
+            sequence: input.sequence,
+            value: prevout[index].value,
+            scriptPubKeyHex: prevout[index].script.toString('hex'),
+        })),
+        outputs: tx.outs.map((output, index) => ({
+            address: index === changeVout ? MAINNET_SOURCE : null,
+            scriptPubKeyHex: output.script.toString('hex'),
+            value: output.value,
+        })),
+    };
+}
+
+function syntheticCarrierParent(carrier) {
+    const tx = new bitcoin.Transaction();
+    tx.version = 2;
+    let previousScript = Buffer.from(MAINNET_CHANGE, 'hex');
+    tx.addInput(Buffer.alloc(32, 7), 0, 0xffffffff);
+    if (carrier === 'P2SH') {
+        const redeem = bitcoin.script.compile([
+            Buffer.from('payload'), bitcoin.opcodes.OP_DROP, bitcoin.opcodes.OP_TRUE,
+        ]);
+        previousScript = bitcoin.payments.p2sh({ redeem: { output: redeem } }).output;
+        tx.ins[0].script = bitcoin.script.compile([redeem]);
+    }
+    if (carrier === 'P2WSH') {
+        const witnessScript = bitcoin.script.compile([
+            Buffer.from('payload'), bitcoin.opcodes.OP_DROP, bitcoin.opcodes.OP_TRUE,
+        ]);
+        previousScript = bitcoin.payments.p2wsh({ redeem: { output: witnessScript } }).output;
+        tx.ins[0].witness = [Buffer.alloc(64, 1), witnessScript];
+    }
+    if (carrier === 'TAPROOT') {
+        previousScript = bitcoin.script.compile([bitcoin.opcodes.OP_1, Buffer.alloc(32, 9)]);
+        tx.ins[0].witness = [Buffer.alloc(64, 2), Buffer.alloc(33, 3)];
+    }
+    if (carrier === 'OP_RETURN' || carrier === 'P2SH' || carrier === 'P2WSH') {
+        tx.addOutput(bitcoin.script.compile([bitcoin.opcodes.OP_RETURN, Buffer.from(carrier)]), 0);
+    }
+    tx.addOutput(Buffer.from(MAINNET_CHANGE, 'hex'), 98_000);
+    const prevouts = [{ script: previousScript, value: 100_000 }];
+    return {
+        tx,
+        prevouts,
+        parent: decomposedParent(tx, prevouts, tx.outs.length - 1),
+    };
+}
+
+describe('planCpfpChild carrier package sizing', () => {
+    it.each(['OP_RETURN', 'P2SH', 'P2WSH', 'TAPROOT'])('%s spends only change and reaches the adjusted package target', (carrier) => {
+        const fixture = syntheticCarrierParent(carrier);
+        const target = 10;
+        const planned = planCpfpChild({
+            parentTxid: fixture.tx.getId(),
+            parent: fixture.parent,
+            parentTransaction: fixture.tx,
+            parentPrevouts: fixture.prevouts,
+            sourceAddress: MAINNET_SOURCE,
+            feeRate: target,
+            network: { dustThreshold: 546, supportsSegwit: true },
+        });
+
+        expect(planned.encoderOpts.utxos).toEqual([
+            expect.objectContaining({ txid: fixture.tx.getId(), vout: fixture.tx.outs.length - 1 }),
+        ]);
+        expect(planned.encoderOpts.customOutputs).toEqual([
+            expect.objectContaining({ address: MAINNET_SOURCE }),
+        ]);
+        expect(Number(planned.packageFeeSats) / planned.packageVbytes).toBeGreaterThanOrEqual(target);
+    });
+
+    it('uses the MULTISIGN fixture sigop-adjusted size when it dominates raw vsize', () => {
+        const encoded = fs.readFileSync('test/fixtures/multisign-send.psbt.txt', 'utf8').trim();
+        const psbt = bitcoin.Psbt.fromBase64(encoded);
+        const tx = psbt.data.globalMap.unsignedTx.tx;
+        const prevouts = psbt.data.inputs.map((input, index) => (
+            prevoutFromPsbtInput(input, tx.ins[index].index)
+        ));
+        const parentShape = decomposedParent(tx, prevouts, 3);
+        const planned = planCpfpChild({
+            parentTxid: tx.getId(),
+            parent: parentShape,
+            parentTransaction: tx,
+            parentPrevouts: prevouts,
+            sourceAddress: MAINNET_SOURCE,
+            feeRate: 10,
+            network: { dustThreshold: 546, supportsSegwit: true },
+        });
+
+        expect(tx.virtualSize()).toBe(427);
+        expect(planned.parentVbytes).toBe(1220);
+        expect(planned.parentVbytes).toBeGreaterThan(tx.virtualSize());
+        expect(Number(planned.packageFeeSats) / planned.packageVbytes).toBeGreaterThanOrEqual(10);
+        expect(planned.encoderOpts.utxos).toEqual([
+            expect.objectContaining({ txid: tx.getId(), vout: 3, value: 244367 }),
+        ]);
+    });
+
+    it('reproduces the public split child outpoint and self-output shape at its reference rate', () => {
+        const encoded = fs.readFileSync('test/fixtures/split-cpfp-reference.psbt.txt', 'utf8').trim();
+        const reference = bitcoin.Psbt.fromBase64(encoded);
+        const child = reference.data.globalMap.unsignedTx.tx;
+        const parentTx = bitcoin.Transaction.fromBuffer(reference.data.inputs[0].nonWitnessUtxo);
+        const funding = bitcoin.Psbt.fromBase64(
+            fs.readFileSync('test/fixtures/multisign-send.psbt.txt', 'utf8').trim(),
+        );
+        const fundingTx = funding.data.globalMap.unsignedTx.tx;
+        const prevouts = funding.data.inputs.map((input, index) => (
+            prevoutFromPsbtInput(input, fundingTx.ins[index].index)
+        ));
+        const parentShape = decomposedParent(parentTx, prevouts, 3);
+        const planned = planCpfpChild({
+            parentTxid: parentTx.getId(),
+            parent: parentShape,
+            parentTransaction: parentTx,
+            parentPrevouts: prevouts,
+            sourceAddress: MAINNET_SOURCE,
+            feeRate: 10,
+            network: { dustThreshold: 546, supportsSegwit: true },
+        });
+        const referenceInput = child.ins[0];
+        const expectedFee = Math.max(
+            Math.ceil(10 * planned.childVbytes),
+            Math.ceil(10 * planned.packageVbytes) - Number(planned.parentFeeSats),
+        );
+
+        expect(planned.encoderOpts.utxos[0]).toMatchObject({
+            txid: Buffer.from(referenceInput.hash).reverse().toString('hex'),
+            vout: referenceInput.index,
+        });
+        expect(planned.encoderOpts.customOutputs).toHaveLength(1);
+        expect(planned.encoderOpts.customOutputs[0].address).toBe(MAINNET_SOURCE);
+        expect(planned.encoderOpts.rbf).toBe(true);
+        expect(Math.abs(Number(planned.childFeeSats) - expectedFee)).toBeLessThanOrEqual(1);
     });
 });

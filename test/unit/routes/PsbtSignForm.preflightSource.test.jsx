@@ -122,7 +122,7 @@ describe('PSBT pre-flight source', () => {
         await openReview();
 
         expect(await screen.findByTestId('confirm-status')).toHaveTextContent(
-            "Pre-flight unavailable because the first input's address couldn't be derived for this network.",
+            "Pre-flight isn't available: the first input's address couldn't be read for this network.",
         );
         expect(target.preflight).not.toHaveBeenCalled();
     });

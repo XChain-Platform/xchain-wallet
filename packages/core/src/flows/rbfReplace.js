@@ -63,6 +63,10 @@ export function isReplaceCallAvailable(messaging) {
     return typeof messaging?.replaceTx === 'function';
 }
 
+export function isCpfpCallAvailable(messaging) {
+    return typeof messaging?.cpfpTx === 'function';
+}
+
 /**
  * @typedef {object} RbfRequest
  * @property {string} chainId
@@ -85,58 +89,63 @@ export function isReplaceCallAvailable(messaging) {
  */
 
 /**
- * Validate that a History entry is replaceable.
+ * Decide which fee-bump actions a History entry permits.
  *
- * Replaceable when:
+ * Common requirements:
  *   - blockIndex === 0 (still in mempool)
- *   - action is SEND
  *   - txHash is present
- *   - the chain's descriptor declares `feeStrategy.rbfSupported: true`
- *     (Dogecoin declares false, and the same cap governs Send and
- *     Settings); a missing descriptor refuses, since nothing then says
- *     the transaction could signal replaceability
- *   - the pending record says the signed transaction enabled RBF; a missing
- *     flag refuses because the wallet cannot prove the transaction signalled
  *   - the local record is neither failed nor already replaced, by this wallet
  *     or by another transaction that spent its coins
+ *
+ * Speed up accepts an RBF transaction with a stored plan or a local pending
+ * plan the host can preview for wallet-owned CPFP change. Cancel stays RBF-only.
  *
  * @param {{ action?: string, blockIndex?: number, txHash?: string, chainId?: string }} entry
  * @param {{ descriptor?: { displayName?: string, feeStrategy?: { rbfSupported?: boolean } } | null }} [opts]
  *   the registry descriptor of `entry.chainId`
- * @returns {{ ok: boolean, reason?: string }}
+ * @returns {{ ok: boolean, canSpeedUp: boolean, canCancel: boolean, reason?: string }}
  */
 export function isEntryReplaceable(entry, { descriptor } = {}) {
+    const refused = (reason) => ({ ok: false, canSpeedUp: false, canCancel: false, reason });
     if (!entry || typeof entry !== 'object') {
-        return { ok: false, reason: t('flows.rbf.noEntry') };
+        return refused(t('flows.rbf.noEntry'));
     }
     if (typeof entry.txHash !== 'string' || entry.txHash.length === 0) {
-        return { ok: false, reason: t('flows.rbf.noHash') };
+        return refused(t('flows.rbf.noHash'));
     }
     if (Number(entry.blockIndex) !== 0) {
-        return { ok: false, reason: t('flows.rbf.alreadyConfirmed') };
+        return refused(t('flows.rbf.alreadyConfirmed'));
     }
     // A blockless entry in shape only: the wallet proved the block itself
     // and keeps the entry so History can show it. Replacing it would bump
     // the fee on a transaction that is already mined.
     if (entry.pending?.chainConfirmed === true) {
-        return { ok: false, reason: t('flows.rbf.alreadyConfirmed') };
+        return refused(t('flows.rbf.alreadyConfirmed'));
     }
-    const action = String(entry.action || '').toUpperCase();
-    if (action !== 'SEND') {
-        return { ok: false, reason: t('flows.rbf.actionUnsupported', { action }) };
-    }
-    if (descriptor?.feeStrategy?.rbfSupported !== true) {
+    if (!descriptor) {
         const chain = descriptor?.displayName || entry.chainId || 'this chain';
-        return { ok: false, reason: t('send.rbf.unsupported', { chain }) };
-    }
-    if ((entry.pending?.rbf ?? entry.rbf) !== true) {
-        return { ok: false, reason: t('flows.rbf.notAllowed') };
+        return refused(t('send.rbf.unsupported', { chain }));
     }
     if (entry.pending?.failed === true || entry.pending?.replaced === true
         || entry.pending?.replacedElsewhere === true) {
-        return { ok: false, reason: t('flows.rbf.notAllowed') };
+        return refused(t('flows.rbf.notAllowed'));
     }
-    return { ok: true };
+    const rbfSignalled = (entry.pending?.rbf ?? entry.rbf) === true;
+    const hasStoredPlan = entry.pending?.hasStoredPlan !== false;
+    const hasWalletChange = entry.pending?.hasWalletChange === true
+        || entry.pending?.walletOwnedChange === true
+        || entry.pending?.canCpfp === true
+        || (typeof entry.pending?.pendingTxId === 'string'
+            && entry.pending.pendingTxId.length > 0
+            && entry.pending?.hasWalletChange !== false);
+    const rbfAvailable = descriptor.feeStrategy?.rbfSupported === true
+        && rbfSignalled && hasStoredPlan;
+    const canSpeedUp = rbfAvailable || hasWalletChange;
+    const canCancel = rbfAvailable;
+    if (!canSpeedUp && !canCancel) {
+        return refused(t('flows.rbf.notAllowed'));
+    }
+    return { ok: true, canSpeedUp, canCancel };
 }
 
 /**
@@ -234,15 +243,39 @@ export async function sendRbfRequest({ messaging, request } = {}) {
     }
 }
 
+export async function sendCpfpRequest({ messaging, request } = {}) {
+    if (!isCpfpCallAvailable(messaging)) {
+        throw new RbfNotSupportedError(t('flows.rbf.unsupportedBuild'));
+    }
+    if (!request || typeof request !== 'object') {
+        throw new RbfInvalidEntryError('cpfpTx: request is required');
+    }
+    if (typeof request.chainId !== 'string' || request.chainId.length === 0) {
+        throw new RbfInvalidEntryError('cpfpTx: chainId is required');
+    }
+    if (typeof request.txid !== 'string' || request.txid.length === 0) {
+        throw new RbfInvalidEntryError('cpfpTx: txid is required');
+    }
+    return messaging.cpfpTx(request);
+}
+
 /**
  * Convenience wrapper: validate the entry, build the request, send it.
  *
- * @param {{ messaging: any, entry: any, strategy: 'speedup' | 'cancel', walletId?: string, feeRate?: string, descriptor?: object | null, preview?: boolean, actionCancelAcknowledged?: boolean }} opts
+ * @param {{ messaging: any, entry: any, strategy: 'speedup' | 'cancel', walletId?: string, feeRate?: string, descriptor?: object | null, preview?: boolean, actionCancelAcknowledged?: boolean, forceCpfp?: boolean }} opts
  *   `descriptor` is the registry descriptor of `entry.chainId`, as `isEntryReplaceable` takes it
  * @returns {Promise<RbfResult>}
  */
 export async function replaceFromHistoryEntry({
-    messaging, entry, strategy, walletId, feeRate, descriptor, preview, actionCancelAcknowledged,
+    messaging,
+    entry,
+    strategy,
+    walletId,
+    feeRate,
+    descriptor,
+    preview,
+    actionCancelAcknowledged,
+    forceCpfp = false,
 } = {}) {
     const request = {
         chainId: entry?.chainId,
@@ -252,11 +285,15 @@ export async function replaceFromHistoryEntry({
         feeRate,
         ...(preview === true && { preview: true }),
     };
-    // Report a missing host capability before entry eligibility because no
-    // replacement can run in this shell, even for an otherwise valid entry.
-    if (!isReplaceCallAvailable(messaging)) return sendRbfRequest({ messaging, request });
+    if ((strategy === 'cancel' && !isReplaceCallAvailable(messaging))
+        || (strategy === 'speedup'
+            && !isReplaceCallAvailable(messaging)
+            && !isCpfpCallAvailable(messaging))) {
+        return sendRbfRequest({ messaging, request });
+    }
     const check = isEntryReplaceable(entry, { descriptor });
-    if (!check.ok) throw new RbfInvalidEntryError(check.reason);
+    const allowed = strategy === 'cancel' ? check.canCancel : check.canSpeedUp;
+    if (!allowed) throw new RbfInvalidEntryError(check.reason || t('flows.rbf.notAllowed'));
     const isActionCancel = strategy === 'cancel' && preview !== true
         && entryCarriesXChainAction(entry, { descriptor });
     if (isActionCancel && actionCancelAcknowledged !== true) {
@@ -265,6 +302,22 @@ export async function replaceFromHistoryEntry({
         );
     }
     if (isActionCancel) request.acknowledgeActionLoss = true;
+    if (strategy === 'speedup') {
+        const cpfpRequest = {
+            chainId: entry?.chainId,
+            txid: entry?.txHash,
+            walletId,
+            feeRate,
+            ...(preview === true && { preview: true }),
+        };
+        const rbfSignalled = (entry?.pending?.rbf ?? entry?.rbf) === true;
+        if (!forceCpfp && rbfSignalled && isReplaceCallAvailable(messaging)) {
+            const result = await sendRbfRequest({ messaging, request });
+            if (result?.ok !== false || result?.code !== 'RBF_UNAVAILABLE') return result;
+        }
+        return sendCpfpRequest({ messaging, request: cpfpRequest });
+    }
+    if (!isReplaceCallAvailable(messaging)) return sendRbfRequest({ messaging, request });
     return sendRbfRequest({ messaging, request });
 }
 

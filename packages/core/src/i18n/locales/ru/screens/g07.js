@@ -331,6 +331,7 @@ const messages = {
     "screen.HistoryDetailCard.received": "Получено",
     "screen.HistoryDetailCard.replaceFailed": "Не удалось ускорить или отменить эту транзакцию. Повторите попытку позже.",
     "screen.HistoryDetailCard.replacementFees": "Старая комиссия: {oldFee} {ticker}. Новая комиссия: {newFee} {ticker}. Дополнительные расходы: {additionalCost} {ticker}.",
+    "screen.HistoryDetailCard.cpfpFollowUp": "Дополнительный платеж обратно на этот кошелек оплачивает повышенную комиссию.",
     "screen.HistoryDetailCard.replacementSent": "Замена отправлена: {hash}",
     "screen.HistoryDetailCard.resent": "Отправлено повторно: {hash}",
     "screen.HistoryDetailCard.saveContactDescription": "Добавить другой адрес в контакты",

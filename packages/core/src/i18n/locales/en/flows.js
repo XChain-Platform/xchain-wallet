@@ -76,7 +76,6 @@ const messages = {
     'flows.rbf.noEntry': 'No entry to replace.',
     'flows.rbf.noHash': 'No transaction hash on this entry.',
     'flows.rbf.alreadyConfirmed': 'Already confirmed.',
-    'flows.rbf.actionUnsupported': "{action} actions can't have their fee raised.",
     'flows.rbf.notAllowed': 'This transaction did not allow fee replacement.',
     'flows.rbf.nothingToUndo': 'Nothing to undo.',
     'flows.rbf.cancelConfirmed': 'The cancellation already confirmed.',

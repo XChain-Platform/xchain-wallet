@@ -331,6 +331,7 @@ const messages = {
     "screen.HistoryDetailCard.received": "Recebido",
     "screen.HistoryDetailCard.replaceFailed": "Não foi possível acelerar ou cancelar esta transação. Tente novamente mais tarde.",
     "screen.HistoryDetailCard.replacementFees": "Taxa antiga: {oldFee} {ticker}. Nova taxa: {newFee} {ticker}. Custo adicional: {additionalCost} {ticker}.",
+    "screen.HistoryDetailCard.cpfpFollowUp": "Um pagamento posterior de volta para esta carteira paga a taxa adicional.",
     "screen.HistoryDetailCard.replacementSent": "Substituição enviada: {hash}",
     "screen.HistoryDetailCard.resent": "Reenviada: {hash}",
     "screen.HistoryDetailCard.saveContactDescription": "Adicionar o outro endereço aos seus contatos",

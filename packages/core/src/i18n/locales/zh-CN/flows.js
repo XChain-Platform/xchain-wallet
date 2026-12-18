@@ -44,7 +44,6 @@ const messages = {
     'flows.rbf.noEntry': '没有可替换的记录。',
     'flows.rbf.noHash': '此记录没有交易哈希。',
     'flows.rbf.alreadyConfirmed': '已确认。',
-    'flows.rbf.actionUnsupported': '{action} 操作无法提高费用。',
     'flows.rbf.notAllowed': '此交易不允许替换费用。',
     'flows.rbf.nothingToUndo': '没有可撤销的内容。',
     'flows.rbf.cancelConfirmed': '取消交易已确认。',

@@ -284,16 +284,9 @@ export function signalsReplaceability(tx) {
  */
 export function planSpeedUp({
     conflict, parentTxid, sourceAddress, ownAddresses, feeRate, transactionBytes, childVbytes, network,
+    parentTransaction, parentPrevouts,
 } = {}) {
-    if (signalsReplaceability(conflict)) {
-        return {
-            method: 'rbf',
-            plan: planRbfReplacement({
-                strategy: 'speedup', conflict, sourceAddress, ownAddresses, feeRate, transactionBytes,
-            }),
-        };
-    }
-    return {
+    const cpfp = () => ({
         method: 'cpfp',
         plan: planCpfpChild({
             parentTxid,
@@ -301,9 +294,25 @@ export function planSpeedUp({
             sourceAddress,
             ownAddresses,
             feeRate,
+            parentTransaction,
+            parentPrevouts,
             parentVbytes: transactionBytes,
             childVbytes,
             network,
         }),
-    };
+    });
+    if (signalsReplaceability(conflict)) {
+        try {
+            return {
+                method: 'rbf',
+                plan: planRbfReplacement({
+                    strategy: 'speedup', conflict, sourceAddress, ownAddresses, feeRate, transactionBytes,
+                }),
+            };
+        } catch (err) {
+            if (!(err instanceof RbfPlanError)) throw err;
+            return cpfp();
+        }
+    }
+    return cpfp();
 }

@@ -21,6 +21,7 @@ import {
 import * as branding from '@xchain-wallet/core/branding/branding.js';
 import {
     isEntryReplaceable,
+    isCpfpCallAvailable,
     isReplaceCallAvailable,
     entryCarriesXChainAction,
     replaceFromHistoryEntry,
@@ -214,7 +215,7 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
             },
         });
     }
-    if (rbf.available) {
+    if (rbf.canSpeedUp) {
         actionRows.push({
             id: 'rbf-speedup',
             title: rbfBusy === 'speedup'
@@ -230,6 +231,8 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
             disabledReason: !networkAvailable ? OFFLINE_ACTION_REASON : undefined,
             onClick: () => rbf.run('speedup'),
         });
+    }
+    if (rbf.available) {
         actionRows.push({
             id: 'rbf-cancel',
             title: rbfBusy === 'cancel'
@@ -494,8 +497,13 @@ export function useRbfReplace({ entry, walletId, networkAvailable = true }) {
     // an allowlisted action), so the offer has to be withdrawn here.
     // Replacing a replacement bumps the fee on a transaction the network
     // has already dropped, spends a fee, and moves nothing.
-    const available = Boolean(walletModeReady && !isWatcherMode && isReplaceCallAvailable(messaging)
-        && replaceable.ok && !entry?.pending?.replaced);
+    const baseAvailable = walletModeReady && !isWatcherMode && !entry?.pending?.replaced;
+    const canSpeedUp = Boolean(baseAvailable && replaceable.canSpeedUp && (
+        isCpfpCallAvailable(messaging)
+        || (replaceable.canCancel && isReplaceCallAvailable(messaging))
+    ));
+    const canCancel = Boolean(baseAvailable && replaceable.canCancel && isReplaceCallAvailable(messaging));
+    const available = canCancel;
 
     async function run(strategy) {
         if (busy) return;
@@ -513,13 +521,20 @@ export function useRbfReplace({ entry, walletId, networkAvailable = true }) {
                 additionalCost: quote.feeIncrease,
                 ticker,
             }, 'Old fee: {oldFee} {ticker}. New fee: {newFee} {ticker}. Additional cost: {additionalCost} {ticker}.');
+            const cpfpLine = quote?.method === 'cpfp'
+                ? ` ${t(
+                    'screen.HistoryDetailCard.cpfpFollowUp',
+                    undefined,
+                    'A follow-up payment back to this wallet pays the extra fee.',
+                )}`
+                : '';
             const confirmed = await rbfConfirm.confirm({
                 title: strategy === 'cancel'
                     ? t('screen.HistoryDetailCard.cancelTransactionQuestion', undefined, 'Cancel this transaction?')
                     : t('screen.HistoryDetailCard.speedUpTransactionQuestion', undefined, 'Speed up this transaction?'),
                 message: strategy === 'cancel' && carriesXChainAction
                     ? xchainCancelWarning(entry, fees)
-                    : fees,
+                    : fees + cpfpLine,
                 confirmLabel: strategy === 'cancel'
                     ? t('screen.HistoryDetailCard.broadcastCancellation', undefined, 'Broadcast cancellation')
                     : t('screen.HistoryDetailCard.broadcastReplacement', undefined, 'Broadcast replacement'),
@@ -535,6 +550,7 @@ export function useRbfReplace({ entry, walletId, networkAvailable = true }) {
                 ...(strategy === 'cancel' && carriesXChainAction
                     ? { actionCancelAcknowledged: true }
                     : {}),
+                forceCpfp: quote?.method === 'cpfp',
             });
             setDone(t('screen.HistoryDetailCard.replacementSent', {
                 hash: res?.replacementTxHash || t('history.status.pending', undefined, "Pending"),
@@ -593,7 +609,7 @@ export function useRbfReplace({ entry, walletId, networkAvailable = true }) {
         />
     ) : null;
 
-    return { available, busy, error, done, run, modal, networkAvailable };
+    return { available, canSpeedUp, canCancel, busy, error, done, run, modal, networkAvailable };
 }
 
 function xchainCancelWarning(entry, fees) {

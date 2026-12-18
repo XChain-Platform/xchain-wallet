@@ -43,7 +43,6 @@ const messages = {
     'flows.rbf.noEntry': 'Нет записи для замены.',
     'flows.rbf.noHash': 'У этой записи нет хеша транзакции.',
     'flows.rbf.alreadyConfirmed': 'Уже подтверждено.',
-    'flows.rbf.actionUnsupported': 'Для действий {action} нельзя повысить комиссию.',
     'flows.rbf.notAllowed': 'Для этой транзакции не была разрешена замена комиссии.',
     'flows.rbf.nothingToUndo': 'Отменять нечего.',
     'flows.rbf.cancelConfirmed': 'Отмена уже подтверждена.',

@@ -64,7 +64,6 @@ const messages = {
     'flows.rbf.noEntry': 'No hay ninguna entrada que reemplazar.',
     'flows.rbf.noHash': 'Esta entrada no tiene hash de transacción.',
     'flows.rbf.alreadyConfirmed': 'Ya está confirmada.',
-    'flows.rbf.actionUnsupported': 'No se puede subir la comisión de las acciones {action}.',
     'flows.rbf.notAllowed': 'Esta transacción no permitía reemplazar la comisión.',
     'flows.rbf.nothingToUndo': 'No hay nada que deshacer.',
     'flows.rbf.cancelConfirmed': 'La cancelación ya se confirmó.',

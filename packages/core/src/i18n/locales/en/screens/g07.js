@@ -333,6 +333,7 @@ const messages = {
     "screen.HistoryDetailCard.received": "Received",
     "screen.HistoryDetailCard.replaceFailed": "Couldn't speed up or cancel this transaction. Try again later.",
     "screen.HistoryDetailCard.replacementFees": "Old fee: {oldFee} {ticker}. New fee: {newFee} {ticker}. Additional cost: {additionalCost} {ticker}.",
+    "screen.HistoryDetailCard.cpfpFollowUp": "A follow-up payment back to this wallet pays the extra fee.",
     "screen.HistoryDetailCard.replacementSent": "Replacement sent: {hash}",
     "screen.HistoryDetailCard.resent": "Re-sent: {hash}",
     "screen.HistoryDetailCard.saveContactDescription": "Add the other address to your contacts",

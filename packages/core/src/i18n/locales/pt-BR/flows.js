@@ -43,7 +43,6 @@ const messages = {
     'flows.rbf.noEntry': 'Nenhum registro para substituir.',
     'flows.rbf.noHash': 'Este registro não tem hash de transação.',
     'flows.rbf.alreadyConfirmed': 'Já confirmada.',
-    'flows.rbf.actionUnsupported': 'Não é possível aumentar a taxa de ações {action}.',
     'flows.rbf.notAllowed': 'Esta transação não permitiu a substituição de taxa.',
     'flows.rbf.nothingToUndo': 'Não há nada para desfazer.',
     'flows.rbf.cancelConfirmed': 'O cancelamento já foi confirmado.',

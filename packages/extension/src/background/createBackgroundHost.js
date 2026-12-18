@@ -23,7 +23,7 @@
 // radius of any future logging or telemetry bug in the popup layer.
 
 import { schemas } from '@xchain-wallet/core';
-import { Psbt, Transaction } from 'bitcoinjs-lib';
+import { Psbt, Transaction, script as bitcoinScript } from 'bitcoinjs-lib';
 import {
     hydrateCustomChainsFromSettings,
     reconcileCustomChainsFromSettings,
@@ -99,6 +99,8 @@ import { sigopAdjustedVsize } from '@xchain-wallet/core/flows/txVsize.js';
 import { checkEnvelopeReveal } from '@xchain-wallet/core/flows/envelopeRevealCheck.js';
 import { assertRevealSpendsCommitLegs } from '../../../core/src/sdk/p2shRevealInputs.js';
 import { assertRevealPaysApprovedOutputs } from '../../../core/src/sdk/p2shRevealOutputs.js';
+import { planCpfpChild } from '@xchain-wallet/core/flows/cpfpPlan.js';
+import { dustThresholdForCoin } from '../../../core/src/sdk/nativeFeePreflight.js';
 import { WALLET_VERSION } from '@xchain-wallet/core/buildInfo.js';
 import { sharedListDirectory } from '@xchain-wallet/core/flows/sharedLists.js';
 import { listTickCoinSupport } from '@xchain-wallet/core/flows/listTickCoinSupport.js';
@@ -1070,7 +1072,7 @@ const SPENDING_ACTION_TYPES = [
 
 // Software-signed routes outside the action.* namespace that spend coins and
 // broadcast; each claims them like the action routes above.
-const SPENDING_ROUTES_OUTSIDE_ACTIONS = ['messaging.handshake', 'wallet.publishLabels'];
+const SPENDING_ROUTES_OUTSIDE_ACTIONS = ['messaging.handshake', 'wallet.publishLabels', 'tx.cpfp'];
 
 /**
  * The stored Address a signing request names: by id when that resolves, else by
@@ -1678,6 +1680,87 @@ function assertStoredRevealReplacement({
         },
     });
     if (!verdict.ok) throw new Error(`tx.replace: rebuilt reveal was refused (${verdict.reason})`);
+}
+
+function exactCpfpSats(value, label) {
+    if (typeof value === 'bigint' && value >= 0n) return value;
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
+    if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
+    throw new Error(`tx.cpfp: ${label} is not an exact satoshi amount`);
+}
+
+function coinAmountFromSats(value) {
+    const amount = BigInt(value);
+    const whole = amount / 100000000n;
+    const fraction = String(amount % 100000000n).padStart(8, '0').replace(/0+$/, '');
+    return fraction ? `${whole}.${fraction}` : String(whole);
+}
+
+function signedParentEstimate(psbtHex, decomposed) {
+    const parsed = Psbt.fromHex(psbtHex);
+    const tx = Transaction.fromBuffer(parsed.data.globalMap.unsignedTx.toBuffer());
+    decomposed.inputs.forEach((input, index) => {
+        const type = String(input?.scriptType || '').toLowerCase();
+        const redeem = String(input?.redeemScriptHex || '');
+        const witness = String(input?.witnessScriptHex || '');
+        if (type === 'p2pkh') {
+            tx.ins[index].script = bitcoinScript.compile([Buffer.alloc(72), Buffer.alloc(33)]);
+        } else if (witness || type === 'p2wsh') {
+            if (!witness) throw new Error('tx.cpfp: parent P2WSH input has no witness script');
+            tx.ins[index].witness = [Buffer.alloc(72), Buffer.alloc(33), Buffer.from(witness, 'hex')];
+        } else if (redeem && type === 'p2sh') {
+            tx.ins[index].script = bitcoinScript.compile([
+                Buffer.alloc(72), Buffer.alloc(33), Buffer.from(redeem, 'hex'),
+            ]);
+        } else if (type === 'p2sh-p2wpkh' || type === 'p2sh') {
+            tx.ins[index].script = bitcoinScript.compile([Buffer.alloc(22)]);
+            tx.ins[index].witness = [Buffer.alloc(72), Buffer.alloc(33)];
+        } else if (type === 'p2wpkh') {
+            tx.ins[index].witness = [Buffer.alloc(72), Buffer.alloc(33)];
+        } else if (type === 'p2tr') {
+            tx.ins[index].witness = [Buffer.alloc(64)];
+        } else {
+            throw new Error(`tx.cpfp: cannot estimate signed parent input ${index}`);
+        }
+    });
+    return tx;
+}
+
+function transactionForSizing(tx) {
+    return {
+        ins: tx.ins.map((input) => ({
+            ...input,
+            script: Uint8Array.from(input.script),
+            witness: input.witness.map((item) => Uint8Array.from(item)),
+        })),
+        outs: tx.outs.map((output) => ({ ...output, script: Uint8Array.from(output.script) })),
+        weight: () => tx.weight(),
+    };
+}
+
+function assertCpfpChildPsbt(child, plan) {
+    if (!child || !Array.isArray(child.inputs) || !Array.isArray(child.outputs)) {
+        throw new Error('tx.cpfp: child PSBT could not be inspected');
+    }
+    if (child.inputs.length !== 1 || child.outputs.length !== 1) {
+        throw new Error('tx.cpfp: child must have one input and one self output');
+    }
+    const input = child.inputs[0];
+    const wantedInput = plan.encoderOpts.utxos[0];
+    if (String(input?.prevTxHash || '').toLowerCase() !== wantedInput.txid
+        || Number(input?.prevTxIndex) !== wantedInput.vout
+        || exactCpfpSats(input?.value, 'child input') !== exactCpfpSats(wantedInput.value, 'planned input')
+        || String(input?.scriptPubKeyHex || '').toLowerCase() !== wantedInput.scriptPubKey
+        || !Number.isInteger(input?.sequence)
+        || input.sequence >= 0xfffffffe) {
+        throw new Error('tx.cpfp: encoder changed the planned parent change input');
+    }
+    const output = child.outputs[0];
+    const wantedOutput = plan.encoderOpts.customOutputs[0];
+    if (output?.address !== wantedOutput.address
+        || exactCpfpSats(output?.value, 'child output') !== exactCpfpSats(wantedOutput.value, 'planned output')) {
+        throw new Error('tx.cpfp: encoder changed the self payment');
+    }
 }
 
 const NETWORK_SWITCH_CANCEL_REASON = 'Network changed, request cancelled';
@@ -4915,6 +4998,284 @@ export function createBackgroundHost(deps) {
         }
     });
 
+    async function cpfpTx(req, {
+        vault, chainRegistry, sdkRegistry, signerPool,
+    }) {
+        const chainId = req?.chainId;
+        const walletId = req?.walletId;
+        const requestedTxid = req?.txid ?? req?.originalTxHash;
+        if (typeof chainId !== 'string' || !chainId) throw new Error('tx.cpfp: chainId is required');
+        if (typeof walletId !== 'string' || !walletId) throw new Error('tx.cpfp: walletId is required');
+        if (typeof requestedTxid !== 'string' || !requestedTxid) throw new Error('tx.cpfp: txid is required');
+
+        const descriptor = chainRegistry.get(chainId);
+        if (!descriptor) throw new Error(`tx.cpfp: unknown chain "${chainId}"`);
+        const sdk = sdkRegistry.get(chainId);
+        if (typeof sdk?.wallet?.decomposePsbt !== 'function'
+            || typeof sdk?.encoder?.createTx !== 'function'
+            || typeof sdk?.encoder?.broadcastTx !== 'function') {
+            throw new Error(`tx.cpfp: SDK for "${chainId}" lacks child transaction methods`);
+        }
+
+        const accounts = await vault.accounts.findBy('walletId', walletId);
+        const accountIds = new Set(accounts.map((account) => account.id));
+        const addresses = await vault.addresses.list();
+        const importedAddressIds = await importedAddressIdsForStrict(vault, walletId);
+        const walletAddresses = addresses.filter((address) => (
+            addressBelongsToWallet(address, accountIds, importedAddressIds)
+        ));
+        await flushOwedSettlements(vault);
+        const records = await vault.pendingTxs.list();
+        const lowerHash = (value) => String(value || '').toLowerCase();
+        const record = records.find((candidate) => (
+            [candidate?.txid, candidate?.commitTxid, candidate?.revealTxid]
+                .some((value) => lowerHash(value) === lowerHash(requestedTxid))
+            && candidate.chain === descriptor.coin
+            && candidate.network === descriptor.networkKind
+            && walletAddresses.some((address) => (
+                address.address === candidate.fromAddress
+                && address.chain === candidate.chain
+                && address.network === candidate.network
+            ))
+        ));
+        if (!record) throw new Error('tx.cpfp: transaction is not a pending transaction in this wallet');
+        if (record.chainConfirmed === true || record.status === 'indexed') {
+            throw new Error('This transaction is already confirmed.');
+        }
+        if (!['broadcast', 'broadcasting'].includes(record.status)) {
+            throw new Error('tx.cpfp: transaction is no longer pending on the network');
+        }
+        const source = walletAddresses.find((address) => (
+            address.address === record.fromAddress
+            && address.chain === record.chain
+            && address.network === record.network
+        ));
+        if (!source || typeof source.publicKey !== 'string' || !source.publicKey) {
+            throw new Error('tx.cpfp: source address is not signable by this wallet');
+        }
+
+        const pairCarrier = ['P2SH', 'P2WSH', 'TAPROOT'].includes(String(record.carrier || '').toUpperCase());
+        const commitIsParent = pairCarrier && record.commitLanded !== true
+            && typeof record.commitTxid === 'string' && record.commitTxid
+            && lowerHash(record.txid) === lowerHash(record.commitTxid);
+        const parentTxid = commitIsParent
+            ? record.commitTxid
+            : (record.revealTxid || record.txid);
+        const parentPsbtHex = commitIsParent
+            ? (record.commitPsbtHex || record.psbtHex)
+            : (record.revealPsbtHex || record.psbtHex);
+        const parentTxHex = commitIsParent
+            ? record.txHex
+            : (record.revealTxHex || record.txHex);
+        if (records.some((candidate) => lowerHash(candidate?.parentTxid) === lowerHash(parentTxid)
+            && ['broadcast', 'broadcasting', 'queued'].includes(candidate.status))) {
+            throw new Error('tx.cpfp: a fee-paying child already exists for this transaction');
+        }
+        if (typeof parentTxid !== 'string' || !parentTxid
+            || typeof parentPsbtHex !== 'string' || !parentPsbtHex) {
+            throw new Error('tx.cpfp: parent signing plan is unavailable');
+        }
+        const parent = sdk.wallet.decomposePsbt(parentPsbtHex);
+        const parentPrevouts = parent.inputs.map((input, index) => {
+            const scriptHex = String(input?.scriptPubKeyHex || input?.scriptPubKey || '');
+            if (!/^(?:[0-9a-fA-F]{2})+$/.test(scriptHex)) {
+                throw new Error(`tx.cpfp: parent input ${index} has no prevout script`);
+            }
+            const script = Uint8Array.from(scriptHex.match(/../g).map((byte) => Number.parseInt(byte, 16)));
+            return { script, value: Number(exactCpfpSats(input?.value, `parent input ${index}`)) };
+        });
+        let storedParentTransaction;
+        let verifyParentTxid = false;
+        if (typeof parentTxHex === 'string' && parentTxHex) {
+            try {
+                storedParentTransaction = Transaction.fromHex(parentTxHex);
+                verifyParentTxid = true;
+            } catch {
+                throw new Error('tx.cpfp: stored parent transaction is unreadable');
+            }
+        } else {
+            storedParentTransaction = signedParentEstimate(parentPsbtHex, parent);
+        }
+        if (verifyParentTxid && lowerHash(storedParentTransaction.getId()) !== lowerHash(parentTxid)) {
+            throw new Error('tx.cpfp: stored parent transaction does not match its txid');
+        }
+        const parentTransaction = transactionForSizing(storedParentTransaction);
+
+        let feeRate = Number(req?.feeRate);
+        if (!Number.isFinite(feeRate) || feeRate <= 0) {
+            const owner = typeof sdk?.getFeeTiers === 'function' ? sdk : sdk?.encoder;
+            const read = typeof owner?.getFeeTiers === 'function'
+                ? owner.getFeeTiers
+                : owner?.estimate_fee;
+            const tiers = typeof read === 'function' ? await read.call(owner) : null;
+            feeRate = Number(tiers?.high ?? tiers?.fast ?? tiers?.medium ?? tiers?.normal);
+        }
+        if (!Number.isFinite(feeRate) || feeRate <= 0) {
+            throw new Error('tx.cpfp: a positive fee rate is required');
+        }
+        if (descriptor.feeStrategy?.unit === 'sats-per-kbyte') feeRate /= 1000;
+        let networkParams = {};
+        try {
+            networkParams = typeof sdk.wallet.getBitcoinNetwork === 'function'
+                ? sdk.wallet.getBitcoinNetwork() || {}
+                : {};
+        } catch { networkParams = {}; }
+        const plan = planCpfpChild({
+            parentTxid,
+            parent,
+            parentTransaction,
+            parentPrevouts,
+            sourceAddress: source.address,
+            ownAddresses: walletAddresses.map((address) => address.address),
+            feeRate,
+            network: {
+                ...networkParams,
+                dustThreshold: Number(networkParams.dustThreshold) || dustThresholdForCoin(descriptor.coin),
+                supportsSegwit: Array.isArray(descriptor.addressTypes)
+                    ? descriptor.addressTypes.some((type) => String(type).includes('wpkh') || type === 'p2tr')
+                    : true,
+            },
+        });
+        const feeQuote = {
+            method: 'cpfp',
+            originalFee: coinAmountFromSats(plan.parentFeeSats),
+            replacementFee: coinAmountFromSats(plan.packageFeeSats),
+            feeIncrease: coinAmountFromSats(plan.childFeeSats),
+            parentVbytes: plan.parentVbytes,
+            childVbytes: plan.childVbytes,
+            packageVbytes: plan.packageVbytes,
+        };
+        if (req?.preview === true) return feeQuote;
+
+        await assertActiveSendNetwork({ chainId, vault, chainRegistry }, REVIEW_ACTION_AGAIN);
+        const sourceSigner = await resolveSigner({ vault, address: source });
+        const signer = await pickSignerFromRequest({
+            vault,
+            walletId,
+            signerId: sourceSigner.kind === 'software' ? null : sourceSigner.signerRecord.id,
+            signerPool,
+        });
+        if (!signer) throw new Error('tx.cpfp: wallet must be unlocked before speeding up a transaction');
+        const encoded = await sdk.encoder.createTx({
+            pubkey: source.publicKey,
+            sourceAddress: source.address,
+            ...plan.encoderOpts,
+            ...(schemas.isDeviceAddressSource(source.source) ? { attachPrevTx: true } : {}),
+        });
+        if (typeof encoded?.psbt !== 'string' || !encoded.psbt) {
+            throw new Error('tx.cpfp: encoder did not return a PSBT');
+        }
+        const child = sdk.wallet.decomposePsbt(encoded.psbt);
+        assertCpfpChildPsbt(child, plan);
+        const signingSource = typeof source.derivationPath === 'string' && source.derivationPath
+            ? { path: source.derivationPath }
+            : { addressId: source.id };
+        const signed = await signPsbtFlow({
+            vault,
+            walletId,
+            signer,
+            chainRegistry,
+            sdkRegistry,
+            chainId,
+            psbtHex: encoded.psbt,
+            signingPaths: child.inputs.map((_input, inputIndex) => ({ inputIndex, ...signingSource })),
+        });
+        if (typeof signed?.txHex !== 'string' || !signed.txHex
+            || typeof signed?.txid !== 'string' || !signed.txid) {
+            throw new Error('tx.cpfp: signer did not return a complete transaction');
+        }
+        flows.assertSigningAllowed();
+        await assertActiveSendNetwork({ chainId, vault, chainRegistry }, REVIEW_ACTION_AGAIN);
+
+        let pending = schemas.createPendingTx({
+            chain: descriptor.coin,
+            network: descriptor.networkKind,
+            fromAddress: source.address,
+            toAddress: source.address,
+            action: 'SEND',
+            actionSummary: `Speed up ${record.actionSummary}`,
+            psbtHex: encoded.psbt,
+            rbf: true,
+        });
+        pending = {
+            ...pending,
+            status: 'broadcasting',
+            txid: signed.txid,
+            txHex: signed.txHex,
+            parentTxid,
+        };
+        await vault.pendingTxs.put(pending);
+
+        let broadcast;
+        try {
+            broadcast = await sdk.encoder.broadcastTx(signed.txHex);
+        } catch (err) {
+            if (flows.isAlreadyOnNetworkRejection(err)) {
+                broadcast = signed.txid;
+            } else if (flows.classifyBroadcastFailure(err) === 'permanent') {
+                await settleOrJournalPatch(vault, walletId, pending.id, {
+                    status: 'failed', error: err?.message ? String(err.message) : String(err),
+                });
+                if (err && typeof err === 'object') {
+                    try { err.name = flows.BROADCAST_FAILED_PERMANENT_NAME; } catch { /* keep immutable error */ }
+                }
+                throw err;
+            } else {
+                const failure = err?.message ? String(err.message) : String(err);
+                await settleOrJournalPatch(vault, walletId, pending.id, { status: 'queued', error: failure });
+                await enqueueSignedBroadcast(walletId, {
+                    chainId,
+                    signedTxHex: signed.txHex,
+                    summary: 'Fee-paying child waiting to broadcast',
+                    txid: signed.txid,
+                    pendingTxId: pending.id,
+                });
+                if (err && typeof err === 'object') {
+                    try { err.name = flows.BROADCAST_FAILED_TRANSIENT_NAME; } catch { /* keep immutable error */ }
+                }
+                throw err;
+            }
+        }
+        const childTxHash = typeof broadcast === 'string'
+            ? broadcast
+            : (broadcast?.txid ?? broadcast?.tx_hash ?? null);
+        if (lowerHash(childTxHash) !== lowerHash(signed.txid)) {
+            const reason = typeof childTxHash === 'string' && childTxHash
+                ? 'broadcast txid did not match signed transaction'
+                : 'SDK did not return a txid';
+            await settleOrJournalPatch(vault, walletId, pending.id, { status: 'queued', error: reason });
+            await enqueueSignedBroadcast(walletId, {
+                chainId,
+                signedTxHex: signed.txHex,
+                summary: 'Fee-paying child with an unconfirmed broadcast',
+                txid: signed.txid,
+                pendingTxId: pending.id,
+                resumedClaim: true,
+            });
+            const uncertain = new Error(`tx.cpfp: ${reason}`);
+            uncertain.name = flows.BROADCAST_FAILED_TRANSIENT_NAME;
+            throw uncertain;
+        }
+        const broadcastedAt = new Date().toISOString();
+        await settleOrJournalPatch(vault, walletId, pending.id, {
+            status: 'broadcast',
+            txid: childTxHash,
+            broadcastAt: broadcastedAt,
+            error: null,
+        });
+        await flushOwedSettlements(vault);
+        return {
+            ...feeQuote,
+            txid: childTxHash,
+            childTxHash,
+            replacementTxHash: childTxHash,
+            parentTxid,
+            broadcastedAt,
+        };
+    }
+
+    host.register('tx.cpfp', cpfpTx);
+
     host.register('tx.replace', async (req, {
         vault, chainRegistry, sdkRegistry, signerPool,
     }) => {
@@ -5051,16 +5412,10 @@ export function createBackgroundHost(deps) {
             err.code = 'RBF_UNAVAILABLE';
             throw err;
         }
-        const coinAmount = (value) => {
-            const amount = BigInt(value);
-            const whole = amount / 100000000n;
-            const fraction = String(amount % 100000000n).padStart(8, '0').replace(/0+$/, '');
-            return fraction ? `${whole}.${fraction}` : String(whole);
-        };
         const feeQuote = {
-            originalFee: coinAmount(plan.originalFeeSats),
-            replacementFee: coinAmount(plan.replacementFeeSats),
-            feeIncrease: coinAmount(plan.feeIncreaseSats),
+            originalFee: coinAmountFromSats(plan.originalFeeSats),
+            replacementFee: coinAmountFromSats(plan.replacementFeeSats),
+            feeIncrease: coinAmountFromSats(plan.feeIncreaseSats),
         };
         if (req?.preview === true) return feeQuote;
         await assertActiveSendNetwork({ chainId, vault, chainRegistry }, REVIEW_ACTION_AGAIN);

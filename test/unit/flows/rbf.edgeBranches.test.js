@@ -144,8 +144,6 @@ describe('RBF history eligibility guards', () => {
         [entry({ txHash: '' }), { descriptor }, /hash/i],
         [entry({ blockIndex: 1 }), { descriptor }, /confirmed/i],
         [entry({ pending: { rbf: true, chainConfirmed: true } }), { descriptor }, /confirmed/i],
-        [entry({ action: 'SWEEP' }), { descriptor }, /SWEEP/],
-        [entry({ action: 'MINT' }), { descriptor }, /MINT/],
         [entry(), { descriptor: null }, /isn't supported/i],
         [entry({ pending: {} }), { descriptor }, /did not allow/i],
         [entry({ pending: { rbf: true, failed: true } }), { descriptor }, /did not allow/i],
@@ -157,7 +155,18 @@ describe('RBF history eligibility guards', () => {
     });
 
     it('accepts a legacy top-level RBF flag when the pending record has none', () => {
-        expect(isEntryReplaceable(entry({ pending: {}, rbf: true }), { descriptor })).toEqual({ ok: true });
+        expect(isEntryReplaceable(entry({ pending: {}, rbf: true }), { descriptor })).toEqual({
+            ok: true,
+            canSpeedUp: true,
+            canCancel: true,
+        });
+    });
+
+    it.each(['SWEEP', 'MINT'])('offers RBF speed-up and cancel for %s', (action) => {
+        expect(isEntryReplaceable(entry({ action }), { descriptor })).toMatchObject({
+            canSpeedUp: true,
+            canCancel: true,
+        });
     });
 });
 

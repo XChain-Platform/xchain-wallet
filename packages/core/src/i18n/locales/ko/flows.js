@@ -70,7 +70,6 @@ const messages = {
     'flows.rbf.noEntry': "교체할 항목이 없습니다.",
     'flows.rbf.noHash': "이 항목에는 거래 해시가 없습니다.",
     'flows.rbf.alreadyConfirmed': "이미 확인되었습니다.",
-    'flows.rbf.actionUnsupported': "{action} 작업은 수수료를 인상할 수 없습니다.",
     'flows.rbf.notAllowed': "이 거래에서는 수수료 대체가 허용되지 않습니다.",
     'flows.rbf.nothingToUndo': "실행취소할 작업이 없습니다.",
     'flows.rbf.cancelConfirmed': "이미 취소가 확인되었습니다.",

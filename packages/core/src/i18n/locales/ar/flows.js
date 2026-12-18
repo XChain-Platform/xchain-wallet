@@ -50,7 +50,6 @@ const messages = {
     'flows.rbf.noEntry': 'لا توجد معاملة لاستبدالها.',
     'flows.rbf.noHash': 'لا توجد قيمة تجزئة للمعاملة في هذا الإدخال.',
     'flows.rbf.alreadyConfirmed': 'تم تأكيده بالفعل.',
-    'flows.rbf.actionUnsupported': 'لا يمكن رفع رسوم إجراءات {action}.',
     'flows.rbf.notAllowed': 'لم تسمح هذه المعاملة باستبدال الرسوم.',
     'flows.rbf.nothingToUndo': 'لا يوجد شيء للتراجع عنه.',
     'flows.rbf.cancelConfirmed': 'تم تأكيد الإلغاء بالفعل.',
