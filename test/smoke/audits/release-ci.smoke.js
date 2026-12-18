@@ -584,8 +584,31 @@ assert.ok(workflows.length >= 3, `found the workflow directory (${workflows.leng
 // `-r`/`--recursive` sweeps every package and therefore includes web. The
 // other two forms name it directly.
 const BUILDS_SPA = /pnpm\s+(?:[^\n]*\s)?(?:-r|--recursive)\s[^\n]*\bbuild\b|pnpm\s+-C\s+packages\/web[^\n]*\bbuild\b|pnpm\s+--filter\s+"?@xchain-wallet\/(?:web|mobile)/;
+const playwrightConfigDir = 'test/e2e';
+const productionBuildConfigs = readdirSync(join(root, playwrightConfigDir))
+    .filter((file) => /^playwright\..*config\.js$/.test(file))
+    .filter((file) => {
+        const config = read(`${playwrightConfigDir}/${file}`);
+        return /webServer\s*:/.test(config)
+            && /pnpm\s+-C\s+\.\.\/\.\.\/packages\/web\s+build\b/.test(config);
+    });
+assert.deepEqual(productionBuildConfigs.sort(), [
+    'playwright.custom-servers.config.js',
+    'playwright.regtest.config.js',
+    'playwright.testnet.config.js',
+], 'the production-build Playwright config detector must cover every current config');
+
+const rootScripts = JSON.parse(read('package.json')).scripts;
+const configTriggers = new Map(productionBuildConfigs.map((config) => [config, [config]]));
+for (const [script, command] of Object.entries(rootScripts)) {
+    for (const config of productionBuildConfigs) {
+        if (!command.includes(config)) continue;
+        configTriggers.get(config).push(`pnpm ${script}`, `pnpm run ${script}`);
+    }
+}
 
 const spaBuildingJobs = [];
+const spaBuildingPlaywrightSteps = [];
 for (const file of workflows) {
     const path = `${WORKFLOW_DIR}/${file}`;
     const text = read(path);
@@ -600,7 +623,22 @@ for (const file of workflows) {
             + 'old-space ceiling. Without it the step dies at ~2.0 GB, and every gate '
             + 'after it in that job silently never executes');
     }
+    for (const [jobName, jobBlock] of jobBlocks(text)) {
+        for (const step of stepBlocks(jobBlock)) {
+            if (/--list\b/.test(step)) continue;
+            const config = productionBuildConfigs.find((candidate) => configTriggers.get(candidate)
+                .some((trigger) => step.includes(trigger)));
+            if (!config) continue;
+            const stepName = step.match(/- name: (.*)/)?.[1]?.trim() ?? config;
+            spaBuildingPlaywrightSteps.push(`${file}:${jobName}:${stepName}`);
+            assert.match(step, /NODE_OPTIONS:\s*--max-old-space-size=\d{4,}/,
+                `${path} job "${jobName}" step "${stepName}" runs ${config}, whose webServer `
+                + 'builds the web SPA, and must raise Node\'s old-space ceiling');
+        }
+    }
 }
+assert.ok(spaBuildingPlaywrightSteps.length >= 2,
+    `expected custom-server and regtest production-build Playwright steps, found: ${spaBuildingPlaywrightSteps.join(', ') || '(none)'}`);
 // A detector that stops matching would otherwise turn this whole section into
 // a no-op that passes, which is the failure it exists to prevent. Asserted per
 // WORKFLOW rather than as a count, because the way this actually broke was a

@@ -506,6 +506,8 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Run custom-server E2E suite
         run: pnpm exec playwright test --config test/e2e/playwright.custom-servers.config.js
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
