@@ -75,34 +75,35 @@ function WatcherBundleExport({
                 defaultOpen
             >
                 <WatcherBundleSummary bundle={result.bundle} />
+                {exportFrames && exportFrames.error ? (
+                    <StatusMessage variant="error">{exportFrames.error}</StatusMessage>
+                ) : exportFrames && Array.isArray(exportFrames) ? (
+                    <AnimatedQrFrames
+                        frames={exportFrames}
+                        alt={t('screen.WatcherExport.bundleQr', undefined, 'Unsigned bundle QR code')}
+                        announceLoading={false}
+                    />
+                ) : null}
+                <div className={styles.bundleActions}>
+                    <CopyButton
+                        value={bundleText}
+                        label={t('screen.WatcherExport.copyBundle', undefined, 'Copy Bundle')}
+                        appearance="outlined"
+                    />
+                    <Button
+                        variant="secondary"
+                        icon={<Icon.DownloadIcon />}
+                        onClick={() => saveWatcherFile(
+                            handoffFormat === 'bundle'
+                                ? 'xchain-watcher-bundle.xcw'
+                                : `xchain-${bundlePhase}.psbt`,
+                            exportValue,
+                        )}
+                    >
+                        {t('screen.WatcherExport.saveFile', undefined, 'Save File')}
+                    </Button>
+                </div>
             </FormSection>
-            {exportFrames && exportFrames.error ? (
-                <StatusMessage variant="error">{exportFrames.error}</StatusMessage>
-            ) : exportFrames && Array.isArray(exportFrames) ? (
-                <AnimatedQrFrames
-                    frames={exportFrames}
-                    alt={t('screen.WatcherExport.bundleQr', undefined, 'Unsigned bundle QR code')}
-                    announceLoading={false}
-                />
-            ) : null}
-            <div className={styles.bundleActions}>
-                <CopyButton
-                    value={bundleText}
-                    label={t('screen.WatcherExport.copyBundle', undefined, 'Copy Bundle')}
-                />
-                <Button
-                    variant="secondary"
-                    icon={<Icon.DownloadIcon />}
-                    onClick={() => saveWatcherFile(
-                        handoffFormat === 'bundle'
-                            ? 'xchain-watcher-bundle.xcw'
-                            : `xchain-${bundlePhase}.psbt`,
-                        exportValue,
-                    )}
-                >
-                    {t('screen.WatcherExport.saveFile', undefined, 'Save File')}
-                </Button>
-            </div>
             <WatcherBundleFees bundle={result.bundle} formatNativeFee={formatNativeFee} />
             <details className={styles.advanced}>
                 <summary>

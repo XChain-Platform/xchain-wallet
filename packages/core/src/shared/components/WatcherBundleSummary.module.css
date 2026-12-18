@@ -60,6 +60,36 @@
     font-size: var(--xc-text-sm);
 }
 
+.phaseHeading {
+    display: flex;
+    align-items: center;
+    gap: var(--xc-space-1);
+}
+
+.statusPill {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--xc-border);
+    border-radius: var(--xc-radius-pill);
+    padding: 0.05rem 0.4rem;
+    color: var(--xc-text-muted);
+    font-size: var(--xc-text-xs);
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.phaseChevron {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--xc-text-muted);
+    transform: rotate(-90deg);
+}
+
+.phaseChevron svg {
+    width: 1rem;
+    height: 1rem;
+}
+
 .fees > div,
 .details > div {
     display: flex;

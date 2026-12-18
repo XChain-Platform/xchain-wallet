@@ -19,15 +19,16 @@ const BUNDLE = Object.freeze({
 });
 
 describe('WatcherBundleSummary', () => {
-    it('shows both export phases and the exact built fees', () => {
-        render(<>
+    it('shows both export phases with unsigned state and drill-in chevrons', () => {
+        const { container } = render(<>
             <WatcherBundleSummary bundle={BUNDLE} mode="export" />
             <WatcherBundleFees bundle={BUNDLE} />
         </>);
 
         expect(screen.getByText('Phase 1: Commit')).toBeTruthy();
         expect(screen.getByText('Phase 2: Reveal')).toBeTruthy();
-        expect(screen.queryByText('Unsigned')).toBeNull();
+        expect(screen.getAllByText('Unsigned')).toHaveLength(2);
+        expect(container.querySelectorAll('[data-watcher-phase-chevron]')).toHaveLength(2);
         expect(screen.getByText('Funds the carrier output. Goes out first.')).toBeTruthy();
         expect(screen.getByText('Spends the carrier and publishes the action.')).toBeTruthy();
         expect(screen.getByText('0.00001240 BTC')).toBeTruthy();
@@ -51,8 +52,8 @@ describe('WatcherBundleSummary', () => {
         expect(screen.getByText('Signed')).toBeTruthy();
         expect(screen.getByText('Goes out')).toBeTruthy();
         expect(screen.getByText('First')).toBeTruthy();
-        expect(screen.queryByText('Carrier output')).toBeNull();
-        expect(screen.queryByText('0.00005464 BTC')).toBeNull();
+        expect(screen.getByText('Carrier output')).toBeTruthy();
+        expect(screen.getByText('0.00005464 BTC')).toBeTruthy();
         expect(screen.getByText('Network fee')).toBeTruthy();
         expect(screen.getAllByText('0.00001240 BTC')).toHaveLength(2);
         expect(screen.getByText('Commit fee')).toBeTruthy();
