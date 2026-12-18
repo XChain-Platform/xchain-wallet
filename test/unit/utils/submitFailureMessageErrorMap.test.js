@@ -19,6 +19,10 @@ import {
 import { OracleFeeUnpayableError } from '../../../packages/core/src/sdk/oracleFeePreflight.js';
 import { NativeFeeForfeitError } from '../../../packages/core/src/sdk/nativeFeePreflight.js';
 import {
+    hydrateEnvelopeError,
+    serializeError,
+} from '../../../packages/extension/src/background/MessageHost.js';
+import {
     isDeveloperMessage,
     isShowableRefusal,
     userFacingMessage,
@@ -91,6 +95,23 @@ describe('submitFailureMessage SDK error map', () => {
             .map((code) => [`websocket ${code}`, codedError('SDKExplorerError', code, unsafe)]),
         ['unknown explorer response', codedError('SDKExplorerError', 'EXPLORER_UNKNOWN', unsafe)],
     ];
+
+    it('maps a clamped compose rate to the form message with the attainable rate', () => {
+        const refusal = codedError(
+            'ComposedFeeRateError',
+            undefined,
+            'The composed transaction does not meet the chosen fee rate (chosen 5 sat/vB; best 4.21 sat/vB).',
+            { chosenRate: 5, bestRate: 4.21 },
+        );
+
+        const transported = hydrateEnvelopeError(serializeError(refusal).error);
+
+        expect(submitFailureMessage(transported, { fallback: transported.message })).toBe(
+            "The network service won't build this transaction above 4.21 sat/vB "
+            + '(counted the way miners count it). Pick 4.21 sat/vB or lower, or try again later.',
+        );
+        expect(submitFailureDetails(transported, transported.message)).toBe('');
+    });
 
     it.each(cases)('maps %s to short, safe, actionable copy', (_label, err, opts = {}) => {
         const message = submitFailureMessage(err, opts);

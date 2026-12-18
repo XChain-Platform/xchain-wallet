@@ -80,6 +80,22 @@ function isSignerCancellation(err) {
     return SIGNER_CANCELLED_RE.test(String(e.message || ''));
 }
 
+function composedFeeRateMessage(err) {
+    if (!err || typeof err !== 'object' || /** @type {any} */ (err).name !== 'ComposedFeeRateError') return '';
+    const e = /** @type {any} */ (err);
+    const recovered = /\(chosen ([0-9]+(?:\.[0-9]+)?) sat\/vB; best ([0-9]+(?:\.[0-9]+)?) sat\/vB\)\.?$/
+        .exec(String(e.message || ''));
+    const chosenRate = Number(e.chosenRate ?? recovered?.[1]);
+    const bestRate = Number(e.bestRate ?? recovered?.[2]);
+    if (!Number.isFinite(chosenRate) || chosenRate <= 0 || !Number.isFinite(bestRate) || bestRate < 0) return '';
+    const rate = bestRate.toFixed(2);
+    return t(
+        'screen.submitFailureMessage.composedFeeRate',
+        { rate },
+        "The network service won't build this transaction above {rate} sat/vB (counted the way miners count it). Pick {rate} sat/vB or lower, or try again later.",
+    );
+}
+
 function compactActionableMessage(message) {
     const plain = message
         .replace(/,\s*quoting "[A-Z][A-Z0-9_]+"/g, '')
@@ -421,6 +437,8 @@ export function submitFailureMessage(
     // The host refused a send whose network is no longer the active one, at
     // Approve or after an Undo hold. Its sentence names the remedy.
     if (isActiveNetworkChanged(err)) return String(/** @type {any} */ (err).message).trim();
+    const composedRateCopy = composedFeeRateMessage(err);
+    if (composedRateCopy) return composedRateCopy;
     // Errors the wallet raises with a sentence written for the user (a stale
     // donation, a changed fee, spent inputs, a refused cosigner reply) carry a
     // code the tail would otherwise reduce to the generic line.
@@ -544,6 +562,7 @@ export function submitFailureMessage(
  * @returns {string}
  */
 export function submitFailureDetails(err, message) {
+    if (composedFeeRateMessage(err)) return '';
     const unknownCode = unknownSdkErrorCode(err);
     if (unknownCode) return unknownCode;
     if (knownSdkErrorMessage(err)) return '';

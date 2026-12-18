@@ -59,6 +59,23 @@ import {
     scaledFeePerKb,
 } from './psbtFeeRate.js';
 
+export class ComposedFeeRateError extends Error {
+    constructor(chosenRate, bestRate) {
+        super(`The composed transaction does not meet the chosen fee rate (chosen ${chosenRate} sat/vB; best ${bestRate} sat/vB).`);
+        this.name = 'ComposedFeeRateError';
+        this.chosenRate = chosenRate;
+        this.bestRate = bestRate;
+    }
+}
+
+function bestAdjustedFeeRate(transactions) {
+    const hundredths = transactions.reduce((best, transaction) => {
+        const current = (BigInt(transaction.feeSats) * 100n) / BigInt(transaction.adjustedVsize);
+        return best === null || current < best ? current : best;
+    }, null);
+    return Number(hundredths) / 100;
+}
+
 // FILE v0's COMPRESSION field index in the full action string, and the encoder's
 // own field-setting rule mirrored byte for byte (pad the optional fields up to
 // it, then drop the trailing empties). Mirrored rather than imported because the
@@ -424,7 +441,10 @@ export async function composeForConfirm({
             || transactionVsizes.some((transaction) => !meetsFeeRate(transaction, chosenFeePerKb))) {
             await releaseAdsClaim();
             await releaseEncodedInputs(encoded);
-            throw new Error('The composed transaction does not meet the chosen fee rate.');
+            throw new ComposedFeeRateError(
+                chosenFeePerKb / 1000,
+                bestAdjustedFeeRate(transactionVsizes),
+            );
         }
     }
     const builtEncoderOpts = withSourceDefaults(finalEncoderOpts);

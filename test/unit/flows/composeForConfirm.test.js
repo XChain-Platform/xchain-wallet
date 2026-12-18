@@ -506,7 +506,7 @@ describe('composeForConfirm sigop-adjusted carrier fees', () => {
         expect(composed.networkFeeVsize).toBe(composed.rawVsize);
     });
 
-    it('refuses when the second MULTISIGN compose still falls below the chosen rate', async () => {
+    it('carries the chosen and attainable rates when the second MULTISIGN compose is clamped', async () => {
         const h = makeHarness();
         const releaseInputs = vi.fn(async () => {});
         h.sdk.encoder.releaseInputs = releaseInputs;
@@ -522,10 +522,21 @@ describe('composeForConfirm sigop-adjusted carrier fees', () => {
                 reservation: { id: 'second-compose' },
             });
 
-        await expect(composeForConfirm({
-            ...BASE_ARGS(h),
-            encoderOpts: { ...BASE_ARGS(h).encoderOpts, feePerKb: 4_300 },
-        })).rejects.toThrow(/chosen fee rate/);
+        let refusal;
+        try {
+            await composeForConfirm({
+                ...BASE_ARGS(h),
+                encoderOpts: { ...BASE_ARGS(h).encoderOpts, feePerKb: 4_300 },
+            });
+        } catch (error) {
+            refusal = error;
+        }
+
+        expect(refusal).toMatchObject({
+            name: 'ComposedFeeRateError',
+            chosenRate: 4.3,
+            bestRate: 1.88,
+        });
 
         expect(h.createTx).toHaveBeenCalledTimes(2);
         expect(releaseInputs).toHaveBeenCalledWith('first-compose');
