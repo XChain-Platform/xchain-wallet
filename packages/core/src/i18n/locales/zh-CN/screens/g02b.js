@@ -258,6 +258,8 @@ const messages = {
     "screen.WatcherExport.fewestTrips": "传输次数最少",
     "screen.WatcherExport.handoffFormat": "交接格式",
     "screen.WatcherExport.handoffHelp": "选择一个捆绑包以减少传输次数，或将提交和揭示交易导出为两个独立的 PSBT 文件。",
+    "screen.WatcherExport.networkHelp": "此捆绑包使用的网络。两笔交易都已为该网络构建，因此无法更改。",
+    "screen.WatcherExport.fromHelp": "为此捆绑包提供资金的地址。交易构建完成后无法更改。",
     "screen.WatcherExport.oneBundle": "一个捆绑包",
     "screen.WatcherExport.oneBundleHelp": "一个扫描序列包含两笔交易。",
     "screen.WatcherExport.revealPhase": "揭示",

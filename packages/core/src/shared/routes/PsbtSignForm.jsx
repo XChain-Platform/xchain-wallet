@@ -508,6 +508,29 @@ function ArtifactBlock({ label, copyLabel, value, testId }) {
     );
 }
 
+function PsbtCodeTextarea({ watcherBundle, inputRef, help, ...props }) {
+    if (watcherBundle) {
+        return (
+            <Textarea
+                ref={inputRef}
+                label={t('screen.psbtSignForm.signedBundleCode', undefined, 'Signed bundle code')}
+                aria-label={t('screen.psbtSignForm.signedBundleCode', undefined, 'Signed bundle code')}
+                help={help}
+                {...props}
+            />
+        );
+    }
+    return (
+        <Textarea
+            ref={inputRef}
+            label={t('components.watcherResultPanel.unsignedTransactionHex2')}
+            aria-label={t('components.watcherResultPanel.unsignedTransactionHex2')}
+            help={help}
+            {...props}
+        />
+    );
+}
+
 /**
  * @param {object} props
  * @param {string} props.walletId
@@ -1363,7 +1386,9 @@ export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt,
                         chainIds={[watcherBundle?.chainId || chainId]}
                         chainRegistry={chainRegistry}
                         lockNetwork
+                        networkHelp={t('screen.WatcherExport.networkHelp')}
                         address={initialWatcherResult?.fromAddress || selectedAddress?.address || null}
+                        addressHelp={t('screen.WatcherExport.fromHelp')}
                     />
                 ) : (
                     <div>
@@ -1544,7 +1569,7 @@ export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt,
                             {broadcastState === 'broadcasting'
                                 ? t('screen.psbtSignForm.broadcasting', undefined, 'Broadcasting…')
                                 : signedWatcherBundle
-                                    ? t('screen.psbtSignForm.broadcastInOrder', undefined, 'Broadcast In Order')
+                                    ? t('screen.psbtSignForm.broadcastInOrder', undefined, 'Broadcast in Order')
                                     : t('actionDetail.step.broadcast', undefined, 'Broadcast')}
                         </Button>
                     ) : null}
@@ -1735,8 +1760,10 @@ export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt,
                     chainIds={[expectedWatcherBundle.chainId]}
                     chainRegistry={chainRegistry}
                     lockNetwork
+                    networkHelp={t('screen.WatcherExport.networkHelp')}
                     address={initialWatcherResult?.fromAddress || null}
                     addressLabel={t('send.fromSection.addressLabel', undefined, 'From address')}
+                    addressHelp={t('screen.WatcherExport.fromHelp')}
                 />
             ) : (
                 <FromSection
@@ -1790,20 +1817,15 @@ export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt,
                         position: 'relative',
                         // The drop target shows its state with an outline so the wrapper
                         // draws no border of its own and never reads as a card.
-                        outline: drop.isDragOver ? '2px dashed var(--xc-accent)' : 'none',
+                        outline: drop.isDragOver ? '2px dashed var(--xc-accent-primary)' : 'none',
                         outlineOffset: 2,
                         borderRadius: 'var(--xc-radius-sm)',
                         transition: 'outline-color 120ms ease',
                     }}
                 >
-                    <Textarea
-                        label={watcherBundle
-                            ? t('screen.psbtSignForm.signedBundleCode', undefined, 'Signed bundle code')
-                            : t('components.watcherResultPanel.unsignedTransactionHex2')}
-                        aria-label={watcherBundle
-                            ? t('screen.psbtSignForm.signedBundleCode', undefined, 'Signed bundle code')
-                            : t('components.watcherResultPanel.unsignedTransactionHex2')}
-                        ref={codeFieldRef}
+                    <PsbtCodeTextarea
+                        watcherBundle={Boolean(watcherBundle)}
+                        inputRef={codeFieldRef}
                         id="psbt-sign-paste"
                         help={isWatcherImport
                             ? t('screen.psbtSignForm.signedBundleHelp', undefined, 'Paste the signed bundle, or import the signed commit and reveal PSBTs one at a time.')

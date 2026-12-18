@@ -207,7 +207,7 @@ export async function buildActionPsbt(opts) {
         const carrier = String(encoded.encoding).toUpperCase();
         const commit = Psbt.fromHex(encoded.psbt);
         const unsignedCommit = Transaction.fromBuffer(commit.data.globalMap.unsignedTx.toBuffer());
-        const commitTxHex = unsignedCommit.toHex();
+        const commitTxHex = unsignedCommit.toBuffer().toString('hex');
         const commitTxid = unsignedCommit.getId();
         const deferredOutputs = Array.isArray(oraclePreflight.encoderOpts.customOutputs)
             ? oraclePreflight.encoderOpts.customOutputs

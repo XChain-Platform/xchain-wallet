@@ -143,8 +143,9 @@ function descriptionFor(definition, payloadBytes) {
     if (!Number.isFinite(payloadBytes)) return definition.description;
     if (definition.value === ENCODING_AUTOMATIC) {
         const encoding = automaticEncodingForPayload(payloadBytes);
+        const encodingLabel = definitions().find((item) => item.value === encoding)?.label || encoding;
         return encoding
-            ? `${definition.description} ${t('encoding.automaticChoice', { encoding })}`
+            ? `${definition.description} ${t('encoding.automaticChoice', { encoding: encodingLabel })}`
             : definition.description;
     }
     if (definition.value === 'OP_RETURN') {

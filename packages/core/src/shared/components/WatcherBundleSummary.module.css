@@ -4,12 +4,21 @@
     gap: var(--xc-space-3);
 }
 
+.phases {
+    composes: card from '../../ui/Card.module.css';
+}
+
+.fees {
+    composes: card from '../../ui/Card.module.css';
+}
+
+.details {
+    composes: card from '../../ui/Card.module.css';
+}
+
 .phases,
 .fees,
 .details {
-    border: 1px solid var(--xc-border);
-    border-radius: var(--xc-radius-md);
-    background: var(--xc-card-bg);
     margin: 0;
     overflow: hidden;
 }
@@ -19,7 +28,7 @@
     align-items: center;
     gap: var(--xc-space-2);
     min-height: var(--xc-tap-min);
-    padding: var(--xc-space-2);
+    padding: var(--xc-space-2) 0;
 }
 
 .phase + .phase,
@@ -37,8 +46,8 @@
     height: 2.25rem;
     border: 1px solid var(--xc-border);
     border-radius: var(--xc-radius-sm);
-    background: color-mix(in srgb, var(--xc-accent) 8%, var(--xc-surface));
-    color: var(--xc-accent);
+    background: color-mix(in srgb, var(--xc-accent-primary) 8%, var(--xc-surface));
+    color: var(--xc-accent-primary);
 }
 
 .phaseIcon svg {
@@ -95,7 +104,7 @@
     display: flex;
     justify-content: space-between;
     gap: var(--xc-space-3);
-    padding: var(--xc-space-3);
+    padding: var(--xc-space-3) 0;
 }
 
 .fees dt,

@@ -258,6 +258,8 @@ const messages = {
     "screen.WatcherExport.fewestTrips": "أقل عمليات نقل",
     "screen.WatcherExport.handoffFormat": "تنسيق التسليم",
     "screen.WatcherExport.handoffHelp": "اختر حزمة واحدة لأقل عمليات نقل، أو صدّر الالتزام والكشف كملفي PSBT منفصلين.",
+    "screen.WatcherExport.networkHelp": "الشبكة التي تستخدمها هذه الحزمة. لا يمكن تغييرها لأن المعاملتين قد أُنشئتا لها بالفعل.",
+    "screen.WatcherExport.fromHelp": "العنوان الذي موّل هذه الحزمة. لا يمكن تغييره بعد إنشاء المعاملتين.",
     "screen.WatcherExport.oneBundle": "حزمة واحدة",
     "screen.WatcherExport.oneBundleHelp": "يحمل تسلسل مسح واحد كلتا المعاملتين.",
     "screen.WatcherExport.revealPhase": "الكشف",

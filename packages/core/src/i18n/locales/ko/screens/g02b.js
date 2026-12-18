@@ -258,6 +258,8 @@ const messages = {
     "screen.WatcherExport.fewestTrips": "최소 전송",
     "screen.WatcherExport.handoffFormat": "전달 형식",
     "screen.WatcherExport.handoffHelp": "전달 횟수가 가장 적은 하나의 번들을 선택하거나 커밋과 리빌을 별도의 PSBT 파일로 내보내세요.",
+    "screen.WatcherExport.networkHelp": "이 묶음이 사용하는 네트워크입니다. 두 거래가 이미 이 네트워크에 맞게 만들어져 있어 변경할 수 없습니다.",
+    "screen.WatcherExport.fromHelp": "이 묶음에 자금을 제공한 주소입니다. 거래가 만들어진 뒤에는 변경할 수 없습니다.",
     "screen.WatcherExport.oneBundle": "번들 하나",
     "screen.WatcherExport.oneBundleHelp": "한 번의 스캔 시퀀스에 두 트랜잭션이 모두 포함됩니다.",
     "screen.WatcherExport.revealPhase": "리빌",

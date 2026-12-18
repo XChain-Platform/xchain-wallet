@@ -183,7 +183,8 @@ function normalizeSignedArtifact(artifact, expectedPsbtHex) {
     }
     if (input.txHex) {
         const rawTx = Transaction.fromHex(input.txHex);
-        if (signedTx && signedTx.toHex() !== rawTx.toHex()) {
+        if (signedTx
+            && signedTx.toBuffer().toString('hex') !== rawTx.toBuffer().toString('hex')) {
             throw new Error('Signed watcher bundle contains conflicting transaction formats.');
         }
         signedTx = rawTx;
@@ -197,7 +198,7 @@ function normalizeSignedArtifact(artifact, expectedPsbtHex) {
     }
     return {
         signedPsbtHex: input.signedPsbtHex,
-        txHex: signedTx.toHex(),
+        txHex: signedTx.toBuffer().toString('hex'),
         txid,
     };
 }

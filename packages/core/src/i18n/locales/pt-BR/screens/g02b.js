@@ -258,6 +258,8 @@ const messages = {
     "screen.WatcherExport.fewestTrips": "Menos viagens",
     "screen.WatcherExport.handoffFormat": "Formato de entrega",
     "screen.WatcherExport.handoffHelp": "Escolha um pacote para fazer menos viagens ou exporte o compromisso e a revelação como arquivos PSBT separados.",
+    "screen.WatcherExport.networkHelp": "A rede usada por este pacote. Ela não pode ser alterada porque as duas transações já foram criadas para essa rede.",
+    "screen.WatcherExport.fromHelp": "O endereço que financiou este pacote. Ele não pode ser alterado depois que as transações forem criadas.",
     "screen.WatcherExport.oneBundle": "Um pacote",
     "screen.WatcherExport.oneBundleHelp": "Uma sequência de leitura leva as duas transações.",
     "screen.WatcherExport.revealPhase": "Revelação",

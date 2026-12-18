@@ -251,6 +251,8 @@ const messages = {
     "screen.WatcherExport.fewestTrips": "最少の受け渡し",
     "screen.WatcherExport.handoffFormat": "受け渡し形式",
     "screen.WatcherExport.handoffHelp": "受け渡し回数が少ない1つのバンドル、またはコミットとリビールを別々のPSBTファイルとして書き出します。",
+    "screen.WatcherExport.networkHelp": "このバンドルで使用するネットワークです。両方のトランザクションがすでにこのネットワーク向けに作成されているため変更できません。",
+    "screen.WatcherExport.fromHelp": "このバンドルに資金を提供したアドレスです。トランザクションの作成後は変更できません。",
     "screen.WatcherExport.oneBundle": "1つのバンドル",
     "screen.WatcherExport.oneBundleHelp": "1つのスキャンシーケンスに両方のトランザクションが入ります。",
     "screen.WatcherExport.revealPhase": "リビール",

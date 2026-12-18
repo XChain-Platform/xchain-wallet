@@ -45,17 +45,17 @@ describe('EncodingField', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
         const options = screen.getAllByRole('option');
-        const labels = ['Automatic', 'OP_RETURN', 'P2SH', 'SegWit (P2WSH)', 'Multisig', 'Taproot'];
+        const labels = ['Automatic', 'Data output', 'P2SH', 'SegWit (P2WSH)', 'Multisig', 'Taproot'];
         expect(options.map((option, index) => option.textContent?.startsWith(labels[index])))
             .toEqual([true, true, true, true, true, true]);
         expect(options.map((option) => option.querySelector('[data-encoding-description]')?.textContent))
             .toEqual([
-                'The wallet picks, as today (now OP_RETURN)',
+                'The wallet picks, as today (now Data output)',
                 'One transaction, up to 80 bytes. (this send is 41)',
                 'Two transactions.',
                 'Two transactions, smaller than P2SH.',
-                'One transaction, a little bigger than OP_RETURN.',
-                'Two transactions, cheapest for large payloads.',
+                'One transaction, a little bigger than the 80-byte method.',
+                'Two transactions, cheapest for large actions.',
             ]);
         for (const option of options) {
             expect(option.querySelector('[data-encoding-cost]')).toHaveTextContent(/ BTC$/);
@@ -75,7 +75,7 @@ describe('EncodingField', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
         expect(screen.getByRole('option', { name: /^Automatic/ }))
-            .toHaveTextContent('The wallet picks, as today (now OP_RETURN)');
+            .toHaveTextContent('The wallet picks, as today (now Data output)');
 
         rerender(
             <EncodingField
@@ -121,7 +121,7 @@ describe('EncodingField', () => {
         }
     });
 
-    it('shows the current payload byte count on OP_RETURN', () => {
+    it('shows the current action byte count on Data output', () => {
         render(
             <EncodingField
                 value={ENCODING_AUTOMATIC}
@@ -133,7 +133,7 @@ describe('EncodingField', () => {
         );
 
         fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
-        expect(screen.getByRole('option', { name: /^OP_RETURN/ }))
+        expect(screen.getByRole('option', { name: /^Data output/ }))
             .toHaveTextContent('One transaction, up to 80 bytes. (this send is 41)');
     });
 

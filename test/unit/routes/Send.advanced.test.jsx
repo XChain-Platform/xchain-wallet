@@ -199,7 +199,7 @@ describe('Send advanced choices', () => {
     });
 
     it.each([
-        ['OP_RETURN', /^OP_RETURN/],
+        ['OP_RETURN', /^Data output/],
         ['P2SH', /^P2SH/],
         ['P2WSH', /^SegWit/],
         ['MULTISIGN', /^Multisig/],

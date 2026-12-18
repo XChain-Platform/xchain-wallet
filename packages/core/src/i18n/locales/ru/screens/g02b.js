@@ -258,6 +258,8 @@ const messages = {
     "screen.WatcherExport.fewestTrips": "Меньше переносов",
     "screen.WatcherExport.handoffFormat": "Формат передачи",
     "screen.WatcherExport.handoffHelp": "Выберите один пакет для меньшего числа переносов или экспортируйте фиксацию и раскрытие отдельными файлами PSBT.",
+    "screen.WatcherExport.networkHelp": "Сеть, которую использует этот пакет. Ее нельзя изменить, потому что обе транзакции уже созданы для нее.",
+    "screen.WatcherExport.fromHelp": "Адрес, с которого оплачен этот пакет. Его нельзя изменить после создания транзакций.",
     "screen.WatcherExport.oneBundle": "Один пакет",
     "screen.WatcherExport.oneBundleHelp": "Одна последовательность сканирования содержит обе транзакции.",
     "screen.WatcherExport.revealPhase": "Раскрытие",

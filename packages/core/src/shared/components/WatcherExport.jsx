@@ -18,7 +18,7 @@
 
 import { useMemo, useState } from 'react';
 import { AnimatedQrFrames, Icon, IconSelect, StatusMessage } from '../../ui/index.js';
-import { Button, Tabs } from '../../ui/index.js';
+import { Button } from '../../ui/index.js';
 import { CopyButton, Textarea } from '../../ui/index.js';
 import { AddressText } from '../../ui/index.js';
 import { encodeXcwChunks } from '../../uri/psbtQr.js';
@@ -29,7 +29,6 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/screens/g02b.js';
-import '../../i18n/locales/en/ui.js';
 import { encodeWatcherBundle } from '../../flows/watcherPsbtBundle.js';
 import { WatcherBundleFees, WatcherBundleSummary } from './WatcherBundleSummary.jsx';
 import { FormSection, FromSection } from './formStandard/index.js';
@@ -66,7 +65,9 @@ function WatcherBundleExport({
                 chainIds={[result.bundle.chainId]}
                 chainRegistry={chainRegistry}
                 lockNetwork
+                networkHelp={t('screen.WatcherExport.networkHelp')}
                 address={result.fromAddress || null}
+                addressHelp={t('screen.WatcherExport.fromHelp')}
             />
             <FormSection
                 id="watcher-bundle"
@@ -92,7 +93,7 @@ function WatcherBundleExport({
                     />
                     <Button
                         variant="secondary"
-                        icon={<Icon.DownloadIcon />}
+                        icon={<Icon.SaveIcon />}
                         onClick={() => saveWatcherFile(
                             handoffFormat === 'bundle'
                                 ? 'xchain-watcher-bundle.xcw'
@@ -105,37 +106,35 @@ function WatcherBundleExport({
                 </div>
             </FormSection>
             <WatcherBundleFees bundle={result.bundle} formatNativeFee={formatNativeFee} />
-            <details className={styles.advanced}>
-                <summary>
-                    <Icon.GearIcon />
-                    <span>{t('send.advanced', undefined, 'Advanced')}</span>
-                    <span className={styles.optional}>{t('ui.field.optional', undefined, 'Optional')}</span>
-                    <span className={styles.advancedChevron} aria-hidden="true"><Icon.ChevronDownIcon /></span>
-                </summary>
-                <div className={styles.advancedBody}>
-                    <IconSelect
-                        label={t('screen.WatcherExport.handoffFormat', undefined, 'Hand-off format')}
-                        help={t('screen.WatcherExport.handoffHelp', undefined, 'Choose one bundle for the fewest trips, or export the commit and reveal as separate PSBT files.')}
-                        value={handoffFormat}
-                        onChange={(next) => { setHandoffFormat(next); setBundlePhase('commit'); }}
-                        options={[
-                            {
-                                value: 'bundle',
-                                text: t('screen.WatcherExport.oneBundle', undefined, 'One bundle'),
-                                label: <span className={styles.optionLabel}>{t('screen.WatcherExport.oneBundle', undefined, 'One bundle')} <span className={styles.tripPill}>{t('screen.WatcherExport.fewestTrips', undefined, 'Fewest trips')}</span></span>,
-                                icon: <Icon.DocumentIcon />,
-                                sub: t('screen.WatcherExport.oneBundleHelp', undefined, 'One scan sequence carries both transactions.'),
-                            },
-                            {
-                                value: 'separate',
-                                label: t('screen.WatcherExport.twoPsbts', undefined, 'Two PSBTs'),
-                                icon: <Icon.ForkIcon />,
-                                sub: t('screen.WatcherExport.twoPsbtsHelp', undefined, 'Export commit first, then reveal.'),
-                            },
-                        ]}
-                    />
-                </div>
-            </details>
+            <FormSection
+                id="watcher-export-advanced"
+                title={t('send.advanced', undefined, 'Advanced')}
+                icon={Icon.GearIcon}
+                optional
+                summary={t('send.advanced.summaryDefault', undefined, 'Default')}
+            >
+                <IconSelect
+                    label={t('screen.WatcherExport.handoffFormat', undefined, 'Hand-off format')}
+                    help={t('screen.WatcherExport.handoffHelp', undefined, 'Choose one bundle for the fewest trips, or export the commit and reveal as separate PSBT files.')}
+                    value={handoffFormat}
+                    onChange={(next) => { setHandoffFormat(next); setBundlePhase('commit'); }}
+                    options={[
+                        {
+                            value: 'bundle',
+                            text: t('screen.WatcherExport.oneBundle', undefined, 'One bundle'),
+                            label: <span className={styles.optionLabel}>{t('screen.WatcherExport.oneBundle', undefined, 'One bundle')} <span className={styles.tripPill}>{t('screen.WatcherExport.fewestTrips', undefined, 'Fewest trips')}</span></span>,
+                            icon: <Icon.DocumentIcon />,
+                            sub: t('screen.WatcherExport.oneBundleHelp', undefined, 'One scan sequence carries both transactions.'),
+                        },
+                        {
+                            value: 'separate',
+                            label: t('screen.WatcherExport.twoPsbts', undefined, 'Two PSBTs'),
+                            icon: <Icon.ForkIcon />,
+                            sub: t('screen.WatcherExport.twoPsbtsHelp', undefined, 'Export commit first, then reveal.'),
+                        },
+                    ]}
+                />
+            </FormSection>
         </div>
     );
 }
@@ -242,16 +241,6 @@ export function WatcherExport({ result }) {
                     )}
                 />
             </div>
-            {result?.bundle && handoffFormat === 'separate' ? (
-                <Tabs
-                    value={bundlePhase}
-                    onChange={setBundlePhase}
-                    items={[
-                        { id: 'commit', label: t('screen.WatcherExport.commitPhase', undefined, 'Commit'), icon: <Icon.LockIcon /> },
-                        { id: 'reveal', label: t('screen.WatcherExport.revealPhase', undefined, 'Reveal'), icon: <Icon.UnlockIcon /> },
-                    ]}
-                />
-            ) : null}
             <div className={styles.successTxidBlock}>
                 {/* The themed dropdown with an icon per option, never radios (G119). */}
                 <IconSelect
@@ -288,52 +277,6 @@ export function WatcherExport({ result }) {
                         />
                     </details>
                 </>
-            ) : null}
-            {result?.bundle ? (
-                <Button
-                    variant="secondary"
-                    block
-                    icon={<Icon.DownloadIcon />}
-                    onClick={() => saveWatcherFile(
-                        handoffFormat === 'bundle'
-                            ? 'xchain-watcher-bundle.xcw'
-                            : `xchain-${bundlePhase}.psbt`,
-                        exportValue,
-                    )}
-                >
-                    {t('screen.WatcherExport.saveFile', undefined, 'Save File')}
-                </Button>
-            ) : null}
-            {result?.bundle ? (
-                <details className={styles.advanced}>
-                    <summary>
-                        <Icon.GearIcon />
-                        <span>{t('send.advanced', undefined, 'Advanced')}</span>
-                        <span className={styles.optional}>{t('ui.field.optional', undefined, 'Optional')}</span>
-                    </summary>
-                    <div className={styles.advancedBody}>
-                        <IconSelect
-                            label={t('screen.WatcherExport.handoffFormat', undefined, 'Hand-off format')}
-                            help={t('screen.WatcherExport.handoffHelp', undefined, 'Choose one bundle for the fewest trips, or export the commit and reveal as separate PSBT files.')}
-                            value={handoffFormat}
-                            onChange={(next) => { setHandoffFormat(next); setBundlePhase('commit'); }}
-                            options={[
-                                {
-                                    value: 'bundle',
-                                    label: t('screen.WatcherExport.oneBundle', undefined, 'One bundle'),
-                                    icon: <Icon.DocumentIcon />,
-                                    sub: <span>{t('screen.WatcherExport.oneBundleHelp', undefined, 'One scan sequence carries both transactions.')} <span className={styles.tripPill}>{t('screen.WatcherExport.fewestTrips', undefined, 'Fewest trips')}</span></span>,
-                                },
-                                {
-                                    value: 'separate',
-                                    label: t('screen.WatcherExport.twoPsbts', undefined, 'Two PSBTs'),
-                                    icon: <Icon.ForkIcon />,
-                                    sub: t('screen.WatcherExport.twoPsbtsHelp', undefined, 'Export commit first, then reveal.'),
-                                },
-                            ]}
-                        />
-                    </div>
-                </details>
             ) : null}
         </div>
     );

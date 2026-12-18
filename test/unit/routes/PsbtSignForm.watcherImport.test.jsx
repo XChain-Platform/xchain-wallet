@@ -121,7 +121,7 @@ describe('watcher signed bundle import', () => {
         });
         fireEvent.click(screen.getByRole('button', { name: 'Import Signed Bundle' }));
 
-        await screen.findByRole('button', { name: 'Broadcast In Order' });
+        await screen.findByRole('button', { name: 'Broadcast in Order' });
         expect(onTitleChange).toHaveBeenLastCalledWith('Broadcast Bundle');
     });
 
@@ -134,7 +134,7 @@ describe('watcher signed bundle import', () => {
         });
         fireEvent.click(screen.getByRole('button', { name: 'Import Signed Bundle' }));
 
-        expect(await screen.findByRole('button', { name: 'Broadcast In Order' })).toBeTruthy();
+        expect(await screen.findByRole('button', { name: 'Broadcast in Order' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Transactions' })).toBeTruthy();
         expect(messaging.signWatcherBundleRequest).not.toHaveBeenCalled();
     });
@@ -150,7 +150,7 @@ describe('watcher signed bundle import', () => {
 
         fireEvent.change(input, { target: { value: signed.reveal.signedPsbtHex } });
         fireEvent.click(screen.getByRole('button', { name: 'Import Signed Bundle' }));
-        expect(await screen.findByRole('button', { name: 'Broadcast In Order' })).toBeTruthy();
+        expect(await screen.findByRole('button', { name: 'Broadcast in Order' })).toBeTruthy();
     });
 
     it('refuses an unsigned bundle with the watch-only message', async () => {
