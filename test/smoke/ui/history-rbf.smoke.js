@@ -32,7 +32,7 @@ const histCss = readFileSync(
 
 assert.match(
     histSrc,
-    /import \{[\s\S]*isEntryReplaceable[\s\S]*isReplaceCallAvailable[\s\S]*replaceFromHistoryEntry[\s\S]*\} from '\.\.\/\.\.\/flows\/rbfReplace\.js'/,
+    /import \{[\s\S]*isEntryReplaceable[\s\S]*isCpfpCallAvailable[\s\S]*isReplaceCallAvailable[\s\S]*replaceFromHistoryEntry[\s\S]*\} from '\.\.\/\.\.\/flows\/rbfReplace\.js'/,
     'imports the rbfReplace flow primitives',
 );
 assert.match(
@@ -53,10 +53,27 @@ assert.match(
 );
 assert.match(
     histSrc,
-    /const available = Boolean\(walletModeReady && !isWatcherMode && isReplaceCallAvailable\(messaging\)\s*&& replaceable\.ok && !entry\?\.pending\?\.replaced\);/,
-    'Speed up and Cancel require a known signing mode, a shell replacement call, and a replaceable entry',
+    /const baseAvailable = walletModeReady && !isWatcherMode && !entry\?\.pending\?\.replaced;/,
+    'Speed up and Cancel require a known signing mode and an unreplaced entry',
 );
-assert.match(histSrc, /if \(rbf\.available\) \{/, 'the inline card offers them only when the hook does');
+assert.match(
+    histSrc,
+    /const canSpeedUp = Boolean\(baseAvailable && replaceable\.canSpeedUp && \(\s*isCpfpCallAvailable\(messaging\)\s*\|\| \(replaceable\.canCancel && isReplaceCallAvailable\(messaging\)\)\s*\)\);/,
+    'Speed up accepts the CPFP call or the RBF replacement call allowed by the verdict',
+);
+assert.match(
+    histSrc,
+    /const canCancel = Boolean\(baseAvailable && replaceable\.canCancel && isReplaceCallAvailable\(messaging\)\);/,
+    'Cancel requires its separate verdict and the RBF replacement call',
+);
+assert.match(histSrc, /const available = canCancel;/, 'the legacy available alias follows only the Cancel verdict');
+assert.match(histSrc, /if \(rbf\.canSpeedUp\) \{/, 'the inline card offers Speed up only when its hook verdict allows it');
+assert.match(histSrc, /if \(rbf\.available\) \{/, 'the inline card offers Cancel only when its hook verdict allows it');
+assert.match(
+    histSrc,
+    /return \{ available, canSpeedUp, canCancel, busy, error, done, run, modal, networkAvailable \};/,
+    'the hook exposes both action verdicts to the inline card',
+);
 
 // --- RbfActions component shape --------------------------------------
 
@@ -67,7 +84,26 @@ assert.match(
     /replaceFromHistoryEntry\(\{[\s\S]{0,240}?messaging,[\s\S]{0,240}?entry,[\s\S]{0,240}?strategy,[\s\S]{0,240}?walletId,[\s\S]{0,240}?descriptor,/,
     'flow invocation wires entry and strategy',
 );
-assert.match(histSrc, /actionCancelAcknowledged: true/, 'an XChain cancel forwards explicit acknowledgement');
+assert.match(
+    histSrc,
+    /const carriesXChainAction = entryCarriesXChainAction\(entry, \{ descriptor \}\);/,
+    'the hook detects when Cancel would discard an XChain action',
+);
+assert.match(
+    histSrc,
+    /\.\.\.\(strategy === 'cancel' && carriesXChainAction\s*\? \{ actionCancelAcknowledged: true \}\s*: \{\}\),/,
+    'an XChain cancel forwards explicit action-loss acknowledgement',
+);
+assert.match(
+    histSrc,
+    /const cpfpLine = quote\?\.method === 'cpfp'[\s\S]{0,320}?cpfpFollowUp/,
+    'a CPFP quote adds the follow-up payment explanation',
+);
+assert.match(
+    histSrc,
+    /forceCpfp: quote\?\.method === 'cpfp'/,
+    'a CPFP preview keeps the final Speed up submission on the CPFP path',
+);
 assert.match(histSrc, /Speed up/, 'speed-up button label');
 assert.match(histSrc, /Cancel/, 'cancel button label');
 // They are rows of the card's Actions tab (G101), Cancel in the danger tone.

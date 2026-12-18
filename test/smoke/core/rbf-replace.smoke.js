@@ -31,49 +31,77 @@ assert.match(isEntryReplaceable({}).reason, /entry/i);
 
 assert.deepEqual(
     isEntryReplaceable({ blockIndex: 100, action: 'SEND', txHash: 'abc' }),
-    { ok: false, reason: 'Already confirmed.' },
+    { ok: false, canSpeedUp: false, canCancel: false, reason: 'Already confirmed.' },
 );
 
 assert.deepEqual(
     isEntryReplaceable({ blockIndex: 0, action: 'SEND', txHash: '' }),
-    { ok: false, reason: 'No transaction hash on this entry.' },
+    { ok: false, canSpeedUp: false, canCancel: false, reason: 'No transaction hash on this entry.' },
 );
 
-assert.match(
-    isEntryReplaceable({ blockIndex: 0, action: 'ISSUE', txHash: 'abc' }).reason,
-    /can't have their fee raised/,
+assert.deepEqual(
+    isEntryReplaceable({
+        blockIndex: 0,
+        action: 'ISSUE',
+        txHash: 'abc',
+        pending: { rbf: true },
+    }, btc),
+    { ok: true, canSpeedUp: true, canCancel: true },
 );
 
 const ok = isEntryReplaceable({ blockIndex: 0, action: 'SEND', txHash: 'abc', pending: { rbf: true } }, btc);
-assert.equal(ok.ok, true);
+assert.deepEqual(ok, { ok: true, canSpeedUp: true, canCancel: true });
 
 assert.deepEqual(
     isEntryReplaceable({ blockIndex: 0, action: 'SEND', txHash: 'abc', pending: { rbf: false } }, btc),
-    { ok: false, reason: 'This transaction did not allow fee replacement.' },
+    {
+        ok: false,
+        canSpeedUp: false,
+        canCancel: false,
+        reason: 'This transaction did not allow fee replacement.',
+    },
 );
-assert.equal(
-    isEntryReplaceable({ blockIndex: 0, action: 'SEND', txHash: 'abc', pending: { rbf: null } }, btc).ok,
-    false,
+assert.deepEqual(
+    isEntryReplaceable({
+        blockIndex: 0,
+        action: 'SEND',
+        txHash: 'abc',
+        pending: { rbf: false, hasWalletChange: true },
+    }, btc),
+    { ok: true, canSpeedUp: true, canCancel: false },
 );
-assert.equal(
-    isEntryReplaceable({ blockIndex: 0, action: 'SEND', txHash: 'abc', pending: { rbf: true, failed: true } }, btc).ok,
-    false,
+assert.deepEqual(
+    isEntryReplaceable({ blockIndex: 0, action: 'SEND', txHash: 'abc', pending: { rbf: null } }, btc),
+    {
+        ok: false,
+        canSpeedUp: false,
+        canCancel: false,
+        reason: 'This transaction did not allow fee replacement.',
+    },
+);
+assert.deepEqual(
+    isEntryReplaceable({ blockIndex: 0, action: 'SEND', txHash: 'abc', pending: { rbf: true, failed: true } }, btc),
+    {
+        ok: false,
+        canSpeedUp: false,
+        canCancel: false,
+        reason: 'This transaction did not allow fee replacement.',
+    },
 );
 
-// Fee bump is offered only for sends; other action transactions may have
-// signing semantics that a rate-only replacement must not reinterpret.
+// Keep action carriers replaceable; require Cancel acknowledgement before submission.
 for (const action of ['SWEEP', 'DISPENSE', 'DIVIDEND', 'AIRDROP', 'EXECUTE', 'DEPOSIT', 'WITHDRAW']) {
-    assert.equal(
-        isEntryReplaceable({ blockIndex: 0, action, txHash: 'abc', pending: { rbf: true } }, btc).ok,
-        false,
-        `${action} is not offered replacement`,
+    assert.deepEqual(
+        isEntryReplaceable({ blockIndex: 0, action, txHash: 'abc', pending: { rbf: true } }, btc),
+        { ok: true, canSpeedUp: true, canCancel: true },
+        `${action} has both replacement verdicts`,
     );
 }
 
 // Case-insensitive action
-assert.equal(
-    isEntryReplaceable({ blockIndex: 0, action: 'send', txHash: 'abc', pending: { rbf: true } }, btc).ok,
-    true,
+assert.deepEqual(
+    isEntryReplaceable({ blockIndex: 0, action: 'send', txHash: 'abc', pending: { rbf: true } }, btc),
+    { ok: true, canSpeedUp: true, canCancel: true },
 );
 
 // The descriptor's rbfSupported cap: Dogecoin declares false, and a missing
@@ -83,15 +111,28 @@ assert.deepEqual(
         { blockIndex: 0, action: 'SEND', txHash: 'abc', chainId: 'dogecoin-mainnet', pending: { rbf: true } },
         { descriptor: registry.get('dogecoin-mainnet') },
     ),
-    { ok: false, reason: "Changing the network fee later isn't supported on Dogecoin." },
+    {
+        ok: false,
+        canSpeedUp: false,
+        canCancel: false,
+        reason: 'This transaction did not allow fee replacement.',
+    },
 );
-assert.equal(isEntryReplaceable({ blockIndex: 0, action: 'SEND', txHash: 'abc' }).ok, false);
-assert.equal(
+assert.deepEqual(
+    isEntryReplaceable({ blockIndex: 0, action: 'SEND', txHash: 'abc' }),
+    {
+        ok: false,
+        canSpeedUp: false,
+        canCancel: false,
+        reason: "Changing the network fee later isn't supported on this chain.",
+    },
+);
+assert.deepEqual(
     isEntryReplaceable(
         { blockIndex: 0, action: 'SEND', txHash: 'abc', pending: { rbf: true } },
         { descriptor: registry.get('litecoin-mainnet') },
-    ).ok,
-    true,
+    ),
+    { ok: true, canSpeedUp: true, canCancel: true },
 );
 
 // --- sendRbfRequest -----------------------------------------------------
@@ -179,5 +220,54 @@ assert.equal(captured.originalTxHash, 'orig123');
 assert.equal(captured.chainId, 'bitcoin-mainnet');
 assert.equal(captured.strategy, 'cancel');
 assert.equal(captured.walletId, 'w1');
+
+const actionEntry = {
+    blockIndex: 0,
+    action: 'DISPENSE',
+    txHash: 'action123',
+    chainId: 'bitcoin-mainnet',
+    pending: { rbf: true },
+};
+await assert.rejects(
+    () => replaceFromHistoryEntry({
+        messaging: fakeMessaging,
+        entry: actionEntry,
+        strategy: 'cancel',
+        descriptor: btc.descriptor,
+    }),
+    /requires explicit acknowledgement/,
+    'action Cancel refuses to discard the carrier without acknowledgement',
+);
+await replaceFromHistoryEntry({
+    messaging: fakeMessaging,
+    entry: actionEntry,
+    strategy: 'cancel',
+    descriptor: btc.descriptor,
+    actionCancelAcknowledged: true,
+});
+assert.equal(captured.acknowledgeActionLoss, true);
+
+let capturedCpfp = null;
+const cpfpResult = await replaceFromHistoryEntry({
+    messaging: {
+        cpfpTx: async (req) => {
+            capturedCpfp = req;
+            return { replacementTxHash: 'child123', method: 'cpfp' };
+        },
+    },
+    entry: {
+        blockIndex: 0,
+        action: 'SEND',
+        txHash: 'parent123',
+        chainId: 'bitcoin-mainnet',
+        pending: { rbf: false, hasWalletChange: true },
+    },
+    strategy: 'speedup',
+    walletId: 'w1',
+    descriptor: btc.descriptor,
+});
+assert.equal(cpfpResult.method, 'cpfp');
+assert.equal(capturedCpfp.txid, 'parent123');
+assert.equal(capturedCpfp.walletId, 'w1');
 
 console.log('rbf-replace smoke OK');
