@@ -64,9 +64,10 @@ assert.match(histSrc, /async function run\(strategy\)/, 'the hook runs one strat
 assert.match(histSrc, /useMessaging\(\)/, 'reads messaging from hook');
 assert.match(
     histSrc,
-    /replaceFromHistoryEntry\(\{ messaging, entry, strategy, walletId, descriptor \}\)/,
-    'flow invocation wires entry + strategy',
+    /replaceFromHistoryEntry\(\{[\s\S]{0,240}?messaging,[\s\S]{0,240}?entry,[\s\S]{0,240}?strategy,[\s\S]{0,240}?walletId,[\s\S]{0,240}?descriptor,/,
+    'flow invocation wires entry and strategy',
 );
+assert.match(histSrc, /actionCancelAcknowledged: true/, 'an XChain cancel forwards explicit acknowledgement');
 assert.match(histSrc, /Speed up/, 'speed-up button label');
 assert.match(histSrc, /Cancel/, 'cancel button label');
 // They are rows of the card's Actions tab (G101), Cancel in the danger tone.

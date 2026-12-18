@@ -264,6 +264,7 @@ export {
 export {
     isEntryReplaceable,
     isReplaceCallAvailable,
+    entryCarriesXChainAction,
     sendRbfRequest,
     replaceFromHistoryEntry,
     cancelUndoSnapshot,

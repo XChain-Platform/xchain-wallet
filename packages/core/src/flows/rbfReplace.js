@@ -31,6 +31,7 @@
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/flows.js';
 import '../i18n/locales/en/send.js';
+import { tickerForCoin, tickerForDescriptor } from '../registry/coinTicker.js';
 
 const activeBroadcasts = new WeakMap();
 
@@ -138,6 +139,28 @@ export function isEntryReplaceable(entry, { descriptor } = {}) {
 }
 
 /**
+ * Detect whether cancelling this entry would discard an XChain action carrier.
+ *
+ * @param {any} entry
+ * @param {{ descriptor?: { coin?: string, nativeTicker?: string } | null }} [opts]
+ * @returns {boolean}
+ */
+export function entryCarriesXChainAction(entry, { descriptor } = {}) {
+    const pendingData = entry?.pending?.data;
+    const rawData = entry?.raw?.data;
+    if ((typeof pendingData === 'string' && pendingData.trim() !== '')
+        || (typeof rawData === 'string' && rawData.trim() !== '')) return true;
+
+    const action = String(entry?.action || '').trim().toUpperCase();
+    if (action && action !== 'SEND' && action !== 'RECEIVE') return true;
+
+    const tick = String(entry?.raw?.tick ?? entry?.tick ?? '').trim().toUpperCase();
+    const chainCoin = String(entry?.chainId || '').split('-', 1)[0];
+    const nativeTicker = (tickerForDescriptor(descriptor) || tickerForCoin(chainCoin)).toUpperCase();
+    return Boolean(tick && nativeTicker && tick !== nativeTicker);
+}
+
+/**
  * Send the replacement request through the shell's messaging layer.
  *
  * @param {object} opts
@@ -213,11 +236,13 @@ export async function sendRbfRequest({ messaging, request } = {}) {
 /**
  * Convenience wrapper: validate the entry, build the request, send it.
  *
- * @param {{ messaging: any, entry: any, strategy: 'speedup' | 'cancel', walletId?: string, feeRate?: string, descriptor?: object | null, preview?: boolean }} opts
+ * @param {{ messaging: any, entry: any, strategy: 'speedup' | 'cancel', walletId?: string, feeRate?: string, descriptor?: object | null, preview?: boolean, actionCancelAcknowledged?: boolean }} opts
  *   `descriptor` is the registry descriptor of `entry.chainId`, as `isEntryReplaceable` takes it
  * @returns {Promise<RbfResult>}
  */
-export async function replaceFromHistoryEntry({ messaging, entry, strategy, walletId, feeRate, descriptor, preview } = {}) {
+export async function replaceFromHistoryEntry({
+    messaging, entry, strategy, walletId, feeRate, descriptor, preview, actionCancelAcknowledged,
+} = {}) {
     const request = {
         chainId: entry?.chainId,
         originalTxHash: entry?.txHash,
@@ -231,6 +256,13 @@ export async function replaceFromHistoryEntry({ messaging, entry, strategy, wall
     if (!isReplaceCallAvailable(messaging)) return sendRbfRequest({ messaging, request });
     const check = isEntryReplaceable(entry, { descriptor });
     if (!check.ok) throw new RbfInvalidEntryError(check.reason);
+    if (strategy === 'cancel' && preview !== true
+        && entryCarriesXChainAction(entry, { descriptor })
+        && actionCancelAcknowledged !== true) {
+        throw new RbfInvalidEntryError(
+            'replaceTx: cancelling an XChain action requires explicit acknowledgement',
+        );
+    }
     return sendRbfRequest({ messaging, request });
 }
 
