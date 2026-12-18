@@ -28,16 +28,22 @@
     border-top: 1px solid var(--xc-border);
 }
 
-.phaseIcon,
-.phase > svg {
-    flex: 0 0 auto;
+.phaseIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 2.25rem;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--xc-border);
+    border-radius: var(--xc-radius-sm);
+    background: color-mix(in srgb, var(--xc-accent) 8%, var(--xc-surface));
     color: var(--xc-accent);
 }
 
-.phaseIcon svg,
-.phase > svg {
-    width: 1rem;
-    height: 1rem;
+.phaseIcon svg {
+    width: 1.25rem;
+    height: 1.25rem;
 }
 
 .phaseText {
@@ -52,15 +58,6 @@
 .phaseText strong {
     color: var(--xc-text);
     font-size: var(--xc-text-sm);
-}
-
-.state {
-    flex: 0 0 auto;
-    border: 1px solid var(--xc-border);
-    border-radius: var(--xc-radius-pill);
-    padding: 0.05rem 0.4rem;
-    color: var(--xc-text-muted);
-    font-size: var(--xc-text-xs);
 }
 
 .fees > div,

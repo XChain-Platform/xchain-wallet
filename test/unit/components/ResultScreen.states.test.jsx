@@ -113,7 +113,7 @@ describe('ResultScreen states', () => {
             onDone={() => {}}
         />);
 
-        expect(screen.getByTestId('result-screen-notice').textContent).toContain('Export Bundle');
+        expect(screen.getByTestId('result-screen-notice').textContent).not.toContain('Export Bundle');
         expect(screen.getByRole('button', { name: 'Copy Bundle' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Save File' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Import Signed Bundle' })).toBeTruthy();

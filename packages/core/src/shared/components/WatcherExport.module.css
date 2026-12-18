@@ -122,6 +122,15 @@
     margin-inline-start: auto;
 }
 
+.advancedChevron {
+    display: inline-flex;
+    transition: transform 120ms ease;
+}
+
+.advanced[open] .advancedChevron {
+    transform: rotate(180deg);
+}
+
 .bundleActions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

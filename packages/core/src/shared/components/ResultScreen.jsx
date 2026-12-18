@@ -41,6 +41,7 @@ import {
 } from '../utils/submitFailureMessage.js';
 import { useToast } from './ToastHost.jsx';
 import { WatcherExport } from './WatcherExport.jsx';
+import { PsbtSignForm } from '../routes/PsbtSignForm.jsx';
 import styles from './ResultScreen.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
@@ -100,6 +101,7 @@ function SignedNotBroadcastScreen({ onDone, title = SIGNED_NOT_BROADCAST_TITLE, 
 
 function UnsignedScreen({ result, onBuildAnother, onSendAnother, onDone, title }) {
     const { announce } = useToast();
+    const [importingBundle, setImportingBundle] = useState(false);
     const bundle = Boolean(result?.bundle);
     const heading = bundle
         ? t('screen.WatcherExport.exportBundle', undefined, 'Export Bundle')
@@ -108,16 +110,24 @@ function UnsignedScreen({ result, onBuildAnother, onSendAnother, onDone, title }
         announce(heading);
     }, [announce, heading]);
     const buildAnother = onBuildAnother || onSendAnother;
+    if (bundle && importingBundle) {
+        return (
+            <PsbtSignForm
+                onBack={() => setImportingBundle(false)}
+                initialWatcherResult={result}
+            />
+        );
+    }
     return (
         <>
-            <StatusMessage variant="info" title={heading} testId="result-screen-notice" keepsShellNotice>
+            <StatusMessage variant="info" title={bundle ? undefined : heading} testId="result-screen-notice" keepsShellNotice>
                 {bundle
                     ? t('screen.WatcherExport.bundleReady', undefined, 'Two transactions are ready. Sign the commit, then the reveal. Both are in this bundle.')
                     : t('components.watcherResultPanel.takeThisTransactionToYour')}
             </StatusMessage>
             <WatcherExport result={result} />
             {bundle ? (
-                <Button variant="success" block icon={<Icon.UploadIcon />} onClick={onDone}>
+                <Button variant="success" block icon={<Icon.UploadIcon />} onClick={() => setImportingBundle(true)}>
                     {t('screen.WatcherExport.importSignedBundle', undefined, 'Import Signed Bundle')}
                 </Button>
             ) : (

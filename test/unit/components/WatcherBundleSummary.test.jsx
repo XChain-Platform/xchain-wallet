@@ -3,7 +3,10 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
-import { WatcherBundleSummary } from '../../../packages/core/src/shared/components/WatcherBundleSummary.jsx';
+import {
+    WatcherBundleFees,
+    WatcherBundleSummary,
+} from '../../../packages/core/src/shared/components/WatcherBundleSummary.jsx';
 
 afterEach(() => cleanup());
 
@@ -16,11 +19,14 @@ const BUNDLE = Object.freeze({
 
 describe('WatcherBundleSummary', () => {
     it('shows both export phases and the exact built fees', () => {
-        render(<WatcherBundleSummary bundle={BUNDLE} mode="export" />);
+        render(<>
+            <WatcherBundleSummary bundle={BUNDLE} mode="export" />
+            <WatcherBundleFees bundle={BUNDLE} />
+        </>);
 
         expect(screen.getByText('Phase 1: Commit')).toBeTruthy();
         expect(screen.getByText('Phase 2: Reveal')).toBeTruthy();
-        expect(screen.getAllByText('Unsigned')).toHaveLength(2);
+        expect(screen.queryByText('Unsigned')).toBeNull();
         expect(screen.getByText('Funds the carrier output. Goes out first.')).toBeTruthy();
         expect(screen.getByText('Spends the carrier and publishes the action.')).toBeTruthy();
         expect(screen.getByText('0.00001240 BTC')).toBeTruthy();

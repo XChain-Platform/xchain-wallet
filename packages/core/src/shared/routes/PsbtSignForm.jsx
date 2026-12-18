@@ -72,6 +72,7 @@ import '../../i18n/locales/en/routes.js';
 import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/actionDetail.js';
 import '../../i18n/locales/en/addressPreferences.js';
+import '../../i18n/locales/en/batch.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/hardwareConnect.js';
 import '../../i18n/locales/en/screens/pinned05b.js';
@@ -84,7 +85,7 @@ import { useDropZone } from '../hooks/useDropZone.js';
 import { FileField } from '../components/FileField.jsx';
 import { useSignerInfo } from '../hooks/useSignerInfo.js';
 import { useSettings } from '../hooks/useSettings.js';
-import { useWalletMode } from '../hooks/useWalletMode.js';
+import { useActiveWalletId, useWalletMode } from '../hooks/useWalletMode.js';
 import { useConfirmAction, isConfirmOpenPhase } from '../hooks/useConfirmAction.js';
 import { withAutoLockHold } from '../hooks/autoLockGuard.js';
 import {
@@ -130,7 +131,15 @@ import '../../i18n/locales/en/screens/g04.js';
 import '../../i18n/locales/en/screens/g11.js';
 import '../../i18n/locales/en/screens/g02b.js';
 import '../../i18n/locales/en/screens/pinned05.js';
-import { decodeWatcherBundle, isWatcherBundleInput } from '../../flows/watcherPsbtBundle.js';
+import {
+    decodeSignedWatcherBundle,
+    decodeWatcherBundle,
+    encodeWatcherBundle,
+    isSignedWatcherBundleInput,
+    isWatcherBundleInput,
+    matchSignedWatcherLeg,
+    validateSignedWatcherBundle,
+} from '../../flows/watcherPsbtBundle.js';
 import { WatcherBundleSummary } from '../components/WatcherBundleSummary.jsx';
 
 // Show fixed copy for every parse failure: the parse handler throws only
@@ -504,8 +513,10 @@ function ArtifactBlock({ label, copyLabel, value, testId }) {
  * @param {() => void} props.onBack
  * @param {string} [props.initialPsbt]: a transaction the shell already has, e.g. one just scanned off a QR. Seeds the paste box so the user does not have to fetch it again through the channel the scan replaced.
  */
-export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
+export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt, initialWatcherResult }) {
     const { messaging, shell } = useMessaging();
+    const activeWalletId = useActiveWalletId();
+    const walletId = requestedWalletId || activeWalletId;
     const signerReady = useSignerReady(walletId);
     const { isWatcherMode } = useWalletMode();
     const variant = screenVariantFor(shell);
@@ -567,24 +578,31 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
     const [broadcastUnsaved, setBroadcastUnsaved] = useState(false);
     const [signedWatcherBundle, setSignedWatcherBundle] = useState(/** @type {any | null} */ (null));
     const [bundlePhase, setBundlePhase] = useState('commit');
+    const [importedWatcherLegs, setImportedWatcherLegs] = useState({});
 
-    const watcherBundle = useMemo(() => {
+    const expectedWatcherBundle = useMemo(() => {
+        if (!initialWatcherResult?.bundle) return null;
+        try { return decodeWatcherBundle(encodeWatcherBundle(initialWatcherResult.bundle)); } catch { return null; }
+    }, [initialWatcherResult?.bundle]);
+    const pastedWatcherBundle = useMemo(() => {
         if (!isWatcherBundleInput(pasted)) return null;
         try { return decodeWatcherBundle(pasted); } catch { return null; }
     }, [pasted]);
+    const watcherBundle = expectedWatcherBundle || pastedWatcherBundle;
+    const isWatcherImport = isWatcherMode && Boolean(expectedWatcherBundle);
     const psbtHex = useMemo(
-        () => watcherBundle?.commitPsbtHex || normalizePsbtInput(pasted),
-        [pasted, watcherBundle],
+        () => isWatcherImport ? null : watcherBundle?.commitPsbtHex || normalizePsbtInput(pasted),
+        [isWatcherImport, pasted, watcherBundle],
     );
 
     // Keep decoder failures out of the UI and explain the detected input
     // shape in terms the user can act on.
     const inputError = useMemo(() => {
-        if (!pasted || psbtHex) return null;
+        if (!pasted || psbtHex || isWatcherImport) return null;
         const firstToken = pasted.trim().split(/\s+/)[0];
         return describeUnsupportedFormat(detectQrFrameFormat(firstToken))
             || psbtInputError(pasted);
-    }, [pasted, psbtHex]);
+    }, [isWatcherImport, pasted, psbtHex]);
 
     // §20.4 / Cluster E FOLLOWUP 4: camera QR scan. Four input shapes:
     //   • XCW: each frame accrues into an XCW collector; the wallet
@@ -627,6 +645,13 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 }
                 if (next.complete && next.psbt) {
                     const bundleText = new TextDecoder().decode(next.psbt);
+                    if (isSignedWatcherBundleInput(bundleText)) {
+                        setPasted(bundleText.trim());
+                        setScannerOpen(false);
+                        setScanProgress(null);
+                        if (error) setError(null);
+                        return createXcwCollector();
+                    }
                     if (isWatcherBundleInput(bundleText)) {
                         try {
                             decodeWatcherBundle(bundleText);
@@ -778,6 +803,20 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
         },
         disabled: busy,
         onFile: ({ file, content }) => {
+            if (isWatcherImport) {
+                const text = new TextDecoder().decode(content).replace(/^\uFEFF/, '').trim();
+                const imported = isSignedWatcherBundleInput(text) || isWatcherBundleInput(text)
+                    ? text
+                    : normalizePsbtFile(content);
+                if (!imported) {
+                    setError(t('screen.psbtSignForm.invalidSignedBundleFile', undefined, "This file doesn't contain a signed watcher bundle or signed PSBT."));
+                    return;
+                }
+                setPsbtFileName(file?.name || t('screen.psbtSignForm.signedBundle', undefined, 'Signed Bundle'), imported);
+                setPasted(imported);
+                if (error) setError(null);
+                return;
+            }
             const hex = normalizePsbtFile(content);
             if (!hex) {
                 setError(t('screen.psbtSignForm.invalidFile', undefined, "This file doesn't contain a valid PSBT, either as a binary file or as text code."));
@@ -801,6 +840,14 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
     // does not self-identify its chain, so this is a genuine default the
     // user can retarget, not a value derived from the PSBT itself.
     useEffect(() => {
+        if (isWatcherImport) {
+            setAddressesByChain({ [expectedWatcherBundle.chainId]: [] });
+            setActiveByChain({});
+            setChainId(expectedWatcherBundle.chainId);
+            setAddressId(null);
+            setLoadError(null);
+            return undefined;
+        }
         let cancelled = false;
         Promise.all([
             messaging.getAddressesByChain(walletId),
@@ -835,7 +882,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 if (!cancelled) setLoadError(readFailureMessage(err, t('screen.DelegateVoteForm.loadYourAddresses', undefined, 'load your addresses')));
             });
         return () => { cancelled = true; };
-    }, [walletId, messaging]);
+    }, [expectedWatcherBundle, isWatcherImport, walletId, messaging]);
 
     // Default to the same address Send and every action form start on:
     // the chain's active address, else the newest HD external, else the
@@ -860,6 +907,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
     // The same PSBT under a different chain's SDK can produce different
     // address attribution (e.g. testnet vs mainnet).
     useEffect(() => {
+        if (isWatcherImport) return undefined;
         if (!psbtHex || !chainId) {
             setDecomposed(null);
             setParseError(null);
@@ -905,7 +953,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             })
             .finally(() => { if (!cancelled) setParsing(false); });
         return () => { cancelled = true; };
-    }, [psbtHex, chainId, messaging]);
+    }, [isWatcherImport, psbtHex, chainId, messaging]);
 
     const chainIds = useMemo(() => {
         if (!addressesByChain) return [];
@@ -1083,10 +1131,68 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
         }
     }
 
+    function showImportedWatcherBundle(signed) {
+        const primary = signed.commit;
+        setSignedWatcherBundle(signed);
+        setBundlePhase('commit');
+        setSignedPsbtHex(primary.signedPsbtHex || '');
+        setSignedTxHex(primary.txHex);
+        setSignedTxid(primary.txid);
+        setBroadcastState('idle'); // i18n-ignore: internal state identifier
+        setBroadcastTxid('');
+        setBroadcastError(null);
+        setError(null);
+    }
+
+    function importSignedWatcherInput() {
+        if (!pasted.trim()) {
+            setCodeMissingAttempt((count) => count + 1);
+            setError(t('screen.psbtSignForm.signedBundleRequired', undefined, 'Paste a signed bundle or choose a signed PSBT file.'));
+            return;
+        }
+        if (isWatcherBundleInput(pasted)) {
+            setError(t('screen.psbtSignForm.watchOnly', undefined, "This watch-only wallet can't sign transactions. Move the unsigned transaction to your offline signer to sign it."));
+            return;
+        }
+        try {
+            if (isSignedWatcherBundleInput(pasted)) {
+                showImportedWatcherBundle(decodeSignedWatcherBundle(pasted, expectedWatcherBundle));
+                return;
+            }
+            const signedPsbtHex = normalizePsbtInput(pasted);
+            if (!signedPsbtHex) {
+                setError(t('screen.psbtSignForm.signedBundleInvalid', undefined, "This code isn't a complete signed watcher bundle."));
+                return;
+            }
+            const matched = matchSignedWatcherLeg({ bundle: expectedWatcherBundle, signedPsbtHex });
+            const next = { ...importedWatcherLegs, [matched.phase]: matched.artifact };
+            if (!next.commit || !next.reveal) {
+                setImportedWatcherLegs(next);
+                setPasted('');
+                setPsbtFileName('');
+                setError(null);
+                return;
+            }
+            showImportedWatcherBundle(validateSignedWatcherBundle({
+                bundle: expectedWatcherBundle,
+                signed: next,
+            }));
+        } catch (err) {
+            const message = String(err?.message || '');
+            setError(/does not match|different|transaction id/i.test(message)
+                ? t('screen.psbtSignForm.signedBundleMismatch', undefined, "This signed bundle doesn't match the exported bundle.")
+                : t('screen.psbtSignForm.signedBundleInvalid', undefined, "This code isn't a complete signed watcher bundle."));
+        }
+    }
+
     async function handleSubmit(event) {
         event.preventDefault();
         if (busy) return;
         setError(null);
+        if (isWatcherImport) {
+            importSignedWatcherInput();
+            return;
+        }
         const codeProblem = !pasted.trim()
             ? t('screen.psbtSignForm.codeRequired', undefined, 'Paste the transaction code or choose a .psbt file.')
             : inputError || (!psbtHex ? t('screen.psbtSignForm.codeInvalid', undefined, 'Paste a valid transaction code.') : null)
@@ -1183,7 +1289,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             : t('screen.psbtSignForm.title', undefined, 'Sign Transaction');
     const header = <PageHeader onBack={onBack} backDisabled={busy} title={screenTitle} />;
 
-    if (isWatcherMode) {
+    if (isWatcherMode && !isWatcherImport) {
         return (
             <Screen variant={variant} header={header}>
                 <ListPage>
@@ -1236,7 +1342,17 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
         };
         const body = (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--xc-space-3)' }}>
-                <div>
+                {signedWatcherBundle ? (
+                    <FromSection
+                        title={t('send.fields.from', undefined, 'From')}
+                        chainId={watcherBundle?.chainId || chainId}
+                        chainIds={[watcherBundle?.chainId || chainId]}
+                        chainRegistry={chainRegistry}
+                        lockNetwork
+                        address={initialWatcherResult?.fromAddress || selectedAddress?.address || null}
+                    />
+                ) : (
+                    <div>
                     <div style={{ color: 'var(--xc-text-muted)', fontSize: 'var(--xc-text-sm)', marginBottom: 4 }}>
                         {t('screen.psbtSignForm.signedBy', undefined, 'Signed by')}
                     </div>
@@ -1248,19 +1364,27 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                             : null}
                         <AddressText address={selectedAddress?.address || ''} />
                     </div>
-                </div>
+                    </div>
+                )}
                 {signedWatcherBundle ? (
-                    <Tabs
-                        value={bundlePhase}
-                        onChange={setBundlePhase}
-                        items={[
-                            { id: 'commit', label: t('screen.WatcherExport.commitPhase', undefined, 'Commit'), icon: <Icon.LockIcon /> },
-                            { id: 'reveal', label: t('screen.WatcherExport.revealPhase', undefined, 'Reveal'), icon: <Icon.UnlockIcon /> },
-                        ]}
-                    />
-                ) : null}
-                {signedWatcherBundle && watcherBundle ? (
-                    <WatcherBundleSummary bundle={watcherBundle} mode="broadcast" phase={bundlePhase} />
+                    <FormSection
+                        id="transactions"
+                        title={t('batch.transactionsLabel', undefined, 'Transactions')}
+                        icon={Icon.BroadcastIcon}
+                        defaultOpen
+                    >
+                        <Tabs
+                            value={bundlePhase}
+                            onChange={setBundlePhase}
+                            items={[
+                                { id: 'commit', label: t('screen.WatcherExport.commitPhase', undefined, 'Commit'), icon: <Icon.LockIcon /> },
+                                { id: 'reveal', label: t('screen.WatcherExport.revealPhase', undefined, 'Reveal'), icon: <Icon.UnlockIcon /> },
+                            ]}
+                        />
+                        {watcherBundle ? (
+                            <WatcherBundleSummary bundle={watcherBundle} mode="broadcast" phase={bundlePhase} />
+                        ) : null}
+                    </FormSection>
                 ) : null}
                 {/* Two DIFFERENT artifacts, each rendered only when it exists.
                     The software lane returns a signed PSBT and an empty txHex
@@ -1271,14 +1395,14 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     block on signedPsbtHex alone rendered an empty <pre> and a
                     copy button that copied nothing for every hardware signing,
                     under a label naming the artifact that was not there. */}
-                {shownSigned.signedPsbtHex ? (
+                {!isWatcherImport && shownSigned.signedPsbtHex ? (
                     <><ArtifactBlock label={t('screen.psbtSignForm.signedPsbtCode', undefined, 'Signed PSBT (code)')}
                         copyLabel={t('screen.psbtSignForm.copySignedPsbt', undefined, 'Copy signed PSBT')}
                         value={shownSigned.signedPsbtHex}
                         testId="signed-psbt-hex"
                     /></>
                 ) : null}
-                {shownSigned.txHex ? (
+                {!isWatcherImport && shownSigned.txHex ? (
                     <><ArtifactBlock label={t('screen.psbtSignForm.signedTransactionCode', undefined, 'Signed transaction (code)')}
                         copyLabel={t('screen.psbtSignForm.copySignedTransaction', undefined, 'Copy signed transaction')}
                         value={shownSigned.txHex}
@@ -1322,7 +1446,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     </StatusMessage>
                 ) : broadcastState === 'error' ? (
                     <StatusMessage variant="error">{broadcastError}</StatusMessage>
-                ) : signedPsbtHex ? (
+                ) : isWatcherImport ? null : signedPsbtHex ? (
                     <p style={{ color: 'var(--xc-text-muted)', fontSize: 'var(--xc-text-sm)' }}>
                         {t('screen.psbtSignForm.broadcastOrHandOff', undefined, 'Broadcast directly from this wallet, or hand the signed transaction off to a different broadcaster (or the next cosigner).')}
                     </p>
@@ -1362,7 +1486,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                                     const res = await withAutoLockHold(() => signedWatcherBundle
                                         ? messaging.broadcastWatcherBundleRequest({
                                             walletId,
-                                            bundle: pasted,
+                                            bundle: encodeWatcherBundle(watcherBundle),
                                             signed: {
                                                 commit: {
                                                     txHex: signedWatcherBundle.commit.txHex,
@@ -1405,7 +1529,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                                     : t('actionDetail.step.broadcast', undefined, 'Broadcast')}
                         </Button>
                     ) : null}
-                    <Button
+                    {!signedWatcherBundle ? <Button
                         variant={broadcastState === 'broadcast' || broadcastState === 'queued'
                             ? 'success'
                             : 'ghost'}
@@ -1424,7 +1548,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                         }}
                     >
                         {t('screen.psbtSignForm.signAnother', undefined, 'Sign Another Transaction')}
-                    </Button>
+                    </Button> : null}
                 </div>
             </div>
         );
@@ -1541,7 +1665,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
         </div>
     ) : null;
 
-    if (isWatcherMode) {
+    if (isWatcherMode && !isWatcherImport) {
         return (
             <Screen variant={variant} header={header}>
                 <ListPage>
@@ -1576,7 +1700,26 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 : t('components.psbtConfirmScreen.signTransaction', undefined, 'Sign transaction')}
             onSubmit={handleSubmit}
             errors={formErrors}
-            from={(
+            lead={isWatcherImport ? (
+                <StatusMessage
+                    variant="info"
+                    title={t('screen.psbtSignForm.formatFromCode', undefined, 'Format is read from the code')}
+                >
+                    {t('screen.psbtSignForm.bundleAndPsbts', undefined, 'Bundles and single PSBTs both work. Commit and reveal are checked together.')}
+                </StatusMessage>
+            ) : null}
+            from={isWatcherImport ? (
+                <FromSection
+                    {...formSections.bind('from')}
+                    title={t('send.fields.from', undefined, 'From')}
+                    chainId={expectedWatcherBundle.chainId}
+                    chainIds={[expectedWatcherBundle.chainId]}
+                    chainRegistry={chainRegistry}
+                    lockNetwork
+                    address={initialWatcherResult?.fromAddress || null}
+                    addressLabel={t('send.fromSection.addressLabel', undefined, 'From address')}
+                />
+            ) : (
                 <FromSection
                     {...formSections.bind('from')}
                     title={t('components.confirmActionModal.signingWith', undefined, 'Signing with')}
@@ -1643,13 +1786,17 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                             : t('components.watcherResultPanel.unsignedTransactionHex2')}
                         ref={codeFieldRef}
                         id="psbt-sign-paste"
-                        help={t('screen.psbtSignForm.codeHelp', undefined, 'A PSBT is a partially signed Bitcoin transaction. Paste PSBT hex starting with 70736274ff, base64 starting with cHNid, scan the code, or drop a .psbt file.')}
+                        help={isWatcherImport
+                            ? t('screen.psbtSignForm.signedBundleHelp', undefined, 'Paste the signed bundle, or import the signed commit and reveal PSBTs one at a time.')
+                            : t('screen.psbtSignForm.codeHelp', undefined, 'A PSBT is a partially signed Bitcoin transaction. Paste PSBT hex starting with 70736274ff, base64 starting with cHNid, scan the code, or drop a .psbt file.')}
                         value={pasted}
                         error={codeMissingAttempt > 0 && !pasted.trim()
                             ? t('screen.psbtSignForm.codeRequired', undefined, 'Paste the transaction code or choose a .psbt file.')
                             : undefined}
                         onChange={(e) => { setPasted(e.target.value); if (error) setError(null); }}
-                        placeholder={t('screen.psbtSignForm.codePlaceholder', undefined, 'Paste the transaction code (it starts with 70736274ff or cHNid), or drop a .psbt file')}
+                        placeholder={isWatcherImport
+                            ? t('screen.psbtSignForm.signedBundlePlaceholder', undefined, 'Paste the signed bundle, or scan the signer QR codes')
+                            : t('screen.psbtSignForm.codePlaceholder', undefined, 'Paste the transaction code (it starts with 70736274ff or cHNid), or drop a .psbt file')}
                         rows={6}
                         fieldAction={(
                             <FieldIconButton
@@ -1680,6 +1827,13 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                         {visibleError}
                     </FieldNote>
                 ) : null}
+                {isWatcherImport && (importedWatcherLegs.commit || importedWatcherLegs.reveal) ? (
+                    <FieldNote variant="info" role="status">
+                        {importedWatcherLegs.commit
+                            ? t('screen.psbtSignForm.commitReady', undefined, 'Signed commit loaded. Add the signed reveal PSBT.')
+                            : t('screen.psbtSignForm.revealReady', undefined, 'Signed reveal loaded. Add the signed commit PSBT.')}
+                    </FieldNote>
+                ) : null}
                 {/* The standard choose-file field. It owns the drop hook's
                     picker input, whose dialog opens on .psbt files (every file
                     where the dialog has no All files choice) while the hook
@@ -1693,8 +1847,10 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                         optional
                         help={t('routes.psbtSign.fileHelp')}
                         fileName={psbtFileName}
-                        placeholder={t('screen.psbtSignForm.filePlaceholder', undefined, 'Choose a .psbt file')}
-                        accept={psbtDialogAccept()}
+                        placeholder={isWatcherImport
+                            ? t('screen.psbtSignForm.signedFilePlaceholder', undefined, 'Choose a .psbt or .xcb file')
+                            : t('screen.psbtSignForm.filePlaceholder', undefined, 'Choose a .psbt file')}
+                        accept={isWatcherImport ? '.psbt,.xcb,.xcw' : psbtDialogAccept()}
                         drop={drop}
                         onClear={() => { setPsbtFileName(''); setPasted(''); setError(null); }}
                         inputLabel={t('screen.psbtSignForm.uploadFile', undefined, 'Upload transaction file')}
@@ -1725,12 +1881,12 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     </div>
                 ) : null}
             </div>
-            {previewBlock ? (
+            {!isWatcherImport && previewBlock ? (
                 <div style={{ marginBottom: 'var(--xc-space-2)' }}>
                     {previewBlock}
                 </div>
             ) : null}
-            {isHwSource && selectedAddress ? (
+            {!isWatcherImport && isHwSource && selectedAddress ? (
                 <div style={{ marginBottom: 'var(--xc-space-2)' }}>
                     <HwSignBlock
                         signerKind={selectedAddress.source}
@@ -1749,10 +1905,10 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                         signerInfo={hwSignerInfo}
                     />
                 </div>
-            ) : signerReady ? (
+            ) : !isWatcherImport && signerReady ? (
                 // State a self-armed freeze without exposing a duress-armed freeze.
                 <SigningReadyNote />
-            ) : (
+            ) : !isWatcherImport ? (
                 <PanicPasswordGate>
                     <Input
                         id="psbt-sign-password"
@@ -1764,7 +1920,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                         autoComplete="current-password"
                     />
                 </PanicPasswordGate>
-            )}
+            ) : null}
             </FormSection>
             {watcherBundle ? (
                 <FormSection

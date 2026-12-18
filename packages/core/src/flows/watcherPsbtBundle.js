@@ -10,8 +10,10 @@
 
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
+import { Psbt, Transaction } from 'bitcoinjs-lib';
 
 export const WATCHER_BUNDLE_PREFIX = 'xcw-psbt-bundle:';
+export const SIGNED_WATCHER_BUNDLE_PREFIX = 'xcw-signed-bundle:';
 export const WATCHER_BUNDLE_VERSION = 1;
 
 const PAIR_CARRIERS = new Set(['P2SH', 'P2WSH', 'TAPROOT']);
@@ -113,4 +115,153 @@ export function splitWatcherBundle(bundle) {
 
 export function isWatcherBundleInput(value) {
     return typeof value === 'string' && value.trim().startsWith(WATCHER_BUNDLE_PREFIX);
+}
+
+function signedArtifact(value) {
+    const artifact = value && typeof value === 'object' ? value : {};
+    return {
+        signedPsbtHex: typeof artifact.signedPsbtHex === 'string' ? artifact.signedPsbtHex : '',
+        txHex: typeof artifact.txHex === 'string' ? artifact.txHex : '',
+        txid: typeof artifact.txid === 'string' ? artifact.txid : '',
+    };
+}
+
+function signedPayloadOf(value) {
+    return {
+        type: 'xchain-watcher-signed-bundle',
+        version: WATCHER_BUNDLE_VERSION,
+        bundleChecksum: value.bundleChecksum,
+        commit: signedArtifact(value.commit),
+        reveal: signedArtifact(value.reveal),
+    };
+}
+
+function assertSignedPayload(payload) {
+    if (!payload || payload.type !== 'xchain-watcher-signed-bundle'
+        || payload.version !== WATCHER_BUNDLE_VERSION
+        || typeof payload.bundleChecksum !== 'string' || !TXID.test(payload.bundleChecksum)
+        || !payload.commit || !payload.reveal) {
+        throw new Error('Signed watcher bundle is incomplete or malformed.');
+    }
+    for (const artifact of [payload.commit, payload.reveal]) {
+        if ((!artifact.signedPsbtHex && !artifact.txHex)
+            || (artifact.signedPsbtHex && !HEX.test(artifact.signedPsbtHex))
+            || (artifact.txHex && !HEX.test(artifact.txHex))
+            || (artifact.txid && !TXID.test(artifact.txid))) {
+            throw new Error('Signed watcher bundle is incomplete or malformed.');
+        }
+    }
+}
+
+function transactionTemplate(psbtHex) {
+    const psbt = Psbt.fromHex(psbtHex);
+    return Transaction.fromBuffer(psbt.data.globalMap.unsignedTx.toBuffer());
+}
+
+function sameTransactionTemplate(left, right) {
+    return left.version === right.version
+        && left.locktime === right.locktime
+        && left.ins.length === right.ins.length
+        && left.outs.length === right.outs.length
+        && left.ins.every((input, index) => {
+            const other = right.ins[index];
+            return input.hash.equals(other.hash)
+                && input.index === other.index
+                && input.sequence === other.sequence;
+        })
+        && left.outs.every((output, index) => {
+            const other = right.outs[index];
+            return output.value === other.value && output.script.equals(other.script);
+        });
+}
+
+function normalizeSignedArtifact(artifact, expectedPsbtHex) {
+    const input = signedArtifact(artifact);
+    let signedTx = null;
+    if (input.signedPsbtHex) {
+        signedTx = Psbt.fromHex(input.signedPsbtHex).extractTransaction();
+    }
+    if (input.txHex) {
+        const rawTx = Transaction.fromHex(input.txHex);
+        if (signedTx && signedTx.toHex() !== rawTx.toHex()) {
+            throw new Error('Signed watcher bundle contains conflicting transaction formats.');
+        }
+        signedTx = rawTx;
+    }
+    if (!signedTx || !sameTransactionTemplate(signedTx, transactionTemplate(expectedPsbtHex))) {
+        throw new Error('Signed watcher bundle does not match the exported bundle.');
+    }
+    const txid = signedTx.getId();
+    if (input.txid && input.txid !== txid) {
+        throw new Error('Signed watcher bundle transaction id does not match its bytes.');
+    }
+    return {
+        signedPsbtHex: input.signedPsbtHex,
+        txHex: signedTx.toHex(),
+        txid,
+    };
+}
+
+export function validateSignedWatcherBundle({ bundle, signed }) {
+    const expected = decodeWatcherBundle(encodeWatcherBundle(bundle));
+    const commit = normalizeSignedArtifact(signed?.commit, expected.commitPsbtHex);
+    const reveal = normalizeSignedArtifact(signed?.reveal, expected.revealPsbtHex);
+    if (commit.txid !== expected.commitTxid) {
+        throw new Error('Signed watcher bundle commit does not match the exported bundle.');
+    }
+    return { commit, reveal };
+}
+
+export function matchSignedWatcherLeg({ bundle, signedPsbtHex }) {
+    const expected = decodeWatcherBundle(encodeWatcherBundle(bundle));
+    for (const phase of ['commit', 'reveal']) {
+        try {
+            const artifact = normalizeSignedArtifact(
+                { signedPsbtHex },
+                phase === 'commit' ? expected.commitPsbtHex : expected.revealPsbtHex,
+            );
+            if (phase === 'commit' && artifact.txid !== expected.commitTxid) continue;
+            return { phase, artifact };
+        } catch {
+            // Try the other phase before reporting that the signed PSBT differs.
+        }
+    }
+    throw new Error('Signed watcher bundle does not match the exported bundle.');
+}
+
+export function encodeSignedWatcherBundle({ bundle, signed }) {
+    const expected = decodeWatcherBundle(encodeWatcherBundle(bundle));
+    const normalized = validateSignedWatcherBundle({ bundle: expected, signed });
+    const payload = signedPayloadOf({
+        bundleChecksum: expected.checksum,
+        ...normalized,
+    });
+    const checksum = checksumOf(payload);
+    return `${SIGNED_WATCHER_BUNDLE_PREFIX}${JSON.stringify({ ...payload, checksum })}`;
+}
+
+export function decodeSignedWatcherBundle(encoded, expectedBundle) {
+    if (typeof encoded !== 'string' || !encoded.trim().startsWith(SIGNED_WATCHER_BUNDLE_PREFIX)) {
+        throw new Error('Signed watcher bundle prefix is missing.');
+    }
+    let value;
+    try {
+        value = JSON.parse(encoded.trim().slice(SIGNED_WATCHER_BUNDLE_PREFIX.length));
+    } catch {
+        throw new Error('Signed watcher bundle is not valid JSON.');
+    }
+    const payload = signedPayloadOf(value);
+    assertSignedPayload(payload);
+    if (typeof value.checksum !== 'string' || value.checksum !== checksumOf(payload)) {
+        throw new Error('Signed watcher bundle checksum does not match its transactions.');
+    }
+    const expected = decodeWatcherBundle(encodeWatcherBundle(expectedBundle));
+    if (payload.bundleChecksum !== expected.checksum) {
+        throw new Error('Signed watcher bundle does not match the exported bundle.');
+    }
+    return validateSignedWatcherBundle({ bundle: expected, signed: payload });
+}
+
+export function isSignedWatcherBundleInput(value) {
+    return typeof value === 'string' && value.trim().startsWith(SIGNED_WATCHER_BUNDLE_PREFIX);
 }

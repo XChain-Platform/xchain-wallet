@@ -31,7 +31,7 @@ function amount(value, chainId) {
     return `${whole}.${fraction} ${tickerForDescriptor(descriptor)}`;
 }
 
-function FeeRows({ bundle }) {
+export function WatcherBundleFees({ bundle }) {
     const total = BigInt(bundle.commitFeeSats) + BigInt(bundle.revealFeeSats);
     return (
         <dl className={styles.fees}>
@@ -53,22 +53,19 @@ export function WatcherBundleSummary({ bundle, mode = 'export', phase = 'commit'
                     <div><dt>{t('screen.WatcherBundleSummary.carrierOutput', {}, 'Carrier output')}</dt><dd>{amount(bundle.carrierOutputSats, bundle.chainId)}</dd></div>
                     <div><dt>{t('send.networkFee', {}, 'Network fee')}</dt><dd>{amount(commit ? bundle.commitFeeSats : bundle.revealFeeSats, bundle.chainId)}</dd></div>
                 </dl>
-                <FeeRows bundle={bundle} />
+                <WatcherBundleFees bundle={bundle} />
             </div>
         );
     }
 
     return (
-        <div className={styles.stack}>
-            <div className={styles.phases}>
+        <div className={styles.phases}>
                 <div className={styles.phase}>
                     <span className={styles.phaseIcon}><Icon.LockIcon /></span>
                     <span className={styles.phaseText}>
                         <strong>{t('screen.WatcherBundleSummary.phaseCommit', {}, 'Phase 1: Commit')}</strong>
                         <span>{t('screen.WatcherBundleSummary.commitHelp', {}, 'Funds the carrier output. Goes out first.')}</span>
                     </span>
-                    <span className={styles.state}>{t('screen.WatcherBundleSummary.unsigned', {}, 'Unsigned')}</span>
-                    <Icon.ArrowRightIcon />
                 </div>
                 <div className={styles.phase}>
                     <span className={styles.phaseIcon}><Icon.UnlockIcon /></span>
@@ -76,11 +73,7 @@ export function WatcherBundleSummary({ bundle, mode = 'export', phase = 'commit'
                         <strong>{t('screen.WatcherBundleSummary.phaseReveal', {}, 'Phase 2: Reveal')}</strong>
                         <span>{t('screen.WatcherBundleSummary.revealHelp', {}, 'Spends the carrier and publishes the action.')}</span>
                     </span>
-                    <span className={styles.state}>{t('screen.WatcherBundleSummary.unsigned', {}, 'Unsigned')}</span>
-                    <Icon.ArrowRightIcon />
                 </div>
             </div>
-            <FeeRows bundle={bundle} />
-        </div>
     );
 }

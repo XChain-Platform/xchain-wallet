@@ -31,7 +31,7 @@ import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/screens/g02b.js';
 import '../../i18n/locales/en/ui.js';
 import { encodeWatcherBundle } from '../../flows/watcherPsbtBundle.js';
-import { WatcherBundleSummary } from './WatcherBundleSummary.jsx';
+import { WatcherBundleFees, WatcherBundleSummary } from './WatcherBundleSummary.jsx';
 
 function saveWatcherFile(fileName, contents) {
     const url = URL.createObjectURL(new Blob([contents], { type: 'application/x-xchain-watcher' }));
@@ -112,11 +112,13 @@ export function WatcherExport({ result }) {
                         {t('screen.WatcherExport.saveFile', undefined, 'Save File')}
                     </Button>
                 </div>
+                <WatcherBundleFees bundle={result.bundle} />
                 <details className={styles.advanced}>
                     <summary>
                         <Icon.GearIcon />
                         <span>{t('send.advanced', undefined, 'Advanced')}</span>
                         <span className={styles.optional}>{t('ui.field.optional', undefined, 'Optional')}</span>
+                        <span className={styles.advancedChevron} aria-hidden="true"><Icon.ChevronDownIcon /></span>
                     </summary>
                     <div className={styles.advancedBody}>
                         <IconSelect
