@@ -46,9 +46,11 @@ import {
     switchToRegtest,
     unlockAfterReload,
     waitForValidAction,
+    warmFeeQuote,
     warmPreflight,
 } from '../../fixtures/regtest.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
+import { measureXchainFeeShortfall } from '../../fixtures/preflightFee.js';
 
 const PASSWORD = 'regtestpassword123';
 const EXPECTED_XCHAIN_BALANCE = 0;
@@ -73,23 +75,19 @@ const ISSUE_PARAMS = `0|${ISSUE_TICK}|${ISSUE_SUPPLY}||0||${ISSUE_SUPPLY}`;
  * be inferred from missing text on a page.
  */
 async function warmIssue(source, expected, feeMode = 'xchain') {
+    const feeQuote = feeMode === 'xchain'
+        ? await warmFeeQuote({ action: 'ISSUE', params: ISSUE_PARAMS, source })
+        : null;
     const quote = await warmPreflight({
         action: 'ISSUE',
         params: ISSUE_PARAMS,
         source,
         ...(feeMode === 'native' ? { feeMode } : {}),
     });
-    if (feeMode === 'xchain') {
-        expect(quote.xchainFee == null,
-            `the venue did not quote xchainFee for ISSUE ${ISSUE_TICK}: ${JSON.stringify(quote)}`)
-            .toBe(false);
-        test.skip(Number(quote.xchainFee) === 0,
-            'this venue charges no XCHAIN fee for ISSUE, so the fee shortfall cannot be driven: '
-            + JSON.stringify(quote));
-    }
     expect(quote.valid, `the venue's own ${feeMode}-fee dry-run for ISSUE ${ISSUE_TICK} disagrees `
         + `with this spec's premise: ${JSON.stringify(quote)}`).toBe(expected);
-    return quote;
+    const shortfall = feeQuote ? measureXchainFeeShortfall(feeQuote, quote) : null;
+    return { quote, shortfall };
 }
 
 function feeToggle(scope) {
@@ -137,11 +135,11 @@ async function openNativeFundedWallet(page) {
 test.describe('pre-flight gate on regtest', () => {
     test('an unaffordable token issue fails pre-flight, blocks Approve, and can be overridden', async ({ page }) => {
         const own = await openNativeFundedWallet(page);
-        const quote = await warmIssue(own, false);
+        const { quote, shortfall } = await warmIssue(own, false);
         expect(Number(quote.feeTokenBalance), `the venue measured a different XCHAIN balance: ${JSON.stringify(quote)}`)
             .toBe(EXPECTED_XCHAIN_BALANCE);
-        expect(quote.feeAffordable, `the venue considers the ISSUE fee affordable: ${JSON.stringify(quote)}`)
-            .toBe(false);
+        expect(shortfall.required, `the real ISSUE fee does not exceed the wallet's XCHAIN balance: ${JSON.stringify(shortfall)}`)
+            .toBeGreaterThan(shortfall.balance);
         await composeIssue(page, { nativeFee: false });
 
         // §5.2.4: the warning state, from a REAL dry-run. Tier 1 was
