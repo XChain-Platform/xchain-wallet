@@ -18,6 +18,7 @@
 
 import { useMemo, useState } from 'react';
 import { AnimatedQrFrames, Icon, IconSelect, StatusMessage } from '../../ui/index.js';
+import { Button, Tabs } from '../../ui/index.js';
 import { CopyButton, Textarea } from '../../ui/index.js';
 import { AddressText } from '../../ui/index.js';
 import { encodeXcwChunks } from '../../uri/psbtQr.js';
@@ -28,29 +29,63 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/screens/g02b.js';
+import { encodeWatcherBundle } from '../../flows/watcherPsbtBundle.js';
+
+function saveWatcherFile(fileName, contents) {
+    const url = URL.createObjectURL(new Blob([contents], { type: 'application/x-xchain-watcher' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.click();
+    URL.revokeObjectURL(url);
+}
 
 /**
  * @param {object} props
  * @param {{ psbtHex: string, encoding?: string, fromAddress?: string, chainId?: string }} props.result
  */
 export function WatcherExport({ result }) {
-    const psbtHex = result?.psbtHex || '';
     const [qrFormat, setQrFormat] = useState('xcw');
+    const [handoffFormat, setHandoffFormat] = useState('bundle');
+    const [bundlePhase, setBundlePhase] = useState('commit');
+    const bundleText = useMemo(
+        () => (result?.bundle ? encodeWatcherBundle(result.bundle) : ''),
+        [result?.bundle],
+    );
+    const psbtHex = result?.bundle
+        ? (handoffFormat === 'bundle'
+            ? bundleText
+            : (bundlePhase === 'commit' ? result.bundle.commitPsbtHex : result.bundle.revealPsbtHex))
+        : (result?.psbtHex || '');
+    const exportValue = psbtHex;
     const exportFrames = useMemo(() => {
-        if (!psbtHex) return null;
+        if (!exportValue) return null;
         try {
+            if (!result?.bundle) {
+                return qrFormat === 'bbqr'
+                    ? encodeBbqrPsbtFrames(psbtHex)
+                    : encodeXcwChunks(psbtHex);
+            }
+            if (result?.bundle && handoffFormat === 'bundle') {
+                return encodeXcwChunks(new TextEncoder().encode(exportValue));
+            }
             return qrFormat === 'bbqr'
-                ? encodeBbqrPsbtFrames(psbtHex)
-                : encodeXcwChunks(psbtHex);
+                ? encodeBbqrPsbtFrames(exportValue)
+                : encodeXcwChunks(exportValue);
         } catch (e) {
             return { error: userFacingMessage(e, t('screen.WatcherExport.qrBuildFailed', undefined, "Couldn't build the QR codes for this transaction.")) };
         }
-    }, [psbtHex, qrFormat]);
+    }, [exportValue, handoffFormat, qrFormat, result?.bundle]);
     const formatLabel = qrFormat === 'bbqr'
         ? t('screen.WatcherExport.bbqrHex', undefined, 'BBQr (hex)')
         : t('screen.WatcherExport.xcwChunks', undefined, 'XCW chunks');
     return (
         <div className={styles.body}>
+            {result?.bundle ? (
+                <StatusMessage variant="status">
+                    {t('screen.WatcherExport.bundleReady', undefined, 'Two transactions are ready. Sign the commit, then the reveal. Both are in this bundle.')}
+                </StatusMessage>
+            ) : null}
             {result?.encoding ? (
                 <dl className={styles.successSummary}>
                     <div className={styles.successRow}>
@@ -89,6 +124,16 @@ export function WatcherExport({ result }) {
                     )}
                 />
             </div>
+            {result?.bundle && handoffFormat === 'separate' ? (
+                <Tabs
+                    value={bundlePhase}
+                    onChange={setBundlePhase}
+                    items={[
+                        { id: 'commit', label: t('screen.WatcherExport.commitPhase', undefined, 'Commit'), icon: <Icon.LockIcon /> },
+                        { id: 'reveal', label: t('screen.WatcherExport.revealPhase', undefined, 'Reveal'), icon: <Icon.UnlockIcon /> },
+                    ]}
+                />
+            ) : null}
             <div className={styles.successTxidBlock}>
                 {/* The themed dropdown with an icon per option, never radios (G119). */}
                 <IconSelect
@@ -96,6 +141,7 @@ export function WatcherExport({ result }) {
                     help={t('components.watcherResultPanel.qrFormatHelp')}
                     value={qrFormat}
                     onChange={setQrFormat}
+                    disabled={Boolean(result?.bundle && handoffFormat === 'bundle')}
                     options={[
                         { value: 'xcw', label: t('screen.WatcherExport.xcwThisWallet', undefined, 'XCW (this wallet)'), icon: <Icon.WalletIcon /> },
                         { value: 'bbqr', label: t('screen.WatcherExport.bbqrCompatibleWallets', undefined, 'BBQr (Sparrow / Coldcard / SeedSigner)'), icon: <Icon.ScanIcon /> },
@@ -124,6 +170,52 @@ export function WatcherExport({ result }) {
                         />
                     </details>
                 </>
+            ) : null}
+            {result?.bundle ? (
+                <Button
+                    variant="secondary"
+                    block
+                    icon={<Icon.DownloadIcon />}
+                    onClick={() => saveWatcherFile(
+                        handoffFormat === 'bundle'
+                            ? 'xchain-watcher-bundle.xcw'
+                            : `xchain-${bundlePhase}.psbt`,
+                        exportValue,
+                    )}
+                >
+                    {t('screen.WatcherExport.saveFile', undefined, 'Save file')}
+                </Button>
+            ) : null}
+            {result?.bundle ? (
+                <details className={styles.advanced}>
+                    <summary>
+                        <Icon.GearIcon />
+                        <span>{t('send.advanced', undefined, 'Advanced')}</span>
+                        <span className={styles.optional}>{t('ui.field.optional', undefined, 'Optional')}</span>
+                    </summary>
+                    <div className={styles.advancedBody}>
+                        <IconSelect
+                            label={t('screen.WatcherExport.handoffFormat', undefined, 'Hand-off format')}
+                            help={t('screen.WatcherExport.handoffHelp', undefined, 'Choose one bundle for the fewest trips, or export the commit and reveal as separate PSBT files.')}
+                            value={handoffFormat}
+                            onChange={(next) => { setHandoffFormat(next); setBundlePhase('commit'); }}
+                            options={[
+                                {
+                                    value: 'bundle',
+                                    label: t('screen.WatcherExport.oneBundle', undefined, 'One bundle'),
+                                    icon: <Icon.DocumentIcon />,
+                                    sub: <span>{t('screen.WatcherExport.oneBundleHelp', undefined, 'One scan sequence carries both transactions.')} <span className={styles.tripPill}>{t('screen.WatcherExport.fewestTrips', undefined, 'Fewest trips')}</span></span>,
+                                },
+                                {
+                                    value: 'separate',
+                                    label: t('screen.WatcherExport.twoPsbts', undefined, 'Two PSBTs'),
+                                    icon: <Icon.ForkIcon />,
+                                    sub: t('screen.WatcherExport.twoPsbtsHelp', undefined, 'Export commit first, then reveal.'),
+                                },
+                            ]}
+                        />
+                    </div>
+                </details>
             ) : null}
         </div>
     );

@@ -139,6 +139,9 @@ import { logConsole } from '@xchain-wallet/core/shared/utils/logConsole.js';
 import { getDefaultAlertInbox } from '@xchain-wallet/core/shared/alertInbox.js';
 import { rawTxid } from '@xchain-wallet/core/signers/verifySignedTx.js';
 import { PREVOUT_NOT_UNSPENT, assertBroadcastSignaturesVerify } from '@xchain-wallet/core/signers/verifyTxSignatures.js';
+import { decodeWatcherBundle } from '@xchain-wallet/core/flows/watcherPsbtBundle.js';
+import { assertRevealSpendsCommitLegs } from '../../../core/src/sdk/p2shRevealInputs.js';
+import { broadcastWatcherBundle } from '@xchain-wallet/core/flows/broadcastWatcherBundle.js';
 import { spentInputsVerdict } from '@xchain-wallet/core/flows/deployLegWait.js';
 import { MessageHost } from './MessageHost.js';
 import { registerBridgeHandlers } from '../bridge/handlers.js';
@@ -1087,7 +1090,12 @@ const SPENDING_ACTION_TYPES = [
 
 // Software-signed routes outside the action.* namespace that spend coins and
 // broadcast; each claims them like the action routes above.
-const SPENDING_ROUTES_OUTSIDE_ACTIONS = ['messaging.handshake', 'wallet.publishLabels', 'tx.cpfp'];
+const SPENDING_ROUTES_OUTSIDE_ACTIONS = [
+    'messaging.handshake',
+    'wallet.publishLabels',
+    'tx.cpfp',
+    'broadcast.watcherBundle',
+];
 
 /**
  * The stored Address a signing request names: by id when that resolves, else by
@@ -6451,6 +6459,94 @@ export function createBackgroundHost(deps) {
         return { txid };
     });
 
+    host.register('broadcast.watcherBundle', async (req, { sdkRegistry, vault, chainRegistry }) => {
+        const bundle = decodeWatcherBundle(req?.bundle);
+        const signed = req?.signed;
+        const walletId = req?.walletId;
+        if (typeof walletId !== 'string' || !walletId) {
+            throw new Error('broadcast.watcherBundle: walletId is required');
+        }
+        if (!signed?.commit?.txHex || !signed?.reveal?.txHex) {
+            throw new Error('broadcast.watcherBundle: both signed transactions are required');
+        }
+        const sdk = sdkRegistry.get(bundle.chainId);
+        if (typeof sdk?.encoder?.broadcastTx !== 'function') {
+            throw new Error(`broadcast.watcherBundle: SDK encoder for "${bundle.chainId}" lacks broadcastTx`);
+        }
+        flows.assertSigningAllowed();
+        const commitTxid = rawTxid(signed.commit.txHex);
+        const revealTxid = rawTxid(signed.reveal.txHex);
+        if (commitTxid !== bundle.commitTxid
+            || (signed.commit.txid && signed.commit.txid !== commitTxid)
+            || (signed.reveal.txid && signed.reveal.txid !== revealTxid)) {
+            throw new Error('The signed transactions do not match the watcher bundle.');
+        }
+        const commitPlan = sdk.wallet.decomposePsbt(bundle.commitPsbtHex);
+        if (bundle.carrier === 'P2SH' || bundle.carrier === 'P2WSH') {
+            assertRevealSpendsCommitLegs({
+                decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
+                revealPsbtHex: bundle.revealPsbtHex,
+                phase1Outputs: commitPlan.outputs,
+                phase1Txid: commitTxid,
+                phase1TxHex: signed.commit.txHex,
+                chainId: bundle.chainId,
+                encoding: bundle.carrier,
+            });
+        } else {
+            const revealPlan = sdk.wallet.decomposePsbt(bundle.revealPsbtHex);
+            if (revealPlan.inputs?.length !== 1 || revealPlan.inputs[0]?.prevTxHash !== commitTxid) {
+                throw new Error('The signed reveal does not spend the watcher bundle commit.');
+            }
+        }
+        await assertBroadcastSignaturesVerify({
+            sdk,
+            txHex: signed.commit.txHex,
+            psbtHex: bundle.commitPsbtHex,
+            signerId: 'broadcast.watcherBundle.commit',
+        });
+        await assertBroadcastSignaturesVerify({
+            sdk,
+            txHex: signed.reveal.txHex,
+            psbtHex: bundle.revealPsbtHex,
+            signerId: 'broadcast.watcherBundle.reveal',
+        });
+        const descriptor = chainRegistry.get(bundle.chainId);
+        if (!descriptor) throw new Error('The watcher bundle network is not registered.');
+        const firstInput = commitPlan.inputs?.[0];
+        let pending = schemas.createPendingTx({
+            chain: descriptor.coin,
+            network: descriptor.networkKind,
+            fromAddress: firstInput?.address || 'unknown',
+            toAddress: 'unknown',
+            action: 'BROADCAST_WATCHER_BUNDLE',
+            actionSummary: 'Two-transaction watcher bundle',
+            psbtHex: bundle.revealPsbtHex,
+            carrier: bundle.carrier,
+            commitPsbtHex: bundle.commitPsbtHex,
+            commitTxid,
+            revealPsbtHex: bundle.revealPsbtHex,
+        });
+        const persistPending = async (patch) => {
+            pending = { ...pending, ...patch, txid: commitTxid };
+            await vault.pendingTxs.put(pending);
+        };
+        const patchPending = async (patch) => {
+            pending = { ...pending, ...patch };
+            await vault.pendingTxs.put(pending);
+        };
+        return broadcastWatcherBundle({
+            bundle,
+            signed: {
+                commit: { ...signed.commit, txid: commitTxid },
+                reveal: { ...signed.reveal, txid: revealTxid },
+            },
+            broadcastTx: (txHex) => sdk.encoder.broadcastTx(txHex),
+            waitForCommit: async () => {},
+            persistPending,
+            patchPending,
+        });
+    });
+
     host.register('psbt.parse', async (req, { sdkRegistry, chainRegistry }) => {
         const chainId = req?.chainId;
         const psbtHex = req?.psbtHex;
@@ -6618,6 +6714,84 @@ export function createBackgroundHost(deps) {
             psbtHex,
             signingPaths,
         });
+    });
+
+    host.register('auth.signWatcherBundle', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
+        const walletId = req?.walletId;
+        const addressId = req?.addressId;
+        const bundle = decodeWatcherBundle(req?.bundle);
+        if (typeof walletId !== 'string' || !walletId) {
+            throw new Error('auth.signWatcherBundle: walletId is required');
+        }
+        if (typeof addressId !== 'string' || !addressId) {
+            throw new Error('auth.signWatcherBundle: addressId is required');
+        }
+        const { address, isHd } = await softwarePsbtAddress({
+            vault, addressId, walletId, signerId: req?.signerId,
+        });
+        const chainId = chainRegistry.chainIdFor(address.chain, address.network);
+        if (chainId !== bundle.chainId) {
+            throw new Error('The watcher bundle belongs to a different network.');
+        }
+        const sdk = sdkRegistry.get(chainId);
+        const commit = sdk.wallet.decomposePsbt(bundle.commitPsbtHex);
+        const commitPaths = [];
+        for (let i = 0; i < commit.inputs.length; i += 1) {
+            if (commit.inputs[i].address === address.address) {
+                commitPaths.push(isHd
+                    ? { inputIndex: i, path: address.derivationPath }
+                    : { inputIndex: i, addressId: address.id });
+            }
+        }
+        if (commitPaths.length === 0) {
+            throw new Error('This wallet cannot sign the watcher bundle commit.');
+        }
+        const signer = await sessionSigner(req, vault, signerPool);
+        const common = {
+            vault,
+            walletId,
+            password: req?.password,
+            signer,
+            bip39Passphrase: req?.bip39Passphrase,
+            chainRegistry,
+            sdkRegistry,
+            chainId,
+        };
+        const signedCommit = await signPsbtFlow({
+            ...common,
+            psbtHex: bundle.commitPsbtHex,
+            signingPaths: commitPaths,
+        });
+        if (signedCommit.txid !== bundle.commitTxid) {
+            throw new Error('The signed commit does not match the watcher bundle.');
+        }
+        const reveal = sdk.wallet.decomposePsbt(bundle.revealPsbtHex);
+        if (bundle.carrier === 'P2SH' || bundle.carrier === 'P2WSH') {
+            assertRevealSpendsCommitLegs({
+                decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
+                revealPsbtHex: bundle.revealPsbtHex,
+                phase1Outputs: commit.outputs,
+                phase1Txid: signedCommit.txid,
+                phase1TxHex: signedCommit.txHex,
+                chainId,
+                encoding: bundle.carrier,
+            });
+        } else {
+            const inputs = Array.isArray(reveal.inputs) ? reveal.inputs : [];
+            if (inputs.length !== 1 || inputs[0]?.prevTxHash !== signedCommit.txid) {
+                throw new Error('The watcher bundle reveal does not spend its commit.');
+            }
+        }
+        const basePath = commitPaths[0];
+        const revealPaths = reveal.inputs.map((_input, inputIndex) => ({ ...basePath, inputIndex }));
+        const signedReveal = await signPsbtFlow({
+            ...common,
+            psbtHex: bundle.revealPsbtHex,
+            signingPaths: revealPaths,
+            reveal: bundle.carrier !== 'TAPROOT',
+            envelopeReveal: bundle.carrier === 'TAPROOT',
+        });
+        return { bundle, commit: signedCommit, reveal: signedReveal };
     });
 
     // §30.4 / Cluster E FOLLOWUP 1: HW variant of auth.signPsbt. Mirrors
@@ -8339,8 +8513,17 @@ export function createBackgroundHost(deps) {
     // namespace, and a label publish names its chain in the preparation.
     for (const type of [...SPENDING_ACTION_TYPES, ...SPENDING_ROUTES_OUTSIDE_ACTIONS]) {
         host.wrap(type, (handler) => (req, routeDeps) => {
-            const chainId = req?.chainId ?? req?.preparation?.chainId;
-            return withSpendClaim(chainId === req?.chainId ? req : { ...req, chainId }, routeDeps,
+            let claimReq = req;
+            if (type === 'broadcast.watcherBundle' && !req?.prebuiltPsbt) {
+                const bundle = decodeWatcherBundle(req?.bundle);
+                claimReq = {
+                    ...req,
+                    chainId: bundle.chainId,
+                    prebuiltPsbt: { psbtHex: bundle.commitPsbtHex },
+                };
+            }
+            const chainId = claimReq?.chainId ?? claimReq?.preparation?.chainId;
+            return withSpendClaim(chainId === claimReq?.chainId ? claimReq : { ...claimReq, chainId }, routeDeps,
                 (claimDeps) => handler(req, claimDeps));
         });
     }

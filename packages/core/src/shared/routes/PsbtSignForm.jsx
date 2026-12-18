@@ -60,6 +60,7 @@ import {
     PageHeader,
     ListPage,
     Icon,
+    Tabs,
     useFormErrors,
 } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
@@ -128,6 +129,7 @@ import '../../i18n/locales/en/screens/g06.js';
 import '../../i18n/locales/en/screens/g04.js';
 import '../../i18n/locales/en/screens/g11.js';
 import '../../i18n/locales/en/screens/pinned05.js';
+import { decodeWatcherBundle, isWatcherBundleInput } from '../../flows/watcherPsbtBundle.js';
 
 // Show fixed copy for every parse failure: the parse handler throws only
 // precondition text and decoder exceptions, never wording written for a user.
@@ -461,7 +463,7 @@ export function normalizePsbtFile(content) {
         if (bytes[i] > 0x7f) return null;
         text += String.fromCharCode(bytes[i]);
     }
-    return normalizePsbtInput(text);
+    return isWatcherBundleInput(text) ? text.trim() : normalizePsbtInput(text);
 }
 
 /**
@@ -561,8 +563,17 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
     // True when the host queued the signed bytes but storage refused the save
     // (`persisted: false`), so the queue copy will not survive a restart.
     const [broadcastUnsaved, setBroadcastUnsaved] = useState(false);
+    const [signedWatcherBundle, setSignedWatcherBundle] = useState(/** @type {any | null} */ (null));
+    const [bundlePhase, setBundlePhase] = useState('commit');
 
-    const psbtHex = useMemo(() => normalizePsbtInput(pasted), [pasted]);
+    const watcherBundle = useMemo(() => {
+        if (!isWatcherBundleInput(pasted)) return null;
+        try { return decodeWatcherBundle(pasted); } catch { return null; }
+    }, [pasted]);
+    const psbtHex = useMemo(
+        () => watcherBundle?.commitPsbtHex || normalizePsbtInput(pasted),
+        [pasted, watcherBundle],
+    );
 
     // Keep decoder failures out of the UI and explain the detected input
     // shape in terms the user can act on.
@@ -613,6 +624,20 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     });
                 }
                 if (next.complete && next.psbt) {
+                    const bundleText = new TextDecoder().decode(next.psbt);
+                    if (isWatcherBundleInput(bundleText)) {
+                        try {
+                            decodeWatcherBundle(bundleText);
+                            setPasted(bundleText.trim());
+                            setScannerOpen(false);
+                            setScanProgress(null);
+                            if (error) setError(null);
+                            return createXcwCollector();
+                        } catch {
+                            setError(t('screen.psbtSignForm.bundleReadFailed', undefined, "That code doesn't contain a complete watcher bundle."));
+                            return createXcwCollector();
+                        }
+                    }
                     let hex = '';
                     for (let i = 0; i < next.psbt.length; i += 1) {
                         hex += next.psbt[i].toString(16).padStart(2, '0');
@@ -1019,16 +1044,26 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 // inputs; spent ones stop the sign with the shared notice.
                 checkInputs: (hex) => messaging.checkInputLiveness({ chainId, psbtHex: hex }),
                 alwaysCheckInputs: true,
-                onApprove: () => messaging.signPsbtUserInitiated({
-                    walletId,
-                    addressId,
-                    password: passwordValueRef.current,
-                    psbtHex,
-                }),
+                onApprove: () => watcherBundle
+                    ? messaging.signWatcherBundleRequest({
+                        walletId,
+                        addressId,
+                        password: passwordValueRef.current,
+                        bundle: pasted,
+                    })
+                    : messaging.signPsbtUserInitiated({
+                        walletId,
+                        addressId,
+                        password: passwordValueRef.current,
+                        psbtHex,
+                    }),
             });
-            setSignedPsbtHex(result?.signedPsbtHex || '');
-            setSignedTxHex(typeof result?.txHex === 'string' ? result.txHex : '');
-            setSignedTxid(typeof result?.txid === 'string' ? result.txid : '');
+            const primary = watcherBundle ? result?.commit : result;
+            setSignedWatcherBundle(watcherBundle ? result : null);
+            setBundlePhase('commit');
+            setSignedPsbtHex(primary?.signedPsbtHex || '');
+            setSignedTxHex(typeof primary?.txHex === 'string' ? primary.txHex : '');
+            setSignedTxid(typeof primary?.txid === 'string' ? primary.txid : '');
             setBroadcastState('idle'); // i18n-ignore: internal state identifier
             setBroadcastTxid('');
             setBroadcastError(null);
@@ -1076,7 +1111,11 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             return;
         }
         if (useConfirmPage) {
-            if (typeof messaging.signPsbtUserInitiated !== 'function') {
+            if (watcherBundle && typeof messaging.signWatcherBundleRequest !== 'function') {
+                setError(SIGN_UNAVAILABLE_MESSAGE);
+                return;
+            }
+            if (!watcherBundle && typeof messaging.signPsbtUserInitiated !== 'function') {
                 setError(SIGN_UNAVAILABLE_MESSAGE);
                 return;
             }
@@ -1086,6 +1125,10 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             return;
         }
         if (isHwSource) {
+            if (watcherBundle) {
+                setError(t('screen.psbtSignForm.bundleSoftwareOnly', undefined, 'This two-transaction bundle needs a software signer.'));
+                return;
+            }
             if (typeof messaging.signPsbtUserInitiatedHw !== 'function') {
                 setError(SIGN_UNAVAILABLE_MESSAGE);
                 return;
@@ -1181,6 +1224,11 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
     }
 
     if (signedPsbtHex !== null) {
+        const shownSigned = signedWatcherBundle?.[bundlePhase] || {
+            signedPsbtHex,
+            txHex: signedTxHex,
+            txid: signedTxid,
+        };
         const body = (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--xc-space-3)' }}>
                 <div>
@@ -1196,6 +1244,16 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                         <AddressText address={selectedAddress?.address || ''} />
                     </div>
                 </div>
+                {signedWatcherBundle ? (
+                    <Tabs
+                        value={bundlePhase}
+                        onChange={setBundlePhase}
+                        items={[
+                            { id: 'commit', label: t('screen.WatcherExport.commitPhase', undefined, 'Commit'), icon: <Icon.LockIcon /> },
+                            { id: 'reveal', label: t('screen.WatcherExport.revealPhase', undefined, 'Reveal'), icon: <Icon.UnlockIcon /> },
+                        ]}
+                    />
+                ) : null}
                 {/* Two DIFFERENT artifacts, each rendered only when it exists.
                     The software lane returns a signed PSBT and an empty txHex
                     until it finalizes; the hardware lane returns the reverse,
@@ -1205,17 +1263,17 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     block on signedPsbtHex alone rendered an empty <pre> and a
                     copy button that copied nothing for every hardware signing,
                     under a label naming the artifact that was not there. */}
-                {signedPsbtHex ? (
+                {shownSigned.signedPsbtHex ? (
                     <><ArtifactBlock label={t('screen.psbtSignForm.signedPsbtCode', undefined, 'Signed PSBT (code)')}
                         copyLabel={t('screen.psbtSignForm.copySignedPsbt', undefined, 'Copy signed PSBT')}
-                        value={signedPsbtHex}
+                        value={shownSigned.signedPsbtHex}
                         testId="signed-psbt-hex"
                     /></>
                 ) : null}
-                {signedTxHex ? (
+                {shownSigned.txHex ? (
                     <><ArtifactBlock label={t('screen.psbtSignForm.signedTransactionCode', undefined, 'Signed transaction (code)')}
                         copyLabel={t('screen.psbtSignForm.copySignedTransaction', undefined, 'Copy signed transaction')}
-                        value={signedTxHex}
+                        value={shownSigned.txHex}
                         testId="signed-tx-hex"
                     /></>
                 ) : null}
@@ -1279,7 +1337,12 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                             loading={broadcastState === 'broadcasting'}
                             onClick={async () => {
                                 if (!signedTxHex || !chainId) return;
-                                if (typeof messaging.broadcastSignedTxRequest !== 'function') {
+                                if (signedWatcherBundle && typeof messaging.broadcastWatcherBundleRequest !== 'function') {
+                                    setBroadcastError(t('screen.psbtSignForm.broadcastUnavailable', undefined, "This version of the wallet can't broadcast from here. Copy the signed transaction and broadcast it with another tool."));
+                                    setBroadcastState('error'); // i18n-ignore: internal state identifier
+                                    return;
+                                }
+                                if (!signedWatcherBundle && typeof messaging.broadcastSignedTxRequest !== 'function') {
                                     setBroadcastError(t('screen.psbtSignForm.broadcastUnavailable', undefined, "This version of the wallet can't broadcast from here. Copy the signed transaction and broadcast it with another tool."));
                                     setBroadcastState('error'); // i18n-ignore: internal state identifier
                                     return;
@@ -1288,19 +1351,32 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                                 setBroadcastError(null);
                                 setBroadcastUnsaved(false);
                                 try {
-                                    const res = await withAutoLockHold(() => messaging.broadcastSignedTxRequest({
-                                        walletId,
-                                        chainId,
-                                        txHex: signedTxHex,
-                                        txid: signedTxid || undefined,
-                                        fromAddress: selectedAddress?.address || undefined,
-                                        // The signed PSBT's prevouts: the host verifies every
-                                        // input's signature against them before it broadcasts.
-                                        psbtHex: psbtHex || undefined,
-                                        decodedAction: parsedAction
-                                            ? { ...parsedAction, summary: parsedAction.summary || psbtActionSummary(parsedAction) }
-                                            : undefined,
-                                    }));
+                                    const res = await withAutoLockHold(() => signedWatcherBundle
+                                        ? messaging.broadcastWatcherBundleRequest({
+                                            walletId,
+                                            bundle: pasted,
+                                            signed: {
+                                                commit: {
+                                                    txHex: signedWatcherBundle.commit.txHex,
+                                                    txid: signedWatcherBundle.commit.txid,
+                                                },
+                                                reveal: {
+                                                    txHex: signedWatcherBundle.reveal.txHex,
+                                                    txid: signedWatcherBundle.reveal.txid,
+                                                },
+                                            },
+                                        })
+                                        : messaging.broadcastSignedTxRequest({
+                                            walletId,
+                                            chainId,
+                                            txHex: signedTxHex,
+                                            txid: signedTxid || undefined,
+                                            fromAddress: selectedAddress?.address || undefined,
+                                            psbtHex: psbtHex || undefined,
+                                            decodedAction: parsedAction
+                                                ? { ...parsedAction, summary: parsedAction.summary || psbtActionSummary(parsedAction) }
+                                                : undefined,
+                                        }));
                                     if (res?.queued === true) {
                                         setBroadcastUnsaved(res?.persisted === false);
                                         setBroadcastState('queued'); // i18n-ignore: internal state identifier
@@ -1328,6 +1404,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                             setSignedPsbtHex(null);
                             setSignedTxHex('');
                             setSignedTxid('');
+                            setSignedWatcherBundle(null);
                             setBroadcastState('idle'); // i18n-ignore: internal state identifier
                             setBroadcastTxid('');
                             setBroadcastError(null);

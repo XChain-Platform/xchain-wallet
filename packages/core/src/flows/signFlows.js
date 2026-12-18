@@ -146,6 +146,8 @@ async function signMessageInternal({
  * @property {string} psbtHex
  * @property {import('../signers/Signer.js').SigningPathEntry[]} signingPaths
  * @property {import('../signers/Signer.js').Signer} [signer]   pre-built signer (RemoteSigner for HW). When supplied, the flow skips unlockWallet (no password KDF) and does not call `.lock()` at the end (signer lifecycle is the caller's responsibility).
+ * @property {boolean} [reveal]
+ * @property {boolean} [envelopeReveal]
  */
 
 /**
@@ -163,6 +165,8 @@ export async function signPsbtFlow({
     psbtHex,
     signingPaths,
     signer: injectedSigner,
+    reveal = false,
+    envelopeReveal = false,
 }) {
     if (!vault) throw new Error('signPsbtFlow: vault is required');
     if (typeof chainId !== 'string' || chainId.length === 0) {
@@ -193,7 +197,13 @@ export async function signPsbtFlow({
             sdkRegistry,
         });
     try {
-        return await signer.signPsbt({ psbtHex, chainId, signingPaths });
+        return await signer.signPsbt({
+            psbtHex,
+            chainId,
+            signingPaths,
+            ...(reveal ? { reveal: true } : {}),
+            ...(envelopeReveal ? { envelopeReveal: true } : {}),
+        });
     } finally {
         if (!injectedSigner && typeof signer.lock === 'function') {
             signer.lock();

@@ -77,6 +77,7 @@ export const BROADCAST_MESSAGE_TYPES = new Set([
     'tx.replace',
     'tx.cpfp',
     'broadcast.signedTx',
+    'broadcast.watcherBundle',
     'broadcast.queue.broadcast',
     'multisigSign.finalize',
     // A multipart upload broadcasts its funding and every piece; software signers

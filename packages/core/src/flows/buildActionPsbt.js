@@ -41,6 +41,10 @@ import { chunkLaneOpener } from '../shared/utils/chunkLaneCopy.js';
 import { assertSafeActionText } from '../shared/utils/actionTextSafety.js';
 import { withDefaultFeePerKb } from './feeEstimate.js';
 import { assertActionDataAllowedOnChain } from '../registry/actions.js';
+import { Psbt, Transaction } from 'bitcoinjs-lib';
+import { assertRevealSpendsCommitLegs } from '../sdk/p2shRevealInputs.js';
+import { assertRevealPaysApprovedOutputs } from '../sdk/p2shRevealOutputs.js';
+import { watcherBundleFromParts } from './watcherPsbtBundle.js';
 
 /**
  * Thrown when a watcher-composed action needs a second, revealing transaction
@@ -196,31 +200,93 @@ export async function buildActionPsbt(opts) {
         message: `createTx ok action=${opts.actionData.action} encoding=${encoded.encoding}`,
     });
 
-    // This whole flow is the WATCHER / air-gapped lane - all three of its
-    // callers are encode-only (`action.psbt`, buildCoinpayPsbtRequest,
-    // buildGatedPublishPsbtRequest) - and it can only ever produce ONE
-    // transaction. A P2SH/P2WSH encoding needs two: the commit this built, which
-    // carries no action at all, and a REVEAL that spends its script output and is
-    // the transaction the indexer actually reads. Nothing outside
-    // `submitWithSigner` builds a reveal (it holds the only `spendP2sh` call site
-    // in the wallet), so the hex handed to the signer here cannot be completed.
-    //
-    // Broadcasting it anyway is not a no-op: the encoder folds the payload's
-    // value AND every custom output's value (the native protocol fee, a Mode B
-    // dispenser's oracle usage fee, an ADS donation) into the script output, so
-    // the commit spends real coin into a script only the missing reveal can open,
-    // and the action never happens. Measured 2026-07-31: a Mode B dispenser is 90
-    // action bytes, over the 80-byte OP_RETURN limit, so it takes this lane every
-    // time and its commit carried 0.05005464 LTC.
-    //
-    // Refusing before the user signs is the same verdict DeployContractForm
-    // already reaches for the chunked-deploy lane, in the one place every
-    // watcher-composed action passes through rather than in one form.
-    if (isChunkEncoding(encoded.encoding)) {
-        throw new WatcherChunkLaneError({
-            action: opts.actionData.action,
-            encoding: encoded.encoding,
+    if (isChunkEncoding(encoded.encoding)
+        || String(encoded.encoding).toUpperCase() === 'TAPROOT'
+        || typeof encoded.revealPsbt === 'string') {
+        const carrier = String(encoded.encoding).toUpperCase();
+        const commit = Psbt.fromHex(encoded.psbt);
+        const unsignedCommit = Transaction.fromBuffer(commit.data.globalMap.unsignedTx.toBuffer());
+        const commitTxHex = unsignedCommit.toHex();
+        const commitTxid = unsignedCommit.getId();
+        const deferredOutputs = Array.isArray(oraclePreflight.encoderOpts.customOutputs)
+            ? oraclePreflight.encoderOpts.customOutputs
+            : [];
+        let revealPsbtHex = encoded.revealPsbt || null;
+        if (!revealPsbtHex) {
+            if (typeof encoder.spendP2sh !== 'function') {
+                throw new WatcherChunkLaneError({
+                    action: opts.actionData.action,
+                    encoding: encoded.encoding,
+                });
+            }
+            const reveal = await encoder.spendP2sh({
+                pubkey: source.publicKey,
+                p2shHash: commitTxid,
+                p2shHex: commitTxHex,
+                data: createResult.actionString,
+                encoding: carrier,
+                rawData: encoderOpts.rawData,
+                compress: encoderOpts.compress,
+                change: encoderOpts.change,
+                fee: encoderOpts.fee,
+                feePerKb: encoderOpts.feePerKb,
+                rbf: encoderOpts.rbf,
+                ...(deferredOutputs.length ? { customOutputs: deferredOutputs } : {}),
+            });
+            revealPsbtHex = reveal.psbt;
+        }
+
+        if (carrier !== 'TAPROOT') {
+            const phase1Outputs = sdk.wallet.decomposePsbt(encoded.psbt).outputs;
+            assertRevealSpendsCommitLegs({
+                decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
+                revealPsbtHex,
+                phase1Outputs,
+                phase1Txid: commitTxid,
+                phase1TxHex: commitTxHex,
+                chainId: opts.chainId,
+                encoding: carrier,
+            });
+            assertRevealPaysApprovedOutputs({
+                decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
+                revealPsbtHex,
+                deferredOutputs,
+                ownAddresses: [source.address, encoderOpts.change],
+                phase1Txid: commitTxid,
+                phase1TxHex: commitTxHex,
+                chainId: opts.chainId,
+                encoding: carrier,
+            });
+        }
+
+        const recovery = carrier === 'TAPROOT'
+            ? { envelope: encoded.envelope }
+            : { change: encoderOpts.change, rawData: encoderOpts.rawData ?? null, deferredOutputs };
+        const bundle = watcherBundleFromParts({
+            carrier,
+            chainId: opts.chainId,
+            commitPsbtHex: encoded.psbt,
+            commitTxid,
+            revealPsbtHex,
+            carrierScripts: encoded.carrierScripts || [],
+            recovery,
         });
+        return {
+            psbtHex: encoded.psbt,
+            encoding: carrier,
+            actionString: createResult.actionString,
+            action: createResult.action,
+            version: createResult.version,
+            chainId: opts.chainId,
+            fromAddress: source.address,
+            nativeFeeQuote: preflight.quote,
+            bundle,
+            commitPsbtHex: encoded.psbt,
+            commitTxid,
+            revealPsbtHex,
+            carrierScripts: encoded.carrierScripts || [],
+            recovery,
+        };
     }
 
     return {
