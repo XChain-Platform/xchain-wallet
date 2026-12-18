@@ -126,7 +126,7 @@ describe('RBF plan validation edges', () => {
     });
 });
 
-const descriptor = { displayName: 'Bitcoin', feeStrategy: { rbfSupported: true } };
+const descriptor = { coin: 'bitcoin', displayName: 'Bitcoin', feeStrategy: { rbfSupported: true } };
 const entry = (overrides = {}) => ({
     txHash: HASH,
     chainId: 'bitcoin-regtest',
@@ -215,5 +215,50 @@ describe('RBF request guard and cleanup branches', () => {
             messaging: { replaceTx }, entry: entry({ blockIndex: 2 }), strategy: 'speedup', descriptor,
         })).rejects.toBeInstanceOf(RbfInvalidEntryError);
         expect(replaceTx).not.toHaveBeenCalled();
+    });
+});
+
+describe('RBF cancel acknowledgement for XChain actions', () => {
+    const actionEntries = [
+        ['OP_RETURN', entry({
+            raw: { tick: 'XCP', amount: '50', destination: DESTINATION },
+            pending: { rbf: true, data: `SEND|0|XCP|50|${DESTINATION}|`, carrier: 'OP_RETURN' },
+        })],
+        ['MULTISIGN', entry({
+            raw: { tick: 'XCP', amount: '50', destination: DESTINATION },
+            pending: { rbf: true, data: null, carrier: 'MULTISIGN' },
+        })],
+    ];
+
+    it.each(actionEntries)('refuses an unacknowledged %s action cancel', async (_carrier, candidate) => {
+        const replaceTx = vi.fn();
+        await expect(replaceFromHistoryEntry({
+            messaging: { replaceTx }, entry: candidate, strategy: 'cancel', descriptor,
+        })).rejects.toThrow(/explicit acknowledgement/i);
+        expect(replaceTx).not.toHaveBeenCalled();
+    });
+
+    it.each(actionEntries)('allows an acknowledged %s action cancel', async (_carrier, candidate) => {
+        const replaceTx = vi.fn().mockResolvedValue({ replacementTxHash: '22'.repeat(32) });
+        await expect(replaceFromHistoryEntry({
+            messaging: { replaceTx },
+            entry: candidate,
+            strategy: 'cancel',
+            descriptor,
+            actionCancelAcknowledged: true,
+        })).resolves.toMatchObject({ replacementTxHash: '22'.repeat(32) });
+        expect(replaceTx).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([undefined, false, true])('keeps a plain BTC payment cancel unchanged with acknowledgement %s', async (actionCancelAcknowledged) => {
+        const replaceTx = vi.fn().mockResolvedValue({ replacementTxHash: '33'.repeat(32) });
+        await expect(replaceFromHistoryEntry({
+            messaging: { replaceTx },
+            entry: entry({ raw: { tick: 'BTC', amount: '0.01', destination: DESTINATION } }),
+            strategy: 'cancel',
+            descriptor,
+            actionCancelAcknowledged,
+        })).resolves.toMatchObject({ replacementTxHash: '33'.repeat(32) });
+        expect(replaceTx).toHaveBeenCalledTimes(1);
     });
 });

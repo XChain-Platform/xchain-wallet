@@ -22,6 +22,7 @@ import * as branding from '@xchain-wallet/core/branding/branding.js';
 import {
     isEntryReplaceable,
     isReplaceCallAvailable,
+    entryCarriesXChainAction,
     replaceFromHistoryEntry,
     cancelUndoSnapshot,
     undoCancel,
@@ -58,7 +59,7 @@ import { humanizeError } from '../utils/humanizeError.js';
 import { actionDisplayLabel } from '../utils/actionDisplayLabel.js';
 import { ActionsDetailsToggle } from '../components/ActionsDetailsToggle.jsx';
 import { classifyEntryStatus } from '../utils/historyFilter.js';
-import { AddressText } from '../../ui/AddressText.jsx';
+import { AddressText, truncateAddress } from '../../ui/AddressText.jsx';
 import { findContactByName, withEntriesAdded } from '../utils/contactMerge.js';
 import { copyText } from '../clipboard.js';
 import { shareOrCopy, ShareOutcome } from '../share.js';
@@ -487,6 +488,7 @@ export function useRbfReplace({ entry, walletId, networkAvailable = true }) {
     const [done, setDone] = useState(/** @type {string | null} */ (null));
     const descriptor = chainRegistry.get(entry?.chainId);
     const replaceable = entry ? isEntryReplaceable(entry, { descriptor }) : { ok: false };
+    const carriesXChainAction = entryCarriesXChainAction(entry, { descriptor });
     // A transaction we have already replaced still satisfies the field
     // contract `isEntryReplaceable` checks (it has a hash, no block, and
     // an allowlisted action), so the offer has to be withdrawn here.
@@ -505,23 +507,35 @@ export function useRbfReplace({ entry, walletId, networkAvailable = true }) {
                 messaging, entry, strategy, walletId, descriptor, preview: true,
             });
             const ticker = tickerForCoin(descriptor?.coin);
+            const fees = t('screen.HistoryDetailCard.replacementFees', {
+                oldFee: quote.originalFee,
+                newFee: quote.replacementFee,
+                additionalCost: quote.feeIncrease,
+                ticker,
+            }, 'Old fee: {oldFee} {ticker}. New fee: {newFee} {ticker}. Additional cost: {additionalCost} {ticker}.');
             const confirmed = await rbfConfirm.confirm({
                 title: strategy === 'cancel'
                     ? t('screen.HistoryDetailCard.cancelTransactionQuestion', undefined, 'Cancel this transaction?')
                     : t('screen.HistoryDetailCard.speedUpTransactionQuestion', undefined, 'Speed up this transaction?'),
-                message: t('screen.HistoryDetailCard.replacementFees', {
-                    oldFee: quote.originalFee,
-                    newFee: quote.replacementFee,
-                    additionalCost: quote.feeIncrease,
-                    ticker,
-                }, 'Old fee: {oldFee} {ticker}. New fee: {newFee} {ticker}. Additional cost: {additionalCost} {ticker}.'),
+                message: strategy === 'cancel' && carriesXChainAction
+                    ? xchainCancelWarning(entry, fees)
+                    : fees,
                 confirmLabel: strategy === 'cancel'
                     ? t('screen.HistoryDetailCard.broadcastCancellation', undefined, 'Broadcast cancellation')
                     : t('screen.HistoryDetailCard.broadcastReplacement', undefined, 'Broadcast replacement'),
                 danger: strategy === 'cancel',
             });
             if (!confirmed) return;
-            const res = await replaceFromHistoryEntry({ messaging, entry, strategy, walletId, descriptor });
+            const res = await replaceFromHistoryEntry({
+                messaging,
+                entry,
+                strategy,
+                walletId,
+                descriptor,
+                ...(strategy === 'cancel' && carriesXChainAction
+                    ? { actionCancelAcknowledged: true }
+                    : {}),
+            });
             setDone(t('screen.HistoryDetailCard.replacementSent', {
                 hash: res?.replacementTxHash || t('history.status.pending', undefined, "Pending"),
             }, 'Replacement sent: {hash}'));
@@ -580,6 +594,28 @@ export function useRbfReplace({ entry, walletId, networkAvailable = true }) {
     ) : null;
 
     return { available, busy, error, done, run, modal, networkAvailable };
+}
+
+function xchainCancelWarning(entry, fees) {
+    const desc = describePendingAction(entry);
+    const action = actionDisplayLabel(desc.action || entry?.action).toLocaleLowerCase();
+    const output = desc.outputs[0];
+    const amount = output?.amount == null ? '' : formatDisplayAmount(output.amount);
+    const tick = String(output?.tick || '').toUpperCase();
+    const destination = truncateAddress(String(output?.destination || ''));
+    if (amount && tick && destination) {
+        return t('screen.HistoryDetailCard.cancelDropsXChainActionTo', {
+            action, amount, tick, destination, fees,
+        }, 'Cancel drops this XChain {action} of {amount} {tick} to {destination}. The transaction is replaced by a plain payment back to you, and the {action} never happens. {fees}');
+    }
+    if (amount && tick) {
+        return t('screen.HistoryDetailCard.cancelDropsXChainActionAmount', {
+            action, amount, tick, fees,
+        }, 'Cancel drops this XChain {action} of {amount} {tick}. The transaction is replaced by a plain payment back to you, and the {action} never happens. {fees}');
+    }
+    return t('screen.HistoryDetailCard.cancelDropsXChainAction', {
+        action, fees,
+    }, 'Cancel drops this XChain {action}. The transaction is replaced by a plain payment back to you, and the {action} never happens. {fees}');
 }
 
 /**
