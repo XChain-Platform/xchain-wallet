@@ -105,6 +105,7 @@ import { getSignerRecord } from '@xchain-wallet/core/flows/registerSigner.js';
 import { accountDeviceSignerId } from '@xchain-wallet/core/flows/addressCustody/accountCustody.js';
 import { mintedAmountForAddress } from '@xchain-wallet/core/flows/mintedAmount.js';
 import { capRbfToDescriptor } from '@xchain-wallet/core/flows/rbfCap.js';
+import { isBareOneOfThreeMultisigOutput } from '@xchain-wallet/core/flows/psbtCarrierOutput.js';
 import { assertWalletUnlockedForReveal } from '@xchain-wallet/core/flows/revealAccess.js';
 import { multipartPairSizes } from '@xchain-wallet/core/flows/uploadMethod.js';
 import { createFileRefResolver } from '@xchain-wallet/core/flows/fileRefSource.js';
@@ -1364,6 +1365,42 @@ const QUEUED_BROADCAST_RETRY_MAX_MS = 60_000;
 function queuedBroadcastRetryDelay(attempt) {
     const exponent = Math.max(0, Math.min(16, attempt - 1));
     return Math.min(QUEUED_BROADCAST_RETRY_MAX_MS, QUEUED_BROADCAST_RETRY_BASE_MS * (2 ** exponent));
+}
+
+function importedPsbtAction(req, sdk, psbtHex) {
+    const shown = req?.decodedAction;
+    if (!shown || typeof shown !== 'object' || typeof shown.actionString !== 'string') return null;
+    try {
+        const decoded = sdk?.decoder?.decodeActionStringFromPsbt?.(psbtHex);
+        if (decoded?.ok !== true || decoded.actionString !== shown.actionString) return null;
+        const described = typeof sdk?.decoder?.parse === 'function'
+            ? sdk.decoder.parse(decoded.actionString, { carrier: decoded.carrier })
+            : null;
+        if (described && described.ok !== true) return null;
+        return {
+            ...shown,
+            actionString: decoded.actionString,
+            action: described?.action || decoded.action || shown.action || null,
+            version: described?.version ?? shown.version ?? null,
+            params: described?.params || shown.params || null,
+            carrier: decoded.carrier || shown.carrier || null,
+            carrierOutputs: decoded.carrierOutputs ?? shown.carrierOutputs ?? null,
+        };
+    } catch {
+        return null;
+    }
+}
+
+function importedCarrierOutputs(decomposed, decodedAction) {
+    const outputs = Array.isArray(decomposed?.outputs) ? decomposed.outputs : [];
+    const carrier = decodedAction?.carrier;
+    const matches = carrier === 'MULTISIGN'
+        ? outputs.filter(isBareOneOfThreeMultisigOutput)
+        : carrier === 'OP_RETURN'
+            ? outputs.filter((output) => String(output?.scriptPubKeyHex || '').toLowerCase().startsWith('6a'))
+            : [];
+    const count = Number(decodedAction?.carrierOutputs);
+    return Number.isInteger(count) && count >= 0 ? matches.slice(0, count) : matches;
 }
 
 async function retainReplacementPlan(vault, result, fallbackPsbtHex, requestedRbf, descriptor) {
@@ -5663,6 +5700,25 @@ export function createBackgroundHost(deps) {
         // same pattern as the signing chokepoints and drainQueuedBroadcast.
         flows.assertSigningAllowed();
 
+        const unsignedPsbtHex = typeof req?.psbtHex === 'string' && req.psbtHex ? req.psbtHex : null;
+        let importedPlan = null;
+        if (unsignedPsbtHex && typeof sdk?.wallet?.decomposePsbt === 'function') {
+            try { importedPlan = sdk.wallet.decomposePsbt(unsignedPsbtHex); } catch { importedPlan = null; }
+        }
+        const firstInput = importedPlan?.inputs?.[0];
+        const importedSource = typeof firstInput?.address === 'string' && firstInput.address
+            ? firstInput.address
+            : null;
+        const importedInputs = Array.isArray(importedPlan?.inputs) ? importedPlan.inputs : null;
+        const importedRbf = importedInputs?.length > 0
+            && importedInputs.every((input) => Number.isInteger(input?.sequence))
+            ? importedInputs.some((input) => input.sequence < 0xfffffffe)
+            : null;
+        const decodedAction = importedPlan && unsignedPsbtHex
+            ? importedPsbtAction(req, sdk, unsignedPsbtHex)
+            : null;
+        const carrierOutputs = decodedAction ? importedCarrierOutputs(importedPlan, decodedAction) : [];
+
         // These bytes come from a paste or a signed PSBT round trip, not from
         // this wallet's own signer, so every input's signature is verified
         // against the coin it spends before anything is recorded or sent:
@@ -5697,13 +5753,20 @@ export function createBackgroundHost(deps) {
         let pending = schemas.createPendingTx({
             chain: descriptor.coin,
             network: descriptor.networkKind,
-            fromAddress: typeof req?.fromAddress === 'string' && req.fromAddress
-                ? req.fromAddress
-                : 'unknown',
+            fromAddress: importedPlan
+                ? (importedSource || 'unknown')
+                : (typeof req?.fromAddress === 'string' && req.fromAddress ? req.fromAddress : 'unknown'),
             toAddress: 'unknown',
-            action: 'BROADCAST_SIGNED_TX',
-            actionSummary: 'Raw signed transaction broadcast via broadcast.signedTx',
-            psbtHex: '',
+            action: decodedAction?.action || decodedAction?.actionString?.split('|')[0] || 'BROADCAST_SIGNED_TX',
+            actionSummary: decodedAction?.summary || 'Raw signed transaction broadcast via broadcast.signedTx',
+            psbtHex: importedPlan ? unsignedPsbtHex : '',
+            ...(decodedAction?.params ? { params: decodedAction.params } : {}),
+            ...(typeof importedRbf === 'boolean' ? { rbf: importedRbf } : {}),
+            ...(decodedAction ? {
+                carrier: decodedAction.carrier || null,
+                carrierOutputs,
+                decodedAction,
+            } : {}),
         });
         // The caller's txid wins; a pasted raw transaction carries none, so it is
         // derived from the bytes. A record without a txid is invisible to the

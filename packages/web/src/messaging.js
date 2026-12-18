@@ -653,7 +653,7 @@ export function signPsbtUserInitiatedHw(opts) {
 /**
  * §20 / G040 FOLLOWUP 1: broadcast a signed transaction.
  *
- * @param {{ chainId: string, txHex: string }} opts
+ * @param {{ walletId: string, chainId: string, txHex: string, txid?: string, fromAddress?: string, psbtHex?: string, decodedAction?: object }} opts
  * @returns {Promise<{ txid: string }>}
  */
 export function broadcastSignedTxRequest(opts) {

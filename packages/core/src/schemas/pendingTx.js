@@ -82,6 +82,9 @@ export const CONFIRMED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
  *          replaceability (null when the send did not say). Additive and
  *          undefined-tolerant: a record written before it carries none, and
  *          the RBF/cancel UX must read that as "unknown", never as "off"
+ * @property {string | null} [carrier]  decoded XChain carrier for an imported PSBT
+ * @property {object[]} [carrierOutputs]  imported PSBT outputs carrying the decoded action
+ * @property {object | null} [decodedAction]  decoded imported PSBT action shown before signing
  * @property {boolean} [chainConfirmed]  the wallet itself proved a block
  *          carries this transaction (from the coin's UTXO set, the explorer's
  *          transaction record or a confirmed descendant), as opposed to an
@@ -131,6 +134,9 @@ export const CONFIRMED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
  * @param {object} [input.params]   v2: raw action params snapshot (optional)
  * @param {Array<{tick: string, amount: string}>} [input.balanceDebits]
  * @param {boolean} [input.rbf]     whether the send signalled replaceability (optional)
+ * @param {string} [input.carrier]
+ * @param {object[]} [input.carrierOutputs]
+ * @param {object} [input.decodedAction]
  * @returns {PendingTx}
  */
 export function createPendingTx(input) {
@@ -170,6 +176,11 @@ export function createPendingTx(input) {
         // MEMPOOL_ACTION frame or the mempool poll).
         mempoolSeenAt: null,
         rbf: typeof input.rbf === 'boolean' ? input.rbf : null,
+        ...(typeof input.carrier === 'string' && input.carrier ? { carrier: input.carrier } : {}),
+        ...(Array.isArray(input.carrierOutputs) ? { carrierOutputs: input.carrierOutputs } : {}),
+        ...(input.decodedAction && typeof input.decodedAction === 'object'
+            ? { decodedAction: input.decodedAction }
+            : {}),
     };
 }
 
@@ -217,6 +228,9 @@ export function validatePendingTx(record) {
     check(errors, 'tick', r.tick === undefined || isNullableString(r.tick), 'must be null or a string');
     check(errors, 'amount', r.amount === undefined || isNullableString(r.amount), 'must be null or a string');
     check(errors, 'params', r.params === undefined || isNullableObject(r.params), 'must be null or an object');
+    check(errors, 'carrier', r.carrier === undefined || isNullableString(r.carrier), 'must be null or a string');
+    check(errors, 'carrierOutputs', r.carrierOutputs === undefined || Array.isArray(r.carrierOutputs), 'must be an array');
+    check(errors, 'decodedAction', r.decodedAction === undefined || isNullableObject(r.decodedAction), 'must be null or an object');
     check(
         errors,
         'balanceDebits',

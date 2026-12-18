@@ -103,6 +103,7 @@ const messages = {
     'screen.projectRosterForm.newOfficialList': '새 공식 목록',
 
     'screen.psbtSignForm.parseFailed': '이 지갑이 읽을 수 있는 트랜잭션이 아닌 것 같습니다. 전체 내용을 붙여 넣었는지와 올바른 네트워크를 선택했는지 확인하세요.',
+    'screen.psbtSignForm.preflightSourceUnavailable': '이 네트워크에서 첫 번째 입력의 주소를 파생할 수 없어 사전 검사를 사용할 수 없습니다.',
     'screen.psbtSignForm.signUnavailable': '이 버전의 지갑은 이 화면에서 트랜잭션에 서명할 수 없습니다.',
     'screen.psbtSignForm.broadcastUnconfirmed': '지갑에서 이 트랜잭션이 네트워크에 도달했는지 확인하지 못했습니다. 다시 브로드캐스트하기 전에 트랜잭션 내역을 확인하세요.',
     'screen.psbtSignForm.broadcastAction': '이 트랜잭션 브로드캐스트',
