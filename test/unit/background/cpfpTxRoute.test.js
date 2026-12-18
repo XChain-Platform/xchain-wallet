@@ -10,35 +10,49 @@ import { createBackgroundHost } from '../../../packages/extension/src/background
 
 const CHAIN = 'bitcoin-regtest';
 const WALLET = 'wallet-1';
-const SOURCE = 'bcrt1qwallet';
+const SOURCE = bitcoin.payments.p2wpkh({
+    hash: Buffer.alloc(20, 0x22),
+    network: bitcoin.networks.regtest,
+}).address;
+const ROTATED = bitcoin.payments.p2wpkh({
+    hash: Buffer.alloc(20, 0x33),
+    network: bitcoin.networks.regtest,
+}).address;
 const PARENT_INPUT = '11'.repeat(32);
 const CHANGE_SCRIPT = `0014${'22'.repeat(20)}`;
+const ROTATED_SCRIPT = `0014${'33'.repeat(20)}`;
 const SIGNED = signedTxFor({ inputs: [{ type: 'p2wpkh' }] });
 const CHILD_TXID = bitcoin.Transaction.fromHex(SIGNED.txHex).getId();
 
-function parentTransaction() {
+function parentTransaction(change = 8_000, changeScript = CHANGE_SCRIPT) {
     const tx = new bitcoin.Transaction();
     tx.version = 2;
     tx.addInput(Buffer.from(PARENT_INPUT, 'hex').reverse(), 0, 0xffffffff);
     tx.addOutput(bitcoin.script.compile([bitcoin.opcodes.OP_RETURN, Buffer.from('x')]), 0);
-    tx.addOutput(Buffer.from(CHANGE_SCRIPT, 'hex'), 8_000);
+    tx.addOutput(Buffer.from(changeScript, 'hex'), change);
     return tx;
 }
 
-function harness() {
-    const parentTx = parentTransaction();
+function harness({
+    change = 8_000,
+    changeAddress = SOURCE,
+    changeScript = CHANGE_SCRIPT,
+    fundingUtxos = [],
+    extraAddresses = [],
+} = {}) {
+    const parentTx = parentTransaction(change, changeScript);
     const parentTxid = parentTx.getId();
     const parent = {
         inputs: [{
             prevTxHash: PARENT_INPUT,
             prevTxIndex: 0,
             sequence: 0xffffffff,
-            value: 10_000,
+            value: change + 2_000,
             scriptPubKeyHex: CHANGE_SCRIPT,
         }],
         outputs: [
             { address: null, scriptType: 'nulldata', scriptPubKeyHex: parentTx.outs[0].script.toString('hex'), value: 0 },
-            { address: SOURCE, scriptType: 'p2wpkh', scriptPubKeyHex: CHANGE_SCRIPT, value: 8_000 },
+            { address: changeAddress, scriptType: 'p2wpkh', scriptPubKeyHex: changeScript, value: change },
         ],
     };
     const rows = new Map([['pending-parent', {
@@ -68,8 +82,8 @@ function harness() {
                     prevTxHash: parentTxid,
                     prevTxIndex: 1,
                     sequence: 0xfffffffd,
-                    value: 8_000,
-                    scriptPubKeyHex: CHANGE_SCRIPT,
+                    value: change,
+                    scriptPubKeyHex: changeScript,
                 }],
                 outputs: [{
                     address: SOURCE,
@@ -79,13 +93,30 @@ function harness() {
                 }],
             };
         }
-        throw new Error(`unexpected PSBT ${value}`);
+        const parsed = bitcoin.Psbt.fromHex(value, { network: bitcoin.networks.regtest });
+        return {
+            inputs: parsed.txInputs.map((input, index) => ({
+                prevTxHash: Buffer.from(input.hash).reverse().toString('hex'),
+                prevTxIndex: input.index,
+                sequence: input.sequence,
+                value: parsed.data.inputs[index].witnessUtxo.value,
+                scriptPubKeyHex: parsed.data.inputs[index].witnessUtxo.script.toString('hex'),
+            })),
+            outputs: parsed.txOutputs.map((output) => ({
+                address: bitcoin.address.fromOutputScript(output.script, bitcoin.networks.regtest),
+                value: output.value,
+            })),
+        };
     });
     const sdk = {
-        encoder: { createTx, broadcastTx },
+        encoder: {
+            createTx,
+            broadcastTx,
+            getUTXOs: vi.fn(async () => ({ utxos: fundingUtxos })),
+        },
         wallet: {
             decomposePsbt,
-            getBitcoinNetwork: () => ({ dustThreshold: 546 }),
+            getBitcoinNetwork: () => ({ ...bitcoin.networks.regtest, dustThreshold: 546 }),
         },
     };
     const vault = {
@@ -100,7 +131,7 @@ function harness() {
             publicKey: '02'.padEnd(66, '1'),
             derivationPath: "m/84'/1'/0'/0/0",
             source: 'hd',
-        }]) },
+        }, ...extraAddresses]) },
         pendingTxs: {
             list: vi.fn(async () => [...rows.values()]),
             get: vi.fn(async (id) => rows.get(id) ?? null),
@@ -139,7 +170,10 @@ function harness() {
         type: 'tx.cpfp',
         request: { chainId: CHAIN, walletId: WALLET, txid: parentTxid, feeRate: 10, ...request },
     });
-    return { call, rows, put, createTx, broadcastTx, signPsbt, parentTxid };
+    return {
+        call, rows, put, createTx, broadcastTx, signPsbt, parentTxid,
+        getUTXOs: sdk.encoder.getUTXOs,
+    };
 }
 
 describe('tx.cpfp background route', () => {
@@ -159,12 +193,7 @@ describe('tx.cpfp background route', () => {
             ok: true,
             result: { method: 'cpfp', childTxHash: CHILD_TXID, replacementTxHash: CHILD_TXID },
         });
-        expect(h.createTx).toHaveBeenCalledWith(expect.objectContaining({
-            rbf: true,
-            options: { exactInputs: true },
-            utxos: [expect.objectContaining({ txid: h.parentTxid, vout: 1 })],
-            customOutputs: [expect.objectContaining({ address: SOURCE })],
-        }));
+        expect(h.createTx).not.toHaveBeenCalled();
         expect(h.signPsbt).toHaveBeenCalledTimes(1);
         expect(h.broadcastTx).toHaveBeenCalledWith(SIGNED.txHex);
         expect(h.rows.get('pending-parent')).toMatchObject({ status: 'broadcast', rbf: false });
@@ -176,5 +205,65 @@ describe('tx.cpfp background route', () => {
                 rbf: true,
             }),
         ]));
+    });
+
+    it('adds confirmed same-address inputs when parent change cannot fund the package', async () => {
+        const h = harness({
+            change: 1_000,
+            fundingUtxos: [{
+                txid: '55'.repeat(32),
+                vout: 2,
+                value: 5_000,
+                scriptPubKey: CHANGE_SCRIPT,
+                confirmations: 4,
+            }],
+        });
+
+        const sent = await h.call();
+
+        expect(sent, JSON.stringify(sent.error)).toMatchObject({ ok: true });
+        expect(h.getUTXOs).toHaveBeenCalledWith(SOURCE);
+        const signedPsbt = bitcoin.Psbt.fromHex(h.signPsbt.mock.calls[0][0].psbtHex, {
+            network: bitcoin.networks.regtest,
+        });
+        expect(signedPsbt.txInputs).toHaveLength(2);
+        expect(Buffer.from(signedPsbt.txInputs[1].hash).reverse().toString('hex')).toBe('55'.repeat(32));
+    });
+
+    it('funds and signs from the rotated address that owns the parent change', async () => {
+        const h = harness({
+            change: 1_000,
+            changeAddress: ROTATED,
+            changeScript: ROTATED_SCRIPT,
+            fundingUtxos: [{
+                txid: '66'.repeat(32),
+                vout: 1,
+                value: 5_000,
+                scriptPubKey: ROTATED_SCRIPT,
+                confirmations: 3,
+            }],
+            extraAddresses: [{
+                id: 'address-2',
+                accountId: 'account-1',
+                chain: 'bitcoin',
+                network: 'regtest',
+                address: ROTATED,
+                publicKey: '03'.padEnd(66, '2'),
+                derivationPath: "m/84'/1'/0'/1/7",
+                source: 'hd',
+            }],
+        });
+
+        const sent = await h.call();
+
+        expect(sent, JSON.stringify(sent.error)).toMatchObject({ ok: true });
+        expect(h.getUTXOs).toHaveBeenCalledWith(ROTATED);
+        const request = h.signPsbt.mock.calls[0][0];
+        const child = bitcoin.Psbt.fromHex(request.psbtHex, { network: bitcoin.networks.regtest });
+        expect(bitcoin.address.fromOutputScript(child.txOutputs[0].script, bitcoin.networks.regtest)).toBe(ROTATED);
+        expect(request.signingPaths).toEqual([
+            { inputIndex: 0, path: "m/84'/1'/0'/1/7" },
+            { inputIndex: 1, path: "m/84'/1'/0'/1/7" },
+        ]);
     });
 });

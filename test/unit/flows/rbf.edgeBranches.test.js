@@ -70,7 +70,7 @@ describe('RBF plan validation edges', () => {
 
     it('rejects a default bump that would consume every input', () => {
         const conflict = transaction();
-        conflict.outputs = [{ address: SOURCE, value: 1_000 }];
+        conflict.outputs = [{ address: SOURCE, value: 100 }];
         expect(() => plan({ conflict })).toThrow(/replacement fee consumes every input/);
     });
 
@@ -84,9 +84,16 @@ describe('RBF plan validation edges', () => {
         expect(result.encoderOpts.customOutputs).toEqual([{ address: DESTINATION, value: 7_000 }]);
     });
 
+    it('uses one adjusted vbyte of incremental relay fee instead of a flat floor', () => {
+        const result = plan({ feeRate: '4.5', transactionBytes: 250 });
+
+        expect(result.originalFeeSats).toBe('1000');
+        expect(result.replacementFeeSats).toBe('1250');
+        expect(result.feeIncreaseSats).toBe('250');
+    });
+
     it.each([
         [{ feeRate: 0, transactionBytes: 100 }, /positive satoshi-per-vbyte/],
-        [{ feeRate: 20 }, /transactionBytes is required/],
         [{ feeRate: Number.MAX_VALUE, transactionBytes: 100 }, /inexact satoshi amount/],
     ])('rejects an unusable explicit fee %#', (overrides, message) => {
         expect(() => plan(overrides)).toThrow(message);
@@ -106,8 +113,8 @@ describe('RBF plan validation edges', () => {
     it('refuses a bump larger than the wallet change output', () => {
         const conflict = transaction();
         conflict.outputs = [
-            { address: DESTINATION, value: 9_000 },
-            { address: SOURCE, value: 500 },
+            { address: DESTINATION, value: 9_800 },
+            { address: SOURCE, value: 100 },
         ];
         expect(() => plan({ conflict })).toThrow(/change output cannot cover/);
     });

@@ -527,8 +527,8 @@ describe('recent background host routes across extension, web, and desktop shell
             ok: true,
             result: {
                 originalFee: '0.00001',
-                replacementFee: '0.00002',
-                feeIncrease: '0.00001',
+                replacementFee: '0.00001226',
+                feeIncrease: '0.00000226',
             },
         });
         expect((await call(host, 'tx.replace', { ...request, strategy: 'unknown' })).ok).toBe(false);

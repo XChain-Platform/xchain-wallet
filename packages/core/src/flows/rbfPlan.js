@@ -23,7 +23,6 @@ export class RbfPlanError extends Error {
 }
 
 const RBF_SEQUENCE_LIMIT = 0xfffffffe;
-const DEFAULT_INCREMENT_SATS = 1000n;
 
 function sats(value, label) {
     if (typeof value === 'bigint' && value >= 0n) return value;
@@ -100,11 +99,7 @@ function replacementFee({ originalFee, feeRate, transactionBytes, transaction, p
         bytes = estimateSigopAdjustedVsize({ weight: bytes * 4, sigopCost: 0 });
     }
     const byteIncrement = Number.isSafeInteger(bytes) && bytes > 0 ? BigInt(bytes) : 0n;
-    const proportional = originalFee / 4n;
-    const increment = proportional > DEFAULT_INCREMENT_SATS
-        ? (proportional > byteIncrement ? proportional : byteIncrement)
-        : (DEFAULT_INCREMENT_SATS > byteIncrement ? DEFAULT_INCREMENT_SATS : byteIncrement);
-    const minimum = originalFee + increment;
+    const minimum = originalFee + byteIncrement;
     if (feeRate === undefined || feeRate === null || feeRate === '') return minimum;
     const rate = typeof feeRate === 'number' ? feeRate : Number(String(feeRate).trim());
     if (!Number.isFinite(rate) || rate <= 0) {
@@ -118,9 +113,6 @@ function replacementFee({ originalFee, feeRate, transactionBytes, transaction, p
         throw new RbfPlanError('planRbfReplacement: feeRate produces an inexact satoshi amount');
     }
     const rateFee = BigInt(roundedRateFee);
-    if (rateFee <= originalFee) {
-        throw new RbfPlanError('planRbfReplacement: feeRate does not increase the original transaction fee');
-    }
     return rateFee > minimum ? rateFee : minimum;
 }
 
@@ -180,7 +172,16 @@ export function planRbfReplacement({
         throw new RbfPlanError('planRbfReplacement: conflict transaction has no readable positive fee');
     }
     const originalFee = inputTotal - outputTotal;
-    const fee = replacementFee({ originalFee, feeRate, transactionBytes, transaction, prevouts });
+    const estimatedBytes = Number.isSafeInteger(Number(transactionBytes)) && Number(transactionBytes) > 0
+        ? Number(transactionBytes)
+        : 10 + (conflictTx.inputs.length * 148) + (conflictTx.outputs.length * 34);
+    const fee = replacementFee({
+        originalFee,
+        feeRate,
+        transactionBytes: estimatedBytes,
+        transaction,
+        prevouts,
+    });
     if (fee >= inputTotal) {
         throw new RbfPlanError('planRbfReplacement: replacement fee consumes every input');
     }
@@ -284,7 +285,7 @@ export function signalsReplaceability(tx) {
  */
 export function planSpeedUp({
     conflict, parentTxid, sourceAddress, ownAddresses, feeRate, transactionBytes, childVbytes, network,
-    parentTransaction, parentPrevouts,
+    parentTransaction, parentPrevouts, fundingUtxos,
 } = {}) {
     const cpfp = () => ({
         method: 'cpfp',
@@ -298,6 +299,7 @@ export function planSpeedUp({
             parentPrevouts,
             parentVbytes: transactionBytes,
             childVbytes,
+            fundingUtxos,
             network,
         }),
     });
@@ -307,6 +309,8 @@ export function planSpeedUp({
                 method: 'rbf',
                 plan: planRbfReplacement({
                     strategy: 'speedup', conflict, sourceAddress, ownAddresses, feeRate, transactionBytes,
+                    transaction: parentTransaction,
+                    prevouts: parentPrevouts,
                 }),
             };
         } catch (err) {

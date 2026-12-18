@@ -23,7 +23,7 @@
 // radius of any future logging or telemetry bug in the popup layer.
 
 import { schemas } from '@xchain-wallet/core';
-import { Psbt, Transaction, script as bitcoinScript } from 'bitcoinjs-lib';
+import { Transaction } from 'bitcoinjs-lib';
 import {
     hydrateCustomChainsFromSettings,
     reconcileCustomChainsFromSettings,
@@ -96,10 +96,19 @@ import {
 } from '@xchain-wallet/core/flows/blocklist.js';
 import { planRbfReplacement, RbfPlanError } from '@xchain-wallet/core/flows/rbfPlan.js';
 import { sigopAdjustedVsize } from '@xchain-wallet/core/flows/txVsize.js';
-import { checkEnvelopeReveal } from '@xchain-wallet/core/flows/envelopeRevealCheck.js';
-import { assertRevealSpendsCommitLegs } from '../../../core/src/sdk/p2shRevealInputs.js';
-import { assertRevealPaysApprovedOutputs } from '../../../core/src/sdk/p2shRevealOutputs.js';
-import { planCpfpChild } from '@xchain-wallet/core/flows/cpfpPlan.js';
+import {
+    assertReplacementPsbt as assertCoreReplacementPsbt,
+    assertStoredRevealReplacement as assertCoreStoredRevealReplacement,
+    buildReplacementPsbt,
+    rebuildRevealPsbt as rebuildCoreRevealPsbt,
+} from '@xchain-wallet/core/flows/replacementBuild.js';
+import {
+    assertCpfpChildPsbt as assertCoreCpfpChildPsbt,
+    buildCpfpChildPsbt,
+    signedParentEstimate as coreSignedParentEstimate,
+    transactionForSizing as coreTransactionForSizing,
+} from '@xchain-wallet/core/flows/cpfpBuild.js';
+import { CpfpPlanError, planCpfpChild } from '@xchain-wallet/core/flows/cpfpPlan.js';
 import { dustThresholdForCoin } from '../../../core/src/sdk/nativeFeePreflight.js';
 import { WALLET_VERSION } from '@xchain-wallet/core/buildInfo.js';
 import { sharedListDirectory } from '@xchain-wallet/core/flows/sharedLists.js';
@@ -1458,230 +1467,6 @@ async function retainReplacementPlan(vault, result, fallbackPsbtHex, requestedRb
     return result;
 }
 
-export function assertReplacementPsbt({ replacement, plan, actionString, decodeActionStringFromPsbt, psbtHex }) {
-    const exact = (value, label) => {
-        if (typeof value === 'bigint' && value >= 0n) return value;
-        if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
-        if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
-        throw new Error(`tx.replace: replacement ${label} is not an exact satoshi amount`);
-    };
-    if (!replacement || !Array.isArray(replacement.inputs) || !Array.isArray(replacement.outputs)) {
-        throw new Error('tx.replace: replacement PSBT could not be inspected');
-    }
-    const expectedInputs = plan.encoderOpts.utxos;
-    if (replacement.inputs.length !== expectedInputs.length) {
-        throw new Error('tx.replace: encoder changed the replacement input count');
-    }
-    for (let i = 0; i < expectedInputs.length; i += 1) {
-        const got = replacement.inputs[i];
-        const want = expectedInputs[i];
-        if (String(got?.prevTxHash || '').toLowerCase() !== want.txid
-            || Number(got?.prevTxIndex) !== want.vout
-            || exact(got?.value, `input ${i}`) !== exact(want.value, `planned input ${i}`)
-            || String(got?.scriptPubKeyHex || '').toLowerCase() !== want.scriptPubKey
-            || !Number.isInteger(got?.sequence)) {
-            throw new Error(`tx.replace: encoder changed replacement input ${i}`);
-        }
-    }
-    if (!replacement.inputs.some((input) => input.sequence < 0xfffffffe)) {
-        throw new Error('tx.replace: replacement did not signal replaceability');
-    }
-
-    const expectedOutputs = plan.replacementOutputs;
-    if (!Array.isArray(expectedOutputs) || replacement.outputs.length !== expectedOutputs.length) {
-        if (actionString && replacement.outputs.length > (expectedOutputs?.length ?? 0)) {
-            throw new Error('tx.replace: encoder changed the replacement action carrier');
-        }
-        throw new Error('tx.replace: encoder changed a replacement payment');
-    }
-    const fixedIndexes = new Set((plan.fixedOutputs || []).map((output) => output.index));
-    for (let i = 0; i < expectedOutputs.length; i += 1) {
-        const got = replacement.outputs[i];
-        const want = expectedOutputs[i];
-        const gotScript = String(got?.scriptPubKeyHex || got?.scriptPubKey || '').toLowerCase();
-        const wantScript = String(want?.scriptPubKeyHex || want?.scriptPubKey || '').toLowerCase();
-        const scriptChanged = wantScript ? gotScript !== wantScript : got?.address !== want?.address;
-        if (scriptChanged || exact(got?.value, `output ${i}`) !== exact(want?.value, `planned output ${i}`)) {
-            const label = fixedIndexes.has(i) ? `fixed output ${i}` : 'replacement fee or change output';
-            throw new Error(`tx.replace: encoder changed ${label}`);
-        }
-    }
-    if (actionString) {
-        const decoded = decodeActionStringFromPsbt(psbtHex);
-        const encodedAction = typeof decoded === 'string' ? decoded : decoded?.actionString;
-        if (decoded?.ok === false || encodedAction !== actionString) {
-            throw new Error('tx.replace: encoder changed the replacement action');
-        }
-    }
-}
-
-function unsignedTxOf(psbt) {
-    return psbt?.data?.globalMap?.unsignedTx?.tx ?? null;
-}
-
-function unsignedInputData(input) {
-    const copy = { ...input };
-    delete copy.partialSig;
-    delete copy.finalScriptSig;
-    delete copy.finalScriptWitness;
-    delete copy.tapKeySig;
-    delete copy.tapScriptSig;
-    return copy;
-}
-
-export function replacementPsbtFromPlan({ conflictPsbtHex, templatePsbtHex, plan, network }) {
-    const conflict = Psbt.fromHex(conflictPsbtHex, { network });
-    const template = Psbt.fromHex(templatePsbtHex, { network });
-    const templateTx = unsignedTxOf(template);
-    const result = new Psbt({ network });
-    if (templateTx) {
-        result.setVersion(templateTx.version);
-        result.setLocktime(templateTx.locktime);
-    }
-    conflict.txInputs.forEach((input, index) => {
-        result.addInput({
-            hash: Buffer.from(input.hash),
-            index: input.index,
-            sequence: input.sequence,
-            ...unsignedInputData(conflict.data.inputs[index]),
-        });
-    });
-    plan.replacementOutputs.forEach((output, index) => {
-        const scriptHex = output.scriptPubKeyHex || output.scriptPubKey;
-        if (typeof scriptHex !== 'string' || !/^(?:[0-9a-f]{2})+$/i.test(scriptHex)) {
-            throw new Error(`tx.replace: fixed output ${index} has no reproducible script`);
-        }
-        result.addOutput({
-            script: Buffer.from(scriptHex, 'hex'),
-            value: Number(output.value),
-            ...(template.data.outputs[index] || {}),
-        });
-    });
-    return result.toBuffer().toString('hex');
-}
-
-export function rebuildRevealPsbt({
-    revealPsbtHex, replacementCommitTxid, replacementCommitTxHex, network,
-}) {
-    const reveal = Psbt.fromHex(revealPsbtHex, { network });
-    const revealTx = unsignedTxOf(reveal);
-    const result = new Psbt({ network });
-    if (revealTx) {
-        result.setVersion(revealTx.version);
-        result.setLocktime(revealTx.locktime);
-    }
-    reveal.txInputs.forEach((input, index) => {
-        const data = unsignedInputData(reveal.data.inputs[index]);
-        if (replacementCommitTxHex && data.nonWitnessUtxo) {
-            data.nonWitnessUtxo = Buffer.from(replacementCommitTxHex, 'hex');
-        }
-        result.addInput({
-            hash: replacementCommitTxid,
-            index: input.index,
-            sequence: input.sequence,
-            ...data,
-        });
-    });
-    reveal.txOutputs.forEach((output, index) => {
-        result.addOutput({
-            script: Buffer.from(output.script),
-            value: output.value,
-            ...(reveal.data.outputs[index] || {}),
-        });
-    });
-    return result.toBuffer().toString('hex');
-}
-
-function taprootCarrierFingerprint(psbtHex, network) {
-    const psbt = Psbt.fromHex(psbtHex, { network });
-    const hex = (value) => (value ? Buffer.from(value).toString('hex') : null);
-    return psbt.data.inputs.map((input) => ({
-        tapInternalKey: hex(input.tapInternalKey),
-        tapMerkleRoot: hex(input.tapMerkleRoot),
-        tapLeafScript: (input.tapLeafScript || []).map((leaf) => ({
-            leafVersion: leaf.leafVersion,
-            script: hex(leaf.script),
-            controlBlock: hex(leaf.controlBlock),
-        })),
-    }));
-}
-
-function assertTaprootCarrierUnchanged(originalPsbtHex, replacementPsbtHex, network) {
-    const original = JSON.stringify(taprootCarrierFingerprint(originalPsbtHex, network));
-    const replacement = JSON.stringify(taprootCarrierFingerprint(replacementPsbtHex, network));
-    if (original !== replacement) throw new Error('tx.replace: rebuilt reveal changed its Taproot carrier');
-}
-
-function assertStoredRevealReplacement({
-    carrier,
-    sdk,
-    commitPsbtHex,
-    commitTxid,
-    commitTxHex = '',
-    originalRevealPsbtHex,
-    replacementRevealPsbtHex,
-    ownAddresses,
-    chainId,
-    network,
-    networkName,
-}) {
-    const commit = sdk.wallet.decomposePsbt(commitPsbtHex);
-    const reveal = sdk.wallet.decomposePsbt(replacementRevealPsbtHex);
-    if (carrier === 'P2SH' || carrier === 'P2WSH') {
-        const originalReveal = sdk.wallet.decomposePsbt(originalRevealPsbtHex);
-        const own = new Set(ownAddresses);
-        const deferredOutputs = originalReveal.outputs
-            .filter((output) => output?.address && !own.has(output.address))
-            .map((output) => ({ address: output.address, value: output.value }));
-        assertRevealSpendsCommitLegs({
-            decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
-            revealPsbtHex: replacementRevealPsbtHex,
-            phase1Outputs: commit.outputs,
-            phase1Txid: commitTxid,
-            phase1TxHex: commitTxHex,
-            chainId,
-            encoding: carrier,
-        });
-        assertRevealPaysApprovedOutputs({
-            decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
-            revealPsbtHex: replacementRevealPsbtHex,
-            deferredOutputs,
-            ownAddresses: own,
-            phase1Txid: commitTxid,
-            phase1TxHex: commitTxHex,
-            chainId,
-            encoding: carrier,
-        });
-        return;
-    }
-    if (carrier !== 'TAPROOT') return;
-    assertTaprootCarrierUnchanged(originalRevealPsbtHex, replacementRevealPsbtHex, network);
-    const decoded = sdk.decoder?.decodeActionFromPsbt?.(replacementRevealPsbtHex);
-    const action = typeof decoded === 'string' ? decoded : decoded?.actionString;
-    const input = reveal.inputs[0];
-    const funded = commit.outputs[input?.prevTxIndex];
-    const verdict = checkEnvelopeReveal({
-        commit,
-        reveal,
-        envelope: {
-            commitTxid,
-            commitVout: input?.prevTxIndex,
-            commitValue: funded?.value,
-            commitAddress: funded?.address,
-        },
-        ownAddresses,
-        actionString: action,
-        decodeRevealAction: () => sdk.decoder.decodeActionFromPsbt(replacementRevealPsbtHex),
-        rawData: null,
-        revealPsbt: replacementRevealPsbtHex,
-        network: networkName,
-        assertEnvelopeCarrierBinding: () => {
-            assertTaprootCarrierUnchanged(originalRevealPsbtHex, replacementRevealPsbtHex, network);
-        },
-    });
-    if (!verdict.ok) throw new Error(`tx.replace: rebuilt reveal was refused (${verdict.reason})`);
-}
-
 function exactCpfpSats(value, label) {
     if (typeof value === 'bigint' && value >= 0n) return value;
     if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
@@ -1694,73 +1479,6 @@ function coinAmountFromSats(value) {
     const whole = amount / 100000000n;
     const fraction = String(amount % 100000000n).padStart(8, '0').replace(/0+$/, '');
     return fraction ? `${whole}.${fraction}` : String(whole);
-}
-
-function signedParentEstimate(psbtHex, decomposed) {
-    const parsed = Psbt.fromHex(psbtHex);
-    const tx = Transaction.fromBuffer(parsed.data.globalMap.unsignedTx.toBuffer());
-    decomposed.inputs.forEach((input, index) => {
-        const type = String(input?.scriptType || '').toLowerCase();
-        const redeem = String(input?.redeemScriptHex || '');
-        const witness = String(input?.witnessScriptHex || '');
-        if (type === 'p2pkh') {
-            tx.ins[index].script = bitcoinScript.compile([Buffer.alloc(72), Buffer.alloc(33)]);
-        } else if (witness || type === 'p2wsh') {
-            if (!witness) throw new Error('tx.cpfp: parent P2WSH input has no witness script');
-            tx.ins[index].witness = [Buffer.alloc(72), Buffer.alloc(33), Buffer.from(witness, 'hex')];
-        } else if (redeem && type === 'p2sh') {
-            tx.ins[index].script = bitcoinScript.compile([
-                Buffer.alloc(72), Buffer.alloc(33), Buffer.from(redeem, 'hex'),
-            ]);
-        } else if (type === 'p2sh-p2wpkh' || type === 'p2sh') {
-            tx.ins[index].script = bitcoinScript.compile([Buffer.alloc(22)]);
-            tx.ins[index].witness = [Buffer.alloc(72), Buffer.alloc(33)];
-        } else if (type === 'p2wpkh') {
-            tx.ins[index].witness = [Buffer.alloc(72), Buffer.alloc(33)];
-        } else if (type === 'p2tr') {
-            tx.ins[index].witness = [Buffer.alloc(64)];
-        } else {
-            throw new Error(`tx.cpfp: cannot estimate signed parent input ${index}`);
-        }
-    });
-    return tx;
-}
-
-function transactionForSizing(tx) {
-    return {
-        ins: tx.ins.map((input) => ({
-            ...input,
-            script: Uint8Array.from(input.script),
-            witness: input.witness.map((item) => Uint8Array.from(item)),
-        })),
-        outs: tx.outs.map((output) => ({ ...output, script: Uint8Array.from(output.script) })),
-        weight: () => tx.weight(),
-    };
-}
-
-function assertCpfpChildPsbt(child, plan) {
-    if (!child || !Array.isArray(child.inputs) || !Array.isArray(child.outputs)) {
-        throw new Error('tx.cpfp: child PSBT could not be inspected');
-    }
-    if (child.inputs.length !== 1 || child.outputs.length !== 1) {
-        throw new Error('tx.cpfp: child must have one input and one self output');
-    }
-    const input = child.inputs[0];
-    const wantedInput = plan.encoderOpts.utxos[0];
-    if (String(input?.prevTxHash || '').toLowerCase() !== wantedInput.txid
-        || Number(input?.prevTxIndex) !== wantedInput.vout
-        || exactCpfpSats(input?.value, 'child input') !== exactCpfpSats(wantedInput.value, 'planned input')
-        || String(input?.scriptPubKeyHex || '').toLowerCase() !== wantedInput.scriptPubKey
-        || !Number.isInteger(input?.sequence)
-        || input.sequence >= 0xfffffffe) {
-        throw new Error('tx.cpfp: encoder changed the planned parent change input');
-    }
-    const output = child.outputs[0];
-    const wantedOutput = plan.encoderOpts.customOutputs[0];
-    if (output?.address !== wantedOutput.address
-        || exactCpfpSats(output?.value, 'child output') !== exactCpfpSats(wantedOutput.value, 'planned output')) {
-        throw new Error('tx.cpfp: encoder changed the self payment');
-    }
 }
 
 const NETWORK_SWITCH_CANCEL_REASON = 'Network changed, request cancelled';
@@ -5012,7 +4730,6 @@ export function createBackgroundHost(deps) {
         if (!descriptor) throw new Error(`tx.cpfp: unknown chain "${chainId}"`);
         const sdk = sdkRegistry.get(chainId);
         if (typeof sdk?.wallet?.decomposePsbt !== 'function'
-            || typeof sdk?.encoder?.createTx !== 'function'
             || typeof sdk?.encoder?.broadcastTx !== 'function') {
             throw new Error(`tx.cpfp: SDK for "${chainId}" lacks child transaction methods`);
         }
@@ -5094,12 +4811,12 @@ export function createBackgroundHost(deps) {
                 throw new Error('tx.cpfp: stored parent transaction is unreadable');
             }
         } else {
-            storedParentTransaction = signedParentEstimate(parentPsbtHex, parent);
+            storedParentTransaction = coreSignedParentEstimate(parentPsbtHex, parent);
         }
         if (verifyParentTxid && lowerHash(storedParentTransaction.getId()) !== lowerHash(parentTxid)) {
             throw new Error('tx.cpfp: stored parent transaction does not match its txid');
         }
-        const parentTransaction = transactionForSizing(storedParentTransaction);
+        const parentTransaction = coreTransactionForSizing(storedParentTransaction);
 
         let feeRate = Number(req?.feeRate);
         if (!Number.isFinite(feeRate) || feeRate <= 0) {
@@ -5120,22 +4837,51 @@ export function createBackgroundHost(deps) {
                 ? sdk.wallet.getBitcoinNetwork() || {}
                 : {};
         } catch { networkParams = {}; }
-        const plan = planCpfpChild({
+        const childNetwork = {
+            ...networkParams,
+            dustThreshold: Number(networkParams.dustThreshold) || dustThresholdForCoin(descriptor.coin),
+            supportsSegwit: Array.isArray(descriptor.addressTypes)
+                ? descriptor.addressTypes.some((type) => String(type).includes('wpkh') || type === 'p2tr')
+                : true,
+        };
+        const ownedAddresses = new Set(walletAddresses.map((address) => address.address));
+        const fundingAddress = [...parent.outputs].reverse().find((output) => (
+            typeof output?.address === 'string' && ownedAddresses.has(output.address)
+        ))?.address ?? null;
+        const planArgs = {
             parentTxid,
             parent,
             parentTransaction,
             parentPrevouts,
             sourceAddress: source.address,
-            ownAddresses: walletAddresses.map((address) => address.address),
+            ownAddresses: [...ownedAddresses],
             feeRate,
-            network: {
-                ...networkParams,
-                dustThreshold: Number(networkParams.dustThreshold) || dustThresholdForCoin(descriptor.coin),
-                supportsSegwit: Array.isArray(descriptor.addressTypes)
-                    ? descriptor.addressTypes.some((type) => String(type).includes('wpkh') || type === 'p2tr')
-                    : true,
-            },
-        });
+            network: childNetwork,
+        };
+        let plan;
+        try {
+            plan = planCpfpChild(planArgs);
+        } catch (err) {
+            if (!(err instanceof CpfpPlanError) || !/cannot cover the child fee/.test(err.message)) throw err;
+            if (typeof sdk?.encoder?.getUTXOs !== 'function') {
+                throw new Error('tx.cpfp: confirmed wallet funds are unavailable for the child');
+            }
+            let listed;
+            try {
+                const response = await sdk.encoder.getUTXOs(fundingAddress);
+                listed = Array.isArray(response) ? response : response?.utxos;
+            } catch {
+                throw new Error('tx.cpfp: confirmed wallet funds could not be read for the child');
+            }
+            try {
+                plan = planCpfpChild({ ...planArgs, fundingUtxos: Array.isArray(listed) ? listed : [] });
+            } catch (fundingErr) {
+                if (fundingErr instanceof CpfpPlanError && /cannot cover the child fee/.test(fundingErr.message)) {
+                    throw new Error('tx.cpfp: confirmed wallet funds cannot cover the child fee');
+                }
+                throw fundingErr;
+            }
+        }
         const feeQuote = {
             method: 'cpfp',
             originalFee: coinAmountFromSats(plan.parentFeeSats),
@@ -5148,7 +4894,13 @@ export function createBackgroundHost(deps) {
         if (req?.preview === true) return feeQuote;
 
         await assertActiveSendNetwork({ chainId, vault, chainRegistry }, REVIEW_ACTION_AGAIN);
-        const sourceSigner = await resolveSigner({ vault, address: source });
+        const childSource = walletAddresses.find((address) => (
+            address.address === plan.spendAddress
+            && address.chain === record.chain
+            && address.network === record.network
+        ));
+        if (!childSource) throw new Error('tx.cpfp: wallet change address is not signable by this wallet');
+        const sourceSigner = await resolveSigner({ vault, address: childSource });
         const signer = await pickSignerFromRequest({
             vault,
             walletId,
@@ -5156,20 +4908,16 @@ export function createBackgroundHost(deps) {
             signerPool,
         });
         if (!signer) throw new Error('tx.cpfp: wallet must be unlocked before speeding up a transaction');
-        const encoded = await sdk.encoder.createTx({
-            pubkey: source.publicKey,
-            sourceAddress: source.address,
-            ...plan.encoderOpts,
-            ...(schemas.isDeviceAddressSource(source.source) ? { attachPrevTx: true } : {}),
+        const childPsbtHex = buildCpfpChildPsbt({
+            plan,
+            network: networkParams,
+            parentTxHex: typeof parentTxHex === 'string' && parentTxHex ? parentTxHex : undefined,
         });
-        if (typeof encoded?.psbt !== 'string' || !encoded.psbt) {
-            throw new Error('tx.cpfp: encoder did not return a PSBT');
-        }
-        const child = sdk.wallet.decomposePsbt(encoded.psbt);
-        assertCpfpChildPsbt(child, plan);
-        const signingSource = typeof source.derivationPath === 'string' && source.derivationPath
-            ? { path: source.derivationPath }
-            : { addressId: source.id };
+        const child = sdk.wallet.decomposePsbt(childPsbtHex);
+        assertCoreCpfpChildPsbt(child, plan);
+        const signingSource = typeof childSource.derivationPath === 'string' && childSource.derivationPath
+            ? { path: childSource.derivationPath }
+            : { addressId: childSource.id };
         const signed = await signPsbtFlow({
             vault,
             walletId,
@@ -5177,7 +4925,7 @@ export function createBackgroundHost(deps) {
             chainRegistry,
             sdkRegistry,
             chainId,
-            psbtHex: encoded.psbt,
+            psbtHex: childPsbtHex,
             signingPaths: child.inputs.map((_input, inputIndex) => ({ inputIndex, ...signingSource })),
         });
         if (typeof signed?.txHex !== 'string' || !signed.txHex
@@ -5190,11 +4938,11 @@ export function createBackgroundHost(deps) {
         let pending = schemas.createPendingTx({
             chain: descriptor.coin,
             network: descriptor.networkKind,
-            fromAddress: source.address,
-            toAddress: source.address,
+            fromAddress: childSource.address,
+            toAddress: childSource.address,
             action: 'SEND',
             actionSummary: `Speed up ${record.actionSummary}`,
-            psbtHex: encoded.psbt,
+            psbtHex: childPsbtHex,
             rbf: true,
         });
         pending = {
@@ -5382,9 +5130,7 @@ export function createBackgroundHost(deps) {
         let prevouts = null;
         let transactionBytes = 10 + (conflict.inputs.length * 148) + (conflict.outputs.length * 34);
         try {
-            transaction = replacingCommit
-                ? unsignedTxOf(Psbt.fromHex(conflictPsbtHex))
-                : Transaction.fromHex(conflictRecord.txHex);
+            transaction = Transaction.fromHex(conflictRecord.txHex);
             prevouts = conflict.inputs.map((input) => ({
                 script: Buffer.from(input.scriptPubKeyHex, 'hex'),
                 value: Number(input.value),
@@ -5460,42 +5206,32 @@ export function createBackgroundHost(deps) {
             ? sdk.wallet.getBitcoinNetwork()
             : undefined;
         let encoded;
-        if (strategy !== 'cancel') {
-            try {
-                encoded = {
-                    psbt: replacementPsbtFromPlan({
-                        conflictPsbtHex,
-                        templatePsbtHex,
-                        plan,
-                        network,
-                    }),
-                    encoding: conflictRecord.carrier ?? null,
-                };
-            } catch (err) {
-                const hasOpaqueFixedOutput = plan.fixedOutputs.some((output) => (
-                    !output.address && !String(output.scriptPubKey || '').startsWith('6a')
-                ));
-                if (hasOpaqueFixedOutput) {
-                    err.code = 'RBF_UNAVAILABLE';
-                    throw err;
-                }
-            }
-        }
-        if (!encoded) {
-            encoded = await sdk.encoder.createTx({
-                ...(actionString ? { data: actionString } : {}),
-                pubkey: source.publicKey,
-                sourceAddress: source.address,
-                ...plan.encoderOpts,
-                ...(schemas.isDeviceAddressSource(source.source) ? { attachPrevTx: true } : {}),
+        try {
+            encoded = await buildReplacementPsbt({
+                strategy,
+                conflictPsbtHex,
+                templatePsbtHex,
+                plan,
+                network,
+                encoder: sdk.encoder,
+                encoding: conflictRecord.carrier ?? null,
+                encoderRequest: {
+                    ...(actionString ? { data: actionString } : {}),
+                    pubkey: source.publicKey,
+                    sourceAddress: source.address,
+                    ...(schemas.isDeviceAddressSource(source.source) ? { attachPrevTx: true } : {}),
+                },
             });
+        } catch (err) {
+            if (strategy === 'speedup' && !err.code) err.code = 'RBF_UNAVAILABLE';
+            throw err;
         }
         if (typeof encoded?.psbt !== 'string' || !encoded.psbt) {
             throw new Error('tx.replace: encoder did not return a PSBT');
         }
         const carrier = conflictRecord.carrier ?? encoded.encoding ?? null;
         const replacement = sdk.wallet.decomposePsbt(encoded.psbt);
-        assertReplacementPsbt({
+        assertCoreReplacementPsbt({
             replacement,
             plan,
             actionString,
@@ -5508,7 +5244,7 @@ export function createBackgroundHost(deps) {
                 refusal.code = 'RBF_UNAVAILABLE';
                 throw refusal;
             }
-            assertStoredRevealReplacement({
+            assertCoreStoredRevealReplacement({
                 carrier,
                 sdk,
                 commitPsbtHex: conflictRecord.commitPsbtHex,
@@ -5558,14 +5294,14 @@ export function createBackgroundHost(deps) {
         let rebuiltRevealPsbtHex = null;
         let revealSigned = null;
         if (replacingCommit) {
-            rebuiltRevealPsbtHex = rebuildRevealPsbt({
+            rebuiltRevealPsbtHex = rebuildCoreRevealPsbt({
                 revealPsbtHex: conflictRecord.revealPsbtHex,
                 replacementCommitTxid: signed.txid,
                 replacementCommitTxHex: signed.txHex,
                 network,
             });
             const reveal = sdk.wallet.decomposePsbt(rebuiltRevealPsbtHex);
-            assertStoredRevealReplacement({
+            assertCoreStoredRevealReplacement({
                 carrier,
                 sdk,
                 commitPsbtHex: encoded.psbt,

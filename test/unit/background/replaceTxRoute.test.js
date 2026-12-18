@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest';
-import { networks, Transaction } from 'bitcoinjs-lib';
+import { networks, Psbt, Transaction } from 'bitcoinjs-lib';
 import { signedTxFor, trackerFor } from '../../helpers/signedTx.js';
 import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
 import {
@@ -42,8 +42,8 @@ const decomposition = (outputs) => ({
 
 const originalPlan = decomposition([
     { address: null, scriptType: 'unknown', scriptPubKeyHex: '6a0100', value: 0 },
-    { address: DESTINATION, scriptType: 'p2wpkh', value: 7000 },
-    { address: SOURCE, scriptType: 'p2wpkh', value: 2000 },
+    { address: DESTINATION, scriptType: 'p2wpkh', scriptPubKeyHex: `0014${'33'.repeat(20)}`, value: 7000 },
+    { address: SOURCE, scriptType: 'p2wpkh', scriptPubKeyHex: `0014${'44'.repeat(20)}`, value: 2000 },
 ]);
 const cancelPlan = decomposition([{ address: SOURCE, scriptType: 'p2wpkh', value: 8000 }]);
 
@@ -70,6 +70,7 @@ function harness(initial = [pending(ORIGINAL, 'original-psbt')], addressOverride
     const rows = new Map(initial.map((row) => [row.id, row]));
     const put = vi.fn(async (row) => { rows.set(row.id, row); return row; });
     const createTx = vi.fn(async () => ({ psbt: 'replacement-psbt', encoding: 'OP_RETURN' }));
+    const rpc = vi.fn(async () => ({ released: true }));
     const broadcastTx = vi.fn(async () => ({ txid: REPLACEMENT }));
     const signPsbt = vi.fn(async () => ({
         signedPsbtHex: 'signed-replacement', txHex: SIGNED_TX, txid: REPLACEMENT,
@@ -88,15 +89,26 @@ function harness(initial = [pending(ORIGINAL, 'original-psbt')], addressOverride
                 ...(args.data ? [{
                     address: null, scriptType: 'unknown', scriptPubKeyHex: '6a0100', value: 0,
                 }] : []),
-                ...args.customOutputs.map((output) => ({ ...output, scriptType: 'p2wpkh' })),
-                ...(change > 0 ? [{ address: args.change, scriptType: 'p2wpkh', value: change }] : []),
+                ...args.customOutputs.map((output) => ({
+                    ...output,
+                    scriptType: 'p2wpkh',
+                    scriptPubKeyHex: output.address === DESTINATION
+                        ? `0014${'33'.repeat(20)}`
+                        : `0014${'44'.repeat(20)}`,
+                })),
+                ...(change > 0 ? [{
+                    address: args.change,
+                    scriptType: 'p2wpkh',
+                    scriptPubKeyHex: `0014${'44'.repeat(20)}`,
+                    value: change,
+                }] : []),
             ]);
         }
         throw new Error(`unexpected PSBT ${hex}`);
     });
     const tracker = trackerFor(SIGNED.prevouts, networks.regtest);
     const sdk = {
-        encoder: { createTx, broadcastTx, getUTXOs: tracker.getUTXOs },
+        encoder: { createTx, broadcastTx, getUTXOs: tracker.getUTXOs, rpc },
         decoder: { decodeActionStringFromPsbt },
         wallet: { decomposePsbt, getBitcoinNetwork: () => networks.regtest },
     };
@@ -149,7 +161,7 @@ function harness(initial = [pending(ORIGINAL, 'original-psbt')], addressOverride
         logConsoleStorage: null,
     });
     return {
-        host, rows, put, createTx, broadcastTx, signPsbt, decomposePsbt, decodeActionStringFromPsbt,
+        host, rows, put, createTx, rpc, broadcastTx, signPsbt, decomposePsbt, decodeActionStringFromPsbt,
         setActiveNetwork: (network) => { settings.activeNetwork = network; },
     };
 }
@@ -175,11 +187,14 @@ describe('tx.replace background route', () => {
 
         expect(response).toMatchObject({
             ok: true,
-            result: { replacementTxHash: REPLACEMENT, feeIncrease: '0.00001' },
+            result: { replacementTxHash: REPLACEMENT, feeIncrease: '0.0000026' },
+        });
+        expect(h.rpc).toHaveBeenCalledWith('release_inputs', {
+            outpoints: [{ txid: INPUT, vout: 0 }],
         });
         expect(h.createTx).toHaveBeenCalledWith(expect.objectContaining({
             data: 'SEND|0|XCHAIN|1|destination',
-            fee: 2000,
+            fee: 1260,
             rbf: true,
             options: { exactInputs: true },
             customOutputs: [{ address: DESTINATION, value: 7000 }],
@@ -194,6 +209,38 @@ describe('tx.replace background route', () => {
             expect.objectContaining({ txid: ORIGINAL, status: 'rbf-replaced', rbfReplacement: REPLACEMENT }),
             expect.objectContaining({ txid: REPLACEMENT, status: 'broadcast', psbtHex: 'replacement-psbt' }),
         ]));
+    });
+
+    it('runs the host speed-up through the stored-PSBT core builder', async () => {
+        const stored = new Psbt({ network: networks.regtest });
+        stored.addInput({
+            hash: INPUT,
+            index: 0,
+            sequence: 0xfffffffd,
+            witnessUtxo: { script: Buffer.from(`0014${'22'.repeat(20)}`, 'hex'), value: 10000 },
+        });
+        stored.addOutput({ script: Buffer.from('6a0100', 'hex'), value: 0 });
+        stored.addOutput({ script: Buffer.from(`0014${'33'.repeat(20)}`, 'hex'), value: 7000 });
+        stored.addOutput({ script: Buffer.from(`0014${'44'.repeat(20)}`, 'hex'), value: 2000 });
+        const storedHex = stored.toHex();
+        const h = harness([pending(ORIGINAL, storedHex)]);
+        h.decomposePsbt.mockImplementation((hex) => {
+            if (hex === storedHex) return originalPlan;
+            const parsed = Psbt.fromHex(hex, { network: networks.regtest });
+            return decomposition(parsed.txOutputs.map((output, index) => ({
+                address: index === 0 ? null : (index === 1 ? DESTINATION : SOURCE),
+                scriptType: index === 0 ? 'unknown' : 'p2wpkh',
+                scriptPubKeyHex: output.script.toString('hex'),
+                value: output.value,
+            })));
+        });
+
+        const response = await call(h.host, {});
+
+        expect(response.ok, JSON.stringify(response.error)).toBe(true);
+        expect(h.createTx).not.toHaveBeenCalled();
+        expect(h.rpc).not.toHaveBeenCalled();
+        expect(h.signPsbt.mock.calls[0][0].psbtHex).not.toBe(storedHex);
     });
 
     it('speeds up a pending issuance without a SEND allowlist', async () => {
@@ -221,7 +268,7 @@ describe('tx.replace background route', () => {
 
         expect(response.ok, JSON.stringify(response.error)).toBe(true);
         expect(h.createTx.mock.calls[0][0]).not.toHaveProperty('data');
-        expect(h.createTx.mock.calls[0][0].customOutputs).toEqual([{ address: SOURCE, value: 8000 }]);
+        expect(h.createTx.mock.calls[0][0].customOutputs).toEqual([{ address: SOURCE, value: 8740 }]);
         expect(h.decodeActionStringFromPsbt).not.toHaveBeenCalled();
         expect([...h.rows.values()].find((row) => row.txid === REPLACEMENT)?.adsBooking)
             .toEqual({ ...adsBooking, paid: false });
@@ -338,7 +385,7 @@ describe('tx.replace background route', () => {
 
         const response = await call(h.host, { preview: true });
 
-        expect(response).toMatchObject({ ok: true, result: { feeIncrease: '0.00001' } });
+        expect(response).toMatchObject({ ok: true, result: { feeIncrease: '0.0000026' } });
         expect(h.createTx).not.toHaveBeenCalled();
         expect(h.signPsbt).not.toHaveBeenCalled();
     });
