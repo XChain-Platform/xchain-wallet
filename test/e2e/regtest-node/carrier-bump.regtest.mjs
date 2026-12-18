@@ -357,12 +357,18 @@ async function speedUp(ctx, cell, target, role) {
             script: Buffer.from(input.scriptPubKeyHex, 'hex'),
             value: Number(input.value),
         }));
-        const planned = rbfPlan.planSpeedUp({
-            conflict, parentTxid: target.txid, sourceAddress: cell.wallet.address, ownAddresses: [cell.wallet.address],
-            feeRate: TARGET_RATE, transactionBytes: Math.ceil(target.txHex.length / 2), network: sdk.wallet.getBitcoinNetwork(),
-            parentTransaction,
-            parentPrevouts,
-        });
+        let planned;
+        try {
+            planned = rbfPlan.planSpeedUp({
+                conflict, parentTxid: target.txid, sourceAddress: cell.wallet.address, ownAddresses: [cell.wallet.address],
+                feeRate: TARGET_RATE, transactionBytes: Math.ceil(target.txHex.length / 2), network: sdk.wallet.getBitcoinNetwork(),
+                parentTransaction,
+                parentPrevouts,
+            });
+        } catch (err) {
+            if (!err?.rbfRefusal) throw err;
+            planned = { method: 'cpfp', rbfRefusal: err.rbfRefusal };
+        }
         if (planned.method !== 'rbf') {
             // The host answers RBF_UNAVAILABLE here and the Speed up button moves on to tx.cpfp.
             if (role === 'commit') throw new Error(`planner chose ${planned.method} for an RBF-signalled commit`);

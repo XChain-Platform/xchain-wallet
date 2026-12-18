@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import bitcoin from 'bitcoinjs-lib';
+import { ctr } from '@noble/ciphers/aes';
 import { describe, expect, it, vi } from 'vitest';
 import * as cpfpPlan from '../../../packages/core/src/flows/cpfpPlan.js';
 import * as rbfPlan from '../../../packages/core/src/flows/rbfPlan.js';
@@ -80,6 +81,29 @@ describe('CPFP funding never reuses a coin a pending wallet transaction spends',
         });
         expect(planned.method).toBe('cpfp');
         expect(planned.plan.encoderOpts.utxos.map((u) => u.txid)).toEqual([REVEAL, FREE]);
+    });
+});
+
+describe('Speed up of a reveal whose change cannot fund a replacement', () => {
+    it('names the replacement refusal on the CPFP plan', () => {
+        const planned = planSpeedUp({
+            conflict: reveal(), parentTxid: REVEAL, sourceAddress: SOURCE, feeRate: 5, transactionBytes: 298,
+            network: BTC, fundingUtxos: [funding(FREE, 0)],
+        });
+        expect(planned.method).toBe('cpfp');
+        expect(planned.rbfRefusal).toMatch(/^planRbfReplacement: replacement fee consumes every input$/);
+    });
+
+    it('names the replacement refusal on an unfunded CPFP refusal too', () => {
+        let caught;
+        try {
+            planSpeedUp({
+                conflict: reveal(), parentTxid: REVEAL, sourceAddress: SOURCE, feeRate: 5, transactionBytes: 298,
+                network: BTC,
+            });
+        } catch (err) { caught = err; }
+        expect(caught).toBeInstanceOf(cpfpPlan.CpfpPlanError);
+        expect(caught.rbfRefusal).toMatch(/^planRbfReplacement: replacement fee consumes every input$/);
     });
 });
 
@@ -292,5 +316,76 @@ describe('stored TAPROOT reveal replacement checks the stored action', () => {
         const replacement = psbtHex({ leafByte: 0x02, outValue: 8_800 });
         const decode = () => ({ ok: true, actionString: 'SEND|0|XCHAIN|1|a' });
         expect(() => run({ original, replacement, decode })).toThrow(/Taproot carrier/);
+    });
+});
+
+describe('reveal rebuilt on a replaced commit re-keys its marker', () => {
+    const NEW_COMMIT = 'ee'.repeat(32);
+    const keystream = (txid) => ctr(new TextEncoder().encode(txid.slice(0, 16)), new TextEncoder().encode(txid.slice(16, 32)));
+    const marker = (txid, text = 'XCHNp2wsh') => Buffer.concat([
+        Buffer.from([0x6a, text.length]), Buffer.from(keystream(txid).encrypt(new TextEncoder().encode(text))),
+    ]);
+    const WITNESS_SCRIPT = Buffer.from(`4c20${'ab'.repeat(32)}75${'51'}`, 'hex');
+    const LEG_SPK = Buffer.concat([Buffer.from([0x00, 0x20]), bitcoin.crypto.sha256(WITNESS_SCRIPT)]);
+    const storedReveal = (markerScript) => {
+        const psbt = new bitcoin.Psbt({ network: NETWORK });
+        psbt.addInput({
+            hash: COMMIT, index: 0, sequence: 0xfffffffd,
+            witnessUtxo: { script: LEG_SPK, value: 1_092 }, witnessScript: WITNESS_SCRIPT,
+        });
+        psbt.addOutput({ script: markerScript, value: 0 });
+        psbt.addOutput({ script: Buffer.from(SPK, 'hex'), value: 546 });
+        return psbt.toHex();
+    };
+    const plaintext = (psbtHex, txid) => {
+        const out = bitcoin.Psbt.fromHex(psbtHex, { network: NETWORK }).txOutputs[0].script;
+        return new TextDecoder().decode(keystream(txid).decrypt(out.subarray(2)));
+    };
+
+    it('re-encrypts the marker under the replacement commit txid', () => {
+        const rebuilt = replacementBuild.rebuildRevealPsbt({
+            revealPsbtHex: storedReveal(marker(COMMIT)), replacementCommitTxid: NEW_COMMIT, network: NETWORK,
+        });
+        expect(plaintext(rebuilt, NEW_COMMIT)).toBe('XCHNp2wsh');
+        expect(bitcoin.Psbt.fromHex(rebuilt, { network: NETWORK }).data.inputs[0].witnessScript).toEqual(WITNESS_SCRIPT);
+    });
+
+    it('keeps the marker bytes when the commit is unchanged', () => {
+        const stored = storedReveal(marker(COMMIT));
+        const rebuilt = replacementBuild.rebuildRevealPsbt({
+            revealPsbtHex: stored, replacementCommitTxid: COMMIT, network: NETWORK,
+        });
+        expect(plaintext(rebuilt, COMMIT)).toBe('XCHNp2wsh');
+    });
+
+    it('refuses a reveal whose marker is still keyed to the replaced commit', () => {
+        const commitShape = {
+            inputs: [],
+            outputs: [{ address: null, scriptType: 'p2wsh', value: 1_092, scriptPubKeyHex: LEG_SPK.toString('hex') }],
+        };
+        const revealShape = (txid, markerScript) => ({
+            inputs: [{
+                prevTxHash: txid, prevTxIndex: 0, sequence: 0xfffffffd, value: 1_092, scriptType: 'p2wsh',
+                witnessScriptHex: WITNESS_SCRIPT.toString('hex'), scriptPubKeyHex: LEG_SPK.toString('hex'),
+            }],
+            outputs: [
+                { address: null, scriptType: 'nulldata', value: 0, scriptPubKeyHex: markerScript.toString('hex') },
+                { address: SOURCE, scriptType: 'p2wpkh', value: 546, scriptPubKeyHex: SPK },
+            ],
+        });
+        const shapes = {
+            commit: commitShape,
+            original: revealShape(COMMIT, marker(COMMIT)),
+            stale: revealShape(NEW_COMMIT, marker(COMMIT)),
+            rekeyed: revealShape(NEW_COMMIT, marker(NEW_COMMIT)),
+        };
+        const check = (replacementRevealPsbtHex) => assertStoredRevealReplacement({
+            carrier: 'P2WSH', sdk: { wallet: { decomposePsbt: (hex) => shapes[hex] } },
+            commitPsbtHex: 'commit', commitTxid: NEW_COMMIT, originalRevealPsbtHex: 'original',
+            replacementRevealPsbtHex, ownAddresses: [SOURCE], chainId: 'bitcoin-regtest',
+            network: NETWORK, networkName: 'regtest',
+        });
+        expect(() => check('stale')).toThrow(/marker/);
+        expect(() => check('rekeyed')).not.toThrow();
     });
 });

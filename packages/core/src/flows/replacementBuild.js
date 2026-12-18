@@ -8,6 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
+import { ctr } from '@noble/ciphers/aes';
 import { Psbt } from 'bitcoinjs-lib';
 import { checkEnvelopeReveal } from './envelopeRevealCheck.js';
 import { assertRevealSpendsCommitLegs } from '../sdk/p2shRevealInputs.js';
@@ -182,6 +183,52 @@ export async function buildReplacementPsbt({
     return encoder.createTx({ ...encoderRequest, ...plan.encoderOpts });
 }
 
+const MARKER_MAGIC = [0x58, 0x43, 0x48, 0x4e];
+
+// The decoder reads a chunk reveal's marker with AES-128-CTR keyed by the txid its first input spends.
+function markerKeystream(txid) {
+    const ascii = new TextEncoder().encode(String(txid || '').toLowerCase());
+    return ctr(ascii.slice(0, 16), ascii.slice(16, 32));
+}
+
+function markerPayload(script) {
+    const bytes = Uint8Array.from(script || []);
+    if (bytes.length < 3 || bytes[0] !== 0x6a || bytes[1] > 75 || bytes.length !== bytes[1] + 2) return null;
+    return bytes.slice(2);
+}
+
+function markerPlaintext(script, txid) {
+    const payload = markerPayload(script);
+    if (!payload || !/^[0-9a-f]{64}$/i.test(String(txid || ''))) return null;
+    const plain = markerKeystream(txid).decrypt(payload);
+    return MARKER_MAGIC.every((byte, index) => plain[index] === byte) ? plain : null;
+}
+
+function txidOfHash(hash) {
+    return Array.from(hash).reverse().map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function hexBytes(hex) {
+    return Uint8Array.from((String(hex || '').match(/../g) || []).map((byte) => Number.parseInt(byte, 16)));
+}
+
+// A marker that only decrypts under the replaced commit's txid hides the action from the decoder.
+function assertRevealMarkerRebound(originalReveal, replacementReveal) {
+    const plainOf = (reveal) => {
+        const txid = reveal?.inputs?.[0]?.prevTxHash;
+        return (reveal?.outputs || [])
+            .map((output) => markerPlaintext(hexBytes(output?.scriptPubKeyHex), txid))
+            .find(Boolean) || null;
+    };
+    const original = plainOf(originalReveal);
+    if (!original) return;
+    const replacement = plainOf(replacementReveal);
+    if (!replacement || replacement.length !== original.length
+        || replacement.some((byte, index) => byte !== original[index])) {
+        throw new Error('tx.replace: rebuilt reveal marker does not decrypt under the commit it spends');
+    }
+}
+
 export function rebuildRevealPsbt({
     revealPsbtHex, replacementCommitTxid, replacementCommitTxHex, network,
 }) {
@@ -204,9 +251,15 @@ export function rebuildRevealPsbt({
             ...data,
         });
     });
+    const storedCommitTxid = reveal.txInputs.length ? txidOfHash(reveal.txInputs[0].hash) : '';
+    const rekey = storedCommitTxid && storedCommitTxid !== String(replacementCommitTxid || '').toLowerCase();
     reveal.txOutputs.forEach((output, index) => {
+        const plain = rekey ? markerPlaintext(output.script, storedCommitTxid) : null;
+        const script = plain
+            ? Buffer.concat([Buffer.from([0x6a, plain.length]), Buffer.from(markerKeystream(replacementCommitTxid).encrypt(plain))])
+            : Buffer.from(output.script);
         result.addOutput({
-            script: Buffer.from(output.script),
+            script,
             value: output.value,
             ...(reveal.data.outputs[index] || {}),
         });
@@ -277,6 +330,7 @@ export function assertStoredRevealReplacement({
     if (carrier === 'P2SH' || carrier === 'P2WSH') {
         const originalReveal = sdk.wallet.decomposePsbt(originalRevealPsbtHex);
         assertChunkRevealScriptsUnchanged(originalReveal, reveal);
+        assertRevealMarkerRebound(originalReveal, reveal);
         const own = new Set(ownAddresses);
         const deferredOutputs = originalReveal.outputs
             .filter((output) => output?.address && !own.has(output.address))
