@@ -38,6 +38,15 @@ assert.ok(existsSync(cssPath), 'BalanceChanges.module.css exists');
 
 const src = readFileSync(componentPath, 'utf8');
 const css = readFileSync(cssPath, 'utf8');
+const componentsLocale = readFileSync(
+    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'components.js'), 'utf8',
+);
+const receiveLocale = readFileSync(
+    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'receive.js'), 'utf8',
+);
+const sendLocale = readFileSync(
+    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'send.js'), 'utf8',
+);
 
 // --- Public API -----------------------------------------------------------
 
@@ -45,16 +54,19 @@ assert.match(src, /export function BalanceChanges\(/, 'named export');
 assert.match(src, /props\.result/, 'consumes a SimulationResult prop');
 assert.match(src, /loading = false/, 'has loading prop with false default');
 assert.match(src, /error = null/, 'has error prop with null default');
-assert.match(src, /title = 'Balance changes'/, 'has localized overridable title');
+assert.match(src, /title = t\('components\.balanceChanges\.balanceChanges'\)/, 'has localized overridable title');
+assert.match(componentsLocale, /'components\.balanceChanges\.balanceChanges': 'Balance changes'/, 'keeps the English title');
 
 // --- Three lifecycle states -----------------------------------------------
 
 assert.match(src, /data-state="loading"/, 'loading state has data-state hook');
 assert.match(src, /aria-busy="true"/, 'loading state announces busy');
-assert.match(src, /Calculating preview…/, 'loading copy is localized');
+assert.match(src, /t\('components\.balanceChanges\.calculatingPreview'\)/, 'loading copy is localized');
+assert.match(componentsLocale, /'components\.balanceChanges\.calculatingPreview': 'Calculating preview…'/, 'keeps the English loading copy');
 
 assert.match(src, /data-state="error"/, 'error state has data-state hook');
-assert.match(src, /We couldn’t estimate this transaction’s effect \(preview unavailable\)\./, 'error copy is honest and localized');
+assert.match(src, /t\('components\.balanceChanges\.weCouldnTEstimateThis'\)/, 'error copy is localized');
+assert.match(componentsLocale, /We couldn’t estimate this transaction’s effect \(preview unavailable\)\./, 'error copy is honest');
 
 assert.match(src, /if \(!result\) return null;/, 'no-result branch renders nothing');
 assert.match(
@@ -67,8 +79,10 @@ assert.match(
 
 assert.match(src, /function DeltaRow/, 'delta row helper present');
 assert.match(src, /delta\.isFee/, 'fee row branches separately');
-assert.match(src, /delta\.feeLabel \|\| 'Network fee'/, 'fee row uses the localized network fee label');
-assert.match(src, />Your \{delta\.tick\}</, 'token row uses the localized "Your <TICK>" label');
+assert.match(src, /delta\.feeLabel \|\| t\('send\.networkFee'\)/, 'fee row uses the localized network fee label');
+assert.match(sendLocale, /'send\.networkFee': 'Network fee'/, 'keeps the English network fee label');
+assert.match(src, /\{t\('receive\.your'\)\} \{delta\.tick\}/, 'token row uses the localized "Your <TICK>" label');
+assert.match(receiveLocale, /'receive\.your': 'Your'/, 'keeps the English token-row label');
 assert.match(src, /data-direction=/, 'rows expose direction for color coding');
 
 // directionOf helper: semantic correctness
@@ -86,7 +100,8 @@ assert.match(src, /data-direction=/, 'rows expose direction for color coding');
 // --- Side-effects + notes -------------------------------------------------
 
 assert.match(src, /sideEffects\.map/, 'side effects rendered as a list');
-assert.match(src, /aria-label="Side effects"/, 'side-effects list announced');
+assert.match(src, /aria-label=\{t\('components\.balanceChanges\.sideEffects'\)\}/, 'side-effects list announced');
+assert.match(componentsLocale, /'components\.balanceChanges\.sideEffects': 'Side effects'/, 'keeps the English side-effects label');
 assert.match(src, /notes\.map/, 'notes rendered as a list');
 
 // --- CSS module: hooks the JSX references --------------------------------

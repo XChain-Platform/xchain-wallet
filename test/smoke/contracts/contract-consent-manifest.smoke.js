@@ -39,6 +39,13 @@ const sharedRoutes = join(core, 'src', 'shared', 'routes');
 const sharedHooks = join(core, 'src', 'shared', 'hooks');
 
 const read = (p) => readFileSync(p, 'utf8');
+const componentsLocale = read(join(core, 'src', 'i18n', 'locales', 'en', 'components.js'));
+const CONSENT_COPY_KEYS = [
+    'components.contractConsentPanel.theWalletCouldnTLook',
+    'components.contractConsentPanel.anythingByContinuingYouGrant',
+    'components.contractConsentPanel.reportedByTheXchainIndex',
+    'components.contractConsentPanel.noLimitOfItsOwn',
+];
 
 // 1 + 2: all four consent surfaces feed the facts card behind the hook.
 const SURFACES = [
@@ -66,13 +73,17 @@ for (const [file, label] of SURFACES) {
         `${label}: distinguishes unavailable, unrestricted, and declared manifests`,
     );
     assert.ok(
-        /The wallet couldn’t look up which actions/.test(src)
-            && /Anything\. By continuing, you grant this contract/.test(src)
-            && /Reported by the XChain index, not checked against the chain/.test(src)
-            && /No limit of its own, so the network limit applies\./.test(src),
-        `${label}: keeps the unavailable, unrestricted, provenance, and network-cap facts`,
+        CONSENT_COPY_KEYS.every((key) => src.includes(`t('${key}')`)),
+        `${label}: wires the unavailable, unrestricted, provenance, and network-cap facts`,
     );
 }
+assert.ok(
+    /The wallet couldn’t look up which actions/.test(componentsLocale)
+        && /Anything\. By continuing, you grant this contract/.test(componentsLocale)
+        && /Reported by the XChain index, not checked against the chain/.test(componentsLocale)
+        && /No limit of its own, so the network limit applies\./.test(componentsLocale),
+    'English consent copy keeps the unavailable, unrestricted, provenance, and network-cap facts',
+);
 
 const executeSrc = read(join(sharedRoutes, 'ExecuteContractForm.jsx'));
 const fundsSrc = read(join(sharedRoutes, 'ContractFundsForm.jsx'));

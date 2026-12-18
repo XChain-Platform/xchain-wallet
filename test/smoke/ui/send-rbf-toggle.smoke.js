@@ -42,7 +42,7 @@ assert.match(
 assert.doesNotMatch(sendSrc, /settings\.fees\[chainId\]\) return;/, 'a chain with no stored fee entry still seeds');
 assert.match(
     sendSrc,
-    /advanced=\{\{ rbfDefault: rbfByDefault/,
+    /advanced=\{\{\s*rbfDefault:\s*rbfByDefault/,
     'hands the resolved default to the shared Advanced section',
 );
 
