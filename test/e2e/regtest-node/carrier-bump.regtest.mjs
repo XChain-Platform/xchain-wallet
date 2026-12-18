@@ -27,7 +27,9 @@ const NODE_WALLET = env.XC_REGTEST_NODE_WALLET || 'xchain_regtest_wallet';
 const PORT_BASE = Number(env.XC_REGTEST_LOCAL_PORT_BASE || 47000);
 const CARRIERS = (env.XC_CARRIERS || ALL_CARRIERS.join(',')).split(',').map((s) => s.trim()).filter(Boolean);
 const MODES = (env.XC_MODES ?? 'speedup,cpfp').split(',').map((s) => s.trim()).filter(Boolean);
-const COMMIT_BUMP_CARRIER = env.XC_COMMIT_BUMP_CARRIER ?? 'P2SH';
+const COMMIT_BUMP_CARRIERS = (env.XC_COMMIT_BUMP_CARRIER ?? 'P2SH,P2WSH,TAPROOT').split(',').map((s) => s.trim()).filter(Boolean);
+const FUNDED_REVEAL_CARRIERS = (env.XC_FUNDED_REVEAL_CARRIERS ?? 'P2SH,P2WSH,TAPROOT').split(',').map((s) => s.trim()).filter(Boolean);
+const FUNDED_REVEAL_SATS = Number(env.XC_FUNDED_REVEAL_SATS || 3000);
 const REBUILD_SELFTEST = env.XC_REBUILD_SELFTEST === '1';
 const ORIGINAL_RATE = Number(env.XC_ORIGINAL_SAT_VB || 1);
 const RETRY_RATE = Number(env.XC_RETRY_SAT_VB || 2);
@@ -241,9 +243,15 @@ function testSigner(sdk, wallet) {
 
 // Give each cell address spare confirmed coins for CPFP funding, as a real wallet holds several.
 async function fundAll(wallets, spares = new Set()) {
+    let sent = 0;
     for (const wallet of wallets) {
         const coins = 1 + (spares.has(wallet) ? SPARE_COINS : 0);
-        for (let i = 0; i < coins; i += 1) await miner('send_funds', { address: wallet.address, amount: FUND_BTC });
+        for (let i = 0; i < coins; i += 1) {
+            // Mine every 20 sends, so funding never reaches the node's 25 transaction chain limit.
+            if (sent > 0 && sent % 20 === 0) await mineOne();
+            await miner('send_funds', { address: wallet.address, amount: FUND_BTC });
+            sent += 1;
+        }
     }
     await mineOne();
     const deadline = Date.now() + 90_000;
@@ -261,7 +269,7 @@ function sendAction(ctx) {
     return { action: 'SEND', params: { TICK: SEND_TICK, AMOUNT: '1', DESTINATION: throwaway(ctx.sdk).address } };
 }
 
-function composeOpts(wallet, carrier, rate, rbf) {
+function composeOpts(wallet, carrier, rate, rbf, dust) {
     return {
         pubkey: wallet.publicKey,
         sourceAddress: wallet.address,
@@ -270,6 +278,7 @@ function composeOpts(wallet, carrier, rate, rbf) {
         compressedPubKey: wallet.publicKey,
         feePerKb: Math.round(rate * 1000),
         rbf,
+        ...(dust ? { dust } : {}),
     };
 }
 
@@ -306,7 +315,7 @@ async function composeOriginal(ctx, cell) {
         try {
             await ctx.submitWithSigner({
                 sdkRegistry, chainId: CHAIN_ID, chainRegistry, actionData,
-                encoderOpts: composeOpts(cell.wallet, cell.carrier, rate, cell.mode === 'speedup'),
+                encoderOpts: composeOpts(cell.wallet, cell.carrier, rate, cell.mode === 'speedup', cell.dust),
                 signer: testSigner(sdk, cell.wallet),
                 signingPaths: [{ inputIndex: 0, addressId: 'throwaway' }],
                 onProgress: (step, info) => { if (step === 'encoding' && info?.actionString) actionString = info.actionString; },
@@ -352,30 +361,27 @@ async function speedUp(ctx, cell, target, role) {
     let stage = 'plan';
     try {
         const conflict = sdk.wallet.decomposePsbt(target.psbtHex);
-        const parentTransaction = ctx.cpfpBuild.transactionForSizing(ctx.Transaction.fromHex(target.txHex));
-        const parentPrevouts = conflict.inputs.map((input) => ({
+        const transaction = ctx.Transaction.fromHex(target.txHex);
+        const prevouts = conflict.inputs.map((input) => ({
             script: Buffer.from(input.scriptPubKeyHex, 'hex'),
             value: Number(input.value),
         }));
-        let planned;
+        const network = sdk.wallet.getBitcoinNetwork();
+        let plan;
         try {
-            planned = rbfPlan.planSpeedUp({
-                conflict, parentTxid: target.txid, sourceAddress: cell.wallet.address, ownAddresses: [cell.wallet.address],
-                feeRate: TARGET_RATE, transactionBytes: Math.ceil(target.txHex.length / 2), network: sdk.wallet.getBitcoinNetwork(),
-                parentTransaction,
-                parentPrevouts,
+            plan = rbfPlan.planRbfReplacement({
+                strategy: 'speedup', conflict, template: conflict,
+                sourceAddress: cell.wallet.address, ownAddresses: [cell.wallet.address],
+                feeRate: TARGET_RATE, transactionBytes: Math.ceil(target.txHex.length / 2),
+                transaction, prevouts, network,
             });
         } catch (err) {
-            if (!err?.rbfRefusal) throw err;
-            planned = { method: 'cpfp', rbfRefusal: err.rbfRefusal };
-        }
-        if (planned.method !== 'rbf') {
+            if (!(err instanceof rbfPlan.RbfPlanError)) throw err;
             // Hand over to CPFP the way the host's RBF_UNAVAILABLE answer moves Speed up on to tx.cpfp.
-            if (role === 'commit') throw new Error(`planner chose ${planned.method} for an RBF-signalled commit`);
-            cell.notes.push(`replacement refused (${planned.rbfRefusal || 'no reason'}); Speed up used CPFP`);
+            if (role === 'commit') throw new Error(`planner refused an RBF-signalled commit: ${err.message}`);
+            cell.notes.push(`replacement refused (${err.message}); Speed up used CPFP`);
             return { cpfpFallback: true };
         }
-        const plan = planned.plan;
         stage = 'recover-action';
         const data = replacementBuild.recoverReplacementActionString({
             carrier: cell.carrier,
@@ -390,7 +396,7 @@ async function speedUp(ctx, cell, target, role) {
             conflictPsbtHex: target.psbtHex,
             templatePsbtHex: target.psbtHex,
             plan,
-            network: sdk.wallet.getBitcoinNetwork(),
+            network,
             encoder: sdk.encoder,
             encoding: cell.carrier,
         });
@@ -402,6 +408,7 @@ async function speedUp(ctx, cell, target, role) {
             actionString: data,
             psbtHex: encoded.psbt,
             decodeActionStringFromPsbt: (hex) => sdk.decoder.decodeActionStringFromPsbt(hex),
+            network,
         });
         if (role === 'reveal' && TWO_TX.has(cell.carrier)) {
             replacementBuild.assertStoredRevealReplacement({
@@ -427,7 +434,7 @@ async function speedUp(ctx, cell, target, role) {
         const entry = await mempoolEntry(signed.txid);
         if (!entry) throw new Error('replacement is not in the mempool');
         const rate = (Number(entry.fees.base) * 1e8) / Number(entry.vsize);
-        cell.notes.push(`replacement ${rate.toFixed(2)} sat/vB over sigop-adjusted ${entry.vsize} vB`);
+        cell.notes.push(`replacement ${rate.toFixed(2)} sat/vB over sigop-adjusted ${entry.vsize} vB, change ${plan.replacementOutputs[plan.changeIndex].value} sat`);
         if (rate + 1e-9 < TARGET_RATE) throw new Error(`replacement pays ${rate.toFixed(2)} sat/vB, under the ${TARGET_RATE} target`);
         return { ...signed, psbtHex: encoded.psbt };
     } catch (err) {
@@ -436,7 +443,7 @@ async function speedUp(ctx, cell, target, role) {
 }
 
 async function cpfp(ctx, cell, parent) {
-    const { sdk, rbfPlan, cpfpBuild } = ctx;
+    const { sdk, cpfpBuild } = ctx;
     let stage = 'plan';
     try {
         const conflict = sdk.wallet.decomposePsbt(parent.psbtHex);
@@ -460,27 +467,26 @@ async function cpfp(ctx, cell, parent) {
         })] : [];
         const free = listed.filter((u) => !excludeOutpoints.includes(`${String(u.txid).toLowerCase()}:${u.vout}`));
         cell.notes.push(`funding listed ${listed.length}, ${free.length} not spent by a pending tx`);
-        const planned = rbfPlan.planSpeedUp({
-            conflict, parentTxid: parent.txid, sourceAddress: cell.wallet.address, ownAddresses: [cell.wallet.address],
-            feeRate: TARGET_RATE, transactionBytes: Math.ceil(parent.txHex.length / 2), network: sdk.wallet.getBitcoinNetwork(),
+        const plan = ctx.cpfpPlan.planCpfpChild({
+            parent: conflict, parentTxid: parent.txid, sourceAddress: cell.wallet.address, ownAddresses: [cell.wallet.address],
+            feeRate: TARGET_RATE, network: sdk.wallet.getBitcoinNetwork(),
             fundingUtxos: listed,
             parentTransaction,
             parentPrevouts,
             ancestors,
             excludeOutpoints,
         });
-        if (planned.method !== 'cpfp') throw new Error(`planner chose ${planned.method} for a parent without RBF`);
         stage = 'build';
         const encoded = {
             psbt: cpfpBuild.buildCpfpChildPsbt({
-                plan: planned.plan,
+                plan,
                 network: sdk.wallet.getBitcoinNetwork(),
                 parentTxHex: parent.txHex,
             }),
         };
         stage = 'final-check';
         const child = sdk.wallet.decomposePsbt(encoded.psbt);
-        cpfpBuild.assertCpfpChildPsbt(child, planned.plan);
+        cpfpBuild.assertCpfpChildPsbt(child, plan);
         stage = 'sign';
         const signed = await signReplacement(ctx, cell, encoded.psbt, 'child');
         stage = 'broadcast';
@@ -535,6 +541,13 @@ function failCell(cell, err, stage) {
     cell.error = String(err.message).slice(0, 240);
 }
 
+function revealMoney(ctx, reveal) {
+    const { inputs, outputs } = ctx.sdk.wallet.decomposePsbt(reveal.psbtHex);
+    const sum = (rows) => rows.reduce((total, row) => total + Number(row.value), 0);
+    const change = outputs.filter((output) => output.address);
+    return `reveal in ${sum(inputs)}, fee ${sum(inputs) - sum(outputs)}, change ${sum(change)} sat to ${change.map((output) => output.scriptType).join('+') || 'none'}`;
+}
+
 async function prepareCell(ctx, cell) {
     guardBudget(`${cell.carrier} ${cell.label}`);
     let stage = 'compose';
@@ -556,6 +569,7 @@ async function prepareCell(ctx, cell) {
         if (signals !== (cell.mode === 'speedup')) cell.notes.push(`original RBF signal is ${signals} though rbf was ${cell.mode === 'speedup'}`);
         const entry = await mempoolEntry(bumped.txid);
         cell.notes.push(`original ${Math.ceil(bumped.txHex.length / 2)} B raw, ${entry.vsize} vB sigop-adjusted, ${((Number(entry.fees.base) * 1e8) / entry.vsize).toFixed(2)} sat/vB`);
+        if (cell.originalTxs.reveal) cell.notes.push(revealMoney(ctx, cell.originalTxs.reveal));
         cell.stage = 'ready';
     } catch (err) {
         failCell(cell, err, stage);
@@ -568,15 +582,18 @@ async function bumpCell(ctx, cell) {
         const { originalTxs: original, actionTx } = cell;
         if (cell.mode === 'cpfp') {
             const child = await cpfp(ctx, cell, actionTx);
+            cell.path = 'cpfp';
             cell.confirmed = actionTx.txid;
             cell.expectInBlock = [...cell.pendingIds, child.txid];
         } else if (cell.commitOnly) {
             const newCommit = REBUILD_SELFTEST ? original.commit : await speedUp(ctx, cell, original.commit, 'commit');
+            cell.path = REBUILD_SELFTEST ? 'rebuild' : 'replacement';
             const reveal = await rebuildReveal(ctx, cell, newCommit, original.reveal);
             cell.confirmed = reveal.txid;
             cell.expectInBlock = [newCommit.txid, reveal.txid];
         } else {
             const replacement = await speedUp(ctx, cell, actionTx, TWO_TX.has(cell.carrier) ? 'reveal' : 'single');
+            cell.path = replacement.cpfpFallback ? 'cpfp-fallback' : 'replacement';
             if (replacement.cpfpFallback) {
                 const child = await cpfp(ctx, cell, actionTx);
                 cell.viaCpfp = true;
@@ -588,6 +605,10 @@ async function bumpCell(ctx, cell) {
             }
         }
         cell.stage = 'mine';
+        // Fail a Speed up that took another path, since both paths confirm and decode alike.
+        if (cell.expectPath && cell.path !== cell.expectPath) {
+            throw new StageError('path', `Speed up took ${cell.path} where ${cell.expectPath} was expected`);
+        }
     } catch (err) {
         failCell(cell, err, 'bump');
     }
@@ -684,20 +705,34 @@ async function readMintStatus(cells) {
 
 function resultLine(cell) {
     const txData = cell.stage === 'ok' ? 'equal' : (cell.txData ? 'differs' : 'unread');
-    return `RESULT carrier=${cell.carrier} mode=${cell.label} original=${cell.original || '-'} confirmed=${cell.confirmed || '-'} `
+    return `RESULT carrier=${cell.carrier} mode=${cell.label} path=${cell.path || '-'} original=${cell.original || '-'} confirmed=${cell.confirmed || '-'} `
         + `tx_data=${txData} ${cell.stage === 'ok' ? 'PASS' : `FAIL stage=${cell.stage} error="${cell.error || ''}"`}`
         + `${cell.notes.length ? ` notes="${cell.notes.join('; ')}"` : ''}`
         + `${cell.hostCheck ? ` host="${cell.hostCheck}"` : ''}${cell.actionStatus ? ` action_status=${cell.actionStatus}` : ''}`;
 }
 
+// Name the path Speed up takes at the default rates: a P2SH reveal's own coins cannot pay a replacement.
+function defaultSpeedUpPath(carrier) {
+    if (ORIGINAL_RATE !== 1 || TARGET_RATE !== 5) return null;
+    return carrier === 'P2SH' ? 'cpfp-fallback' : 'replacement';
+}
+
 function planCells(ctx) {
     const cells = [];
     for (const carrier of CARRIERS) {
-        for (const mode of MODES) cells.push({ carrier, mode, label: mode, wallet: throwaway(ctx.sdk), notes: [] });
+        for (const mode of MODES) {
+            cells.push({ carrier, mode, label: mode, wallet: throwaway(ctx.sdk), notes: [],
+                expectPath: mode === 'speedup' ? defaultSpeedUpPath(carrier) : 'cpfp' });
+        }
     }
-    if (COMMIT_BUMP_CARRIER && CARRIERS.includes(COMMIT_BUMP_CARRIER) && TWO_TX.has(COMMIT_BUMP_CARRIER)) {
-        cells.push({ carrier: COMMIT_BUMP_CARRIER, mode: 'speedup', label: REBUILD_SELFTEST ? 'rebuild-selftest' : 'speedup-commit', commitOnly: true,
+    const twoTx = (carrier) => CARRIERS.includes(carrier) && TWO_TX.has(carrier);
+    for (const carrier of FUNDED_REVEAL_CARRIERS.filter(twoTx)) {
+        cells.push({ carrier, mode: 'speedup', label: 'speedup-funded', dust: FUNDED_REVEAL_SATS, expectPath: 'replacement',
             wallet: throwaway(ctx.sdk), notes: [] });
+    }
+    for (const carrier of COMMIT_BUMP_CARRIERS.filter(twoTx)) {
+        cells.push({ carrier, mode: 'speedup', label: REBUILD_SELFTEST ? 'rebuild-selftest' : 'speedup-commit', commitOnly: true,
+            expectPath: REBUILD_SELFTEST ? 'rebuild' : 'replacement', wallet: throwaway(ctx.sdk), notes: [] });
     }
     return cells;
 }
