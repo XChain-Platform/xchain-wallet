@@ -9,13 +9,8 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// An airdrop's LIST over 8 KB rides a Taproot envelope, and the SDK decoder
-// refuses LIST v0's variadic ITEM field (REST_FIELD_UNSUPPORTED) even when the
-// reveal carries exactly the approved bytes. The wallet refused it with "does
-// not match what you approved", telling the user it was tampered with when the
-// carrier binding passed on the same bytes. It still refuses, now saying the
-// wallet cannot verify an action that size; a reveal whose bytes differ keeps
-// the tamper wording.
+// Exercise Taproot rest-field actions that the pinned SDK decoder refuses.
+// Accept matching bytes and keep refusing any substituted action.
 
 import { createRequire } from 'node:module';
 import zlib from 'node:zlib';
@@ -102,16 +97,14 @@ describe('checkEnvelopeReveal on a LIST the decoder cannot read', () => {
             .not.toThrow();
     });
 
-    it('still refuses, as undecodable rather than mismatched', () => {
-        expect(checkEnvelopeReveal(realArgs(revealPsbtCarrying(ACTION)))).toEqual({
-            ok: false, reason: 'REVEAL_ACTION_UNDECODABLE', decodeReason: 'REST_FIELD_UNSUPPORTED',
-        });
+    it('decodes the matching LIST with the wallet fallback', () => {
+        expect(checkEnvelopeReveal(realArgs(revealPsbtCarrying(ACTION)))).toEqual({ ok: true });
     });
 
     it('keeps the tamper verdict when the reveal carries a different list', () => {
         const swapped = listAction([recipient(5000), ...ITEMS.slice(1)]);
         expect(checkEnvelopeReveal(realArgs(revealPsbtCarrying(swapped))))
-            .toEqual({ ok: false, reason: 'REVEAL_CARRIER_BINDING' });
+            .toEqual({ ok: false, reason: 'REVEAL_ACTION_MISMATCH' });
     });
 
     it('keeps the tamper verdict when no binding rule can prove the bytes', () => {
@@ -128,17 +121,41 @@ describe('checkEnvelopeReveal on a LIST the decoder cannot read', () => {
     });
 });
 
-describe('every action with a repeating tail refuses honestly in an envelope', () => {
+describe('every supported rest-field format decodes in an envelope', () => {
     const HASH = 'a'.repeat(64);
     const make = (action, params) => sdk.actions.createAction({ action, params }).actionString;
-    it.each([
+    const matching = [
+        ['LIST v0', ACTION],
         ['LIST v1', make('LIST', { VERSION: '1', EDIT: '1', LIST_ACTION_INDEX: '12', ITEM: ITEMS })],
         ['LIST v4', make('LIST', { VERSION: '4', TYPE: '2', NAME: 'N', DESCRIPTION: 'D', ITEM: ITEMS })],
         ['DEPLOY v0', make('DEPLOY', { VERSION: '0', CODE: 'x', GAS_LIMIT: '9', CONSTRUCTOR_PARAMS: ITEMS })],
         ['DEPLOY v2', make('DEPLOY', { VERSION: '2', CODE_HASH: HASH, GAS_LIMIT: '9', CONSTRUCTOR_PARAMS: ITEMS })],
-    ])('%s reads as undecodable, not as tampered, and refuses', (_name, action) => {
+        ['EXECUTE v0', make('EXECUTE', {
+            VERSION: '0', CONTRACT_ACTION_INDEX: '12', METHOD: 'run', PARAMS: ITEMS,
+        })],
+    ];
+
+    it.each(matching)('%s passes after the wallet fallback decodes it', (_name, action) => {
         const verdict = checkEnvelopeReveal({ ...realArgs(revealPsbtCarrying(action)), actionString: action });
-        expect(verdict).toMatchObject({ ok: false, reason: 'REVEAL_ACTION_UNDECODABLE' });
+        expect(verdict).toEqual({ ok: true });
+    });
+
+    it.each([
+        ['LIST', matching[0][1], listAction([recipient(5000), ...ITEMS.slice(1)])],
+        ['DEPLOY', matching[3][1], make('DEPLOY', {
+            VERSION: '0', CODE: 'x', GAS_LIMIT: '9', CONSTRUCTOR_PARAMS: [recipient(5000), ...ITEMS.slice(1)],
+        })],
+        ['EXECUTE', matching[5][1], make('EXECUTE', {
+            VERSION: '0', CONTRACT_ACTION_INDEX: '12', METHOD: 'run',
+            PARAMS: [recipient(5000), ...ITEMS.slice(1)],
+        })],
+    ])('%s refuses when decoded bytes differ from the composed action', (_name, approved, carried) => {
+        const verdict = checkEnvelopeReveal({
+            ...realArgs(revealPsbtCarrying(carried)),
+            actionString: approved,
+            assertEnvelopeCarrierBinding: () => {},
+        });
+        expect(verdict).toEqual({ ok: false, reason: 'REVEAL_ACTION_MISMATCH' });
     });
 });
 
@@ -172,16 +189,17 @@ function sdkFor(revealPsbt) {
         decoder: {
             decodeActionStringFromPsbt: vi.fn(() => ({ ok: false, reason: 'NO_OP_RETURN' })),
             decodeActionFromPsbt: (hex) => sdk.decoder.decodeActionFromPsbt(hex),
+            parse: sdk.decoder.parse,
             describe: vi.fn(() => ({ summary: 'described', details: [], warnings: [] })),
             assertEnvelopeCarrierBinding: sdk.decoder.assertEnvelopeCarrierBinding,
         },
     };
 }
 
-describe('both signing paths refuse an undecodable reveal honestly', () => {
-    it('composeActionForConfirm refuses with the size message', async () => {
+describe('both signing paths accept a decoded rest-field reveal', () => {
+    it('composeActionForConfirm returns the reviewed LIST', async () => {
         const revealSdk = sdkFor(revealPsbtCarrying(ACTION));
-        const err = await composeActionForConfirm({
+        const composed = await composeActionForConfirm({
             vault: { settings: { get: async () => ({ ads: { enabled: false, perChain: {} } }) } },
             chainRegistry: { get: () => ({ coin: 'BTC', networkKind: 'regtest', addressTypes: ['p2tr'] }) },
             sdkRegistry: { get: () => revealSdk },
@@ -191,13 +209,11 @@ describe('both signing paths refuse an undecodable reveal honestly', () => {
             source: SOURCE,
             ownAddresses: [SOURCE],
             signer: { source: 'hd' },
-        }).catch((e) => e);
-        expect(err).toBeInstanceOf(TamperDetectedError);
-        expect(err.message).toBe(HONEST);
-        expect(err.details).toMatchObject({ reason: 'REVEAL_ACTION_UNDECODABLE', decodeReason: 'REST_FIELD_UNSUPPORTED' });
+        });
+        expect(composed).toMatchObject({ actionString: ACTION, decoded: { summary: 'described' }, tamperVerified: true });
     });
 
-    it('assertBuiltActionMatchesIntent refuses with the size message, and with tamper wording on other bytes', () => {
+    it('assertBuiltActionMatchesIntent accepts matching bytes and refuses other bytes', () => {
         const run = (revealPsbt) => () => assertBuiltActionMatchesIntent({
             sdk: sdkFor(revealPsbt),
             encoded: { psbt: 'COMMIT', encoding: 'TAPROOT', revealPsbt, envelope: { ...ENVELOPE } },
@@ -205,7 +221,7 @@ describe('both signing paths refuse an undecodable reveal honestly', () => {
             bareNativePayment: false,
             ownAddresses: [SOURCE],
         });
-        expect(run(revealPsbtCarrying(ACTION))).toThrow(HONEST);
+        expect(run(revealPsbtCarrying(ACTION))).not.toThrow();
         expect(run(revealPsbtCarrying(listAction(ITEMS.slice(1))))).toThrow(MISMATCH);
     });
 });

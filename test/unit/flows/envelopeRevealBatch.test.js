@@ -150,14 +150,14 @@ describe('every other undecodable action still refuses', () => {
         expect(checkEnvelopeReveal(args)).toEqual({ ok: false, reason: 'REVEAL_ACTION_MISMATCH' });
     });
 
-    it('keeps the undecodable verdict for a real LIST the decoder cannot read', () => {
+    it('accepts a real LIST through the wallet rest-field decoder', () => {
         const items = Array.from({ length: 5 }, (_, i) => bitcoin.payments.p2wpkh({
             hash: Buffer.alloc(20, i + 1), network: regtest,
         }).address);
         const list = sdk.actions.createAction({ action: 'LIST', params: { VERSION: '0', TYPE: '2', ITEM: items } }).actionString;
         const hex = revealPsbtCarrying(list, null);
         expect(checkEnvelopeReveal(realArgs(hex, list, null)))
-            .toEqual({ ok: false, reason: 'REVEAL_ACTION_UNDECODABLE', decodeReason: 'REST_FIELD_UNSUPPORTED' });
+            .toEqual({ ok: true });
     });
 
     it('does not let a decoder claiming BATCH_UNSUPPORTED pass a non-BATCH approval', () => {
