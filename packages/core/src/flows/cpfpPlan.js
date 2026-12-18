@@ -25,10 +25,22 @@ export class CpfpPlanError extends Error {
 // back to the source address, which is assumed to share it. Overhead is 10 vB
 // legacy or 10.5 vB segwit (marker + flag), rounded up with the total.
 const CHILD_SIZE_BY_SCRIPT = [
-    { name: 'p2pkh', test: /^76a914[0-9a-f]{40}88ac$/, weight: 768, sigopCost: 4, segwit: false },
-    { name: 'p2wpkh', test: /^0014[0-9a-f]{40}$/, weight: 440, sigopCost: 1, segwit: true },
-    { name: 'p2sh-p2wpkh', test: /^a914[0-9a-f]{40}87$/, weight: 536, sigopCost: 1, segwit: true },
-    { name: 'p2tr', test: /^5120[0-9a-f]{64}$/, weight: 444, sigopCost: 0, segwit: true },
+    {
+        name: 'p2pkh', test: /^76a914[0-9a-f]{40}88ac$/,
+        weight: 768, sigopCost: 4, inputWeight: 592, inputSigopCost: 0, segwit: false,
+    },
+    {
+        name: 'p2wpkh', test: /^0014[0-9a-f]{40}$/,
+        weight: 440, sigopCost: 1, inputWeight: 272, inputSigopCost: 1, segwit: true,
+    },
+    {
+        name: 'p2sh-p2wpkh', test: /^a914[0-9a-f]{40}87$/,
+        weight: 536, sigopCost: 1, inputWeight: 364, inputSigopCost: 1, segwit: true,
+    },
+    {
+        name: 'p2tr', test: /^5120[0-9a-f]{64}$/,
+        weight: 444, sigopCost: 0, inputWeight: 230, inputSigopCost: 0, segwit: true,
+    },
 ];
 
 // A witness program (v0 to v16) cannot be spent as planned on a chain without segwit.
@@ -76,6 +88,7 @@ function wireAmount(value) {
  * @param {number} [opts.parentVbytes] Sigop-adjusted size when raw transaction bytes are unavailable.
  * @param {number} [opts.childVbytes] Explicit sigop-adjusted child size. Defaults to the spent script type; an
  *   unrecognized script needs it passed explicitly.
+ * @param {Array<object>} [opts.fundingUtxos] Confirmed same-address inputs available when change is too small.
  * @param {{ dustThreshold: number, supportsSegwit?: boolean }} opts.network The SDK network
  *   params (`sdk.wallet.getBitcoinNetwork()`); the plan is refused without a dust floor.
  * @returns {{ encoderOpts: object, parentFeeSats: string, childFeeSats: string, packageFeeSats: string, packageVbytes: number }}
@@ -90,6 +103,7 @@ export function planCpfpChild({
     parentPrevouts,
     parentVbytes,
     childVbytes,
+    fundingUtxos = [],
     network,
 } = {}) {
     const txid = String(parentTxid || '').toLowerCase();
@@ -162,38 +176,76 @@ export function planCpfpChild({
     if (!explicitChild && !scriptKind) {
         throw new CpfpPlanError('planCpfpChild: cannot size the child for this script type; pass childVbytes');
     }
-    const cBytes = explicitChild
-        ? Number(childVbytes)
-        : estimateSigopAdjustedVsize({ weight: scriptKind.weight, sigopCost: scriptKind.sigopCost });
-
-    // Package fee must reach feeRate over parent + child; the child carries
-    // whatever the parent is short, and never less than feeRate on its own.
-    const packageBytes = pBytes + cBytes;
-    const roundedPackageFee = Math.ceil(rate * packageBytes);
-    const roundedChildFee = Math.ceil(rate * cBytes);
-    if (!Number.isSafeInteger(roundedPackageFee) || !Number.isSafeInteger(roundedChildFee)) {
-        throw new CpfpPlanError('planCpfpChild: feeRate produces an inexact satoshi amount');
-    }
-    const packageFloor = BigInt(roundedPackageFee);
-    const childFloor = BigInt(roundedChildFee);
-    const shortfall = packageFloor > parentFee ? packageFloor - parentFee : 0n;
-    const childFee = shortfall > childFloor ? shortfall : childFloor;
     const rules = networkRules(network);
     if (!rules.supportsSegwit && (scriptKind?.segwit || isWitnessProgram(spend.scriptPubKey))) {
         throw new CpfpPlanError('planCpfpChild: this network has no segwit, so the wallet-owned output cannot be spent');
     }
-    // The child's single output must clear the chain's own dust floor.
-    if (spend.value < childFee + rules.dust) {
-        throw new CpfpPlanError('planCpfpChild: wallet-owned output cannot cover the child fee');
+
+    const candidates = (Array.isArray(fundingUtxos) ? fundingUtxos : []).flatMap((row) => {
+        const fundingTxid = String(row?.txid || '').toLowerCase();
+        const fundingVout = Number(row?.vout);
+        const fundingScript = String(row?.scriptPubKey || row?.scriptPubKeyHex || '').toLowerCase();
+        const confirmations = Number(row?.confirmations);
+        if (!/^[0-9a-f]{64}$/.test(fundingTxid)
+            || !Number.isInteger(fundingVout) || fundingVout < 0
+            || !Number.isInteger(confirmations) || confirmations < 1
+            || fundingScript !== spend.scriptPubKey
+            || (fundingTxid === txid && fundingVout === vout)) return [];
+        let value;
+        try { value = sats(row?.value, 'funding input value'); } catch { return []; }
+        if (value === 0n) return [];
+        return [{
+            txid: fundingTxid,
+            vout: fundingVout,
+            value,
+            scriptPubKey: fundingScript,
+            confirmations,
+            ...(typeof row?.nonWitnessUtxoHex === 'string' ? { nonWitnessUtxoHex: row.nonWitnessUtxoHex } : {}),
+        }];
+    });
+    const selected = [];
+    let selectedValue = spend.value;
+    let childFee;
+    let cBytes;
+    for (;;) {
+        cBytes = explicitChild
+            ? Number(childVbytes)
+            : estimateSigopAdjustedVsize({
+                weight: scriptKind.weight + (selected.length * scriptKind.inputWeight),
+                sigopCost: scriptKind.sigopCost + (selected.length * scriptKind.inputSigopCost),
+            });
+        const packageBytes = pBytes + cBytes;
+        const roundedPackageFee = Math.ceil(rate * packageBytes);
+        const roundedChildFee = Math.ceil(rate * cBytes);
+        if (!Number.isSafeInteger(roundedPackageFee) || !Number.isSafeInteger(roundedChildFee)) {
+            throw new CpfpPlanError('planCpfpChild: feeRate produces an inexact satoshi amount');
+        }
+        const packageFloor = BigInt(roundedPackageFee);
+        const childFloor = BigInt(roundedChildFee);
+        const shortfall = packageFloor > parentFee ? packageFloor - parentFee : 0n;
+        childFee = shortfall > childFloor ? shortfall : childFloor;
+        if (selectedValue >= childFee + rules.dust) break;
+        const next = candidates[selected.length];
+        if (!next) {
+            throw new CpfpPlanError('planCpfpChild: wallet-owned output and confirmed funding cannot cover the child fee');
+        }
+        selected.push(next);
+        selectedValue += next.value;
     }
+    const packageBytes = pBytes + cBytes;
+    const selectedInputs = [
+        { txid, vout, value: spend.value, scriptPubKey: spend.scriptPubKey, confirmations: 0 },
+        ...selected,
+    ];
 
     return {
         encoderOpts: {
-            change: sourceAddress,
-            utxos: [{
-                txid, vout, value: wireAmount(spend.value), scriptPubKey: spend.scriptPubKey, confirmations: 0,
+            change: spend.address,
+            utxos: selectedInputs.map((input) => ({ ...input, value: wireAmount(input.value) })),
+            customOutputs: [{
+                address: spend.address,
+                value: wireAmount(selectedValue - childFee),
             }],
-            customOutputs: [{ address: sourceAddress, value: wireAmount(spend.value - childFee) }],
             fee: wireAmount(childFee),
             rbf: true,
             unconfirmed: true,
@@ -206,5 +258,7 @@ export function planCpfpChild({
         childVbytes: cBytes,
         packageVbytes: packageBytes,
         parentSigopCost,
+        fundingInputCount: selected.length,
+        spendAddress: spend.address,
     };
 }

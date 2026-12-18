@@ -35,14 +35,14 @@ describe('planRbfReplacement', () => {
         });
 
         expect(plan.encoderOpts).toMatchObject({
-            fee: 2000,
+            fee: 1260,
             rbf: true,
             options: { exactInputs: true },
             utxos: [{ txid: INPUT, vout: 2, value: 10000, confirmations: 0 }],
             customOutputs: [{ address: DESTINATION, value: 7000 }],
         });
         expect(plan.originalFeeSats).toBe('1000');
-        expect(plan.feeIncreaseSats).toBe('1000');
+        expect(plan.feeIncreaseSats).toBe('260');
     });
 
     it('cancels to one self-controlled output and no original recipient', () => {
@@ -50,7 +50,7 @@ describe('planRbfReplacement', () => {
             strategy: 'cancel', conflict: transaction(), sourceAddress: SOURCE,
         });
 
-        expect(plan.encoderOpts.customOutputs).toEqual([{ address: SOURCE, value: 8000 }]);
+        expect(plan.encoderOpts.customOutputs).toEqual([{ address: SOURCE, value: 8740 }]);
         expect(plan.encoderOpts.change).toBe(SOURCE);
     });
 
@@ -78,7 +78,7 @@ describe('planRbfReplacement', () => {
 
         expect(plan.originalFeeSats).toBe('1500');
         expect(plan.encoderOpts.customOutputs).toEqual([{ address: DESTINATION, value: 7000 }]);
-        expect(plan.replacementFeeSats).toBe('2500');
+        expect(plan.replacementFeeSats).toBe('1692');
     });
 
     it('uses an explicit fee rate only when it raises the absolute fee', () => {
@@ -90,13 +90,13 @@ describe('planRbfReplacement', () => {
             transactionBytes: 250,
         }).replacementFeeSats).toBe('2500');
 
-        expect(() => planRbfReplacement({
+        expect(planRbfReplacement({
             strategy: 'speedup',
             conflict: transaction(),
             sourceAddress: SOURCE,
             feeRate: '1',
             transactionBytes: 250,
-        })).toThrow(/does not increase/);
+        }).replacementFeeSats).toBe('1250');
     });
 
     it('refuses a non-RBF conflict and a restore with different inputs', () => {

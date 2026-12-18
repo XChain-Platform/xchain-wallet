@@ -38,7 +38,6 @@ const RUN_BUDGET_MS = Number(env.XC_RUN_BUDGET_MIN || 25) * 60_000;
 const REQUIRE_VALID = env.XC_REQUIRE_VALID !== '0';
 const DECODE_BUDGET_MS = Number(env.XC_DECODE_BUDGET_MIN || 8) * 60_000;
 const LOCK_WAIT_STEPS = 30;
-const RESERVATION_WAIT_MS = Number(env.XC_RESERVATION_WAIT_S ?? 315) * 1000;
 
 const REMOTE_PORTS = { explorer: 18080, hub: 10000, encoder: 3023, miner: 3025 };
 const LOCAL_PORTS = { explorer: PORT_BASE + 80, hub: PORT_BASE + 100, encoder: PORT_BASE + 23, miner: PORT_BASE + 25 };
@@ -195,17 +194,14 @@ async function loadWallet() {
     const core = (rel) => import(pathToFileURL(path.join(ROOT, 'packages/core/src', rel)).href);
     const requireWeb = createRequire(path.join(ROOT, 'packages/web/package.json'));
     const { XChainSDK } = requireWeb('xchain-sdk');
+    const { Transaction } = requireWeb('bitcoinjs-lib');
     const { defaultRegistry } = await core('registry/index.js');
     const { SDKRegistry } = await core('sdk/SDKRegistry.js');
     const { adaptXChainSDK } = await core('sdk/defaultFactory.js');
     const { submitWithSigner } = await core('sdk/submitWithSigner.js');
     const rbfPlan = await core('flows/rbfPlan.js');
-    let hostCheck = null;
-    try {
-        const host = await import(pathToFileURL(path.join(ROOT,
-            'packages/extension/src/background/createBackgroundHost.js')).href);
-        if (typeof host.assertReplacementPsbt === 'function') hostCheck = host.assertReplacementPsbt;
-    } catch { hostCheck = null; }
+    const replacementBuild = await core('flows/replacementBuild.js');
+    const cpfpBuild = await core('flows/cpfpBuild.js');
     if (typeof globalThis.localStorage === 'undefined') globalThis.localStorage = memoryStorage();
     const chainRegistry = defaultRegistry();
     const sdkRegistry = new SDKRegistry({
@@ -215,7 +211,10 @@ async function loadWallet() {
             [CHAIN_ID]: { encoderUrl: url('encoder'), explorerUrl: url('explorer'), hubUrl: url('hub') },
         },
     });
-    return { chainRegistry, sdkRegistry, sdk: sdkRegistry.get(CHAIN_ID), submitWithSigner, rbfPlan, hostCheck };
+    return {
+        chainRegistry, sdkRegistry, sdk: sdkRegistry.get(CHAIN_ID), submitWithSigner,
+        rbfPlan, replacementBuild, cpfpBuild, Transaction,
+    };
 }
 
 function throwaway(sdk) {
@@ -326,11 +325,6 @@ async function composeOriginal(ctx, cell) {
     return { actionString, commit: captured.signed, reveal: captured.revealSigned || null };
 }
 
-function dataOutputs(decomposed) {
-    return decomposed.outputs.filter((o) => !o?.address)
-        .map((o) => `${String(o.scriptPubKeyHex || '').toLowerCase()}:${String(o.value)}`);
-}
-
 function signReplacement(ctx, cell, psbtHex, role) {
     const decomposed = ctx.sdk.wallet.decomposePsbt(psbtHex);
     const signingPaths = decomposed.inputs.map((_input, inputIndex) => ({ inputIndex, addressId: 'throwaway' }));
@@ -343,13 +337,20 @@ function signReplacement(ctx, cell, psbtHex, role) {
 }
 
 async function speedUp(ctx, cell, target, role) {
-    const { sdk, rbfPlan } = ctx;
+    const { sdk, rbfPlan, replacementBuild } = ctx;
     let stage = 'plan';
     try {
         const conflict = sdk.wallet.decomposePsbt(target.signedPsbtHex);
+        const parentTransaction = ctx.cpfpBuild.transactionForSizing(ctx.Transaction.fromHex(target.txHex));
+        const parentPrevouts = conflict.inputs.map((input) => ({
+            script: Buffer.from(input.scriptPubKeyHex, 'hex'),
+            value: Number(input.value),
+        }));
         const planned = rbfPlan.planSpeedUp({
             conflict, parentTxid: target.txid, sourceAddress: cell.wallet.address, ownAddresses: [cell.wallet.address],
             feeRate: TARGET_RATE, transactionBytes: Math.ceil(target.txHex.length / 2), network: sdk.wallet.getBitcoinNetwork(),
+            parentTransaction,
+            parentPrevouts,
         });
         if (planned.method !== 'rbf') throw new Error(`planner chose ${planned.method} for an RBF-signalled ${role}`);
         const plan = planned.plan;
@@ -360,28 +361,39 @@ async function speedUp(ctx, cell, target, role) {
             data = typeof decoded === 'string' ? decoded : decoded?.actionString;
             if (decoded?.ok === false || !data) throw new Error('original action could not be recovered from the PSBT');
         }
-        stage = 'encode';
-        const encoded = await withTimeout(sdk.encoder.createTx({
-            ...(data ? { data } : {}), pubkey: cell.wallet.publicKey, sourceAddress: cell.wallet.address, ...plan.encoderOpts,
-        }), 60_000, 'replacement create_tx');
+        stage = 'build';
+        const encoded = await replacementBuild.buildReplacementPsbt({
+            strategy: 'speedup',
+            conflictPsbtHex: target.signedPsbtHex,
+            templatePsbtHex: target.signedPsbtHex,
+            plan,
+            network: sdk.wallet.getBitcoinNetwork(),
+            encoder: sdk.encoder,
+            encoding: cell.carrier,
+        });
         stage = 'final-check';
         const replacement = sdk.wallet.decomposePsbt(encoded.psbt);
-        const sameInputs = replacement.inputs.length === conflict.inputs.length
-            && replacement.inputs.every((input, i) => input.prevTxHash === conflict.inputs[i].prevTxHash
-                && Number(input.prevTxIndex) === Number(conflict.inputs[i].prevTxIndex));
-        if (!sameInputs) throw new Error('replacement changed the inputs or their order');
-        if (dataOutputs(replacement).join() !== dataOutputs(conflict).join()) {
-            throw new Error('replacement changed a data output');
-        }
-        if (data) {
-            const again = sdk.decoder.decodeActionStringFromPsbt(encoded.psbt);
-            if ((typeof again === 'string' ? again : again?.actionString) !== data) throw new Error('replacement changed the action');
-        }
-        if (ctx.hostCheck) {
-            ctx.hostCheck({ replacement, plan, actionString: data, psbtHex: encoded.psbt,
-                decodeActionStringFromPsbt: (hex) => sdk.decoder.decodeActionStringFromPsbt(hex) });
-        } else {
-            cell.hostCheck = 'host final check not exported';
+        replacementBuild.assertReplacementPsbt({
+            replacement,
+            plan,
+            actionString: data,
+            psbtHex: encoded.psbt,
+            decodeActionStringFromPsbt: (hex) => sdk.decoder.decodeActionStringFromPsbt(hex),
+        });
+        if (role === 'reveal' && TWO_TX.has(cell.carrier)) {
+            replacementBuild.assertStoredRevealReplacement({
+                carrier: cell.carrier,
+                sdk,
+                commitPsbtHex: cell.originalTxs.commit.signedPsbtHex,
+                commitTxid: cell.originalTxs.commit.txid,
+                commitTxHex: cell.originalTxs.commit.txHex,
+                originalRevealPsbtHex: target.signedPsbtHex,
+                replacementRevealPsbtHex: encoded.psbt,
+                ownAddresses: [cell.wallet.address],
+                chainId: CHAIN_ID,
+                network: sdk.wallet.getBitcoinNetwork(),
+                networkName: 'regtest',
+            });
         }
         stage = 'sign';
         const signed = await signReplacement(ctx, cell, encoded.psbt, role);
@@ -401,24 +413,35 @@ async function speedUp(ctx, cell, target, role) {
 }
 
 async function cpfp(ctx, cell, parent) {
-    const { sdk, rbfPlan } = ctx;
+    const { sdk, rbfPlan, cpfpBuild } = ctx;
     let stage = 'plan';
     try {
         const conflict = sdk.wallet.decomposePsbt(parent.signedPsbtHex);
+        const parentTransaction = ctx.cpfpBuild.transactionForSizing(ctx.Transaction.fromHex(parent.txHex));
+        const parentPrevouts = conflict.inputs.map((input) => ({
+            script: Buffer.from(input.scriptPubKeyHex, 'hex'),
+            value: Number(input.value),
+        }));
+        const response = await sdk.encoder.getUTXOs(cell.wallet.address);
         const planned = rbfPlan.planSpeedUp({
             conflict, parentTxid: parent.txid, sourceAddress: cell.wallet.address, ownAddresses: [cell.wallet.address],
             feeRate: TARGET_RATE, transactionBytes: Math.ceil(parent.txHex.length / 2), network: sdk.wallet.getBitcoinNetwork(),
+            fundingUtxos: Array.isArray(response) ? response : response?.utxos,
+            parentTransaction,
+            parentPrevouts,
         });
         if (planned.method !== 'cpfp') throw new Error(`planner chose ${planned.method} for a parent without RBF`);
-        stage = 'encode';
-        const encoded = await withTimeout(sdk.encoder.createTx({
-            pubkey: cell.wallet.publicKey, sourceAddress: cell.wallet.address, ...planned.plan.encoderOpts,
-        }), 60_000, 'child create_tx');
+        stage = 'build';
+        const encoded = {
+            psbt: cpfpBuild.buildCpfpChildPsbt({
+                plan: planned.plan,
+                network: sdk.wallet.getBitcoinNetwork(),
+                parentTxHex: parent.txHex,
+            }),
+        };
         stage = 'final-check';
         const child = sdk.wallet.decomposePsbt(encoded.psbt);
-        if (child.inputs.length !== 1 || child.inputs[0].prevTxHash !== parent.txid) {
-            throw new Error('child does not spend exactly the parent change');
-        }
+        cpfpBuild.assertCpfpChildPsbt(child, planned.plan);
         stage = 'sign';
         const signed = await signReplacement(ctx, cell, encoded.psbt, 'child');
         stage = 'broadcast';
@@ -435,16 +458,31 @@ async function cpfp(ctx, cell, parent) {
     }
 }
 
-async function rebuildReveal(ctx, cell, commit, actionString) {
-    const { sdk } = ctx;
-    let stage = 'spend-commit';
+async function rebuildReveal(ctx, cell, commit, originalReveal) {
+    const { sdk, replacementBuild } = ctx;
+    let stage = 'rebind';
     try {
-        const spend = await withTimeout(sdk.encoder.spendP2sh({
-            pubkey: cell.wallet.publicKey, p2shHash: commit.txid, p2shHex: commit.txHex, data: actionString,
-            encoding: cell.carrier, change: cell.wallet.address, feePerKb: Math.round(TARGET_RATE * 1000),
-        }), 60_000, 'spend_p2sh');
+        const psbt = replacementBuild.rebuildRevealPsbt({
+            revealPsbtHex: originalReveal.signedPsbtHex,
+            replacementCommitTxid: commit.txid,
+            replacementCommitTxHex: commit.txHex,
+            network: sdk.wallet.getBitcoinNetwork(),
+        });
+        replacementBuild.assertStoredRevealReplacement({
+            carrier: cell.carrier,
+            sdk,
+            commitPsbtHex: commit.signedPsbtHex,
+            commitTxid: commit.txid,
+            commitTxHex: commit.txHex,
+            originalRevealPsbtHex: originalReveal.signedPsbtHex,
+            replacementRevealPsbtHex: psbt,
+            ownAddresses: [cell.wallet.address],
+            chainId: CHAIN_ID,
+            network: sdk.wallet.getBitcoinNetwork(),
+            networkName: 'regtest',
+        });
         stage = 'sign';
-        const signed = await signReplacement(ctx, cell, spend.psbt, 'reveal');
+        const signed = await signReplacement(ctx, cell, psbt, 'reveal');
         stage = 'broadcast';
         await sdk.encoder.broadcastTx(signed.txHex);
         return signed;
@@ -495,7 +533,7 @@ async function bumpCell(ctx, cell) {
             cell.expectInBlock = [...cell.pendingIds, child.txid];
         } else if (cell.commitOnly) {
             const newCommit = REBUILD_SELFTEST ? original.commit : await speedUp(ctx, cell, original.commit, 'commit');
-            const reveal = await rebuildReveal(ctx, cell, newCommit, original.actionString);
+            const reveal = await rebuildReveal(ctx, cell, newCommit, original.reveal);
             cell.confirmed = reveal.txid;
             cell.expectInBlock = [newCommit.txid, reveal.txid];
         } else {
@@ -639,7 +677,7 @@ async function main() {
     if (unknown.length) throw new Error(`unknown carrier ${unknown.join(',')}`);
 
     const ctx = await loadWallet();
-    log(`wallet: core planners loaded; host final check ${ctx.hostCheck ? 'exported' : 'not exported'}`);
+    log('wallet: core planners and builders loaded');
     const cells = planCells(ctx);
     process.once('SIGINT', () => { releaseVenue().finally(() => process.exit(130)); });
     process.once('SIGTERM', () => { releaseVenue().finally(() => process.exit(143)); });
@@ -672,12 +710,6 @@ async function main() {
             log(`original: ${cell.carrier} ${cell.label} -> ${cell.stage}${cell.error ? ` (${cell.error})` : ''}`);
         }
         const pendingCells = cells.filter((cell) => cell.stage === 'ready');
-        const lastBuild = Math.max(0, ...pendingCells.map((cell) => cell.builtAt));
-        const waitMs = lastBuild + RESERVATION_WAIT_MS - Date.now();
-        if (pendingCells.length && waitMs > 0) {
-            log(`venue: waiting ${Math.round(waitMs / 1000)} s for the encoder input reservations to lapse`);
-            await sleep(waitMs);
-        }
         for (const cell of pendingCells) {
             await bumpCell(ctx, cell);
             log(`bump: ${cell.carrier} ${cell.label} -> ${cell.stage}${cell.error ? ` (${cell.error})` : ''}`);

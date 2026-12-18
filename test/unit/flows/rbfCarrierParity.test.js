@@ -9,7 +9,7 @@ import {
     assertReplacementPsbt,
     replacementPsbtFromPlan,
     rebuildRevealPsbt,
-} from '../../../packages/extension/src/background/createBackgroundHost.js';
+} from '../../../packages/core/src/flows/replacementBuild.js';
 
 const SOURCE = 'bcrt1qwallet';
 const INPUT_A = '11'.repeat(32);
