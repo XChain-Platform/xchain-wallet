@@ -328,6 +328,7 @@ const messages = {
     "screen.HistoryDetailCard.received": "تم الاستلام",
     "screen.HistoryDetailCard.replaceFailed": "تعذر تسريع هذه المعاملة أو إلغاؤها. حاول مرة أخرى لاحقًا.",
     "screen.HistoryDetailCard.replacementFees": "الرسوم القديمة: {oldFee} {ticker}. الرسوم الجديدة: {newFee} {ticker}. التكلفة الإضافية: {additionalCost} {ticker}.",
+    "screen.HistoryDetailCard.cpfpFollowUp": "دفعة متابعة تعود إلى هذه المحفظة تدفع الرسوم الإضافية.",
     "screen.HistoryDetailCard.replacementSent": "أُرسل البديل: {hash}",
     "screen.HistoryDetailCard.resent": "أُعيد الإرسال: {hash}",
     "screen.HistoryDetailCard.saveContactDescription": "إضافة العنوان الآخر إلى جهات اتصالك",

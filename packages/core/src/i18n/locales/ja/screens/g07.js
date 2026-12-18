@@ -321,6 +321,7 @@ const messages = {
     "screen.HistoryDetailCard.received": "受取済み",
     "screen.HistoryDetailCard.replaceFailed": "このトランザクションを高速化またはキャンセルできませんでした。後でもう一度お試しください。",
     "screen.HistoryDetailCard.replacementFees": "元の手数料: {oldFee} {ticker}。新しい手数料: {newFee} {ticker}。追加費用: {additionalCost} {ticker}。",
+    "screen.HistoryDetailCard.cpfpFollowUp": "このウォレットへの追加送金で追加手数料を支払います。",
     "screen.HistoryDetailCard.replacementSent": "置換トランザクションを送信しました: {hash}",
     "screen.HistoryDetailCard.resent": "再送信しました: {hash}",
     "screen.HistoryDetailCard.saveContactDescription": "相手のアドレスを連絡先に追加",

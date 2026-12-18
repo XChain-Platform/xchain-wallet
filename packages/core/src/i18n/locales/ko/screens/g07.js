@@ -328,6 +328,7 @@ const messages = {
     "screen.HistoryDetailCard.received": "받음",
     "screen.HistoryDetailCard.replaceFailed": "이 거래를 가속하거나 취소하지 못했습니다. 나중에 다시 시도하세요.",
     "screen.HistoryDetailCard.replacementFees": "기존 수수료: {oldFee} {ticker}. 새 수수료: {newFee} {ticker}. 추가 비용: {additionalCost} {ticker}.",
+    "screen.HistoryDetailCard.cpfpFollowUp": "이 지갑으로 돌아오는 후속 결제가 추가 수수료를 지불합니다.",
     "screen.HistoryDetailCard.replacementSent": "대체 거래를 보냈습니다: {hash}",
     "screen.HistoryDetailCard.resent": "다시 보냈습니다: {hash}",
     "screen.HistoryDetailCard.saveContactDescription": "상대방 주소를 연락처에 추가",

@@ -8,6 +8,12 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
+import {
+    estimateSigopAdjustedVsize,
+    sigopAdjustedVsize,
+    sigopCost,
+} from './txVsize.js';
+
 export class CpfpPlanError extends Error {
     constructor(message) {
         super(message);
@@ -18,11 +24,11 @@ export class CpfpPlanError extends Error {
 // Child vsize by the spent script type: one input of that type plus one output
 // back to the source address, which is assumed to share it. Overhead is 10 vB
 // legacy or 10.5 vB segwit (marker + flag), rounded up with the total.
-const CHILD_VBYTES_BY_SCRIPT = [
-    { name: 'p2pkh', test: /^76a914[0-9a-f]{40}88ac$/, vbytes: 192, segwit: false },
-    { name: 'p2wpkh', test: /^0014[0-9a-f]{40}$/, vbytes: 110, segwit: true },
-    { name: 'p2sh-p2wpkh', test: /^a914[0-9a-f]{40}87$/, vbytes: 134, segwit: true },
-    { name: 'p2tr', test: /^5120[0-9a-f]{64}$/, vbytes: 111, segwit: true },
+const CHILD_SIZE_BY_SCRIPT = [
+    { name: 'p2pkh', test: /^76a914[0-9a-f]{40}88ac$/, weight: 768, sigopCost: 4, segwit: false },
+    { name: 'p2wpkh', test: /^0014[0-9a-f]{40}$/, weight: 440, sigopCost: 1, segwit: true },
+    { name: 'p2sh-p2wpkh', test: /^a914[0-9a-f]{40}87$/, weight: 536, sigopCost: 1, segwit: true },
+    { name: 'p2tr', test: /^5120[0-9a-f]{64}$/, weight: 444, sigopCost: 0, segwit: true },
 ];
 
 // A witness program (v0 to v16) cannot be spent as planned on a chain without segwit.
@@ -65,8 +71,10 @@ function wireAmount(value) {
  * @param {string} opts.sourceAddress
  * @param {string[]} [opts.ownAddresses]
  * @param {string|number} opts.feeRate Target package feeRate in sat/vB.
- * @param {number} opts.parentVbytes
- * @param {number} [opts.childVbytes] Defaults to the size for the spent script type; an
+ * @param {object} [opts.parentTransaction] bitcoinjs-lib parent transaction.
+ * @param {Array<{script: Uint8Array, value: number}>} [opts.parentPrevouts]
+ * @param {number} [opts.parentVbytes] Sigop-adjusted size when raw transaction bytes are unavailable.
+ * @param {number} [opts.childVbytes] Explicit sigop-adjusted child size. Defaults to the spent script type; an
  *   unrecognized script needs it passed explicitly.
  * @param {{ dustThreshold: number, supportsSegwit?: boolean }} opts.network The SDK network
  *   params (`sdk.wallet.getBitcoinNetwork()`); the plan is refused without a dust floor.
@@ -78,6 +86,8 @@ export function planCpfpChild({
     sourceAddress,
     ownAddresses = [sourceAddress],
     feeRate,
+    parentTransaction,
+    parentPrevouts,
     parentVbytes,
     childVbytes,
     network,
@@ -95,9 +105,28 @@ export function planCpfpChild({
     if (!Number.isFinite(rate) || rate <= 0) {
         throw new CpfpPlanError('planCpfpChild: feeRate must be a positive satoshi-per-vbyte rate');
     }
-    const pBytes = Number(parentVbytes);
+    let parentSigopCost = null;
+    let pBytes;
+    if (parentTransaction !== undefined || parentPrevouts !== undefined) {
+        if (!parentTransaction || !Array.isArray(parentPrevouts)) {
+            throw new CpfpPlanError('planCpfpChild: parent transaction and prevouts must be provided together');
+        }
+        try {
+            parentSigopCost = sigopCost(parentTransaction, parentPrevouts);
+            pBytes = sigopAdjustedVsize(parentTransaction, parentPrevouts);
+            const estimated = estimateSigopAdjustedVsize({
+                weight: parentTransaction.weight(),
+                sigopCost: parentSigopCost,
+            });
+            if (estimated !== pBytes) throw new Error('adjusted size mismatch');
+        } catch (err) {
+            throw new CpfpPlanError(`planCpfpChild: parent size is unreadable: ${err?.message || String(err)}`);
+        }
+    } else {
+        pBytes = Number(parentVbytes);
+    }
     if (!Number.isSafeInteger(pBytes) || pBytes <= 0) {
-        throw new CpfpPlanError('planCpfpChild: parentVbytes is required');
+        throw new CpfpPlanError('planCpfpChild: sigop-adjusted parentVbytes is required');
     }
     const explicitChild = childVbytes !== undefined && childVbytes !== null;
     if (explicitChild && (!Number.isSafeInteger(Number(childVbytes)) || Number(childVbytes) <= 0)) {
@@ -129,11 +158,13 @@ export function planCpfpChild({
     if (!/^(?:[0-9a-f]{2})+$/.test(spend.scriptPubKey)) {
         throw new CpfpPlanError('planCpfpChild: wallet-owned output has no usable scriptPubKey');
     }
-    const scriptKind = CHILD_VBYTES_BY_SCRIPT.find((kind) => kind.test.test(spend.scriptPubKey));
+    const scriptKind = CHILD_SIZE_BY_SCRIPT.find((kind) => kind.test.test(spend.scriptPubKey));
     if (!explicitChild && !scriptKind) {
         throw new CpfpPlanError('planCpfpChild: cannot size the child for this script type; pass childVbytes');
     }
-    const cBytes = explicitChild ? Number(childVbytes) : scriptKind.vbytes;
+    const cBytes = explicitChild
+        ? Number(childVbytes)
+        : estimateSigopAdjustedVsize({ weight: scriptKind.weight, sigopCost: scriptKind.sigopCost });
 
     // Package fee must reach feeRate over parent + child; the child carries
     // whatever the parent is short, and never less than feeRate on its own.
@@ -171,6 +202,9 @@ export function planCpfpChild({
         parentFeeSats: String(parentFee),
         childFeeSats: String(childFee),
         packageFeeSats: String(parentFee + childFee),
+        parentVbytes: pBytes,
+        childVbytes: cBytes,
         packageVbytes: packageBytes,
+        parentSigopCost,
     };
 }

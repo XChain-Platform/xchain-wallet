@@ -398,6 +398,17 @@ export function replaceTx(req) {
 }
 
 /**
+ * Spend wallet-owned change from an unconfirmed parent so the package reaches
+ * the selected fee rate.
+ *
+ * @param {{ chainId: string, walletId: string, txid: string, feeRate?: string|number, preview?: boolean }} req
+ * @returns {Promise<any>}
+ */
+export function cpfpTx(req) {
+    return /** @type {any} */ (sendMessage('tx.cpfp', req));
+}
+
+/**
  * §20 / G040: Watcher-mode helper: encode an unsigned PSBT for a SEND
  * action without unlocking the wallet, signing, or broadcasting.
  *

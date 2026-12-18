@@ -328,6 +328,7 @@ const messages = {
     'screen.HistoryDetailCard.received': 'Recibido',
     'screen.HistoryDetailCard.replaceFailed': 'No se pudo acelerar ni cancelar esta transacción. Inténtalo de nuevo más tarde.',
     'screen.HistoryDetailCard.replacementFees': 'Comisión anterior: {oldFee} {ticker}. Comisión nueva: {newFee} {ticker}. Coste adicional: {additionalCost} {ticker}.',
+    'screen.HistoryDetailCard.cpfpFollowUp': 'Un pago posterior de vuelta a esta cartera paga la comisión adicional.',
     'screen.HistoryDetailCard.replacementSent': 'Reemplazo enviado: {hash}',
     'screen.HistoryDetailCard.resent': 'Reenviado: {hash}',
     'screen.HistoryDetailCard.saveContactDescription': 'Añadir la otra dirección a tus contactos',
