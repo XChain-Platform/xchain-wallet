@@ -2260,11 +2260,13 @@ async function readApproveOutcome(page, approve, windowMs = 1_500) {
         // Undefined: the button left between the two reads; the next pass sees it gone.
         if (busy === undefined && Date.now() < deadline) continue;
         if (await blocked.isVisible().catch(() => false)) {
-            return {
-                kind: 'blocked',
-                reason: await blocked.getAttribute('data-reason', quick).catch(() => null),
-                text: (await blocked.innerText(quick).catch(() => '')).trim(),
-            };
+            // Read reason and text in one pass; a notice that unmounted first was transient, so poll on.
+            const said = await blocked.evaluate((el) => ({
+                reason: el.getAttribute('data-reason'),
+                text: el.innerText,
+            }), undefined, quick).catch(() => null);
+            if (said) return { kind: 'blocked', reason: said.reason, text: String(said.text || '').trim() };
+            continue;
         }
         if (await failed.first().isVisible().catch(() => false)) {
             return { kind: 'error', text: (await failed.first().innerText(quick).catch(() => '')).trim() };

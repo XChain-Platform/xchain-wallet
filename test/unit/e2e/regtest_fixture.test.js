@@ -13,9 +13,53 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
     INDEX_WAIT_TIMEOUT_MS,
+    approveConfirm,
     createIndexWaitProgress,
     warmPreflight,
 } from '../../e2e/fixtures/regtest.js';
+
+const gone = () => Promise.reject(new Error('Timeout 250ms exceeded.'));
+
+// Build a confirm screen whose Approve is taken on tap `takenOnTap` and whose
+// blocked notice, after the first tap, is visible for `noticeReads` reads.
+function fakeConfirmPage({ takenOnTap, noticeReads, reason = 'checking', text = 'Still checking.' }) {
+    let taps = 0;
+    let readsLeft = 0;
+    const live = () => readsLeft > 0;
+    const approve = {
+        count: async () => 1,
+        isVisible: async () => true,
+        click: async () => {
+            taps += 1;
+            readsLeft = taps < takenOnTap ? noticeReads : 0;
+        },
+        getAttribute: async () => (taps >= takenOnTap ? 'true' : 'false'),
+    };
+    const blocked = {
+        isVisible: async () => {
+            if (!live()) return false;
+            readsLeft -= 1;
+            return true;
+        },
+        getAttribute: async () => (live() || noticeReads === Infinity ? reason : gone()),
+        innerText: async () => (live() || noticeReads === Infinity ? text : gone()),
+        evaluate: async (fn) => (live() || noticeReads === Infinity
+            ? fn({ getAttribute: () => reason, innerText: text })
+            : gone()),
+    };
+    const hidden = { isVisible: async () => false, count: async () => 0, innerText: async () => '' };
+    const page = {
+        getByTestId: (id) => {
+            if (id === 'confirm-approve') return approve;
+            if (id === 'confirm-blocked') return blocked;
+            if (id === 'confirm-checking') return { count: async () => 0 };
+            return { ...hidden, or: () => ({ first: () => hidden }) };
+        },
+        getByRole: () => hidden,
+        waitForTimeout: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 5))),
+    };
+    return { page, taps: () => taps };
+}
 
 describe('regtest index waits', () => {
     it('allows twenty minutes for the shared indexer to catch up', () => {
@@ -56,6 +100,23 @@ describe('regtest index waits', () => {
         await progress();
         expect(log).toHaveBeenCalledTimes(2);
         expect(fetchStatus).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('regtest approve taps', () => {
+    it('taps again when a blocked notice unmounts before its reason is read', async () => {
+        const { page, taps } = fakeConfirmPage({ takenOnTap: 2, noticeReads: 1 });
+        await expect(approveConfirm(page, 'the SEND', 20_000)).resolves.toBeUndefined();
+        expect(taps()).toBe(2);
+    });
+
+    it('still fails on a refusal that stays on screen, naming its reason', async () => {
+        const { page, taps } = fakeConfirmPage({
+            takenOnTap: 99, noticeReads: Infinity, reason: 'fails', text: 'This action would be refused.',
+        });
+        await expect(approveConfirm(page, 'the SEND', 20_000))
+            .rejects.toThrow('the tap was refused (fails): "This action would be refused."');
+        expect(taps()).toBe(1);
     });
 });
 
