@@ -34,10 +34,12 @@ import { EmptyState } from '../../../ui/EmptyState.jsx';
 import { InfoTip } from '../../../ui/InfoTip.jsx';
 import screenStyles from '../../../ui/Screen.module.css';
 import { Switch } from '../../../ui/Switch.jsx';
+import { EncodingField, ENCODING_AUTOMATIC } from '../EncodingField.jsx';
 import { OwnAddressPickerScreen } from '../OwnAddressPickerScreen.jsx';
 import { CheckIcon, GearIcon, TrashIcon } from '../../../ui/icons/index.jsx';
 import { MessagingContext } from '../../MessagingContext.js';
 import { useSettings } from '../../hooks/useSettings.js';
+import { useWalletMode } from '../../hooks/useWalletMode.js';
 import { resolveFeeConfig } from '../../../schemas/settings.js';
 import { formatWithThousands } from '../../utils/amountFormat.js';
 import {
@@ -84,9 +86,13 @@ function coinAmount(value, descriptor) {
  * @param {object} props
  * @param {string} [props.chainId]          the fee's network, used when FromSection names none
  * @param {any} [props.advanced]            the form's capability flags (see advancedCaps)
+ * @param {object | null} [props.feeEstimate] the currently selected network fee rate
+ * @param {string} [props.coinTicker]
  * @param {boolean} [props.disabled]
  */
-export function AdvancedSlot({ chainId: feeChainId, advanced, disabled = false }) {
+export function AdvancedSlot({
+    chainId: feeChainId, advanced, disabled = false, feeEstimate = null, coinTicker = '',
+}) {
     const frame = useContext(FormAdvancedContext);
     if (!frame || advanced === false || frame.advanced === false) return null;
     // A flag on FeeSection narrows the frame's; either one can turn an option off.
@@ -96,6 +102,7 @@ export function AdvancedSlot({ chainId: feeChainId, advanced, disabled = false }
         rbf: frameCaps.rbf && feeCaps.rbf,
         coins: frameCaps.coins && feeCaps.coins,
         change: frameCaps.change && feeCaps.change,
+        encoding: frameCaps.encoding && feeCaps.encoding,
     };
     const rbfDefault = advanced?.rbfDefault ?? frame.advanced?.rbfDefault ?? null;
     return (
@@ -108,6 +115,10 @@ export function AdvancedSlot({ chainId: feeChainId, advanced, disabled = false }
             caps={caps}
             rbfDefault={rbfDefault}
             coinsNote={advanced?.coinsNote ?? frame.advanced?.coinsNote ?? null}
+            payloadBytes={advanced?.payloadBytes ?? frame.advanced?.payloadBytes ?? null}
+            feeEstimate={feeEstimate}
+            coinTicker={coinTicker}
+            formatFeeFiat={advanced?.formatFeeFiat ?? frame.advanced?.formatFeeFiat ?? null}
             disabled={disabled}
         />
     );
@@ -125,9 +136,13 @@ export function AdvancedSlot({ chainId: feeChainId, advanced, disabled = false }
  * @param {string | null} [props.address]   the source address; coin control needs it
  * @param {string | null} [props.walletId]  the change address list needs it
  * @param {boolean} [props.demo]            a demo wallet has no coins to choose
- * @param {{ rbf: boolean, coins: boolean, change: boolean }} props.caps
+ * @param {{ rbf: boolean, coins: boolean, change: boolean, encoding: boolean }} props.caps
  * @param {boolean | null} [props.rbfDefault]  a default the form sends itself (Send)
  * @param {import('react').ReactNode} [props.coinsNote]  a line after Selected total (Send's Approx. change)
+ * @param {number | null} [props.payloadBytes] the current compiled action payload size
+ * @param {object | null} [props.feeEstimate] the currently selected network fee rate
+ * @param {string} [props.coinTicker]
+ * @param {(amount: string) => string | null} [props.formatFeeFiat]
  * @param {boolean} [props.disabled]
  */
 export function AdvancedSection(props) {
@@ -154,11 +169,16 @@ function AdvancedSectionBody({
     caps,
     rbfDefault = null,
     coinsNote = null,
+    payloadBytes = null,
+    feeEstimate = null,
+    coinTicker = '',
+    formatFeeFiat = null,
     disabled = false,
     fees,
     settingsLoading,
 }) {
     const messaging = useContext(MessagingContext)?.messaging || null;
+    const { isWatcherMode } = useWalletMode();
     const key = advancedKey({ formKey, chainId, address });
     const entry = useAdvancedEntry(key);
     const descriptor = chainId ? chainRegistry.get(chainId) : null;
@@ -181,7 +201,26 @@ function AdvancedSectionBody({
         rbf: Boolean(caps.rbf && chainId),
         coins: Boolean(caps.coins && chainId && address && !demo && canLoadCoins),
         change: Boolean(caps.change && chainId && walletId && !demo && messaging),
-    }), [caps.rbf, caps.coins, caps.change, chainId, address, demo, walletId, canLoadCoins, messaging]);
+        encoding: Boolean(caps.encoding && chainId && address),
+    }), [caps.rbf, caps.coins, caps.change, caps.encoding, chainId, address, demo, walletId, canLoadCoins, messaging]);
+
+    const { open } = entry;
+    const [fromAddress, setFromAddress] = useState(null);
+    useEffect(() => {
+        if (!open || !shown.encoding || !walletId || typeof messaging?.getAddressesByChain !== 'function') {
+            setFromAddress(null);
+            return undefined;
+        }
+        let cancelled = false;
+        Promise.resolve(messaging.getAddressesByChain(walletId))
+            .then((byChain) => {
+                if (cancelled) return;
+                const rows = Array.isArray(byChain?.[chainId]) ? byChain[chainId] : [];
+                setFromAddress(rows.find((row) => row?.address === address) || null);
+            })
+            .catch(() => { if (!cancelled) setFromAddress(null); });
+        return () => { cancelled = true; };
+    }, [open, shown.encoding, walletId, messaging, chainId, address]);
 
     // What the section shows is what compose may honour, so the store learns
     // it. A network without RBF stores no default, so its untouched (locked)
@@ -190,7 +229,8 @@ function AdvancedSectionBody({
     useEffect(() => {
         updateAdvanced(key, (current) => (
             current.shown.rbf === shown.rbf && current.shown.coins === shown.coins
-                && current.shown.change === shown.change && current.rbfDefault === storedRbfDefault
+                && current.shown.change === shown.change && current.shown.encoding === shown.encoding
+                && current.rbfDefault === storedRbfDefault
                 ? {}
                 : { shown, rbfDefault: storedRbfDefault }
         ));
@@ -198,7 +238,6 @@ function AdvancedSectionBody({
 
     // The coins load when the section opens, each time, so a choice is made
     // from the address's current coins rather than a list from an earlier visit.
-    const { open } = entry;
     useEffect(() => {
         if (!open || !shown.coins) return undefined;
         let cancelled = false;
@@ -228,7 +267,7 @@ function AdvancedSectionBody({
         return () => { cancelled = true; };
     }, [open, shown.coins, key, chainId, address, messaging]);
 
-    if (!shown.rbf && !shown.coins && !shown.change) return null;
+    if (!shown.rbf && !shown.coins && !shown.change && !shown.encoding) return null;
 
     const rbfChecked = rbfSupported && (entry.rbf ?? effectiveRbfDefault);
     const summaryEntry = { ...entry, shown, rbfDefault: effectiveRbfDefault };
@@ -259,6 +298,22 @@ function AdvancedSectionBody({
                     disabled={disabled || !rbfSupported}
                     onChange={(event) => updateAdvanced(key, { rbf: event.target.checked })}
                     data-advanced-option="rbf"
+                />
+            ) : null}
+            {shown.encoding ? (
+                <EncodingField
+                    value={entry.encoding || ENCODING_AUTOMATIC}
+                    onChange={(encoding) => updateAdvanced(key, {
+                        encoding: encoding === ENCODING_AUTOMATIC ? '' : encoding,
+                    })}
+                    descriptor={descriptor}
+                    fromAddress={fromAddress}
+                    isWatcherMode={isWatcherMode}
+                    payloadBytes={payloadBytes}
+                    feeEstimate={feeEstimate}
+                    coinTicker={coinTicker || ticker}
+                    formatFeeFiat={formatFeeFiat}
+                    disabled={disabled}
                 />
             ) : null}
             {shown.coins ? (

@@ -12,6 +12,12 @@ import {
 } from 'vitest';
 import { MessagingContext } from '../../../packages/core/src/shared/MessagingContext.js';
 import { useActionForm } from '../../../packages/core/src/shared/hooks/useActionForm.js';
+import {
+    advancedKey,
+    armAdvanced,
+    resetAdvancedStore,
+    updateAdvanced,
+} from '../../../packages/core/src/shared/components/formStandard/advancedOptions.js';
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 import { useAutoLock } from '../../../packages/core/src/shared/hooks/useAutoLock.js';
 import { useAutoLockPolicy } from '../../../packages/core/src/shared/hooks/useAutoLockPolicy.js';
@@ -220,6 +226,30 @@ describe('useActionForm', () => {
                 from: expect.objectContaining({ addressId: ADDRESS.id }),
             }));
         }
+    });
+
+    it('adds the armed encoding to the watcher compose request once', async () => {
+        publishWalletModes({ wallets: [{ id: 'wallet-1', walletMode: 'watcher' }], activeWalletId: 'wallet-1' });
+        const messaging = baseMessaging({
+            buildActionPsbtRequest: vi.fn().mockResolvedValue({ psbt: 'aa' }),
+        });
+        const { result } = renderActionForm(messaging);
+        await waitFor(() => expect(result.current.fromAddress).toEqual(ADDRESS));
+        const key = advancedKey({ formKey: 'mint-form', chainId: CHAIN, address: ADDRESS.address });
+        updateAdvanced(key, {
+            shown: { rbf: false, coins: false, change: false, encoding: true },
+            encoding: 'P2WSH',
+        });
+        armAdvanced('mint-form');
+
+        await act(async () => {
+            await result.current.submit({ params: { tick: 'TEST' }, encoderOpts: { feeRate: 2 } });
+        });
+
+        expect(messaging.buildActionPsbtRequest).toHaveBeenCalledWith(expect.objectContaining({
+            encoderOpts: { feeRate: 2, encoding: 'P2WSH' },
+        }));
+        resetAdvancedStore();
     });
 });
 

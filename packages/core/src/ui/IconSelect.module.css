@@ -180,6 +180,17 @@
     white-space: nowrap;
 }
 
+.triggerWrap {
+    height: auto;
+    padding-block: 4px;
+}
+
+.triggerWrap .sub {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+}
+
 .caret {
     flex: 0 0 auto;
     color: var(--xc-text-muted);
@@ -210,6 +221,10 @@
     box-shadow: var(--xc-shadow-md);
     max-height: 320px;
     overflow-y: auto;
+}
+
+.popoverFull {
+    max-height: none;
 }
 
 .popoverEnd {

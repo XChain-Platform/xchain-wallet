@@ -189,6 +189,22 @@ describe('the confirm lane requests the Taproot envelope for any oversized actio
         expect(opts.options).toBeUndefined();
     });
 
+    it.each(PER_ACTION)('%s carries an explicit picker encoding', async (type, builder) => {
+        const opts = await encoderRequestFor(type, {
+            walletId: 'w1', chainId: TAPROOT_CHAIN.id, from: from('addr-hd', 'hd'),
+            builder, params: { question: 'gm?' }, encoding: 'P2WSH',
+        });
+        expect(opts.encoding).toBe('P2WSH');
+    });
+
+    it('the message route carries an explicit picker encoding', async () => {
+        const opts = await encoderRequestFor('action.message.composeForConfirm', {
+            walletId: 'w1', chainId: TAPROOT_CHAIN.id, from: from('addr-hd', 'hd'),
+            destination: 'bcrt1qdest', message: 'gm', method: null, encoding: 'P2SH',
+        });
+        expect(opts.encoding).toBe('P2SH');
+    });
+
     it.each(PER_ACTION)('%s still refuses an oversized payload from a device address', async (type, builder) => {
         const { host, createTx } = makeHost();
         const result = await host.handle({

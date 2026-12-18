@@ -21,6 +21,9 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 import { t } from '../../../i18n/index.js';
+import '../../../i18n/locales/en/addressList.js';
+import '../../../i18n/locales/en/encoding.js';
+import '../../../i18n/locales/en/screens/g09.js';
 import '../../../i18n/locales/en/send.js';
 
 /** Coin control lists at most this many inputs; Select All still takes every one. */
@@ -31,10 +34,10 @@ export const COIN_CONTROL_ROW_LIMIT = 200;
  * outputs are fixed (an exact payee, a co-signer session, an imported PSBT)
  * turns the matching option off, and the section then hides it.
  *
- * @typedef {{ rbf: boolean, coins: boolean, change: boolean }} AdvancedCaps
+ * @typedef {{ rbf: boolean, coins: boolean, change: boolean, encoding: boolean }} AdvancedCaps
  */
-export const ALL_ADVANCED = Object.freeze({ rbf: true, coins: true, change: true });
-export const NO_ADVANCED = Object.freeze({ rbf: false, coins: false, change: false });
+export const ALL_ADVANCED = Object.freeze({ rbf: true, coins: true, change: true, encoding: true });
+export const NO_ADVANCED = Object.freeze({ rbf: false, coins: false, change: false, encoding: false });
 
 /**
  * Normalise a form's `advanced` prop: `false` hides the section, `true` or
@@ -52,6 +55,7 @@ export function advancedCaps(advanced) {
         rbf: advanced.rbf !== false,
         coins: advanced.coins !== false,
         change: advanced.change !== false,
+        encoding: advanced.encoding !== false,
     };
 }
 
@@ -69,6 +73,7 @@ export function advancedCaps(advanced) {
  * @property {any[]} available            the spendable coins at the source address
  * @property {'idle' | 'loading' | 'ready' | 'error'} loadState
  * @property {string} change              '' for automatic, else an own address
+ * @property {string} encoding            '' for Automatic, else an encoder encoding
  * @property {AdvancedCaps} shown          the options the section shows right now
  */
 
@@ -109,6 +114,7 @@ function blankEntry(key) {
         available: [],
         loadState: 'idle',
         change: '',
+        encoding: '',
         shown: NO_ADVANCED,
     };
 }
@@ -214,7 +220,9 @@ export function clearArmedChoices() {
     let changed = false;
     for (const [key, entry] of entries) {
         if (entry.formKey !== armedFormKey) continue;
-        entries.set(key, { ...entry, rbf: null, coinControl: false, selectedKeys: [], change: '' });
+        entries.set(key, {
+            ...entry, rbf: null, coinControl: false, selectedKeys: [], change: '', encoding: '',
+        });
         changed = true;
     }
     if (changed) emit();
@@ -251,7 +259,7 @@ export function selectedUtxosOf(entry) {
  * and change are left out, so they compose as they would without a section.
  *
  * @param {AdvancedEntry} entry
- * @returns {{ rbf?: boolean, utxos?: any[], change?: string }}
+ * @returns {{ rbf?: boolean, utxos?: any[], change?: string, encoding?: string }}
  * @throws {Error} coin control on with no coin chosen
  */
 export function advancedOptionsOf(entry) {
@@ -272,6 +280,7 @@ export function advancedOptionsOf(entry) {
         out.utxos = utxos;
     }
     if (entry.shown.change && entry.change) out.change = entry.change;
+    if (entry.shown.encoding && entry.encoding) out.encoding = entry.encoding;
     return out;
 }
 
@@ -352,5 +361,15 @@ export function advancedSummary(entry, { rbfSupported }) {
         parts.push(t(count === 1 ? 'send.advanced.summaryCoin' : 'send.advanced.summaryCoins', { count }));
     }
     if (entry.shown.change && entry.change) parts.push(t('send.advanced.summaryChange'));
+    if (entry.shown.encoding && entry.encoding) {
+        const key = {
+            OP_RETURN: 'encoding.opReturn',
+            P2SH: 'encoding.p2sh',
+            P2WSH: 'encoding.p2wsh',
+            MULTISIGN: 'addressList.detail.multisig',
+            TAPROOT: 'screen.MultisigCreate.labelTaproot',
+        }[entry.encoding];
+        if (key) parts.push(t('encoding.summary', { encoding: t(key) }));
+    }
     return parts.length > 0 ? parts.join(' · ') : t('send.advanced.summaryDefault');
 }

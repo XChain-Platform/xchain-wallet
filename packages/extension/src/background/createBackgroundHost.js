@@ -4033,6 +4033,8 @@ export function createBackgroundHost(deps) {
                 ...(req.feePerKb !== undefined && { feePerKb: req.feePerKb }),
                 ...(req.rbf !== undefined && { rbf: req.rbf }),
                 ...(Array.isArray(req.utxos) && req.utxos.length > 0 ? { utxos: req.utxos } : {}),
+                ...(req.encoding ? { encoding: req.encoding } : {}),
+                ...(req.options ? { options: req.options } : {}),
             };
         }
 
@@ -4134,12 +4136,14 @@ export function createBackgroundHost(deps) {
         return free.length === rows.length ? null : free;
     }
 
-    // The Advanced section's coin and change choices for the routes that
+    // Apply the Advanced section's spend and encoding choices to routes that
     // build their own encoder options (vote, bet, message, gated publish).
     // The change address must be one of this wallet's, as on the generic route.
     function withCallerSpendChoices(req, encoderOpts, ownAddresses, route) {
         let next = encoderOpts;
         if (Array.isArray(req?.utxos) && req.utxos.length > 0) next = { ...next, utxos: req.utxos };
+        if (req?.encoding) next = { ...next, encoding: req.encoding };
+        if (req?.options) next = { ...next, options: { ...(next.options || {}), ...req.options } };
         if (typeof req?.change === 'string' && req.change) {
             if (!ownAddresses.includes(req.change)) {
                 throw new Error(`${route}: change address does not belong to this wallet`);

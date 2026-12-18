@@ -251,11 +251,19 @@ export function FeeSection(props) {
     // never remounts and keeps its open state.
     const messaging = useContext(MessagingContext);
     const { advanced, ...feeProps } = props;
+    const mode = props.value?.mode || 'normal';
+    const feeEstimate = mode === 'custom' ? props.customEstimate : props.tiers?.[mode];
     // Every form with Speed and Fees gets Advanced directly above it, so no
     // form places that section itself.
     return (
         <>
-            <AdvancedSlot chainId={props.chainId} advanced={advanced} disabled={props.disabled} />
+            <AdvancedSlot
+                chainId={props.chainId}
+                advanced={advanced}
+                disabled={props.disabled}
+                feeEstimate={feeEstimate || null}
+                coinTicker={props.coinTicker || ''}
+            />
             {messaging
                 ? <FeeSectionWithFiat {...feeProps} />
                 : <FeeSectionContent {...feeProps} fiat={null} />}

@@ -119,6 +119,7 @@ import {
     recipientListFitError,
     recipientsToText,
     recipientTotalsText,
+    sendActionBytes,
     removeRecipient as removeMultiRecipient,
     updateRecipient as updateMultiRecipient,
     validateRecipient,
@@ -327,6 +328,7 @@ import {
     useAdvancedEntry,
     useFormSections,
 } from '../components/formStandard/index.js';
+import { encodingEncoderOpts } from '../components/EncodingField.jsx';
 import { normalizeHistoryRow } from '../utils/historyRow.js';
 import { pendingTxToEntry } from '../utils/pendingHistory.js';
 import { classifyEntryStatusWithoutMempool } from '../utils/historyFilter.js';
@@ -1570,6 +1572,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     // Per-token totals, so the form can show what the whole send costs rather
     // than only the first row's amount.
     const sendTotals = useMemo(() => totalsByTick(sendLegs), [sendLegs]);
+    const encodingPayloadBytes = useMemo(() => (
+        isNativeSend ? null : sendActionBytes(sendLegs, memo.trim())
+    ), [isNativeSend, sendLegs, memo]);
     // A native tick pays real outputs instead of writing an action, so it has
     // no multi-recipient form (flows/sendLegs.js refuses it, and the refusal is
     // mirrored here so the user learns it at compose time rather than at sign
@@ -3357,6 +3362,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     ? { utxos: maxUtxosRef.current }
                     : (coinControlEnabled ? { utxos: selectedUtxos } : {})),
                 ...(feePerKb != null ? { feePerKb } : {}),
+                ...encodingEncoderOpts(advancedEntry.encoding, fromAddress),
                 // PC-52: `legs` supersedes to/tick/amount host-side. Sent only for a
                 // real multi-recipient send so a single send composes the identical
                 // v0 bytes it always has.
@@ -4800,7 +4806,12 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     formErrorKey="form:fee"
                     // Send always states fee bumping, seeded from Settings,
                     // and shows the change its chosen coins leave.
-                    advanced={{ rbfDefault: rbfByDefault, coinsNote: coinControlChange }}
+                    advanced={{
+                        rbfDefault: rbfByDefault,
+                        coinsNote: coinControlChange,
+                        payloadBytes: encodingPayloadBytes,
+                        formatFeeFiat: formatConfirmFeeFiat,
+                    }}
                 />
             )}
         >

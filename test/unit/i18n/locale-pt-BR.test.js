@@ -47,6 +47,7 @@ const expectedNamespaces = [
     'desktopUpdate.js',
     'dispenserExplorer.js',
     'dispenserForm.js',
+    'encoding.js',
     'errors.js',
     'execute.js',
     'extension.js',
