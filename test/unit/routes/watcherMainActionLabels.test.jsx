@@ -32,6 +32,7 @@ import { publishWalletModes, resetWalletModes } from '../../../packages/core/src
 import { ListCreateForm } from '../../../packages/core/src/shared/routes/ListCreateForm.jsx';
 import { ListEditRoute as ListRenameForm, ListShareRoute as ListShareForm } from '../../helpers/listFormRoutes.jsx';
 import { __clearTokenInfoCache } from '../../../packages/core/src/shared/hooks/useTokenInfo.js';
+import { ROUTE_NAV_SECTIONS } from '../../../packages/core/src/shared/routeRegistry.js';
 
 const CHAIN = 'bitcoin-mainnet';
 const OWNER = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
@@ -76,6 +77,10 @@ beforeEach(() => { __clearTokenInfoCache(); });
 afterEach(() => { cleanup(); resetWalletModes(); });
 
 describe('watcher-mode main action labels', () => {
+    it('keeps the bundle workflow in the Send navigation section', () => {
+        expect(ROUTE_NAV_SECTIONS.broadcast).toBe('send');
+    });
+
     // The screen slices name the watcher-mode action for what it makes, an
     // unsigned transaction for the offline signer, never a bare Review.
     it('ListCreateForm names Create Unsigned Transaction in watcher mode', async () => {

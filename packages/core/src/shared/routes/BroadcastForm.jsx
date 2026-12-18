@@ -128,6 +128,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
     const [messageError, setMessageError] = useState(/** @type {string | null} */ (null));
     const [submitError, setSubmitError] = useState(/** @type {string | null} */ (null));
     const [result, setResult] = useState(/** @type {any | null} */ (null));
+    const [watcherTitle, setWatcherTitle] = useState(/** @type {string | null} */ (null));
     const passwordRef = useRef(/** @type {HTMLInputElement | null} */ (null));
 
     // The active map and the settings read are best-effort: a host without
@@ -443,6 +444,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
         setSubmitError(null);
         setMessage('');
         setStage('form'); // i18n-ignore: internal state identifier
+        setWatcherTitle(null);
     }
     const header = (
         <PageHeader
@@ -451,7 +453,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
             title={stage === 'review' || stage === 'submitting'
                 ? t('screen.BroadcastForm.reviewAnnouncement', {}, 'Review Announcement')
                 : stage === 'done' && result?.bundle
-                    ? t('screen.WatcherExport.exportBundle', {}, 'Export Bundle')
+                    ? watcherTitle || t('screen.WatcherExport.exportBundle', {}, 'Export Bundle')
                     : t('routes.manageToken.broadcast', {}, 'Announce')}
         />
     );
@@ -488,6 +490,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
                         result={result}
                         onBuildAnother={handleBuildAnother}
                         onDone={onDone || onBack}
+                        onTitleChange={setWatcherTitle}
                     />
                 </FormPage>,
             );

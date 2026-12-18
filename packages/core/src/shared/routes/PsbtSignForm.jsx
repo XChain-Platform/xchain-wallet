@@ -141,6 +141,7 @@ import {
     validateSignedWatcherBundle,
 } from '../../flows/watcherPsbtBundle.js';
 import { WatcherBundleSummary } from '../components/WatcherBundleSummary.jsx';
+import { useFeeFiat } from '../hooks/useFeeFiat.js';
 
 // Show fixed copy for every parse failure: the parse handler throws only
 // precondition text and decoder exceptions, never wording written for a user.
@@ -513,7 +514,7 @@ function ArtifactBlock({ label, copyLabel, value, testId }) {
  * @param {() => void} props.onBack
  * @param {string} [props.initialPsbt]: a transaction the shell already has, e.g. one just scanned off a QR. Seeds the paste box so the user does not have to fetch it again through the channel the scan replaced.
  */
-export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt, initialWatcherResult }) {
+export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt, initialWatcherResult, onTitleChange }) {
     const { messaging, shell } = useMessaging();
     const activeWalletId = useActiveWalletId();
     const walletId = requestedWalletId || activeWalletId;
@@ -1067,6 +1068,14 @@ export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt,
     // contract (sync Approve disable, exits locked once a signature exists,
     // credential re-prompt, terminal states) without a second implementation.
     const { settings } = useSettings();
+    const bundleDescriptor = chainRegistry.get(watcherBundle?.chainId || chainId);
+    const { formatNativeFee: formatBundleFeeFiat } = useFeeFiat({
+        chainId: watcherBundle?.chainId || chainId,
+        chainCoin: bundleDescriptor?.coin,
+        nativeTicker: tickerForDescriptor(bundleDescriptor),
+        settings,
+        active: Boolean(watcherBundle),
+    });
     const developerMode = Boolean(settings?.developerMode);
     const confirmAction = useConfirmAction();
     const useConfirmPage = !isHwSource;
@@ -1287,7 +1296,12 @@ export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt,
         : watcherBundle
             ? t('screen.WatcherExport.importSignedBundle', undefined, 'Import Signed Bundle')
             : t('screen.psbtSignForm.title', undefined, 'Sign Transaction');
-    const header = <PageHeader onBack={onBack} backDisabled={busy} title={screenTitle} />;
+    useEffect(() => {
+        if (initialWatcherResult) onTitleChange?.(screenTitle);
+    }, [initialWatcherResult, onTitleChange, screenTitle]);
+    const header = initialWatcherResult
+        ? null
+        : <PageHeader onBack={onBack} backDisabled={busy} title={screenTitle} />;
 
     if (isWatcherMode && !isWatcherImport) {
         return (
@@ -1382,7 +1396,12 @@ export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt,
                             ]}
                         />
                         {watcherBundle ? (
-                            <WatcherBundleSummary bundle={watcherBundle} mode="broadcast" phase={bundlePhase} />
+                            <WatcherBundleSummary
+                                bundle={watcherBundle}
+                                mode="broadcast"
+                                phase={bundlePhase}
+                                formatNativeFee={formatBundleFeeFiat}
+                            />
                         ) : null}
                     </FormSection>
                 ) : null}

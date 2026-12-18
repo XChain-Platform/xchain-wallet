@@ -3,6 +3,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import React from 'react';
 import {
     WatcherBundleFees,
     WatcherBundleSummary,
@@ -34,15 +35,24 @@ describe('WatcherBundleSummary', () => {
         expect(screen.getByText('0.00003100 BTC')).toBeTruthy();
     });
 
-    it('shows signed broadcast order, carrier output, and phase fee rows', () => {
+    it('adds the known fiat value to the bundle total', () => {
+        render(<WatcherBundleFees
+            bundle={BUNDLE}
+            formatNativeFee={(value) => value === '0.00003100' ? '~$2.95' : null}
+        />);
+
+        expect(screen.getByText('0.00003100 BTC ~$2.95')).toBeTruthy();
+    });
+
+    it('shows signed broadcast order and only the selected phase network fee', () => {
         render(<WatcherBundleSummary bundle={BUNDLE} mode="broadcast" phase="commit" />);
 
         expect(screen.getByText('Status')).toBeTruthy();
         expect(screen.getByText('Signed')).toBeTruthy();
         expect(screen.getByText('Goes out')).toBeTruthy();
         expect(screen.getByText('First')).toBeTruthy();
-        expect(screen.getByText('Carrier output')).toBeTruthy();
-        expect(screen.getByText('0.00005464 BTC')).toBeTruthy();
+        expect(screen.queryByText('Carrier output')).toBeNull();
+        expect(screen.queryByText('0.00005464 BTC')).toBeNull();
         expect(screen.getByText('Network fee')).toBeTruthy();
         expect(screen.getAllByText('0.00001240 BTC')).toHaveLength(2);
         expect(screen.getByText('Commit fee')).toBeTruthy();

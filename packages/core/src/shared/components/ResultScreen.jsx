@@ -99,7 +99,7 @@ function SignedNotBroadcastScreen({ onDone, title = SIGNED_NOT_BROADCAST_TITLE, 
     );
 }
 
-function UnsignedScreen({ result, onBuildAnother, onSendAnother, onDone, title }) {
+function UnsignedScreen({ result, onBuildAnother, onSendAnother, onDone, title, onTitleChange }) {
     const { announce } = useToast();
     const [importingBundle, setImportingBundle] = useState(false);
     const bundle = Boolean(result?.bundle);
@@ -107,20 +107,28 @@ function UnsignedScreen({ result, onBuildAnother, onSendAnother, onDone, title }
         ? t('screen.WatcherExport.exportBundle', undefined, 'Export Bundle')
         : title || t('components.watcherResultPanel.unsignedTransactionReadyForSigning');
     useEffect(() => {
+        if (importingBundle) return;
         announce(heading);
-    }, [announce, heading]);
+        onTitleChange?.(heading);
+    }, [announce, heading, importingBundle, onTitleChange]);
     const buildAnother = onBuildAnother || onSendAnother;
     if (bundle && importingBundle) {
         return (
             <PsbtSignForm
                 onBack={() => setImportingBundle(false)}
                 initialWatcherResult={result}
+                onTitleChange={onTitleChange}
             />
         );
     }
     return (
         <>
-            <StatusMessage variant="info" title={bundle ? undefined : heading} testId="result-screen-notice" keepsShellNotice>
+            <StatusMessage
+                variant="info"
+                title={bundle ? t('screen.WatcherExport.bundleReadyTitle', undefined, 'Bundle ready for your signer') : heading}
+                testId="result-screen-notice"
+                keepsShellNotice
+            >
                 {bundle
                     ? t('screen.WatcherExport.bundleReady', undefined, 'Two transactions are ready. Sign the commit, then the reveal. Both are in this bundle.')
                     : t('components.watcherResultPanel.takeThisTransactionToYour')}
@@ -173,6 +181,7 @@ export function ResultScreen({
     result,
     onBuildAnother,
     onSendAnother,
+    onTitleChange,
 }) {
     if (state === 'signed-not-broadcast') {
         return <SignedNotBroadcastScreen onDone={onDone} title={title} what={what} unsaved={unsaved} />;
@@ -185,6 +194,7 @@ export function ResultScreen({
                 onSendAnother={onSendAnother}
                 onDone={onDone}
                 title={title}
+                onTitleChange={onTitleChange}
             />
         );
     }

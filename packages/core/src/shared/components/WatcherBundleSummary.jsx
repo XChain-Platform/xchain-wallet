@@ -31,18 +31,30 @@ function amount(value, chainId) {
     return `${whole}.${fraction} ${tickerForDescriptor(descriptor)}`;
 }
 
-export function WatcherBundleFees({ bundle }) {
+function coinAmount(value, chainId) {
+    return amount(value, chainId).split(' ')[0];
+}
+
+function amountWithFiat(value, chainId, formatNativeFee) {
+    const native = amount(value, chainId);
+    const fiat = typeof formatNativeFee === 'function'
+        ? formatNativeFee(coinAmount(value, chainId))
+        : null;
+    return [native, fiat].filter(Boolean).join(' ');
+}
+
+export function WatcherBundleFees({ bundle, formatNativeFee }) {
     const total = BigInt(bundle.commitFeeSats) + BigInt(bundle.revealFeeSats);
     return (
         <dl className={styles.fees}>
             <div><dt>{t('screen.WatcherBundleSummary.commitFee', {}, 'Commit fee')}</dt><dd>{amount(bundle.commitFeeSats, bundle.chainId)}</dd></div>
             <div><dt>{t('screen.WatcherBundleSummary.revealFee', {}, 'Reveal fee')}</dt><dd>{amount(bundle.revealFeeSats, bundle.chainId)}</dd></div>
-            <div className={styles.total}><dt>{t('flows.feesCard.total', {}, 'Total')}</dt><dd>{amount(total, bundle.chainId)}</dd></div>
+            <div className={styles.total}><dt>{t('flows.feesCard.total', {}, 'Total')}</dt><dd>{amountWithFiat(total, bundle.chainId, formatNativeFee)}</dd></div>
         </dl>
     );
 }
 
-export function WatcherBundleSummary({ bundle, mode = 'export', phase = 'commit' }) {
+export function WatcherBundleSummary({ bundle, mode = 'export', phase = 'commit', formatNativeFee }) {
     if (mode === 'broadcast') {
         const commit = phase === 'commit';
         return (
@@ -50,10 +62,9 @@ export function WatcherBundleSummary({ bundle, mode = 'export', phase = 'commit'
                 <dl className={styles.details}>
                     <div><dt>{t('watch.status.title', {}, 'Status')}</dt><dd>{t('actionDetail.step.signed', {}, 'Signed')}</dd></div>
                     <div><dt>{t('screen.WatcherBundleSummary.goesOut', {}, 'Goes out')}</dt><dd>{commit ? t('screen.WatcherBundleSummary.first', {}, 'First') : t('screen.WatcherBundleSummary.afterCommit', {}, 'After commit')}</dd></div>
-                    <div><dt>{t('screen.WatcherBundleSummary.carrierOutput', {}, 'Carrier output')}</dt><dd>{amount(bundle.carrierOutputSats, bundle.chainId)}</dd></div>
                     <div><dt>{t('send.networkFee', {}, 'Network fee')}</dt><dd>{amount(commit ? bundle.commitFeeSats : bundle.revealFeeSats, bundle.chainId)}</dd></div>
                 </dl>
-                <WatcherBundleFees bundle={bundle} />
+                <WatcherBundleFees bundle={bundle} formatNativeFee={formatNativeFee} />
             </div>
         );
     }

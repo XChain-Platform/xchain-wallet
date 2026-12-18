@@ -6,7 +6,9 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import React from 'react';
 import { ResultScreen, RESULT_STATES } from '../../../packages/core/src/shared/components/ResultScreen.jsx';
+import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 
 afterEach(() => cleanup());
 
@@ -93,9 +95,13 @@ describe('ResultScreen states', () => {
     });
 
     it('uses the picked bundle actions instead of generic result actions', () => {
-        render(<ResultScreen
-            state="unsigned"
-            result={{
+        render(
+            <MessagingProvider shell="web" messaging={{
+                getSettings: vi.fn().mockResolvedValue({ fiatCurrency: 'USD', privacy: { priceDataEnabled: false } }),
+            }}>
+            <ResultScreen state="unsigned" result={{
+                chainId: 'bitcoin-mainnet',
+                fromAddress: 'bc1qwatcherexampleexampleexampleexample',
                 bundle: {
                     chainId: 'bitcoin-mainnet',
                     carrier: 'P2WSH',
@@ -111,9 +117,14 @@ describe('ResultScreen states', () => {
             }}
             onBuildAnother={() => {}}
             onDone={() => {}}
-        />);
+            />
+            </MessagingProvider>,
+        );
 
-        expect(screen.getByTestId('result-screen-notice').textContent).not.toContain('Export Bundle');
+        expect(screen.getByTestId('result-screen-notice')).toHaveTextContent('Bundle ready for your signer');
+        expect(screen.getByTestId('result-screen-notice')).toHaveTextContent('Two transactions are ready. Sign the commit, then the reveal. Both are in this bundle.');
+        expect(screen.getByRole('button', { name: /^From\b/ })).toHaveTextContent(/Bitcoin, bc1qwa.*xample/);
+        expect(screen.getByRole('button', { name: /^Bundle\b/ })).toHaveAttribute('aria-expanded', 'true');
         expect(screen.getByRole('button', { name: 'Copy Bundle' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Save File' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Import Signed Bundle' })).toBeTruthy();

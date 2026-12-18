@@ -81,7 +81,7 @@ function messagingFor() {
     });
 }
 
-function mountExport(bundle) {
+function mountExport(bundle, onTitleChange, openImport = true) {
     const messaging = messagingFor();
     publishWalletModes({
         wallets: [{ id: WALLET_ID, walletMode: 'watcher' }],
@@ -93,10 +93,11 @@ function mountExport(bundle) {
                 state="unsigned"
                 result={{ bundle, chainId: CHAIN_ID, fromAddress: FROM_ADDRESS }}
                 onDone={() => {}}
+                onTitleChange={onTitleChange}
             />
         </MessagingProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Import Signed Bundle' }));
+    if (openImport) fireEvent.click(screen.getByRole('button', { name: 'Import Signed Bundle' }));
     return messaging;
 }
 
@@ -106,6 +107,24 @@ afterEach(() => {
 });
 
 describe('watcher signed bundle import', () => {
+    it('reports the top bar title for every bundle screen', async () => {
+        const { bundle, signed } = fixture();
+        const onTitleChange = vi.fn();
+        mountExport(bundle, onTitleChange, false);
+
+        expect(onTitleChange).toHaveBeenLastCalledWith('Export Bundle');
+        fireEvent.click(screen.getByRole('button', { name: 'Import Signed Bundle' }));
+        await screen.findByLabelText('Signed bundle code');
+        expect(onTitleChange).toHaveBeenLastCalledWith('Import Signed Bundle');
+        fireEvent.change(await screen.findByLabelText('Signed bundle code'), {
+            target: { value: encodeSignedWatcherBundle({ bundle, signed }) },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Import Signed Bundle' }));
+
+        await screen.findByRole('button', { name: 'Broadcast In Order' });
+        expect(onTitleChange).toHaveBeenLastCalledWith('Broadcast Bundle');
+    });
+
     it('imports both offline-signed legs and reaches ordered broadcast without signing locally', async () => {
         const { bundle, signed } = fixture();
         const messaging = mountExport(bundle);
