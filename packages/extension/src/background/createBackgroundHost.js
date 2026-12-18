@@ -1557,7 +1557,7 @@ export function replacementPsbtFromPlan({ conflictPsbtHex, templatePsbtHex, plan
             ...(template.data.outputs[index] || {}),
         });
     });
-    return result.toHex();
+    return result.toBuffer().toString('hex');
 }
 
 export function rebuildRevealPsbt({
@@ -1589,7 +1589,7 @@ export function rebuildRevealPsbt({
             ...(reveal.data.outputs[index] || {}),
         });
     });
-    return result.toHex();
+    return result.toBuffer().toString('hex');
 }
 
 function taprootCarrierFingerprint(psbtHex, network) {

@@ -330,6 +330,8 @@ describe('a merged pending entry satisfies the contracts History already has', (
         expect(isEntryReplaceable(merged, { descriptor }).ok).toBe(true);
         expect(isEntryReplaceable(fromMempool(), { descriptor })).toEqual({
             ok: false,
+            canSpeedUp: false,
+            canCancel: false,
             reason: 'This transaction did not allow fee replacement.',
         });
     });
@@ -568,7 +570,12 @@ describe('a chain-confirmed local record', () => {
     it('classifies as confirmed and is not offered for replacement', () => {
         const e = settled();
         expect(classifyEntryStatus(e)).toBe('confirmed');
-        expect(isEntryReplaceable(e)).toEqual({ ok: false, reason: 'Already confirmed.' });
+        expect(isEntryReplaceable(e)).toEqual({
+            ok: false,
+            canSpeedUp: false,
+            canCancel: false,
+            reason: 'Already confirmed.',
+        });
         expect(applyHistoryFilters([e], { statusSet: new Set(['confirmed']) })).toHaveLength(1);
         expect(applyHistoryFilters([e], { statusSet: new Set(['pending']) })).toHaveLength(0);
     });

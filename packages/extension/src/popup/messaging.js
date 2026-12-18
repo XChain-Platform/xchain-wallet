@@ -1944,6 +1944,10 @@ export function replaceTx(req) {
     return /** @type {any} */ (sendMessage('tx.replace', req));
 }
 
+export function cpfpTx(req) {
+    return /** @type {any} */ (sendMessage('tx.cpfp', req));
+}
+
 /**
  * List LINK actions where `address` is the source. Backs the §23.5
  * cross-chain thread rendering : a LINK row pairs (coin1,

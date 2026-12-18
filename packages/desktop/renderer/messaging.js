@@ -368,6 +368,10 @@ export function replaceTx(opts) {
     return /** @type {any} */ (sendMessage('tx.replace', opts));
 }
 
+export function cpfpTx(opts) {
+    return /** @type {any} */ (sendMessage('tx.cpfp', opts));
+}
+
 /**
  * §20 / G040: Watcher-mode encode-only helper.
  * @param {object} opts

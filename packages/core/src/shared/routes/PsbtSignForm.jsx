@@ -1689,7 +1689,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     ? t(
                         'screen.psbtSignForm.preflightSourceUnavailable',
                         undefined,
-                        "Pre-flight unavailable because the first input's address could not be derived for this network.",
+                        "Pre-flight isn't available: the first input's address couldn't be read for this network.",
                     )
                     : null}
                 // The refusal keys on the REASON, not merely on "no action":
