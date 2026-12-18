@@ -51,10 +51,8 @@
 //     something neither of them made up; a screen-only assertion would pass on
 //     a wallet that renders "pending" off its own optimism.
 //
-//   - "Speed up and Cancel are withheld" (CLAIM 3B) is checked on a REAL
-//     pending entry. The web shell module at packages/web/src/messaging.js
-//     exposes no `replaceTx` call, so offering controls that can only throw is
-//     a false promise even though the entry itself is replaceable.
+//   - Verify CLAIM 3B on a REAL pending entry with wallet-owned change: CPFP
+//     offers Speed up without RBF, while Cancel stays withheld without RBF.
 //
 // A DEFECT THIS FILE PINS RATHER THAN HIDES, stated here because it explains
 // the shape of everything below. The wallet builds against the PUBLISHED
@@ -362,18 +360,16 @@ test.describe(`Pending transaction lifecycle on ${REGTEST_CHAIN_LABEL} regtest`,
                 .toHaveCount(0);
         });
 
-        await test.step('CLAIM 3B: a shell without replaceTx WITHHOLDS Speed Up and Cancel Transaction', async () => {
-            // The pending send is eligible for replacement, but the shell has
-            // no callable replacement transport, so neither dead control may
-            // be offered: neither Speed up nor Cancel transaction is a row of
-            // the Actions view's action list (G101), the view the page opens on.
+        await test.step('CLAIM 3B: Speed up is offered for wallet change while Cancel requires RBF', async () => {
+            // Offer Speed up through CPFP because the pending send has wallet-owned change.
+            // Withhold Cancel because the same send did not signal RBF.
             const actions = page.getByRole('list', { name: 'Actions for this transaction' });
             await expect(actions, 'the Actions view did not open first').toBeVisible();
             await expect(actions.getByRole('button', { name: /^Speed up/ }),
-                'Speed up is offered even though the web shell cannot replace a transaction')
-                .toHaveCount(0);
+                'Speed up is not offered for a pending send with wallet-owned change')
+                .toBeVisible();
             await expect(actions.getByRole('button', { name: /^Cancel transaction/ }),
-                'Cancel is offered even though the web shell cannot replace a transaction')
+                'Cancel is offered even though the pending send did not signal RBF')
                 .toHaveCount(0);
 
             expect(await blocksMined(), 'a block was mined while the miner was supposed to be '
