@@ -49,6 +49,7 @@ export const PENDING_TX_STATUSES = /** @type {const} */ ([
 ]);
 
 export const CONFIRMED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const CARRIERS = /** @type {const} */ (['OP_RETURN', 'P2SH', 'P2WSH', 'MULTISIGN', 'TAPROOT']);
 
 /**
  * @typedef {Object} PendingTx
@@ -82,6 +83,9 @@ export const CONFIRMED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
  *          replaceability (null when the send did not say). Additive and
  *          undefined-tolerant: a record written before it carries none, and
  *          the RBF/cancel UX must read that as "unknown", never as "off"
+ * @property {typeof CARRIERS[number]} [carrier]  action carrier used by the stored plan
+ * @property {string} [commitPsbtHex]  unsigned commit PSBT for a two-transaction carrier
+ * @property {string} [revealPsbtHex]  unsigned reveal PSBT for a two-transaction carrier
  * @property {boolean} [chainConfirmed]  the wallet itself proved a block
  *          carries this transaction (from the coin's UTXO set, the explorer's
  *          transaction record or a confirmed descendant), as opposed to an
@@ -131,6 +135,10 @@ export const CONFIRMED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
  * @param {object} [input.params]   v2: raw action params snapshot (optional)
  * @param {Array<{tick: string, amount: string}>} [input.balanceDebits]
  * @param {boolean} [input.rbf]     whether the send signalled replaceability (optional)
+ * @param {typeof CARRIERS[number]} [input.carrier]
+ * @param {string} [input.commitPsbtHex]
+ * @param {string} [input.commitTxid]
+ * @param {string} [input.revealPsbtHex]
  * @returns {PendingTx}
  */
 export function createPendingTx(input) {
@@ -170,6 +178,10 @@ export function createPendingTx(input) {
         // MEMPOOL_ACTION frame or the mempool poll).
         mempoolSeenAt: null,
         rbf: typeof input.rbf === 'boolean' ? input.rbf : null,
+        ...(input.carrier !== undefined ? { carrier: input.carrier } : {}),
+        ...(input.commitPsbtHex !== undefined ? { commitPsbtHex: input.commitPsbtHex } : {}),
+        ...(input.commitTxid !== undefined ? { commitTxid: input.commitTxid } : {}),
+        ...(input.revealPsbtHex !== undefined ? { revealPsbtHex: input.revealPsbtHex } : {}),
     };
 }
 
@@ -246,6 +258,24 @@ export function validatePendingTx(record) {
         'rbf',
         r.rbf === undefined || r.rbf === null || typeof r.rbf === 'boolean',
         'must be null or a boolean',
+    );
+    check(
+        errors,
+        'carrier',
+        r.carrier === undefined || isOneOf(r.carrier, CARRIERS),
+        `must be one of ${CARRIERS.join(', ')}`,
+    );
+    check(
+        errors,
+        'commitPsbtHex',
+        r.commitPsbtHex === undefined || isNonEmptyString(r.commitPsbtHex),
+        'must be a non-empty string',
+    );
+    check(
+        errors,
+        'revealPsbtHex',
+        r.revealPsbtHex === undefined || isNonEmptyString(r.revealPsbtHex),
+        'must be a non-empty string',
     );
     // Inclusion proof, written only by the reconcile that found it. Same
     // undefined-tolerance: no record carries either field until then.

@@ -92,13 +92,15 @@ describe('RBF plan validation edges', () => {
         expect(() => plan(overrides)).toThrow(message);
     });
 
-    it('refuses a non-addressed non-data output it cannot reproduce', () => {
+    it('preserves a non-addressed output by exact script and value', () => {
         const conflict = transaction();
         conflict.outputs = [
             { address: null, value: 1, scriptType: 'p2pkh', scriptPubKeyHex: '76' },
             { address: SOURCE, value: 8_000 },
         ];
-        expect(() => plan({ conflict })).toThrow(/output 0 cannot be reproduced safely/);
+        expect(plan({ conflict }).fixedOutputs).toContainEqual(expect.objectContaining({
+            index: 0, scriptPubKey: '76', value: 1,
+        }));
     });
 
     it('refuses a bump larger than the wallet change output', () => {
@@ -115,14 +117,14 @@ describe('RBF plan validation edges', () => {
         const conflict = transaction();
         conflict.inputs[0].value = input.toString();
         conflict.outputs = [
-            { address: DESTINATION, value: (input - 2_000n).toString() },
-            { address: SOURCE, value: 1_000 },
+            { address: DESTINATION, value: (input - 3_000n).toString() },
+            { address: SOURCE, value: 2_000 },
         ];
 
         const result = plan({ conflict, ownAddresses: null });
 
         expect(result.encoderOpts.utxos[0].value).toBe(input.toString());
-        expect(result.encoderOpts.customOutputs[0].value).toBe((input - 2_000n).toString());
+        expect(result.encoderOpts.customOutputs[0].value).toBe((input - 3_000n).toString());
     });
 });
 

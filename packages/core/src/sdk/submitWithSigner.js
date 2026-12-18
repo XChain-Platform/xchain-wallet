@@ -712,6 +712,7 @@ export async function submitWithSigner({
             change: revealChange,
             fee: effectiveEncoderOpts.fee,
             feePerKb: effectiveEncoderOpts.feePerKb,
+            rbf: effectiveEncoderOpts.rbf,
             // The protocol fee rides the REVEAL, the transaction that
             // carries the action and therefore the one the indexer checks.
             // spendP2sh has always accepted customOutputs (xchain-sdk

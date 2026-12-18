@@ -122,4 +122,28 @@ describe('submitAction after the transaction is on the network', () => {
             params: { MESSAGE: 'hello' },
         });
     });
+
+    it('stores both unsigned legs and the carrier before a pair broadcasts', async () => {
+        const h = harness();
+        submitWithSignerMock.mockImplementationOnce(async (opts) => {
+            await opts.onProgress('signing', { encoding: 'P2WSH' });
+            await opts.beforeBroadcast({
+                signed: { signedPsbtHex: '', txHex: 'signed-commit', txid: 'commit-txid' },
+                revealSigned: { signedPsbtHex: '', txHex: 'signed-reveal', txid: 'reveal-txid' },
+                psbtHex: 'unsigned-commit',
+                finalPsbtHex: 'unsigned-reveal',
+            });
+            return { txid: 'reveal-txid', signed: { txHex: 'signed-reveal' } };
+        });
+
+        await run(h);
+
+        expect((await h.pendingTxs.list()).at(-1)).toMatchObject({
+            carrier: 'P2WSH',
+            commitPsbtHex: 'unsigned-commit',
+            commitTxid: 'commit-txid',
+            revealPsbtHex: 'unsigned-reveal',
+            psbtHex: 'unsigned-reveal',
+        });
+    });
 });

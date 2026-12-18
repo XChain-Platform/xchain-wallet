@@ -429,7 +429,7 @@ export async function submitAction({
         if (phase === 'encoding' && typeof data?.actionString === 'string') {
             // No-op; psbt arrives in the signing phase.
         } else if (phase === 'signing' && typeof data?.encoding === 'string') {
-            await writePending({ status: 'awaiting-signature' });
+            await writePending({ status: 'awaiting-signature', carrier: data.encoding });
         } else if (phase === 'broadcasting' && typeof data?.txid === 'string') {
             await writePending({
                 status: 'broadcasting',
@@ -629,6 +629,17 @@ export async function submitAction({
                         && inputs.every((input) => Number.isInteger(input?.sequence));
                     replacementPlan = {
                         psbtHex: finalPsbtHex,
+                        ...(typeof signedEncoding === 'string' && signedEncoding
+                            ? { carrier: signedEncoding }
+                            : {}),
+                        ...(transactions?.revealSigned && typeof transactions?.psbtHex === 'string'
+                            && transactions.psbtHex && typeof transactions?.signed?.txid === 'string'
+                            ? {
+                                commitPsbtHex: transactions.psbtHex,
+                                commitTxid: transactions.signed.txid,
+                                revealPsbtHex: finalPsbtHex,
+                            }
+                            : {}),
                         ...(sequencesKnown
                             ? { rbf: inputs.some((input) => input.sequence < 0xfffffffe) }
                             : {}),
