@@ -364,6 +364,7 @@ function signReplacement(ctx, cell, psbtHex, role) {
 
 async function speedUp(ctx, cell, target, role) {
     const { sdk, rbfPlan, replacementBuild } = ctx;
+    const targetRate = cell.targetRate ?? TARGET_RATE;
     let stage = 'plan';
     try {
         const conflict = sdk.wallet.decomposePsbt(target.psbtHex);
@@ -378,7 +379,7 @@ async function speedUp(ctx, cell, target, role) {
             plan = rbfPlan.planRbfReplacement({
                 strategy: 'speedup', conflict, template: conflict,
                 sourceAddress: cell.wallet.address, ownAddresses: [cell.wallet.address],
-                feeRate: TARGET_RATE, transactionBytes: Math.ceil(target.txHex.length / 2),
+                feeRate: targetRate, transactionBytes: Math.ceil(target.txHex.length / 2),
                 transaction, prevouts, network,
             });
         } catch (err) {
@@ -441,7 +442,7 @@ async function speedUp(ctx, cell, target, role) {
         if (!entry) throw new Error('replacement is not in the mempool');
         const rate = (Number(entry.fees.base) * 1e8) / Number(entry.vsize);
         cell.notes.push(`replacement ${rate.toFixed(2)} sat/vB over sigop-adjusted ${entry.vsize} vB, change ${plan.replacementOutputs[plan.changeIndex].value} sat`);
-        if (rate + 1e-9 < TARGET_RATE) throw new Error(`replacement pays ${rate.toFixed(2)} sat/vB, under the ${TARGET_RATE} target`);
+        if (rate + 1e-9 < targetRate) throw new Error(`replacement pays ${rate.toFixed(2)} sat/vB, under the ${targetRate} target`);
         return { ...signed, psbtHex: encoded.psbt };
     } catch (err) {
         throw new StageError(`speedup-${role}:${stage}`, String(err.message).slice(0, 240));
@@ -734,6 +735,8 @@ function planCells(ctx) {
     const twoTx = (carrier) => CARRIERS.includes(carrier) && TWO_TX.has(carrier);
     for (const carrier of FUNDED_REVEAL_CARRIERS.filter(twoTx)) {
         cells.push({ carrier, mode: 'speedup', label: 'speedup-funded', revealSats: FUNDED_REVEAL_SATS, expectPath: 'replacement',
+            // Aim above the rate the larger funding starts P2WSH at, so the target sets the fee.
+            targetRate: carrier === 'TAPROOT' ? TARGET_RATE : TARGET_RATE * 2,
             wallet: throwaway(ctx.sdk), notes: [] });
     }
     for (const carrier of COMMIT_BUMP_CARRIERS.filter(twoTx)) {
