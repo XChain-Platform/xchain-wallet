@@ -101,6 +101,7 @@ import {
     assertStoredRevealReplacement as assertCoreStoredRevealReplacement,
     buildReplacementPsbt,
     rebuildRevealPsbt as rebuildCoreRevealPsbt,
+    recoverReplacementActionString as recoverCoreReplacementActionString,
 } from '@xchain-wallet/core/flows/replacementBuild.js';
 import {
     assertCpfpChildPsbt as assertCoreCpfpChildPsbt,
@@ -108,7 +109,12 @@ import {
     signedParentEstimate as coreSignedParentEstimate,
     transactionForSizing as coreTransactionForSizing,
 } from '@xchain-wallet/core/flows/cpfpBuild.js';
-import { CpfpPlanError, planCpfpChild } from '@xchain-wallet/core/flows/cpfpPlan.js';
+import {
+    CpfpPlanError,
+    cpfpAncestor,
+    pendingSpentOutpoints,
+    planCpfpChild,
+} from '@xchain-wallet/core/flows/cpfpPlan.js';
 import { dustThresholdForCoin } from '../../../core/src/sdk/nativeFeePreflight.js';
 import { WALLET_VERSION } from '@xchain-wallet/core/buildInfo.js';
 import { sharedListDirectory } from '@xchain-wallet/core/flows/sharedLists.js';
@@ -4848,6 +4854,41 @@ export function createBackgroundHost(deps) {
         const fundingAddress = [...parent.outputs].reverse().find((output) => (
             typeof output?.address === 'string' && ownedAddresses.has(output.address)
         ))?.address ?? null;
+        const livePending = records.filter((candidate) => (
+            candidate?.chain === descriptor.coin && candidate?.network === descriptor.networkKind
+            && candidate.chainConfirmed !== true
+            && ['broadcast', 'broadcasting', 'queued'].includes(candidate.status)
+        ));
+        const decomposedOrNull = (psbtHex) => {
+            if (typeof psbtHex !== 'string' || !psbtHex) return null;
+            try { return sdk.wallet.decomposePsbt(psbtHex); } catch { return null; }
+        };
+        const excludeOutpoints = pendingSpentOutpoints({
+            txHexes: livePending.flatMap((candidate) => [candidate.txHex, candidate.revealTxHex]),
+            decomposed: livePending.flatMap((candidate) => [...new Set([
+                candidate.psbtHex, candidate.commitPsbtHex, candidate.revealPsbtHex,
+            ])].map(decomposedOrNull)),
+        });
+        const ancestors = [];
+        if (pairCarrier && !commitIsParent && typeof record.commitTxid === 'string' && record.commitTxid) {
+            const commit = decomposedOrNull(record.commitPsbtHex);
+            if (commit) {
+                try {
+                    let commitTx = null;
+                    try { commitTx = typeof record.txHex === 'string' ? Transaction.fromHex(record.txHex) : null; } catch { commitTx = null; }
+                    if (!commitTx || lowerHash(commitTx.getId()) !== lowerHash(record.commitTxid)) {
+                        commitTx = coreSignedParentEstimate(record.commitPsbtHex, commit);
+                    }
+                    ancestors.push(cpfpAncestor({
+                        txid: record.commitTxid,
+                        decomposed: commit,
+                        transaction: coreTransactionForSizing(commitTx),
+                    }));
+                } catch {
+                    // An unreadable commit leaves the child sized for parent and child alone.
+                }
+            }
+        }
         const planArgs = {
             parentTxid,
             parent,
@@ -4857,6 +4898,8 @@ export function createBackgroundHost(deps) {
             ownAddresses: [...ownedAddresses],
             feeRate,
             network: childNetwork,
+            ancestors,
+            excludeOutpoints,
         };
         let plan;
         try {
@@ -5140,6 +5183,13 @@ export function createBackgroundHost(deps) {
             transaction = null;
             prevouts = null;
         }
+        let descendantFeeSats = 0;
+        if (replacingCommit && lowerHash(conflictRecord.txid) !== lowerHash(conflictRecord.commitTxid)) {
+            const storedReveal = sdk.wallet.decomposePsbt(conflictRecord.revealPsbtHex);
+            const sum = (rows) => rows.reduce((total, row) => total + BigInt(row?.value ?? 0), 0n);
+            const revealFee = sum(storedReveal.inputs || []) - sum(storedReveal.outputs || []);
+            descendantFeeSats = revealFee > 0n ? String(revealFee) : 0;
+        }
         let plan;
         try {
             plan = planRbfReplacement({
@@ -5152,6 +5202,7 @@ export function createBackgroundHost(deps) {
                 transactionBytes,
                 transaction,
                 prevouts,
+                descendantFeeSats,
             });
         } catch (err) {
             if (strategy !== 'speedup' || !(err instanceof RbfPlanError)) throw err;
@@ -5177,22 +5228,15 @@ export function createBackgroundHost(deps) {
                 + 'Send it or remove it there before you speed up or cancel again.');
         }
 
-        let actionString = null;
-        if (strategy !== 'cancel') {
-            const carriesData = template.outputs.some((output) => (
-                output?.scriptType === 'nulldata' || output?.address == null
-            ));
-            if (carriesData && !conflictRecord.carrier) {
-                if (typeof sdk?.decoder?.decodeActionStringFromPsbt !== 'function') {
-                    throw new Error(`tx.replace: SDK for "${chainId}" cannot recover the original action`);
-                }
-                const decoded = sdk.decoder.decodeActionStringFromPsbt(templatePsbtHex);
-                actionString = typeof decoded === 'string' ? decoded : decoded?.actionString;
-                if (decoded?.ok === false || typeof actionString !== 'string' || !actionString) {
-                    throw new Error('tx.replace: original action could not be recovered');
-                }
-            }
-        }
+        const actionString = strategy === 'cancel' ? null : recoverCoreReplacementActionString({
+            carrier: conflictRecord.carrier,
+            template,
+            templatePsbtHex,
+            decodeActionStringFromPsbt: typeof sdk?.decoder?.decodeActionStringFromPsbt === 'function'
+                ? (psbtHex) => sdk.decoder.decodeActionStringFromPsbt(psbtHex)
+                : null,
+            chainId,
+        });
 
         const sourceSigner = await resolveSigner({ vault, address: source });
         const signer = await pickSignerFromRequest({

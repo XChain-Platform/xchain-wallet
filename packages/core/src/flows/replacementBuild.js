@@ -71,6 +71,31 @@ export function assertReplacementPsbt({ replacement, plan, actionString, decodeA
     }
 }
 
+const TWO_TRANSACTION_CARRIERS = new Set(['P2SH', 'P2WSH', 'TAPROOT']);
+
+/**
+ * The inline action string a speed-up must reproduce, or null when nothing is
+ * decoded: a template with no data output, or a two-transaction reveal, whose
+ * action the stored commit legs or envelope leaf carry and
+ * assertStoredRevealReplacement checks by structure.
+ */
+export function recoverReplacementActionString({
+    carrier, template, templatePsbtHex, decodeActionStringFromPsbt, chainId = 'this chain',
+}) {
+    if (TWO_TRANSACTION_CARRIERS.has(String(carrier || '').toUpperCase())) return null;
+    const outputs = Array.isArray(template?.outputs) ? template.outputs : [];
+    if (!outputs.some((output) => output?.scriptType === 'nulldata' || output?.address == null)) return null;
+    if (typeof decodeActionStringFromPsbt !== 'function') {
+        throw new Error(`tx.replace: SDK for "${chainId}" cannot recover the original action`);
+    }
+    const decoded = decodeActionStringFromPsbt(templatePsbtHex);
+    const actionString = typeof decoded === 'string' ? decoded : decoded?.actionString;
+    if (decoded?.ok === false || typeof actionString !== 'string' || !actionString) {
+        throw new Error('tx.replace: original action could not be recovered');
+    }
+    return actionString;
+}
+
 function unsignedTxOf(psbt) {
     return psbt?.data?.globalMap?.unsignedTx?.tx ?? null;
 }
@@ -204,9 +229,33 @@ function taprootCarrierFingerprint(psbtHex, network) {
 }
 
 function assertTaprootCarrierUnchanged(originalPsbtHex, replacementPsbtHex, network) {
-    const original = JSON.stringify(taprootCarrierFingerprint(originalPsbtHex, network));
+    const stored = taprootCarrierFingerprint(originalPsbtHex, network);
+    if (stored.length === 0 || stored.some((input) => input.tapLeafScript.length === 0)) {
+        throw new Error('tx.replace: stored reveal has no Taproot leaf to compare');
+    }
+    const original = JSON.stringify(stored);
     const replacement = JSON.stringify(taprootCarrierFingerprint(replacementPsbtHex, network));
     if (original !== replacement) throw new Error('tx.replace: rebuilt reveal changed its Taproot carrier');
+}
+
+// Each reveal input must unlock the same data script the stored reveal named, in order.
+function assertChunkRevealScriptsUnchanged(originalReveal, replacementReveal) {
+    const original = Array.isArray(originalReveal?.inputs) ? originalReveal.inputs : [];
+    const replacement = Array.isArray(replacementReveal?.inputs) ? replacementReveal.inputs : [];
+    const script = (input) => String(input?.redeemScriptHex || '').toLowerCase()
+        + ':' + String(input?.witnessScriptHex || '').toLowerCase();
+    if (original.length === 0 || original.length !== replacement.length) {
+        throw new Error('tx.replace: rebuilt reveal does not spend the stored data scripts');
+    }
+    original.forEach((input, index) => {
+        if (!input?.redeemScriptHex && !input?.witnessScriptHex) {
+            throw new Error(`tx.replace: stored reveal input ${index} has no data script to compare`);
+        }
+        const other = replacement[index];
+        if (script(input) !== script(other) || Number(input?.prevTxIndex) !== Number(other?.prevTxIndex)) {
+            throw new Error(`tx.replace: rebuilt reveal input ${index} changed its data script`);
+        }
+    });
 }
 
 export function assertStoredRevealReplacement({
@@ -221,11 +270,13 @@ export function assertStoredRevealReplacement({
     chainId,
     network,
     networkName,
+    actionString = null,
 }) {
     const commit = sdk.wallet.decomposePsbt(commitPsbtHex);
     const reveal = sdk.wallet.decomposePsbt(replacementRevealPsbtHex);
     if (carrier === 'P2SH' || carrier === 'P2WSH') {
         const originalReveal = sdk.wallet.decomposePsbt(originalRevealPsbtHex);
+        assertChunkRevealScriptsUnchanged(originalReveal, reveal);
         const own = new Set(ownAddresses);
         const deferredOutputs = originalReveal.outputs
             .filter((output) => output?.address && !own.has(output.address))
@@ -253,8 +304,13 @@ export function assertStoredRevealReplacement({
     }
     if (carrier !== 'TAPROOT') return;
     assertTaprootCarrierUnchanged(originalRevealPsbtHex, replacementRevealPsbtHex, network);
-    const decoded = sdk.decoder?.decodeActionFromPsbt?.(replacementRevealPsbtHex);
-    const action = typeof decoded === 'string' ? decoded : decoded?.actionString;
+    // The expected action comes from the stored record or the stored reveal, never the replacement.
+    let action = typeof actionString === 'string' && actionString ? actionString : null;
+    if (!action) {
+        let stored;
+        try { stored = sdk.decoder.decodeActionFromPsbt(originalRevealPsbtHex); } catch { stored = null; }
+        action = typeof stored === 'string' ? stored : (stored?.ok === false ? null : stored?.actionString ?? null);
+    }
     const input = reveal.inputs[0];
     const funded = commit.outputs[input?.prevTxIndex];
     const verdict = checkEnvelopeReveal({
@@ -267,7 +323,7 @@ export function assertStoredRevealReplacement({
             commitAddress: funded?.address,
         },
         ownAddresses,
-        actionString: action,
+        actionString: action ?? undefined,
         decodeRevealAction: () => sdk.decoder.decodeActionFromPsbt(replacementRevealPsbtHex),
         rawData: null,
         revealPsbt: replacementRevealPsbtHex,

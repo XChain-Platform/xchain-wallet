@@ -8,6 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
+import { Transaction } from 'bitcoinjs-lib';
 import {
     estimateSigopAdjustedVsize,
     sigopAdjustedVsize,
@@ -69,6 +70,71 @@ function wireAmount(value) {
     return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : String(value);
 }
 
+function outpointKey(txid, vout) {
+    return `${String(txid || '').toLowerCase()}:${Number(vout)}`;
+}
+
+function hashToTxid(hash) {
+    return Array.from(hash).reverse().map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Every outpoint the given pending transactions spend, read from signed bytes
+ * and from decomposed plans; unreadable entries are skipped.
+ *
+ * @param {{ txHexes?: Array<string|null|undefined>, decomposed?: Array<object|null|undefined> }} [opts]
+ * @returns {string[]} `txid:vout` keys
+ */
+export function pendingSpentOutpoints({ txHexes = [], decomposed = [] } = {}) {
+    const spent = new Set();
+    for (const hex of txHexes) {
+        if (typeof hex !== 'string' || !hex) continue;
+        let tx;
+        try { tx = Transaction.fromHex(hex); } catch { continue; }
+        for (const input of tx.ins) spent.add(outpointKey(hashToTxid(input.hash), input.index));
+    }
+    for (const plan of decomposed) {
+        for (const input of Array.isArray(plan?.inputs) ? plan.inputs : []) {
+            const txid = input?.prevTxHash || input?.txid;
+            const vout = input?.prevTxIndex ?? input?.vout;
+            if (/^[0-9a-fA-F]{64}$/.test(String(txid || '')) && Number.isInteger(Number(vout))) {
+                spent.add(outpointKey(txid, vout));
+            }
+        }
+    }
+    return [...spent];
+}
+
+/**
+ * Size and fee of an unconfirmed transaction the CPFP parent spends, so the
+ * child can pay for the whole package the node scores.
+ *
+ * @param {{ txid: string, decomposed: object, transaction: object, prevouts?: Array<{script: Uint8Array, value: number}> }} opts
+ * @returns {{ txid: string, vbytes: number, feeSats: string }}
+ */
+export function cpfpAncestor({ txid, decomposed, transaction, prevouts } = {}) {
+    const inputs = Array.isArray(decomposed?.inputs) ? decomposed.inputs : [];
+    const outputs = Array.isArray(decomposed?.outputs) ? decomposed.outputs : [];
+    if (inputs.length === 0 || outputs.length === 0 || !transaction) {
+        throw new CpfpPlanError('planCpfpChild: ancestor transaction is unreadable');
+    }
+    const inputTotal = inputs.reduce((sum, input, i) => sum + sats(input?.value, `ancestor input ${i}`), 0n);
+    const outputTotal = outputs.reduce((sum, output, i) => sum + sats(output?.value, `ancestor output ${i}`), 0n);
+    if (outputTotal >= inputTotal) throw new CpfpPlanError('planCpfpChild: ancestor has no readable positive fee');
+    const spentPrevouts = prevouts ?? inputs.map((input) => {
+        const scriptHex = String(input?.scriptPubKeyHex || input?.scriptPubKey || '');
+        return {
+            script: Uint8Array.from((scriptHex.match(/../g) || []).map((byte) => Number.parseInt(byte, 16))),
+            value: Number(input?.value),
+        };
+    });
+    return {
+        txid: String(txid || '').toLowerCase(),
+        vbytes: sigopAdjustedVsize(transaction, spentPrevouts),
+        feeSats: String(inputTotal - outputTotal),
+    };
+}
+
 /**
  * Build exact-input encoder options for a child-pays-for-parent transaction.
  *
@@ -91,6 +157,9 @@ function wireAmount(value) {
  * @param {Array<object>} [opts.fundingUtxos] Confirmed same-address inputs available when change is too small.
  * @param {{ dustThreshold: number, supportsSegwit?: boolean }} opts.network The SDK network
  *   params (`sdk.wallet.getBitcoinNetwork()`); the plan is refused without a dust floor.
+ * @param {Array<{ txid: string, vbytes: number, feeSats: string|number }>} [opts.ancestors] Unconfirmed
+ *   transactions the parent spends (a two-transaction commit); one under `feeRate` joins the package.
+ * @param {string[]} [opts.excludeOutpoints] `txid:vout` keys pending wallet transactions already spend.
  * @returns {{ encoderOpts: object, parentFeeSats: string, childFeeSats: string, packageFeeSats: string, packageVbytes: number }}
  */
 export function planCpfpChild({
@@ -105,6 +174,8 @@ export function planCpfpChild({
     childVbytes,
     fundingUtxos = [],
     network,
+    ancestors = [],
+    excludeOutpoints = [],
 } = {}) {
     const txid = String(parentTxid || '').toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(txid)) throw new CpfpPlanError('planCpfpChild: parentTxid is invalid');
@@ -181,6 +252,27 @@ export function planCpfpChild({
         throw new CpfpPlanError('planCpfpChild: this network has no segwit, so the wallet-owned output cannot be spent');
     }
 
+    // Skip every coin the parent or another pending wallet transaction already spends.
+    const excluded = new Set([
+        ...(Array.isArray(excludeOutpoints) ? excludeOutpoints : []).map((key) => String(key).toLowerCase()),
+        ...pendingSpentOutpoints({ decomposed: [parent] }),
+    ]);
+    const parentSpends = new Set(parent.inputs.map((input) => String(input?.prevTxHash || input?.txid || '').toLowerCase()));
+    let ancestorBytes = 0;
+    let ancestorFee = 0n;
+    const counted = new Set();
+    for (const ancestor of Array.isArray(ancestors) ? ancestors : []) {
+        const ancestorTxid = String(ancestor?.txid || '').toLowerCase();
+        const vbytes = Number(ancestor?.vbytes);
+        if (!parentSpends.has(ancestorTxid) || counted.has(ancestorTxid)
+            || !Number.isSafeInteger(vbytes) || vbytes <= 0) continue;
+        const fee = sats(ancestor?.feeSats, 'ancestor fee');
+        // An ancestor already at the rate is mined on its own and lends the child nothing.
+        if (fee >= BigInt(Math.ceil(rate * vbytes))) continue;
+        counted.add(ancestorTxid);
+        ancestorBytes += vbytes;
+        ancestorFee += fee;
+    }
     const candidates = (Array.isArray(fundingUtxos) ? fundingUtxos : []).flatMap((row) => {
         const fundingTxid = String(row?.txid || '').toLowerCase();
         const fundingVout = Number(row?.vout);
@@ -190,7 +282,8 @@ export function planCpfpChild({
             || !Number.isInteger(fundingVout) || fundingVout < 0
             || !Number.isInteger(confirmations) || confirmations < 1
             || fundingScript !== spend.scriptPubKey
-            || (fundingTxid === txid && fundingVout === vout)) return [];
+            || (fundingTxid === txid && fundingVout === vout)
+            || excluded.has(outpointKey(fundingTxid, fundingVout))) return [];
         let value;
         try { value = sats(row?.value, 'funding input value'); } catch { return []; }
         if (value === 0n) return [];
@@ -214,7 +307,7 @@ export function planCpfpChild({
                 weight: scriptKind.weight + (selected.length * scriptKind.inputWeight),
                 sigopCost: scriptKind.sigopCost + (selected.length * scriptKind.inputSigopCost),
             });
-        const packageBytes = pBytes + cBytes;
+        const packageBytes = ancestorBytes + pBytes + cBytes;
         const roundedPackageFee = Math.ceil(rate * packageBytes);
         const roundedChildFee = Math.ceil(rate * cBytes);
         if (!Number.isSafeInteger(roundedPackageFee) || !Number.isSafeInteger(roundedChildFee)) {
@@ -222,7 +315,8 @@ export function planCpfpChild({
         }
         const packageFloor = BigInt(roundedPackageFee);
         const childFloor = BigInt(roundedChildFee);
-        const shortfall = packageFloor > parentFee ? packageFloor - parentFee : 0n;
+        const paid = parentFee + ancestorFee;
+        const shortfall = packageFloor > paid ? packageFloor - paid : 0n;
         childFee = shortfall > childFloor ? shortfall : childFloor;
         if (selectedValue >= childFee + rules.dust) break;
         const next = candidates[selected.length];
@@ -232,7 +326,7 @@ export function planCpfpChild({
         selected.push(next);
         selectedValue += next.value;
     }
-    const packageBytes = pBytes + cBytes;
+    const packageBytes = ancestorBytes + pBytes + cBytes;
     const selectedInputs = [
         { txid, vout, value: spend.value, scriptPubKey: spend.scriptPubKey, confirmations: 0 },
         ...selected,
@@ -257,6 +351,8 @@ export function planCpfpChild({
         parentVbytes: pBytes,
         childVbytes: cBytes,
         packageVbytes: packageBytes,
+        ancestorVbytes: ancestorBytes,
+        ancestorFeeSats: String(ancestorFee),
         parentSigopCost,
         fundingInputCount: selected.length,
         spendAddress: spend.address,

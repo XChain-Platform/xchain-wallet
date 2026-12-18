@@ -44,4 +44,18 @@ describe('carrier bump regtest core boundaries', () => {
         expect(reveal).toContain('replacementBuild.rebuildRevealPsbt');
         expect(reveal).not.toContain('sdk.encoder.spendP2sh');
     });
+
+    it('feeds the stored unsigned PSBTs and shared helpers the host uses, never finalized bytes', () => {
+        const speedUp = section('async function speedUp', 'async function cpfp');
+        expect(speedUp).toContain('replacementBuild.recoverReplacementActionString');
+        expect(speedUp).not.toContain('signedPsbtHex');
+
+        const cpfp = section('async function cpfp', 'async function rebuildReveal');
+        expect(cpfp).toContain('cpfpPlan.pendingSpentOutpoints');
+        expect(cpfp).toContain('cpfpPlan.cpfpAncestor');
+        expect(cpfp).not.toContain('signedPsbtHex');
+
+        const reveal = section('async function rebuildReveal', 'function failCell');
+        expect(reveal).not.toContain('signedPsbtHex');
+    });
 });

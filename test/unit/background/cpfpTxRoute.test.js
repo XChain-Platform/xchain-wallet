@@ -230,6 +230,41 @@ describe('tx.cpfp background route', () => {
         expect(Buffer.from(signedPsbt.txInputs[1].hash).reverse().toString('hex')).toBe('55'.repeat(32));
     });
 
+    it('never funds the child with a coin another pending wallet transaction spends', async () => {
+        const spender = new bitcoin.Transaction();
+        spender.version = 2;
+        spender.addInput(Buffer.from('55'.repeat(32), 'hex').reverse(), 2, 0xfffffffd);
+        spender.addOutput(Buffer.from(CHANGE_SCRIPT, 'hex'), 4_000);
+        const h = harness({
+            change: 1_000,
+            fundingUtxos: [
+                { txid: '55'.repeat(32), vout: 2, value: 5_000, scriptPubKey: CHANGE_SCRIPT, confirmations: 4 },
+                { txid: '77'.repeat(32), vout: 0, value: 5_000, scriptPubKey: CHANGE_SCRIPT, confirmations: 4 },
+            ],
+        });
+        h.rows.set('pending-other', {
+            id: 'pending-other',
+            chain: 'bitcoin',
+            network: 'regtest',
+            fromAddress: SOURCE,
+            toAddress: null,
+            action: 'SEND',
+            actionSummary: 'Send TOKEN',
+            psbtHex: '',
+            txHex: spender.toHex(),
+            txid: spender.getId(),
+            status: 'broadcast',
+            rbf: true,
+        });
+
+        const sent = await h.call();
+
+        expect(sent, JSON.stringify(sent.error)).toMatchObject({ ok: true });
+        const child = bitcoin.Psbt.fromHex(h.signPsbt.mock.calls[0][0].psbtHex, { network: bitcoin.networks.regtest });
+        expect(child.txInputs).toHaveLength(2);
+        expect(Buffer.from(child.txInputs[1].hash).reverse().toString('hex')).toBe('77'.repeat(32));
+    });
+
     it('funds and signs from the rotated address that owns the parent change', async () => {
         const h = harness({
             change: 1_000,

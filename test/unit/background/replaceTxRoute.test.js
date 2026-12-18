@@ -243,6 +243,27 @@ describe('tx.replace background route', () => {
         expect(h.signPsbt.mock.calls[0][0].psbtHex).not.toBe(storedHex);
     });
 
+    it('still checks the inline action of an OP_RETURN record that stores its carrier', async () => {
+        const h = harness([pending(ORIGINAL, 'original-psbt', { carrier: 'OP_RETURN' })]);
+
+        const response = await call(h.host, {});
+
+        expect(response.ok, JSON.stringify(response.error)).toBe(true);
+        expect(h.decodeActionStringFromPsbt).toHaveBeenCalledWith('original-psbt');
+        expect(h.createTx).toHaveBeenCalledWith(expect.objectContaining({ data: 'SEND|0|XCHAIN|1|destination' }));
+    });
+
+    it('refuses an OP_RETURN record with a stored carrier whose action cannot be recovered', async () => {
+        const h = harness([pending(ORIGINAL, 'original-psbt', { carrier: 'OP_RETURN' })]);
+        h.decodeActionStringFromPsbt.mockReturnValue({ ok: false, reason: 'BAD' });
+
+        const response = await call(h.host, {});
+
+        expect(response.ok).toBe(false);
+        expect(response.error.message).toMatch(/original action could not be recovered/);
+        expect(h.signPsbt).not.toHaveBeenCalled();
+    });
+
     it('speeds up a pending issuance without a SEND allowlist', async () => {
         const h = harness([pending(ORIGINAL, 'original-psbt', {
             action: 'ISSUE',
