@@ -45,6 +45,7 @@ import styles from './ResultScreen.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/screens/g01d.js';
+import '../../i18n/locales/en/screens/g02b.js';
 
 const NOTICE_VARIANT = {
     success: 'success',
@@ -99,7 +100,10 @@ function SignedNotBroadcastScreen({ onDone, title = SIGNED_NOT_BROADCAST_TITLE, 
 
 function UnsignedScreen({ result, onBuildAnother, onSendAnother, onDone, title }) {
     const { announce } = useToast();
-    const heading = title || t('components.watcherResultPanel.unsignedTransactionReadyForSigning');
+    const bundle = Boolean(result?.bundle);
+    const heading = bundle
+        ? t('screen.WatcherExport.exportBundle', undefined, 'Export Bundle')
+        : title || t('components.watcherResultPanel.unsignedTransactionReadyForSigning');
     useEffect(() => {
         announce(heading);
     }, [announce, heading]);
@@ -107,15 +111,23 @@ function UnsignedScreen({ result, onBuildAnother, onSendAnother, onDone, title }
     return (
         <>
             <StatusMessage variant="info" title={heading} testId="result-screen-notice" keepsShellNotice>
-                {t('components.watcherResultPanel.takeThisTransactionToYour')}
+                {bundle
+                    ? t('screen.WatcherExport.bundleReady', undefined, 'Two transactions are ready. Sign the commit, then the reveal. Both are in this bundle.')
+                    : t('components.watcherResultPanel.takeThisTransactionToYour')}
             </StatusMessage>
             <WatcherExport result={result} />
-            <ActionRow
-                doneLabel={t('common.done')}
-                onDone={onDone}
-                secondaryLabel={t('components.watcherResultPanel.buildAnother')}
-                onSecondary={buildAnother}
-            />
+            {bundle ? (
+                <Button variant="success" block icon={<Icon.UploadIcon />} onClick={onDone}>
+                    {t('screen.WatcherExport.importSignedBundle', undefined, 'Import Signed Bundle')}
+                </Button>
+            ) : (
+                <ActionRow
+                    doneLabel={t('common.done')}
+                    onDone={onDone}
+                    secondaryLabel={t('components.watcherResultPanel.buildAnother')}
+                    onSecondary={buildAnother}
+                />
+            )}
         </>
     );
 }

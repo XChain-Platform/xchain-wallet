@@ -45,6 +45,7 @@ import { Psbt, Transaction } from 'bitcoinjs-lib';
 import { assertRevealSpendsCommitLegs } from '../sdk/p2shRevealInputs.js';
 import { assertRevealPaysApprovedOutputs } from '../sdk/p2shRevealOutputs.js';
 import { watcherBundleFromParts } from './watcherPsbtBundle.js';
+import { exactNetworkFeeSats, sumExactSats } from './psbtNetworkFee.js';
 
 /**
  * Thrown when a watcher-composed action needs a second, revealing transaction
@@ -236,8 +237,10 @@ export async function buildActionPsbt(opts) {
             revealPsbtHex = reveal.psbt;
         }
 
+        const commitDecomposed = sdk.wallet.decomposePsbt(encoded.psbt);
+        const revealDecomposed = sdk.wallet.decomposePsbt(revealPsbtHex);
         if (carrier !== 'TAPROOT') {
-            const phase1Outputs = sdk.wallet.decomposePsbt(encoded.psbt).outputs;
+            const phase1Outputs = commitDecomposed.outputs;
             assertRevealSpendsCommitLegs({
                 decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
                 revealPsbtHex,
@@ -262,12 +265,21 @@ export async function buildActionPsbt(opts) {
         const recovery = carrier === 'TAPROOT'
             ? { envelope: encoded.envelope }
             : { change: encoderOpts.change, rawData: encoderOpts.rawData ?? null, deferredOutputs };
+        const commitFeeSats = exactNetworkFeeSats(commitDecomposed);
+        const revealFeeSats = exactNetworkFeeSats(revealDecomposed);
+        const carrierOutputSats = sumExactSats((revealDecomposed.inputs || []).map((input) => input.value));
+        if (commitFeeSats === null || revealFeeSats === null || carrierOutputSats === null) {
+            throw new Error('Watcher bundle fee details are unavailable.');
+        }
         const bundle = watcherBundleFromParts({
             carrier,
             chainId: opts.chainId,
             commitPsbtHex: encoded.psbt,
             commitTxid,
             revealPsbtHex,
+            commitFeeSats,
+            revealFeeSats,
+            carrierOutputSats: carrierOutputSats.toString(),
             carrierScripts: encoded.carrierScripts || [],
             recovery,
         });

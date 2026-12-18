@@ -15,6 +15,7 @@ import '../../i18n/locales/en/common.js';
 import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/routes.js';
 import '../../i18n/locales/en/screens/g03.js';
+import '../../i18n/locales/en/screens/g02b.js';
 import '../../i18n/locales/en/screens/g05.js';
 import '../../i18n/locales/en/screens/pinned13.js';
 import '../../i18n/locales/en/send.js';
@@ -449,7 +450,9 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
             backDisabled={stage === 'submitting'}
             title={stage === 'review' || stage === 'submitting'
                 ? t('screen.BroadcastForm.reviewAnnouncement', {}, 'Review Announcement')
-                : t('routes.manageToken.broadcast', {}, 'Announce')}
+                : stage === 'done' && result?.bundle
+                    ? t('screen.WatcherExport.exportBundle', {}, 'Export Bundle')
+                    : t('routes.manageToken.broadcast', {}, 'Announce')}
         />
     );
     const wrap = (children) => (
@@ -477,7 +480,9 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
         const txid = result?.txid || result?.broadcast?.txid;
         if (result?.psbtHex && !txid) {
             return wrap(
-                <FormPage as="div" label={t('screen.BroadcastForm.announcementResult', {}, 'Announcement result')}>
+                <FormPage as="div" label={result?.bundle
+                    ? t('screen.WatcherExport.exportBundle', {}, 'Export Bundle')
+                    : t('screen.BroadcastForm.announcementResult', {}, 'Announcement result')}>
                     <ResultScreen
                         state="unsigned"
                         result={result}

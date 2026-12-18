@@ -92,13 +92,17 @@ function harness(encoding) {
         },
         wallet: {
             decomposePsbt: vi.fn((hex) => hex === psbt
-                ? { outputs: [{ scriptType: legType }] }
+                ? {
+                    inputs: [{ value: 10_010_000 }],
+                    outputs: [{ scriptType: legType, value: 10_000_000 }],
+                }
                 : {
                     inputs: [{
                         prevTxHash: identity.txid,
                         prevTxIndex: 0,
                         scriptType: legType,
                         ...(legType === 'p2sh' ? { redeemScriptHex: '51' } : { witnessScriptHex: '51' }),
+                        value: 10_000_000,
                     }],
                     outputs: [
                         { address: SOURCE.address, value: 1, scriptPubKeyHex: `0014${'33'.repeat(20)}` },
@@ -138,6 +142,11 @@ describe('the watcher lane exports both transactions', () => {
     it('returns a versioned P2SH bundle', async () => {
         const result = await build('P2SH');
         expect(result.bundle).toMatchObject({ version: 1, carrier: 'P2SH' });
+        expect(result.bundle).toMatchObject({
+            commitFeeSats: 10_000,
+            revealFeeSats: 4_999_999,
+            carrierOutputSats: '10000000',
+        });
         expect(result.commitPsbtHex).toBe(result.psbtHex);
         expect(result.revealPsbtHex).toBe('70736274ff0101');
     });

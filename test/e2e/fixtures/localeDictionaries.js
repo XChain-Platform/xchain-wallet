@@ -16,7 +16,7 @@ function dump(code) {
     if (!cache.has(code)) {
         cache.set(code, run(process.execPath, [helper, code], {
             maxBuffer: 256 * 1024 * 1024,
-        }).then(({ stdout }) => JSON.parse(stdout)));
+        }).then((result) => JSON.parse(typeof result === 'string' ? result : result.stdout)));
     }
     return cache.get(code);
 }

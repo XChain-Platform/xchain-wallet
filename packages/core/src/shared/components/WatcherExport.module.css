@@ -122,3 +122,25 @@
     margin-inline-start: auto;
 }
 
+.bundleActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--xc-space-2);
+}
+
+.bundleActions > * {
+    width: 100%;
+}
+
+.optionLabel {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: var(--xc-space-1);
+}
+
+.tripPill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+

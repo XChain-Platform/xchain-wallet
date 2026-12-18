@@ -128,8 +128,10 @@ import { SIGNED_NOT_BROADCAST_UNSAVED_WARNING } from '../utils/submitFailureMess
 import '../../i18n/locales/en/screens/g06.js';
 import '../../i18n/locales/en/screens/g04.js';
 import '../../i18n/locales/en/screens/g11.js';
+import '../../i18n/locales/en/screens/g02b.js';
 import '../../i18n/locales/en/screens/pinned05.js';
 import { decodeWatcherBundle, isWatcherBundleInput } from '../../flows/watcherPsbtBundle.js';
+import { WatcherBundleSummary } from '../components/WatcherBundleSummary.jsx';
 
 // Show fixed copy for every parse failure: the parse handler throws only
 // precondition text and decoder exceptions, never wording written for a user.
@@ -1174,9 +1176,12 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
         }
     }
 
-    const header = (
-        <PageHeader onBack={onBack} backDisabled={busy} title={t('screen.psbtSignForm.title', undefined, 'Sign Transaction')} />
-    );
+    const screenTitle = signedWatcherBundle
+        ? t('screen.psbtSignForm.broadcastBundle', undefined, 'Broadcast Bundle')
+        : watcherBundle
+            ? t('screen.WatcherExport.importSignedBundle', undefined, 'Import Signed Bundle')
+            : t('screen.psbtSignForm.title', undefined, 'Sign Transaction');
+    const header = <PageHeader onBack={onBack} backDisabled={busy} title={screenTitle} />;
 
     if (isWatcherMode) {
         return (
@@ -1253,6 +1258,9 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                             { id: 'reveal', label: t('screen.WatcherExport.revealPhase', undefined, 'Reveal'), icon: <Icon.UnlockIcon /> },
                         ]}
                     />
+                ) : null}
+                {signedWatcherBundle && watcherBundle ? (
+                    <WatcherBundleSummary bundle={watcherBundle} mode="broadcast" phase={bundlePhase} />
                 ) : null}
                 {/* Two DIFFERENT artifacts, each rendered only when it exists.
                     The software lane returns a signed PSBT and an empty txHex
@@ -1392,7 +1400,9 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                         >
                             {broadcastState === 'broadcasting'
                                 ? t('screen.psbtSignForm.broadcasting', undefined, 'Broadcasting…')
-                                : t('actionDetail.step.broadcast', undefined, 'Broadcast')}
+                                : signedWatcherBundle
+                                    ? t('screen.psbtSignForm.broadcastInOrder', undefined, 'Broadcast In Order')
+                                    : t('actionDetail.step.broadcast', undefined, 'Broadcast')}
                         </Button>
                     ) : null}
                     <Button
@@ -1561,7 +1571,9 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
     // preview and credentials. A PSBT carries its own fee, so no fee row.
     const formBody = (
         <FormFrame
-            label={t('components.psbtConfirmScreen.signTransaction', undefined, 'Sign transaction')}
+            label={watcherBundle
+                ? t('screen.WatcherExport.importSignedBundle', undefined, 'Import Signed Bundle')
+                : t('components.psbtConfirmScreen.signTransaction', undefined, 'Sign transaction')}
             onSubmit={handleSubmit}
             errors={formErrors}
             from={(
@@ -1589,16 +1601,20 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
             )}
             action={(
                 <FormAction
-                    icon={<Icon.SignIcon />}
+                    icon={watcherBundle ? <Icon.UploadIcon /> : <Icon.SignIcon />}
                     loading={busy}
                 >
-                    {t('screen.psbtSignForm.title', undefined, 'Sign Transaction')}
+                    {watcherBundle
+                        ? t('screen.WatcherExport.importSignedBundle', undefined, 'Import Signed Bundle')
+                        : t('screen.psbtSignForm.title', undefined, 'Sign Transaction')}
                 </FormAction>
             )}
         >
             <FormSection
                 id="transaction"
-                title={t('publishFile.done.transaction', undefined, 'Transaction')}
+                title={watcherBundle
+                    ? t('screen.psbtSignForm.signedBundle', undefined, 'Signed Bundle')
+                    : t('publishFile.done.transaction', undefined, 'Transaction')}
                 icon={Icon.DocumentIcon}
                 {...formSections.bind('transaction')}
                 // A code or file error reopens the section on its next change.
@@ -1619,8 +1635,12 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     }}
                 >
                     <Textarea
-                        label={t('components.watcherResultPanel.unsignedTransactionHex2')}
-                        aria-label={t('components.watcherResultPanel.unsignedTransactionHex2')}
+                        label={watcherBundle
+                            ? t('screen.psbtSignForm.signedBundleCode', undefined, 'Signed bundle code')
+                            : t('components.watcherResultPanel.unsignedTransactionHex2')}
+                        aria-label={watcherBundle
+                            ? t('screen.psbtSignForm.signedBundleCode', undefined, 'Signed bundle code')
+                            : t('components.watcherResultPanel.unsignedTransactionHex2')}
                         ref={codeFieldRef}
                         id="psbt-sign-paste"
                         help={t('screen.psbtSignForm.codeHelp', undefined, 'A PSBT is a partially signed Bitcoin transaction. Paste PSBT hex starting with 70736274ff, base64 starting with cHNid, scan the code, or drop a .psbt file.')}
@@ -1667,7 +1687,9 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 <div style={{ marginTop: 'var(--xc-space-2)' }}>
                     <FileField
                         // G25: the file field's label names its size limit.
-                        label={t('screen.psbtSignForm.fileLabel', { size: formatBytes(PSBT_FILE_MAX_BYTES, { limit: true }) }, 'Transaction file (up to {size})')}
+                        label={watcherBundle
+                            ? t('screen.psbtSignForm.signedBundleFile', { size: formatBytes(PSBT_FILE_MAX_BYTES, { limit: true }) }, 'Signed bundle file (up to {size})')
+                            : t('screen.psbtSignForm.fileLabel', { size: formatBytes(PSBT_FILE_MAX_BYTES, { limit: true }) }, 'Transaction file (up to {size})')}
                         optional
                         help={t('routes.psbtSign.fileHelp')}
                         fileName={psbtFileName}
@@ -1744,6 +1766,17 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 </PanicPasswordGate>
             )}
             </FormSection>
+            {watcherBundle ? (
+                <FormSection
+                    id="advanced"
+                    title={t('send.advanced', undefined, 'Advanced')}
+                    icon={Icon.GearIcon}
+                    optional
+                    summary={t('send.advanced.summaryDefault', undefined, 'Default')}
+                >
+                    <p className={styles.hint}>{t('screen.psbtSignForm.bundleAdvancedHelp', undefined, 'The bundle format selects the matching import checks automatically.')}</p>
+                </FormSection>
+            ) : null}
         </FormFrame>
     );
 

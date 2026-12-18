@@ -92,6 +92,35 @@ describe('ResultScreen states', () => {
         expect(onBuildAnother).toHaveBeenCalledTimes(1);
     });
 
+    it('uses the picked bundle actions instead of generic result actions', () => {
+        render(<ResultScreen
+            state="unsigned"
+            result={{
+                bundle: {
+                    chainId: 'bitcoin-mainnet',
+                    carrier: 'P2WSH',
+                    commitPsbtHex: '00',
+                    commitTxid: 'ab'.repeat(32),
+                    revealPsbtHex: '11',
+                    commitFeeSats: 1240,
+                    revealFeeSats: 1860,
+                    carrierOutputSats: 5464,
+                    carrierScripts: ['0020abcd'],
+                    recovery: {},
+                },
+            }}
+            onBuildAnother={() => {}}
+            onDone={() => {}}
+        />);
+
+        expect(screen.getByTestId('result-screen-notice').textContent).toContain('Export Bundle');
+        expect(screen.getByRole('button', { name: 'Copy Bundle' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Save File' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Import Signed Bundle' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Build Another' })).toBe(null);
+        expect(screen.queryByRole('button', { name: 'Done' })).toBe(null);
+    });
+
     it('never offers a second signing action in the signed-not-broadcast state', () => {
         render(<ResultScreen state="signed-not-broadcast" onDone={() => {}} what="mint" />);
         expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Done']);

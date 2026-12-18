@@ -27,6 +27,9 @@ function payloadOf(value) {
         commitPsbtHex: value.commitPsbtHex,
         commitTxid: value.commitTxid,
         revealPsbtHex: value.revealPsbtHex,
+        commitFeeSats: value.commitFeeSats,
+        revealFeeSats: value.revealFeeSats,
+        carrierOutputSats: value.carrierOutputSats,
         carrierScripts: Array.isArray(value.carrierScripts) ? value.carrierScripts : [],
         recovery: value.recovery && typeof value.recovery === 'object' ? value.recovery : {},
         ...(value.phase ? { phase: value.phase } : {}),
@@ -45,12 +48,20 @@ function assertBundlePayload(payload) {
         || typeof payload.commitPsbtHex !== 'string' || !HEX.test(payload.commitPsbtHex)
         || typeof payload.revealPsbtHex !== 'string' || !HEX.test(payload.revealPsbtHex)
         || typeof payload.commitTxid !== 'string' || !TXID.test(payload.commitTxid)
+        || !isSats(payload.commitFeeSats)
+        || !isSats(payload.revealFeeSats)
+        || !isSats(payload.carrierOutputSats)
         || !Array.isArray(payload.carrierScripts)
         || !payload.carrierScripts.every((script) => typeof script === 'string' && HEX.test(script))
         || !payload.recovery || typeof payload.recovery !== 'object' || Array.isArray(payload.recovery)
         || (payload.phase !== undefined && payload.phase !== 'commit' && payload.phase !== 'reveal')) {
         throw new Error('Watcher PSBT bundle is incomplete or malformed.');
     }
+}
+
+function isSats(value) {
+    return (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
+        || (typeof value === 'string' && /^\d+$/.test(value));
 }
 
 export function watcherBundleFromParts(parts) {

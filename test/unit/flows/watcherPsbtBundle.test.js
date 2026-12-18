@@ -26,6 +26,9 @@ function pair() {
         commitPsbtHex: COMMIT,
         commitTxid: 'ab'.repeat(32),
         revealPsbtHex: REVEAL,
+        commitFeeSats: 1240,
+        revealFeeSats: 1860,
+        carrierOutputSats: 5464,
         carrierScripts: ['0020abcd'],
         recovery: { change: 'bcrt1qchange' },
     });
