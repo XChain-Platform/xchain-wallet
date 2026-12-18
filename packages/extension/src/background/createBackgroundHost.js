@@ -1396,15 +1396,41 @@ function importedPsbtAction(req, sdk, psbtHex) {
     }
 }
 
+function importedCarrier(decomposed, decodedAction) {
+    const outputs = Array.isArray(decomposed?.outputs) ? decomposed.outputs : [];
+    const scripts = outputs.map((output) => String(output?.scriptPubKeyHex || '').toLowerCase());
+    if (outputs.some(isBareOneOfThreeMultisigOutput)) return 'MULTISIGN';
+    if (scripts.some((script) => script.startsWith('6a'))) return 'OP_RETURN';
+    if (outputs.some((output, index) => (
+        output?.scriptType === 'p2sh' || /^a914[0-9a-f]{40}87$/.test(scripts[index])
+    ))) return 'P2SH';
+    if (outputs.some((output, index) => (
+        output?.scriptType === 'p2wsh' || /^0020[0-9a-f]{64}$/.test(scripts[index])
+    ))) return 'P2WSH';
+    if (outputs.some((output, index) => (
+        output?.scriptType === 'p2tr' || /^5120[0-9a-f]{64}$/.test(scripts[index])
+    ))) return 'TAPROOT';
+    const declared = String(decodedAction?.carrier || '').toUpperCase();
+    return ['OP_RETURN', 'P2SH', 'P2WSH', 'MULTISIGN', 'TAPROOT'].includes(declared)
+        ? declared
+        : null;
+}
+
 function importedCarrierOutputs(decomposed, decodedAction) {
     const outputs = Array.isArray(decomposed?.outputs) ? decomposed.outputs : [];
     const carrier = decodedAction?.carrier;
-    const matches = carrier === 'MULTISIGN'
-        ? outputs.filter(isBareOneOfThreeMultisigOutput)
-        : carrier === 'OP_RETURN'
-            ? outputs.filter((output) => String(output?.scriptPubKeyHex || '').toLowerCase().startsWith('6a'))
-            : [];
-    const count = Number(decodedAction?.carrierOutputs);
+    const matches = outputs.filter((output) => {
+        const script = String(output?.scriptPubKeyHex || '').toLowerCase();
+        if (carrier === 'MULTISIGN') return isBareOneOfThreeMultisigOutput(output);
+        if (carrier === 'OP_RETURN') return script.startsWith('6a');
+        if (carrier === 'P2SH') return output?.scriptType === 'p2sh' || /^a914[0-9a-f]{40}87$/.test(script);
+        if (carrier === 'P2WSH') return output?.scriptType === 'p2wsh' || /^0020[0-9a-f]{64}$/.test(script);
+        if (carrier === 'TAPROOT') return output?.scriptType === 'p2tr' || /^5120[0-9a-f]{64}$/.test(script);
+        return false;
+    });
+    const count = decodedAction?.carrierOutputs == null
+        ? null
+        : Number(decodedAction.carrierOutputs);
     return Number.isInteger(count) && count >= 0 ? matches.slice(0, count) : matches;
 }
 
@@ -6076,9 +6102,13 @@ export function createBackgroundHost(deps) {
             && importedInputs.every((input) => Number.isInteger(input?.sequence))
             ? importedInputs.some((input) => input.sequence < 0xfffffffe)
             : null;
-        const decodedAction = importedPlan && unsignedPsbtHex
+        const verifiedAction = importedPlan && unsignedPsbtHex
             ? importedPsbtAction(req, sdk, unsignedPsbtHex)
             : null;
+        const carrier = verifiedAction ? importedCarrier(importedPlan, verifiedAction) : null;
+        const decodedAction = verifiedAction && carrier
+            ? { ...verifiedAction, carrier }
+            : verifiedAction;
         const carrierOutputs = decodedAction ? importedCarrierOutputs(importedPlan, decodedAction) : [];
 
         // These bytes come from a paste or a signed PSBT round trip, not from
@@ -6125,7 +6155,7 @@ export function createBackgroundHost(deps) {
             ...(decodedAction?.params ? { params: decodedAction.params } : {}),
             ...(typeof importedRbf === 'boolean' ? { rbf: importedRbf } : {}),
             ...(decodedAction ? {
-                carrier: decodedAction.carrier || null,
+                ...(carrier ? { carrier } : {}),
                 carrierOutputs,
                 decodedAction,
             } : {}),
