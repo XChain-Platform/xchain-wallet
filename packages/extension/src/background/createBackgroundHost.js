@@ -5130,7 +5130,8 @@ export function createBackgroundHost(deps) {
         if (!['broadcast', 'broadcasting'].includes(conflictRecord.status)) {
             throw new Error('tx.replace: transaction is no longer replaceable');
         }
-        if (strategy === 'cancel' && conflictRecord.action && req?.acknowledgeActionLoss !== true) {
+        if (strategy === 'cancel' && req?.preview !== true
+            && conflictRecord.action && req?.acknowledgeActionLoss !== true) {
             const refusal = new Error('tx.replace: cancelling this transaction would remove its XChain action');
             refusal.code = 'ACTION_LOSS_UNACKNOWLEDGED';
             throw refusal;

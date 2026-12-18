@@ -364,9 +364,33 @@ describe('tx.replace background route', () => {
         expect(h.createTx.mock.calls[0][0]).not.toHaveProperty('data');
         expect(h.createTx.mock.calls[0][0].customOutputs).toEqual([{ address: SOURCE, value: 8740 }]);
         expect(h.decodeActionStringFromPsbt).not.toHaveBeenCalled();
+        expect(h.signPsbt).toHaveBeenCalledTimes(1);
+        expect(h.broadcastTx).toHaveBeenCalledTimes(1);
         expect([...h.rows.values()].find((row) => row.txid === REPLACEMENT)?.adsBooking)
             .toEqual({ ...adsBooking, paid: false });
     });
+
+    it.each(['OP_RETURN', 'MULTISIGN'])(
+        'previews an action-dropping %s cancel without signing, broadcasting, or storing it',
+        async (carrier) => {
+            const h = harness([pending(ORIGINAL, 'original-psbt', { carrier })]);
+
+            const response = await call(h.host, { strategy: 'cancel', preview: true });
+
+            expect(response).toMatchObject({
+                ok: true,
+                result: {
+                    originalFee: '0.00001',
+                    replacementFee: '0.0000126',
+                    feeIncrease: '0.0000026',
+                },
+            });
+            expect(h.createTx).not.toHaveBeenCalled();
+            expect(h.signPsbt).not.toHaveBeenCalled();
+            expect(h.broadcastTx).not.toHaveBeenCalled();
+            expect(h.put).not.toHaveBeenCalled();
+        },
+    );
 
     it('refuses an action-dropping cancel without explicit acknowledgement', async () => {
         const h = harness();
@@ -378,6 +402,8 @@ describe('tx.replace background route', () => {
         });
         expect(h.createTx).not.toHaveBeenCalled();
         expect(h.signPsbt).not.toHaveBeenCalled();
+        expect(h.broadcastTx).not.toHaveBeenCalled();
+        expect(h.put).not.toHaveBeenCalled();
     });
 
     it('restores the original payment while replacing the cancel transaction', async () => {

@@ -415,7 +415,14 @@ describe('History offers replacement only where it can still work', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cancel this transaction?' })).toBeNull());
         expect(replaceTx).toHaveBeenCalledTimes(1);
-        expect(replaceTx.mock.calls[0][0]).toMatchObject({ strategy: 'cancel', preview: true });
+        expect(replaceTx.mock.calls[0][0]).toEqual({
+            chainId: CHAIN,
+            originalTxHash: LOCAL_HASH,
+            strategy: 'cancel',
+            walletId: 'w1',
+            feeRate: undefined,
+            preview: true,
+        });
     });
 
     it('opens the Save as contact form inside the Actions panel from its row', async () => {
