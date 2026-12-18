@@ -108,12 +108,16 @@ const sdkRequire = createRequire(shimRequire.resolve('xchain-sdk/package.json'))
 const uint8ArrayToolsCjs = createRequire(sdkRequire.resolve('bitcoinjs-lib'))
     .resolve('uint8array-tools');
 
+// Resolve the bare musig subpath from the SDK's context, as packages/web does.
+const musigBaseCrypto = sdkRequire.resolve('@brandonblack/musig/base_crypto');
+
 export default defineConfig({
     root: resolve(here, 'renderer'),
     resolve: {
         alias: [
             ...surfaceAliasesFor(RENDERER_PROFILE),
             { find: /^uint8array-tools$/, replacement: uint8ArrayToolsCjs },
+            { find: '@brandonblack/musig/base_crypto', replacement: musigBaseCrypto },
         ],
     },
     build: {

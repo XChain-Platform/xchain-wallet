@@ -522,6 +522,16 @@ for (const [label, branch] of [['flag-on', flagOnBranch], ['flag-off', flagOffBr
     );
 }
 
+// Require wrappers for the envelope decoder's deep entries, or the dev shell boots to Wallet Unavailable.
+for (const [label, branch] of [['flag-on', flagOnBranch], ['flag-off', flagOffBranch]]) {
+    for (const entry of ['protocol/formats', 'decoder/parse', 'cosigner/envelope']) {
+        assert.ok(
+            branch.includes(`'xchain-sdk/src/${entry}.js'`),
+            `web vite config pre-bundles the deep xchain-sdk/src/${entry}.js entry (${label} branch)`,
+        );
+    }
+}
+
 // The dev-server e2e config states its venue rather than inheriting whatever
 // the bundler happens to do that week.
 const e2eCfg = readFileSync(
