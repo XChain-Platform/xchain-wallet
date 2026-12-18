@@ -193,6 +193,20 @@ describe('validatePendingTx', () => {
         expect(validatePendingTx({ ...tx, revealRetired: 'yes' }).ok).toBe(false);
     });
 
+    it('accepts valid carrier pair metadata and rejects malformed fields', () => {
+        const tx = createPendingTx(BASE_INPUT);
+        const pair = {
+            carrier: 'P2WSH',
+            commitPsbtHex: '70736274ff00',
+            commitTxid: '11'.repeat(32),
+            revealPsbtHex: '70736274ff01',
+        };
+        expect(validatePendingTx({ ...tx, ...pair }).ok).toBe(true);
+        expect(validatePendingTx({ ...tx, ...pair, carrier: 'OTHER' }).ok).toBe(false);
+        expect(validatePendingTx({ ...tx, ...pair, commitPsbtHex: 42 }).ok).toBe(false);
+        expect(validatePendingTx({ ...tx, ...pair, revealPsbtHex: '' }).ok).toBe(false);
+    });
+
     it('rejects invalid broadcastAt', () => {
         const tx = createPendingTx(BASE_INPUT);
         expect(validatePendingTx({ ...tx, broadcastAt: 'bad' }).ok).toBe(false);

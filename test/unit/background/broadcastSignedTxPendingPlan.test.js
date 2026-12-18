@@ -50,7 +50,7 @@ function memCollection() {
     };
 }
 
-function makeHost({ psbtHex, carrier, carrierScripts }) {
+function makeHost({ psbtHex, carrier, carrierScripts, includeCarrierMetadata = true }) {
     const outputs = [
         ...carrierScripts.map((scriptPubKeyHex) => ({
             address: null,
@@ -89,8 +89,7 @@ function makeHost({ psbtHex, carrier, carrierScripts }) {
             decodeActionStringFromPsbt: vi.fn(() => ({
                 ok: true,
                 actionString: ACTION.actionString,
-                carrier,
-                carrierOutputs: carrierScripts.length,
+                ...(includeCarrierMetadata ? { carrier, carrierOutputs: carrierScripts.length } : {}),
             })),
             parse: vi.fn(() => ({
                 ok: true,
@@ -145,7 +144,12 @@ function makeHost({ psbtHex, carrier, carrierScripts }) {
         signThrottleStorage: null,
         logConsoleStorage: null,
     });
-    const decodedAction = { ...ACTION, carrier, carrierOutputs: carrierScripts.length };
+    const decodedAction = { ...ACTION };
+    if (includeCarrierMetadata) Object.assign(decodedAction, { carrier, carrierOutputs: carrierScripts.length });
+    else {
+        delete decodedAction.carrier;
+        delete decodedAction.carrierOutputs;
+    }
     const broadcast = () => host.handle({
         type: 'broadcast.signedTx',
         request: {
@@ -165,9 +169,20 @@ function makeHost({ psbtHex, carrier, carrierScripts }) {
             originalTxHash: 'a'.repeat(64),
             strategy: 'cancel',
             preview: true,
+            acknowledgeActionLoss: true,
         },
     });
-    return { broadcast, previewCancel, pendingTxs, psbtHex, source, decodedAction };
+    const previewSpeedup = () => host.handle({
+        type: 'tx.replace',
+        request: {
+            walletId: WALLET,
+            chainId: CHAIN,
+            originalTxHash: 'a'.repeat(64),
+            strategy: 'speedup',
+            preview: true,
+        },
+    });
+    return { broadcast, previewCancel, previewSpeedup, pendingTxs, psbtHex, source, decodedAction };
 }
 
 const OP_RETURN_SCRIPT = '6a0100';
@@ -198,6 +213,24 @@ describe('broadcast.signedTx pending replacement plan', () => {
         });
         expect(record.carrierOutputs).toHaveLength(carrierScripts.length);
         const replacementPreview = await h.previewCancel();
+        expect(replacementPreview.ok, JSON.stringify(replacementPreview.error ?? {})).toBe(true);
+    });
+
+    it('infers MULTISIGN from PSBT outputs before a Speed up preview', async () => {
+        const h = makeHost({
+            psbtHex: MULTISIGN_PSBT,
+            carrier: 'MULTISIGN',
+            carrierScripts: MULTISIGN_SCRIPTS,
+            includeCarrierMetadata: false,
+        });
+
+        const response = await h.broadcast();
+
+        expect(response.ok, JSON.stringify(response.error ?? {})).toBe(true);
+        const [record] = await h.pendingTxs.list();
+        expect(record.carrier).toBe('MULTISIGN');
+        expect(record.carrierOutputs.map((output) => output.scriptPubKeyHex)).toEqual(MULTISIGN_SCRIPTS);
+        const replacementPreview = await h.previewSpeedup();
         expect(replacementPreview.ok, JSON.stringify(replacementPreview.error ?? {})).toBe(true);
     });
 });
