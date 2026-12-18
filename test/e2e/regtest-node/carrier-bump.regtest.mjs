@@ -34,7 +34,8 @@ const RETRY_RATE = Number(env.XC_RETRY_SAT_VB || 2);
 const TARGET_RATE = Number(env.XC_TARGET_SAT_VB || 5);
 const FUND_BTC = Number(env.XC_FUND_BTC || 0.01);
 const SEND_TICK = env.XC_SEND_TICK || 'XCHAIN';
-const RUN_BUDGET_MS = Number(env.XC_RUN_BUDGET_MIN || 38) * 60_000;
+const RUN_BUDGET_MS = Number(env.XC_RUN_BUDGET_MIN || 25) * 60_000;
+const REQUIRE_VALID = env.XC_REQUIRE_VALID !== '0';
 const DECODE_BUDGET_MS = Number(env.XC_DECODE_BUDGET_MIN || 8) * 60_000;
 const LOCK_WAIT_STEPS = 30;
 const RESERVATION_WAIT_MS = Number(env.XC_RESERVATION_WAIT_S ?? 315) * 1000;
@@ -538,7 +539,7 @@ async function readDecodes(cells) {
                 const { status, body } = await explorerGet(`transaction/${cell.confirmed}/tx_hash`);
                 if (status === 200 && body) {
                     const read = txDataOf(body);
-                    if (read.txData) { cell.txData = read.txData; cell.actionStatus = read.status; }
+                    if (read.txData && read.status) { cell.txData = read.txData; cell.actionStatus = read.status; }
                 }
             } catch { /* still indexing */ }
         }
@@ -554,8 +555,10 @@ async function readDecodes(cells) {
     for (const cell of waiting) {
         if (cell.txData === undefined) { cell.stage = 'decode:timeout'; cell.error = 'decoder never served the confirmed txid'; continue; }
         cell.equal = cell.txData === cell.expected;
-        cell.stage = cell.equal ? 'ok' : 'decode:differs';
+        const valid = !REQUIRE_VALID || cell.actionStatus === 'valid';
+        cell.stage = !cell.equal ? 'decode:differs' : (valid ? 'ok' : 'decode:not-valid');
         if (!cell.equal) cell.error = `decoded ${cell.txData} but composed ${cell.expected}`;
+        else if (!valid) cell.error = `action indexed as ${cell.actionStatus}`;
     }
 }
 
@@ -615,6 +618,19 @@ function planCells(ctx) {
     return cells;
 }
 
+const session = { venue: null, paused: false, released: null };
+
+// Resume mining and close the tunnel exactly once, from the normal path or a signal.
+function releaseVenue() {
+    session.released ??= (async () => {
+        if (session.paused) {
+            try { await miner('continue_mining', {}); log('venue: mining resumed'); } catch (err) { log(`venue: continue_mining FAILED ${err.message}`); }
+        }
+        await closeVenue(session.venue);
+    })();
+    return session.released;
+}
+
 async function main() {
     if (!SSH_TARGET) throw new Error('set XC_REGTEST_SSH to the ssh target of the regtest venue host');
     if (VENUE_LOCK && !/^\/[A-Za-z0-9._/-]+$/.test(VENUE_LOCK)) throw new Error('XC_REGTEST_VENUE_LOCK must be an absolute path');
@@ -624,17 +640,17 @@ async function main() {
 
     const ctx = await loadWallet();
     log(`wallet: core planners loaded; host final check ${ctx.hostCheck ? 'exported' : 'not exported'}`);
-    let venue = null;
-    let paused = false;
     const cells = planCells(ctx);
+    process.once('SIGINT', () => { releaseVenue().finally(() => process.exit(130)); });
+    process.once('SIGTERM', () => { releaseVenue().finally(() => process.exit(143)); });
     try {
-        venue = await openVenue().catch((err) => { venue = err.venue || null; throw err; });
+        session.venue = await openVenue().catch((err) => { session.venue = err.venue || null; throw err; });
         log(`venue: ${VENUE_LOCK ? 'lock held' : 'no lock configured'}; tunnel up`);
         const tip = await nodeRead('getblockcount');
         const status = await explorerGet('status');
         log(`venue: node tip ${tip}, explorer tip ${status.body?.chain_tip?.[COIN]}, decoder lag ${status.body?.decoder_lag_blocks?.[COIN]}`);
+        session.paused = true;
         await miner('pause_mining', {});
-        paused = true;
         const minerStatus = await miner('status', {});
         if (minerStatus?.mining_paused !== true) throw new Error('miner did not accept pause_mining');
         const pending = await nodeRead('getrawmempool');
@@ -674,10 +690,7 @@ async function main() {
         await readDecodes(cells);
         await readMintStatus(cells);
     } finally {
-        if (paused) {
-            try { await miner('continue_mining', {}); log('venue: mining resumed'); } catch (err) { log(`venue: continue_mining FAILED ${err.message}`); }
-        }
-        await closeVenue(venue);
+        await releaseVenue();
     }
     for (const cell of cells) log(resultLine(cell));
     const passed = cells.filter((cell) => cell.stage === 'ok').length;
