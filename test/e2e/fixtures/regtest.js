@@ -66,7 +66,7 @@ import {
 export { openFromAddress, FROM_ADDRESS_LABEL };
 import { kdfStepTimeout } from '../timeout-budget.js';
 import { rateLimitDelayMs, venueStartDecision } from './venueHealth.js';
-import { fundingAmountForCoin } from './fundingAmount.js';
+import { fundingAmountForCoin, fundingAmountForNativeFeeQuote } from './fundingAmount.js';
 import { pickOption } from './pickOption.js';
 import { fieldByLabel, searchTokenPicker } from './fields.js';
 import { selectNamedToken } from './crossChain.js';
@@ -762,6 +762,13 @@ export async function fundAddress(address, amountBtc = 1) {
         await new Promise((r) => setTimeout(r, 1_000));
     }
     throw new Error(`Funding ${address} with ${fundingAmount} BTC never appeared in the utxo-tracker view`);
+}
+
+/** Fund an address from the venue's quote for the exact native-fee action. */
+export async function fundAddressForNativeFee(address, { action, params }) {
+    const quote = await warmFeeQuote({ action, params, source: address });
+    await fundAddress(address, fundingAmountForNativeFeeQuote(quote));
+    return quote;
 }
 
 async function countUtxos(address) {

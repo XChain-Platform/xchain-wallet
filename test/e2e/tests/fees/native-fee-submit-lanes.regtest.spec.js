@@ -56,6 +56,7 @@ import { pickOption } from '../../fixtures/pickOption.js';
 import {
     expectConfirmModal,
     fundAddress,
+    fundAddressForNativeFee,
     mintXchain,
     readIssueSource,
     REGTEST_ADDRESS_RE,
@@ -76,7 +77,7 @@ import {
 import { fieldByLabel } from '../../fixtures/fields.js';
 
 const PASSWORD = 'regtestpassword123';
-const FUNDING = REGTEST_COIN === 'RBTC' ? 0.001 : 100;
+const OTHER_CHAIN_FUNDING = 100;
 const STAMP = Date.now().toString().slice(-7);
 const ISSUE_TICK = `FEE${STAMP}`;
 const SEND_TICK = `SND${STAMP}`;
@@ -169,7 +170,17 @@ async function assertNativeFeeRecord(action, quote, laterQuote) {
     expect(String(action.fee?.native_coin)).toBe(REGTEST_TICKER);
 }
 
-async function setupFundedWallet(page, name) {
+async function fundForIssue(source, tick) {
+    if (REGTEST_COIN === 'RBTC') {
+        return fundAddressForNativeFee(source, {
+            action: 'ISSUE',
+            params: `${tick}|${SUPPLY}|0|0|0`,
+        });
+    }
+    return fundAddress(source, OTHER_CHAIN_FUNDING);
+}
+
+async function setupFundedWallet(page, name, issueTick) {
     await createWallet(page, { password: PASSWORD, name });
     await switchToRegtest(page, PASSWORD);
     await openPaletteCommand(page, 'Issue token');
@@ -179,7 +190,7 @@ async function setupFundedWallet(page, name) {
     expect(source, `the form has no ${REGTEST_CHAIN_LABEL} address to sign with`)
         .toMatch(REGTEST_ADDRESS_RE);
 
-    await fundAddress(source, FUNDING);
+    await fundForIssue(source, issueTick);
     await page.reload();
     await unlockAfterReload(page, PASSWORD);
     await mintXchain(page, 20);
@@ -237,7 +248,7 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
             expect(source, `the form has no ${REGTEST_CHAIN_LABEL} address to sign with`)
                 .toMatch(REGTEST_ADDRESS_RE);
 
-            await fundAddress(source, FUNDING);
+            await fundForIssue(source, ISSUE_TICK);
             await page.reload();
             await unlockAfterReload(page, PASSWORD);
             await mintXchain(page, 20);
@@ -346,7 +357,7 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
             // one input, and two equal-shape P2WPKH inputs keep the length
             // differential below exact; that differential is what proves the
             // flag reached the wire.
-            await fundAddress(source, FUNDING);
+            await fundForIssue(source, `${ISSUE_TICK}B`);
             const off = await build(`${ISSUE_TICK}A`, false);
             // BACK VIA THE SCREEN'S OWN CONTROL, not the palette: re-selecting
             // "Issue token" while the route is already mounted changes no state,
@@ -371,7 +382,7 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
     });
 
     test('the Advanced SEND lane has no fee switch and settles on chain', async ({ page }) => {
-        const source = await setupFundedWallet(page, 'Native SEND Wallet');
+        const source = await setupFundedWallet(page, 'Native SEND Wallet', SEND_TICK);
         await issueToken(page, SEND_TICK);
         await waitForTokenBalance(source, SEND_TICK, Number(SUPPLY), 1_200_000);
         await page.reload();
@@ -410,7 +421,7 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
     });
 
     test('the Mint form has no fee switch and increases the indexed supply', async ({ page }) => {
-        const source = await setupFundedWallet(page, 'Native MINT Wallet');
+        const source = await setupFundedWallet(page, 'Native MINT Wallet', MINT_TICK);
         await issueToken(page, MINT_TICK, { initialMint: INITIAL_MINT });
         await waitForTokenBalance(source, MINT_TICK, Number(INITIAL_MINT), 1_200_000);
         await page.reload();
