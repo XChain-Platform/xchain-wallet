@@ -11,6 +11,7 @@
 import { dustFloorForOutput, planCpfpChild } from './cpfpPlan.js';
 import {
     estimateSigopAdjustedVsize,
+    resigningSlackWeight,
     sigopAdjustedVsize,
     sigopCost,
 } from './txVsize.js';
@@ -90,10 +91,12 @@ function sameOutpoints(left, right) {
 function replacementFee({ originalFee, feeRate, transactionBytes, transaction, prevouts, descendantFee = 0n }) {
     let bytes = Number(transactionBytes);
     if (transaction) {
+        // Size for the longest signatures the replacement can carry, not the ones the original drew.
+        const weight = transaction.weight() + resigningSlackWeight(transaction);
         const cost = sigopCost(transaction, prevouts);
         bytes = Math.max(
             sigopAdjustedVsize(transaction, prevouts),
-            estimateSigopAdjustedVsize({ weight: transaction.weight(), sigopCost: cost }),
+            estimateSigopAdjustedVsize({ weight, sigopCost: cost }),
         );
     } else if (Number.isSafeInteger(bytes) && bytes > 0) {
         bytes = estimateSigopAdjustedVsize({ weight: bytes * 4, sigopCost: 0 });
