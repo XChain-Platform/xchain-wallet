@@ -304,6 +304,20 @@ describe('stored TAPROOT reveal replacement checks the stored action', () => {
         expect(() => run({ original, replacement, decode, actionString: 'SEND|1|XCHAIN|1|a|XCHAIN|2|b' })).not.toThrow();
     });
 
+    it('passes a byte-identical multi-leg SEND leaf with no stored action string, as the host calls it', () => {
+        const original = psbtHex();
+        const replacement = psbtHex({ outValue: 8_800 });
+        const decode = () => ({ ok: false, reason: 'MULTI_LEG_UNSUPPORTED' });
+        expect(() => run({ original, replacement, decode })).not.toThrow();
+    });
+
+    it('refuses a refusal the stored reveal does not share', () => {
+        const original = psbtHex();
+        const replacement = psbtHex({ outValue: 8_800 });
+        const decode = (hex) => ({ ok: false, reason: hex === original ? 'MULTI_LEG_UNSUPPORTED' : 'BATCH_UNSUPPORTED' });
+        expect(() => run({ original, replacement, decode })).toThrow(/REVEAL_ACTION_MISMATCH/);
+    });
+
     it('refuses a stored reveal with no Taproot leaf to compare', () => {
         const original = psbtHex({ withLeaf: false });
         const replacement = psbtHex({ withLeaf: false, outValue: 8_800 });

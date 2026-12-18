@@ -73,6 +73,7 @@ export function assertReplacementPsbt({ replacement, plan, actionString, decodeA
 }
 
 const TWO_TRANSACTION_CARRIERS = new Set(['P2SH', 'P2WSH', 'TAPROOT']);
+const SHARED_REFUSALS = new Set(['MULTI_LEG_UNSUPPORTED', 'BATCH_UNSUPPORTED']);
 
 /**
  * The inline action string a speed-up must reproduce, or null when nothing is
@@ -185,7 +186,7 @@ export async function buildReplacementPsbt({
 
 const MARKER_MAGIC = [0x58, 0x43, 0x48, 0x4e];
 
-// The decoder reads a chunk reveal's marker with AES-128-CTR keyed by the txid its first input spends.
+// Key the marker as the decoder reads it: AES-128-CTR on the txid the reveal's first input spends.
 function markerKeystream(txid) {
     const ascii = new TextEncoder().encode(String(txid || '').toLowerCase());
     return ctr(ascii.slice(0, 16), ascii.slice(16, 32));
@@ -212,7 +213,7 @@ function hexBytes(hex) {
     return Uint8Array.from((String(hex || '').match(/../g) || []).map((byte) => Number.parseInt(byte, 16)));
 }
 
-// A marker that only decrypts under the replaced commit's txid hides the action from the decoder.
+// Refuse a marker that decrypts only under a replaced commit's txid, which hides the action from the decoder.
 function assertRevealMarkerRebound(originalReveal, replacementReveal) {
     const plainOf = (reveal) => {
         const txid = reveal?.inputs?.[0]?.prevTxHash;
@@ -291,7 +292,7 @@ function assertTaprootCarrierUnchanged(originalPsbtHex, replacementPsbtHex, netw
     if (original !== replacement) throw new Error('tx.replace: rebuilt reveal changed its Taproot carrier');
 }
 
-// Each reveal input must unlock the same data script the stored reveal named, in order.
+// Require each reveal input to unlock the data script the stored reveal named, in order.
 function assertChunkRevealScriptsUnchanged(originalReveal, replacementReveal) {
     const original = Array.isArray(originalReveal?.inputs) ? originalReveal.inputs : [];
     const replacement = Array.isArray(replacementReveal?.inputs) ? replacementReveal.inputs : [];
@@ -358,12 +359,24 @@ export function assertStoredRevealReplacement({
     }
     if (carrier !== 'TAPROOT') return;
     assertTaprootCarrierUnchanged(originalRevealPsbtHex, replacementRevealPsbtHex, network);
-    // The expected action comes from the stored record or the stored reveal, never the replacement.
+    // Take the expected action from the stored record or the stored reveal, never the replacement.
+    const decodeReplacement = () => sdk.decoder.decodeActionFromPsbt(replacementRevealPsbtHex);
     let action = typeof actionString === 'string' && actionString ? actionString : null;
+    let decodeRevealAction = decodeReplacement;
     if (!action) {
         let stored;
         try { stored = sdk.decoder.decodeActionFromPsbt(originalRevealPsbtHex); } catch { stored = null; }
         action = typeof stored === 'string' ? stored : (stored?.ok === false ? null : stored?.actionString ?? null);
+        // Accept a self-composed refusal the stored reveal shares, since the leaf compared above is byte-identical.
+        if (!action && stored?.ok === false && SHARED_REFUSALS.has(stored.reason)) {
+            action = `stored reveal refused as ${stored.reason}`;
+            decodeRevealAction = () => {
+                const decoded = decodeReplacement();
+                return decoded?.ok === false && decoded.reason === stored.reason
+                    ? { ok: true, actionString: action }
+                    : decoded;
+            };
+        }
     }
     const input = reveal.inputs[0];
     const funded = commit.outputs[input?.prevTxIndex];
@@ -378,7 +391,7 @@ export function assertStoredRevealReplacement({
         },
         ownAddresses,
         actionString: action ?? undefined,
-        decodeRevealAction: () => sdk.decoder.decodeActionFromPsbt(replacementRevealPsbtHex),
+        decodeRevealAction,
         rawData: null,
         revealPsbt: replacementRevealPsbtHex,
         network: networkName,

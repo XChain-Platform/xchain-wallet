@@ -239,7 +239,7 @@ function testSigner(sdk, wallet) {
     };
 }
 
-// A real wallet holds several coins, so each cell address gets spare confirmed coins for CPFP funding.
+// Give each cell address spare confirmed coins for CPFP funding, as a real wallet holds several.
 async function fundAll(wallets, spares = new Set()) {
     for (const wallet of wallets) {
         const coins = 1 + (spares.has(wallet) ? SPARE_COINS : 0);
@@ -370,7 +370,7 @@ async function speedUp(ctx, cell, target, role) {
             planned = { method: 'cpfp', rbfRefusal: err.rbfRefusal };
         }
         if (planned.method !== 'rbf') {
-            // The host answers RBF_UNAVAILABLE here and the Speed up button moves on to tx.cpfp.
+            // Hand over to CPFP the way the host's RBF_UNAVAILABLE answer moves Speed up on to tx.cpfp.
             if (role === 'commit') throw new Error(`planner chose ${planned.method} for an RBF-signalled commit`);
             cell.notes.push(`replacement refused (${planned.rbfRefusal || 'no reason'}); Speed up used CPFP`);
             return { cpfpFallback: true };

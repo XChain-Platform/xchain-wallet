@@ -4885,7 +4885,7 @@ export function createBackgroundHost(deps) {
                         transaction: coreTransactionForSizing(commitTx),
                     }));
                 } catch {
-                    // An unreadable commit leaves the child sized for parent and child alone.
+                    // Size the child for parent and child alone when the commit is unreadable.
                 }
             }
         }
@@ -5228,15 +5228,21 @@ export function createBackgroundHost(deps) {
                 + 'Send it or remove it there before you speed up or cancel again.');
         }
 
-        const actionString = strategy === 'cancel' ? null : recoverCoreReplacementActionString({
-            carrier: conflictRecord.carrier,
-            template,
-            templatePsbtHex,
-            decodeActionStringFromPsbt: typeof sdk?.decoder?.decodeActionStringFromPsbt === 'function'
-                ? (psbtHex) => sdk.decoder.decodeActionStringFromPsbt(psbtHex)
-                : null,
-            chainId,
-        });
+        let actionString = null;
+        try {
+            actionString = strategy === 'cancel' ? null : recoverCoreReplacementActionString({
+                carrier: conflictRecord.carrier,
+                template,
+                templatePsbtHex,
+                decodeActionStringFromPsbt: typeof sdk?.decoder?.decodeActionStringFromPsbt === 'function'
+                    ? (psbtHex) => sdk.decoder.decodeActionStringFromPsbt(psbtHex)
+                    : null,
+                chainId,
+            });
+        } catch (err) {
+            if (strategy === 'speedup' && !err.code) err.code = 'RBF_UNAVAILABLE';
+            throw err;
+        }
 
         const sourceSigner = await resolveSigner({ vault, address: source });
         const signer = await pickSignerFromRequest({

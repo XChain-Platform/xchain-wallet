@@ -267,7 +267,7 @@ export function planCpfpChild({
         if (!parentSpends.has(ancestorTxid) || counted.has(ancestorTxid)
             || !Number.isSafeInteger(vbytes) || vbytes <= 0) continue;
         const fee = sats(ancestor?.feeSats, 'ancestor fee');
-        // An ancestor already at the rate is mined on its own and lends the child nothing.
+        // Skip an ancestor already at the rate: it is mined on its own and lends the child nothing.
         if (fee >= BigInt(Math.ceil(rate * vbytes))) continue;
         counted.add(ancestorTxid);
         ancestorBytes += vbytes;
@@ -326,7 +326,7 @@ export function planCpfpChild({
         selected.push(next);
         selectedValue += next.value;
     }
-    const packageBytes = ancestorBytes + pBytes + cBytes;
+    const packageBytes = pBytes + cBytes;
     const selectedInputs = [
         { txid, vout, value: spend.value, scriptPubKey: spend.scriptPubKey, confirmations: 0 },
         ...selected,

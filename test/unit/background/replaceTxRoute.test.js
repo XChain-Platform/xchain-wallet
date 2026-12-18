@@ -4,7 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest';
-import { networks, Psbt, Transaction } from 'bitcoinjs-lib';
+import { crypto, networks, Psbt, Transaction } from 'bitcoinjs-lib';
+import { ctr } from '@noble/ciphers/aes';
 import { signedTxFor, trackerFor } from '../../helpers/signedTx.js';
 import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
 import {
@@ -259,9 +260,81 @@ describe('tx.replace background route', () => {
 
         const response = await call(h.host, {});
 
-        expect(response.ok).toBe(false);
+        expect(response).toMatchObject({ ok: false, error: { code: 'RBF_UNAVAILABLE' } });
         expect(response.error.message).toMatch(/original action could not be recovered/);
         expect(h.signPsbt).not.toHaveBeenCalled();
+    });
+
+    it('replaces a P2WSH commit, re-signs the stored reveal, checkpoints both, and pays for the evicted reveal', async () => {
+        const COMMIT_TXID = 'cc'.repeat(32);
+        const REVEAL_TXID = 'dd'.repeat(32);
+        const OWN_SCRIPT = `0014${'44'.repeat(20)}`;
+        const witnessScript = Buffer.from(`4c20${'ab'.repeat(32)}7551`, 'hex');
+        const legScript = Buffer.concat([Buffer.from([0x00, 0x20]), crypto.sha256(witnessScript)]);
+        const keystream = (txid) => ctr(new TextEncoder().encode(txid.slice(0, 16)), new TextEncoder().encode(txid.slice(16, 32)));
+        const marker = Buffer.concat([Buffer.from([0x6a, 9]), Buffer.from(keystream(COMMIT_TXID).encrypt(new TextEncoder().encode('XCHNp2wsh')))]);
+        const commitPsbt = new Psbt({ network: networks.regtest });
+        commitPsbt.addInput({
+            hash: INPUT, index: 0, sequence: 0xfffffffd,
+            witnessUtxo: { script: Buffer.from(`0014${'22'.repeat(20)}`, 'hex'), value: 100_000 },
+        });
+        commitPsbt.addOutput({ script: legScript, value: 1_092 });
+        commitPsbt.addOutput({ script: Buffer.from(OWN_SCRIPT, 'hex'), value: 98_362 });
+        const revealPsbt = new Psbt({ network: networks.regtest });
+        revealPsbt.addInput({
+            hash: COMMIT_TXID, index: 0, sequence: 0xfffffffd,
+            witnessUtxo: { script: legScript, value: 1_092 }, witnessScript,
+        });
+        revealPsbt.addOutput({ script: marker, value: 0 });
+        revealPsbt.addOutput({ script: Buffer.from(OWN_SCRIPT, 'hex'), value: 546 });
+        const h = harness([pending(REVEAL_TXID, revealPsbt.toHex(), {
+            carrier: 'P2WSH',
+            commitTxid: COMMIT_TXID,
+            commitPsbtHex: commitPsbt.toHex(),
+            revealPsbtHex: revealPsbt.toHex(),
+        })]);
+        h.decomposePsbt.mockImplementation((hex) => {
+            const parsed = Psbt.fromHex(hex, { network: networks.regtest });
+            return {
+                inputs: parsed.txInputs.map((input, index) => ({
+                    prevTxHash: Buffer.from(input.hash).reverse().toString('hex'),
+                    prevTxIndex: input.index,
+                    sequence: input.sequence,
+                    value: parsed.data.inputs[index].witnessUtxo.value,
+                    scriptPubKeyHex: parsed.data.inputs[index].witnessUtxo.script.toString('hex'),
+                    scriptType: parsed.data.inputs[index].witnessScript ? 'p2wsh' : 'p2wpkh',
+                    witnessScriptHex: parsed.data.inputs[index].witnessScript?.toString('hex') ?? null,
+                })),
+                outputs: parsed.txOutputs.map((output) => {
+                    const script = output.script.toString('hex');
+                    return {
+                        address: script === OWN_SCRIPT ? SOURCE : null,
+                        scriptType: script.startsWith('6a') ? 'nulldata' : (script.startsWith('0020') ? 'p2wsh' : 'p2wpkh'),
+                        scriptPubKeyHex: script,
+                        value: output.value,
+                    };
+                }),
+            };
+        });
+
+        const response = await call(h.host, { originalTxHash: COMMIT_TXID });
+
+        expect(response.ok, JSON.stringify(response.error)).toBe(true);
+        expect(h.signPsbt).toHaveBeenCalledTimes(2);
+        const commitFee = (psbtHex) => {
+            const parsed = Psbt.fromHex(psbtHex, { network: networks.regtest });
+            return parsed.data.inputs.reduce((sum, input) => sum + input.witnessUtxo.value, 0)
+                - parsed.txOutputs.reduce((sum, output) => sum + output.value, 0);
+        };
+        expect(commitFee(h.signPsbt.mock.calls[0][0].psbtHex)).toBe(546 + 546 + 226);
+        const rebuilt = Psbt.fromHex(h.signPsbt.mock.calls[1][0].psbtHex, { network: networks.regtest });
+        expect(h.signPsbt.mock.calls[1][0]).toMatchObject({ reveal: true });
+        expect(Buffer.from(rebuilt.txInputs[0].hash).reverse().toString('hex')).toBe(REPLACEMENT);
+        expect(new TextDecoder().decode(keystream(REPLACEMENT).decrypt(Uint8Array.from(rebuilt.txOutputs[0].script.subarray(2))))).toBe('XCHNp2wsh');
+        const checkpoint = h.put.mock.calls.findIndex(([row]) => row.status === 'broadcasting' && row.revealTxHex === SIGNED_TX);
+        expect(checkpoint).toBeGreaterThanOrEqual(0);
+        expect(h.put.mock.invocationCallOrder[checkpoint]).toBeLessThan(h.broadcastTx.mock.invocationCallOrder[0]);
+        expect(h.broadcastTx).toHaveBeenCalledTimes(2);
     });
 
     it('speeds up a pending issuance without a SEND allowlist', async () => {
