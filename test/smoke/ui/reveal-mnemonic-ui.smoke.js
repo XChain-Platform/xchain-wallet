@@ -22,10 +22,6 @@ const sectionSrc = readFileSync(
     join(wsRoot, 'packages', 'core', 'src', 'shared', 'components', 'settings', 'BackupSection.jsx'),
     'utf8',
 );
-const settingsLocaleSrc = readFileSync(
-    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'settings.js'),
-    'utf8',
-);
 const printStylesSrc = readFileSync(
     join(wsRoot, 'packages', 'core', 'src', 'shared', 'components', 'settings', 'BackupSection.module.css'),
     'utf8',
@@ -52,15 +48,9 @@ assert.match(sectionSrc, /<UnlockPrompt/, 'inline password prompt');
 assert.match(sectionSrc, /<RevealedMnemonic/, 'mnemonic display component');
 assert.match(sectionSrc, /mnemonicHidden/, 'tap-to-reveal toggle state');
 assert.match(sectionSrc, /filter: hidden \? 'blur\(8px\)'/, 'CSS blur when hidden');
-assert.match(sectionSrc, /t\('settings\.backup\.tapToReveal'\)/, 'reveal hint is wired');
-assert.match(settingsLocaleSrc, /'settings\.backup\.tapToReveal': 'Tap to reveal\.'/,
-    'reveal hint copy');
-assert.match(sectionSrc, /t\('settings\.backup\.tapToHideAgain'\)/, 'hide hint is wired');
-assert.match(settingsLocaleSrc, /'settings\.backup\.tapToHideAgain': 'Tap to hide again\.'/,
-    'hide hint copy');
-assert.match(sectionSrc, /t\('settings\.backup\.printRecoverySheet'\)/, 'print action is wired');
-assert.match(settingsLocaleSrc, /'settings\.backup\.printRecoverySheet': 'Print Recovery Sheet'/,
-    'print action copy is present');
+assert.match(sectionSrc, /Tap to reveal/, 'reveal hint copy');
+assert.match(sectionSrc, /Tap to hide again/, 'hide hint copy');
+assert.match(sectionSrc, /Print Recovery Sheet/, 'print action is present');
 assert.match(sectionSrc, /window\.print\(\)/, 'print action opens the platform print dialog');
 assert.match(printStylesSrc, /@media print/, 'recovery sheet has print styles');
 assert.match(
@@ -87,11 +77,9 @@ assert.match(
 // `Show…` button only enabled when a wallet is active.
 assert.match(
     sectionSrc,
-    /label=\{t\('settings\.backup\.backUpRecoveryPhrase'\)\}[\s\S]*disabled=\{!activeWallet\}/,
+    /label="Back up recovery phrase"[\s\S]*disabled=\{!activeWallet\}/,
     'reveal row disabled until activeWallet is supplied',
 );
-assert.match(settingsLocaleSrc, /'settings\.backup\.backUpRecoveryPhrase': 'Back up recovery phrase'/,
-    'reveal row keeps its English label');
 
 // --- host handler -----------------------------------------------------
 

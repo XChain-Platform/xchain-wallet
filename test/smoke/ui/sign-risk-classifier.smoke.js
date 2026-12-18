@@ -50,10 +50,6 @@ const privacySrc = readFileSync(
     join(wsRoot, 'packages', 'core', 'src', 'shared', 'components', 'settings', 'PrivacySection.jsx'),
     'utf8',
 );
-const settingsLocaleSrc = readFileSync(
-    join(wsRoot, 'packages', 'core', 'src', 'i18n', 'locales', 'en', 'settings.js'),
-    'utf8',
-);
 
 // ─── 1. classifier behavior ────────────────────────────────────────────
 
@@ -221,13 +217,8 @@ assert.match(
 
 assert.match(
     privacySrc,
-    /label=\{t\('settings\.privacy\.alwaysRequireHardwareCrossCheck'\)\}/,
+    /Always require hardware cross-check confirm/,
     'PrivacySection has the toggle',
-);
-assert.match(
-    settingsLocaleSrc,
-    /'settings\.privacy\.alwaysRequireHardwareCrossCheck': 'Always require hardware cross-check confirm'/,
-    'PrivacySection keeps the English toggle label',
 );
 assert.match(
     privacySrc,

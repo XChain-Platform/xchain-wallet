@@ -162,11 +162,9 @@ for (const [shell, msgPath] of [
 // --- Receive route integration ---
 
 const receive = readFileSync(join(sharedRoutes, 'Receive.jsx'), 'utf8');
-const receiveLocale = readFileSync(join(core, 'src', 'i18n', 'locales', 'en', 'receive.js'), 'utf8');
 assert.ok(/messaging\.getMultisigReceiveAddress/.test(receive),
     'Receive route fetches the multisig address');
-assert.ok(/aria-label=\{t\('receive\.multisigReceiveAddress'\)\}/.test(receive)
-        && /'receive\.multisigReceiveAddress': 'Multisig receive address'/.test(receiveLocale),
+assert.ok(/aria-label="Multisig receive address"/.test(receive),
     'Receive renders a labeled multisig section');
 // The badge component's smoke covers its threshold and cosigner-count rendering;
 // this assertion pins the Receive integration.

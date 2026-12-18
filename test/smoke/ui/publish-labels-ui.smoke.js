@@ -124,8 +124,6 @@ const bs = readFileSync(
     join(core, 'src', 'shared', 'components', 'settings', 'BackupSection.jsx'),
     'utf8',
 );
-const settingsLocale = readFileSync(join(core, 'src', 'i18n', 'locales', 'en', 'settings.js'), 'utf8');
-const sendLocale = readFileSync(join(core, 'src', 'i18n', 'locales', 'en', 'send.js'), 'utf8');
 assert.ok(
     /publishStage/.test(bs),
     'BackupSection tracks publishStage state',
@@ -146,8 +144,7 @@ assert.ok(
     'BackupSection renders both PublishLabelsForm + PublishLabelsReport',
 );
 assert.ok(
-    /t\('settings\.backup\.publishLabelsOnChain'\)/.test(bs)
-        && /'settings\.backup\.publishLabelsOnChain': 'Publish labels on-chain'/.test(settingsLocale),
+    /Publish labels on-chain/.test(bs),
     'BackupSection BackupRow uses the new "Publish labels on-chain" copy (was: Coming soon placeholder)',
 );
 assert.ok(
@@ -155,17 +152,13 @@ assert.ok(
     'BackupSection no longer carries the "Coming soon" placeholder copy',
 );
 assert.ok(
-    /t\('settings\.backup\.theLabelsContactsAreEncrypted'\)/.test(bs)
-        && /labels \+ contacts are encrypted[\s\S]*stored on the blockchain[\s\S]*seed can decrypt them/.test(settingsLocale),
+    /labels \+ contacts are encrypted[\s\S]*stored on the blockchain[\s\S]*seed can decrypt them/.test(bs),
     'BackupSection explains the encrypted on-chain publish path in user-facing copy',
 );
 assert.ok(
-    /t\('settings\.backup\.encryptedSize'\)/.test(bs)
-        && /t\('settings\.backup\.discoveryName'\)/.test(bs)
-        && /t\('send\.txid'\)/.test(bs)
-        && /'settings\.backup\.encryptedSize': 'Encrypted size'/.test(settingsLocale)
-        && /'settings\.backup\.discoveryName': 'Discovery name'/.test(settingsLocale)
-        && /'send\.txid': 'Transaction ID'/.test(sendLocale),
+    /Encrypted size/.test(bs)
+        && /Discovery name/.test(bs)
+        && /Transaction ID/.test(bs),
     'PublishLabelsReport surfaces txid + size + discovery name',
 );
 
