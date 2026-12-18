@@ -305,7 +305,7 @@ const messages = {
     "screen.preflightFindingKey.refusalReason": "{subject}이(가) {reason} 때문에 거부됩니다.",
     "screen.preflightFindingKey.thisAction": "이 작업",
     "screen.submitFailureMessage.bitcoinOnly": "{action} 버전 {version}은(는) Bitcoin에서만 작동합니다. Bitcoin 주소에서 보내거나 해당 작업을 제거하세요.",
-    "screen.submitFailureMessage.composedFeeRate": "네트워크 서비스에서 이 거래를 {rate} sat/vB(채굴자가 계산하는 방식)보다 높게 생성할 수 없습니다. {rate} sat/vB 이하를 선택하거나 나중에 다시 시도하세요.",
+    "screen.submitFailureMessage.composedFeeRate": "네트워크 서비스에서 이 거래를 {rate} 사토시/vB(채굴자가 계산하는 방식)보다 높게 생성할 수 없습니다. {rate} 사토시/vB 이하를 선택하거나 나중에 다시 시도하세요.",
     "screen.submitFailureMessage.networkFeeTooLow": "네트워크 수수료가 너무 낮아 네트워크에서 이 거래를 거부했습니다.",
     "screen.submitFailureMessage.reviewForm": "{message} 양식을 검토하고 다시 시도하세요.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "서명됨. 아직 브로드캐스트되지 않음.",
