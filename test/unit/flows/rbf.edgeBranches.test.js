@@ -141,7 +141,7 @@ const entry = (overrides = {}) => ({
     chainId: 'bitcoin-regtest',
     blockIndex: 0,
     action: 'SEND',
-    pending: { rbf: true },
+    pending: { rbf: true, hasStoredPlan: true },
     ...overrides,
 });
 
@@ -161,8 +161,8 @@ describe('RBF history eligibility guards', () => {
         expect(result.reason).toMatch(reason);
     });
 
-    it('accepts a legacy top-level RBF flag when the pending record has none', () => {
-        expect(isEntryReplaceable(entry({ pending: {}, rbf: true }), { descriptor })).toEqual({
+    it('accepts a top-level RBF flag when the pending record proves a stored plan', () => {
+        expect(isEntryReplaceable(entry({ pending: { hasStoredPlan: true }, rbf: true }), { descriptor })).toEqual({
             ok: true,
             canSpeedUp: true,
             canCancel: true,
@@ -240,11 +240,14 @@ describe('RBF cancel acknowledgement for XChain actions', () => {
     const actionEntries = [
         ['OP_RETURN', entry({
             raw: { tick: 'XCP', amount: '50', destination: DESTINATION },
-            pending: { rbf: true, data: `SEND|0|XCP|50|${DESTINATION}|`, carrier: 'OP_RETURN' },
+            pending: {
+                rbf: true, hasStoredPlan: true,
+                data: `SEND|0|XCP|50|${DESTINATION}|`, carrier: 'OP_RETURN',
+            },
         })],
         ['MULTISIGN', entry({
             raw: { tick: 'XCP', amount: '50', destination: DESTINATION },
-            pending: { rbf: true, data: null, carrier: 'MULTISIGN' },
+            pending: { rbf: true, hasStoredPlan: true, data: null, carrier: 'MULTISIGN' },
         })],
     ];
 

@@ -131,13 +131,10 @@ export function isEntryReplaceable(entry, { descriptor } = {}) {
         return refused(t('flows.rbf.notAllowed'));
     }
     const rbfSignalled = (entry.pending?.rbf ?? entry.rbf) === true;
-    const hasStoredPlan = entry.pending?.hasStoredPlan !== false;
+    const hasStoredPlan = entry.pending?.hasStoredPlan === true;
     const hasWalletChange = entry.pending?.hasWalletChange === true
         || entry.pending?.walletOwnedChange === true
-        || entry.pending?.canCpfp === true
-        || (typeof entry.pending?.pendingTxId === 'string'
-            && entry.pending.pendingTxId.length > 0
-            && entry.pending?.hasWalletChange !== false);
+        || entry.pending?.canCpfp === true;
     const rbfAvailable = descriptor.feeStrategy?.rbfSupported === true
         && rbfSignalled && hasStoredPlan;
     const canSpeedUp = rbfAvailable || hasWalletChange;

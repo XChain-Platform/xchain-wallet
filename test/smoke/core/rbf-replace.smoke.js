@@ -44,12 +44,14 @@ assert.deepEqual(
         blockIndex: 0,
         action: 'ISSUE',
         txHash: 'abc',
-        pending: { rbf: true },
+        pending: { rbf: true, hasStoredPlan: true },
     }, btc),
     { ok: true, canSpeedUp: true, canCancel: true },
 );
 
-const ok = isEntryReplaceable({ blockIndex: 0, action: 'SEND', txHash: 'abc', pending: { rbf: true } }, btc);
+const ok = isEntryReplaceable({
+    blockIndex: 0, action: 'SEND', txHash: 'abc', pending: { rbf: true, hasStoredPlan: true },
+}, btc);
 assert.deepEqual(ok, { ok: true, canSpeedUp: true, canCancel: true });
 
 assert.deepEqual(
@@ -92,7 +94,9 @@ assert.deepEqual(
 // Keep action carriers replaceable; require Cancel acknowledgement before submission.
 for (const action of ['SWEEP', 'DISPENSE', 'DIVIDEND', 'AIRDROP', 'EXECUTE', 'DEPOSIT', 'WITHDRAW']) {
     assert.deepEqual(
-        isEntryReplaceable({ blockIndex: 0, action, txHash: 'abc', pending: { rbf: true } }, btc),
+        isEntryReplaceable({
+            blockIndex: 0, action, txHash: 'abc', pending: { rbf: true, hasStoredPlan: true },
+        }, btc),
         { ok: true, canSpeedUp: true, canCancel: true },
         `${action} has both replacement verdicts`,
     );
@@ -100,7 +104,9 @@ for (const action of ['SWEEP', 'DISPENSE', 'DIVIDEND', 'AIRDROP', 'EXECUTE', 'DE
 
 // Case-insensitive action
 assert.deepEqual(
-    isEntryReplaceable({ blockIndex: 0, action: 'send', txHash: 'abc', pending: { rbf: true } }, btc),
+    isEntryReplaceable({
+        blockIndex: 0, action: 'send', txHash: 'abc', pending: { rbf: true, hasStoredPlan: true },
+    }, btc),
     { ok: true, canSpeedUp: true, canCancel: true },
 );
 
@@ -129,7 +135,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
     isEntryReplaceable(
-        { blockIndex: 0, action: 'SEND', txHash: 'abc', pending: { rbf: true } },
+        { blockIndex: 0, action: 'SEND', txHash: 'abc', pending: { rbf: true, hasStoredPlan: true } },
         { descriptor: registry.get('litecoin-mainnet') },
     ),
     { ok: true, canSpeedUp: true, canCancel: true },
@@ -209,7 +215,7 @@ const goodResult = await replaceFromHistoryEntry({
         action: 'SEND',
         txHash: 'orig123',
         chainId: 'bitcoin-mainnet',
-        pending: { rbf: true },
+        pending: { rbf: true, hasStoredPlan: true },
     },
     strategy: 'cancel',
     walletId: 'w1',
@@ -226,7 +232,7 @@ const actionEntry = {
     action: 'DISPENSE',
     txHash: 'action123',
     chainId: 'bitcoin-mainnet',
-    pending: { rbf: true },
+    pending: { rbf: true, hasStoredPlan: true },
 };
 await assert.rejects(
     () => replaceFromHistoryEntry({

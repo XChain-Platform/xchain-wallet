@@ -377,6 +377,8 @@ export function pendingTxToEntry({
             replaced: String(pendingTx?.status || '') === 'rbf-replaced',
             replacedElsewhere: pendingTx?.replacedElsewhere === true,
             rbf: typeof pendingTx?.rbf === 'boolean' ? pendingTx.rbf : null,
+            hasStoredPlan: pendingTx?.hasStoredPlan === true,
+            hasWalletChange: pendingTx?.hasWalletChange === true,
             replacementTxHash: pendingTx?.rbfReplacement
                 ? normalizeHash(pendingTx.rbfReplacement)
                 : null,
@@ -417,6 +419,8 @@ function foldLocalIntoNetwork(networkEntry, localEntry) {
             replaced: localEntry.pending.replaced,
             replacedElsewhere: localEntry.pending.replacedElsewhere === true,
             rbf: localEntry.pending.rbf,
+            hasStoredPlan: localEntry.pending.hasStoredPlan === true,
+            hasWalletChange: localEntry.pending.hasWalletChange === true,
             replacementTxHash: localEntry.pending.replacementTxHash,
             // A block is the one thing a mempool row cannot know about; only
             // our record can carry the proof, and it carries it across.
@@ -482,10 +486,15 @@ export function mergePendingEntries({ confirmed, pending }) {
         } else {
             // Two rows of the same rank: keep the one we saw first so the
             // entry's identity and its position do not flicker between polls.
-            byHash.set(
-                id,
-                existing.pending.observedAtMs <= entry.pending.observedAtMs ? existing : entry,
-            );
+            const first = existing.pending.observedAtMs <= entry.pending.observedAtMs ? existing : entry;
+            byHash.set(id, {
+                ...first,
+                pending: {
+                    ...first.pending,
+                    hasStoredPlan: existing.pending.hasStoredPlan === true || entry.pending.hasStoredPlan === true,
+                    hasWalletChange: existing.pending.hasWalletChange === true || entry.pending.hasWalletChange === true,
+                },
+            });
         }
     }
 
