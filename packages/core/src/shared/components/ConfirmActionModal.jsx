@@ -69,6 +69,7 @@ import '../../i18n/locales/en/execute.js';
 import '../../i18n/locales/en/actionWarnings.js';
 import '../../i18n/locales/en/addressPreferences.js';
 import '../../i18n/locales/en/screens/g01a.js';
+import '../../i18n/locales/en/screens/g04.js';
 
 const OPEN_PHASES = new Set(['preflighting', 'ready', 'signing', 'rechecking', 'done', 'error', 'signed-not-broadcast']);
 const chainRegistry = defaultRegistry();
@@ -270,6 +271,18 @@ function isPositiveDecimal(value) {
     return value !== null && value !== undefined && Number(value) > 0;
 }
 
+function feeRateAtVsize(feeSats, vsize) {
+    if (!Number.isSafeInteger(vsize) || vsize <= 0) return null;
+    const raw = typeof feeSats === 'number' && Number.isSafeInteger(feeSats) && feeSats >= 0
+        ? String(feeSats)
+        : String(feeSats ?? '').trim();
+    if (!/^\d+$/.test(raw)) return null;
+    const hundredths = (BigInt(raw) * 100n + BigInt(Math.floor(vsize / 2))) / BigInt(vsize);
+    const whole = hundredths / 100n;
+    const fraction = String(hundredths % 100n).padStart(2, '0').replace(/0+$/, '');
+    return fraction ? `${whole}.${fraction}` : String(whole);
+}
+
 /**
  * @param {object} props
  * @param {import('../hooks/useConfirmAction.js').ConfirmPhase} props.phase
@@ -409,6 +422,13 @@ export function ConfirmActionModal({
     const envelopeLines = variant === 'action'
         ? envelopeTransactionLines({ composed, ticker: nativeTicker })
         : null;
+    const adjustedFeeRate = variant === 'action'
+        ? feeRateAtVsize(composed?.networkFeeSats, composed?.networkFeeVsize)
+        : null;
+    const minerCountedSize = variant === 'action'
+        && Number.isSafeInteger(composed?.networkFeeVsize)
+        && Number.isSafeInteger(composed?.rawVsize)
+        && composed.networkFeeVsize * 100 > composed.rawVsize * 105;
     // §36: the wallet's queued automatic donation, when these bytes carry it.
     // It is a real coin output, so it is named on its own row before Approve.
     const adsDonation = variant === 'action'
@@ -657,6 +677,14 @@ export function ConfirmActionModal({
             ticker: networkFee?.ticker || nativeTicker,
             fiat: networkFee?.fiat || null,
         });
+        if (adjustedFeeRate) {
+            fees.push({
+                key: 'rate',
+                label: t('screen.CoinpayForm.networkFeeRate'),
+                amount: adjustedFeeRate,
+                ticker: 'sat/vB',
+            });
+        }
         // The protocol fee as the screen knows it: the XCHAIN lane from the
         // pre-flight quote, the native lane from the composed output, else
         // the form's own positive figure. Only the confirmation data can show
@@ -871,7 +899,12 @@ export function ConfirmActionModal({
                 )}
                 facts={messageFacts || facts}
                 preserveFactOrder={variant === 'message'}
-                information={variant === 'action' ? summary?.notice : ''}
+                information={variant === 'action'
+                    ? [
+                        summary?.notice,
+                        minerCountedSize ? t('confirmStandard.minerCountedSize') : '',
+                    ].filter(Boolean).join(' ')
+                    : ''}
                 messageText={variant === 'message' ? messageText : undefined}
                 warning={warning}
             >

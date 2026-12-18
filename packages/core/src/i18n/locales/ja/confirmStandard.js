@@ -16,6 +16,7 @@ const messages = {
     'confirmStandard.change': 'おつり',
     'confirmStandard.changeNone': 'なし。{amount} {ticker}未満の端数は手数料になります',
     'confirmStandard.notRefunded': '{value}。拒否されても返金されません',
+    'confirmStandard.minerCountedSize': 'この種類のデータ出力では、マイナーが数える方法でサイズを計算しています。',
 
     'confirmStandard.sentence.sendTo': '{amount} {tick}の送信先:',
     'confirmStandard.sentence.sendMany': '{totals}を{count}人の受取人へ送信',

@@ -129,6 +129,9 @@ function hasOwnChangeOutput(outputs, expectedOutputs, ownAddresses) {
  * @property {ReturnType<typeof import('./confirmChecks.js').buildExpectedOutputs>} expectedOutputs
  * @property {(() => Promise<any>)|undefined} releaseEncoderInputs  releases the encoder's held inputs when this compose is rejected
  * @property {{ compressed: boolean, data?: string, rawData?: string }|null} compression  the encoder's transparent-compression report for these bytes; NULL when it did not report one
+ * @property {Array<{ role: string, feeSats: number|string, rawVsize: number, adjustedVsize: number }>} transactionVsizes  miner-counted size of each returned PSBT
+ * @property {number|null} networkFeeVsize    total miner-counted size used by the fee-rate line
+ * @property {number|null} rawVsize           total raw unsigned size beside networkFeeVsize
  * @property {number|null} networkFeeSats    exact miner fee of the built bytes; NULL when not derivable
  * @property {number|null} dustChangeLimitSats  native payment only: the coin dust floor when no spendable change output was created
  * @property {number|null} protocolFeeSats   protocol fee in the native coin; NULL in XCHAIN-fee mode
@@ -472,6 +475,9 @@ export async function composeActionForConfirm({
         // hands it to the success screen's stored-size line, and this envelope
         // is its only route there.
         compression: composed.compression || null,
+        transactionVsizes: composed.transactionVsizes || [],
+        networkFeeVsize: composed.networkFeeVsize ?? null,
+        rawVsize: composed.rawVsize ?? null,
         // §5.2.5: exact fee in the chain's smallest unit, or null when the PSBT
         // does not carry every input value. Never a rate estimate.
         networkFeeSats,

@@ -14,6 +14,7 @@ const messages = {
     'confirmStandard.change': 'Troco',
     'confirmStandard.changeNone': 'Nenhum; menos de {amount} {ticker} vai para a taxa',
     'confirmStandard.notRefunded': '{value}, sem reembolso em caso de rejeição',
+    'confirmStandard.minerCountedSize': 'O tamanho é calculado da mesma forma que os mineradores calculam este tipo de saída de dados.',
     'confirmStandard.sentence.sendTo': 'Enviar {amount} {tick} para',
     'confirmStandard.sentence.sendMany': 'Enviar {totals} para {count} destinatários',
     'confirmStandard.sentence.assetCount': '{count} ativos',
