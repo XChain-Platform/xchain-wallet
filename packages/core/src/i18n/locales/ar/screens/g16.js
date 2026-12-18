@@ -305,6 +305,7 @@ const messages = {
     "screen.preflightFindingKey.refusalReason": "سيرفض {subject} بسبب {reason}.",
     "screen.preflightFindingKey.thisAction": "هذا الإجراء",
     "screen.submitFailureMessage.bitcoinOnly": "لا يعمل الإصدار {version} من {action} إلا على Bitcoin. أرسله من عنوان Bitcoin، أو أزل ذلك الإجراء.",
+    "screen.submitFailureMessage.composedFeeRate": "لن تنشئ خدمة الشبكة هذه المعاملة بمعدل أعلى من {rate} سات/بايت افتراضي (محسوب بالطريقة التي يحسب بها المعدنون). اختر {rate} سات/بايت افتراضي أو أقل، أو حاول مرة أخرى لاحقا.",
     "screen.submitFailureMessage.networkFeeTooLow": "رفضت الشبكة هذه المعاملة لأن رسومها منخفضة جدا.",
     "screen.submitFailureMessage.reviewForm": "{message} راجع النموذج وحاول مجددا.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "تم التوقيع. لم يتم البث بعد.",

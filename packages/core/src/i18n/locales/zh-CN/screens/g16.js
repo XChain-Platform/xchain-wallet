@@ -305,6 +305,7 @@ const messages = {
     "screen.preflightFindingKey.refusalReason": "{subject}会因{reason}而被拒绝。",
     "screen.preflightFindingKey.thisAction": "此操作",
     "screen.submitFailureMessage.bitcoinOnly": "{action} 版本 {version} 仅适用于 Bitcoin。请从 Bitcoin 地址发送，或移除该操作。",
+    "screen.submitFailureMessage.composedFeeRate": "网络服务无法以高于 {rate} sat/vB 的费率构建此交易（按矿工的计算方式）。请选择 {rate} sat/vB 或更低的费率，或稍后重试。",
     "screen.submitFailureMessage.networkFeeTooLow": "网络拒绝了此交易，因为网络费用过低。",
     "screen.submitFailureMessage.reviewForm": "{message}请检查表单后重试。",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "已签名，尚未广播。",

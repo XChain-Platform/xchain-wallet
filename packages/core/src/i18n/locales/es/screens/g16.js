@@ -300,6 +300,7 @@ const messages = {
     'screen.preflightFindingKey.refusalReason': '{subject} se rechazaría porque {reason}.',
     'screen.preflightFindingKey.thisAction': 'esta acción',
     'screen.submitFailureMessage.bitcoinOnly': 'La versión {version} de {action} solo funciona en Bitcoin. Envíala desde una dirección de Bitcoin o elimina esa acción.',
+    'screen.submitFailureMessage.composedFeeRate': 'El servicio de red no creará esta transacción por encima de {rate} sat/vB (según el cálculo de los mineros). Elige {rate} sat/vB o menos, o inténtalo de nuevo más tarde.',
     'screen.submitFailureMessage.networkFeeTooLow': 'La red rechazó esta transacción porque su comisión es demasiado baja.',
     'screen.submitFailureMessage.reviewForm': '{message} Revisa el formulario e inténtalo de nuevo.',
     'screen.submitFailureMessage.signedNotBroadcastTitle': 'Firmada. Aún no se ha transmitido.',
