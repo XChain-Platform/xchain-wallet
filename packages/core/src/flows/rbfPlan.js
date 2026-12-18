@@ -87,7 +87,7 @@ function sameOutpoints(left, right) {
     ));
 }
 
-function replacementFee({ originalFee, feeRate, transactionBytes, transaction, prevouts }) {
+function replacementFee({ originalFee, feeRate, transactionBytes, transaction, prevouts, descendantFee = 0n }) {
     let bytes = Number(transactionBytes);
     if (transaction) {
         const cost = sigopCost(transaction, prevouts);
@@ -99,7 +99,7 @@ function replacementFee({ originalFee, feeRate, transactionBytes, transaction, p
         bytes = estimateSigopAdjustedVsize({ weight: bytes * 4, sigopCost: 0 });
     }
     const byteIncrement = Number.isSafeInteger(bytes) && bytes > 0 ? BigInt(bytes) : 0n;
-    const minimum = originalFee + byteIncrement;
+    const minimum = originalFee + descendantFee + byteIncrement;
     if (feeRate === undefined || feeRate === null || feeRate === '') return minimum;
     const rate = typeof feeRate === 'number' ? feeRate : Number(String(feeRate).trim());
     if (!Number.isFinite(rate) || rate <= 0) {
@@ -137,6 +137,8 @@ function wireAmount(value) {
  * @param {number} [opts.transactionBytes]
  * @param {object} [opts.transaction]
  * @param {Array<{script: Uint8Array, value: number}>} [opts.prevouts]
+ * @param {string|number} [opts.descendantFeeSats] fee of an unconfirmed child the replacement also evicts,
+ *   such as the reveal spending a commit; BIP-125 makes the replacement pay for it too
  * @returns {{ encoderOpts: object, originalFeeSats: string, replacementFeeSats: string, feeIncreaseSats: string }}
  */
 export function planRbfReplacement({
@@ -149,6 +151,7 @@ export function planRbfReplacement({
     transactionBytes,
     transaction,
     prevouts,
+    descendantFeeSats = 0,
 } = {}) {
     if (!['speedup', 'cancel', 'restore'].includes(strategy)) {
         throw new RbfPlanError(`planRbfReplacement: unknown strategy "${String(strategy)}"`);
@@ -181,6 +184,7 @@ export function planRbfReplacement({
         transactionBytes: estimatedBytes,
         transaction,
         prevouts,
+        descendantFee: sats(descendantFeeSats, 'descendantFeeSats'),
     });
     if (fee >= inputTotal) {
         throw new RbfPlanError('planRbfReplacement: replacement fee consumes every input');
@@ -285,7 +289,7 @@ export function signalsReplaceability(tx) {
  */
 export function planSpeedUp({
     conflict, parentTxid, sourceAddress, ownAddresses, feeRate, transactionBytes, childVbytes, network,
-    parentTransaction, parentPrevouts, fundingUtxos,
+    parentTransaction, parentPrevouts, fundingUtxos, ancestors, excludeOutpoints,
 } = {}) {
     const cpfp = () => ({
         method: 'cpfp',
@@ -301,6 +305,8 @@ export function planSpeedUp({
             childVbytes,
             fundingUtxos,
             network,
+            ancestors,
+            excludeOutpoints,
         }),
     });
     if (signalsReplaceability(conflict)) {
@@ -315,7 +321,13 @@ export function planSpeedUp({
             };
         } catch (err) {
             if (!(err instanceof RbfPlanError)) throw err;
-            return cpfp();
+            // Name why replacement was refused, on the CPFP plan and on its refusal alike.
+            try {
+                return { ...cpfp(), rbfRefusal: err.message };
+            } catch (cpfpErr) {
+                if (cpfpErr && typeof cpfpErr === 'object') cpfpErr.rbfRefusal = err.message;
+                throw cpfpErr;
+            }
         }
     }
     return cpfp();

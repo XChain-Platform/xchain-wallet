@@ -24,10 +24,10 @@ const ROTATED_SCRIPT = `0014${'33'.repeat(20)}`;
 const SIGNED = signedTxFor({ inputs: [{ type: 'p2wpkh' }] });
 const CHILD_TXID = bitcoin.Transaction.fromHex(SIGNED.txHex).getId();
 
-function parentTransaction(change = 8_000, changeScript = CHANGE_SCRIPT) {
+function parentTransaction(change = 8_000, changeScript = CHANGE_SCRIPT, parentInput = PARENT_INPUT) {
     const tx = new bitcoin.Transaction();
     tx.version = 2;
-    tx.addInput(Buffer.from(PARENT_INPUT, 'hex').reverse(), 0, 0xffffffff);
+    tx.addInput(Buffer.from(parentInput, 'hex').reverse(), 0, 0xffffffff);
     tx.addOutput(bitcoin.script.compile([bitcoin.opcodes.OP_RETURN, Buffer.from('x')]), 0);
     tx.addOutput(Buffer.from(changeScript, 'hex'), change);
     return tx;
@@ -39,12 +39,15 @@ function harness({
     changeScript = CHANGE_SCRIPT,
     fundingUtxos = [],
     extraAddresses = [],
+    parentInput = PARENT_INPUT,
+    recordOver = () => ({}),
+    extraPsbts = {},
 } = {}) {
-    const parentTx = parentTransaction(change, changeScript);
+    const parentTx = parentTransaction(change, changeScript, parentInput);
     const parentTxid = parentTx.getId();
     const parent = {
         inputs: [{
-            prevTxHash: PARENT_INPUT,
+            prevTxHash: parentInput,
             prevTxIndex: 0,
             sequence: 0xffffffff,
             value: change + 2_000,
@@ -68,6 +71,7 @@ function harness({
         txid: parentTxid,
         status: 'broadcast',
         rbf: false,
+        ...recordOver(parentTx),
     }]]);
     const put = vi.fn(async (row) => { rows.set(row.id, row); return row; });
     const createTx = vi.fn(async () => ({ psbt: 'child-psbt' }));
@@ -75,6 +79,7 @@ function harness({
     const signPsbt = vi.fn(async () => ({ txHex: SIGNED.txHex, txid: CHILD_TXID }));
     const decomposePsbt = vi.fn((value) => {
         if (value === 'parent-psbt') return parent;
+        if (extraPsbts[value]) return extraPsbts[value];
         if (value === 'child-psbt') {
             const plan = createTx.mock.calls.at(-1)[0];
             return {
@@ -228,6 +233,78 @@ describe('tx.cpfp background route', () => {
         });
         expect(signedPsbt.txInputs).toHaveLength(2);
         expect(Buffer.from(signedPsbt.txInputs[1].hash).reverse().toString('hex')).toBe('55'.repeat(32));
+    });
+
+    it('never funds the child with a coin another pending wallet transaction spends', async () => {
+        const spender = new bitcoin.Transaction();
+        spender.version = 2;
+        spender.addInput(Buffer.from('55'.repeat(32), 'hex').reverse(), 2, 0xfffffffd);
+        spender.addOutput(Buffer.from(CHANGE_SCRIPT, 'hex'), 4_000);
+        const h = harness({
+            change: 1_000,
+            fundingUtxos: [
+                { txid: '55'.repeat(32), vout: 2, value: 5_000, scriptPubKey: CHANGE_SCRIPT, confirmations: 4 },
+                { txid: '77'.repeat(32), vout: 0, value: 5_000, scriptPubKey: CHANGE_SCRIPT, confirmations: 4 },
+            ],
+        });
+        h.rows.set('pending-other', {
+            id: 'pending-other',
+            chain: 'bitcoin',
+            network: 'regtest',
+            fromAddress: SOURCE,
+            toAddress: null,
+            action: 'SEND',
+            actionSummary: 'Send TOKEN',
+            psbtHex: '',
+            txHex: spender.toHex(),
+            txid: spender.getId(),
+            status: 'broadcast',
+            rbf: true,
+        });
+
+        const sent = await h.call();
+
+        expect(sent, JSON.stringify(sent.error)).toMatchObject({ ok: true });
+        const child = bitcoin.Psbt.fromHex(h.signPsbt.mock.calls[0][0].psbtHex, { network: bitcoin.networks.regtest });
+        expect(child.txInputs).toHaveLength(2);
+        expect(Buffer.from(child.txInputs[1].hash).reverse().toString('hex')).toBe('77'.repeat(32));
+    });
+
+    it('pays for the unconfirmed commit of a P2SH reveal it speeds up', async () => {
+        const commitTx = new bitcoin.Transaction();
+        commitTx.version = 2;
+        commitTx.addInput(Buffer.from('99'.repeat(32), 'hex').reverse(), 0, 0xfffffffd);
+        commitTx.ins[0].witness = [Buffer.alloc(72), Buffer.alloc(33)];
+        commitTx.addOutput(Buffer.from(`a914${'66'.repeat(20)}87`, 'hex'), 10_000);
+        commitTx.addOutput(Buffer.from(CHANGE_SCRIPT, 'hex'), 89_454);
+        const commitTxid = commitTx.getId();
+        const commit = {
+            inputs: [{ prevTxHash: '99'.repeat(32), prevTxIndex: 0, sequence: 0xfffffffd, value: 100_000, scriptPubKeyHex: CHANGE_SCRIPT }],
+            outputs: [
+                { address: null, scriptType: 'p2sh', scriptPubKeyHex: `a914${'66'.repeat(20)}87`, value: 10_000 },
+                { address: SOURCE, scriptType: 'p2wpkh', scriptPubKeyHex: CHANGE_SCRIPT, value: 89_454 },
+            ],
+        };
+        const options = (pair) => ({
+            change: 20_000,
+            parentInput: commitTxid,
+            extraPsbts: { 'commit-psbt': commit },
+            recordOver: (revealTx) => (pair ? {
+                carrier: 'P2SH',
+                commitTxid,
+                commitPsbtHex: 'commit-psbt',
+                revealPsbtHex: 'parent-psbt',
+                txHex: commitTx.toHex(),
+                revealTxHex: revealTx.toHex(),
+                revealTxid: revealTx.getId(),
+            } : {}),
+        });
+        const single = await harness(options(false)).call({ preview: true, feeRate: 30 });
+        const pair = await harness(options(true)).call({ preview: true, feeRate: 30 });
+
+        expect(pair, JSON.stringify(pair.error)).toMatchObject({ ok: true });
+        const sats = (amount) => Math.round(Number(amount) * 1e8);
+        expect(sats(pair.result.feeIncrease) - sats(single.result.feeIncrease)).toBe((30 * commitTx.virtualSize()) - 546);
     });
 
     it('funds and signs from the rotated address that owns the parent change', async () => {
