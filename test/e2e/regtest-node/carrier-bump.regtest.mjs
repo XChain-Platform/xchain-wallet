@@ -1,0 +1,692 @@
+// Copyright © 2025–2026 Dankest, LLC
+// Based on XChain Platform by Dankest, LLC – https://dankest.llc
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// This file is part of XChain Platform. Licensed under the GNU Affero
+// General Public License v3.0 or later; see LICENSE.md. A commercial
+// license (without AGPL source-disclosure terms) is available -
+// contact legal@dankest.llc.
+
+import { execFile, spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const CHAIN_ID = 'bitcoin-regtest';
+const COIN = 'RBTC';
+const ALL_CARRIERS = ['OP_RETURN', 'P2SH', 'P2WSH', 'MULTISIGN', 'TAPROOT'];
+const TWO_TX = new Set(['P2SH', 'P2WSH', 'TAPROOT']);
+
+const env = process.env;
+const SSH_TARGET = env.XC_REGTEST_SSH || '';
+const VENUE_LOCK = env.XC_REGTEST_VENUE_LOCK || '';
+const NODE_CONTAINER = env.XC_REGTEST_NODE_CONTAINER || 'xchain-node-bitcoin-regtest-node';
+const NODE_WALLET = env.XC_REGTEST_NODE_WALLET || 'xchain_regtest_wallet';
+const PORT_BASE = Number(env.XC_REGTEST_LOCAL_PORT_BASE || 47000);
+const CARRIERS = (env.XC_CARRIERS || ALL_CARRIERS.join(',')).split(',').map((s) => s.trim()).filter(Boolean);
+const MODES = (env.XC_MODES ?? 'speedup,cpfp').split(',').map((s) => s.trim()).filter(Boolean);
+const COMMIT_BUMP_CARRIER = env.XC_COMMIT_BUMP_CARRIER ?? 'P2SH';
+const REBUILD_SELFTEST = env.XC_REBUILD_SELFTEST === '1';
+const ORIGINAL_RATE = Number(env.XC_ORIGINAL_SAT_VB || 1);
+const RETRY_RATE = Number(env.XC_RETRY_SAT_VB || 2);
+const TARGET_RATE = Number(env.XC_TARGET_SAT_VB || 5);
+const FUND_BTC = Number(env.XC_FUND_BTC || 0.01);
+const SEND_TICK = env.XC_SEND_TICK || 'XCHAIN';
+const RUN_BUDGET_MS = Number(env.XC_RUN_BUDGET_MIN || 38) * 60_000;
+const DECODE_BUDGET_MS = Number(env.XC_DECODE_BUDGET_MIN || 8) * 60_000;
+const LOCK_WAIT_STEPS = 30;
+const RESERVATION_WAIT_MS = Number(env.XC_RESERVATION_WAIT_S ?? 315) * 1000;
+
+const REMOTE_PORTS = { explorer: 18080, hub: 10000, encoder: 3023, miner: 3025 };
+const LOCAL_PORTS = { explorer: PORT_BASE + 80, hub: PORT_BASE + 100, encoder: PORT_BASE + 23, miner: PORT_BASE + 25 };
+const url = (name) => `http://127.0.0.1:${LOCAL_PORTS[name]}`;
+const started = Date.now();
+
+const log = (line) => process.stdout.write(`${line}\n`);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+class StageError extends Error {
+    constructor(stage, message) {
+        super(message);
+        this.stage = stage;
+    }
+}
+class CommitOnlyStop extends Error {}
+
+function guardBudget(label) {
+    if (Date.now() - started > RUN_BUDGET_MS) throw new StageError('budget', `run budget spent before ${label}`);
+}
+
+async function withTimeout(promise, ms, label) {
+    let timer;
+    try {
+        return await Promise.race([
+            promise,
+            new Promise((_resolve, reject) => {
+                timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms} ms`)), ms);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+function sshRun(command, timeoutMs = 30_000) {
+    return new Promise((resolve, reject) => {
+        execFile('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', SSH_TARGET, command],
+            { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' },
+            (err, stdout, stderr) => {
+                if (err) reject(new Error(String(stderr || err.message).trim().slice(0, 300)));
+                else resolve(stdout.trim());
+            });
+    });
+}
+
+// Allow only node reads, so the wrapper can never mutate the shared node.
+const NODE_READS = new Set(['getblockcount', 'getbestblockhash', 'getblock', 'getmempoolentry', 'getrawmempool']);
+async function nodeRead(...args) {
+    if (!NODE_READS.has(args[0])) throw new Error(`node call ${args[0]} is not a read`);
+    if (!args.every((arg) => /^[A-Za-z0-9_]+$/.test(String(arg)))) throw new Error('node call argument is unsafe');
+    const out = await sshRun(`docker exec ${NODE_CONTAINER} bitcoin-cli -conf=/etc/bitcoin/bitcoin.conf `
+        + `-datadir=/root/.bitcoin/ -rpcwallet=${NODE_WALLET} ${args.join(' ')}`);
+    try { return JSON.parse(out); } catch { return out; }
+}
+
+async function mempoolEntry(txid) {
+    try { return await nodeRead('getmempoolentry', txid); } catch { return null; }
+}
+
+// Hold the venue flock through a read fd for exactly the tunnel's lifetime: stdin EOF ends cat and frees it.
+function remoteHoldScript() {
+    if (!VENUE_LOCK) return 'echo LOCKED; exec timeout 2700 cat >/dev/null';
+    return [
+        `exec 9<"${VENUE_LOCK}" || exit 66`,
+        'i=0',
+        `until flock -n 9; do i=$((i+1)); if [ $i -gt ${LOCK_WAIT_STEPS} ]; then echo GAVEUP; exit 75; fi; echo BUSY; sleep 60; done`,
+        'echo LOCKED',
+        'exec timeout 2700 cat >/dev/null',
+    ].join('\n');
+}
+
+function openVenue() {
+    const forwards = Object.keys(REMOTE_PORTS)
+        .flatMap((name) => ['-L', `127.0.0.1:${LOCAL_PORTS[name]}:127.0.0.1:${REMOTE_PORTS[name]}`]);
+    const child = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15',
+        '-o', 'ConnectTimeout=15', ...forwards, SSH_TARGET, remoteHoldScript()], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const venue = { child, pid: child.pid, exited: false };
+    child.on('exit', () => { venue.exited = true; });
+    log(`venue: ssh tunnel pid ${venue.pid}`);
+    return new Promise((resolve, reject) => {
+        let stderr = '';
+        const timer = setTimeout(() => reject(Object.assign(new Error('venue lock wait timed out'), { venue })),
+            (LOCK_WAIT_STEPS + 2) * 60_000);
+        child.stderr.on('data', (chunk) => { stderr += chunk; });
+        child.stdout.on('data', (chunk) => {
+            for (const line of String(chunk).split('\n').map((s) => s.trim()).filter(Boolean)) {
+                if (line === 'BUSY') log('venue: lock busy, waiting one minute');
+                if (line === 'GAVEUP') { clearTimeout(timer); reject(Object.assign(new Error('venue lock busy for 30 minutes'), { venue })); }
+                if (line === 'LOCKED') { clearTimeout(timer); resolve(venue); }
+            }
+        });
+        child.on('exit', (code) => {
+            clearTimeout(timer);
+            reject(Object.assign(new Error(`ssh tunnel exited ${code}: ${stderr.trim().slice(0, 300)}`), { venue }));
+        });
+    });
+}
+
+async function closeVenue(venue) {
+    if (!venue) return;
+    try { venue.child.stdin.end(); } catch { /* already closed */ }
+    for (let i = 0; i < 20 && !venue.exited; i += 1) await sleep(250);
+    if (!venue.exited && Number.isInteger(venue.pid) && venue.pid > 1) {
+        try { process.kill(venue.pid, 'SIGTERM'); } catch { /* already gone */ }
+    }
+    log(`venue: ssh tunnel pid ${venue.pid} closed`);
+}
+
+async function rpc(name, method, params = {}, timeoutMs = 60_000) {
+    const res = await fetch(`${url(name)}/`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        signal: AbortSignal.timeout(timeoutMs),
+    });
+    const body = await res.json();
+    if (body.error) throw new Error(`${method}: ${JSON.stringify(body.error).slice(0, 300)}`);
+    if (body.result && typeof body.result === 'object' && body.result.error) {
+        throw new Error(`${method}: ${String(body.result.error).slice(0, 300)}`);
+    }
+    return body.result;
+}
+const miner = (method, params) => rpc('miner', method, params);
+const encoderRpc = (method, params) => rpc('encoder', method, params);
+
+async function explorerGet(pathname, timeoutMs = 15_000) {
+    const res = await fetch(`${url('explorer')}/${COIN}/api/${pathname}`, { signal: AbortSignal.timeout(timeoutMs) });
+    let body = null;
+    try { body = await res.json(); } catch { body = null; }
+    return { status: res.status, body };
+}
+
+async function mineOne() {
+    await miner('generate_blocks', { count: 1 });
+    const hash = await nodeRead('getbestblockhash');
+    return nodeRead('getblock', hash, 1);
+}
+
+// Stand in for browser storage, which the envelope commit record needs.
+function memoryStorage() {
+    const store = new Map();
+    return {
+        getItem: (key) => (store.has(String(key)) ? store.get(String(key)) : null),
+        setItem: (key, value) => { store.set(String(key), String(value)); },
+        removeItem: (key) => { store.delete(String(key)); },
+        clear: () => store.clear(),
+        key: (index) => [...store.keys()][index] ?? null,
+        get length() { return store.size; },
+    };
+}
+
+async function loadWallet() {
+    const core = (rel) => import(pathToFileURL(path.join(ROOT, 'packages/core/src', rel)).href);
+    const requireWeb = createRequire(path.join(ROOT, 'packages/web/package.json'));
+    const { XChainSDK } = requireWeb('xchain-sdk');
+    const { defaultRegistry } = await core('registry/index.js');
+    const { SDKRegistry } = await core('sdk/SDKRegistry.js');
+    const { adaptXChainSDK } = await core('sdk/defaultFactory.js');
+    const { submitWithSigner } = await core('sdk/submitWithSigner.js');
+    const rbfPlan = await core('flows/rbfPlan.js');
+    let hostCheck = null;
+    try {
+        const host = await import(pathToFileURL(path.join(ROOT,
+            'packages/extension/src/background/createBackgroundHost.js')).href);
+        if (typeof host.assertReplacementPsbt === 'function') hostCheck = host.assertReplacementPsbt;
+    } catch { hostCheck = null; }
+    if (typeof globalThis.localStorage === 'undefined') globalThis.localStorage = memoryStorage();
+    const chainRegistry = defaultRegistry();
+    const sdkRegistry = new SDKRegistry({
+        chainRegistry,
+        sdkFactory: adaptXChainSDK(XChainSDK),
+        endpointOverrides: {
+            [CHAIN_ID]: { encoderUrl: url('encoder'), explorerUrl: url('explorer'), hubUrl: url('hub') },
+        },
+    });
+    return { chainRegistry, sdkRegistry, sdk: sdkRegistry.get(CHAIN_ID), submitWithSigner, rbfPlan, hostCheck };
+}
+
+function throwaway(sdk) {
+    const kp = sdk.wallet.generateKeyPair();
+    return { wif: kp.wif, publicKey: kp.publicKeyHex, address: sdk.wallet.deriveAddress(kp.publicKeyHex, { type: 'p2wpkh' }) };
+}
+
+// Sign the way SoftwareSigner does, from a throwaway key held only in memory.
+function testSigner(sdk, wallet) {
+    return {
+        kind: 'software',
+        async signPsbt({ psbtHex, signingPaths, reveal, envelopeReveal }) {
+            const inputIndices = (signingPaths || []).map((entry) => entry.inputIndex);
+            const out = envelopeReveal
+                ? sdk.wallet.signEnvelopeRevealPsbt(psbtHex, wallet.wif)
+                : (reveal ? sdk.wallet.signRevealPsbt(psbtHex, wallet.wif)
+                    : sdk.wallet.signPsbt(psbtHex, wallet.wif, { inputIndices }));
+            return { signedPsbtHex: out.psbtHex, txHex: out.txHex, txid: out.txid };
+        },
+    };
+}
+
+async function fundAll(wallets) {
+    for (const wallet of wallets) await miner('send_funds', { address: wallet.address, amount: FUND_BTC });
+    await mineOne();
+    const deadline = Date.now() + 90_000;
+    for (const wallet of wallets) {
+        for (;;) {
+            const got = await encoderRpc('get_utxos', { address: wallet.address });
+            if (Array.isArray(got?.utxos) && got.utxos.length > 0) break;
+            if (Date.now() > deadline) throw new Error(`funding never reached ${wallet.address}`);
+            await sleep(1_000);
+        }
+    }
+}
+
+function sendAction(ctx) {
+    return { action: 'SEND', params: { TICK: SEND_TICK, AMOUNT: '1', DESTINATION: throwaway(ctx.sdk).address } };
+}
+
+function composeOpts(wallet, carrier, rate, rbf) {
+    return {
+        pubkey: wallet.publicKey,
+        sourceAddress: wallet.address,
+        change: wallet.address,
+        encoding: carrier,
+        compressedPubKey: wallet.publicKey,
+        feePerKb: Math.round(rate * 1000),
+        rbf,
+    };
+}
+
+async function proveCarriers(ctx, wallet) {
+    const proven = {};
+    for (const carrier of CARRIERS) {
+        try {
+            const actionString = ctx.sdk.actions.createAction(sendAction(ctx)).actionString;
+            const built = await withTimeout(ctx.sdk.encoder.createTx({
+                data: actionString, ...composeOpts(wallet, carrier, ORIGINAL_RATE, true),
+            }), 60_000, `create_tx ${carrier}`);
+            const reservationId = built?.reservation?.id;
+            let released = 'no reservation';
+            if (reservationId) {
+                const out = await encoderRpc('release_inputs', { reservationId });
+                released = `released ${JSON.stringify(out).slice(0, 80)}`;
+            }
+            proven[carrier] = built?.encoding === carrier;
+            log(`PROVE ${carrier}: encoder built ${built?.encoding}${built?.revealPsbt ? ' with reveal' : ''}; ${released}`);
+        } catch (err) {
+            proven[carrier] = false;
+            log(`PROVE ${carrier}: refused (${String(err.message).slice(0, 200)})`);
+        }
+    }
+    return proven;
+}
+
+async function composeOriginal(ctx, cell) {
+    const { sdk, sdkRegistry, chainRegistry } = ctx;
+    const captured = {};
+    let actionString = null;
+    const actionData = sendAction(ctx);
+    const attempt = async (rate) => {
+        try {
+            await ctx.submitWithSigner({
+                sdkRegistry, chainId: CHAIN_ID, chainRegistry, actionData,
+                encoderOpts: composeOpts(cell.wallet, cell.carrier, rate, cell.mode === 'speedup'),
+                signer: testSigner(sdk, cell.wallet),
+                signingPaths: [{ inputIndex: 0, addressId: 'throwaway' }],
+                onProgress: (step, info) => { if (step === 'encoding' && info?.actionString) actionString = info.actionString; },
+                beforeBroadcast: (txs) => {
+                    Object.assign(captured, txs);
+                    if (cell.commitOnly) throw new CommitOnlyStop('commit only');
+                },
+            });
+        } catch (err) {
+            if (!(err instanceof CommitOnlyStop)) throw err;
+            await sdk.encoder.broadcastTx(captured.signed.txHex);
+        }
+    };
+    try {
+        await withTimeout(attempt(ORIGINAL_RATE), 120_000, 'compose original');
+    } catch (err) {
+        if (!/min relay fee|mempool min fee|insufficient fee/i.test(String(err.message))) throw err;
+        cell.notes.push(`original at ${ORIGINAL_RATE} sat/vB refused (${String(err.message).slice(0, 120)}); retried at ${RETRY_RATE}`);
+        await withTimeout(attempt(RETRY_RATE), 120_000, 'compose original retry');
+    }
+    if (!captured.signed) throw new Error('submitWithSigner returned without a signed transaction');
+    return { actionString, commit: captured.signed, reveal: captured.revealSigned || null };
+}
+
+function dataOutputs(decomposed) {
+    return decomposed.outputs.filter((o) => !o?.address)
+        .map((o) => `${String(o.scriptPubKeyHex || '').toLowerCase()}:${String(o.value)}`);
+}
+
+function signReplacement(ctx, cell, psbtHex, role) {
+    const decomposed = ctx.sdk.wallet.decomposePsbt(psbtHex);
+    const signingPaths = decomposed.inputs.map((_input, inputIndex) => ({ inputIndex, addressId: 'throwaway' }));
+    const isReveal = role === 'reveal';
+    return testSigner(ctx.sdk, cell.wallet).signPsbt({
+        psbtHex, signingPaths,
+        reveal: isReveal && cell.carrier !== 'TAPROOT',
+        envelopeReveal: isReveal && cell.carrier === 'TAPROOT',
+    });
+}
+
+async function speedUp(ctx, cell, target, role) {
+    const { sdk, rbfPlan } = ctx;
+    let stage = 'plan';
+    try {
+        const conflict = sdk.wallet.decomposePsbt(target.signedPsbtHex);
+        const planned = rbfPlan.planSpeedUp({
+            conflict, parentTxid: target.txid, sourceAddress: cell.wallet.address, ownAddresses: [cell.wallet.address],
+            feeRate: TARGET_RATE, transactionBytes: Math.ceil(target.txHex.length / 2), network: sdk.wallet.getBitcoinNetwork(),
+        });
+        if (planned.method !== 'rbf') throw new Error(`planner chose ${planned.method} for an RBF-signalled ${role}`);
+        const plan = planned.plan;
+        stage = 'recover-action';
+        let data = null;
+        if (conflict.outputs.some((o) => o?.scriptType === 'nulldata' || o?.address == null)) {
+            const decoded = sdk.decoder.decodeActionStringFromPsbt(target.signedPsbtHex);
+            data = typeof decoded === 'string' ? decoded : decoded?.actionString;
+            if (decoded?.ok === false || !data) throw new Error('original action could not be recovered from the PSBT');
+        }
+        stage = 'encode';
+        const encoded = await withTimeout(sdk.encoder.createTx({
+            ...(data ? { data } : {}), pubkey: cell.wallet.publicKey, sourceAddress: cell.wallet.address, ...plan.encoderOpts,
+        }), 60_000, 'replacement create_tx');
+        stage = 'final-check';
+        const replacement = sdk.wallet.decomposePsbt(encoded.psbt);
+        const sameInputs = replacement.inputs.length === conflict.inputs.length
+            && replacement.inputs.every((input, i) => input.prevTxHash === conflict.inputs[i].prevTxHash
+                && Number(input.prevTxIndex) === Number(conflict.inputs[i].prevTxIndex));
+        if (!sameInputs) throw new Error('replacement changed the inputs or their order');
+        if (dataOutputs(replacement).join() !== dataOutputs(conflict).join()) {
+            throw new Error('replacement changed a data output');
+        }
+        if (data) {
+            const again = sdk.decoder.decodeActionStringFromPsbt(encoded.psbt);
+            if ((typeof again === 'string' ? again : again?.actionString) !== data) throw new Error('replacement changed the action');
+        }
+        if (ctx.hostCheck) {
+            ctx.hostCheck({ replacement, plan, actionString: data, psbtHex: encoded.psbt,
+                decodeActionStringFromPsbt: (hex) => sdk.decoder.decodeActionStringFromPsbt(hex) });
+        } else {
+            cell.hostCheck = 'host final check not exported';
+        }
+        stage = 'sign';
+        const signed = await signReplacement(ctx, cell, encoded.psbt, role);
+        stage = 'broadcast';
+        await sdk.encoder.broadcastTx(signed.txHex);
+        stage = 'mempool-swap';
+        if (await mempoolEntry(target.txid)) throw new Error('original is still in the mempool');
+        const entry = await mempoolEntry(signed.txid);
+        if (!entry) throw new Error('replacement is not in the mempool');
+        const rate = (Number(entry.fees.base) * 1e8) / Number(entry.vsize);
+        cell.notes.push(`replacement ${rate.toFixed(2)} sat/vB over sigop-adjusted ${entry.vsize} vB`);
+        if (rate + 1e-9 < TARGET_RATE) throw new Error(`replacement pays ${rate.toFixed(2)} sat/vB, under the ${TARGET_RATE} target`);
+        return signed;
+    } catch (err) {
+        throw new StageError(`speedup-${role}:${stage}`, String(err.message).slice(0, 240));
+    }
+}
+
+async function cpfp(ctx, cell, parent) {
+    const { sdk, rbfPlan } = ctx;
+    let stage = 'plan';
+    try {
+        const conflict = sdk.wallet.decomposePsbt(parent.signedPsbtHex);
+        const planned = rbfPlan.planSpeedUp({
+            conflict, parentTxid: parent.txid, sourceAddress: cell.wallet.address, ownAddresses: [cell.wallet.address],
+            feeRate: TARGET_RATE, transactionBytes: Math.ceil(parent.txHex.length / 2), network: sdk.wallet.getBitcoinNetwork(),
+        });
+        if (planned.method !== 'cpfp') throw new Error(`planner chose ${planned.method} for a parent without RBF`);
+        stage = 'encode';
+        const encoded = await withTimeout(sdk.encoder.createTx({
+            pubkey: cell.wallet.publicKey, sourceAddress: cell.wallet.address, ...planned.plan.encoderOpts,
+        }), 60_000, 'child create_tx');
+        stage = 'final-check';
+        const child = sdk.wallet.decomposePsbt(encoded.psbt);
+        if (child.inputs.length !== 1 || child.inputs[0].prevTxHash !== parent.txid) {
+            throw new Error('child does not spend exactly the parent change');
+        }
+        stage = 'sign';
+        const signed = await signReplacement(ctx, cell, encoded.psbt, 'child');
+        stage = 'broadcast';
+        await sdk.encoder.broadcastTx(signed.txHex);
+        stage = 'package-rate';
+        const entry = await mempoolEntry(signed.txid);
+        if (!entry) throw new Error('child is not in the mempool');
+        const pkgRate = (Number(entry.fees.ancestor) * 1e8) / Number(entry.ancestorsize);
+        cell.notes.push(`package ${pkgRate.toFixed(2)} sat/vB over ${entry.ancestorcount} tx and sigop-adjusted ${entry.ancestorsize} vB`);
+        if (pkgRate + 1e-9 < TARGET_RATE) throw new Error(`package pays ${pkgRate.toFixed(2)} sat/vB, under the ${TARGET_RATE} target`);
+        return signed;
+    } catch (err) {
+        throw new StageError(`cpfp:${stage}`, String(err.message).slice(0, 240));
+    }
+}
+
+async function rebuildReveal(ctx, cell, commit, actionString) {
+    const { sdk } = ctx;
+    let stage = 'spend-commit';
+    try {
+        const spend = await withTimeout(sdk.encoder.spendP2sh({
+            pubkey: cell.wallet.publicKey, p2shHash: commit.txid, p2shHex: commit.txHex, data: actionString,
+            encoding: cell.carrier, change: cell.wallet.address, feePerKb: Math.round(TARGET_RATE * 1000),
+        }), 60_000, 'spend_p2sh');
+        stage = 'sign';
+        const signed = await signReplacement(ctx, cell, spend.psbt, 'reveal');
+        stage = 'broadcast';
+        await sdk.encoder.broadcastTx(signed.txHex);
+        return signed;
+    } catch (err) {
+        throw new StageError(`rebuild-reveal:${stage}`, String(err.message).slice(0, 240));
+    }
+}
+
+function failCell(cell, err, stage) {
+    cell.stage = err instanceof StageError ? err.stage : stage;
+    cell.error = String(err.message).slice(0, 240);
+}
+
+async function prepareCell(ctx, cell) {
+    guardBudget(`${cell.carrier} ${cell.label}`);
+    let stage = 'compose';
+    try {
+        const original = await composeOriginal(ctx, cell);
+        cell.builtAt = Date.now();
+        cell.expected = original.actionString;
+        cell.originalTxs = original;
+        cell.actionTx = original.reveal || original.commit;
+        cell.original = cell.commitOnly ? original.commit.txid : cell.actionTx.txid;
+        stage = 'pending';
+        cell.pendingIds = cell.commitOnly ? [original.commit.txid]
+            : [original.commit.txid, ...(original.reveal ? [original.reveal.txid] : [])];
+        for (const txid of cell.pendingIds) {
+            if (!(await mempoolEntry(txid))) throw new Error(`original ${txid} is not pending in the mempool`);
+        }
+        const bumped = cell.commitOnly ? original.commit : cell.actionTx;
+        const signals = ctx.rbfPlan.signalsReplaceability(ctx.sdk.wallet.decomposePsbt(bumped.signedPsbtHex));
+        if (signals !== (cell.mode === 'speedup')) cell.notes.push(`original RBF signal is ${signals} though rbf was ${cell.mode === 'speedup'}`);
+        const entry = await mempoolEntry(bumped.txid);
+        cell.notes.push(`original ${Math.ceil(bumped.txHex.length / 2)} B raw, ${entry.vsize} vB sigop-adjusted, ${((Number(entry.fees.base) * 1e8) / entry.vsize).toFixed(2)} sat/vB`);
+        cell.stage = 'ready';
+    } catch (err) {
+        failCell(cell, err, stage);
+    }
+}
+
+async function bumpCell(ctx, cell) {
+    guardBudget(`${cell.carrier} ${cell.label} bump`);
+    try {
+        const { originalTxs: original, actionTx } = cell;
+        if (cell.mode === 'cpfp') {
+            const child = await cpfp(ctx, cell, actionTx);
+            cell.confirmed = actionTx.txid;
+            cell.expectInBlock = [...cell.pendingIds, child.txid];
+        } else if (cell.commitOnly) {
+            const newCommit = REBUILD_SELFTEST ? original.commit : await speedUp(ctx, cell, original.commit, 'commit');
+            const reveal = await rebuildReveal(ctx, cell, newCommit, original.actionString);
+            cell.confirmed = reveal.txid;
+            cell.expectInBlock = [newCommit.txid, reveal.txid];
+        } else {
+            const replacement = await speedUp(ctx, cell, actionTx, TWO_TX.has(cell.carrier) ? 'reveal' : 'single');
+            cell.confirmed = replacement.txid;
+            cell.expectInBlock = [...(original.reveal ? [original.commit.txid] : []), replacement.txid];
+        }
+        cell.stage = 'mine';
+    } catch (err) {
+        failCell(cell, err, 'bump');
+    }
+}
+
+function checkBlock(cell, block) {
+    const missing = cell.expectInBlock.filter((txid) => !block.tx.includes(txid));
+    if (missing.length) {
+        cell.stage = 'mine';
+        cell.error = `block ${block.height} is missing ${missing.join(',')}`;
+    } else if (cell.mode === 'speedup' && !(cell.commitOnly && REBUILD_SELFTEST) && block.tx.includes(cell.original)) {
+        cell.stage = 'mine';
+        cell.error = 'the replaced original was mined';
+    } else {
+        cell.minedAt = block.height;
+        cell.stage = 'decode';
+    }
+}
+
+function txDataOf(body) {
+    const actions = Array.isArray(body?.actions) ? body.actions : (Array.isArray(body?.data) ? body.data : []);
+    const first = actions[0] || {};
+    return { txData: body?.tx_data ?? first.tx_data ?? first.details?.tx_data ?? null, status: first.status ?? body?.status ?? null };
+}
+
+async function readDecodes(cells) {
+    const waiting = cells.filter((cell) => cell.stage === 'decode');
+    const deadline = Date.now() + DECODE_BUDGET_MS;
+    let lastNudge = Date.now();
+    while (waiting.some((cell) => cell.txData === undefined) && Date.now() < deadline) {
+        for (const cell of waiting.filter((c) => c.txData === undefined)) {
+            try {
+                const { status, body } = await explorerGet(`transaction/${cell.confirmed}/tx_hash`);
+                if (status === 200 && body) {
+                    const read = txDataOf(body);
+                    if (read.txData) { cell.txData = read.txData; cell.actionStatus = read.status; }
+                }
+            } catch { /* still indexing */ }
+        }
+        if (Date.now() - lastNudge > 20_000) {
+            lastNudge = Date.now();
+            try {
+                const { body } = await explorerGet('status');
+                if (Number(body?.decoder_lag_blocks?.[COIN] ?? 0) <= 3) await mineOne();
+            } catch { /* venue status is advisory here */ }
+        }
+        await sleep(3_000);
+    }
+    for (const cell of waiting) {
+        if (cell.txData === undefined) { cell.stage = 'decode:timeout'; cell.error = 'decoder never served the confirmed txid'; continue; }
+        cell.equal = cell.txData === cell.expected;
+        cell.stage = cell.equal ? 'ok' : 'decode:differs';
+        if (!cell.equal) cell.error = `decoded ${cell.txData} but composed ${cell.expected}`;
+    }
+}
+
+async function premint(ctx, cells) {
+    for (const cell of cells) {
+        try {
+            const done = await withTimeout(ctx.submitWithSigner({
+                sdkRegistry: ctx.sdkRegistry, chainId: CHAIN_ID, chainRegistry: ctx.chainRegistry,
+                actionData: { action: 'MINT', params: { TICK: SEND_TICK, AMOUNT: '10' } },
+                encoderOpts: composeOpts(cell.wallet, 'OP_RETURN', 2, false),
+                signer: testSigner(ctx.sdk, cell.wallet),
+                signingPaths: [{ inputIndex: 0, addressId: 'throwaway' }],
+            }), 120_000, 'premint');
+            cell.mintTxid = done.txid;
+        } catch (err) {
+            cell.notes.push(`premint refused (${String(err.message).slice(0, 120)})`);
+        }
+    }
+    await mineOne();
+    const deadline = Date.now() + 90_000;
+    for (const cell of cells.filter((c) => c.mintTxid)) {
+        for (;;) {
+            const got = await encoderRpc('get_utxos', { address: cell.wallet.address });
+            if ((got?.utxos || []).some((u) => u.txid === cell.mintTxid || u.fullTxid === cell.mintTxid)) break;
+            if (Date.now() > deadline) throw new Error(`premint change never confirmed for ${cell.wallet.address}`);
+            await sleep(1_000);
+        }
+    }
+}
+
+async function readMintStatus(cells) {
+    for (const cell of cells.filter((c) => c.mintTxid)) {
+        try {
+            const { body } = await explorerGet(`transaction/${cell.mintTxid}/tx_hash`);
+            cell.notes.push(`premint ${txDataOf(body).status ?? 'unread'}`);
+        } catch { cell.notes.push('premint unread'); }
+    }
+}
+
+function resultLine(cell) {
+    const txData = cell.stage === 'ok' ? 'equal' : (cell.txData ? 'differs' : 'unread');
+    return `RESULT carrier=${cell.carrier} mode=${cell.label} original=${cell.original || '-'} confirmed=${cell.confirmed || '-'} `
+        + `tx_data=${txData} ${cell.stage === 'ok' ? 'PASS' : `FAIL stage=${cell.stage} error="${cell.error || ''}"`}`
+        + `${cell.notes.length ? ` notes="${cell.notes.join('; ')}"` : ''}`
+        + `${cell.hostCheck ? ` host="${cell.hostCheck}"` : ''}${cell.actionStatus ? ` action_status=${cell.actionStatus}` : ''}`;
+}
+
+function planCells(ctx) {
+    const cells = [];
+    for (const carrier of CARRIERS) {
+        for (const mode of MODES) cells.push({ carrier, mode, label: mode, wallet: throwaway(ctx.sdk), notes: [] });
+    }
+    if (COMMIT_BUMP_CARRIER && CARRIERS.includes(COMMIT_BUMP_CARRIER) && TWO_TX.has(COMMIT_BUMP_CARRIER)) {
+        cells.push({ carrier: COMMIT_BUMP_CARRIER, mode: 'speedup', label: REBUILD_SELFTEST ? 'rebuild-selftest' : 'speedup-commit', commitOnly: true,
+            wallet: throwaway(ctx.sdk), notes: [] });
+    }
+    return cells;
+}
+
+async function main() {
+    if (!SSH_TARGET) throw new Error('set XC_REGTEST_SSH to the ssh target of the regtest venue host');
+    if (VENUE_LOCK && !/^\/[A-Za-z0-9._/-]+$/.test(VENUE_LOCK)) throw new Error('XC_REGTEST_VENUE_LOCK must be an absolute path');
+    if (!/^[A-Za-z0-9._-]+$/.test(NODE_CONTAINER) || !/^[A-Za-z0-9_]+$/.test(NODE_WALLET)) throw new Error('node container or wallet name is unsafe');
+    const unknown = CARRIERS.filter((c) => !ALL_CARRIERS.includes(c));
+    if (unknown.length) throw new Error(`unknown carrier ${unknown.join(',')}`);
+
+    const ctx = await loadWallet();
+    log(`wallet: core planners loaded; host final check ${ctx.hostCheck ? 'exported' : 'not exported'}`);
+    let venue = null;
+    let paused = false;
+    const cells = planCells(ctx);
+    try {
+        venue = await openVenue().catch((err) => { venue = err.venue || null; throw err; });
+        log(`venue: ${VENUE_LOCK ? 'lock held' : 'no lock configured'}; tunnel up`);
+        const tip = await nodeRead('getblockcount');
+        const status = await explorerGet('status');
+        log(`venue: node tip ${tip}, explorer tip ${status.body?.chain_tip?.[COIN]}, decoder lag ${status.body?.decoder_lag_blocks?.[COIN]}`);
+        await miner('pause_mining', {});
+        paused = true;
+        const minerStatus = await miner('status', {});
+        if (minerStatus?.mining_paused !== true) throw new Error('miner did not accept pause_mining');
+        const pending = await nodeRead('getrawmempool');
+        if (Array.isArray(pending) && pending.length) {
+            log(`venue: mempool held ${pending.length} tx before the run; mining one block to clear it`);
+            await mineOne();
+        }
+        const prover = throwaway(ctx.sdk);
+        await fundAll([prover, ...cells.map((cell) => cell.wallet)]);
+        log(`venue: funded ${cells.length + 1} throwaway addresses`);
+        if (env.XC_PREMINT !== '0') {
+            await premint(ctx, cells);
+            log(`venue: preminted ${cells.filter((c) => c.mintTxid).length} of ${cells.length} addresses`);
+        }
+        const proven = await proveCarriers(ctx, prover);
+        for (const cell of cells) {
+            if (!proven[cell.carrier]) { cell.stage = 'prove'; cell.error = 'encoder did not build this carrier'; continue; }
+            await prepareCell(ctx, cell);
+            log(`original: ${cell.carrier} ${cell.label} -> ${cell.stage}${cell.error ? ` (${cell.error})` : ''}`);
+        }
+        const pendingCells = cells.filter((cell) => cell.stage === 'ready');
+        const lastBuild = Math.max(0, ...pendingCells.map((cell) => cell.builtAt));
+        const waitMs = lastBuild + RESERVATION_WAIT_MS - Date.now();
+        if (pendingCells.length && waitMs > 0) {
+            log(`venue: waiting ${Math.round(waitMs / 1000)} s for the encoder input reservations to lapse`);
+            await sleep(waitMs);
+        }
+        for (const cell of pendingCells) {
+            await bumpCell(ctx, cell);
+            log(`bump: ${cell.carrier} ${cell.label} -> ${cell.stage}${cell.error ? ` (${cell.error})` : ''}`);
+        }
+        const block = await mineOne();
+        log(`venue: mined block ${block.height} with ${block.tx.length} tx`);
+        for (const cell of pendingCells.filter((c) => c.stage === 'mine')) checkBlock(cell, block);
+        const left = await nodeRead('getrawmempool');
+        if (Array.isArray(left) && left.length) log(`venue: ${left.length} tx still pending after the block`);
+        await readDecodes(cells);
+        await readMintStatus(cells);
+    } finally {
+        if (paused) {
+            try { await miner('continue_mining', {}); log('venue: mining resumed'); } catch (err) { log(`venue: continue_mining FAILED ${err.message}`); }
+        }
+        await closeVenue(venue);
+    }
+    for (const cell of cells) log(resultLine(cell));
+    const passed = cells.filter((cell) => cell.stage === 'ok').length;
+    log(`SUMMARY ${passed} of ${cells.length} cells passed; ${cells.length - passed} failed; `
+        + `${Math.round((Date.now() - started) / 1000)} s`);
+    return passed === cells.length ? 0 : 1;
+}
+
+main().then((code) => { process.exitCode = code; }, (err) => {
+    log(`E2E ERROR: ${err.message}`);
+    process.exitCode = 2;
+});
