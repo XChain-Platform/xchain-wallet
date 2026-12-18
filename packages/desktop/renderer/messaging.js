@@ -509,6 +509,10 @@ export function broadcastSignedTxRequest(opts) {
     return /** @type {any} */ (sendMessage('broadcast.signedTx', opts));
 }
 
+export function broadcastWatcherBundleRequest(opts) {
+    return /** @type {any} */ (sendMessage('broadcast.watcherBundle', opts));
+}
+
 /**
  * §20.5: export this wallet's pairing payload (account-level
  * PUBLIC key material only) for its watcher/signer partner to scan.
@@ -557,6 +561,10 @@ export function signPsbtUserInitiated(opts) {
  */
 export function signPsbtUserInitiatedHw(opts) {
     return /** @type {any} */ (sendMessage('auth.signPsbt.hw', opts));
+}
+
+export function signWatcherBundleRequest(opts) {
+    return /** @type {any} */ (sendMessage('auth.signWatcherBundle', opts));
 }
 
 /**

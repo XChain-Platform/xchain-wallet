@@ -6,7 +6,9 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import React from 'react';
 import { ResultScreen, RESULT_STATES } from '../../../packages/core/src/shared/components/ResultScreen.jsx';
+import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 
 afterEach(() => cleanup());
 
@@ -90,6 +92,44 @@ describe('ResultScreen states', () => {
         expect(buttons.map((b) => b.textContent)).toEqual(['Build Another', 'Done']);
         fireEvent.click(buttons[0]);
         expect(onBuildAnother).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses the picked bundle actions instead of generic result actions', () => {
+        render(
+            <MessagingProvider shell="web" messaging={{
+                getSettings: vi.fn().mockResolvedValue({ fiatCurrency: 'USD', privacy: { priceDataEnabled: false } }),
+            }}>
+            <ResultScreen state="unsigned" result={{
+                chainId: 'bitcoin-mainnet',
+                fromAddress: 'bc1qwatcherexampleexampleexampleexample',
+                bundle: {
+                    chainId: 'bitcoin-mainnet',
+                    carrier: 'P2WSH',
+                    commitPsbtHex: '00',
+                    commitTxid: 'ab'.repeat(32),
+                    revealPsbtHex: '11',
+                    commitFeeSats: 1240,
+                    revealFeeSats: 1860,
+                    carrierOutputSats: 5464,
+                    carrierScripts: ['0020abcd'],
+                    recovery: {},
+                },
+            }}
+            onBuildAnother={() => {}}
+            onDone={() => {}}
+            />
+            </MessagingProvider>,
+        );
+
+        expect(screen.getByTestId('result-screen-notice')).toHaveTextContent('Bundle ready for your signer');
+        expect(screen.getByTestId('result-screen-notice')).toHaveTextContent('Two transactions are ready. Sign the commit, then the reveal. Both are in this bundle.');
+        expect(screen.getByRole('button', { name: /^From\b/ })).toHaveTextContent(/Bitcoin, bc1qwa.*xample/);
+        expect(screen.getByRole('button', { name: /^Bundle\b/ })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('button', { name: 'Copy Bundle' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Save File' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Import Signed Bundle' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Build Another' })).toBe(null);
+        expect(screen.queryByRole('button', { name: 'Done' })).toBe(null);
     });
 
     it('never offers a second signing action in the signed-not-broadcast state', () => {

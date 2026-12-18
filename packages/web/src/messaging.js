@@ -661,6 +661,10 @@ export function signPsbtUserInitiatedHw(opts) {
     return /** @type {any} */ (sendMessage('auth.signPsbt.hw', opts));
 }
 
+export function signWatcherBundleRequest(opts) {
+    return /** @type {any} */ (sendMessage('auth.signWatcherBundle', opts));
+}
+
 /**
  * §20 / G040 FOLLOWUP 1: broadcast a signed transaction.
  *
@@ -669,6 +673,10 @@ export function signPsbtUserInitiatedHw(opts) {
  */
 export function broadcastSignedTxRequest(opts) {
     return /** @type {any} */ (sendMessage('broadcast.signedTx', opts));
+}
+
+export function broadcastWatcherBundleRequest(opts) {
+    return /** @type {any} */ (sendMessage('broadcast.watcherBundle', opts));
 }
 
 /**

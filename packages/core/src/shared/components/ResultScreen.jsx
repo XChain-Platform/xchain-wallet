@@ -41,10 +41,12 @@ import {
 } from '../utils/submitFailureMessage.js';
 import { useToast } from './ToastHost.jsx';
 import { WatcherExport } from './WatcherExport.jsx';
+import { PsbtSignForm } from '../routes/PsbtSignForm.jsx';
 import styles from './ResultScreen.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/screens/g01d.js';
+import '../../i18n/locales/en/screens/g02b.js';
 
 const NOTICE_VARIANT = {
     success: 'success',
@@ -97,25 +99,53 @@ function SignedNotBroadcastScreen({ onDone, title = SIGNED_NOT_BROADCAST_TITLE, 
     );
 }
 
-function UnsignedScreen({ result, onBuildAnother, onSendAnother, onDone, title }) {
+function UnsignedScreen({ result, onBuildAnother, onSendAnother, onDone, title, onTitleChange }) {
     const { announce } = useToast();
-    const heading = title || t('components.watcherResultPanel.unsignedTransactionReadyForSigning');
+    const [importingBundle, setImportingBundle] = useState(false);
+    const bundle = Boolean(result?.bundle);
+    const heading = bundle
+        ? t('screen.WatcherExport.exportBundle', undefined, 'Export Bundle')
+        : title || t('components.watcherResultPanel.unsignedTransactionReadyForSigning');
     useEffect(() => {
+        if (importingBundle) return;
         announce(heading);
-    }, [announce, heading]);
+        onTitleChange?.(heading);
+    }, [announce, heading, importingBundle, onTitleChange]);
     const buildAnother = onBuildAnother || onSendAnother;
+    if (bundle && importingBundle) {
+        return (
+            <PsbtSignForm
+                onBack={() => setImportingBundle(false)}
+                initialWatcherResult={result}
+                onTitleChange={onTitleChange}
+            />
+        );
+    }
     return (
         <>
-            <StatusMessage variant="info" title={heading} testId="result-screen-notice" keepsShellNotice>
-                {t('components.watcherResultPanel.takeThisTransactionToYour')}
+            <StatusMessage
+                variant="info"
+                title={bundle ? t('screen.WatcherExport.bundleReadyTitle', undefined, 'Bundle ready for your signer') : heading}
+                testId="result-screen-notice"
+                keepsShellNotice
+            >
+                {bundle
+                    ? t('screen.WatcherExport.bundleReady', undefined, 'Two transactions are ready. Sign the commit, then the reveal. Both are in this bundle.')
+                    : t('components.watcherResultPanel.takeThisTransactionToYour')}
             </StatusMessage>
             <WatcherExport result={result} />
-            <ActionRow
-                doneLabel={t('common.done')}
-                onDone={onDone}
-                secondaryLabel={t('components.watcherResultPanel.buildAnother')}
-                onSecondary={buildAnother}
-            />
+            {bundle ? (
+                <Button variant="success" block icon={<Icon.UploadIcon />} onClick={() => setImportingBundle(true)}>
+                    {t('screen.WatcherExport.importSignedBundle', undefined, 'Import Signed Bundle')}
+                </Button>
+            ) : (
+                <ActionRow
+                    doneLabel={t('common.done')}
+                    onDone={onDone}
+                    secondaryLabel={t('components.watcherResultPanel.buildAnother')}
+                    onSecondary={buildAnother}
+                />
+            )}
         </>
     );
 }
@@ -151,6 +181,7 @@ export function ResultScreen({
     result,
     onBuildAnother,
     onSendAnother,
+    onTitleChange,
 }) {
     if (state === 'signed-not-broadcast') {
         return <SignedNotBroadcastScreen onDone={onDone} title={title} what={what} unsaved={unsaved} />;
@@ -163,6 +194,7 @@ export function ResultScreen({
                 onSendAnother={onSendAnother}
                 onDone={onDone}
                 title={title}
+                onTitleChange={onTitleChange}
             />
         );
     }

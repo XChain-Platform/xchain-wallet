@@ -34,6 +34,7 @@
 // watcher-composed action passes through, so no form has to know.
 
 import { describe, it, expect, vi } from 'vitest';
+import { Psbt, Transaction } from 'bitcoinjs-lib';
 import { buildActionPsbt, WatcherChunkLaneError } from '../../../packages/core/src/flows/buildActionPsbt.js';
 import { humanizeError } from '../../../packages/core/src/shared/utils/humanizeError.js';
 import { submitFailureMessage, isWatcherChunkLane } from '../../../packages/core/src/shared/utils/submitFailureMessage.js';
@@ -49,7 +50,28 @@ const SOURCE = {
     derivationPath: "m/84'/2'/0'/0/0",
 };
 
+function commitPsbt() {
+    const psbt = new Psbt();
+    psbt.addInput({
+        hash: '11'.repeat(32),
+        index: 0,
+        witnessUtxo: { script: Buffer.from(`0014${'22'.repeat(20)}`, 'hex'), value: 100_000 },
+    });
+    psbt.addOutput({ script: Buffer.from(`0014${'33'.repeat(20)}`, 'hex'), value: 90_000 });
+    return psbt.toHex();
+}
+
+function commitIdentity(psbtHex) {
+    const psbt = Psbt.fromHex(psbtHex);
+    const tx = Transaction.fromBuffer(psbt.data.globalMap.unsignedTx.toBuffer());
+    return { txid: tx.getId(), txHex: tx.toHex() };
+}
+
 function harness(encoding) {
+    const psbt = commitPsbt();
+    const identity = commitIdentity(psbt);
+    const legType = encoding.toUpperCase() === 'P2WSH' ? 'p2wsh' : 'p2sh';
+    const revealPsbt = '70736274ff0101';
     const sdk = {
         actions: {
             createAction: vi.fn(() => ({
@@ -58,7 +80,36 @@ function harness(encoding) {
                 version: 0,
             })),
         },
-        encoder: { createTx: vi.fn(async () => ({ psbt: '70736274ff', encoding })) },
+        encoder: {
+            createTx: vi.fn(async () => ({
+                psbt,
+                encoding,
+                ...(encoding.toUpperCase() === 'TAPROOT'
+                    ? { revealPsbt, envelope: { commitTxid: identity.txid } }
+                    : {}),
+            })),
+            spendP2sh: vi.fn(async () => ({ psbt: revealPsbt, encoding })),
+        },
+        wallet: {
+            decomposePsbt: vi.fn((hex) => hex === psbt
+                ? {
+                    inputs: [{ value: 10_010_000 }],
+                    outputs: [{ scriptType: legType, value: 10_000_000 }],
+                }
+                : {
+                    inputs: [{
+                        prevTxHash: identity.txid,
+                        prevTxIndex: 0,
+                        scriptType: legType,
+                        ...(legType === 'p2sh' ? { redeemScriptHex: '51' } : { witnessScriptHex: '51' }),
+                        value: 10_000_000,
+                    }],
+                    outputs: [
+                        { address: SOURCE.address, value: 1, scriptPubKeyHex: `0014${'33'.repeat(20)}` },
+                        { address: 'rltc1qoracle', value: 5_000_000, scriptPubKeyHex: `0014${'44'.repeat(20)}` },
+                    ],
+                }),
+        },
         explorer: {
             getOracleFeeQuote: vi.fn(async () => ({
                 valid: true, oracleAddress: 'rltc1qoracle', requiredFeeSats: 5000000, belowDust: false,
@@ -86,27 +137,29 @@ function build(encoding) {
     });
 }
 
-describe('the watcher lane refuses an action it can only half-build', () => {
+describe('the watcher lane exports both transactions', () => {
 
-    it('refuses a P2SH encoding rather than exporting a commit with no reveal', async () => {
-        await expect(build('P2SH')).rejects.toThrow(WatcherChunkLaneError);
+    it('returns a versioned P2SH bundle', async () => {
+        const result = await build('P2SH');
+        expect(result.bundle).toMatchObject({ version: 1, carrier: 'P2SH' });
+        expect(result.bundle).toMatchObject({
+            commitFeeSats: 10_000,
+            revealFeeSats: 4_999_999,
+            carrierOutputSats: '10000000',
+        });
+        expect(result.commitPsbtHex).toBe(result.psbtHex);
+        expect(result.revealPsbtHex).toBe('70736274ff0101');
     });
 
-    it('refuses P2WSH the same way', async () => {
-        // The other two-phase encoding. Same shape, same missing reveal.
-        await expect(build('P2WSH')).rejects.toThrow(WatcherChunkLaneError);
+    it('returns a versioned P2WSH bundle', async () => {
+        const result = await build('P2WSH');
+        expect(result.bundle).toMatchObject({ version: 1, carrier: 'P2WSH' });
     });
 
-    it('says what it costs to ignore, and what to do instead', async () => {
-        // The remedy is "compose it from the wallet holding the key", not "try
-        // again" - so the sentence has to carry it, and it has to say that
-        // broadcasting the half anyway spends coin for nothing. A watcher user
-        // who reads "failed" and retries loses money on the retry too.
-        const err = await build('P2SH').catch((e) => e);
-        expect(err.message).toMatch(/wallet holding the key/i);
-        expect(err.message).toMatch(/spend coin into a script that nothing can open/i);
-        expect(err.encoding).toBe('P2SH');
-        expect(err.action).toBe('DISPENSER');
+    it('returns the encoder-built TAPROOT pair', async () => {
+        const result = await build('TAPROOT');
+        expect(result.bundle).toMatchObject({ version: 1, carrier: 'TAPROOT' });
+        expect(result.revealPsbtHex).toBe('70736274ff0101');
     });
 
     it('leaves the single-transaction lane alone', async () => {
@@ -115,15 +168,14 @@ describe('the watcher lane refuses an action it can only half-build', () => {
         // which is exactly what a watcher wallet can export and a signer can
         // sign. Most watcher-composed actions are this.
         const out = await build('OP_RETURN');
-        expect(out.psbtHex).toBe('70736274ff');
+        expect(out.psbtHex).toBe(commitPsbt());
         expect(out.encoding).toBe('OP_RETURN');
+        expect(out.bundle).toBeUndefined();
     });
 
-    it('is case-insensitive about the encoder\'s spelling', async () => {
-        // `isChunkEncoding` upper-cases before comparing, and the encoder has
-        // answered lower-case in this tree's own fixtures ('opreturn'). A guard
-        // that missed 'p2sh' would be no guard at all.
-        await expect(build('p2sh')).rejects.toThrow(WatcherChunkLaneError);
+    it('normalizes the encoder\'s carrier spelling', async () => {
+        const result = await build('p2sh');
+        expect(result.bundle.carrier).toBe('P2SH');
     });
 });
 
