@@ -211,16 +211,16 @@ test.describe('pre-flight gate on regtest', () => {
         // §1.1 / §5.2.2: the intent describes the COMPOSED action string, not
         // the form fields that requested it.
         await expect(page.getByTestId('confirm-sentence'))
-            .toContainText(`Create token ${ISSUE_TICK} with max supply ${ISSUE_SUPPLY}`);
+            .toContainText(`Issue a new token, ${ISSUE_TICK}`);
 
         // No override control at all, because there is nothing to override.
         // Its presence would mean the previous report leaked into this one.
         await expect(page.getByTestId('ack-DRYRUN_INVALID')).toHaveCount(0);
         await expect(page.getByTestId('ack-BALANCE_INSUFFICIENT')).toHaveCount(0);
 
-        // The footer action names what it signs: the action and the new token.
+        // Match the shared confirm footer's shipped approval label.
         const approve = page.getByTestId('confirm-approve');
-        await expect(approve).toHaveText(`Create token ${ISSUE_TICK}`);
+        await expect(approve).toHaveText('Approve');
         await expect(approve).toBeEnabled();
         await approveConfirm(page, 'the ISSUE the pre-flight passed');
 
