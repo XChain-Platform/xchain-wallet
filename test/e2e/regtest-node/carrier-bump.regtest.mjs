@@ -269,7 +269,13 @@ function sendAction(ctx) {
     return { action: 'SEND', params: { TICK: SEND_TICK, AMOUNT: '1', DESTINATION: throwaway(ctx.sdk).address } };
 }
 
-function composeOpts(wallet, carrier, rate, rbf, dust) {
+// Ask for reveal change: a P2WSH reveal carries an own-address output, the other carriers take it as dust.
+function revealFunding(wallet, carrier, sats) {
+    if (!sats) return {};
+    return carrier === 'P2WSH' ? { customOutputs: [{ address: wallet.address, value: sats }] } : { dust: sats };
+}
+
+function composeOpts(wallet, carrier, rate, rbf, revealSats = 0) {
     return {
         pubkey: wallet.publicKey,
         sourceAddress: wallet.address,
@@ -278,7 +284,7 @@ function composeOpts(wallet, carrier, rate, rbf, dust) {
         compressedPubKey: wallet.publicKey,
         feePerKb: Math.round(rate * 1000),
         rbf,
-        ...(dust ? { dust } : {}),
+        ...revealFunding(wallet, carrier, revealSats),
     };
 }
 
@@ -315,7 +321,7 @@ async function composeOriginal(ctx, cell) {
         try {
             await ctx.submitWithSigner({
                 sdkRegistry, chainId: CHAIN_ID, chainRegistry, actionData,
-                encoderOpts: composeOpts(cell.wallet, cell.carrier, rate, cell.mode === 'speedup', cell.dust),
+                encoderOpts: composeOpts(cell.wallet, cell.carrier, rate, cell.mode === 'speedup', cell.revealSats),
                 signer: testSigner(sdk, cell.wallet),
                 signingPaths: [{ inputIndex: 0, addressId: 'throwaway' }],
                 onProgress: (step, info) => { if (step === 'encoding' && info?.actionString) actionString = info.actionString; },
@@ -727,7 +733,7 @@ function planCells(ctx) {
     }
     const twoTx = (carrier) => CARRIERS.includes(carrier) && TWO_TX.has(carrier);
     for (const carrier of FUNDED_REVEAL_CARRIERS.filter(twoTx)) {
-        cells.push({ carrier, mode: 'speedup', label: 'speedup-funded', dust: FUNDED_REVEAL_SATS, expectPath: 'replacement',
+        cells.push({ carrier, mode: 'speedup', label: 'speedup-funded', revealSats: FUNDED_REVEAL_SATS, expectPath: 'replacement',
             wallet: throwaway(ctx.sdk), notes: [] });
     }
     for (const carrier of COMMIT_BUMP_CARRIERS.filter(twoTx)) {

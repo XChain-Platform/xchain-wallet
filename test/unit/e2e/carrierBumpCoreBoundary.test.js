@@ -70,7 +70,7 @@ describe('carrier bump regtest core boundaries', () => {
 
         expect(source).toContain('cell.expectPath && cell.path !== cell.expectPath');
         const plan = section('function planCells', 'const session');
-        expect(plan).toContain("label: 'speedup-funded', dust: FUNDED_REVEAL_SATS, expectPath: 'replacement'");
+        expect(plan).toContain("label: 'speedup-funded', revealSats: FUNDED_REVEAL_SATS, expectPath: 'replacement'");
         expect(plan).toContain("'speedup-commit', commitOnly: true");
     });
 });
