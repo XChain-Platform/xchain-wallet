@@ -196,12 +196,28 @@ describe('tx.replace background route', () => {
         ]));
     });
 
+    it('speeds up a pending issuance without a SEND allowlist', async () => {
+        const h = harness([pending(ORIGINAL, 'original-psbt', {
+            action: 'ISSUE',
+            actionSummary: 'Issue TOKEN',
+            toAddress: null,
+        })]);
+
+        const response = await call(h.host, {});
+
+        expect(response.ok, JSON.stringify(response.error)).toBe(true);
+        expect([...h.rows.values()].find((row) => row.txid === REPLACEMENT)).toMatchObject({
+            action: 'ISSUE',
+            actionSummary: 'Speed up Issue TOKEN',
+        });
+    });
+
     it('cancels entirely to the wallet without reproducing action data', async () => {
         const adsBooking = {
             id: 'pending-aaaa', fiat: '25', currency: 'USD', paid: true, booked: true,
         };
         const h = harness([pending(ORIGINAL, 'original-psbt', { adsBooking })]);
-        const response = await call(h.host, { strategy: 'cancel' });
+        const response = await call(h.host, { strategy: 'cancel', acknowledgeActionLoss: true });
 
         expect(response.ok, JSON.stringify(response.error)).toBe(true);
         expect(h.createTx.mock.calls[0][0]).not.toHaveProperty('data');
@@ -209,6 +225,18 @@ describe('tx.replace background route', () => {
         expect(h.decodeActionStringFromPsbt).not.toHaveBeenCalled();
         expect([...h.rows.values()].find((row) => row.txid === REPLACEMENT)?.adsBooking)
             .toEqual({ ...adsBooking, paid: false });
+    });
+
+    it('refuses an action-dropping cancel without explicit acknowledgement', async () => {
+        const h = harness();
+        const response = await call(h.host, { strategy: 'cancel' });
+
+        expect(response).toMatchObject({
+            ok: false,
+            error: { code: 'ACTION_LOSS_UNACKNOWLEDGED' },
+        });
+        expect(h.createTx).not.toHaveBeenCalled();
+        expect(h.signPsbt).not.toHaveBeenCalled();
     });
 
     it('restores the original payment while replacing the cancel transaction', async () => {
@@ -247,9 +275,37 @@ describe('tx.replace background route', () => {
         const response = await call(h.host, {});
 
         expect(response.ok).toBe(false);
+        expect(response.error).toMatchObject({ code: 'RBF_UNAVAILABLE' });
         expect(response.error.message).toMatch(/did not signal/);
         expect(h.signPsbt).not.toHaveBeenCalled();
         expect(h.broadcastTx).not.toHaveBeenCalled();
+    });
+
+    it('returns RBF_UNAVAILABLE before signing when no wallet change exists', async () => {
+        const h = harness();
+        h.decomposePsbt.mockImplementation((hex) => {
+            if (hex !== 'original-psbt') throw new Error(`unexpected PSBT ${hex}`);
+            return decomposition([
+                { address: null, scriptType: 'nulldata', scriptPubKeyHex: '6a0100', value: 0 },
+                { address: DESTINATION, scriptType: 'p2wpkh', value: 9000 },
+            ]);
+        });
+
+        const response = await call(h.host, {});
+
+        expect(response).toMatchObject({ ok: false, error: { code: 'RBF_UNAVAILABLE' } });
+        expect(response.error.message).toMatch(/no wallet change/);
+        expect(h.signPsbt).not.toHaveBeenCalled();
+    });
+
+    it('returns RBF_UNAVAILABLE before signing when the stored plan is missing', async () => {
+        const h = harness([pending(ORIGINAL, '')]);
+
+        const response = await call(h.host, {});
+
+        expect(response).toMatchObject({ ok: false, error: { code: 'RBF_UNAVAILABLE' } });
+        expect(response.error.message).toMatch(/signing plan is unavailable/);
+        expect(h.signPsbt).not.toHaveBeenCalled();
     });
 
     it('rejects matching address text owned only on another network', async () => {
@@ -443,7 +499,7 @@ describe('tx.replace background route', () => {
         h.broadcastTx.mockRejectedValueOnce(Object.assign(new Error('broadcast failed'), {
             cause: new Error('txn-already-in-mempool'),
         }));
-        const response = await call(h.host, { strategy: 'cancel' });
+        const response = await call(h.host, { strategy: 'cancel', acknowledgeActionLoss: true });
 
         expect(response.ok, JSON.stringify(response.error)).toBe(true);
         const rows = [...h.rows.values()];

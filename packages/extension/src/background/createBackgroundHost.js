@@ -23,6 +23,7 @@
 // radius of any future logging or telemetry bug in the popup layer.
 
 import { schemas } from '@xchain-wallet/core';
+import { Psbt, Transaction } from 'bitcoinjs-lib';
 import {
     hydrateCustomChainsFromSettings,
     reconcileCustomChainsFromSettings,
@@ -93,7 +94,11 @@ import {
     isOriginBlocked,
     removeBlockedOrigin,
 } from '@xchain-wallet/core/flows/blocklist.js';
-import { planRbfReplacement } from '@xchain-wallet/core/flows/rbfPlan.js';
+import { planRbfReplacement, RbfPlanError } from '@xchain-wallet/core/flows/rbfPlan.js';
+import { sigopAdjustedVsize } from '@xchain-wallet/core/flows/txVsize.js';
+import { checkEnvelopeReveal } from '@xchain-wallet/core/flows/envelopeRevealCheck.js';
+import { assertRevealSpendsCommitLegs } from '../../../core/src/sdk/p2shRevealInputs.js';
+import { assertRevealPaysApprovedOutputs } from '../../../core/src/sdk/p2shRevealOutputs.js';
 import { WALLET_VERSION } from '@xchain-wallet/core/buildInfo.js';
 import { sharedListDirectory } from '@xchain-wallet/core/flows/sharedLists.js';
 import { listTickCoinSupport } from '@xchain-wallet/core/flows/listTickCoinSupport.js';
@@ -1425,7 +1430,7 @@ async function retainReplacementPlan(vault, result, fallbackPsbtHex, requestedRb
     return result;
 }
 
-function assertReplacementPsbt({ replacement, plan, actionString, decodeActionStringFromPsbt, psbtHex }) {
+export function assertReplacementPsbt({ replacement, plan, actionString, decodeActionStringFromPsbt, psbtHex }) {
     const exact = (value, label) => {
         if (typeof value === 'bigint' && value >= 0n) return value;
         if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
@@ -1446,60 +1451,207 @@ function assertReplacementPsbt({ replacement, plan, actionString, decodeActionSt
             || Number(got?.prevTxIndex) !== want.vout
             || exact(got?.value, `input ${i}`) !== exact(want.value, `planned input ${i}`)
             || String(got?.scriptPubKeyHex || '').toLowerCase() !== want.scriptPubKey
-            || !Number.isInteger(got?.sequence)
-            || got.sequence >= 0xfffffffe) {
+            || !Number.isInteger(got?.sequence)) {
             throw new Error(`tx.replace: encoder changed replacement input ${i}`);
         }
     }
-
-    const consumed = new Set();
-    for (const wanted of plan.encoderOpts.customOutputs) {
-        const index = replacement.outputs.findIndex((output, candidate) => (
-            !consumed.has(candidate)
-            && output?.address === wanted.address
-            && exact(output?.value, `output ${candidate}`) === exact(wanted.value, 'planned output')
-        ));
-        if (index < 0) throw new Error('tx.replace: encoder changed a replacement payment');
-        consumed.add(index);
-    }
-    let changeTotal = 0n;
-    let changeCount = 0;
-    let carrierCount = 0;
-    for (let i = 0; i < replacement.outputs.length; i += 1) {
-        if (consumed.has(i)) continue;
-        const output = replacement.outputs[i];
-        const value = exact(output?.value, `output ${i}`);
-        const carrier = actionString && value === 0n
-            && String(output?.scriptPubKeyHex || '').toLowerCase().startsWith('6a');
-        if (carrier) {
-            carrierCount += 1;
-            continue;
-        }
-        if (output?.address !== plan.encoderOpts.change) {
-            throw new Error(`tx.replace: encoder added unexpected output ${i}`);
-        }
-        changeCount += 1;
-        changeTotal += value;
+    if (!replacement.inputs.some((input) => input.sequence < 0xfffffffe)) {
+        throw new Error('tx.replace: replacement did not signal replaceability');
     }
 
-    const inputTotal = expectedInputs.reduce((sum, input) => sum + exact(input.value, 'planned input'), 0n);
-    const fixedTotal = plan.encoderOpts.customOutputs
-        .reduce((sum, output) => sum + exact(output.value, 'planned output'), 0n);
-    const expectedChange = inputTotal - fixedTotal - BigInt(plan.replacementFeeSats);
-    const expectedChangeCount = expectedChange > 0n ? 1 : 0;
-    if (changeTotal !== expectedChange || changeCount !== expectedChangeCount) {
-        throw new Error('tx.replace: encoder changed the replacement fee or change amount');
-    }
-    if (actionString) {
-        if (carrierCount !== 1) {
+    const expectedOutputs = plan.replacementOutputs;
+    if (!Array.isArray(expectedOutputs) || replacement.outputs.length !== expectedOutputs.length) {
+        if (actionString && replacement.outputs.length > (expectedOutputs?.length ?? 0)) {
             throw new Error('tx.replace: encoder changed the replacement action carrier');
         }
+        throw new Error('tx.replace: encoder changed a replacement payment');
+    }
+    const fixedIndexes = new Set((plan.fixedOutputs || []).map((output) => output.index));
+    for (let i = 0; i < expectedOutputs.length; i += 1) {
+        const got = replacement.outputs[i];
+        const want = expectedOutputs[i];
+        const gotScript = String(got?.scriptPubKeyHex || got?.scriptPubKey || '').toLowerCase();
+        const wantScript = String(want?.scriptPubKeyHex || want?.scriptPubKey || '').toLowerCase();
+        const scriptChanged = wantScript ? gotScript !== wantScript : got?.address !== want?.address;
+        if (scriptChanged || exact(got?.value, `output ${i}`) !== exact(want?.value, `planned output ${i}`)) {
+            const label = fixedIndexes.has(i) ? `fixed output ${i}` : 'replacement fee or change output';
+            throw new Error(`tx.replace: encoder changed ${label}`);
+        }
+    }
+    if (actionString) {
         const decoded = decodeActionStringFromPsbt(psbtHex);
         const encodedAction = typeof decoded === 'string' ? decoded : decoded?.actionString;
         if (decoded?.ok === false || encodedAction !== actionString) {
             throw new Error('tx.replace: encoder changed the replacement action');
         }
     }
+}
+
+function unsignedTxOf(psbt) {
+    return psbt?.data?.globalMap?.unsignedTx?.tx ?? null;
+}
+
+function unsignedInputData(input) {
+    const copy = { ...input };
+    delete copy.partialSig;
+    delete copy.finalScriptSig;
+    delete copy.finalScriptWitness;
+    delete copy.tapKeySig;
+    delete copy.tapScriptSig;
+    return copy;
+}
+
+export function replacementPsbtFromPlan({ conflictPsbtHex, templatePsbtHex, plan, network }) {
+    const conflict = Psbt.fromHex(conflictPsbtHex, { network });
+    const template = Psbt.fromHex(templatePsbtHex, { network });
+    const templateTx = unsignedTxOf(template);
+    const result = new Psbt({ network });
+    if (templateTx) {
+        result.setVersion(templateTx.version);
+        result.setLocktime(templateTx.locktime);
+    }
+    conflict.txInputs.forEach((input, index) => {
+        result.addInput({
+            hash: Buffer.from(input.hash),
+            index: input.index,
+            sequence: input.sequence,
+            ...unsignedInputData(conflict.data.inputs[index]),
+        });
+    });
+    plan.replacementOutputs.forEach((output, index) => {
+        const scriptHex = output.scriptPubKeyHex || output.scriptPubKey;
+        if (typeof scriptHex !== 'string' || !/^(?:[0-9a-f]{2})+$/i.test(scriptHex)) {
+            throw new Error(`tx.replace: fixed output ${index} has no reproducible script`);
+        }
+        result.addOutput({
+            script: Buffer.from(scriptHex, 'hex'),
+            value: Number(output.value),
+            ...(template.data.outputs[index] || {}),
+        });
+    });
+    return result.toHex();
+}
+
+export function rebuildRevealPsbt({
+    revealPsbtHex, replacementCommitTxid, replacementCommitTxHex, network,
+}) {
+    const reveal = Psbt.fromHex(revealPsbtHex, { network });
+    const revealTx = unsignedTxOf(reveal);
+    const result = new Psbt({ network });
+    if (revealTx) {
+        result.setVersion(revealTx.version);
+        result.setLocktime(revealTx.locktime);
+    }
+    reveal.txInputs.forEach((input, index) => {
+        const data = unsignedInputData(reveal.data.inputs[index]);
+        if (replacementCommitTxHex && data.nonWitnessUtxo) {
+            data.nonWitnessUtxo = Buffer.from(replacementCommitTxHex, 'hex');
+        }
+        result.addInput({
+            hash: replacementCommitTxid,
+            index: input.index,
+            sequence: input.sequence,
+            ...data,
+        });
+    });
+    reveal.txOutputs.forEach((output, index) => {
+        result.addOutput({
+            script: Buffer.from(output.script),
+            value: output.value,
+            ...(reveal.data.outputs[index] || {}),
+        });
+    });
+    return result.toHex();
+}
+
+function taprootCarrierFingerprint(psbtHex, network) {
+    const psbt = Psbt.fromHex(psbtHex, { network });
+    const hex = (value) => (value ? Buffer.from(value).toString('hex') : null);
+    return psbt.data.inputs.map((input) => ({
+        tapInternalKey: hex(input.tapInternalKey),
+        tapMerkleRoot: hex(input.tapMerkleRoot),
+        tapLeafScript: (input.tapLeafScript || []).map((leaf) => ({
+            leafVersion: leaf.leafVersion,
+            script: hex(leaf.script),
+            controlBlock: hex(leaf.controlBlock),
+        })),
+    }));
+}
+
+function assertTaprootCarrierUnchanged(originalPsbtHex, replacementPsbtHex, network) {
+    const original = JSON.stringify(taprootCarrierFingerprint(originalPsbtHex, network));
+    const replacement = JSON.stringify(taprootCarrierFingerprint(replacementPsbtHex, network));
+    if (original !== replacement) throw new Error('tx.replace: rebuilt reveal changed its Taproot carrier');
+}
+
+function assertStoredRevealReplacement({
+    carrier,
+    sdk,
+    commitPsbtHex,
+    commitTxid,
+    commitTxHex = '',
+    originalRevealPsbtHex,
+    replacementRevealPsbtHex,
+    ownAddresses,
+    chainId,
+    network,
+    networkName,
+}) {
+    const commit = sdk.wallet.decomposePsbt(commitPsbtHex);
+    const reveal = sdk.wallet.decomposePsbt(replacementRevealPsbtHex);
+    if (carrier === 'P2SH' || carrier === 'P2WSH') {
+        const originalReveal = sdk.wallet.decomposePsbt(originalRevealPsbtHex);
+        const own = new Set(ownAddresses);
+        const deferredOutputs = originalReveal.outputs
+            .filter((output) => output?.address && !own.has(output.address))
+            .map((output) => ({ address: output.address, value: output.value }));
+        assertRevealSpendsCommitLegs({
+            decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
+            revealPsbtHex: replacementRevealPsbtHex,
+            phase1Outputs: commit.outputs,
+            phase1Txid: commitTxid,
+            phase1TxHex: commitTxHex,
+            chainId,
+            encoding: carrier,
+        });
+        assertRevealPaysApprovedOutputs({
+            decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
+            revealPsbtHex: replacementRevealPsbtHex,
+            deferredOutputs,
+            ownAddresses: own,
+            phase1Txid: commitTxid,
+            phase1TxHex: commitTxHex,
+            chainId,
+            encoding: carrier,
+        });
+        return;
+    }
+    if (carrier !== 'TAPROOT') return;
+    assertTaprootCarrierUnchanged(originalRevealPsbtHex, replacementRevealPsbtHex, network);
+    const decoded = sdk.decoder?.decodeActionFromPsbt?.(replacementRevealPsbtHex);
+    const action = typeof decoded === 'string' ? decoded : decoded?.actionString;
+    const input = reveal.inputs[0];
+    const funded = commit.outputs[input?.prevTxIndex];
+    const verdict = checkEnvelopeReveal({
+        commit,
+        reveal,
+        envelope: {
+            commitTxid,
+            commitVout: input?.prevTxIndex,
+            commitValue: funded?.value,
+            commitAddress: funded?.address,
+        },
+        ownAddresses,
+        actionString: action,
+        decodeRevealAction: () => sdk.decoder.decodeActionFromPsbt(replacementRevealPsbtHex),
+        rawData: null,
+        revealPsbt: replacementRevealPsbtHex,
+        network: networkName,
+        assertEnvelopeCarrierBinding: () => {
+            assertTaprootCarrierUnchanged(originalRevealPsbtHex, replacementRevealPsbtHex, network);
+        },
+    });
+    if (!verdict.ok) throw new Error(`tx.replace: rebuilt reveal was refused (${verdict.reason})`);
 }
 
 const NETWORK_SWITCH_CANCEL_REASON = 'Network changed, request cancelled';
@@ -4782,7 +4934,8 @@ export function createBackgroundHost(deps) {
         const records = await vault.pendingTxs.list();
         const lowerHash = (value) => String(value || '').toLowerCase();
         const recordFor = (txid) => records.find((record) => (
-            lowerHash(record?.txid) === lowerHash(txid)
+            (lowerHash(record?.txid) === lowerHash(txid)
+                || lowerHash(record?.commitTxid) === lowerHash(txid))
             && record.chain === descriptor.coin
             && record.network === descriptor.networkKind
             && walletAddresses.some((address) => (
@@ -4799,16 +4952,33 @@ export function createBackgroundHost(deps) {
         if (!['broadcast', 'broadcasting'].includes(conflictRecord.status)) {
             throw new Error('tx.replace: transaction is no longer replaceable');
         }
+        if (strategy === 'cancel' && conflictRecord.action && req?.acknowledgeActionLoss !== true) {
+            const refusal = new Error('tx.replace: cancelling this transaction would remove its XChain action');
+            refusal.code = 'ACTION_LOSS_UNACKNOWLEDGED';
+            throw refusal;
+        }
         if (conflictRecord.rbf !== true) {
-            throw new Error('tx.replace: transaction did not signal replaceability');
+            const refusal = new Error('tx.replace: transaction did not signal replaceability');
+            refusal.code = 'RBF_UNAVAILABLE';
+            throw refusal;
         }
         const templateRecord = strategy === 'restore' ? recordFor(req.restoreTxHash) : conflictRecord;
         if (!templateRecord) throw new Error('tx.replace: restore transaction is not available in this wallet');
-        if (typeof conflictRecord.psbtHex !== 'string' || !conflictRecord.psbtHex) {
-            throw new Error('tx.replace: original signing plan is unavailable');
+        const replacingCommit = strategy === 'speedup'
+            && lowerHash(conflictRecord.commitTxid) === lowerHash(originalTxHash)
+            && typeof conflictRecord.commitPsbtHex === 'string'
+            && typeof conflictRecord.revealPsbtHex === 'string';
+        const conflictPsbtHex = replacingCommit ? conflictRecord.commitPsbtHex : conflictRecord.psbtHex;
+        const templatePsbtHex = strategy === 'restore' ? templateRecord.psbtHex : conflictPsbtHex;
+        if (typeof conflictPsbtHex !== 'string' || !conflictPsbtHex) {
+            const refusal = new Error('tx.replace: original signing plan is unavailable');
+            if (strategy === 'speedup') refusal.code = 'RBF_UNAVAILABLE';
+            throw refusal;
         }
-        if (typeof templateRecord.psbtHex !== 'string' || !templateRecord.psbtHex) {
-            throw new Error('tx.replace: restore signing plan is unavailable');
+        if (typeof templatePsbtHex !== 'string' || !templatePsbtHex) {
+            const refusal = new Error('tx.replace: restore signing plan is unavailable');
+            if (strategy === 'speedup') refusal.code = 'RBF_UNAVAILABLE';
+            throw refusal;
         }
 
         const source = walletAddresses.find((address) => (
@@ -4819,20 +4989,42 @@ export function createBackgroundHost(deps) {
         if (!source || typeof source.publicKey !== 'string' || !source.publicKey) {
             throw new Error('tx.replace: source address is not signable by this wallet');
         }
-        const conflict = sdk.wallet.decomposePsbt(conflictRecord.psbtHex);
-        const template = sdk.wallet.decomposePsbt(templateRecord.psbtHex);
-        const transactionBytes = typeof conflictRecord.txHex === 'string' && conflictRecord.txHex
-            ? Math.ceil(conflictRecord.txHex.length / 2)
-            : 10 + (conflict.inputs.length * 148) + (conflict.outputs.length * 34);
-        const plan = planRbfReplacement({
-            strategy,
-            conflict,
-            template,
-            sourceAddress: source.address,
-            ownAddresses: walletAddresses.map((address) => address.address),
-            feeRate: req?.feeRate,
-            transactionBytes,
-        });
+        const conflict = sdk.wallet.decomposePsbt(conflictPsbtHex);
+        const template = sdk.wallet.decomposePsbt(templatePsbtHex);
+        let transaction = null;
+        let prevouts = null;
+        let transactionBytes = 10 + (conflict.inputs.length * 148) + (conflict.outputs.length * 34);
+        try {
+            transaction = replacingCommit
+                ? unsignedTxOf(Psbt.fromHex(conflictPsbtHex))
+                : Transaction.fromHex(conflictRecord.txHex);
+            prevouts = conflict.inputs.map((input) => ({
+                script: Buffer.from(input.scriptPubKeyHex, 'hex'),
+                value: Number(input.value),
+            }));
+            transactionBytes = Math.max(transactionBytes, sigopAdjustedVsize(transaction, prevouts));
+        } catch {
+            transaction = null;
+            prevouts = null;
+        }
+        let plan;
+        try {
+            plan = planRbfReplacement({
+                strategy,
+                conflict,
+                template,
+                sourceAddress: source.address,
+                ownAddresses: walletAddresses.map((address) => address.address),
+                feeRate: req?.feeRate,
+                transactionBytes,
+                transaction,
+                prevouts,
+            });
+        } catch (err) {
+            if (strategy !== 'speedup' || !(err instanceof RbfPlanError)) throw err;
+            err.code = 'RBF_UNAVAILABLE';
+            throw err;
+        }
         const coinAmount = (value) => {
             const amount = BigInt(value);
             const whole = amount / 100000000n;
@@ -4863,11 +5055,11 @@ export function createBackgroundHost(deps) {
             const carriesData = template.outputs.some((output) => (
                 output?.scriptType === 'nulldata' || output?.address == null
             ));
-            if (carriesData) {
+            if (carriesData && !conflictRecord.carrier) {
                 if (typeof sdk?.decoder?.decodeActionStringFromPsbt !== 'function') {
                     throw new Error(`tx.replace: SDK for "${chainId}" cannot recover the original action`);
                 }
-                const decoded = sdk.decoder.decodeActionStringFromPsbt(templateRecord.psbtHex);
+                const decoded = sdk.decoder.decodeActionStringFromPsbt(templatePsbtHex);
                 actionString = typeof decoded === 'string' ? decoded : decoded?.actionString;
                 if (decoded?.ok === false || typeof actionString !== 'string' || !actionString) {
                     throw new Error('tx.replace: original action could not be recovered');
@@ -4883,16 +5075,44 @@ export function createBackgroundHost(deps) {
             signerPool,
         });
         if (!signer) throw new Error('tx.replace: wallet must be unlocked before replacing a transaction');
-        const encoded = await sdk.encoder.createTx({
-            ...(actionString ? { data: actionString } : {}),
-            pubkey: source.publicKey,
-            sourceAddress: source.address,
-            ...plan.encoderOpts,
-            ...(schemas.isDeviceAddressSource(source.source) ? { attachPrevTx: true } : {}),
-        });
+        const network = typeof sdk.wallet.getBitcoinNetwork === 'function'
+            ? sdk.wallet.getBitcoinNetwork()
+            : undefined;
+        let encoded;
+        if (strategy !== 'cancel') {
+            try {
+                encoded = {
+                    psbt: replacementPsbtFromPlan({
+                        conflictPsbtHex,
+                        templatePsbtHex,
+                        plan,
+                        network,
+                    }),
+                    encoding: conflictRecord.carrier ?? null,
+                };
+            } catch (err) {
+                const hasOpaqueFixedOutput = plan.fixedOutputs.some((output) => (
+                    !output.address && !String(output.scriptPubKey || '').startsWith('6a')
+                ));
+                if (hasOpaqueFixedOutput) {
+                    err.code = 'RBF_UNAVAILABLE';
+                    throw err;
+                }
+            }
+        }
+        if (!encoded) {
+            encoded = await sdk.encoder.createTx({
+                ...(actionString ? { data: actionString } : {}),
+                pubkey: source.publicKey,
+                sourceAddress: source.address,
+                ...plan.encoderOpts,
+                ...(schemas.isDeviceAddressSource(source.source) ? { attachPrevTx: true } : {}),
+            });
+        }
         if (typeof encoded?.psbt !== 'string' || !encoded.psbt) {
             throw new Error('tx.replace: encoder did not return a PSBT');
         }
+        const carrier = conflictRecord.carrier ?? encoded.encoding ?? null;
         const replacement = sdk.wallet.decomposePsbt(encoded.psbt);
         assertReplacementPsbt({
             replacement,
@@ -4901,6 +5121,25 @@ export function createBackgroundHost(deps) {
             decodeActionStringFromPsbt: (psbtHex) => sdk.decoder.decodeActionStringFromPsbt(psbtHex),
             psbtHex: encoded.psbt,
         });
+        if (!replacingCommit && ['P2SH', 'P2WSH', 'TAPROOT'].includes(carrier)) {
+            if (!conflictRecord.commitPsbtHex || !conflictRecord.commitTxid || !conflictRecord.revealPsbtHex) {
+                const refusal = new Error('tx.replace: two-transaction signing plan is unavailable');
+                refusal.code = 'RBF_UNAVAILABLE';
+                throw refusal;
+            }
+            assertStoredRevealReplacement({
+                carrier,
+                sdk,
+                commitPsbtHex: conflictRecord.commitPsbtHex,
+                commitTxid: conflictRecord.commitTxid,
+                originalRevealPsbtHex: conflictRecord.revealPsbtHex,
+                replacementRevealPsbtHex: encoded.psbt,
+                ownAddresses: walletAddresses.map((address) => address.address),
+                chainId,
+                network,
+                networkName: descriptor.networkKind,
+            });
+        }
         const signingSource = typeof source.derivationPath === 'string' && source.derivationPath
             ? { path: source.derivationPath }
             : { addressId: source.id };
@@ -4908,18 +5147,71 @@ export function createBackgroundHost(deps) {
             inputIndex,
             ...signingSource,
         }));
-        const signed = await signPsbtFlow({
-            vault,
-            walletId,
-            signer,
-            chainRegistry,
-            sdkRegistry,
-            chainId,
-            psbtHex: encoded.psbt,
-            signingPaths,
-        });
+        const revealFlags = !replacingCommit && carrier === 'TAPROOT'
+            ? { envelopeReveal: true }
+            : (!replacingCommit && (carrier === 'P2SH' || carrier === 'P2WSH') ? { reveal: true } : {});
+        let signed;
+        if (Object.keys(revealFlags).length > 0) {
+            flows.assertSigningAllowed();
+            signed = await signer.signPsbt({
+                psbtHex: encoded.psbt,
+                chainId,
+                signingPaths,
+                ...revealFlags,
+            });
+        } else {
+            signed = await signPsbtFlow({
+                vault,
+                walletId,
+                signer,
+                chainRegistry,
+                sdkRegistry,
+                chainId,
+                psbtHex: encoded.psbt,
+                signingPaths,
+            });
+        }
         if (typeof signed?.txHex !== 'string' || !signed.txHex || typeof signed?.txid !== 'string' || !signed.txid) {
             throw new Error('tx.replace: signer did not return a complete transaction');
+        }
+        let rebuiltRevealPsbtHex = null;
+        let revealSigned = null;
+        if (replacingCommit) {
+            rebuiltRevealPsbtHex = rebuildRevealPsbt({
+                revealPsbtHex: conflictRecord.revealPsbtHex,
+                replacementCommitTxid: signed.txid,
+                replacementCommitTxHex: signed.txHex,
+                network,
+            });
+            const reveal = sdk.wallet.decomposePsbt(rebuiltRevealPsbtHex);
+            assertStoredRevealReplacement({
+                carrier,
+                sdk,
+                commitPsbtHex: encoded.psbt,
+                commitTxid: signed.txid,
+                commitTxHex: signed.txHex,
+                originalRevealPsbtHex: conflictRecord.revealPsbtHex,
+                replacementRevealPsbtHex: rebuiltRevealPsbtHex,
+                ownAddresses: walletAddresses.map((address) => address.address),
+                chainId,
+                network,
+                networkName: descriptor.networkKind,
+            });
+            const revealPaths = reveal.inputs.map((_input, inputIndex) => ({
+                inputIndex,
+                ...signingSource,
+            }));
+            flows.assertSigningAllowed();
+            revealSigned = await signer.signPsbt({
+                psbtHex: rebuiltRevealPsbtHex,
+                chainId,
+                signingPaths: revealPaths,
+                ...(carrier === 'TAPROOT' ? { envelopeReveal: true } : { reveal: true }),
+            });
+            if (typeof revealSigned?.txHex !== 'string' || !revealSigned.txHex
+                || typeof revealSigned?.txid !== 'string' || !revealSigned.txid) {
+                throw new Error('tx.replace: signer did not return a complete rebuilt reveal');
+            }
         }
         // The freeze and active network are checked again once the signer
         // returns: a hardware prompt can hold the sign open while either
@@ -4939,6 +5231,18 @@ export function createBackgroundHost(deps) {
                 : `${strategy === 'restore' ? 'Restore' : 'Speed up'} ${templateRecord.actionSummary}`,
             psbtHex: encoded.psbt,
             rbf: true,
+            ...(carrier ? { carrier } : {}),
+            ...(!replacingCommit && ['P2SH', 'P2WSH', 'TAPROOT'].includes(carrier)
+                && conflictRecord.commitPsbtHex && conflictRecord.commitTxid ? {
+                    commitPsbtHex: conflictRecord.commitPsbtHex,
+                    commitTxid: conflictRecord.commitTxid,
+                    revealPsbtHex: encoded.psbt,
+                } : {}),
+            ...(revealSigned ? {
+                commitPsbtHex: encoded.psbt,
+                commitTxid: signed.txid,
+                revealPsbtHex: rebuiltRevealPsbtHex,
+            } : {}),
         });
         // Name the original on the record from the first write, so a queue rebuilt
         // from the vault alone can still retire it when this replacement lands.
@@ -4948,6 +5252,10 @@ export function createBackgroundHost(deps) {
             txid: signed.txid,
             txHex: signed.txHex,
             rbfReplacesPendingTxId: conflictRecord.id,
+            ...(revealSigned ? {
+                revealTxHex: revealSigned.txHex,
+                revealTxid: revealSigned.txid,
+            } : {}),
             ...(templateRecord.adsBooking ? {
                 adsBooking: {
                     ...templateRecord.adsBooking,
@@ -5005,7 +5313,7 @@ export function createBackgroundHost(deps) {
             }
             broadcast = signed.txid;
         }
-        const replacementTxHash = typeof broadcast === 'string'
+        let replacementTxHash = typeof broadcast === 'string'
             ? broadcast
             : (broadcast?.txid ?? broadcast?.tx_hash ?? null);
         // A resolved broadcast with no txid, or another one, most likely still put these bytes on a
@@ -5022,6 +5330,55 @@ export function createBackgroundHost(deps) {
             uncertain.name = flows.BROADCAST_FAILED_TRANSIENT_NAME;
             throw uncertain;
         }
+        if (revealSigned) {
+            const revealPending = {
+                ...pending,
+                commitLanded: true,
+                commitTxid: signed.txid,
+                txid: revealSigned.txid,
+                txHex: revealSigned.txHex,
+            };
+            let revealBroadcast;
+            try {
+                revealBroadcast = await sdk.encoder.broadcastTx(revealSigned.txHex);
+            } catch (err) {
+                if (!flows.isAlreadyOnNetworkRejection(err)) {
+                    const failure = err?.message ? String(err.message) : String(err);
+                    await vault.pendingTxs.put({ ...revealPending, status: 'queued', error: failure });
+                    await queueReplacementBytes(vault, walletId, {
+                        chainId,
+                        signed: revealSigned,
+                        pending: revealPending,
+                        conflictRecord,
+                        error: failure,
+                    });
+                    if (err && typeof err === 'object') {
+                        try { err.name = flows.BROADCAST_FAILED_TRANSIENT_NAME; } catch { /* keep immutable error */ }
+                    }
+                    throw err;
+                }
+                revealBroadcast = revealSigned.txid;
+            }
+            const revealHash = typeof revealBroadcast === 'string'
+                ? revealBroadcast
+                : (revealBroadcast?.txid ?? revealBroadcast?.tx_hash ?? null);
+            if (lowerHash(revealHash) !== lowerHash(revealSigned.txid)) {
+                const reason = 'rebuilt reveal broadcast txid did not match signed transaction';
+                await vault.pendingTxs.put({ ...revealPending, status: 'queued', error: reason });
+                await queueReplacementBytes(vault, walletId, {
+                    chainId,
+                    signed: revealSigned,
+                    pending: revealPending,
+                    conflictRecord,
+                    error: reason,
+                });
+                const uncertain = new Error(`tx.replace: ${reason}`);
+                uncertain.name = flows.BROADCAST_FAILED_TRANSIENT_NAME;
+                throw uncertain;
+            }
+            pending = revealPending;
+            replacementTxHash = revealSigned.txid;
+        }
 
         const broadcastedAt = new Date().toISOString();
         // The bytes are on the network: a refused vault write is journaled, never thrown,
@@ -5029,6 +5386,11 @@ export function createBackgroundHost(deps) {
         await settleOrJournalPatch(vault, walletId, pending.id, {
             status: 'broadcast',
             txid: replacementTxHash,
+            ...(revealSigned ? {
+                txHex: revealSigned.txHex,
+                commitLanded: true,
+                commitTxid: signed.txid,
+            } : {}),
             broadcastAt: broadcastedAt,
             error: null,
         });

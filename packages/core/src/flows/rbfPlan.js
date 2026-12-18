@@ -9,6 +9,11 @@
 // contact legal@dankest.llc.
 
 import { planCpfpChild } from './cpfpPlan.js';
+import {
+    estimateSigopAdjustedVsize,
+    sigopAdjustedVsize,
+    sigopCost,
+} from './txVsize.js';
 
 export class RbfPlanError extends Error {
     constructor(message) {
@@ -67,7 +72,7 @@ function txShape(value, label) {
         address: typeof output?.address === 'string' && output.address ? output.address : null,
         value: sats(output?.value, `${label}.outputs[${index}].value`),
         scriptType: String(output?.scriptType || '').toLowerCase(),
-        scriptPubKey: String(output?.scriptPubKeyHex || '').toLowerCase(),
+        scriptPubKey: String(output?.scriptPubKeyHex || output?.scriptPubKey || '').toLowerCase(),
     }));
     return { inputs, outputs };
 }
@@ -83,8 +88,17 @@ function sameOutpoints(left, right) {
     ));
 }
 
-function replacementFee({ originalFee, feeRate, transactionBytes }) {
-    const bytes = Number(transactionBytes);
+function replacementFee({ originalFee, feeRate, transactionBytes, transaction, prevouts }) {
+    let bytes = Number(transactionBytes);
+    if (transaction) {
+        const cost = sigopCost(transaction, prevouts);
+        bytes = Math.max(
+            sigopAdjustedVsize(transaction, prevouts),
+            estimateSigopAdjustedVsize({ weight: transaction.weight(), sigopCost: cost }),
+        );
+    } else if (Number.isSafeInteger(bytes) && bytes > 0) {
+        bytes = estimateSigopAdjustedVsize({ weight: bytes * 4, sigopCost: 0 });
+    }
     const byteIncrement = Number.isSafeInteger(bytes) && bytes > 0 ? BigInt(bytes) : 0n;
     const proportional = originalFee / 4n;
     const increment = proportional > DEFAULT_INCREMENT_SATS
@@ -129,6 +143,8 @@ function wireAmount(value) {
  * @param {string[]} [opts.ownAddresses]
  * @param {string|number} [opts.feeRate]
  * @param {number} [opts.transactionBytes]
+ * @param {object} [opts.transaction]
+ * @param {Array<{script: Uint8Array, value: number}>} [opts.prevouts]
  * @returns {{ encoderOpts: object, originalFeeSats: string, replacementFeeSats: string, feeIncreaseSats: string }}
  */
 export function planRbfReplacement({
@@ -139,6 +155,8 @@ export function planRbfReplacement({
     ownAddresses = [sourceAddress],
     feeRate,
     transactionBytes,
+    transaction,
+    prevouts,
 } = {}) {
     if (!['speedup', 'cancel', 'restore'].includes(strategy)) {
         throw new RbfPlanError(`planRbfReplacement: unknown strategy "${String(strategy)}"`);
@@ -162,7 +180,7 @@ export function planRbfReplacement({
         throw new RbfPlanError('planRbfReplacement: conflict transaction has no readable positive fee');
     }
     const originalFee = inputTotal - outputTotal;
-    const fee = replacementFee({ originalFee, feeRate, transactionBytes });
+    const fee = replacementFee({ originalFee, feeRate, transactionBytes, transaction, prevouts });
     if (fee >= inputTotal) {
         throw new RbfPlanError('planRbfReplacement: replacement fee consumes every input');
     }
@@ -172,12 +190,16 @@ export function planRbfReplacement({
     }));
     let customOutputs;
     let change = sourceAddress;
+    let changeIndex = null;
+    let fixedOutputs = [];
+    let replacementOutputs = [];
     if (strategy === 'cancel') {
         customOutputs = [{ address: sourceAddress, value: wireAmount(inputTotal - fee) }];
+        replacementOutputs = [{ address: sourceAddress, value: wireAmount(inputTotal - fee) }];
     } else {
         const owned = new Set(Array.isArray(ownAddresses) ? ownAddresses.filter(Boolean) : []);
         owned.add(sourceAddress);
-        let changeIndex = -1;
+        changeIndex = -1;
         for (let i = templateTx.outputs.length - 1; i >= 0; i -= 1) {
             if (owned.has(templateTx.outputs[i].address)) {
                 changeIndex = i;
@@ -188,17 +210,36 @@ export function planRbfReplacement({
         if (changeIndex < 0) {
             throw new RbfPlanError('planRbfReplacement: template has no wallet change output to fund the fee bump');
         }
-        customOutputs = templateTx.outputs.flatMap((output, index) => {
-            if (index === changeIndex) return [];
-            if (output.address) return [{ address: output.address, value: wireAmount(output.value) }];
-            if (output.value === 0n
-                && (output.scriptType === 'nulldata' || output.scriptPubKey.startsWith('6a'))) return [];
-            throw new RbfPlanError(`planRbfReplacement: template output ${index} cannot be reproduced safely`);
-        });
-        const fixedOutputs = sumValues(templateTx.outputs.filter((_output, index) => index !== changeIndex));
-        if (fixedOutputs + fee > inputTotal) {
+        customOutputs = templateTx.outputs.flatMap((output, index) => (
+            index !== changeIndex && output.address
+                ? [{ address: output.address, value: wireAmount(output.value) }]
+                : []
+        ));
+        const fixedTotal = sumValues(templateTx.outputs.filter((_output, index) => index !== changeIndex));
+        if (fixedTotal + fee > inputTotal
+            || (strategy === 'speedup' && fixedTotal + fee === inputTotal)) {
             throw new RbfPlanError('planRbfReplacement: change output cannot cover the replacement fee');
         }
+        const replacementChange = inputTotal - fixedTotal - fee;
+        fixedOutputs = templateTx.outputs.flatMap((output, index) => (
+            index === changeIndex ? [] : [{
+                index,
+                address: output.address,
+                scriptType: output.scriptType,
+                scriptPubKey: output.scriptPubKey,
+                scriptPubKeyHex: output.scriptPubKey,
+                value: wireAmount(output.value),
+            }]
+        ));
+        replacementOutputs = templateTx.outputs.flatMap((output, index) => (
+            index === changeIndex && replacementChange === 0n ? [] : [{
+                address: output.address,
+                scriptType: output.scriptType,
+                scriptPubKey: output.scriptPubKey,
+                scriptPubKeyHex: output.scriptPubKey,
+                value: wireAmount(index === changeIndex ? replacementChange : output.value),
+            }]
+        ));
     }
 
     return {
@@ -214,6 +255,9 @@ export function planRbfReplacement({
         originalFeeSats: String(originalFee),
         replacementFeeSats: String(fee),
         feeIncreaseSats: String(fee - originalFee),
+        changeIndex,
+        fixedOutputs,
+        replacementOutputs,
     };
 }
 

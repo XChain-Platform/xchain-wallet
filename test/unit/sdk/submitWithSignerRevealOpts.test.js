@@ -119,6 +119,15 @@ describe('the prebuilt reveal is built with the commit compose-side opts', () =>
         expect(h.spendP2sh.mock.calls[0][0].change).toBe(SPENDER);
     });
 
+    it('passes the requested RBF signal to the phase-2 reveal', async () => {
+        const h = makeHarness({
+            encoderOpts: { pubkey: 'pub', change: SPENDER, rbf: true },
+            prebuiltPsbt: envelope({ revealOpts: { change: ROTATED, rawData: null } }),
+        });
+        await submitWithSigner(h.args);
+        expect(h.spendP2sh.mock.calls[0][0].rbf).toBe(true);
+    });
+
     // The atomic path builds both halves itself and has nothing to carry.
     it('leaves the atomic path on its own opts', async () => {
         const h = makeHarness({

@@ -165,6 +165,7 @@ function makeHost({ psbtHex, carrier, carrierScripts }) {
             originalTxHash: 'a'.repeat(64),
             strategy: 'cancel',
             preview: true,
+            acknowledgeActionLoss: true,
         },
     });
     return { broadcast, previewCancel, pendingTxs, psbtHex, source, decodedAction };
