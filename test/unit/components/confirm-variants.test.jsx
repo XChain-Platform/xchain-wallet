@@ -394,6 +394,22 @@ describe('§5.2.5 exact fee beats the caller estimate', () => {
         expect(utils.container.textContent).not.toContain('0.00042');
     });
 
+    it('renders the fee rate at the sigop-adjusted size and explains the miner-counted size', () => {
+        const utils = render(React.createElement(ActionConfirmScreen, {
+            ...screenProps({
+                networkFeeSats: 2300,
+                networkFeeVsize: 1220,
+                rawVsize: 534,
+                chainId: 'bitcoin-mainnet',
+            }),
+        }));
+
+        expect(utils.getByTestId('confirm-fee-rate').textContent).toBe('1.89 SAT/VB');
+        expect(utils.getByTestId('confirm-summary-notice').textContent).toContain(
+            'The size is counted the way miners count it for this kind of data output.',
+        );
+    });
+
     it('falls back to the caller estimate when the exact fee is unknowable', () => {
         const utils = render(React.createElement(ActionConfirmScreen, {
             ...screenProps({ networkFeeSats: null, chainId: 'bitcoin-mainnet' }),

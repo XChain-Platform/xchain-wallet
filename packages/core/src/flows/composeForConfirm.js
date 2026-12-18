@@ -53,6 +53,11 @@ import { compiledPayloadByteLen, envelopeEncoderOpts, rawDataByteLen } from './e
 import { capRbfToDescriptor } from './rbfCap.js';
 import { assertSafeActionText } from '../shared/utils/actionTextSafety.js';
 import { withDefaultFeePerKb } from './feeEstimate.js';
+import {
+    encodedFeeRateInfo,
+    meetsFeeRate,
+    scaledFeePerKb,
+} from './psbtFeeRate.js';
 
 // FILE v0's COMPRESSION field index in the full action string, and the encoder's
 // own field-setting rule mirrored byte for byte (pad the optional fields up to
@@ -141,6 +146,9 @@ function carriedPayloadOf(composedActionString, suppliedRawData, compression) {
  * @property {(() => Promise<any>)|undefined} releaseEncoderInputs  releases the encoder's held inputs, and the review claim on the donation queue, when this compose is abandoned; a function, so MessageHost swaps it for a releaseEncoderInputsToken before the result crosses sendMessage or IPC
  * @property {object} encoderOpts              the FINAL encoderOpts used to build the PSBT (fee + ADS folded in)
  * @property {{ compressed: boolean, data?: string, rawData?: string }|null} compression  the encoder's transparent-compression report for these bytes; NULL when it did not compress
+ * @property {Array<{ role: string, feeSats: number|string, rawVsize: number, adjustedVsize: number }>} transactionVsizes  miner-counted size of each PSBT the encoder returned
+ * @property {number|null} networkFeeVsize     total miner-counted size, or NULL until every transaction is available
+ * @property {number|null} rawVsize            total raw unsigned size beside networkFeeVsize
  */
 
 /**
@@ -363,6 +371,15 @@ export async function composeForConfirm({
         ...(source ? { sourceAddress: source, change: source } : {}),
         ...opts,
     });
+    const buildEncoded = (opts) => sdk.encoder.createTx({
+        ...(bareNativePayment ? {} : { data: createResult.actionString }),
+        ...withSourceDefaults(opts),
+    });
+    const releaseEncodedInputs = async (value) => {
+        const reservationId = value?.reservation?.id;
+        if (!reservationId || typeof sdk.encoder.releaseInputs !== 'function') return;
+        try { await sdk.encoder.releaseInputs(reservationId); } catch { /* Let the reservation lapse. */ }
+    };
     let encoded;
     let finalEncoderOpts;
     let adsPlan;
@@ -371,10 +388,7 @@ export async function composeForConfirm({
             plan: plannedAds,
             encoderOpts: quotedEncoderOpts,
             signal,
-            build: (opts) => sdk.encoder.createTx({
-                ...(bareNativePayment ? {} : { data: createResult.actionString }),
-                ...withSourceDefaults(opts),
-            }),
+            build: buildEncoded,
         }));
     } catch (err) {
         await releaseAdsClaim();
@@ -383,6 +397,36 @@ export async function composeForConfirm({
     // Rebuilt without the donation (the address could not cover it): these
     // bytes do not pay it, so the next review may.
     if (!adsPlan?.canSubmit) await releaseAdsClaim();
+    let transactionVsizes;
+    try {
+        transactionVsizes = encodedFeeRateInfo(encoded);
+    } catch (err) {
+        await releaseAdsClaim();
+        await releaseEncodedInputs(encoded);
+        throw new Error(`The composed transaction fee could not be verified: ${err.message}`);
+    }
+    const chosenFeePerKb = finalEncoderOpts?.feePerKb;
+    if (transactionVsizes.some((transaction) => !meetsFeeRate(transaction, chosenFeePerKb))) {
+        const retryFeePerKb = scaledFeePerKb(chosenFeePerKb, transactionVsizes);
+        const expectedSizeRoles = transactionVsizes.map((transaction) => transaction.role).join(',');
+        await releaseEncodedInputs(encoded);
+        const retryEncoderOpts = { ...finalEncoderOpts, feePerKb: retryFeePerKb };
+        try {
+            encoded = await buildEncoded(retryEncoderOpts);
+            finalEncoderOpts = retryEncoderOpts;
+            transactionVsizes = encodedFeeRateInfo(encoded);
+        } catch (err) {
+            await releaseAdsClaim();
+            await releaseEncodedInputs(encoded);
+            throw annotateEncoderFeeRequirement(err, feePreflight.quote);
+        }
+        if (transactionVsizes.map((transaction) => transaction.role).join(',') !== expectedSizeRoles
+            || transactionVsizes.some((transaction) => !meetsFeeRate(transaction, chosenFeePerKb))) {
+            await releaseAdsClaim();
+            await releaseEncodedInputs(encoded);
+            throw new Error('The composed transaction does not meet the chosen fee rate.');
+        }
+    }
     const builtEncoderOpts = withSourceDefaults(finalEncoderOpts);
 
     // From here the encoder holds this build's inputs for its reservation window.
@@ -560,6 +604,13 @@ export async function composeForConfirm({
             return releaseInputs ? releaseInputs() : undefined;
         }
         : undefined;
+    const hasEveryTransactionSize = !isChunkEncoding(encoded.encoding) || transactionVsizes.length > 1;
+    const networkFeeVsize = hasEveryTransactionSize && transactionVsizes.length > 0
+        ? transactionVsizes.reduce((sum, transaction) => sum + transaction.adjustedVsize, 0)
+        : null;
+    const rawVsize = hasEveryTransactionSize && transactionVsizes.length > 0
+        ? transactionVsizes.reduce((sum, transaction) => sum + transaction.rawVsize, 0)
+        : null;
 
     return {
         // Null on the bare-payment path: there is no action, and callers must
@@ -633,5 +684,8 @@ export async function composeForConfirm({
         // validated above by `carriedPayloadOf`, which refuses a report that
         // contradicts the approved action, so carrying it widens nothing.
         compression: encoded.compression ?? null,
+        transactionVsizes,
+        networkFeeVsize,
+        rawVsize,
     };
 }

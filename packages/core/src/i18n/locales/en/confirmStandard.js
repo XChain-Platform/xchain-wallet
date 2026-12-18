@@ -36,6 +36,7 @@ const messages = {
     'confirmStandard.change': 'Change',
     'confirmStandard.changeNone': 'None, under {amount} {ticker} goes to the fee',
     'confirmStandard.notRefunded': '{value}, not refunded if rejected',
+    'confirmStandard.minerCountedSize': 'The size is counted the way miners count it for this kind of data output.',
 
     // The action sentence, for the kinds the decoder's own summary reads
     // less plainly than the operator's examples.

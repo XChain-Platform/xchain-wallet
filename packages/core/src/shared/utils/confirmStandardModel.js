@@ -679,7 +679,7 @@ export function withNetworkFact({ facts = [], chainName = '' } = {}) {
 
 /**
  * @typedef {object} ConfirmFee
- * @property {string} key                 'network' | 'protocol' | 'oracle' | 'donation'
+ * @property {string} key                 'network' | 'rate' | 'protocol' | 'oracle' | 'donation'
  * @property {string} label
  * @property {string|null} amount         decimal string; null when the fee is paid but its amount is not known
  * @property {string} ticker

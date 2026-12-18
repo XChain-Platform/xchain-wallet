@@ -15,6 +15,7 @@ const messages = {
     'confirmStandard.change': '找零',
     'confirmStandard.changeNone': '无，少于 {amount} {ticker} 的部分会计入费用',
     'confirmStandard.notRefunded': '{value}，如被拒绝不会退还',
+    'confirmStandard.minerCountedSize': '大小按矿工对此类数据输出的计算方式统计。',
     'confirmStandard.sentence.sendTo': '发送 {amount} {tick} 至',
     'confirmStandard.sentence.sendMany': '向 {count} 个接收方发送 {totals}',
     'confirmStandard.sentence.assetCount': '{count} 项资产',

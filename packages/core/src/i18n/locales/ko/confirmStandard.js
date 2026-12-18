@@ -23,6 +23,7 @@ const messages = {
     'confirmStandard.change': "거스름돈",
     'confirmStandard.changeNone': "없음, {amount} {ticker} 미만의 금액은 수수료에 포함됨",
     'confirmStandard.notRefunded': "{value}, 거부 시 환불되지 않음",
+    'confirmStandard.minerCountedSize': '이 유형의 데이터 출력은 채굴자가 계산하는 방식으로 크기를 계산합니다.',
 
     'confirmStandard.sentence.sendTo': "{amount} {tick}를 다음 주소로 보내기",
     'confirmStandard.sentence.sendMany': "{totals}를 {count} 수신자에게 보내기",
