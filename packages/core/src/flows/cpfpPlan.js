@@ -59,12 +59,33 @@ function networkRules(network) {
     return { dust: BigInt(dust), supportsSegwit: network.supportsSegwit !== false };
 }
 
+// Bytes a node prices for a P2PKH output and its spend; a per-byte chain's threshold is 182 times its dust rate.
+const P2PKH_DUST_BYTES = 182n;
+
+// Price an output and its spend as GetDustThreshold does: 148 bytes to spend, or 67 for a witness program.
+function dustBytesForScript(script) {
+    const serialized = 9n + BigInt(script.length / 2);
+    if (isWitnessProgram(script)) return serialized + 67n;
+    return /^(?:76a914[0-9a-f]{40}88ac|a914[0-9a-f]{40}87)$/.test(script) ? serialized + 148n : P2PKH_DUST_BYTES;
+}
+
+/**
+ * The smallest value a node relays for an output paying `scriptPubKey`. An
+ * unrecognised script, or a chain with a flat limit such as Dogecoin, keeps
+ * the network's full threshold.
+ *
+ * @param {{ dustThreshold: number, supportsSegwit?: boolean }} network
+ * @param {string} [scriptPubKey] hex
+ * @returns {bigint}
+ */
 export function dustFloorForOutput(network, scriptPubKey = '') {
     const rules = networkRules(network);
-    if (!rules.supportsSegwit && isWitnessProgram(String(scriptPubKey).toLowerCase())) {
+    const script = String(scriptPubKey).toLowerCase();
+    if (!rules.supportsSegwit && isWitnessProgram(script)) {
         throw new CpfpPlanError('planCpfpChild: this network has no segwit, so the output cannot be spent');
     }
-    return rules.dust;
+    if (!rules.supportsSegwit || rules.dust % P2PKH_DUST_BYTES !== 0n) return rules.dust;
+    return (rules.dust / P2PKH_DUST_BYTES) * dustBytesForScript(script);
 }
 
 function sats(value, label) {
