@@ -72,6 +72,7 @@ export function isReplaceCallAvailable(messaging) {
  * @property {string} [feeRate]                explicit fee rate; when omitted, host picks a sensible bump
  * @property {string} [walletId]
  * @property {boolean} [preview]                return the fee quote without signing or broadcasting
+ * @property {boolean} [acknowledgeActionLoss]  confirm an action-carrying cancel may discard the action
  */
 
 /**
@@ -256,13 +257,14 @@ export async function replaceFromHistoryEntry({
     if (!isReplaceCallAvailable(messaging)) return sendRbfRequest({ messaging, request });
     const check = isEntryReplaceable(entry, { descriptor });
     if (!check.ok) throw new RbfInvalidEntryError(check.reason);
-    if (strategy === 'cancel' && preview !== true
-        && entryCarriesXChainAction(entry, { descriptor })
-        && actionCancelAcknowledged !== true) {
+    const isActionCancel = strategy === 'cancel' && preview !== true
+        && entryCarriesXChainAction(entry, { descriptor });
+    if (isActionCancel && actionCancelAcknowledged !== true) {
         throw new RbfInvalidEntryError(
             'replaceTx: cancelling an XChain action requires explicit acknowledgement',
         );
     }
+    if (isActionCancel) request.acknowledgeActionLoss = true;
     return sendRbfRequest({ messaging, request });
 }
 

@@ -248,6 +248,7 @@ describe('RBF cancel acknowledgement for XChain actions', () => {
             actionCancelAcknowledged: true,
         })).resolves.toMatchObject({ replacementTxHash: '22'.repeat(32) });
         expect(replaceTx).toHaveBeenCalledTimes(1);
+        expect(replaceTx.mock.calls[0][0]).toMatchObject({ acknowledgeActionLoss: true });
     });
 
     it.each([undefined, false, true])('keeps a plain BTC payment cancel unchanged with acknowledgement %s', async (actionCancelAcknowledged) => {
@@ -260,5 +261,6 @@ describe('RBF cancel acknowledgement for XChain actions', () => {
             actionCancelAcknowledged,
         })).resolves.toMatchObject({ replacementTxHash: '33'.repeat(32) });
         expect(replaceTx).toHaveBeenCalledTimes(1);
+        expect(replaceTx.mock.calls[0][0]).not.toHaveProperty('acknowledgeActionLoss');
     });
 });

@@ -105,7 +105,7 @@ const messages = {
     'screen.projectRosterForm.newOfficialList': 'New official list',
 
     'screen.psbtSignForm.parseFailed': "This doesn't look like a transaction this wallet can read. Check that you pasted the whole thing and picked the right network.",
-    'screen.psbtSignForm.preflightSourceUnavailable': "Pre-flight unavailable because the first input's address could not be derived for this network.",
+    'screen.psbtSignForm.preflightSourceUnavailable': "Pre-flight isn't available: the first input's address couldn't be read for this network.",
     'screen.psbtSignForm.signUnavailable': "This version of the wallet can't sign transactions on this screen.",
     'screen.psbtSignForm.broadcastUnconfirmed': "The wallet couldn't confirm this transaction reached the network. Check your transaction history before broadcasting it again.",
     'screen.psbtSignForm.broadcastAction': 'broadcast this transaction',
