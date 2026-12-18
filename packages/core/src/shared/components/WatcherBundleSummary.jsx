@@ -62,6 +62,7 @@ export function WatcherBundleSummary({ bundle, mode = 'export', phase = 'commit'
                 <dl className={styles.details}>
                     <div><dt>{t('watch.status.title', {}, 'Status')}</dt><dd>{t('actionDetail.step.signed', {}, 'Signed')}</dd></div>
                     <div><dt>{t('screen.WatcherBundleSummary.goesOut', {}, 'Goes out')}</dt><dd>{commit ? t('screen.WatcherBundleSummary.first', {}, 'First') : t('screen.WatcherBundleSummary.afterCommit', {}, 'After commit')}</dd></div>
+                    <div><dt>{t('screen.WatcherBundleSummary.carrierOutput', {}, 'Carrier output')}</dt><dd>{amount(bundle.carrierOutputSats, bundle.chainId)}</dd></div>
                     <div><dt>{t('send.networkFee', {}, 'Network fee')}</dt><dd>{amount(commit ? bundle.commitFeeSats : bundle.revealFeeSats, bundle.chainId)}</dd></div>
                 </dl>
                 <WatcherBundleFees bundle={bundle} formatNativeFee={formatNativeFee} />
@@ -74,16 +75,24 @@ export function WatcherBundleSummary({ bundle, mode = 'export', phase = 'commit'
                 <div className={styles.phase}>
                     <span className={styles.phaseIcon}><Icon.LockIcon /></span>
                     <span className={styles.phaseText}>
-                        <strong>{t('screen.WatcherBundleSummary.phaseCommit', {}, 'Phase 1: Commit')}</strong>
+                        <span className={styles.phaseHeading}>
+                            <strong>{t('screen.WatcherBundleSummary.phaseCommit', {}, 'Phase 1: Commit')}</strong>
+                            <span className={styles.statusPill}>{t('screen.WatcherBundleSummary.unsigned', {}, 'Unsigned')}</span>
+                        </span>
                         <span>{t('screen.WatcherBundleSummary.commitHelp', {}, 'Funds the carrier output. Goes out first.')}</span>
                     </span>
+                    <span className={styles.phaseChevron} aria-hidden="true" data-watcher-phase-chevron=""><Icon.ChevronDownIcon /></span>
                 </div>
                 <div className={styles.phase}>
                     <span className={styles.phaseIcon}><Icon.UnlockIcon /></span>
                     <span className={styles.phaseText}>
-                        <strong>{t('screen.WatcherBundleSummary.phaseReveal', {}, 'Phase 2: Reveal')}</strong>
+                        <span className={styles.phaseHeading}>
+                            <strong>{t('screen.WatcherBundleSummary.phaseReveal', {}, 'Phase 2: Reveal')}</strong>
+                            <span className={styles.statusPill}>{t('screen.WatcherBundleSummary.unsigned', {}, 'Unsigned')}</span>
+                        </span>
                         <span>{t('screen.WatcherBundleSummary.revealHelp', {}, 'Spends the carrier and publishes the action.')}</span>
                     </span>
+                    <span className={styles.phaseChevron} aria-hidden="true" data-watcher-phase-chevron=""><Icon.ChevronDownIcon /></span>
                 </div>
             </div>
     );

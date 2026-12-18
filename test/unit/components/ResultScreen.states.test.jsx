@@ -94,7 +94,7 @@ describe('ResultScreen states', () => {
         expect(onBuildAnother).toHaveBeenCalledTimes(1);
     });
 
-    it('uses the picked bundle actions instead of generic result actions', () => {
+    it('uses the picked bundle actions instead of generic result actions', async () => {
         render(
             <MessagingProvider shell="web" messaging={{
                 getSettings: vi.fn().mockResolvedValue({ fiatCurrency: 'USD', privacy: { priceDataEnabled: false } }),
@@ -125,8 +125,14 @@ describe('ResultScreen states', () => {
         expect(screen.getByTestId('result-screen-notice')).toHaveTextContent('Two transactions are ready. Sign the commit, then the reveal. Both are in this bundle.');
         expect(screen.getByRole('button', { name: /^From\b/ })).toHaveTextContent(/Bitcoin, bc1qwa.*xample/);
         expect(screen.getByRole('button', { name: /^Bundle\b/ })).toHaveAttribute('aria-expanded', 'true');
-        expect(screen.getByRole('button', { name: 'Copy Bundle' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Save File' })).toBeTruthy();
+        const bundleSection = screen.getByRole('button', { name: /^Bundle\b/ }).closest('section');
+        const copyBundle = screen.getByRole('button', { name: 'Copy Bundle' });
+        const saveFile = screen.getByRole('button', { name: 'Save File' });
+        expect(bundleSection).toContainElement(await screen.findByAltText(/^Unsigned bundle QR code/));
+        expect(bundleSection).toContainElement(copyBundle);
+        expect(bundleSection).toContainElement(saveFile);
+        expect(bundleSection).not.toContainElement(screen.getByText('Commit fee'));
+        expect(copyBundle.className).toMatch(/outlined/);
         expect(screen.getByRole('button', { name: 'Import Signed Bundle' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Build Another' })).toBe(null);
         expect(screen.queryByRole('button', { name: 'Done' })).toBe(null);
