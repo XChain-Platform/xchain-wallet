@@ -24,6 +24,14 @@ vi.mock('../../../packages/core/src/shared/routes/TokenPicker.jsx', () => ({
     ),
 }));
 
+vi.mock('../../../packages/core/src/shared/hooks/useFeeFiat.js', () => ({
+    useFeeFiat: () => ({
+        formatFeeTotal: () => null,
+        formatNativeFee: (amount) => `~$${amount}`,
+        formatProtocolFee: () => null,
+    }),
+}));
+
 const CHAIN = 'bitcoin-mainnet';
 const FROM = 'bc1qsendersendersendersendersendersendersa';
 const CHANGE = 'bc1qzyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3w7nf4f';
@@ -119,7 +127,7 @@ describe('Send advanced choices', () => {
             (option) => option.querySelector('[data-encoding-cost]'),
         );
         expect(costs).toHaveLength(6);
-        for (const cost of costs) expect(cost).toHaveTextContent(/ BTC$/);
+        for (const cost of costs) expect(cost).toHaveTextContent(/ BTC \(~\$[\d.]+\)$/);
     });
 
     it('summarizes bulk-selected inputs, marks dust, and clears the selection', async () => {

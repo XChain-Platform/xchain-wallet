@@ -118,6 +118,7 @@ export function AdvancedSlot({
             payloadBytes={advanced?.payloadBytes ?? frame.advanced?.payloadBytes ?? null}
             feeEstimate={feeEstimate}
             coinTicker={coinTicker}
+            formatFeeFiat={advanced?.formatFeeFiat ?? frame.advanced?.formatFeeFiat ?? null}
             disabled={disabled}
         />
     );
@@ -141,6 +142,7 @@ export function AdvancedSlot({
  * @param {number | null} [props.payloadBytes] the current compiled action payload size
  * @param {object | null} [props.feeEstimate] the currently selected network fee rate
  * @param {string} [props.coinTicker]
+ * @param {(amount: string) => string | null} [props.formatFeeFiat]
  * @param {boolean} [props.disabled]
  */
 export function AdvancedSection(props) {
@@ -170,6 +172,7 @@ function AdvancedSectionBody({
     payloadBytes = null,
     feeEstimate = null,
     coinTicker = '',
+    formatFeeFiat = null,
     disabled = false,
     fees,
     settingsLoading,
@@ -309,6 +312,7 @@ function AdvancedSectionBody({
                     payloadBytes={payloadBytes}
                     feeEstimate={feeEstimate}
                     coinTicker={coinTicker || ticker}
+                    formatFeeFiat={formatFeeFiat}
                     disabled={disabled}
                 />
             ) : null}

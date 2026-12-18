@@ -4810,6 +4810,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                         rbfDefault: rbfByDefault,
                         coinsNote: coinControlChange,
                         payloadBytes: encodingPayloadBytes,
+                        formatFeeFiat: formatConfirmFeeFiat,
                     }}
                 />
             )}

@@ -17,6 +17,7 @@ import {
 } from '../../flows/fileSizeLimits.js';
 import { signerSupportsTapscript } from '../../flows/signerCapability.js';
 import { estimateEncodingCosts } from '../../flows/encodingCosts.js';
+import { automaticEncodingForPayload } from '../../flows/uploadMethod.js';
 import { IconSelect } from '../../ui/IconSelect.jsx';
 import { isCompressedPublicKey } from '../utils/multisigXpub.js';
 import { formatWithThousands } from '../utils/amountFormat.js';
@@ -122,22 +123,51 @@ export function encodingEncoderOpts(encoding, fromAddress) {
     };
 }
 
-function costText(cost, coinTicker) {
+function costText(cost, coinTicker, formatFeeFiat) {
     if (!cost) return null;
-    if (Number.isFinite(cost.sats)) return `${cost.coinAmount} ${coinTicker}`.trim();
+    if (Number.isFinite(cost.sats)) {
+        const coin = `${cost.coinAmount} ${coinTicker}`.trim();
+        const fiat = formatFeeFiat?.(cost.coinAmount);
+        return fiat ? `${coin} (${fiat})` : coin;
+    }
     return t('encoding.estimatedSize', { size: formatWithThousands(cost.vbytes) });
 }
 
-function optionFor(definition, context, costs, coinTicker) {
+function hardwareSignerType(fromAddress) {
+    if (fromAddress?.source === 'ledger') return 'Ledger';
+    if (fromAddress?.source === 'trezor') return 'Trezor';
+    return null;
+}
+
+function descriptionFor(definition, payloadBytes) {
+    if (!Number.isFinite(payloadBytes)) return definition.description;
+    if (definition.value === ENCODING_AUTOMATIC) {
+        const encoding = automaticEncodingForPayload(payloadBytes);
+        return encoding
+            ? `${definition.description} ${t('encoding.automaticChoice', { encoding })}`
+            : definition.description;
+    }
+    if (definition.value === 'OP_RETURN') {
+        return `${definition.description} ${t('encoding.currentPayloadBytes', {
+            bytes: formatWithThousands(payloadBytes),
+        })}`;
+    }
+    return definition.description;
+}
+
+function optionFor(definition, context, costs, coinTicker, formatFeeFiat) {
     const Glyph = definition.icon;
     const reason = encodingUnavailableReason(definition.value, context);
+    const signer = hardwareSignerType(context.fromAddress);
     const reasonCopy = {
-        pairSigner: () => t('encoding.reason.pairSigner'),
+        pairSigner: () => signer
+            ? t('encoding.reason.hardwarePairSigner', { signer })
+            : t('encoding.reason.pairSigner'),
         compressedKey: () => t('encoding.reason.compressedKey'),
         taprootChain: () => t('encoding.reason.taprootChain'),
         payloadLimit: () => t('encoding.reason.payloadLimit'),
     };
-    const cost = reason ? null : costText(costs[definition.value], coinTicker);
+    const cost = reason ? null : costText(costs[definition.value], coinTicker, formatFeeFiat);
     return {
         value: definition.value,
         text: definition.label,
@@ -146,7 +176,7 @@ function optionFor(definition, context, costs, coinTicker) {
         disabled: Boolean(reason),
         sub: reason ? reasonCopy[reason]() : (
             <>
-                <span data-encoding-description>{definition.description}</span>
+                <span data-encoding-description>{descriptionFor(definition, context.payloadBytes)}</span>
                 {cost ? <>{' · '}<span data-encoding-cost={definition.value}>{cost}</span></> : null}
             </>
         ),
@@ -162,6 +192,7 @@ export function EncodingField({
     payloadBytes = null,
     feeEstimate = null,
     coinTicker = '',
+    formatFeeFiat = null,
     disabled = false,
 }) {
     const context = { descriptor, fromAddress, isWatcherMode, payloadBytes };
@@ -172,7 +203,9 @@ export function EncodingField({
             help={t('encoding.help')}
             value={value || ENCODING_AUTOMATIC}
             onChange={onChange}
-            options={definitions().map((definition) => optionFor(definition, context, costs, coinTicker))}
+            options={definitions().map((definition) => (
+                optionFor(definition, context, costs, coinTicker, formatFeeFiat)
+            ))}
             disabled={disabled}
         />
     );

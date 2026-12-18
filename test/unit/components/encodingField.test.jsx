@@ -41,8 +41,8 @@ describe('EncodingField', () => {
             .toEqual([true, true, true, true, true, true]);
         expect(options.map((option) => option.querySelector('[data-encoding-description]')?.textContent))
             .toEqual([
-                'The wallet picks, as today.',
-                'One transaction, up to 80 bytes.',
+                'The wallet picks, as today. (now OP_RETURN)',
+                'One transaction, up to 80 bytes. (this send is 41)',
                 'Two transactions.',
                 'Two transactions, smaller than P2SH.',
                 'One transaction, a little bigger than OP_RETURN.',
@@ -50,6 +50,72 @@ describe('EncodingField', () => {
             ]);
         for (const option of options) {
             expect(option.querySelector('[data-encoding-cost]')).toHaveTextContent(/ BTC$/);
+        }
+    });
+
+    it('names the method Automatic will use for the current payload', () => {
+        const { rerender } = render(
+            <EncodingField
+                value={ENCODING_AUTOMATIC}
+                onChange={() => {}}
+                descriptor={descriptor}
+                fromAddress={SOFTWARE}
+                payloadBytes={41}
+            />,
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
+        expect(screen.getByRole('option', { name: /^Automatic/ }))
+            .toHaveTextContent('The wallet picks, as today. (now OP_RETURN)');
+
+        rerender(
+            <EncodingField
+                value={ENCODING_AUTOMATIC}
+                onChange={() => {}}
+                descriptor={descriptor}
+                fromAddress={SOFTWARE}
+                payloadBytes={77}
+            />,
+        );
+        expect(screen.getByRole('option', { name: /^Automatic/ }))
+            .toHaveTextContent('The wallet picks, as today. (now P2SH)');
+    });
+
+    it('shows the current payload byte count on OP_RETURN', () => {
+        render(
+            <EncodingField
+                value={ENCODING_AUTOMATIC}
+                onChange={() => {}}
+                descriptor={descriptor}
+                fromAddress={SOFTWARE}
+                payloadBytes={41}
+            />,
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
+        expect(screen.getByRole('option', { name: /^OP_RETURN/ }))
+            .toHaveTextContent('One transaction, up to 80 bytes. (this send is 41)');
+    });
+
+    it('adds the fiat value to every priced encoding when the fee has a price', () => {
+        render(
+            <EncodingField
+                value={ENCODING_AUTOMATIC}
+                onChange={() => {}}
+                descriptor={descriptor}
+                fromAddress={SOFTWARE}
+                payloadBytes={41}
+                feeEstimate={{ unit: 'sat/vB', rateValue: 8 }}
+                coinTicker="BTC"
+                formatFeeFiat={(amount) => amount === '0.00001328' ? '~$0.86' : '~$1.00'}
+            />,
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
+        expect(screen.getByRole('option', { name: /^Automatic/ }).querySelector('[data-encoding-cost]'))
+            .toHaveTextContent('0.00001328 BTC (~$0.86)');
+        for (const option of screen.getAllByRole('option')) {
+            expect(option.querySelector('[data-encoding-cost]')).toHaveTextContent(/ BTC \(~\$[\d.]+\)$/);
         }
     });
 
@@ -70,9 +136,9 @@ describe('EncodingField', () => {
         }
     });
 
-    it('keeps unavailable methods listed and prevents choosing one', () => {
+    it('names Ledger and Trezor in unavailable reasons and stays generic otherwise', () => {
         const onChange = vi.fn();
-        render(
+        const { rerender } = render(
             <EncodingField
                 value={ENCODING_AUTOMATIC}
                 onChange={onChange}
@@ -87,10 +153,34 @@ describe('EncodingField', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
         const p2sh = screen.getByRole('option', { name: /^P2SH/ });
         expect(p2sh).toHaveAttribute('aria-disabled', 'true');
-        expect(p2sh).toHaveTextContent("Needs a signer for a second transaction; this account can't.");
+        expect(p2sh).toHaveTextContent("Needs a signer for a second transaction; your Ledger can't.");
         expect(p2sh.querySelector('[data-encoding-cost]')).toBeNull();
         fireEvent.click(p2sh);
         expect(onChange).not.toHaveBeenCalled();
+
+        rerender(
+            <EncodingField
+                value={ENCODING_AUTOMATIC}
+                onChange={onChange}
+                descriptor={descriptor}
+                fromAddress={{ ...SOFTWARE, source: 'trezor' }}
+                payloadBytes={41}
+            />,
+        );
+        expect(screen.getByRole('option', { name: /^P2SH/ }))
+            .toHaveTextContent("Needs a signer for a second transaction; your Trezor can't.");
+
+        rerender(
+            <EncodingField
+                value={ENCODING_AUTOMATIC}
+                onChange={onChange}
+                descriptor={descriptor}
+                fromAddress={{ ...SOFTWARE, source: 'watch-only' }}
+                payloadBytes={41}
+            />,
+        );
+        expect(screen.getByRole('option', { name: /^P2SH/ }))
+            .toHaveTextContent("Needs a signer for a second transaction; this account can't.");
     });
 
     it('explains the compressed-key requirement for Multisig and Taproot', () => {

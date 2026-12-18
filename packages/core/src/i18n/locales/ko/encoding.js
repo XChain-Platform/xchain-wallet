@@ -1,8 +1,10 @@
 export default {
     'encoding.help': '이 작업을 블록체인에 기록하는 방법입니다. 자동은 현재 지갑의 동작입니다. 정확한 방법이 필요할 때만 다른 항목을 선택하세요.',
     'encoding.automaticDescription': '현재와 같이 지갑이 선택합니다.',
+    'encoding.automaticChoice': '(현재 {encoding})',
     'encoding.opReturn': 'OP_RETURN',
     'encoding.opReturnDescription': '트랜잭션 1개, 최대 80바이트.',
+    'encoding.currentPayloadBytes': '(이 전송은 {bytes}바이트)',
     'encoding.p2sh': 'P2SH',
     'encoding.p2shDescription': '트랜잭션 2개.',
     'encoding.p2wsh': 'SegWit (P2WSH)',
@@ -11,6 +13,7 @@ export default {
     'encoding.taprootDescription': '트랜잭션 2개, 큰 페이로드에 가장 저렴함.',
     'encoding.estimatedSize': '예상 크기: {size}가상 바이트',
     'encoding.reason.pairSigner': '두 번째 트랜잭션의 서명자가 필요하지만 이 계정은 서명할 수 없습니다.',
+    'encoding.reason.hardwarePairSigner': '두 번째 트랜잭션의 서명자가 필요하지만 사용 중인 {signer}는 서명할 수 없습니다.',
     'encoding.reason.compressedKey': '압축 공개 키가 필요합니다.',
     'encoding.reason.taprootChain': '이 네트워크는 Taproot 인코딩을 사용할 수 없습니다.',
     'encoding.reason.payloadLimit': '이 페이로드는 이 인코딩 방식에 너무 큽니다.',

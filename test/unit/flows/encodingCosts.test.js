@@ -9,10 +9,17 @@ import {
     encodingMethodSizes,
     estimateEncodingCosts,
 } from '../../../packages/core/src/flows/encodingCosts.js';
+import { automaticEncodingForPayload } from '../../../packages/core/src/flows/uploadMethod.js';
 
 const BTC = defaultRegistry().get('bitcoin-mainnet');
 
 describe('encodingCosts', () => {
+    it('uses the encoder Standard lane choice at the OP_RETURN boundary', () => {
+        expect(automaticEncodingForPayload(41)).toBe('OP_RETURN');
+        expect(automaticEncodingForPayload(76)).toBe('OP_RETURN');
+        expect(automaticEncodingForPayload(77)).toBe('P2SH');
+    });
+
     it('sizes every carrier locally and includes both transactions for pair methods', () => {
         expect(encodingMethodSizes({ payloadBytes: 41, descriptor: BTC })).toEqual({
             automatic: 166,

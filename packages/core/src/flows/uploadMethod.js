@@ -165,6 +165,12 @@ const P2SH_OUTPUT_BYTES = 32;
 const P2TR_OUTPUT_BYTES = 43;
 const MARKER_OUTPUT_BYTES = 19;    // the reveal's OP_RETURN "XCHN" + lane tag
 
+/** Return the encoding the encoder's default Standard lane selects for this payload. */
+export function automaticEncodingForPayload(compiledBytes) {
+    if (!Number.isFinite(compiledBytes) || compiledBytes <= 0) return null;
+    return compiledBytes + MAGIC_BYTES <= OP_RETURN_MAX_PAYLOAD_BYTES ? 'OP_RETURN' : 'P2SH';
+}
+
 function compactSizeLen(n) {
     if (n < 0xfd) return 1;
     if (n <= 0xffff) return 3;
@@ -256,16 +262,16 @@ export function uploadMethodSizes({ compiledBytes, descriptor }) {
     const pairs = explicitEncodingPairSizes({ compiledBytes, descriptor });
     // Both lanes put a payload this small in one OP_RETURN output: AUTO and the
     // no-encoding default make the same choice there.
-    const tiny = compiledBytes + MAGIC_BYTES <= OP_RETURN_MAX_PAYLOAD_BYTES;
+    const automaticEncoding = automaticEncodingForPayload(compiledBytes);
     const taprootChain = envelopeAvailableFor(descriptor, ENVELOPE_CAPABLE_SOURCE);
     const standardFits = compiledBytes <= compiledCeilingFor(undefined);
     const taprootFits = compiledBytes <= compiledCeilingFor('TAPROOT');
     return {
         taproot: taprootChain && taprootFits
-            ? (tiny ? opReturnTxBytes(compiledBytes, shape) : pairs.taproot)
+            ? (automaticEncoding === 'OP_RETURN' ? opReturnTxBytes(compiledBytes, shape) : pairs.taproot)
             : null,
         standard: standardFits
-            ? (tiny ? opReturnTxBytes(compiledBytes, shape) : pairs.p2sh)
+            ? (automaticEncoding === 'OP_RETURN' ? opReturnTxBytes(compiledBytes, shape) : pairs.p2sh)
             : null,
     };
 }
