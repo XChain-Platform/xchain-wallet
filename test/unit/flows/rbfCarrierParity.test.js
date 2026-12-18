@@ -157,7 +157,7 @@ describe('replacement change dust floor', () => {
             conflict: tx,
             sourceAddress: SOURCE,
             transactionBytes: 260,
-            descendantFeeSats: 200,
+            descendantFeeSats: 447,
             network: BTC,
         })).toThrow(/replacement change would be below the dust floor/);
     });
@@ -182,7 +182,7 @@ describe('replacement change dust floor', () => {
             conflict: reveal,
             sourceAddress: SOURCE,
             transactionBytes: 226,
-            descendantFeeSats: 229,
+            descendantFeeSats: 481,
             network: BTC,
         })).toThrow(/replacement change would be below the dust floor/);
     });
@@ -207,12 +207,12 @@ describe('replacement change dust floor', () => {
             conflict: commit,
             sourceAddress: SOURCE,
             transactionBytes: 226,
-            descendantFeeSats: 229,
+            descendantFeeSats: 481,
             network: BTC,
         })).toThrow(/replacement change would be below the dust floor/);
     });
 
-    it('keeps a replacement whose wallet change stays just above dust', () => {
+    it('keeps a replacement whose wallet change lands on its script floor', () => {
         const reveal = {
             inputs: [{
                 prevTxHash: INPUT_A,
@@ -232,11 +232,11 @@ describe('replacement change dust floor', () => {
             conflict: reveal,
             sourceAddress: SOURCE,
             transactionBytes: 226,
-            descendantFeeSats: 227,
+            descendantFeeSats: 480,
             network: BTC,
         });
 
-        expect(plan.replacementOutputs.at(-1).value).toBe(547);
+        expect(plan.replacementOutputs.at(-1).value).toBe(294);
     });
 });
 

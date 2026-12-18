@@ -58,4 +58,19 @@ describe('carrier bump regtest core boundaries', () => {
         const reveal = section('async function rebuildReveal', 'function failCell');
         expect(reveal).not.toContain('signedPsbtHex');
     });
+
+    it('plans with the exports the host routes call and fails a cell that took another path', () => {
+        const speedUp = section('async function speedUp', 'async function cpfp');
+        expect(speedUp).toContain('rbfPlan.planRbfReplacement');
+        const cpfp = section('async function cpfp', 'async function rebuildReveal');
+        expect(cpfp).toContain('cpfpPlan.planCpfpChild');
+        expect(source).not.toContain('planSpeedUp');
+        expect(hostSource).toContain('plan = planRbfReplacement({');
+        expect(hostSource).toContain('plan = planCpfpChild(planArgs)');
+
+        expect(source).toContain('cell.expectPath && cell.path !== cell.expectPath');
+        const plan = section('function planCells', 'const session');
+        expect(plan).toContain("label: 'speedup-funded', revealSats: FUNDED_REVEAL_SATS, expectPath: 'replacement'");
+        expect(plan).toContain("'speedup-commit', commitOnly: true");
+    });
 });

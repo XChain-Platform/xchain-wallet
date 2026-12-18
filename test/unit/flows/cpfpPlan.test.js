@@ -105,10 +105,10 @@ describe('planCpfpChild chain dust floor', () => {
         expect(p.encoderOpts.customOutputs).toEqual([{ address: SOURCE, value: 197080 }]);
     });
 
-    it('refuses a Litecoin child output under 5460', () => {
-        // 310 vB package = 3100; the child pays 2100 and would keep 4900
-        expect(() => plan(parentPaying(SPK, 7000), LTC)).toThrow(/cannot cover the child fee/);
-        expect(plan(parentPaying(SPK, 7000), BTC).childFeeSats).toBe('2100');
+    it('refuses a Litecoin P2WPKH child output under 2940', () => {
+        // 310 vB package = 3100; the child pays 2100 and would keep 2900
+        expect(() => plan(parentPaying(SPK, 5000), LTC)).toThrow(/cannot cover the child fee/);
+        expect(plan(parentPaying(SPK, 5000), BTC).childFeeSats).toBe('2100');
     });
 
     it('refuses without a known dust floor instead of assuming 546', () => {

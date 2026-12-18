@@ -163,6 +163,28 @@ export function sigopCost(tx, prevouts) {
     return (legacy + p2sh) * WITNESS_SCALE_FACTOR + witness;
 }
 
+// Longest low-S DER signature a wallet signer returns, sighash byte included.
+const MAX_ECDSA_SIGNATURE_BYTES = 72;
+
+function ecdsaSlackBytes(bytes) {
+    const isSignature = bytes?.length >= 9 && bytes.length < MAX_ECDSA_SIGNATURE_BYTES
+        && bytes[0] === 0x30 && bytes[1] === bytes.length - 3;
+    return isSignature ? MAX_ECDSA_SIGNATURE_BYTES - bytes.length : 0;
+}
+
+/**
+ * Weight a transaction can gain when its inputs are signed again, because an
+ * ECDSA signature shorter than the longest one may come back longer.
+ */
+export function resigningSlackWeight(tx) {
+    let slack = 0;
+    for (const input of tx.ins) {
+        for (const { data } of parseScript(input.script).ops) slack += ecdsaSlackBytes(data) * WITNESS_SCALE_FACTOR;
+        for (const item of Array.isArray(input.witness) ? input.witness : []) slack += ecdsaSlackBytes(item);
+    }
+    return slack;
+}
+
 export function sigopAdjustedVsize(tx, prevouts) {
     checkedPrevouts(tx, prevouts);
     if (typeof tx.weight !== 'function') throw new TypeError('tx must expose weight()');

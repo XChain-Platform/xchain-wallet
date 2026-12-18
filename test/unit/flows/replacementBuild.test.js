@@ -122,7 +122,7 @@ describe('replacement PSBT build boundary', () => {
         const plan = planRbfReplacement({
             strategy: 'speedup', conflict, sourceAddress: SOURCE, feeRate: 8, transactionBytes: 150,
         });
-        plan.replacementOutputs[1].value = 545;
+        plan.replacementOutputs[1].value = 293;
 
         let refusal;
         try {
