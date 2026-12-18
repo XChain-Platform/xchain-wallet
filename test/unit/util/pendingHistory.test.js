@@ -325,10 +325,22 @@ describe('a merged pending entry satisfies the contracts History already has', (
         const descriptor = { displayName: 'Bitcoin', feeStrategy: { rbfSupported: true } };
         const merged = mergePendingEntries({
             confirmed: [],
-            pending: [fromMempool(), fromLocal({ txid: 'AABBCC', rbf: true })],
+            pending: [fromMempool(), fromLocal({
+                txid: 'AABBCC',
+                rbf: true,
+                hasStoredPlan: true,
+            })],
+        }).pending[0];
+        const disabled = mergePendingEntries({
+            confirmed: [],
+            pending: [fromMempool(), fromLocal({
+                txid: 'AABBCC',
+                rbf: false,
+                hasStoredPlan: true,
+            })],
         }).pending[0];
         expect(isEntryReplaceable(merged, { descriptor }).ok).toBe(true);
-        expect(isEntryReplaceable(fromMempool(), { descriptor })).toEqual({
+        expect(isEntryReplaceable(disabled, { descriptor })).toEqual({
             ok: false,
             canSpeedUp: false,
             canCancel: false,
