@@ -206,6 +206,8 @@ export function EncodingField({
             options={definitions().map((definition) => (
                 optionFor(definition, context, costs, coinTicker, formatFeeFiat)
             ))}
+            fullList
+            wrapSelectedSub
             disabled={disabled}
         />
     );

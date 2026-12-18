@@ -6,6 +6,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
+import ar from '../../../packages/core/src/i18n/locales/ar/encoding.js';
+import en from '../../../packages/core/src/i18n/locales/en/encoding.js';
+import es from '../../../packages/core/src/i18n/locales/es/encoding.js';
+import ja from '../../../packages/core/src/i18n/locales/ja/encoding.js';
+import ko from '../../../packages/core/src/i18n/locales/ko/encoding.js';
+import ptBR from '../../../packages/core/src/i18n/locales/pt-BR/encoding.js';
+import ru from '../../../packages/core/src/i18n/locales/ru/encoding.js';
+import zhCN from '../../../packages/core/src/i18n/locales/zh-CN/encoding.js';
+import iconSelectStyles from '../../../packages/core/src/ui/IconSelect.module.css';
 import {
     ENCODING_AUTOMATIC,
     EncodingField,
@@ -41,7 +50,7 @@ describe('EncodingField', () => {
             .toEqual([true, true, true, true, true, true]);
         expect(options.map((option) => option.querySelector('[data-encoding-description]')?.textContent))
             .toEqual([
-                'The wallet picks, as today. (now OP_RETURN)',
+                'The wallet picks, as today (now OP_RETURN)',
                 'One transaction, up to 80 bytes. (this send is 41)',
                 'Two transactions.',
                 'Two transactions, smaller than P2SH.',
@@ -66,7 +75,7 @@ describe('EncodingField', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
         expect(screen.getByRole('option', { name: /^Automatic/ }))
-            .toHaveTextContent('The wallet picks, as today. (now OP_RETURN)');
+            .toHaveTextContent('The wallet picks, as today (now OP_RETURN)');
 
         rerender(
             <EncodingField
@@ -78,7 +87,38 @@ describe('EncodingField', () => {
             />,
         );
         expect(screen.getByRole('option', { name: /^Automatic/ }))
-            .toHaveTextContent('The wallet picks, as today. (now P2SH)');
+            .toHaveTextContent('The wallet picks, as today (now P2SH)');
+    });
+
+    it('keeps the closed cost complete and opens all six methods without the shared cap', () => {
+        render(
+            <EncodingField
+                value={ENCODING_AUTOMATIC}
+                onChange={() => {}}
+                descriptor={descriptor}
+                fromAddress={SOFTWARE}
+                payloadBytes={41}
+                feeEstimate={{ unit: 'sat/vB', rateValue: 8 }}
+                coinTicker="BTC"
+                formatFeeFiat={() => '~$0.86'}
+            />,
+        );
+
+        const trigger = screen.getByRole('button', { name: 'Encoding: Automatic' });
+        expect(trigger).toHaveClass(iconSelectStyles.triggerWrap);
+        expect(trigger.querySelector('[data-encoding-cost]'))
+            .toHaveTextContent('0.00001328 BTC (~$0.86)');
+
+        fireEvent.click(trigger);
+        const listbox = screen.getByRole('listbox', { name: 'Encoding' });
+        expect(listbox).toHaveClass(iconSelectStyles.popoverFull);
+        expect(screen.getAllByRole('option')).toHaveLength(6);
+    });
+
+    it('joins Automatic to its choice without sentence punctuation in every locale', () => {
+        for (const messages of [ar, en, es, ja, ko, ptBR, ru, zhCN]) {
+            expect(messages['encoding.automaticDescription']).not.toMatch(/[.!?。！？]$/u);
+        }
     });
 
     it('shows the current payload byte count on OP_RETURN', () => {

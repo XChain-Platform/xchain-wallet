@@ -1,6 +1,6 @@
 export default {
     'encoding.help': 'この操作をブロックチェーンへ書き込む方法です。自動は現在のウォレットと同じ動作です。特定の方法が必要な場合だけ変更してください。',
-    'encoding.automaticDescription': '現在と同じようにウォレットが選びます。',
+    'encoding.automaticDescription': '現在と同じようにウォレットが選びます',
     'encoding.automaticChoice': '（現在は{encoding}）',
     'encoding.opReturn': 'OP_RETURN',
     'encoding.opReturnDescription': '1つのトランザクション、最大80バイト。',

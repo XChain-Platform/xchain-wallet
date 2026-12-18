@@ -1,6 +1,6 @@
 export default {
     'encoding.help': 'Como esta ação é gravada na blockchain. Automático é o comportamento atual da carteira. Escolha outra opção somente se precisar daquele método exato.',
-    'encoding.automaticDescription': 'A carteira escolhe, como faz hoje.',
+    'encoding.automaticDescription': 'A carteira escolhe, como faz hoje',
     'encoding.automaticChoice': '(agora {encoding})',
     'encoding.opReturn': 'OP_RETURN',
     'encoding.opReturnDescription': 'Uma transação, até 80 bytes.',

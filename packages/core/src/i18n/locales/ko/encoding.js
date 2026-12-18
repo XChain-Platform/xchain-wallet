@@ -1,6 +1,6 @@
 export default {
     'encoding.help': '이 작업을 블록체인에 기록하는 방법입니다. 자동은 현재 지갑의 동작입니다. 정확한 방법이 필요할 때만 다른 항목을 선택하세요.',
-    'encoding.automaticDescription': '현재와 같이 지갑이 선택합니다.',
+    'encoding.automaticDescription': '현재와 같이 지갑이 선택합니다',
     'encoding.automaticChoice': '(현재 {encoding})',
     'encoding.opReturn': 'OP_RETURN',
     'encoding.opReturnDescription': '트랜잭션 1개, 최대 80바이트.',

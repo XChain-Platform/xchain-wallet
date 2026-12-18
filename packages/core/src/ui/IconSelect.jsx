@@ -40,6 +40,8 @@ import '../i18n/locales/en/ui.js';
  * @param {string} [props.placeholder]
  * @param {boolean} [props.disabled]
  * @param {'sm' | 'md' | 'lg'} [props.size]
+ * @param {boolean} [props.fullList]
+ * @param {boolean} [props.wrapSelectedSub]
  * @param {string} [props.tag]  small state tag after the label (such as Detected); needs label and help
  * @param {string} [props['aria-label']]  names a select that has no visible label
  * @param {string} [props.id]  the trigger's id; with a form on the form error standard (useFormErrors), the field reads its entry by this id, outlines red with its line under it, and clears on a pick
@@ -53,6 +55,8 @@ export function IconSelect({
     placeholder = t('ui.iconSelect.select'),
     disabled,
     size = 'md',
+    fullList = false,
+    wrapSelectedSub = false,
     tag,
     id,
     'aria-label': ariaLabel,
@@ -96,6 +100,8 @@ export function IconSelect({
                 onSelect={handleSelect}
                 placeholder={placeholder}
                 disabled={disabled}
+                fullList={fullList}
+                wrapSelectedSub={wrapSelectedSub}
                 listboxLabel={fieldName || t('ui.iconSelect.options')}
                 triggerProps={{
                     'aria-label': accessibleName,
@@ -148,6 +154,8 @@ export function IconSelectControl({
     onSelect,
     placeholder,
     disabled,
+    fullList = false,
+    wrapSelectedSub = false,
     listboxLabel,
     iconSlot = 'always',
     triggerRef: externalTriggerRef,
@@ -293,7 +301,13 @@ export function IconSelectControl({
                 {...triggerProps}
                 ref={setTriggerRef}
                 // G112: leadIcon puts the option icon in its square slot.
-                className={[buttonStyles.btn, styles.trigger, showIcons ? styles.leadIcon : '', triggerProps.className].filter(Boolean).join(' ')}
+                className={[
+                    buttonStyles.btn,
+                    styles.trigger,
+                    showIcons ? styles.leadIcon : '',
+                    wrapSelectedSub ? styles.triggerWrap : '',
+                    triggerProps.className,
+                ].filter(Boolean).join(' ')}
                 onClick={() => {
                     if (disabled) return;
                     if (open) closeSelect();
@@ -335,6 +349,7 @@ export function IconSelectControl({
                     id={listboxId}
                     className={[
                         styles.popover,
+                        fullList ? styles.popoverFull : '',
                         placement.end ? styles.popoverEnd : '',
                         placement.up ? styles.popoverUp : '',
                     ].filter(Boolean).join(' ')}

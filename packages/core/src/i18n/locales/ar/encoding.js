@@ -1,6 +1,6 @@
 export default {
     'encoding.help': 'كيفية كتابة هذا الإجراء على سلسلة الكتل. التلقائي هو ما تفعله المحفظة اليوم. اختر طريقة أخرى فقط إذا كنت تحتاج إليها تحديدًا.',
-    'encoding.automaticDescription': 'تختار المحفظة كما تفعل اليوم.',
+    'encoding.automaticDescription': 'تختار المحفظة كما تفعل اليوم',
     'encoding.automaticChoice': '(الآن {encoding})',
     'encoding.opReturn': 'OP_RETURN',
     'encoding.opReturnDescription': 'معاملة واحدة، حتى 80 بايت.',

@@ -1,6 +1,6 @@
 export default {
     'encoding.help': '此操作写入区块链的方式。自动模式与钱包当前行为一致。仅在需要指定方式时选择其他选项。',
-    'encoding.automaticDescription': '钱包按当前方式选择。',
+    'encoding.automaticDescription': '钱包按当前方式选择',
     'encoding.automaticChoice': '（当前为{encoding}）',
     'encoding.opReturn': 'OP_RETURN',
     'encoding.opReturnDescription': '一笔交易，最多80字节。',

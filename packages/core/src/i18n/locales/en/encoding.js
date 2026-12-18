@@ -2,7 +2,7 @@ import { addEnglish } from '../../store.js';
 
 const messages = {
     'encoding.help': 'How this action is written onto the blockchain. Automatic is what the wallet does today. Pick another only if you need that exact method.',
-    'encoding.automaticDescription': 'The wallet picks, as today.',
+    'encoding.automaticDescription': 'The wallet picks, as today',
     'encoding.automaticChoice': '(now {encoding})',
     'encoding.opReturn': 'OP_RETURN',
     'encoding.opReturnDescription': 'One transaction, up to 80 bytes.',

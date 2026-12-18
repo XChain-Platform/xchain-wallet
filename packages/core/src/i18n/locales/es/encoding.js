@@ -1,6 +1,6 @@
 export default {
     'encoding.help': 'Cómo se escribe esta acción en la cadena de bloques. Automático es lo que hace hoy la cartera. Elige otra opción solo si necesitas ese método exacto.',
-    'encoding.automaticDescription': 'La cartera elige, como hasta ahora.',
+    'encoding.automaticDescription': 'La cartera elige, como hasta ahora',
     'encoding.automaticChoice': '(ahora {encoding})',
     'encoding.opReturn': 'OP_RETURN',
     'encoding.opReturnDescription': 'Una transacción, hasta 80 bytes.',
