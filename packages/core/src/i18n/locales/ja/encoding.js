@@ -9,6 +9,7 @@ export default {
     'encoding.p2wshDescription': '2つのトランザクション、P2SHより小さい。',
     'encoding.multisignDescription': '1つのトランザクション、OP_RETURNより少し大きい。',
     'encoding.taprootDescription': '2つのトランザクション、大きなペイロードでは最も安価。',
+    'encoding.estimatedSize': '推定サイズ: {size}仮想バイト',
     'encoding.reason.pairSigner': '2つ目のトランザクション用の署名者が必要ですが、このアカウントでは署名できません。',
     'encoding.reason.compressedKey': '圧縮公開鍵が必要です。',
     'encoding.reason.taprootChain': 'このネットワークではTaprootエンコードを使用できません。',

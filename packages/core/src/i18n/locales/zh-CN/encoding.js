@@ -9,9 +9,10 @@ export default {
     'encoding.p2wshDescription': '两笔交易，比P2SH更小。',
     'encoding.multisignDescription': '一笔交易，比OP_RETURN稍大。',
     'encoding.taprootDescription': '两笔交易，大型载荷成本最低。',
+    'encoding.estimatedSize': '预计大小：{size}虚拟字节',
     'encoding.reason.pairSigner': '需要签署第二笔交易的签名方；此账户无法签署。',
     'encoding.reason.compressedKey': '需要压缩公钥。',
-    'encoding.reason.taprootChain': '此网络无法使用Taproot编码。',
+    'encoding.reason.taprootChain': '此网络无法使用主根编码。',
     'encoding.reason.payloadLimit': '此载荷对于该编码方式过大。',
     'encoding.summary': '{encoding}编码',
 };

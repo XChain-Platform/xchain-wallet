@@ -227,6 +227,21 @@ function envelopePairVbytes(compiledBytes, shape) {
     return commit + reveal;
 }
 
+/** Return explicit P2SH and Taproot pair sizes even when Automatic would use OP_RETURN. */
+export function explicitEncodingPairSizes({ compiledBytes, descriptor }) {
+    if (!Number.isFinite(compiledBytes) || compiledBytes <= 0) return { p2sh: null, taproot: null };
+    const shape = walletShape(descriptor);
+    return {
+        p2sh: compiledBytes <= compiledCeilingFor(undefined)
+            ? standardPairBytes(compiledBytes, shape)
+            : null,
+        taproot: envelopeAvailableFor(descriptor, ENVELOPE_CAPABLE_SOURCE)
+            && compiledBytes <= compiledCeilingFor('TAPROOT')
+            ? envelopePairVbytes(compiledBytes, shape)
+            : null,
+    };
+}
+
 /**
  * Transaction size, in vbytes (raw bytes on a chain without segwit), of each
  * method for a compiled payload of `compiledBytes` (the action push plus the
@@ -238,6 +253,7 @@ function envelopePairVbytes(compiledBytes, shape) {
 export function uploadMethodSizes({ compiledBytes, descriptor }) {
     if (!Number.isFinite(compiledBytes) || compiledBytes <= 0) return { taproot: null, standard: null };
     const shape = walletShape(descriptor);
+    const pairs = explicitEncodingPairSizes({ compiledBytes, descriptor });
     // Both lanes put a payload this small in one OP_RETURN output: AUTO and the
     // no-encoding default make the same choice there.
     const tiny = compiledBytes + MAGIC_BYTES <= OP_RETURN_MAX_PAYLOAD_BYTES;
@@ -246,10 +262,10 @@ export function uploadMethodSizes({ compiledBytes, descriptor }) {
     const taprootFits = compiledBytes <= compiledCeilingFor('TAPROOT');
     return {
         taproot: taprootChain && taprootFits
-            ? (tiny ? opReturnTxBytes(compiledBytes, shape) : envelopePairVbytes(compiledBytes, shape))
+            ? (tiny ? opReturnTxBytes(compiledBytes, shape) : pairs.taproot)
             : null,
         standard: standardFits
-            ? (tiny ? opReturnTxBytes(compiledBytes, shape) : standardPairBytes(compiledBytes, shape))
+            ? (tiny ? opReturnTxBytes(compiledBytes, shape) : pairs.p2sh)
             : null,
     };
 }

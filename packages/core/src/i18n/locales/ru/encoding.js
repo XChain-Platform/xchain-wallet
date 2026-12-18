@@ -9,6 +9,7 @@ export default {
     'encoding.p2wshDescription': 'Две транзакции, меньше чем P2SH.',
     'encoding.multisignDescription': 'Одна транзакция, немного больше OP_RETURN.',
     'encoding.taprootDescription': 'Две транзакции, самый дешёвый вариант для больших данных.',
+    'encoding.estimatedSize': 'Оценочный размер: {size} виртуальных байт',
     'encoding.reason.pairSigner': 'Для второй транзакции нужен подписант; эта учётная запись не может её подписать.',
     'encoding.reason.compressedKey': 'Нужен сжатый открытый ключ.',
     'encoding.reason.taprootChain': 'Эта сеть не поддерживает кодирование Taproot.',

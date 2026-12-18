@@ -9,9 +9,10 @@ export default {
     'encoding.p2wshDescription': 'معاملتان، أصغر من P2SH.',
     'encoding.multisignDescription': 'معاملة واحدة، أكبر قليلًا من OP_RETURN.',
     'encoding.taprootDescription': 'معاملتان، الأقل تكلفة للحمولات الكبيرة.',
+    'encoding.estimatedSize': 'الحجم التقديري: {size} وحدة افتراضية',
     'encoding.reason.pairSigner': 'يتطلب موقّعًا لمعاملة ثانية؛ لا يستطيع هذا الحساب ذلك.',
     'encoding.reason.compressedKey': 'يتطلب مفتاحًا عامًا مضغوطًا.',
-    'encoding.reason.taprootChain': 'لا يمكن لهذه الشبكة استخدام ترميز Taproot.',
+    'encoding.reason.taprootChain': 'لا يمكن لهذه الشبكة استخدام ترميز الجذر الوتدي.',
     'encoding.reason.payloadLimit': 'هذه الحمولة كبيرة جدًا لهذا الترميز.',
     'encoding.summary': 'ترميز {encoding}',
 };

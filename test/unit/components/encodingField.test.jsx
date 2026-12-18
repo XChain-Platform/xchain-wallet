@@ -21,26 +21,53 @@ const SOFTWARE = {
 };
 
 describe('EncodingField', () => {
-    it('renders the six methods in the approved order with their cost or reason lines', () => {
+    it('renders the six methods in the approved order with a fee for every usable method', () => {
         render(
             <EncodingField
                 value={ENCODING_AUTOMATIC}
                 onChange={() => {}}
                 descriptor={descriptor}
                 fromAddress={SOFTWARE}
+                payloadBytes={41}
+                feeEstimate={{ unit: 'sat/vB', rateValue: 8 }}
+                coinTicker="BTC"
             />,
         );
 
         fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
         const options = screen.getAllByRole('option');
-        expect(options.map((option) => option.textContent)).toEqual([
-            'AutomaticThe wallet picks, as today.',
-            'OP_RETURNOne transaction, up to 80 bytes.',
-            'P2SHTwo transactions.',
-            'SegWit (P2WSH)Two transactions, smaller than P2SH.',
-            'MultisigOne transaction, a little bigger than OP_RETURN.',
-            'TaprootTwo transactions, cheapest for large payloads.',
-        ]);
+        const labels = ['Automatic', 'OP_RETURN', 'P2SH', 'SegWit (P2WSH)', 'Multisig', 'Taproot'];
+        expect(options.map((option, index) => option.textContent?.startsWith(labels[index])))
+            .toEqual([true, true, true, true, true, true]);
+        expect(options.map((option) => option.querySelector('[data-encoding-description]')?.textContent))
+            .toEqual([
+                'The wallet picks, as today.',
+                'One transaction, up to 80 bytes.',
+                'Two transactions.',
+                'Two transactions, smaller than P2SH.',
+                'One transaction, a little bigger than OP_RETURN.',
+                'Two transactions, cheapest for large payloads.',
+            ]);
+        for (const option of options) {
+            expect(option.querySelector('[data-encoding-cost]')).toHaveTextContent(/ BTC$/);
+        }
+    });
+
+    it('shows each method sigop-adjusted size while the fee rate is unknown', () => {
+        render(
+            <EncodingField
+                value={ENCODING_AUTOMATIC}
+                onChange={() => {}}
+                descriptor={descriptor}
+                fromAddress={SOFTWARE}
+                payloadBytes={41}
+            />,
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
+        for (const option of screen.getAllByRole('option')) {
+            expect(option.querySelector('[data-encoding-cost]')).toHaveTextContent(/^Estimated size: [\d,]+ vB$/);
+        }
     });
 
     it('keeps unavailable methods listed and prevents choosing one', () => {
@@ -51,6 +78,9 @@ describe('EncodingField', () => {
                 onChange={onChange}
                 descriptor={descriptor}
                 fromAddress={{ ...SOFTWARE, source: 'ledger' }}
+                payloadBytes={41}
+                feeEstimate={{ unit: 'sat/vB', rateValue: 8 }}
+                coinTicker="BTC"
             />,
         );
 
@@ -58,6 +88,7 @@ describe('EncodingField', () => {
         const p2sh = screen.getByRole('option', { name: /^P2SH/ });
         expect(p2sh).toHaveAttribute('aria-disabled', 'true');
         expect(p2sh).toHaveTextContent("Needs a signer for a second transaction; this account can't.");
+        expect(p2sh.querySelector('[data-encoding-cost]')).toBeNull();
         fireEvent.click(p2sh);
         expect(onChange).not.toHaveBeenCalled();
     });
@@ -88,6 +119,7 @@ describe('EncodingField', () => {
     });
 
     it('uses the shared carrier limits to reject oversized explicit choices', () => {
+        expect(encodingUnavailableReason('OP_RETURN', { payloadBytes: 77 })).toBe('payloadLimit');
         expect(encodingUnavailableReason('OP_RETURN', { payloadBytes: 81 })).toBe('payloadLimit');
         expect(encodingUnavailableReason('MULTISIGN', { fromAddress: SOFTWARE, payloadBytes: 61 }))
             .toBe('payloadLimit');

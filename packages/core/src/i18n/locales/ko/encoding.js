@@ -9,6 +9,7 @@ export default {
     'encoding.p2wshDescription': '트랜잭션 2개, P2SH보다 작음.',
     'encoding.multisignDescription': '트랜잭션 1개, OP_RETURN보다 약간 큼.',
     'encoding.taprootDescription': '트랜잭션 2개, 큰 페이로드에 가장 저렴함.',
+    'encoding.estimatedSize': '예상 크기: {size}가상 바이트',
     'encoding.reason.pairSigner': '두 번째 트랜잭션의 서명자가 필요하지만 이 계정은 서명할 수 없습니다.',
     'encoding.reason.compressedKey': '압축 공개 키가 필요합니다.',
     'encoding.reason.taprootChain': '이 네트워크는 Taproot 인코딩을 사용할 수 없습니다.',

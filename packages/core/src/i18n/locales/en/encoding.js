@@ -11,6 +11,7 @@ const messages = {
     'encoding.p2wshDescription': 'Two transactions, smaller than P2SH.',
     'encoding.multisignDescription': 'One transaction, a little bigger than OP_RETURN.',
     'encoding.taprootDescription': 'Two transactions, cheapest for large payloads.',
+    'encoding.estimatedSize': 'Estimated size: {size} vB',
     'encoding.reason.pairSigner': "Needs a signer for a second transaction; this account can't.",
     'encoding.reason.compressedKey': 'Needs a compressed public key.',
     'encoding.reason.taprootChain': "This network can't use Taproot encoding.",

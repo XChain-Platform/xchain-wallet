@@ -9,6 +9,7 @@ export default {
     'encoding.p2wshDescription': 'Duas transações, menores que P2SH.',
     'encoding.multisignDescription': 'Uma transação, um pouco maior que OP_RETURN.',
     'encoding.taprootDescription': 'Duas transações, mais barato para cargas grandes.',
+    'encoding.estimatedSize': 'Tamanho estimado: {size} bytes virtuais',
     'encoding.reason.pairSigner': 'Precisa de um assinante para uma segunda transação; esta conta não consegue assinar.',
     'encoding.reason.compressedKey': 'Precisa de uma chave pública compactada.',
     'encoding.reason.taprootChain': 'Esta rede não pode usar a codificação Taproot.',

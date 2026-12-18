@@ -21,6 +21,9 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 import { t } from '../../../i18n/index.js';
+import '../../../i18n/locales/en/addressList.js';
+import '../../../i18n/locales/en/encoding.js';
+import '../../../i18n/locales/en/screens/g09.js';
 import '../../../i18n/locales/en/send.js';
 
 /** Coin control lists at most this many inputs; Select All still takes every one. */

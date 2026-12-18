@@ -86,9 +86,13 @@ function coinAmount(value, descriptor) {
  * @param {object} props
  * @param {string} [props.chainId]          the fee's network, used when FromSection names none
  * @param {any} [props.advanced]            the form's capability flags (see advancedCaps)
+ * @param {object | null} [props.feeEstimate] the currently selected network fee rate
+ * @param {string} [props.coinTicker]
  * @param {boolean} [props.disabled]
  */
-export function AdvancedSlot({ chainId: feeChainId, advanced, disabled = false }) {
+export function AdvancedSlot({
+    chainId: feeChainId, advanced, disabled = false, feeEstimate = null, coinTicker = '',
+}) {
     const frame = useContext(FormAdvancedContext);
     if (!frame || advanced === false || frame.advanced === false) return null;
     // A flag on FeeSection narrows the frame's; either one can turn an option off.
@@ -111,6 +115,9 @@ export function AdvancedSlot({ chainId: feeChainId, advanced, disabled = false }
             caps={caps}
             rbfDefault={rbfDefault}
             coinsNote={advanced?.coinsNote ?? frame.advanced?.coinsNote ?? null}
+            payloadBytes={advanced?.payloadBytes ?? frame.advanced?.payloadBytes ?? null}
+            feeEstimate={feeEstimate}
+            coinTicker={coinTicker}
             disabled={disabled}
         />
     );
@@ -131,6 +138,9 @@ export function AdvancedSlot({ chainId: feeChainId, advanced, disabled = false }
  * @param {{ rbf: boolean, coins: boolean, change: boolean, encoding: boolean }} props.caps
  * @param {boolean | null} [props.rbfDefault]  a default the form sends itself (Send)
  * @param {import('react').ReactNode} [props.coinsNote]  a line after Selected total (Send's Approx. change)
+ * @param {number | null} [props.payloadBytes] the current compiled action payload size
+ * @param {object | null} [props.feeEstimate] the currently selected network fee rate
+ * @param {string} [props.coinTicker]
  * @param {boolean} [props.disabled]
  */
 export function AdvancedSection(props) {
@@ -157,6 +167,9 @@ function AdvancedSectionBody({
     caps,
     rbfDefault = null,
     coinsNote = null,
+    payloadBytes = null,
+    feeEstimate = null,
+    coinTicker = '',
     disabled = false,
     fees,
     settingsLoading,
@@ -293,6 +306,9 @@ function AdvancedSectionBody({
                     descriptor={descriptor}
                     fromAddress={fromAddress}
                     isWatcherMode={isWatcherMode}
+                    payloadBytes={payloadBytes}
+                    feeEstimate={feeEstimate}
+                    coinTicker={coinTicker || ticker}
                     disabled={disabled}
                 />
             ) : null}

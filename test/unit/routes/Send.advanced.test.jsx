@@ -107,6 +107,21 @@ describe('Send advanced choices', () => {
         expect(ids.slice(-2)).toEqual(['advanced', 'fee']);
     });
 
+    it('prices every usable encoding for the current SEND payload and fee rate', async () => {
+        mount();
+        await fillSend();
+        fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
+        await waitFor(() => expect(screen.getAllByRole('option').every(
+            (option) => option.getAttribute('aria-disabled') !== 'true',
+        )).toBe(true));
+
+        const costs = screen.getAllByRole('option').map(
+            (option) => option.querySelector('[data-encoding-cost]'),
+        );
+        expect(costs).toHaveLength(6);
+        for (const cost of costs) expect(cost).toHaveTextContent(/ BTC$/);
+    });
+
     it('summarizes bulk-selected inputs, marks dust, and clears the selection', async () => {
         mount();
         fireEvent.change(await screen.findByLabelText(/^To$/), { target: { value: TO } });

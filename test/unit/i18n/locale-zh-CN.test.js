@@ -95,7 +95,7 @@ const expectedNamespaces = [
     'batch.js', 'betCreate.js', 'bridgeOrigin.js', 'coSigner.js', 'commandPalette.js',
     'common.js', 'components.js', 'composeMessage.js', 'confirmStandard.js', 'contacts.js',
     'createWallet.js', 'crossChainOrder.js', 'crossChainSwap.js', 'demo.js',
-    'desktopUpdate.js', 'dispenserExplorer.js', 'dispenserForm.js', 'errors.js',
+    'desktopUpdate.js', 'dispenserExplorer.js', 'dispenserForm.js', 'encoding.js', 'errors.js',
     'execute.js', 'extension.js', 'firstPaint.js', 'flows.js', 'gatedPublish.js',
     'governance.js', 'hardwareConnect.js', 'hardwareManage.js', 'hardwareSign.js',
     'history.js', 'home.js', 'importWallet.js', 'issue.js', 'keyboard.js', 'locked.js',

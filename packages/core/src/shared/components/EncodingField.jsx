@@ -16,8 +16,10 @@ import {
     OP_RETURN_MAX_PAYLOAD_BYTES,
 } from '../../flows/fileSizeLimits.js';
 import { signerSupportsTapscript } from '../../flows/signerCapability.js';
+import { estimateEncodingCosts } from '../../flows/encodingCosts.js';
 import { IconSelect } from '../../ui/IconSelect.jsx';
 import { isCompressedPublicKey } from '../utils/multisigXpub.js';
+import { formatWithThousands } from '../utils/amountFormat.js';
 import {
     BriefcaseIcon,
     DocumentIcon,
@@ -28,6 +30,7 @@ import {
 } from '../../ui/icons/index.jsx';
 
 export const ENCODING_AUTOMATIC = 'automatic';
+const ENCODING_MAGIC_BYTES = 4;
 
 function hasCompressedPublicKey(fromAddress) {
     return isCompressedPublicKey(fromAddress?.publicKey);
@@ -43,6 +46,15 @@ function taprootReason(descriptor, fromAddress, isWatcherMode) {
     if (reason === 'chain' || reason === 'noTaproot') return 'taprootChain';
     if (reason) return 'pairSigner';
     if (!hasCompressedPublicKey(fromAddress)) return 'compressedKey';
+    return null;
+}
+
+function encodingPayloadLimit(encoding) {
+    if (encoding === ENCODING_AUTOMATIC) return compiledCeilingFor(undefined);
+    if (encoding === 'OP_RETURN') return OP_RETURN_MAX_PAYLOAD_BYTES - ENCODING_MAGIC_BYTES;
+    if (encoding === 'MULTISIGN') return MULTISIGN_MAX_PAYLOAD_BYTES;
+    if (encoding === 'TAPROOT') return compiledCeilingFor('TAPROOT');
+    if (encoding === 'P2SH' || encoding === 'P2WSH') return compiledCeilingFor(encoding);
     return null;
 }
 
@@ -91,15 +103,7 @@ export function encodingUnavailableReason(encoding, {
     descriptor, fromAddress, isWatcherMode = false, payloadBytes = null,
 } = {}) {
     if (Number.isFinite(payloadBytes)) {
-        const limit = encoding === 'OP_RETURN'
-            ? OP_RETURN_MAX_PAYLOAD_BYTES
-            : encoding === 'MULTISIGN'
-                ? MULTISIGN_MAX_PAYLOAD_BYTES
-                : encoding === 'TAPROOT'
-                    ? compiledCeilingFor('TAPROOT')
-                    : encoding === 'P2SH' || encoding === 'P2WSH'
-                        ? compiledCeilingFor(encoding)
-                        : null;
+        const limit = encodingPayloadLimit(encoding);
         if (limit !== null && payloadBytes > limit) return 'payloadLimit';
     }
     if (encoding === 'P2SH' || encoding === 'P2WSH') return pairReason(fromAddress, isWatcherMode);
@@ -118,7 +122,13 @@ export function encodingEncoderOpts(encoding, fromAddress) {
     };
 }
 
-function optionFor(definition, context) {
+function costText(cost, coinTicker) {
+    if (!cost) return null;
+    if (Number.isFinite(cost.sats)) return `${cost.coinAmount} ${coinTicker}`.trim();
+    return t('encoding.estimatedSize', { size: formatWithThousands(cost.vbytes) });
+}
+
+function optionFor(definition, context, costs, coinTicker) {
     const Glyph = definition.icon;
     const reason = encodingUnavailableReason(definition.value, context);
     const reasonCopy = {
@@ -127,13 +137,19 @@ function optionFor(definition, context) {
         taprootChain: () => t('encoding.reason.taprootChain'),
         payloadLimit: () => t('encoding.reason.payloadLimit'),
     };
+    const cost = reason ? null : costText(costs[definition.value], coinTicker);
     return {
         value: definition.value,
         text: definition.label,
         label: definition.label,
         icon: <Glyph />,
         disabled: Boolean(reason),
-        sub: reason ? reasonCopy[reason]() : definition.description,
+        sub: reason ? reasonCopy[reason]() : (
+            <>
+                <span data-encoding-description>{definition.description}</span>
+                {cost ? <>{' · '}<span data-encoding-cost={definition.value}>{cost}</span></> : null}
+            </>
+        ),
     };
 }
 
@@ -144,16 +160,19 @@ export function EncodingField({
     fromAddress,
     isWatcherMode = false,
     payloadBytes = null,
+    feeEstimate = null,
+    coinTicker = '',
     disabled = false,
 }) {
     const context = { descriptor, fromAddress, isWatcherMode, payloadBytes };
+    const costs = estimateEncodingCosts({ payloadBytes, descriptor, feeEstimate });
     return (
         <IconSelect
             label={t('components.watcherResultPanel.encoding')}
             help={t('encoding.help')}
             value={value || ENCODING_AUTOMATIC}
             onChange={onChange}
-            options={definitions().map((definition) => optionFor(definition, context))}
+            options={definitions().map((definition) => optionFor(definition, context, costs, coinTicker))}
             disabled={disabled}
         />
     );
