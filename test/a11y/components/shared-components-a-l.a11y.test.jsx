@@ -58,6 +58,7 @@ import { DispenserBadge, __clearDispenserBadgeCache } from '../../../packages/co
 import { DraftDiscardButton } from '../../../packages/core/src/shared/components/DraftDiscardButton.jsx';
 import { DraftNotice } from '../../../packages/core/src/shared/components/DraftNotice.jsx';
 import { EmptyStateNudge } from '../../../packages/core/src/shared/components/EmptyStateNudge.jsx';
+import { EncodingField } from '../../../packages/core/src/shared/components/EncodingField.jsx';
 import { EraseScheduledNotice } from '../../../packages/core/src/shared/components/EraseScheduledNotice.jsx';
 import { ERASE_HOLD_MS, ERASE_SCHEDULE_STORAGE_KEY } from '../../../packages/core/src/flows/eraseSchedule.js';
 import { ExplorerFavicon } from '../../../packages/core/src/shared/components/ExplorerFavicon.jsx';
@@ -427,6 +428,25 @@ const fixtures = [
     ['EmptyStateNudge', () => (
         <EmptyStateNudge title="No tokens" body="Tokens appear here." actionLabel="Receive" onAction={noop} />
     )],
+    ['EncodingField', () => (
+        <EncodingField
+            value="automatic"
+            onChange={noop}
+            descriptor={chainRegistry.get('bitcoin-mainnet')}
+            fromAddress={{
+                address,
+                publicKey: '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+                source: 'hd',
+            }}
+            payloadBytes={41}
+            feeEstimate={{ unit: 'sat/vB', rateValue: 8 }}
+            coinTicker="BTC"
+            formatFeeFiat={() => '~$0.86'}
+        />
+    ), () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
+        return screen.findByRole('listbox', { name: 'Encoding' });
+    }],
     // An erase scheduled from a lock screen, as the unlocked app shows it.
     ['EraseScheduledNotice', () => {
         const now = Date.now();
