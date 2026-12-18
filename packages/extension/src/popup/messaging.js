@@ -788,7 +788,7 @@ export function signPsbtUserInitiatedHw(opts) {
  * the txHex extracted from a signed PSBT (see signPsbtUserInitiated's
  * return shape) plus the chainId. Resolves with the broadcast txid.
  *
- * @param {{ chainId: string, txHex: string }} opts
+ * @param {{ walletId: string, chainId: string, txHex: string, txid?: string, fromAddress?: string, psbtHex?: string, decodedAction?: object }} opts
  * @returns {Promise<{ txid: string }>}
  */
 export function broadcastSignedTxRequest(opts) {

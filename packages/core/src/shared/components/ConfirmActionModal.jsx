@@ -289,6 +289,7 @@ function isPositiveDecimal(value) {
  * @param {'small'|'full'} [props.screenVariant]             Screen sizing, the caller's shell variant (defaults to 'small')
  * @param {boolean} [props.credentialsReady]                 whether credentials are complete (Approve enabled)
  * @param {Error|string|null} [props.error]                  §5.3.4 in-page error (e.g. a credential failure that re-prompts)
+ * @param {string|null} [props.preflightUnavailableText]      specific reason a pre-flight could not run
  * @param {import('react').ReactNode} [props.psbtPanel]      §5.5 PSBT variant: the input/output
  *   enumeration, which IS the foregrounded content on that variant (the theft in a
  *   hostile PSBT is the output set, not the action data)
@@ -334,6 +335,7 @@ export function ConfirmActionModal({
     canApprove, onApprove, onReject, decoded, chainLabel,
     credentials, credentialsReady = false, variant = 'action',
     screenVariant = 'small', error = null,
+    preflightUnavailableText = null,
     psbtPanel = null, messageText, requestOrigin = '', refusal = null, headline,
     sourceAddress = null, sourceName = '', nativeTicker = '',
     signingWallet = null, hardwareSigner = false,
@@ -456,13 +458,16 @@ export function ConfirmActionModal({
     // report must never turn an ordinary payment green.
     const preflightApplies = (variant === 'action' || (variant === 'psbt' && !!decoded))
         && !preflightNotApplicable;
-    const status = confirmStatus({
+    const baseStatus = confirmStatus({
         report: displayedReport,
         applies: preflightApplies,
         loading: reportLoading,
         acknowledged,
         approveGated: variant === 'action',
     });
+    const status = baseStatus?.state === 'notChecked' && preflightUnavailableText
+        ? { ...baseStatus, title: preflightUnavailableText }
+        : baseStatus;
 
     // Why a tap on Approve cannot go ahead yet, or null when it can. Approve
     // never looks disabled (G130), so each of these is answered at the top of

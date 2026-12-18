@@ -978,6 +978,10 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
         [decomposed, ownAddressSet, importEligibilityError],
     );
     const chainDescriptor = chainRegistry.get(chainId);
+    const preflightSource = useMemo(() => {
+        const address = decomposed?.inputs?.[0]?.address;
+        return typeof address === 'string' && address.trim() ? address : null;
+    }, [decomposed]);
 
     // §5.6 slice 3: software signing goes through the shared confirm
     // page in its PSBT variant (§5.5). Hardware keeps the legacy inline flow -
@@ -998,7 +1002,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
         try {
             const result = await confirmAction.confirm({
                 chainId,
-                source: selectedAddress?.address,
+                source: preflightSource,
                 compose: async () => ({
                     psbt: psbtHex,
                     actionString: parsedAction?.actionString || null,
@@ -1008,7 +1012,7 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                 }),
                 // Report-only (§5.5), and only when there is an action string to
                 // check at all: a plain payment PSBT has nothing to pre-flight.
-                ...(parsedAction?.actionString
+                ...(parsedAction?.actionString && preflightSource
                     ? { preflight: (o) => messaging.preflight({ chainId, ...o }) }
                     : {}),
                 // A pasted PSBT has no known age, so Approve always probes its
@@ -1293,6 +1297,9 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                                         // The signed PSBT's prevouts: the host verifies every
                                         // input's signature against them before it broadcasts.
                                         psbtHex: psbtHex || undefined,
+                                        decodedAction: parsedAction
+                                            ? { ...parsedAction, summary: parsedAction.summary || psbtActionSummary(parsedAction) }
+                                            : undefined,
                                     }));
                                     if (res?.queued === true) {
                                         setBroadcastUnsaved(res?.persisted === false);
@@ -1678,6 +1685,13 @@ export function PsbtSignForm({ walletId, onBack, initialPsbt }) {
                     ? { ...parsedAction, summary: parsedAction.summary || psbtActionSummary(parsedAction) }
                     : null}
                 decodeError={parsedActionReason}
+                preflightUnavailableText={parsedAction?.actionString && !preflightSource
+                    ? t(
+                        'screen.psbtSignForm.preflightSourceUnavailable',
+                        undefined,
+                        "Pre-flight unavailable because the first input's address could not be derived for this network.",
+                    )
+                    : null}
                 // The refusal keys on the REASON, not merely on "no action":
                 // an ordinary payment (NO_OP_RETURN) must sign normally.
                 spendsOwnInputs={ownedInputCount > 0}

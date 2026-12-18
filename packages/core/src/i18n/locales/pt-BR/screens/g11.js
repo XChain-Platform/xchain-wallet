@@ -96,6 +96,7 @@ const messages = {
     'screen.projectRosterForm.newOfficialList': 'Nova lista oficial',
 
     'screen.psbtSignForm.parseFailed': 'Isto não parece ser uma transação que esta carteira possa ler. Verifique se você colou tudo e escolheu a rede correta.',
+    'screen.psbtSignForm.preflightSourceUnavailable': 'A verificação prévia não está disponível porque não foi possível derivar o endereço da primeira entrada para esta rede.',
     'screen.psbtSignForm.signUnavailable': 'Esta versão da carteira não pode assinar transações nesta tela.',
     'screen.psbtSignForm.broadcastUnconfirmed': 'A carteira não conseguiu confirmar que esta transação chegou à rede. Verifique seu histórico de transações antes de transmiti-la novamente.',
     'screen.psbtSignForm.broadcastAction': 'transmitir esta transação',
