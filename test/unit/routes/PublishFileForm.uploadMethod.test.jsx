@@ -128,6 +128,7 @@ describe('PublishFileForm upload method', () => {
     it('offers Taproot upload first, marked Cheapest and picked by default, then Standard, each with its fee', async () => {
         mount(messagingFor());
         await pickFile();
+        expect(screen.queryByRole('button', { name: /^Encoding:/ })).toBeNull();
         expect(trigger()).toHaveAccessibleName('Upload method: Taproot upload');
         const fees = expectedFees('bitcoin-mainnet');
         fireEvent.click(trigger());

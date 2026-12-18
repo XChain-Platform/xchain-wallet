@@ -31,7 +31,7 @@ import buttonStyles from '../../../packages/core/src/ui/Button.module.css';
 const ADDRESS = {
     id: 'addr-1',
     address: 'bc1qexampleexampleexampleexampleexampleex',
-    publicKey: '02ab',
+    publicKey: '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
     derivationPath: "m/84'/0'/0'/0/0",
     source: 'hd',
 };
@@ -204,6 +204,20 @@ describe('IssueTokenForm custom template sections', () => {
         });
         expect(composeForConfirm.mock.calls[0][0].actionData.params).not.toHaveProperty('MAX_SUPPLY');
         expect(composeForConfirm.mock.calls[0][0].actionData.params).not.toHaveProperty('MINT_SUPPLY');
+    });
+
+    it('sends the selected encoding in ISSUE encoder options', async () => {
+        const { container, composeForConfirm } = mount();
+        fireEvent.change(await screen.findByLabelText('Ticker'), { target: { value: 'ENCODED' } });
+        fireEvent.click(sectionHeader(container, 'advanced'));
+        fireEvent.click(screen.getByRole('button', { name: 'Encoding: Automatic' }));
+        const multisig = screen.getByRole('option', { name: /^Multisig/ });
+        await waitFor(() => expect(multisig).not.toHaveAttribute('aria-disabled'));
+        fireEvent.click(multisig);
+        fireEvent.click(screen.getByRole('button', { name: 'Issue Token' }));
+
+        await waitFor(() => expect(composeForConfirm).toHaveBeenCalledTimes(1));
+        expect(composeForConfirm.mock.calls[0][0].encoderOpts).toMatchObject({ encoding: 'MULTISIGN' });
     });
 
     it('provides field-specific help for the source, public minting limits, and transfer lists', async () => {

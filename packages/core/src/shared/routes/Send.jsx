@@ -327,6 +327,7 @@ import {
     useAdvancedEntry,
     useFormSections,
 } from '../components/formStandard/index.js';
+import { encodingEncoderOpts } from '../components/EncodingField.jsx';
 import { normalizeHistoryRow } from '../utils/historyRow.js';
 import { pendingTxToEntry } from '../utils/pendingHistory.js';
 import { classifyEntryStatusWithoutMempool } from '../utils/historyFilter.js';
@@ -3357,6 +3358,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     ? { utxos: maxUtxosRef.current }
                     : (coinControlEnabled ? { utxos: selectedUtxos } : {})),
                 ...(feePerKb != null ? { feePerKb } : {}),
+                ...encodingEncoderOpts(advancedEntry.encoding, fromAddress),
                 // PC-52: `legs` supersedes to/tick/amount host-side. Sent only for a
                 // real multi-recipient send so a single send composes the identical
                 // v0 bytes it always has.

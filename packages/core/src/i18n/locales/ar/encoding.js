@@ -1,0 +1,17 @@
+export default {
+    'encoding.help': 'كيفية كتابة هذا الإجراء على سلسلة الكتل. التلقائي هو ما تفعله المحفظة اليوم. اختر طريقة أخرى فقط إذا كنت تحتاج إليها تحديدًا.',
+    'encoding.automaticDescription': 'تختار المحفظة كما تفعل اليوم.',
+    'encoding.opReturn': 'OP_RETURN',
+    'encoding.opReturnDescription': 'معاملة واحدة، حتى 80 بايت.',
+    'encoding.p2sh': 'P2SH',
+    'encoding.p2shDescription': 'معاملتان.',
+    'encoding.p2wsh': 'SegWit (P2WSH)',
+    'encoding.p2wshDescription': 'معاملتان، أصغر من P2SH.',
+    'encoding.multisignDescription': 'معاملة واحدة، أكبر قليلًا من OP_RETURN.',
+    'encoding.taprootDescription': 'معاملتان، الأقل تكلفة للحمولات الكبيرة.',
+    'encoding.reason.pairSigner': 'يتطلب موقّعًا لمعاملة ثانية؛ لا يستطيع هذا الحساب ذلك.',
+    'encoding.reason.compressedKey': 'يتطلب مفتاحًا عامًا مضغوطًا.',
+    'encoding.reason.taprootChain': 'لا يمكن لهذه الشبكة استخدام ترميز Taproot.',
+    'encoding.reason.payloadLimit': 'هذه الحمولة كبيرة جدًا لهذا الترميز.',
+    'encoding.summary': 'ترميز {encoding}',
+};

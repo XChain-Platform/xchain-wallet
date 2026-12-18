@@ -1,0 +1,22 @@
+import { addEnglish } from '../../store.js';
+
+const messages = {
+    'encoding.help': 'How this action is written onto the blockchain. Automatic is what the wallet does today. Pick another only if you need that exact method.',
+    'encoding.automaticDescription': 'The wallet picks, as today.',
+    'encoding.opReturn': 'OP_RETURN',
+    'encoding.opReturnDescription': 'One transaction, up to 80 bytes.',
+    'encoding.p2sh': 'P2SH',
+    'encoding.p2shDescription': 'Two transactions.',
+    'encoding.p2wsh': 'SegWit (P2WSH)',
+    'encoding.p2wshDescription': 'Two transactions, smaller than P2SH.',
+    'encoding.multisignDescription': 'One transaction, a little bigger than OP_RETURN.',
+    'encoding.taprootDescription': 'Two transactions, cheapest for large payloads.',
+    'encoding.reason.pairSigner': "Needs a signer for a second transaction; this account can't.",
+    'encoding.reason.compressedKey': 'Needs a compressed public key.',
+    'encoding.reason.taprootChain': "This network can't use Taproot encoding.",
+    'encoding.reason.payloadLimit': 'This payload is too large for this encoding.',
+    'encoding.summary': '{encoding} encoding',
+};
+
+addEnglish(messages);
+export default messages;

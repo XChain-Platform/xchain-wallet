@@ -1,0 +1,17 @@
+export default {
+    'encoding.help': '此操作写入区块链的方式。自动模式与钱包当前行为一致。仅在需要指定方式时选择其他选项。',
+    'encoding.automaticDescription': '钱包按当前方式选择。',
+    'encoding.opReturn': 'OP_RETURN',
+    'encoding.opReturnDescription': '一笔交易，最多80字节。',
+    'encoding.p2sh': 'P2SH',
+    'encoding.p2shDescription': '两笔交易。',
+    'encoding.p2wsh': 'SegWit (P2WSH)',
+    'encoding.p2wshDescription': '两笔交易，比P2SH更小。',
+    'encoding.multisignDescription': '一笔交易，比OP_RETURN稍大。',
+    'encoding.taprootDescription': '两笔交易，大型载荷成本最低。',
+    'encoding.reason.pairSigner': '需要签署第二笔交易的签名方；此账户无法签署。',
+    'encoding.reason.compressedKey': '需要压缩公钥。',
+    'encoding.reason.taprootChain': '此网络无法使用Taproot编码。',
+    'encoding.reason.payloadLimit': '此载荷对于该编码方式过大。',
+    'encoding.summary': '{encoding}编码',
+};

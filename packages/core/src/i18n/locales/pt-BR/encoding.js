@@ -1,0 +1,17 @@
+export default {
+    'encoding.help': 'Como esta ação é gravada na blockchain. Automático é o comportamento atual da carteira. Escolha outra opção somente se precisar daquele método exato.',
+    'encoding.automaticDescription': 'A carteira escolhe, como faz hoje.',
+    'encoding.opReturn': 'OP_RETURN',
+    'encoding.opReturnDescription': 'Uma transação, até 80 bytes.',
+    'encoding.p2sh': 'P2SH',
+    'encoding.p2shDescription': 'Duas transações.',
+    'encoding.p2wsh': 'SegWit (P2WSH)',
+    'encoding.p2wshDescription': 'Duas transações, menores que P2SH.',
+    'encoding.multisignDescription': 'Uma transação, um pouco maior que OP_RETURN.',
+    'encoding.taprootDescription': 'Duas transações, mais barato para cargas grandes.',
+    'encoding.reason.pairSigner': 'Precisa de um assinante para uma segunda transação; esta conta não consegue assinar.',
+    'encoding.reason.compressedKey': 'Precisa de uma chave pública compactada.',
+    'encoding.reason.taprootChain': 'Esta rede não pode usar a codificação Taproot.',
+    'encoding.reason.payloadLimit': 'Esta carga é grande demais para esta codificação.',
+    'encoding.summary': 'Codificação {encoding}',
+};

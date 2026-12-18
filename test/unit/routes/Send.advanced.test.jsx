@@ -10,6 +10,7 @@ import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { Send } from '../../../packages/core/src/shared/routes/Send.jsx';
 import { MAX_MEMO_LENGTH } from '../../../packages/core/src/shared/utils/memoLimit.js';
+import { resetAdvancedStore } from '../../../packages/core/src/shared/components/formStandard/advancedOptions.js';
 
 // The Asset field opens the token picker page; a stub with one button for the
 // token under test keeps these cases about the advanced choices.
@@ -37,8 +38,8 @@ function mount() {
     const base = {
         getAddressesByChain: vi.fn().mockResolvedValue({
             [CHAIN]: [
-                { id: 'source', address: FROM, publicKey: '02ab', derivationPath: "m/84'/0'/0'/0/0", source: 'hd' },
-                { id: 'change', address: CHANGE, publicKey: '02cd', derivationPath: "m/84'/0'/0'/0/1", source: 'hd' },
+                { id: 'source', address: FROM, publicKey: '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798', derivationPath: "m/84'/0'/0'/0/0", source: 'hd' },
+                { id: 'change', address: CHANGE, publicKey: '0379be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798', derivationPath: "m/84'/0'/0'/0/1", source: 'hd' },
             ],
         }),
         getActiveAddresses: vi.fn().mockResolvedValue({ [CHAIN]: { id: 'source', address: FROM } }),
@@ -92,7 +93,10 @@ async function fillSend() {
     fireEvent.click(screen.getByText('Advanced', { selector: '[data-form-section-title]' }));
 }
 
-afterEach(() => cleanup());
+afterEach(() => {
+    cleanup();
+    resetAdvancedStore();
+});
 
 describe('Send advanced choices', () => {
     it('uses the one shared Advanced section, directly above Speed and Fees', async () => {
@@ -169,6 +173,34 @@ describe('Send advanced choices', () => {
 
         await waitFor(() => expect(messaging.composeForConfirm).toHaveBeenCalledTimes(1));
         expect(messaging.composeForConfirm.mock.calls[0][0].memo).toBe(memo);
+    });
+
+    it.each([
+        ['OP_RETURN', /^OP_RETURN/],
+        ['P2SH', /^P2SH/],
+        ['P2WSH', /^SegWit/],
+        ['MULTISIGN', /^Multisig/],
+        ['TAPROOT', /^Taproot/],
+    ])('sends the explicit %s encoding to SEND compose', async (value, name) => {
+        const messaging = mount();
+        await fillSend();
+        const encoding = screen.getByRole('button', { name: 'Encoding: Automatic' });
+        fireEvent.click(encoding);
+        const option = screen.getByRole('option', { name });
+        await waitFor(() => expect(option).not.toHaveAttribute('aria-disabled'));
+        fireEvent.click(option);
+        fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
+
+        await waitFor(() => expect(messaging.composeForConfirm).toHaveBeenCalledTimes(1));
+        expect(messaging.composeForConfirm.mock.calls[0][0]).toMatchObject({ encoding: value });
+    });
+
+    it('omits an explicit SEND encoding for Automatic', async () => {
+        const automaticMessaging = mount();
+        await fillSend();
+        fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
+        await waitFor(() => expect(automaticMessaging.composeForConfirm).toHaveBeenCalledTimes(1));
+        expect(automaticMessaging.composeForConfirm.mock.calls[0][0]).not.toHaveProperty('encoding');
     });
 
     it('composes selected inputs and change, then repeats every advanced choice on review', async () => {

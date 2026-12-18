@@ -38,6 +38,8 @@
  * xchain-documentation/protocol/constants.js MAX_ACTION_DATA_LENGTH.
  */
 export const MAX_COMPILED_ACTION_BYTES = 8192;
+export const OP_RETURN_MAX_PAYLOAD_BYTES = 80;
+export const MULTISIGN_MAX_PAYLOAD_BYTES = 60;
 
 /**
  * Taproot-envelope payload ceiling (§4). Vendored byte-equal from

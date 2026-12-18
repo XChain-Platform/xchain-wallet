@@ -31,6 +31,7 @@ import {
     AES_GCM_ENVELOPE_BYTES,
     compiledCeilingFor,
     gatedBatchActionString,
+    OP_RETURN_MAX_PAYLOAD_BYTES,
     publicFileActionString,
 } from './fileSizeLimits.js';
 import { compiledPayloadByteLen, envelopeAvailableFor } from './envelopeSelection.js';
@@ -157,7 +158,6 @@ export function uploadMethodEncoderOpts(method, fromAddress) {
 // and the confirm screen shows the exact fee of the composed transactions.
 
 const MAGIC_BYTES = 4;             // "XCHN"
-const OP_RETURN_SIZE = 80;         // encoder OP_RETURN_SIZE
 const CHUNK_DATA_BYTES = 476;      // encoder P2SH_SIZE 520 minus its 44-byte reservation
 const ENVELOPE_PUSH_BYTES = 520;   // encoder TAPROOT_ENVELOPE_CHUNK_SIZE
 const P2SH_GATE_TRAILER = 26;      // OP_DROP OP_DUP OP_HASH160 <20> OP_EQUALVERIFY OP_CHECKSIG
@@ -240,7 +240,7 @@ export function uploadMethodSizes({ compiledBytes, descriptor }) {
     const shape = walletShape(descriptor);
     // Both lanes put a payload this small in one OP_RETURN output: AUTO and the
     // no-encoding default make the same choice there.
-    const tiny = compiledBytes + MAGIC_BYTES <= OP_RETURN_SIZE;
+    const tiny = compiledBytes + MAGIC_BYTES <= OP_RETURN_MAX_PAYLOAD_BYTES;
     const taprootChain = envelopeAvailableFor(descriptor, ENVELOPE_CAPABLE_SOURCE);
     const standardFits = compiledBytes <= compiledCeilingFor(undefined);
     const taprootFits = compiledBytes <= compiledCeilingFor('TAPROOT');

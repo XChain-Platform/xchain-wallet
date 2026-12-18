@@ -1,0 +1,17 @@
+export default {
+    'encoding.help': 'Как это действие записывается в блокчейн. Автоматический режим повторяет текущее поведение кошелька. Выберите другой вариант, только если нужен именно этот метод.',
+    'encoding.automaticDescription': 'Кошелёк выбирает как обычно.',
+    'encoding.opReturn': 'OP_RETURN',
+    'encoding.opReturnDescription': 'Одна транзакция, до 80 байт.',
+    'encoding.p2sh': 'P2SH',
+    'encoding.p2shDescription': 'Две транзакции.',
+    'encoding.p2wsh': 'SegWit (P2WSH)',
+    'encoding.p2wshDescription': 'Две транзакции, меньше чем P2SH.',
+    'encoding.multisignDescription': 'Одна транзакция, немного больше OP_RETURN.',
+    'encoding.taprootDescription': 'Две транзакции, самый дешёвый вариант для больших данных.',
+    'encoding.reason.pairSigner': 'Для второй транзакции нужен подписант; эта учётная запись не может её подписать.',
+    'encoding.reason.compressedKey': 'Нужен сжатый открытый ключ.',
+    'encoding.reason.taprootChain': 'Эта сеть не поддерживает кодирование Taproot.',
+    'encoding.reason.payloadLimit': 'Эти данные слишком велики для этого способа кодирования.',
+    'encoding.summary': 'Кодирование {encoding}',
+};

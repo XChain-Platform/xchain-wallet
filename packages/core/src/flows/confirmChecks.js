@@ -44,6 +44,7 @@ import { ripemd160 } from '@noble/hashes/legacy';
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { isBareOneOfThreeMultisigOutput } from './psbtCarrierOutput.js';
+import { MULTISIGN_MAX_PAYLOAD_BYTES } from './fileSizeLimits.js';
 
 /**
  * Non-overridable tamper error. Distinct from the SDK's SDKPreflightError:
@@ -266,7 +267,11 @@ function carrierAllowanceFor(encoding) {
 // tolerated (a slot a compromised encoder could already inflate in value under
 // the documented residual-encoder-trust model, and which shows up in the
 // confirm page's total-debit line).
-const CHUNK_PAYLOAD_BYTES = { P2SH: 476, P2WSH: 476, MULTISIGN: 60 };
+const CHUNK_PAYLOAD_BYTES = {
+    P2SH: 476,
+    P2WSH: 476,
+    MULTISIGN: MULTISIGN_MAX_PAYLOAD_BYTES,
+};
 
 /**
  * How many carrier outputs the chosen encoding legitimately emits for a

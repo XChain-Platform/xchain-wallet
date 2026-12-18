@@ -87,6 +87,7 @@ import ui from './ui.js';
 import unbindForm from './unbindForm.js';
 import undoSend from './undoSend.js';
 import uploadMethod from './uploadMethod.js';
+import encoding from './encoding.js';
 import verifySignature from './verifySignature.js';
 import walletDetails from './walletDetails.js';
 import walletMenu from './walletMenu.js';
@@ -178,6 +179,7 @@ const ar = {
     ...unbindForm,
     ...undoSend,
     ...uploadMethod,
+    ...encoding,
     ...verifySignature,
     ...walletDetails,
     ...walletMenu,

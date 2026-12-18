@@ -51,6 +51,7 @@ import {
 } from '../addressSelection.js';
 import { pickDefaultChainId, recordLastUsedChain } from '../chainSelection.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
+import { withAdvancedOptions } from '../components/formStandard/advancedOptions.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
@@ -243,12 +244,12 @@ export function useActionForm({
         const base = { walletId, chainId, from, params, ...(extraBase || {}) };
         let result;
         if (isWatcherMode) {
-            result = await messaging.buildActionPsbtRequest({
+            result = await messaging.buildActionPsbtRequest(withAdvancedOptions({
                 chainId,
                 from,
                 actionData: { action, params },
                 ...(encoderOpts ? { encoderOpts } : {}),
-            });
+            }));
         } else if (isHwSource) {
             result = await messaging[submitMethods.hw]({ ...base, signerId: from.signerId });
         } else {
