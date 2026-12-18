@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest';
-import { networks, Transaction } from 'bitcoinjs-lib';
+import { networks, Psbt, Transaction } from 'bitcoinjs-lib';
 import { signedTxFor, trackerFor } from '../../helpers/signedTx.js';
 import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
 import {
@@ -36,9 +36,21 @@ const decomposition = (outputs) => ({
 
 const originalPlan = decomposition([
     { address: null, scriptType: 'unknown', scriptPubKeyHex: '6a0100', value: 0 },
-    { address: DESTINATION, scriptType: 'p2wpkh', value: 7000 },
-    { address: SOURCE, scriptType: 'p2wpkh', value: 2000 },
+    { address: DESTINATION, scriptType: 'p2wpkh', scriptPubKeyHex: `0014${'33'.repeat(20)}`, value: 7000 },
+    { address: SOURCE, scriptType: 'p2wpkh', scriptPubKeyHex: `0014${'44'.repeat(20)}`, value: 2000 },
 ]);
+
+const originalPsbt = new Psbt({ network: networks.regtest });
+originalPsbt.addInput({
+    hash: INPUT,
+    index: 0,
+    sequence: 0xfffffffd,
+    witnessUtxo: { script: Buffer.from(`0014${'22'.repeat(20)}`, 'hex'), value: 10000 },
+});
+originalPsbt.addOutput({ script: Buffer.from('6a0100', 'hex'), value: 0 });
+originalPsbt.addOutput({ script: Buffer.from(`0014${'33'.repeat(20)}`, 'hex'), value: 7000 });
+originalPsbt.addOutput({ script: Buffer.from(`0014${'44'.repeat(20)}`, 'hex'), value: 2000 });
+const ORIGINAL_PSBT = originalPsbt.toHex();
 
 function pending() {
     return {
@@ -49,7 +61,7 @@ function pending() {
         toAddress: DESTINATION,
         action: 'SEND',
         actionSummary: 'Send XCHAIN',
-        psbtHex: 'original-psbt',
+        psbtHex: ORIGINAL_PSBT,
         txHex: '00'.repeat(250),
         txid: ORIGINAL,
         status: 'broadcast',
@@ -58,20 +70,21 @@ function pending() {
     };
 }
 
-function makeDecomposePsbt(createTx) {
+function makeDecomposePsbt() {
     return vi.fn((hex) => {
-        if (hex === 'original-psbt') return originalPlan;
-        if (hex !== 'replacement-psbt') throw new Error(`unexpected PSBT ${hex}`);
-        const args = createTx.mock.calls.at(-1)[0];
-        const fixed = args.customOutputs.reduce((sum, output) => sum + Number(output.value), 0);
-        const change = 10000 - fixed - Number(args.fee);
-        return decomposition([
-            ...(args.data ? [{
-                address: null, scriptType: 'unknown', scriptPubKeyHex: '6a0100', value: 0,
-            }] : []),
-            ...args.customOutputs.map((output) => ({ ...output, scriptType: 'p2wpkh' })),
-            ...(change > 0 ? [{ address: args.change, scriptType: 'p2wpkh', value: change }] : []),
-        ]);
+        if (hex === ORIGINAL_PSBT) return originalPlan;
+        const parsed = Psbt.fromHex(hex, { network: networks.regtest });
+        return decomposition(parsed.txOutputs.map((output) => {
+            const scriptPubKeyHex = output.script.toString('hex');
+            return {
+                address: scriptPubKeyHex === `0014${'33'.repeat(20)}`
+                    ? DESTINATION
+                    : (scriptPubKeyHex === `0014${'44'.repeat(20)}` ? SOURCE : null),
+                scriptType: scriptPubKeyHex.startsWith('0014') ? 'p2wpkh' : 'unknown',
+                scriptPubKeyHex,
+                value: output.value,
+            };
+        }));
     });
 }
 
@@ -114,7 +127,7 @@ function harness() {
     const signPsbt = vi.fn(async () => ({
         signedPsbtHex: 'signed-replacement', txHex: SIGNED_TX, txid: REPLACEMENT,
     }));
-    const decomposePsbt = makeDecomposePsbt(createTx);
+    const decomposePsbt = makeDecomposePsbt();
     const tracker = trackerFor(SIGNED.prevouts, networks.regtest);
     const sdk = {
         encoder: { createTx, broadcastTx, getUTXOs: tracker.getUTXOs },

@@ -108,7 +108,7 @@ export function buildCpfpChildPsbt({ plan, network, parentTxHex } = {}) {
         ? Buffer.from(output.scriptPubKey, 'hex')
         : bitcoinAddress.toOutputScript(output.address, network);
     result.addOutput({ script: outputScript, value: Number(outputValue) });
-    return result.toHex();
+    return result.toBuffer().toString('hex');
 }
 
 export function assertCpfpChildPsbt(child, plan) {

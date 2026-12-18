@@ -176,6 +176,16 @@ export function planCpfpChild({
     if (!explicitChild && !scriptKind) {
         throw new CpfpPlanError('planCpfpChild: cannot size the child for this script type; pass childVbytes');
     }
+    const initialChildBytes = explicitChild
+        ? Number(childVbytes)
+        : estimateSigopAdjustedVsize({
+            weight: scriptKind.weight,
+            sigopCost: scriptKind.sigopCost,
+        });
+    if (!Number.isSafeInteger(Math.ceil(rate * (pBytes + initialChildBytes)))
+        || !Number.isSafeInteger(Math.ceil(rate * initialChildBytes))) {
+        throw new CpfpPlanError('planCpfpChild: feeRate produces an inexact satoshi amount');
+    }
     const rules = networkRules(network);
     if (!rules.supportsSegwit && (scriptKind?.segwit || isWitnessProgram(spend.scriptPubKey))) {
         throw new CpfpPlanError('planCpfpChild: this network has no segwit, so the wallet-owned output cannot be spent');
