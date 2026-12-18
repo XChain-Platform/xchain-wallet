@@ -97,6 +97,7 @@ function staleLocalSend(over = {}) {
         mempoolSeenAt: null,
         rbfReplacement: null,
         rbf: true,
+        hasStoredPlan: true,
         tick: 'XCHAIN',
         amount: '100',
         ...over,

@@ -14,6 +14,7 @@
 // each step in sequence. When the first schema change ships, add the
 // `1: (r) => { ...; r.schemaVersion = 2; return r; }` entry below.
 
+import { Psbt, Transaction } from 'bitcoinjs-lib';
 import { CURRENT_VERSION as WALLET_VERSION, walletModeOf } from './wallet.js';
 import { CURRENT_VERSION as ACCOUNT_VERSION } from './account.js';
 import { CURRENT_VERSION as ADDRESS_VERSION } from './address.js';
@@ -464,6 +465,78 @@ export function migrate(record, migrations, target, ctx = undefined) {
     return r;
 }
 
+const PENDING_CARRIERS = new Set(['OP_RETURN', 'P2SH', 'P2WSH', 'MULTISIGN', 'TAPROOT']);
+const TWO_TX_CARRIERS = new Set(['P2SH', 'P2WSH', 'TAPROOT']);
+
+function pendingCarrierName(value) {
+    const carrier = typeof value === 'string' ? value.trim().toUpperCase() : '';
+    return PENDING_CARRIERS.has(carrier) ? carrier : null;
+}
+
+function carrierInputOf(psbtHex) {
+    if (typeof psbtHex !== 'string' || !psbtHex) return null;
+    let psbt;
+    try { psbt = Psbt.fromHex(psbtHex); } catch { return null; }
+    const claims = new Set();
+    for (const input of psbt.data.inputs) {
+        if (Array.isArray(input.tapLeafScript) && input.tapLeafScript.length > 0) claims.add('TAPROOT');
+        else if (input.witnessScript) claims.add('P2WSH');
+        else if (input.redeemScript) claims.add('P2SH');
+    }
+    return claims.size === 1 ? [...claims][0] : null;
+}
+
+function carrierInputOfRaw(commitHex, revealHex) {
+    if (typeof commitHex !== 'string' || !commitHex
+        || typeof revealHex !== 'string' || !revealHex) return null;
+    let commit;
+    let reveal;
+    try {
+        commit = Transaction.fromHex(commitHex);
+        reveal = Transaction.fromHex(revealHex);
+    } catch { return null; }
+    const claims = new Set();
+    const commitHash = commit.getHash();
+    for (const input of reveal.ins) {
+        if (!input.hash.equals(commitHash) || !commit.outs[input.index]) continue;
+        const script = commit.outs[input.index].script;
+        if (script.length === 23 && script[0] === 0xa9 && script[1] === 0x14 && script[22] === 0x87) {
+            claims.add('P2SH');
+        } else if (script.length === 34 && script[0] === 0x00 && script[1] === 0x20) {
+            claims.add('P2WSH');
+        } else if (script.length === 34 && script[0] === 0x51 && script[1] === 0x20) {
+            claims.add('TAPROOT');
+        }
+    }
+    return claims.size === 1 ? [...claims][0] : null;
+}
+
+function normalizePendingTxCarrier(record) {
+    if (!record || typeof record !== 'object' || pendingCarrierName(record.carrier)) return record;
+    const pairStored = record.revealTxHex || record.revealTxid || record.commitTxid
+        || record.commitPsbtHex || record.revealPsbtHex;
+    if (!pairStored) return record;
+    const claims = new Set();
+    for (const value of [
+        record.encoding,
+        record.decodedAction?.carrier,
+        record.decodedAction?.encoding,
+        record.params?.carrier,
+        record.params?.encoding,
+        record.adsCommit?.encoding,
+    ]) {
+        const carrier = pendingCarrierName(value);
+        if (carrier && TWO_TX_CARRIERS.has(carrier)) claims.add(carrier);
+    }
+    for (const value of [record.revealPsbtHex, record.psbtHex]) {
+        const carrier = carrierInputOf(value);
+        if (carrier) claims.add(carrier);
+    }
+    const rawCarrier = carrierInputOfRaw(record.txHex, record.revealTxHex);
+    if (rawCarrier) claims.add(rawCarrier);
+    return claims.size === 1 ? { ...record, carrier: [...claims][0] } : record;
+}
+
 // Per-schema convenience wrappers. Callers that don't care about the
 // generic harness just reach for these.
 /**
@@ -489,7 +562,9 @@ export const migrateConnectedSite = (r) =>
  *   the v3 -> v4 donation-queue price source; defaults to the rate this process holds
  */
 export const migrateSettings = (r, ctx) => migrate(r, settingsMigrations, SETTINGS_VERSION, ctx);
-export const migratePendingTx = (r) => migrate(r, pendingTxMigrations, PENDING_TX_VERSION);
+export const migratePendingTx = (r) => normalizePendingTxCarrier(
+    migrate(r, pendingTxMigrations, PENDING_TX_VERSION),
+);
 export const migrateMultisigConfig = (r) =>
     migrate(r, multisigConfigMigrations, MULTISIG_VERSION);
 export const migrateMultisigSigningSession = (r) =>

@@ -265,6 +265,21 @@ describe('tx.replace background route', () => {
         expect(h.signPsbt).not.toHaveBeenCalled();
     });
 
+    it('refuses an unprovable legacy two-transaction carrier before sizing it as one transaction', async () => {
+        const h = harness([pending(ORIGINAL, 'original-psbt', {
+            revealTxHex: '00',
+            revealTxid: 'dd'.repeat(32),
+        })]);
+
+        const response = await call(h.host, {});
+
+        expect(response).toMatchObject({ ok: false, error: { code: 'RBF_UNAVAILABLE' } });
+        expect(response.error.message).toMatch(/carrier cannot be established/);
+        expect(h.decomposePsbt).not.toHaveBeenCalled();
+        expect(h.createTx).not.toHaveBeenCalled();
+        expect(h.signPsbt).not.toHaveBeenCalled();
+    });
+
     it('replaces a P2WSH commit, re-signs the stored reveal, checkpoints both, and pays for the evicted reveal', async () => {
         const COMMIT_TXID = 'cc'.repeat(32);
         const REVEAL_TXID = 'dd'.repeat(32);

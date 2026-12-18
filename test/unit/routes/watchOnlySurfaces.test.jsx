@@ -170,7 +170,7 @@ describe('watch-only route boundaries', () => {
                     source: ADDRESS,
                     rbf: true,
                     raw: {},
-                    pending: { rbf: true },
+                    pending: { rbf: true, hasStoredPlan: true },
                 }}
                 peerCache={{}}
                 walletId="wallet-1"

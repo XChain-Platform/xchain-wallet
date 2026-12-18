@@ -46,6 +46,8 @@ import { isPrunableConfirmedPendingTx } from '../schemas/pendingTx.js';
  * @property {string | null} mempoolSeenAt   M2.2; absent on a v2 record
  * @property {string | null} rbfReplacement
  * @property {boolean | null} rbf   whether the send signalled replaceability; null when unrecorded
+ * @property {boolean} hasStoredPlan   whether RBF can safely reproduce this transaction shape
+ * @property {boolean} hasWalletChange   whether a wallet-owned output remains available for CPFP
  * @property {string | null} tick
  * @property {string | null} amount
  * @property {boolean} networkSeenNow   the chain's UTXO set held this transaction
@@ -65,8 +67,17 @@ import { isPrunableConfirmedPendingTx } from '../schemas/pendingTx.js';
  * @param {boolean} networkSeenNow
  * @returns {PendingTxSummary}
  */
-function summarize(record, networkSeenNow, replacedElsewhere) {
+function summarize(record, networkSeenNow, replacedElsewhere, cpfpEligible) {
     const block = Number(record.confirmedBlockIndex);
+    const carrier = String(record.carrier || '').toUpperCase();
+    const pairCarrier = ['P2SH', 'P2WSH', 'TAPROOT'].includes(carrier);
+    const unresolvedPair = !carrier && Boolean(
+        record.revealTxHex || record.revealTxid || record.commitTxid
+        || record.commitPsbtHex || record.revealPsbtHex,
+    );
+    const pairPlan = typeof record.commitPsbtHex === 'string' && record.commitPsbtHex
+        && typeof record.revealPsbtHex === 'string' && record.revealPsbtHex
+        && typeof record.commitTxid === 'string' && record.commitTxid;
     return {
         id: String(record.id),
         chain: String(record.chain),
@@ -84,6 +95,8 @@ function summarize(record, networkSeenNow, replacedElsewhere) {
         mempoolSeenAt: record.mempoolSeenAt == null ? null : String(record.mempoolSeenAt),
         rbfReplacement: record.rbfReplacement == null ? null : String(record.rbfReplacement),
         rbf: typeof record.rbf === 'boolean' ? record.rbf : null,
+        hasStoredPlan: Boolean(record.psbtHex) && !unresolvedPair && (!pairCarrier || pairPlan),
+        hasWalletChange: cpfpEligible === true,
         tick: record.tick == null ? null : String(record.tick),
         amount: record.amount == null ? null : String(record.amount),
         networkSeenNow: networkSeenNow === true,
@@ -130,7 +143,7 @@ function summarize(record, networkSeenNow, replacedElsewhere) {
  * @param {LivePendingTxsOpts} params
  * @returns {Promise<PendingTxSummary[]>}
  */
-export async function livePendingTxs({ vault, chainRegistry, chainId, address, seenNow, replaced }) {
+export async function livePendingTxs({ vault, chainRegistry, chainId, address, seenNow, replaced, cpfpEligible }) {
     if (!vault) throw new Error('livePendingTxs: vault is required');
     if (!chainId) throw new Error('livePendingTxs: chainId is required');
     const all = await vault.pendingTxs.list();
@@ -173,7 +186,9 @@ export async function livePendingTxs({ vault, chainRegistry, chainId, address, s
         const spentAround = Boolean(record.txid)
             && replaced instanceof Set
             && replaced.has(String(record.txid).toLowerCase());
-        out.push(summarize(record, seen, spentAround));
+        const canCpfp = Boolean(record.txid) && cpfpEligible instanceof Set
+            && cpfpEligible.has(String(record.txid).toLowerCase());
+        out.push(summarize(record, seen, spentAround, canCpfp));
     }
     return out;
 }

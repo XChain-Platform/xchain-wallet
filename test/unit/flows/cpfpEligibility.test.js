@@ -14,6 +14,28 @@ const base = {
 };
 
 describe('pending action speed-up and cancel eligibility', () => {
+    it('offers a planless signed broadcast only through wallet-owned CPFP change', () => {
+        expect(isEntryReplaceable({
+            ...base,
+            action: 'BROADCAST_SIGNED_TX',
+            pending: { rbf: null, hasStoredPlan: false, hasWalletChange: true },
+        }, { descriptor })).toMatchObject({
+            canSpeedUp: true,
+            canCancel: false,
+        });
+    });
+
+    it('offers no action for a planless signed broadcast with no wallet output', () => {
+        expect(isEntryReplaceable({
+            ...base,
+            action: 'BROADCAST_SIGNED_TX',
+            pending: { pendingTxId: 'legacy-record', rbf: null, hasStoredPlan: false, hasWalletChange: false },
+        }, { descriptor })).toMatchObject({
+            canSpeedUp: false,
+            canCancel: false,
+        });
+    });
+
     it('offers an issuance CPFP speed-up without offering RBF cancel', () => {
         expect(isEntryReplaceable({
             ...base,

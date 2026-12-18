@@ -5130,6 +5130,21 @@ export function createBackgroundHost(deps) {
         if (!['broadcast', 'broadcasting'].includes(conflictRecord.status)) {
             throw new Error('tx.replace: transaction is no longer replaceable');
         }
+        const pairCarrier = ['P2SH', 'P2WSH', 'TAPROOT'].includes(String(conflictRecord.carrier || '').toUpperCase());
+        const pairStored = Boolean(
+            conflictRecord.revealTxHex || conflictRecord.revealTxid || conflictRecord.commitTxid
+            || conflictRecord.commitPsbtHex || conflictRecord.revealPsbtHex,
+        );
+        const pairPlanStored = typeof conflictRecord.commitPsbtHex === 'string' && conflictRecord.commitPsbtHex
+            && typeof conflictRecord.revealPsbtHex === 'string' && conflictRecord.revealPsbtHex
+            && typeof conflictRecord.commitTxid === 'string' && conflictRecord.commitTxid;
+        if (pairStored && (!pairCarrier || !pairPlanStored)) {
+            const refusal = new Error(pairCarrier
+                ? 'tx.replace: two-transaction signing plan is unavailable'
+                : 'tx.replace: legacy two-transaction carrier cannot be established');
+            refusal.code = 'RBF_UNAVAILABLE';
+            throw refusal;
+        }
         if (strategy === 'cancel' && req?.preview !== true
             && conflictRecord.action && req?.acknowledgeActionLoss !== true) {
             const refusal = new Error('tx.replace: cancelling this transaction would remove its XChain action');
@@ -8157,7 +8172,19 @@ export function createBackgroundHost(deps) {
         try {
             ({ seenNow, replaced } = await flows.reconcileNativePendingTxs({ ...req, vault, chainRegistry, sdkRegistry }));
         } catch { /* the listing below must never depend on the tracker or the explorer */ }
-        return livePendingTxs({ ...req, vault, chainRegistry, seenNow, replaced });
+        const cpfpEligible = new Set();
+        const address = req?.address;
+        const sdk = sdkRegistry?.get?.(req?.chainId);
+        if (typeof address === 'string' && address && typeof sdk?.encoder?.getUTXOs === 'function') {
+            try {
+                const response = await sdk.encoder.getUTXOs(address);
+                const rows = Array.isArray(response) ? response : response?.utxos;
+                for (const row of Array.isArray(rows) ? rows : []) {
+                    if (typeof row?.txid === 'string' && row.txid) cpfpEligible.add(row.txid.toLowerCase());
+                }
+            } catch { /* Treat an unanswered UTXO read as no CPFP proof. */ }
+        }
+        return livePendingTxs({ ...req, vault, chainRegistry, seenNow, replaced, cpfpEligible });
     });
 
     // "Remove from history" on a failed local send. The flow deletes only a
