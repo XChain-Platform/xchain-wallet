@@ -10,6 +10,7 @@
 
 import { ctr } from '@noble/ciphers/aes';
 import { Psbt } from 'bitcoinjs-lib';
+import { dustFloorForOutput } from './cpfpPlan.js';
 import { checkEnvelopeReveal } from './envelopeRevealCheck.js';
 import { assertRevealSpendsCommitLegs } from '../sdk/p2shRevealInputs.js';
 import { assertRevealPaysApprovedOutputs } from '../sdk/p2shRevealOutputs.js';
@@ -21,7 +22,27 @@ function exact(value, label) {
     throw new Error(`tx.replace: replacement ${label} is not an exact satoshi amount`);
 }
 
-export function assertReplacementPsbt({ replacement, plan, actionString, decodeActionStringFromPsbt, psbtHex }) {
+function refuseDustChange(plan, network, replacementOutputs = plan?.replacementOutputs) {
+    if (!network || !Number.isInteger(plan?.changeIndex) || plan.changeIndex < 0) return;
+    const change = replacementOutputs?.[plan.changeIndex];
+    let dustFloor;
+    try {
+        dustFloor = dustFloorForOutput(network, change?.scriptPubKeyHex || change?.scriptPubKey || '');
+    } catch (cause) {
+        const refusal = new Error('tx.replace: replacement dust floor is unavailable for this network', { cause });
+        refusal.code = 'RBF_UNAVAILABLE';
+        throw refusal;
+    }
+    if (exact(change?.value, 'wallet change') < dustFloor) {
+        const refusal = new Error('tx.replace: replacement change would be below the dust floor');
+        refusal.code = 'RBF_UNAVAILABLE';
+        throw refusal;
+    }
+}
+
+export function assertReplacementPsbt({
+    replacement, plan, actionString, decodeActionStringFromPsbt, psbtHex, network,
+}) {
     if (!replacement || !Array.isArray(replacement.inputs) || !Array.isArray(replacement.outputs)) {
         throw new Error('tx.replace: replacement PSBT could not be inspected');
     }
@@ -43,7 +64,6 @@ export function assertReplacementPsbt({ replacement, plan, actionString, decodeA
     if (!replacement.inputs.some((input) => input.sequence < 0xfffffffe)) {
         throw new Error('tx.replace: replacement did not signal replaceability');
     }
-
     const expectedOutputs = plan.replacementOutputs;
     if (!Array.isArray(expectedOutputs) || replacement.outputs.length !== expectedOutputs.length) {
         if (actionString && replacement.outputs.length > (expectedOutputs?.length ?? 0)) {
@@ -51,6 +71,7 @@ export function assertReplacementPsbt({ replacement, plan, actionString, decodeA
         }
         throw new Error('tx.replace: encoder changed a replacement payment');
     }
+    refuseDustChange(plan, network, replacement.outputs);
     const fixedIndexes = new Set((plan.fixedOutputs || []).map((output) => output.index));
     for (let i = 0; i < expectedOutputs.length; i += 1) {
         const got = replacement.outputs[i];
@@ -113,6 +134,7 @@ function unsignedInputData(input) {
 }
 
 export function replacementPsbtFromPlan({ conflictPsbtHex, templatePsbtHex, plan, network }) {
+    refuseDustChange(plan, network);
     const conflict = Psbt.fromHex(conflictPsbtHex, { network });
     const template = Psbt.fromHex(templatePsbtHex, { network });
     const templateTx = unsignedTxOf(template);

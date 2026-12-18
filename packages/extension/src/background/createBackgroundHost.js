@@ -5190,6 +5190,16 @@ export function createBackgroundHost(deps) {
             const revealFee = sum(storedReveal.inputs || []) - sum(storedReveal.outputs || []);
             descendantFeeSats = revealFee > 0n ? String(revealFee) : 0;
         }
+        const sdkNetwork = typeof sdk.wallet.getBitcoinNetwork === 'function'
+            ? sdk.wallet.getBitcoinNetwork() || {}
+            : {};
+        const networkDust = Number(sdkNetwork.dustThreshold);
+        const network = {
+            ...sdkNetwork,
+            dustThreshold: Number.isSafeInteger(networkDust) && networkDust > 0
+                ? networkDust
+                : dustThresholdForCoin(descriptor.coin),
+        };
         let plan;
         try {
             plan = planRbfReplacement({
@@ -5202,6 +5212,7 @@ export function createBackgroundHost(deps) {
                 transactionBytes,
                 transaction,
                 prevouts,
+                network,
                 descendantFeeSats,
             });
         } catch (err) {
@@ -5252,9 +5263,6 @@ export function createBackgroundHost(deps) {
             signerPool,
         });
         if (!signer) throw new Error('tx.replace: wallet must be unlocked before replacing a transaction');
-        const network = typeof sdk.wallet.getBitcoinNetwork === 'function'
-            ? sdk.wallet.getBitcoinNetwork()
-            : undefined;
         let encoded;
         try {
             encoded = await buildReplacementPsbt({
@@ -5287,6 +5295,7 @@ export function createBackgroundHost(deps) {
             actionString,
             decodeActionStringFromPsbt: (psbtHex) => sdk.decoder.decodeActionStringFromPsbt(psbtHex),
             psbtHex: encoded.psbt,
+            network,
         });
         if (!replacingCommit && ['P2SH', 'P2WSH', 'TAPROOT'].includes(carrier)) {
             if (!conflictRecord.commitPsbtHex || !conflictRecord.commitTxid || !conflictRecord.revealPsbtHex) {

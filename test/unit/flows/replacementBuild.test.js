@@ -54,7 +54,7 @@ describe('replacement PSBT build boundary', () => {
             conflictPsbtHex: psbtHex,
             templatePsbtHex: psbtHex,
             plan,
-            network: networks.regtest,
+            network: { ...networks.regtest, dustThreshold: 546 },
             encoder,
         });
 
@@ -62,7 +62,7 @@ describe('replacement PSBT build boundary', () => {
             conflictPsbtHex: psbtHex,
             templatePsbtHex: psbtHex,
             plan,
-            network: networks.regtest,
+            network: { ...networks.regtest, dustThreshold: 546 },
         }));
         expect(encoder.createTx).not.toHaveBeenCalled();
         expect(encoder.rpc).not.toHaveBeenCalled();
@@ -93,5 +93,52 @@ describe('replacement PSBT build boundary', () => {
             ['release', 'release_inputs', { outpoints: [{ txid: INPUT, vout: 1 }] }],
             ['create', expect.objectContaining({ options: { exactInputs: true } })],
         ]);
+    });
+
+    it('refuses a stored-plan commit replacement with sub-dust wallet change', () => {
+        const commitScript = `0020${'55'.repeat(32)}`;
+        const commit = new Psbt({ network: networks.regtest });
+        commit.addInput({
+            hash: INPUT,
+            index: 1,
+            sequence: 0xfffffffd,
+            witnessUtxo: { script: Buffer.from(INPUT_SCRIPT, 'hex'), value: 20_000 },
+        });
+        commit.addOutput({ script: Buffer.from(commitScript, 'hex'), value: 12_000 });
+        commit.addOutput({ script: Buffer.from(CHANGE_SCRIPT, 'hex'), value: 7_000 });
+        const conflict = {
+            inputs: [{
+                prevTxHash: INPUT,
+                prevTxIndex: 1,
+                sequence: 0xfffffffd,
+                value: 20_000,
+                scriptPubKeyHex: INPUT_SCRIPT,
+            }],
+            outputs: [
+                { address: null, scriptType: 'p2wsh', value: 12_000, scriptPubKeyHex: commitScript },
+                { address: SOURCE, scriptType: 'p2wpkh', value: 7_000, scriptPubKeyHex: CHANGE_SCRIPT },
+            ],
+        };
+        const plan = planRbfReplacement({
+            strategy: 'speedup', conflict, sourceAddress: SOURCE, feeRate: 8, transactionBytes: 150,
+        });
+        plan.replacementOutputs[1].value = 545;
+
+        let refusal;
+        try {
+            replacementPsbtFromPlan({
+                conflictPsbtHex: commit.toHex(),
+                templatePsbtHex: commit.toHex(),
+                plan,
+                network: { ...networks.regtest, dustThreshold: 546 },
+            });
+        } catch (err) {
+            refusal = err;
+        }
+
+        expect(refusal).toMatchObject({
+            code: 'RBF_UNAVAILABLE',
+            message: expect.stringMatching(/replacement change would be below the dust floor/),
+        });
     });
 });

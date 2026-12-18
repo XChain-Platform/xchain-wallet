@@ -59,6 +59,14 @@ function networkRules(network) {
     return { dust: BigInt(dust), supportsSegwit: network.supportsSegwit !== false };
 }
 
+export function dustFloorForOutput(network, scriptPubKey = '') {
+    const rules = networkRules(network);
+    if (!rules.supportsSegwit && isWitnessProgram(String(scriptPubKey).toLowerCase())) {
+        throw new CpfpPlanError('planCpfpChild: this network has no segwit, so the output cannot be spent');
+    }
+    return rules.dust;
+}
+
 function sats(value, label) {
     if (typeof value === 'bigint' && value >= 0n) return value;
     if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
@@ -257,8 +265,8 @@ export function planCpfpChild({
         || !Number.isSafeInteger(Math.ceil(rate * initialChildBytes))) {
         throw new CpfpPlanError('planCpfpChild: feeRate produces an inexact satoshi amount');
     }
-    const rules = networkRules(network);
-    if (!rules.supportsSegwit && (scriptKind?.segwit || isWitnessProgram(spend.scriptPubKey))) {
+    const dustFloor = dustFloorForOutput(network, spend.scriptPubKey);
+    if (network.supportsSegwit === false && scriptKind?.segwit) {
         throw new CpfpPlanError('planCpfpChild: this network has no segwit, so the wallet-owned output cannot be spent');
     }
 
@@ -328,7 +336,7 @@ export function planCpfpChild({
         const paid = parentFee + ancestorFee;
         const shortfall = packageFloor > paid ? packageFloor - paid : 0n;
         childFee = shortfall > childFloor ? shortfall : childFloor;
-        if (selectedValue >= childFee + rules.dust) break;
+        if (selectedValue >= childFee + dustFloor) break;
         const next = candidates[selected.length];
         if (!next) {
             throw new CpfpPlanError('planCpfpChild: wallet-owned output and confirmed funding cannot cover the child fee');

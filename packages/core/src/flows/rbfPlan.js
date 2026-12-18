@@ -8,7 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { planCpfpChild } from './cpfpPlan.js';
+import { dustFloorForOutput, planCpfpChild } from './cpfpPlan.js';
 import {
     estimateSigopAdjustedVsize,
     sigopAdjustedVsize,
@@ -137,6 +137,7 @@ function wireAmount(value) {
  * @param {number} [opts.transactionBytes]
  * @param {object} [opts.transaction]
  * @param {Array<{script: Uint8Array, value: number}>} [opts.prevouts]
+ * @param {{ dustThreshold: number, supportsSegwit?: boolean }} [opts.network]
  * @param {string|number} [opts.descendantFeeSats] fee of an unconfirmed child the replacement also evicts,
  *   such as the reveal spending a commit; BIP-125 makes the replacement pay for it too
  * @returns {{ encoderOpts: object, originalFeeSats: string, replacementFeeSats: string, feeIncreaseSats: string }}
@@ -151,6 +152,7 @@ export function planRbfReplacement({
     transactionBytes,
     transaction,
     prevouts,
+    network,
     descendantFeeSats = 0,
 } = {}) {
     if (!['speedup', 'cancel', 'restore'].includes(strategy)) {
@@ -226,6 +228,17 @@ export function planRbfReplacement({
             throw new RbfPlanError('planRbfReplacement: change output cannot cover the replacement fee');
         }
         const replacementChange = inputTotal - fixedTotal - fee;
+        if (network) {
+            let dustFloor;
+            try {
+                dustFloor = dustFloorForOutput(network, templateTx.outputs[changeIndex].scriptPubKey);
+            } catch (err) {
+                throw new RbfPlanError(`planRbfReplacement: ${err?.message || String(err)}`);
+            }
+            if (replacementChange < dustFloor) {
+                throw new RbfPlanError('planRbfReplacement: replacement change would be below the dust floor');
+            }
+        }
         fixedOutputs = templateTx.outputs.flatMap((output, index) => (
             index === changeIndex ? [] : [{
                 index,
@@ -317,6 +330,7 @@ export function planSpeedUp({
                     strategy: 'speedup', conflict, sourceAddress, ownAddresses, feeRate, transactionBytes,
                     transaction: parentTransaction,
                     prevouts: parentPrevouts,
+                    network,
                 }),
             };
         } catch (err) {

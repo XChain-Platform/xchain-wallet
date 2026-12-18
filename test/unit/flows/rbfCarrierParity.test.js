@@ -16,6 +16,7 @@ const INPUT_A = '11'.repeat(32);
 const INPUT_B = '22'.repeat(32);
 const CHANGE_SCRIPT = `0014${'33'.repeat(20)}`;
 const PAYMENT_SCRIPT = `0014${'44'.repeat(20)}`;
+const BTC = { dustThreshold: 546, supportsSegwit: true };
 
 function syntheticCarrier(scriptPubKeyHex, value = 800) {
     return {
@@ -132,7 +133,7 @@ describe('carrier-preserving RBF plans', () => {
             conflictPsbtHex: multisignPsbtHex,
             templatePsbtHex: multisignPsbtHex,
             plan,
-            network: networks.bitcoin,
+            network: { ...networks.bitcoin, ...BTC },
         }), { network: networks.bitcoin });
         const original = Psbt.fromHex(multisignPsbtHex, { network: networks.bitcoin });
 
@@ -142,6 +143,100 @@ describe('carrier-preserving RBF plans', () => {
             expect(replacement.txOutputs[index]).toEqual(original.txOutputs[index]);
         }
         expect(replacement.txOutputs[3].value).toBeLessThan(original.txOutputs[3].value);
+    });
+});
+
+describe('replacement change dust floor', () => {
+    it('refuses an OP_RETURN replacement whose wallet change would be dust', () => {
+        const tx = syntheticCarrier('6a0401020304', 0);
+        tx.outputs[1].value = 17_500;
+        tx.outputs[2].value = 1_000;
+
+        expect(() => planRbfReplacement({
+            strategy: 'speedup',
+            conflict: tx,
+            sourceAddress: SOURCE,
+            transactionBytes: 260,
+            descendantFeeSats: 200,
+            network: BTC,
+        })).toThrow(/replacement change would be below the dust floor/);
+    });
+
+    it('refuses a P2WSH reveal replacement whose wallet change would be dust', () => {
+        const reveal = {
+            inputs: [{
+                prevTxHash: INPUT_A,
+                prevTxIndex: 0,
+                sequence: 0xfffffffd,
+                value: 2_000,
+                scriptPubKeyHex: `0020${'55'.repeat(32)}`,
+            }],
+            outputs: [
+                { address: null, scriptType: 'nulldata', scriptPubKeyHex: '6a0401020304', value: 0 },
+                { address: SOURCE, scriptType: 'p2wpkh', scriptPubKeyHex: CHANGE_SCRIPT, value: 1_000 },
+            ],
+        };
+
+        expect(() => planRbfReplacement({
+            strategy: 'speedup',
+            conflict: reveal,
+            sourceAddress: SOURCE,
+            transactionBytes: 226,
+            descendantFeeSats: 229,
+            network: BTC,
+        })).toThrow(/replacement change would be below the dust floor/);
+    });
+
+    it('refuses a commit replacement whose wallet change would be dust', () => {
+        const commit = {
+            inputs: [{
+                prevTxHash: INPUT_A,
+                prevTxIndex: 0,
+                sequence: 0xfffffffd,
+                value: 10_000,
+                scriptPubKeyHex: CHANGE_SCRIPT,
+            }],
+            outputs: [
+                { address: null, scriptType: 'p2wsh', scriptPubKeyHex: `0020${'55'.repeat(32)}`, value: 8_500 },
+                { address: SOURCE, scriptType: 'p2wpkh', scriptPubKeyHex: CHANGE_SCRIPT, value: 1_000 },
+            ],
+        };
+
+        expect(() => planRbfReplacement({
+            strategy: 'speedup',
+            conflict: commit,
+            sourceAddress: SOURCE,
+            transactionBytes: 226,
+            descendantFeeSats: 229,
+            network: BTC,
+        })).toThrow(/replacement change would be below the dust floor/);
+    });
+
+    it('keeps a replacement whose wallet change stays just above dust', () => {
+        const reveal = {
+            inputs: [{
+                prevTxHash: INPUT_A,
+                prevTxIndex: 0,
+                sequence: 0xfffffffd,
+                value: 2_000,
+                scriptPubKeyHex: `0020${'55'.repeat(32)}`,
+            }],
+            outputs: [
+                { address: null, scriptType: 'nulldata', scriptPubKeyHex: '6a0401020304', value: 0 },
+                { address: SOURCE, scriptType: 'p2wpkh', scriptPubKeyHex: CHANGE_SCRIPT, value: 1_000 },
+            ],
+        };
+
+        const plan = planRbfReplacement({
+            strategy: 'speedup',
+            conflict: reveal,
+            sourceAddress: SOURCE,
+            transactionBytes: 226,
+            descendantFeeSats: 227,
+            network: BTC,
+        });
+
+        expect(plan.replacementOutputs.at(-1).value).toBe(547);
     });
 });
 
