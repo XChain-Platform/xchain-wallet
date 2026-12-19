@@ -31,10 +31,11 @@ import {
 
 const MAX_FUNDING_OUTPUTS = 24;
 const CONFIRMATION_POLL_MS = 15_000;
-// How long a mined carrier may wait for the indexer verdict, counted from the
-// first wait and kept across resumes, before the batch needs attention.
-export const INDEXER_VERDICT_TIMEOUT_MS = 30 * 60_000;
-export const INDEXER_VERDICT_TIMEOUT_REASON = 'LARGE_MULTI_SEND_INDEXER_VERDICT_TIMEOUT';
+// Allow one 8,000-leg block four times the measured 45-minute 2,000-leg bound,
+// plus an hour for load, before a motionless processed tip needs attention.
+export const INDEXER_STALL_WINDOW_MS = 4 * 60 * 60_000;
+export const INDEXER_CAUGHT_UP_REASON = 'LARGE_MULTI_SEND_INDEXER_CAUGHT_UP_NO_VERDICT';
+export const INDEXER_STALLED_REASON = 'LARGE_MULTI_SEND_INDEXER_STALLED';
 // The encoder allows 60 requests a minute per client across every method, so a
 // once-a-second poll alone would spend the whole budget and refuse the next build.
 const FUNDING_CHANGE_POLL_MS = 5_000;
@@ -42,6 +43,7 @@ const FUNDING_CHANGE_TIMEOUT_MS = 120_000;
 // Long enough for a reconcile read to sit out one Retry-After in the pacer.
 const RECONCILE_READ_TIMEOUT_MS = 130_000;
 const FUNDING_UTXO_READ_TIMEOUT = Symbol('funding-utxo-read-timeout');
+const INDEXER_VERDICT_READ_ERROR = Symbol('indexer-verdict-read-error');
 // The encoder holds a build's inputs for five minutes, and the id that frees
 // them early travels only in the build reply. When that reply is lost a rebuild
 // is refused until the hold lapses, so a build sits the refusal out for one
@@ -110,6 +112,28 @@ function actionReader(sdk) {
     const getAction = sdk?.getAction;
     if (typeof getAction !== 'function') return null;
     return (actionIndex) => getAction.call(sdk, actionIndex);
+}
+
+// Read the explorer's highest fully processed block from /{coin}/api/status.
+function indexerTipReader(sdk) {
+    if (typeof sdk?.getStatus !== 'function') return null;
+    const coin = typeof sdk?.explorer?.coin === 'string' ? sdk.explorer.coin : null;
+    return async () => {
+        const reply = await sdk.getStatus();
+        const status = reply?.data && typeof reply.data === 'object' ? reply.data : reply;
+        const tips = status?.last_block;
+        if (!tips || typeof tips !== 'object' || Array.isArray(tips)) return null;
+        if (coin) {
+            if (tips[coin] == null) return null;
+            const own = Number(tips[coin]);
+            return Number.isSafeInteger(own) && own >= 0 ? own : null;
+        }
+        const values = Object.values(tips)
+            .filter((value) => value != null)
+            .map(Number)
+            .filter((value) => Number.isSafeInteger(value) && value >= 0);
+        return values.length === 1 ? values[0] : null;
+    };
 }
 
 // The encoder's get_tx_status, which the SDK reaches only through its generic call.
@@ -1025,13 +1049,14 @@ async function waitForConfirmation(ctx, batch, { commit = false } = {}) {
         } catch (error) {
             if (ctx.signal?.aborted) throw abortError(ctx.signal);
         }
-        if (inclusionOf(confirmation)) {
+        const inclusion = inclusionOf(confirmation);
+        if (inclusion) {
             const clearAbsence = current.absentSince != null || current.absentTxid != null;
             if (!commit) {
                 const mined = clearAbsence
                     ? await patchBatch(ctx, current.index, { absentSince: null, absentTxid: null })
                     : current;
-                return waitForIndexerVerdict(ctx, mined, txid);
+                return waitForIndexerVerdict(ctx, mined, txid, inclusion.blockIndex);
             }
             const patch = {
                 state: 'broadcast',
@@ -1052,8 +1077,7 @@ async function waitForConfirmation(ctx, batch, { commit = false } = {}) {
     }
 }
 
-// The indexer verdict on every leg of the batch's carrier, or null while the
-// indexer has not recorded one. A read error is no verdict.
+// Return a distinct read error so a caught-up tip cannot turn an outage into a verdict.
 async function readIndexerVerdict(ctx, batch, txid) {
     try {
         const actionIndexes = indexedActionsOf(await abortable(ctx.readIndexer(txid), ctx.signal));
@@ -1065,7 +1089,7 @@ async function readIndexerVerdict(ctx, batch, txid) {
         return sendLegVerdictOf(records, batch.rowCount);
     } catch {
         if (ctx.signal?.aborted) throw abortError(ctx.signal);
-        return null;
+        return INDEXER_VERDICT_READ_ERROR;
     }
 }
 
@@ -1096,30 +1120,70 @@ async function settleIndexerVerdict(ctx, batch, txid, verdict) {
     return failed;
 }
 
-// A mined carrier is confirmed only once the indexer reports every leg valid.
-// Until then the batch stays broadcast, so a resume asks again. The wait is
-// bounded from its first start, across resumes: past the deadline the batch
-// needs attention, which never reads complete and is never sent again.
-async function waitForIndexerVerdict(ctx, batch, txid) {
-    let current = batch;
-    if (!Number.isFinite(current.indexerWaitSince)) {
-        current = await patchBatch(ctx, batch.index, { indexerWaitSince: Date.now() });
+async function readIndexerTip(ctx) {
+    if (!ctx.readIndexerTip) return null;
+    try {
+        return await abortable(ctx.readIndexerTip(), ctx.signal);
+    } catch {
+        if (ctx.signal?.aborted) throw abortError(ctx.signal);
+        return null;
     }
-    const deadline = current.indexerWaitSince + INDEXER_VERDICT_TIMEOUT_MS;
+}
+
+async function holdMinedBatch(ctx, batch, txid, reason) {
+    const held = await patchBatch(ctx, batch.index, {
+        state: 'needs-attention', attentionReason: reason,
+    });
+    await report(ctx.onProgress, 'needs-attention', { batchIndex: batch.index, txid, reason });
+    return held;
+}
+
+// Keep a mined carrier broadcast while the processed tip is behind and moving.
+async function waitForIndexerVerdict(ctx, batch, txid, carrierBlock) {
+    let current = batch;
+    const startedAt = Number.isFinite(current.indexerWaitSince)
+        ? current.indexerWaitSince
+        : Date.now();
+    const patch = {};
+    if (!Number.isFinite(current.indexerWaitSince)) patch.indexerWaitSince = startedAt;
+    if (current.indexerCarrierBlock !== carrierBlock) patch.indexerCarrierBlock = carrierBlock;
+    if (!Number.isFinite(current.indexerTipAdvancedAt)) patch.indexerTipAdvancedAt = startedAt;
+    if (Object.keys(patch).length > 0) {
+        current = await patchBatch(ctx, batch.index, patch);
+    }
     await report(ctx.onProgress, 'waiting-indexer', { batchIndex: batch.index, txid });
     while (true) {
         assertNotAborted(ctx.signal);
         const verdict = await readIndexerVerdict(ctx, current, txid);
-        if (verdict) return settleIndexerVerdict(ctx, current, txid, verdict);
-        const remaining = deadline - Date.now();
+        if (verdict && verdict !== INDEXER_VERDICT_READ_ERROR) {
+            return settleIndexerVerdict(ctx, current, txid, verdict);
+        }
+
+        const tip = await readIndexerTip(ctx);
+        if (Number.isSafeInteger(tip) && tip >= 0) {
+            const advanced = !Number.isSafeInteger(current.indexerProcessedTip)
+                || tip > current.indexerProcessedTip;
+            if (advanced) {
+                current = await patchBatch(ctx, batch.index, {
+                    indexerProcessedTip: tip,
+                    indexerTipAdvancedAt: Date.now(),
+                });
+            }
+            if (tip >= carrierBlock && verdict !== INDEXER_VERDICT_READ_ERROR) {
+                const reason = `${INDEXER_CAUGHT_UP_REASON}: processed tip ${tip} reached `
+                    + `carrier block ${carrierBlock} without a verdict`;
+                return holdMinedBatch(ctx, current, txid, reason);
+            }
+        }
+
+        const remaining = current.indexerTipAdvancedAt + INDEXER_STALL_WINDOW_MS - Date.now();
         if (remaining <= 0) {
-            const reason = `${INDEXER_VERDICT_TIMEOUT_REASON}: no indexer verdict `
-                + `${INDEXER_VERDICT_TIMEOUT_MS / 60_000} minutes after the carrier was mined`;
-            const held = await patchBatch(ctx, batch.index, {
-                state: 'needs-attention', attentionReason: reason,
-            });
-            await report(ctx.onProgress, 'needs-attention', { batchIndex: batch.index, txid, reason });
-            return held;
+            const lastTip = Number.isSafeInteger(current.indexerProcessedTip)
+                ? `processed tip ${current.indexerProcessedTip}`
+                : 'processed tip';
+            const reason = `${INDEXER_STALLED_REASON}: ${lastTip} did not advance for four hours `
+                + `while carrier block ${carrierBlock} waited`;
+            return holdMinedBatch(ctx, current, txid, reason);
         }
         await wait(Math.min(CONFIRMATION_POLL_MS, remaining), ctx.signal);
     }
@@ -1223,6 +1287,7 @@ export async function runJob({
         pollEncoder: chainRead.encoder,
         onProgress, signal, source: sourceOf(current), verdicts: new Map(), rate: null,
         readConfirmation: confirmationReader(pacedSdk), readIndexer, readAction,
+        readIndexerTip: indexerTipReader(pacedSdk),
         readTxStatus: txStatusReader(pacedSdk),
         policy: confirmationPolicy(policyOverrides),
     };

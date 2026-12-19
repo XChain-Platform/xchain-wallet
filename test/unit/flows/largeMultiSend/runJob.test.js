@@ -23,10 +23,10 @@ vi.mock('xchain-sdk/src/carrier/bind_reveal_inputs.js', () => ({
     assertRevealInputsBound: vi.fn(),
 }));
 
-import {
-    INDEXER_VERDICT_TIMEOUT_MS,
-    runJob,
-} from '../../../../packages/core/src/flows/largeMultiSend/runJob.js';
+import { runJob } from '../../../../packages/core/src/flows/largeMultiSend/runJob.js';
+
+const THIRTY_MINUTES_MS = 30 * 60_000;
+const INDEXER_STALL_WINDOW_MS = 4 * 60 * 60_000;
 
 // Passes every encoder call straight through, for suites whose subject is not the budget.
 const unbudgeted = { call: (_method, invoke) => invoke() };
@@ -89,6 +89,7 @@ function harness({
     initial = plan(), mismatchAt = -1, missingAt = -1, crashHex = null, onPut,
     getTxBlock = vi.fn(async () => ({ block_height: 1 })),
     getTransaction = vi.fn(async (txid) => indexed(txid)),
+    getStatus = vi.fn(async () => ({ last_block: { RBTC: 0 } })),
     // Every planned leg of batch N recorded valid under action 100 + N.
     getAction = vi.fn(async (actionIndex) => sendRecord(actionIndex, allValid(
         initial.batches.find((batch) => batch.index === actionIndex - 100)?.rowCount,
@@ -201,8 +202,10 @@ function harness({
             }),
         },
         config: { network: 'regtest' },
+        explorer: { coin: 'RBTC' },
         ...(getTransaction ? { getTransaction } : {}),
         ...(getAction ? { getAction } : {}),
+        ...(getStatus ? { getStatus } : {}),
     };
     const store = memoryStore(initial, onPut);
     const reconcile = vi.fn(async (job) => job.batches.map((batch) => {
@@ -534,36 +537,62 @@ describe('runJob', () => {
         expect(actionBroadcasts(h)).toEqual(['signed-0']);
     });
 
-    it('marks a batch needs-attention when no full verdict arrives by the deadline, and never resends it', async () => {
+    it('keeps a mined batch waiting past 30 minutes while the processed tip is behind its block', async () => {
         vi.useFakeTimers();
         try {
-            // One leg still without a status: never a verdict.
-            let answer = [...allValid(9), ''];
-            const getAction = vi.fn(async (actionIndex) => sendRecord(actionIndex, answer));
-            const h = harness({ getAction });
-            const progress = vi.fn();
+            let parsed = false;
+            let tip = 11;
+            const getTxBlock = vi.fn(async () => ({ block_height: 42 }));
+            const getTransaction = vi.fn(async (txid) => (
+                parsed ? indexed(txid) : { tx_hash: txid, block_index: 42, actions: [] }
+            ));
+            const getStatus = vi.fn(async () => ({ last_block: { RBTC: tip } }));
+            const h = harness({ getTxBlock, getTransaction, getStatus });
             let settled = false;
-            const running = runJob({ ...h.options, onProgress: progress })
-                .finally(() => { settled = true; });
+            const running = runJob(h.options).finally(() => { settled = true; });
 
-            await vi.advanceTimersByTimeAsync(INDEXER_VERDICT_TIMEOUT_MS / 2);
+            await vi.advanceTimersByTimeAsync(THIRTY_MINUTES_MS + 60_000);
             expect(settled).toBe(false);
             expect(h.store.value().batches[0].state).toBe('broadcast');
 
-            await vi.advanceTimersByTimeAsync(INDEXER_VERDICT_TIMEOUT_MS / 2);
+            tip = 12;
+            await vi.advanceTimersByTimeAsync(15_000);
+            await vi.advanceTimersByTimeAsync(INDEXER_STALL_WINDOW_MS - 15_000);
+            expect(settled).toBe(false);
+            parsed = true;
+            await vi.advanceTimersByTimeAsync(15_000);
+            await expect(running).resolves.toMatchObject({ status: 'complete' });
+            expect(getStatus).toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('stops a mined batch when the processed tip reaches its block without a verdict, and never resends it', async () => {
+        vi.useFakeTimers();
+        try {
+            let reads = 0;
+            const getTxBlock = vi.fn(async () => ({ block_height: 42 }));
+            const getTransaction = vi.fn(async (txid) => {
+                reads += 1;
+                if (reads === 1) throw new Error('temporary explorer read failure');
+                return { tx_hash: txid, block_index: 42, actions: [] };
+            });
+            const getStatus = vi.fn(async () => ({ last_block: { RBTC: 42 } }));
+            const h = harness({ getTxBlock, getTransaction, getStatus });
+            let settled = false;
+            const running = runJob(h.options).finally(() => { settled = true; });
+
+            await vi.advanceTimersByTimeAsync(0);
+            expect(settled).toBe(false);
+            await vi.advanceTimersByTimeAsync(15_000);
             expect(settled).toBe(true);
             await expect(running).resolves.toMatchObject({ status: 'needs-attention' });
-            const held = h.store.value().batches;
-            expect(held.map((batch) => batch.state)).toEqual(['needs-attention', 'planned', 'planned']);
-            expect(held[0].attentionReason).toMatch(/^LARGE_MULTI_SEND_INDEXER_VERDICT_TIMEOUT: /);
-            expect(progress).toHaveBeenCalledWith('needs-attention', expect.objectContaining({ batchIndex: 0 }));
-            expect(progress).not.toHaveBeenCalledWith('complete', expect.anything());
+            expect(h.store.value().batches[0].attentionReason)
+                .toMatch(/^LARGE_MULTI_SEND_INDEXER_CAUGHT_UP_NO_VERDICT: .*block 42/);
 
-            // Terminal: resumes send nothing, fund nothing and never complete,
-            // even once the indexer would answer.
             const signs = h.signer.signPsbt.mock.calls.length;
             const builds = h.createTx.mock.calls.length;
-            answer = allValid();
             for (let resume = 0; resume < 3; resume += 1) {
                 await expect(runJob(h.options)).resolves.toMatchObject({ status: 'needs-attention' });
             }
@@ -577,25 +606,25 @@ describe('runJob', () => {
         }
     });
 
-    it('counts the verdict deadline from the first wait, across a resume and read errors', async () => {
+    it('stops a mined batch after the processed tip does not move for four hours', async () => {
         vi.useFakeTimers();
         try {
-            const getTransaction = vi.fn(async () => { throw new Error('explorer unavailable'); });
-            const h = harness({ getTransaction });
-            const controller = new AbortController();
-            const first = runJob({ ...h.options, signal: controller.signal })
-                .then(() => 'finished', (error) => error.name);
-
-            await vi.advanceTimersByTimeAsync(INDEXER_VERDICT_TIMEOUT_MS - 60_000);
-            controller.abort();
-            await expect(first).resolves.toBe('AbortError');
-            expect(h.store.value().batches[0].state).toBe('broadcast');
-
+            const getTxBlock = vi.fn(async () => ({ block_height: 42 }));
+            const getTransaction = vi.fn(async (txid) => (
+                { tx_hash: txid, block_index: 42, actions: [] }
+            ));
+            const getStatus = vi.fn(async () => ({ last_block: { RBTC: 11 } }));
+            const h = harness({ getTxBlock, getTransaction, getStatus });
             let settled = false;
-            const resumed = runJob(h.options).finally(() => { settled = true; });
-            await vi.advanceTimersByTimeAsync(60_000);
+            const running = runJob(h.options).finally(() => { settled = true; });
+
+            await vi.advanceTimersByTimeAsync(INDEXER_STALL_WINDOW_MS - 15_000);
+            expect(settled).toBe(false);
+            await vi.advanceTimersByTimeAsync(15_000);
             expect(settled).toBe(true);
-            await expect(resumed).resolves.toMatchObject({ status: 'needs-attention' });
+            await expect(running).resolves.toMatchObject({ status: 'needs-attention' });
+            expect(h.store.value().batches[0].attentionReason)
+                .toMatch(/^LARGE_MULTI_SEND_INDEXER_STALLED: .*four hours/);
             expect(actionBroadcasts(h)).toEqual(['signed-0']);
         } finally {
             vi.useRealTimers();

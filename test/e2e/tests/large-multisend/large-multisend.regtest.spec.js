@@ -273,7 +273,14 @@ test.describe('large multi-send on regtest', () => {
             await expect(resume, 'the interrupted job panel has no Resume button').toBeEnabled({ timeout: 60_000 });
             await resume.click();
             await expect(page.getByRole('dialog', { name: /^Confirm Large Send$/i })).toHaveCount(0);
-            await expect(main.getByText(/^Every batch is done\.$/)).toBeVisible({ timeout: INDEXED_WAIT_MS });
+            const done = main.getByText(/^Every batch is done\.$/);
+            const stopped = main.getByRole('alert').filter({ hasText: 'Large Send Stopped' });
+            await expect(done.or(stopped), 'the resumed Large Send neither completed nor showed why it stopped')
+                .toBeVisible({ timeout: INDEXED_WAIT_MS });
+            if (await stopped.isVisible()) {
+                throw new Error((await stopped.innerText()).trim());
+            }
+            await expect(done).toBeVisible({ timeout: INDEXED_WAIT_MS });
         });
 
         await test.step('the proof reconcile reports every generated recipient credited once', async () => {
