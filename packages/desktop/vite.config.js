@@ -110,6 +110,8 @@ const uint8ArrayToolsCjs = createRequire(sdkRequire.resolve('bitcoinjs-lib'))
 
 // Resolve the bare musig subpath from the SDK's context, as packages/web does.
 const musigBaseCrypto = sdkRequire.resolve('@brandonblack/musig/base_crypto');
+// Supply the Ed25519 createPublicKey and verify that crypto-browserify lacks.
+const cryptoBrowserShim = fileURLToPath(new URL('../core/src/shims/crypto-browser.js', import.meta.url));
 
 export default defineConfig({
     root: resolve(here, 'renderer'),
@@ -158,6 +160,7 @@ export default defineConfig({
             include: ['buffer', 'process', 'crypto', 'events', 'stream', 'util'],
             globals: { Buffer: true, process: true, global: true },
             protocolImports: true,
+            overrides: { crypto: cryptoBrowserShim },
         }),
     ],
     // Electron renderer runs under `file://` (via loadFile); no base

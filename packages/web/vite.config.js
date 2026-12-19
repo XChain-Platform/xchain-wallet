@@ -233,6 +233,10 @@ const replBrowserShim = fileURLToPath(
 const zlibBrowserShim = fileURLToPath(
     new URL('../core/src/shims/zlib-browser.js', import.meta.url),
 );
+// Supply the Ed25519 createPublicKey and verify that crypto-browserify lacks.
+const cryptoBrowserShim = fileURLToPath(
+    new URL('../core/src/shims/crypto-browser.js', import.meta.url),
+);
 
 // Vite-plugin-node-polyfills rewrites Buffer/process/global
 // references inside transformed CJS to bare
@@ -541,6 +545,7 @@ export default defineConfig({
             include: ['buffer', 'process', 'crypto', 'events', 'stream', 'util'],
             globals: { Buffer: true, process: true, global: true },
             protocolImports: true,
+            overrides: { crypto: cryptoBrowserShim },
         }),
         styleGuidePlugin,
         styleGuideBuildPlugin,
