@@ -11,6 +11,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { useState } from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { ImportWallet } from '../../../packages/core/src/shared/routes/ImportWallet.jsx';
+import { Receive } from '../../../packages/core/src/shared/routes/Receive.jsx';
 
 const backendFlow = vi.hoisted(() => ({
     importSingleWif: vi.fn(),
@@ -66,6 +67,31 @@ function ImportFlow({ messaging }) {
                     setWallet(wallets[0]);
                 }}
             />
+        </MessagingProvider>
+    );
+}
+
+function WifReceiveFlow({ messaging }) {
+    const [wallet, setWallet] = useState(null);
+    const [receiving, setReceiving] = useState(false);
+    return (
+        <MessagingProvider shell="web" messaging={messaging}>
+            {wallet ? (
+                receiving ? (
+                    <Receive walletId={wallet.id} onBack={() => setReceiving(false)} />
+                ) : (
+                    <main>
+                        <h1>Home</h1>
+                        <button type="button" onClick={() => setReceiving(true)}>Receive</button>
+                    </main>
+                )
+            ) : (
+                <ImportWallet
+                    mode="fresh"
+                    onBack={() => {}}
+                    onImported={async () => setWallet((await messaging.listWallets())[0])}
+                />
+            )}
         </MessagingProvider>
     );
 }
@@ -250,5 +276,61 @@ describe('wallet import flow', () => {
             labelSyncToken: null,
         });
         expect(startLabelSyncRestore).not.toHaveBeenCalled();
+    });
+
+    it('shows the imported SegWit address on Receive without offering HD generation', async () => {
+        const address = {
+            id: 'imported-bc1q',
+            accountId: null,
+            chain: 'bitcoin',
+            network: 'mainnet',
+            source: 'imported-wif',
+            addressType: 'p2wpkh',
+            derivationPath: null,
+            address: 'bc1qimportedwifaddress',
+            label: 'Imported Address',
+        };
+        let wallets = [];
+        const importMnemonic = vi.fn(async (request) => {
+            expect(request).toMatchObject({
+                wif: WIF,
+                chainId: 'bitcoin-mainnet',
+                addressType: 'p2wpkh',
+            });
+            expect(request).not.toHaveProperty('mnemonic');
+            wallets = [{ id: 'wif-wallet', name: request.name, format: 'wif-only' }];
+            return { walletId: 'wif-wallet', walletName: request.name };
+        });
+        const messaging = {
+            importMnemonic,
+            listWallets: vi.fn(async () => wallets),
+            getSettings: vi.fn(async () => ({
+                schemaVersion: 1,
+                activeNetwork: 'mainnet',
+                fees: { 'bitcoin-mainnet': { strategy: 'normal' } },
+            })),
+            getAddressesByChain: vi.fn(async () => ({ 'bitcoin-mainnet': [address] })),
+            getNewestAddress: vi.fn(async () => null),
+            getSupportedAddressTypes: vi.fn(async () => ({
+                supported: ['p2pkh', 'p2sh-p2wpkh', 'p2wpkh'],
+            })),
+        };
+        render(<WifReceiveFlow messaging={messaging} />);
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Private key' }));
+        fireEvent.change(screen.getByLabelText('WIF private key'), { target: { value: WIF } });
+        fireEvent.click(screen.getByLabelText(
+            "I understand this key isn't recoverable from a recovery phrase.",
+        ));
+        fireEvent.change(screen.getByLabelText('Wallet name'), { target: { value: 'Paper Wallet' } });
+        fireEvent.change(screen.getByLabelText('Password'), { target: { value: PASSWORD } });
+        fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: PASSWORD } });
+        fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Receive' }));
+
+        expect(await screen.findByDisplayValue(address.address)).toBeInTheDocument();
+        expect(screen.queryByText(/There is no SegWit address yet/)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Generate new address' })).toBeNull();
     });
 });
