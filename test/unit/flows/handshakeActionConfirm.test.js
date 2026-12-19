@@ -106,5 +106,10 @@ describe('handshakeAction confirmation contract', () => {
         const submitted = vi.mocked(submitAction).mock.calls[0][0];
         expect(submitted.actionData.params.COIN).toBe('BTC');
         expect(submitted.chainId).toBe('dogecoin-testnet');
+        expect(submitted.pendingTxMeta).toEqual({
+            fromAddress: FROM.address,
+            toAddress: 'tb1qcounterparty',
+            actionSummary: 'Request an encrypted session with tb1qcounterparty',
+        });
     });
 });
