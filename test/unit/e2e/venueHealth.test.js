@@ -14,7 +14,11 @@ import {
     batchBudgetWaitMs,
     venueStartDecision,
 } from '../../e2e/fixtures/venueHealth.js';
-import { EXPLORER_RATE_LIMIT_DEFAULTS } from '../../../packages/core/src/sdk/explorerRateLimit.js';
+import {
+    EXPLORER_RATE_LIMIT_DEFAULTS,
+    HostRateLimiter,
+    routeClass,
+} from '../../../packages/core/src/sdk/explorerRateLimit.js';
 
 const status = ({
     decoderHealth = 'healthy',
@@ -117,9 +121,23 @@ describe('batch read budget', () => {
         expect(batchBudgetReading(h, NOW)).toBeNull();
     });
 
-    it('waits out the window that stalled the market picker in CI', () => {
+    it('waits out a window with two batch reads left', () => {
         const reading = batchBudgetReading(headers(2, 23), NOW);
         expect(batchBudgetWaitMs(reading, 3, NOW, lowWater)).toBe(23_000);
+    });
+
+    it('lets the wallet pacer send the picker reads at once after the wait', () => {
+        const route = routeClass('POST', '/RBTC/api/balances');
+        const pacedSlots = (waitMs) => {
+            let clock = NOW;
+            const limiter = new HostRateLimiter({ now: () => clock });
+            limiter.observe('venue', headers(2, 23), route);
+            clock += waitMs;
+            return [1, 2, 3].map(() => limiter.pace('venue', route) - clock);
+        };
+        expect(Math.max(...pacedSlots(0))).toBeGreaterThan(30_000);
+        const waitMs = batchBudgetWaitMs(batchBudgetReading(headers(2, 23), NOW), 3, NOW, lowWater);
+        expect(pacedSlots(waitMs)).toEqual([0, 0, 0]);
     });
 
     it('does not wait while the reads stay above the wallet pacing line', () => {
