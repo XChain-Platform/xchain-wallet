@@ -11,13 +11,100 @@
 // How the History route is scoped when a reader arrives from an asset page
 // (TokenDetail or ManageToken, in the web app and the extension popup).
 //
-// History takes two entry scopes: a chain-coin filter and a free-text search
-// (see History.jsx `initialChainCoin` / `initialSearchQuery`). Scoping by coin
-// alone shows the whole parent chain, which a tester read as an unrelated
-// transaction sitting in their token's history. Scoping by tick alone would
-// hide a native coin's plain transfers, which carry no tick in their payload.
-// So: every asset scopes to its chain, and a non-native asset also seeds the
-// search box with its tick, which the reader can see and clear.
+// Match a token scope only against protocol asset fields. Ignore matching text
+// in amounts, addresses, memos and descriptions.
+
+const COMMON_ASSET_KEYS = [
+    'tick', 'TICK', 'asset', 'ASSET', 'token', 'TOKEN', 'ticker', 'TICKER',
+];
+const MARKET_ASSET_KEYS = [
+    ...COMMON_ASSET_KEYS,
+    'give_tick', 'GIVE_TICK', 'get_tick', 'GET_TICK',
+    'give_asset', 'GIVE_ASSET', 'get_asset', 'GET_ASSET',
+    'give_coin', 'GIVE_COIN', 'get_coin', 'GET_COIN',
+];
+const DIVIDEND_ASSET_KEYS = [
+    ...COMMON_ASSET_KEYS,
+    'dividend_tick', 'DIVIDEND_TICK', 'dividend_asset', 'DIVIDEND_ASSET',
+];
+const CALLBACK_ASSET_KEYS = [
+    ...COMMON_ASSET_KEYS,
+    'callback_tick', 'CALLBACK_TICK', 'callback_asset', 'CALLBACK_ASSET',
+];
+const LINK_ASSET_KEYS = [
+    ...COMMON_ASSET_KEYS,
+    'coin1', 'COIN1', 'coin2', 'COIN2',
+];
+const BRIDGE_ASSET_KEYS = [
+    ...COMMON_ASSET_KEYS,
+    'forward_asset', 'FORWARD_ASSET', 'backward_asset', 'BACKWARD_ASSET',
+];
+const ASSET_CONTAINER_KEYS = [
+    'sends', 'SENDS', 'legs', 'LEGS', 'outputs', 'OUTPUTS',
+    'destroys', 'DESTROYS', 'airdrops', 'AIRDROPS',
+    'balances', 'BALANCES', 'ownerships', 'OWNERSHIPS',
+    'orders', 'ORDERS', 'swaps', 'SWAPS', 'dispensers', 'DISPENSERS',
+];
+const NESTED_ASSET_KEYS = new Set([
+    ...MARKET_ASSET_KEYS, ...DIVIDEND_ASSET_KEYS, ...CALLBACK_ASSET_KEYS, ...BRIDGE_ASSET_KEYS,
+]);
+
+function exactAsset(value, want) {
+    if (value == null || typeof value === 'object') return false;
+    return String(value).trim().toUpperCase() === want;
+}
+
+function assetKeysForAction(action) {
+    if (/^(ORDER|SWAP|DISPENSER|DISPENSE)/.test(action)) return MARKET_ASSET_KEYS;
+    if (action === 'DIVIDEND') return DIVIDEND_ASSET_KEYS;
+    if (action === 'CALLBACK') return CALLBACK_ASSET_KEYS;
+    if (action === 'LINK') return LINK_ASSET_KEYS;
+    if (action === 'XBRIDGE' || action === 'BRIDGE_MOVE') return BRIDGE_ASSET_KEYS;
+    return COMMON_ASSET_KEYS;
+}
+
+function containerNamesAsset(value, want, allowScalar = false) {
+    if (typeof value === 'string') {
+        const text = value.trim();
+        if (!text.startsWith('[') && !text.startsWith('{')) return allowScalar && exactAsset(text, want);
+        try {
+            return containerNamesAsset(JSON.parse(text), want);
+        } catch {
+            return false;
+        }
+    }
+    if (Array.isArray(value)) return value.some((item) => containerNamesAsset(item, want, true));
+    if (!value || typeof value !== 'object') return allowScalar && exactAsset(value, want);
+    for (const [key, item] of Object.entries(value)) {
+        if (exactAsset(key, want)) return true;
+        if (NESTED_ASSET_KEYS.has(key) && exactAsset(item, want)) return true;
+        if (ASSET_CONTAINER_KEYS.includes(key) && containerNamesAsset(item, want)) return true;
+    }
+    return false;
+}
+
+/**
+ * Tell whether one decoded history entry names an asset in a protocol asset
+ * field. Values compare case-insensitively and exactly.
+ *
+ * @param {any} entry
+ * @param {string} tick
+ * @returns {boolean}
+ */
+export function historyEntryMatchesAsset(entry, tick) {
+    const want = String(tick || '').trim().toUpperCase();
+    if (!want || !entry) return false;
+    const action = String(entry.action || '').trim().toUpperCase();
+    const raw = entry.raw && typeof entry.raw === 'object' ? entry.raw : {};
+    const detail = raw.details && typeof raw.details === 'object' ? raw.details : null;
+    const records = detail ? [raw, detail] : [raw];
+    const keys = assetKeysForAction(action);
+    for (const record of records) {
+        if (keys.some((key) => exactAsset(record[key], want))) return true;
+        if (ASSET_CONTAINER_KEYS.some((key) => containerNamesAsset(record[key], want))) return true;
+    }
+    return false;
+}
 
 /**
  * @param {{ chainId?: string, tick?: string, kind?: string } | null | undefined} asset

@@ -8,13 +8,13 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// Unit tests for the asset-page to History scoping helper. The pairing with
-// applyHistoryFilters proves the scope it hands History actually keeps a
-// token's rows and drops the parent chain's plain transfers.
+// Exercise asset-page History scoping against exact action asset fields.
 
 import { describe, it, expect } from 'vitest';
-import { historyScopeForAsset } from '../../../packages/core/src/shared/utils/historyEntryScope.js';
-import { applyHistoryFilters } from '../../../packages/core/src/shared/utils/historyFilter.js';
+import {
+    historyEntryMatchesAsset,
+    historyScopeForAsset,
+} from '../../../packages/core/src/shared/utils/historyEntryScope.js';
 
 const DOGE = 'dogecoin-testnet';
 
@@ -68,7 +68,7 @@ describe('historyScopeForAsset', () => {
             entry({ actionIndex: 1, action: 'SEND', timestamp: 1788600000, raw: { amount: '5' } }),
         ];
         const scope = historyScopeForAsset({ chainId: DOGE, tick: 'P00P', kind: 'token' });
-        const kept = applyHistoryFilters(rows, { searchQuery: scope.searchQuery });
+        const kept = rows.filter((row) => historyEntryMatchesAsset(row, scope.searchQuery));
         expect(kept.map((e) => e.actionIndex)).toEqual(['2058', '2059']);
     });
 
@@ -78,7 +78,60 @@ describe('historyScopeForAsset', () => {
             entry({ actionIndex: 1, action: 'SEND', raw: { amount: '5' } }),
         ];
         const scope = historyScopeForAsset({ chainId: DOGE, tick: 'DOGE', kind: 'native' });
-        const kept = applyHistoryFilters(rows, { searchQuery: scope.searchQuery });
+        const kept = scope.searchQuery
+            ? rows.filter((row) => historyEntryMatchesAsset(row, scope.searchQuery))
+            : rows;
         expect(kept).toHaveLength(2);
+    });
+});
+
+describe('historyEntryMatchesAsset', () => {
+    it('does not treat amounts, addresses, memos, descriptions or longer names as asset matches', () => {
+        const rows = [
+            entry({ actionIndex: 1, raw: { tick: 'GFL', amount: '420' } }),
+            entry({ actionIndex: 2, raw: { tick: 'GFL', destination: 'addr420', memo: '420', description: '420' } }),
+            entry({ actionIndex: 3, raw: { tick: '420.LONG', amount: '1' } }),
+            entry({ actionIndex: 4, raw: { tick: '420', amount: '2' } }),
+        ];
+        expect(rows.filter((row) => historyEntryMatchesAsset(row, '420')).map((row) => row.actionIndex))
+            .toEqual(['4']);
+    });
+
+    it.each([
+        ['SEND', { tick: '420' }],
+        ['SEND', { sends: [{ tick: 'GFL' }, { tick: '420' }] }],
+        ['ISSUE', { asset: '420' }],
+        ['MINT', { token: '420' }],
+        ['DESTROY', { destroys: [{ tick: '420' }] }],
+        ['AIRDROP', { airdrops: [{ tick: '420' }] }],
+        ['DIVIDEND', { tick: 'HOLDER', dividend_tick: '420' }],
+        ['ORDER', { give_tick: 'GFL', get_tick: '420' }],
+        ['ORDER_MATCH', { give_asset: '420', get_asset: 'GFL' }],
+        ['SWAP', { give_tick: 'GFL', get_tick: '420' }],
+        ['DISPENSER', { give_tick: '420', get_coin: 'BTC' }],
+        ['DISPENSE', { give_tick: 'GFL', get_tick: '420' }],
+        ['CALLBACK', { callback_tick: '420' }],
+        ['XBRIDGE', { forward_asset: 'GFL', backward_asset: '420' }],
+        ['SLEEP', { tick: '420' }],
+        ['SWEEP', { balances: JSON.stringify([{ tick: '420', amount: '5' }]) }],
+    ])('matches %s asset fields', (action, raw) => {
+        expect(historyEntryMatchesAsset(entry({ actionIndex: 10, action, raw }), '420')).toBe(true);
+    });
+
+    it('compares subassets and long names exactly', () => {
+        const row = entry({ actionIndex: 10, action: 'ORDER', raw: { give_tick: 'FUFU.ART.LONG', get_tick: 'GFL' } });
+        expect(historyEntryMatchesAsset(row, 'FUFU.ART.LONG')).toBe(true);
+        expect(historyEntryMatchesAsset(row, 'FUFU.ART')).toBe(false);
+        expect(historyEntryMatchesAsset(row, 'ART')).toBe(false);
+    });
+
+    it('does not treat sweep category flags as numeric token names', () => {
+        const row = entry({
+            actionIndex: 10,
+            action: 'SWEEP',
+            raw: { balances: '1', ownerships: true, orders: 0, swaps: false, dispensers: '0' },
+        });
+        expect(historyEntryMatchesAsset(row, '1')).toBe(false);
+        expect(historyEntryMatchesAsset(row, '0')).toBe(false);
     });
 });

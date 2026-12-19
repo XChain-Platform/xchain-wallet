@@ -30,7 +30,7 @@ import { isDemoWallet } from '../../flows/demoMode.js';
 import { readActiveAccount } from '../utils/activeAccountMemory.js';
 import { historyResponseRows, normalizeHistoryRow, recentActivityEntries } from '../utils/historyRow.js';
 import { applyHistoryFilters } from '../utils/historyFilter.js';
-import { historyScopeForAsset } from '../utils/historyEntryScope.js';
+import { historyEntryMatchesAsset, historyScopeForAsset } from '../utils/historyEntryScope.js';
 import { ActivityEntryRow } from './HomeTabs.jsx';
 import homeTabsStyles from './HomeTabs.module.css';
 import styles from './TokenHistoryTab.module.css';
@@ -38,20 +38,6 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/tokenDetail.js';
 
 const LOADING_ROWS = 3;
-
-// History's search reads `tick` and `asset` but not the two sides of an order
-// or swap, so an order that buys this token would drop out of its own page.
-const TICK_KEYS = [
-    'give_tick', 'GIVE_TICK', 'get_tick', 'GET_TICK',
-    'give_asset', 'GIVE_ASSET', 'get_asset', 'GET_ASSET',
-    'dividend_tick', 'DIVIDEND_TICK', 'dividend_asset', 'DIVIDEND_ASSET',
-];
-
-function namesTick(entry, tick) {
-    const want = String(tick || '').toUpperCase();
-    const raw = entry?.raw || {};
-    return TICK_KEYS.some((k) => raw[k] != null && String(raw[k]).toUpperCase() === want);
-}
 
 /**
  * Load this wallet's rows for one asset on one chain. With `enabled` false
@@ -104,9 +90,8 @@ export function useTokenHistory({ messaging, walletId, chainId, tick, isNative, 
                     setState({ entries: ordered, failed: false, addresses });
                     return;
                 }
-                const searched = new Set(applyHistoryFilters(ordered, { searchQuery }));
                 setState({
-                    entries: ordered.filter((e) => searched.has(e) || namesTick(e, searchQuery)),
+                    entries: ordered.filter((entry) => historyEntryMatchesAsset(entry, searchQuery)),
                     failed: false,
                     addresses,
                 });
