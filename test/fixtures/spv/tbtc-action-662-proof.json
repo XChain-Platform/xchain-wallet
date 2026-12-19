@@ -1,0 +1,58 @@
+{
+  "proof": {
+    "chain": "BTC",
+    "network": "testnet",
+    "height": 167228,
+    "action_index": 662,
+    "tx_index": 513,
+    "action": "MESSAGE",
+    "leaf": "c693dd493e330c53fa36e8b3d28cc2ad1c060f2e746f9581601df135ed766af0",
+    "merkle_proof": {
+      "index": 0,
+      "siblings": []
+    },
+    "block_merkle_root": "c693dd493e330c53fa36e8b3d28cc2ad1c060f2e746f9581601df135ed766af0",
+    "block_merkle_version": 1
+  },
+  "checkpoint": {
+    "chain": "BTC",
+    "network": "testnet",
+    "block_index": "167228",
+    "block_hash": "0000000000000001a0a4f80ab765f798dca98daa6fd2dd57b00bd45175e00bb4",
+    "ledger_hash": "95f0e61fc2ec0f07906e30a549a26da982bb6984277b7c4b0e292a81e5cad9a9",
+    "actions_hash": "5e89a0ec3c864d9aed0fd8b1788282319289dbbae053df083812eef14cfd6d9a",
+    "contract_hash": "da7e3cea4823f959932e219369f9eca92cb61613b25dc42316818f72cb488d24",
+    "checkpoint_seq": "167234",
+    "snapshot_block": "167234",
+    "state_root": "528a779ed2b859050241549f446fc14026ed0fcb8ff3e54efdd35ba5d4055c0c",
+    "state_root_version": 2,
+    "block_merkle_root": "c693dd493e330c53fa36e8b3d28cc2ad1c060f2e746f9581601df135ed766af0",
+    "block_merkle_version": 1,
+    "validator_signatures": [
+      {
+        "pubkey": "687f473dba956a011c34c728f254b781ccbc0db9dc3786e6d9a410ce07ec1ef4",
+        "sig": "dde9d5d31699986d52db63b15666a334dc7c319ef257bb3b4cb1e48104449f70bb3cbfb55c3530a89dfb8b47441b9db0991ebfc9efa0838a314a8ce124b93e09"
+      },
+      {
+        "pubkey": "2661bd8f42b910bbb471387b7c28eaa440fc3c99077c160a69f22859f924aa7d",
+        "sig": "0fb4336144e35e44ec77bc6337df415a7a0d3f6d397a60461a84d286efc1d4ca1e6fd6ba37e9d6db9738d19bd79b169e750d9ef2ef48d7fee795699e956e0104"
+      },
+      {
+        "pubkey": "8a1215431e8143b2ebdc9fed2fe7f655ecc327c4efd66798bc4e5504a5d5b0a8",
+        "sig": "2bc31a6c94886e916fbd882c854c12eac19a67aca576aefa0f8f9cb70f9f648cd75c3ad26d5b9ce40673945efbaadb5575e0c360b968cb9c5737d9ab6607ef0e"
+      },
+      {
+        "pubkey": "18e4c1d54c8932d51fa54e4bc0164461a0605fb801bfca21cad57fa74495c174",
+        "sig": "cc2e5ca7638f6d60417839b40c80b33acef686d240895d75bfb74d0afa9832c6bf9a6394f43101ba7e8c590c1b7ea17fdb4d4ee09f3f3b3dfc2f69495a9dcb0b"
+      },
+      {
+        "pubkey": "1cbede54d2da51fb901d6752adfe4a5e5e82b32ccc451cca454503124d9cad7f",
+        "sig": "7ededb76ac6c9ee3cb3c9ac2d7b4ada8efd571ec5707e2945849f49640c54aba514f432c81dedd188f35070d34045ded1f2b230cff0b952e63f7ee6283abc40e"
+      },
+      {
+        "pubkey": "c1de91459e8bd93de9e3263c26d886058593d3fdae57ad0c1bd48ca3dd22f32a",
+        "sig": "d55d755aabe1c5a8f5125de9b2347b64e4b3f46e96b308ad9d23ec828d9070ae8e0fe473939814f6f997d75f57701bcd803b8e08097aec441d54dcbd56ebc407"
+      }
+    ]
+  }
+}

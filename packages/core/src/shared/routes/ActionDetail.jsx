@@ -113,15 +113,17 @@ export function ActionDetail({ entry: entryProp, walletId, chainTip, indexerWate
     const proofSettings = useSettings();
     const verifyEnabled = proofSettings.settings?.verifyProofs !== false
         && source.live;
-    const verifyItems = useMemo(() => {
-        if (!entry || isPending) return [];
-        if (entry.actionIndex == null || entry.actionIndex === '') return [];
-        return [{ key: 'detail', chainId: entry.chainId, actionIndex: entry.actionIndex }];
-    }, [entry, isPending]);
+    // Key the verdict by the action itself, so a panel reused across rows never shows another action's proof.
+    const verifyKey = !entry || isPending || entry.actionIndex == null || entry.actionIndex === ''
+        ? ''
+        : `${entry.chainId}:${entry.actionIndex}`;
+    const verifyItems = useMemo(() => (verifyKey
+        ? [{ key: verifyKey, chainId: entry.chainId, actionIndex: entry.actionIndex }]
+        : []), [verifyKey, entry?.chainId, entry?.actionIndex]);
     const verifyMap = useActionProofVerification({
         messaging, items: verifyItems, enabled: verifyEnabled && browserOnline,
     });
-    const verdict = verifyMap.detail || null;
+    const verdict = (verifyKey && verifyMap[verifyKey]) || null;
 
     if (!entry) {
         return (
