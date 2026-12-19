@@ -46,14 +46,16 @@ const DESCRIPTOR = Object.freeze({
 function setup(overrides = {}) {
     const walletPut = vi.fn(async () => {});
     const addressPut = vi.fn(async () => {});
+    const settingsPut = vi.fn(async () => {});
     const importWIF = vi.fn(() => ({ publicKeyHex: '02abcd' }));
     const deriveAddress = vi.fn(() => 'mderived');
     const vault = {
         wallets: { get: vi.fn(async () => null), put: walletPut, delete: vi.fn(async () => true) },
         addresses: { get: vi.fn(async () => null), put: addressPut, delete: vi.fn(async () => true) },
+        settings: { put: settingsPut },
     };
     vault.putManyGuarded = vi.fn(async (buildEntries) => {
-        const entries = buildEntries({ wallets: [], addresses: [] });
+        const entries = buildEntries({ wallets: [], addresses: [], settings: null });
         for (const entry of entries) await entry.store.put(entry.record);
     });
     return {
@@ -156,6 +158,20 @@ describe('importSingleWif', () => {
         expect(await vault.wallets.list()).toEqual([wallet]);
         expect(await vault.addresses.list()).toEqual([address]);
         expect(wallet.importedKeys[0].addressId).toBe(address.id);
+    });
+
+    it('seeds the selected network when onboarding with only a WIF', async () => {
+        const backend = new InMemoryBackend();
+        const vault = new Vault({ backend, masterKey: new Uint8Array(32).fill(5) });
+        await vault.open();
+        const { args } = setup({ vault });
+
+        await importSingleWif(args);
+
+        const settings = await vault.settings.get();
+        expect(settings.activeNetwork).toBe('regtest');
+        expect(settings.fees).toEqual({ 'bitcoin-regtest': {} });
+        expect(await vault.addresses.list()).toHaveLength(1);
     });
 
     it('normalizes an SDK rejection and avoids KDF work', async () => {

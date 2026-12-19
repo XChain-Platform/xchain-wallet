@@ -32,9 +32,12 @@ import {
     makeFreshKdfParams,
 } from '../crypto/index.js';
 import { createAddress } from '../schemas/address.js';
+import { createDefaultSettings, inflateSettings } from '../schemas/settings.js';
 import { createWallet as createWalletRecord } from '../schemas/wallet.js';
 import { RAW_HEX_KEY, isRawHexPrivateKey, wifFailureMessage } from './_wifFailureMessage.js';
 import { importedKeyAddressType } from './_importedKeyAddressType.js';
+import { seedSettingsForChains } from './seedSettings.js';
+import { serializeSettingsWrites } from './settings.js';
 
 // D-64: shares importWif's copy. This lane onboards a wif-only wallet from
 // the welcome screen, so its rejection is the very first thing a new user
@@ -201,18 +204,29 @@ export async function importSingleWif({
         throw new Error(`importSingleWif: address id collision "${addressRecord.id}"`);
     }
 
-    await vault.putManyGuarded((document) => {
+    await serializeSettingsWrites(vault, () => vault.putManyGuarded((document) => {
         if (document.wallets.some((record) => record.id === walletRecord.id)) {
             throw new Error(`importSingleWif: wallet id collision "${walletRecord.id}"`);
         }
         if (document.addresses.some((record) => record.id === addressRecord.id)) {
             throw new Error(`importSingleWif: address id collision "${addressRecord.id}"`);
         }
+        let settingsEntries = [];
+        if (vault.settings) {
+            const existingSettings = document.settings ? inflateSettings(document.settings) : null;
+            const currentSettings = existingSettings ?? {
+                ...createDefaultSettings(),
+                activeNetwork: descriptor.networkKind,
+            };
+            const seededSettings = seedSettingsForChains(currentSettings, chainRegistry, [chainId]);
+            settingsEntries = [{ store: vault.settings, record: seededSettings }];
+        }
         return [
+            ...settingsEntries,
             { store: vault.wallets, record: walletRecord },
             { store: vault.addresses, record: addressRecord },
         ];
-    });
+    }));
 
     return { wallet: walletRecord, address: addressRecord };
 }
