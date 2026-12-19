@@ -13,7 +13,7 @@ import {
     estimateJobFee,
     planBatches,
 } from '../../../../packages/core/src/flows/largeMultiSend/planBatches.js';
-import { MAX_SEND_LEGS, sendBatchCapacity } from '../../../../packages/core/src/flows/sendBatchCapacity.js';
+import { sendBatchCapacity } from '../../../../packages/core/src/flows/sendBatchCapacity.js';
 
 const require = createRequire(import.meta.url);
 const { XChainSDK } = require('xchain-sdk');
@@ -23,9 +23,6 @@ const LITECOIN = ['litecoin-mainnet', 'litecoin-testnet'];
 const FEE_RATE = 2;
 const LTC_DUST = 5_460;
 const BTC_DUST = 546;
-// The SEND leg cap the airdrop plan is sized against, kept as a literal so a
-// changed cap fails here.
-const RECIPIENT_CAP = 1_000;
 
 function networkOf(chainId) {
     return new XChainSDK({ network: chainId, preflight: false }).wallet.getBitcoinNetwork();
@@ -67,26 +64,25 @@ describe('large multi-send planning on litecoin', () => {
         expect(plan.batches.length).toBeGreaterThan(1);
     });
 
-    it('cuts 1,001 same-tick litecoin recipients into a 1,000-leg SEND v1 batch and a single-leg remainder', () => {
-        expect(MAX_SEND_LEGS).toBe(RECIPIENT_CAP);
-        const rows = recipients(RECIPIENT_CAP + 1, 'litecoin-mainnet');
+    it('keeps 1,001 same-tick litecoin recipients in one size-safe SEND', () => {
+        const rows = recipients(1_001, 'litecoin-mainnet');
         const plan = envelopePlan('litecoin-mainnet', rows);
 
-        expect(plan.batches.map((batch) => batch.rowCount)).toEqual([RECIPIENT_CAP, 1]);
+        expect(plan.batches.map((batch) => batch.rowCount)).toEqual([1_001]);
         expect(plan.batches[0].actionString.startsWith('SEND|1|XCHAIN|1|ltc1q')).toBe(true);
-        expect(plan.batches[1].actionString).toBe(`SEND|0|XCHAIN|1|${rows.at(-1).address}`);
         expect(compiledPayloadByteLen(plan.batches[0].actionString, null, null))
             .toBeLessThanOrEqual(ENVELOPE_MAX_PAYLOAD);
     });
 
-    it('holds long-amount litecoin batches at the 1,000-leg SEND cap, inside the payload byte limit', () => {
-        const rows = recipients(2 * RECIPIENT_CAP + 1, 'litecoin-mainnet', () => '123456789.12345678');
+    it('packs long-amount litecoin batches to the envelope payload limit', () => {
+        const rows = recipients(10_000, 'litecoin-mainnet', () => '123456789.12345678');
         const plan = envelopePlan('litecoin-mainnet', rows);
-        const [first] = plan.batches;
-        const bytes = compiledPayloadByteLen(first.actionString, null, null);
 
-        expect(plan.batches.map((batch) => batch.rowCount)).toEqual([RECIPIENT_CAP, RECIPIENT_CAP, 1]);
-        expect(bytes).toBeLessThanOrEqual(ENVELOPE_MAX_PAYLOAD);
+        expect(plan.batches.length).toBeGreaterThan(1);
+        expect(plan.batches[0].rowCount).toBeGreaterThan(1_000);
+        expect(plan.batches.every((batch) => (
+            compiledPayloadByteLen(batch.actionString, null, null) <= ENVELOPE_MAX_PAYLOAD
+        ))).toBe(true);
         expect(plan.batches.reduce((sum, batch) => sum + batch.rowCount, 0)).toBe(rows.length);
     });
 

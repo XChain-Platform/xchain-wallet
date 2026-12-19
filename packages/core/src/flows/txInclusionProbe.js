@@ -90,9 +90,8 @@ export function indexedActionsOf(res) {
  * The indexer's verdict on a SEND batch, from the explorer action record of
  * each action its carrier holds. The indexer settles every SEND leg on its
  * own and records a refused leg as `invalid: ...`, so one refused leg fails
- * the batch whatever the first leg says; a SEND refused whole (over the leg
- * cap) is recorded as a single refused leg. The batch is valid only when
- * every recorded leg is valid. The indexer merges legs that share a
+ * the batch whatever the first leg says. The batch is valid only when every
+ * recorded leg is valid. The indexer merges legs that share a
  * destination and tick before recording them, so a batch can record fewer
  * legs than it planned, never more.
  *

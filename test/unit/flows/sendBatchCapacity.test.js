@@ -9,7 +9,6 @@ import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
 import { buildSendParams } from '../../../packages/core/src/flows/sendLegs.js';
 import {
     legsThatFit,
-    MAX_SEND_LEGS,
     sendBatchCapacity,
     sendBatchEncoderOptions,
 } from '../../../packages/core/src/flows/sendBatchCapacity.js';
@@ -18,7 +17,6 @@ import {
     variadicActionBytes,
 } from '../../../packages/core/src/flows/variadicActionSize.js';
 import { ENVELOPE_MAX_PAYLOAD } from '../../../packages/core/src/flows/fileSizeLimits.js';
-import { requireSdkDeep } from '../../helpers/sdkDeepPaths.js';
 
 const require = createRequire(import.meta.url);
 const { XChainSDK } = require('xchain-sdk');
@@ -103,37 +101,12 @@ describe('sendBatchCapacity', () => {
 
         expect(dataCount).toBeGreaterThan(0);
         expect(dataCount).toBeLessThan(envelopeCount);
-        expect(envelopeCount).toBe(1000);
+        expect(envelopeCount).toBeGreaterThan(1000);
         expect(variadicActionBytes('SEND', buildSendParams(all.slice(0, dataCount))))
             .toBeLessThanOrEqual(data.maxBytes);
         expect(variadicActionBytes('SEND', buildSendParams(all.slice(0, dataCount + 1))))
             .toBeGreaterThan(data.maxBytes);
-    });
-
-    it('stops at the indexer SEND cap of 1,000 legs on every carrier', () => {
-        const all = legs(1001);
-        for (const carrier of ['envelope', 'data']) {
-            expect(legsThatFit(all, { carrier, maxBytes: Number.MAX_SAFE_INTEGER })).toBe(1000);
-            expect(legsThatFit(all.slice(0, 1000), { carrier, maxBytes: Number.MAX_SAFE_INTEGER }))
-                .toBe(1000);
-        }
-    });
-
-    // The wallet keeps its own copy of the cap. SDK 1.0.2 and later mirror the
-    // indexer value as MAX_TOUCHED_KEYS_PER_TX, and from that pin on the two
-    // must agree; an SDK at or past 1.0.2 without the export is red, never a
-    // skip. Below 1.0.2 the platform check
-    // that pins this cap to the indexer rule covers it instead.
-    it('keeps MAX_SEND_LEGS equal to the SDK touched-key cap once the SDK carries it', () => {
-        const { version } = require('xchain-sdk/package.json');
-        const { MAX_TOUCHED_KEYS_PER_TX } = requireSdkDeep('preflightConstants');
-        const [major, minor, patch] = version.split('.').map(Number);
-        const carriesCap = major > 1 || (major === 1 && (minor > 0 || patch >= 2));
-        if (carriesCap || MAX_TOUCHED_KEYS_PER_TX !== undefined) {
-            expect(Number.isSafeInteger(MAX_TOUCHED_KEYS_PER_TX)).toBe(true);
-            expect(MAX_SEND_LEGS).toBe(MAX_TOUCHED_KEYS_PER_TX);
-        } else {
-            expect(MAX_SEND_LEGS).toBe(1000);
-        }
+        expect(variadicActionBytes('SEND', buildSendParams(all.slice(0, envelopeCount))))
+            .toBeLessThanOrEqual(envelope.maxBytes);
     });
 });

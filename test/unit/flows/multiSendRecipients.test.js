@@ -218,13 +218,10 @@ describe('one-transaction limits', () => {
             .toHaveLength(11);
     });
 
-    it('sends a list over 1,000 recipients to large-list mode even when its bytes fit', () => {
+    it('accepts more than 1,000 recipients when their encoded bytes fit', () => {
         const legs = Array.from({ length: 1001 }, () => ({ to: A, tick: 'PEPE', amount: '1' }));
         const capacity = { carrier: 'envelope', maxBytes: Number.MAX_SAFE_INTEGER };
-        expect(recipientLimitError(legs.slice(0, 1000), '', { capacity })).toBeNull();
-        expect(recipientLimitError(legs, '', { capacity })).toBe(
-            'This list of 1001 recipients is too large for one transaction. Open large-list mode to send it in batches.',
-        );
+        expect(recipientLimitError(legs, '', { capacity })).toBeNull();
     });
 
     it('measures the compiled action against the 8,192-byte push', () => {

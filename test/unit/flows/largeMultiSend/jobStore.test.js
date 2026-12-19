@@ -115,9 +115,9 @@ describe('large multi-send job storage', () => {
         const store = createJobStore({ vault, walletId: 'wallet-1' });
         await store.create(plan());
 
-        const job = await store.markFailed('job-1', 0, 'LARGE_MULTI_SEND_BATCH_OVER_SEND_CAP');
+        const job = await store.markFailed('job-1', 0, 'network refused batch');
         expect(job.batches[0]).toMatchObject({
-            state: 'failed', failedReason: 'LARGE_MULTI_SEND_BATCH_OVER_SEND_CAP',
+            state: 'failed', failedReason: 'network refused batch',
         });
         await expect(store.markSigned('job-1', 0, { signedHex: '00', txids: [TXID] }))
             .rejects.toThrow(/cannot transition failed to signed/);
