@@ -68,6 +68,7 @@ import '../../i18n/locales/en/history.js';
 import '../../i18n/locales/en/multisig.js';
 import '../../i18n/locales/en/receive.js';
 import '../../i18n/locales/en/hardwareConnect.js';
+import '../../i18n/locales/en/screens/g02b.js';
 import '../../i18n/locales/en/screens/g11.js';
 import '../../i18n/locales/en/screens/pinned18.js';
 import '../../i18n/locales/en/send.js';
@@ -1166,7 +1167,10 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
                         actionIcon={<Icon.PlusIcon />}
                     />
                 ) : (
-                    <EmptyState title={t('history.empty.noAddressesTitle')} />
+                    <EmptyState
+                        title={t('history.empty.noAddressesTitle')}
+                        body={t('screen.AddressList.pasteWif')}
+                    />
                 )
             ) : null}
 
