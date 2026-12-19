@@ -30,6 +30,31 @@ function storeFor(vault, walletId) {
     return createJobStore({ vault, walletId });
 }
 
+function planForRequest(req, deps, caller) {
+    const walletId = requireText(req?.walletId, 'walletId', caller);
+    const chainId = requireText(req?.chainId, 'chainId', caller);
+    const from = requireText(req?.from, 'from', caller);
+    if (!Array.isArray(req?.rows) || req.rows.length === 0) {
+        throw new TypeError(`${caller}: rows must be a non-empty array`);
+    }
+    const feeRate = Number(req?.feeRate);
+    if (!Number.isFinite(feeRate) || feeRate <= 0) {
+        throw new TypeError(`${caller}: feeRate must be positive`);
+    }
+    const chain = deps?.chainRegistry?.get?.(chainId);
+    if (!chain) throw new Error(`${caller}: no chain "${chainId}"`);
+    const plan = planBatches({
+        rows: req.rows,
+        chain,
+        from,
+        capacity: sendBatchCapacity({
+            chain,
+            signerSupportsEnvelope: signerSupportsEnvelopeReveal(deps?.signer),
+        }),
+    });
+    return { walletId, from, feeRate, plan };
+}
+
 function runnableJob(job) {
     if (!job) return null;
     const runnable = {
@@ -184,29 +209,14 @@ function publicStatus(job) {
     };
 }
 
+export function handleLargeMultiSendEstimate(req, deps) {
+    const { feeRate, plan } = planForRequest(req, deps, 'largeMultiSend.estimate');
+    return estimateJobFee(plan, feeRate);
+}
+
 export async function handleLargeMultiSendStart(req, deps) {
-    const walletId = requireText(req?.walletId, 'walletId', 'largeMultiSend.start');
-    const chainId = requireText(req?.chainId, 'chainId', 'largeMultiSend.start');
-    const from = requireText(req?.from, 'from', 'largeMultiSend.start');
-    if (!Array.isArray(req?.rows) || req.rows.length === 0) {
-        throw new TypeError('largeMultiSend.start: rows must be a non-empty array');
-    }
-    const feeRate = Number(req?.feeRate);
-    if (!Number.isFinite(feeRate) || feeRate <= 0) {
-        throw new TypeError('largeMultiSend.start: feeRate must be positive');
-    }
-    const chain = deps?.chainRegistry?.get?.(chainId);
-    if (!chain) throw new Error(`largeMultiSend.start: no chain "${chainId}"`);
+    const { walletId, from, feeRate, plan } = planForRequest(req, deps, 'largeMultiSend.start');
     const source = await executionSource(deps, walletId, from);
-    const plan = planBatches({
-        rows: req.rows,
-        chain,
-        from,
-        capacity: sendBatchCapacity({
-            chain,
-            signerSupportsEnvelope: signerSupportsEnvelopeReveal(deps?.signer),
-        }),
-    });
     const store = storeFor(deps?.vault, walletId);
     let job = await store.create(plan);
     job = { ...runnableJob(job), feeRate, executionSource: source };

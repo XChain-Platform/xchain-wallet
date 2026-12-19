@@ -22,8 +22,6 @@ import { reviewSendList, sendListPage } from '../../flows/largeMultiSend/reviewS
 import { jobConfirmSummary } from '../../flows/largeMultiSend/jobConfirmSummary.js';
 import { jobProgressView, resumeBannerJob } from '../../flows/largeMultiSend/jobProgressView.js';
 import { sendListBalances } from '../../flows/largeMultiSend/sendListBalances.js';
-import { estimateJobFee, planBatches } from '../../flows/largeMultiSend/planBatches.js';
-import { sendBatchCapacity } from '../../flows/sendBatchCapacity.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/screens/largeMultiSend.js';
 import '../../i18n/locales/en/addressPreferences.js';
@@ -291,6 +289,7 @@ export function LargeMultiSend({
     const [parsed, setParsed] = useState(null);
     const [page, setPage] = useState(1);
     const [feeRate, setFeeRate] = useState(String(initialFeeRate));
+    const [estimate, setEstimate] = useState(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const startRef = useRef(false);
     const feeRateValid = /^[0-9]+$/.test(feeRate) && Number(feeRate) >= 1;
@@ -361,21 +360,26 @@ export function LargeMultiSend({
         disabled: !configuration || !selectedTick,
     });
 
-    const estimate = useMemo(() => {
-        const chain = configuration ? registry.get(configuration.chainId) : null;
-        if (!parsed?.rows.length || !chain || !feeRateValid) return null;
-        try {
-            const plan = planBatches({
-                rows: parsed.rows,
-                chain,
-                from: configuration.from,
-                capacity: sendBatchCapacity({ chain }),
-            });
-            return estimateJobFee(plan, Number(feeRate));
-        } catch {
-            return null;
+    useEffect(() => {
+        let cancelled = false;
+        if (!parsed?.rows.length || !configuration || !feeRateValid) {
+            setEstimate(null);
+            return undefined;
         }
-    }, [configuration, feeRate, feeRateValid, parsed]);
+        setEstimate(null);
+        messaging.largeMultiSendEstimate({
+            walletId,
+            chainId: configuration.chainId,
+            from: configuration.from,
+            rows: parsed.rows.map(({ address, tick, amount }) => ({ address, tick, amount })),
+            feeRate: Number(feeRate),
+        }).then((nextEstimate) => {
+            if (!cancelled) setEstimate(nextEstimate);
+        }).catch(() => {
+            if (!cancelled) setEstimate(null);
+        });
+        return () => { cancelled = true; };
+    }, [configuration, feeRate, feeRateValid, messaging, parsed, walletId]);
     const estimatedTransactions = estimate?.transactions ?? 0;
     const estimatedFee = configuration && estimate
         ? formatNativeBaseUnits(BigInt(estimate.fee), configuration.chainId)
@@ -508,7 +512,7 @@ export function LargeMultiSend({
                             <Button
                                 type="button"
                                 icon={<Icon.ArrowRightIcon />}
-                                disabled={!review.canContinue || !feeRateValid}
+                                disabled={!estimate || !review.canContinue || !feeRateValid}
                                 onClick={() => setConfirmOpen(true)}
                             >
                                     {t('adsNotice.continue')}

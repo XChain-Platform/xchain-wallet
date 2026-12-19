@@ -7226,6 +7226,13 @@ export function createBackgroundHost(deps) {
         });
     });
 
+    host.register('largeMultiSend.estimate', async (req, { vault, chainRegistry, signerPool }) => {
+        const { handleLargeMultiSendEstimate } = await loadLargeMultiSendRoutes();
+        return handleLargeMultiSendEstimate(req, {
+            signer: await sessionSigner(req, vault, signerPool),
+            chainRegistry,
+        });
+    });
     host.register('largeMultiSend.start', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
         const { handleLargeMultiSendStart } = await loadLargeMultiSendRoutes();
         return handleLargeMultiSendStart(req, {

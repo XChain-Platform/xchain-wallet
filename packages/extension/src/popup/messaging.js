@@ -1297,6 +1297,11 @@ export function fileMultipart(opts) {
     return /** @type {any} */ (sendMessage('action.fileMultipart', opts));
 }
 
+/** Estimate a large multi-send job. */
+export function largeMultiSendEstimate(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.estimate', req));
+}
+
 /** Start a large multi-send job. */
 export function largeMultiSendStart(req) {
     return /** @type {any} */ (sendMessage('largeMultiSend.start', req));

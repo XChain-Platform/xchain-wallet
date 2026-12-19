@@ -3,6 +3,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { base58check } from '@scure/base';
+import { sha256 } from '@noble/hashes/sha2';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
@@ -15,10 +19,31 @@ const CHAIN = 'bitcoin-mainnet';
 const FROM = '1QLbz7JHiBTspS962RLKV8GndWFwi5j6Qr';
 const ALICE = '1FWDonkMbC6hL64JiysuggHnUAw2CKWszs';
 const BOB = '1BoatSLRHtKNngkdXEeobR76b53LETtpyT';
+const require = createRequire(import.meta.url);
+const bitcoin = require('bitcoinjs-lib');
+const base58 = base58check(sha256);
 
-function host({ jobs = [], statuses = {}, startStatus = null } = {}) {
+function launchAddress(chainId, index) {
+    const hash = createHash('sha256').update(`airdrop-recipient-${index}`).digest().subarray(0, 20);
+    if (chainId === 'bitcoin-mainnet') return bitcoin.address.toBech32(hash, 0, 'bc');
+    return base58.encode(new Uint8Array([30, ...hash]));
+}
+
+function launchCsv(chainId, amount) {
+    return Array.from({ length: 16_343 }, (_, index) => (
+        `${launchAddress(chainId, index)},${amount}`
+    )).join('\n');
+}
+
+function host({
+    jobs = [],
+    statuses = {},
+    startStatus = null,
+    estimate = { transactions: 3, fee: 1_000 },
+} = {}) {
     const messaging = {
         largeMultiSendList: vi.fn().mockResolvedValue({ jobs }),
+        largeMultiSendEstimate: vi.fn().mockResolvedValue(estimate),
         largeMultiSendStart: vi.fn().mockResolvedValue({ jobId: 'job-new' }),
         largeMultiSendStatus: vi.fn().mockImplementation(({ jobId }) => Promise.resolve(
             jobId === 'job-new' ? startStatus : statuses[jobId],
@@ -28,16 +53,21 @@ function host({ jobs = [], statuses = {}, startStatus = null } = {}) {
     return messaging;
 }
 
-function mount(messaging, { balances = { BTC: '10' } } = {}) {
+function mount(messaging, {
+    balances = { BTC: '10' },
+    chainId = CHAIN,
+    from = FROM,
+    nativeTick = 'BTC',
+} = {}) {
     render(
         <MessagingProvider shell="web" messaging={messaging}>
             <LargeMultiSend
                 walletId="wallet-a"
-                chainId={CHAIN}
-                from={FROM}
+                chainId={chainId}
+                from={from}
                 balances={balances}
-                divisibilityByTick={{ BTC: 8 }}
-                nativeTick="BTC"
+                divisibilityByTick={{ [nativeTick]: 8, XCHAIN: 8 }}
+                nativeTick={nativeTick}
                 onBack={() => {}}
             />
         </MessagingProvider>,
@@ -94,6 +124,36 @@ describe('LargeMultiSend upload and review', () => {
 });
 
 describe('LargeMultiSend confirmation and progress', () => {
+    it.each([
+        ['bitcoin-mainnet', 'BTC', '100', 5, '0.00242448'],
+        ['dogecoin-mainnet', 'DOGE', '100', 159, '0.79003598'],
+    ])('quotes the 16,343-recipient %s review with the start path carrier', async (
+        chainId,
+        nativeTick,
+        amount,
+        transactions,
+        fee,
+    ) => {
+        const messaging = host({ estimate: { transactions, fee: Number(fee) * 100_000_000 } });
+        mount(messaging, {
+            chainId,
+            from: launchAddress(chainId, 20_000),
+            nativeTick,
+            balances: { XCHAIN: '100000000', [nativeTick]: '10' },
+        });
+
+        await uploadCsv(launchCsv(chainId, amount));
+
+        await waitFor(() => expect(messaging.largeMultiSendEstimate).toHaveBeenCalledOnce());
+        expect(screen.getByText('Estimated transactions').parentElement)
+            .toHaveTextContent(String(transactions));
+        expect(screen.getByText(`${fee} ${nativeTick}`)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(await screen.findByRole('dialog')).toHaveTextContent(
+            `about ${transactions} transactions`,
+        );
+    });
+
     it('opens the job panel directly from the ordinary Send view banner', async () => {
         const stopped = {
             state: 'stopped',

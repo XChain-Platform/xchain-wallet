@@ -828,6 +828,11 @@ export async function fileMultipart(opts) {
         : opts));
 }
 
+/** Estimate a large multi-send job. */
+export function largeMultiSendEstimate(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.estimate', req));
+}
+
 /** Start a large multi-send job. */
 export function largeMultiSendStart(req) {
     return /** @type {any} */ (sendMessage('largeMultiSend.start', req));

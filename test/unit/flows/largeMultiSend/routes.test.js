@@ -24,6 +24,7 @@ vi.mock('xchain-sdk/src/carrier/bind_reveal_inputs.js', () => ({
 
 import { defaultRegistry } from '../../../../packages/core/src/registry/index.js';
 import {
+    handleLargeMultiSendEstimate,
     handleLargeMultiSendList,
     handleLargeMultiSendResume,
     handleLargeMultiSendStart,
@@ -172,6 +173,36 @@ describe('large multi-send host routes', () => {
         assertCarrierBinding.mockImplementation(({ psbt, actionString }) => {
             if (carrierActions.get(psbt) !== actionString) throw new Error('carrier mismatch');
         });
+    });
+
+    it.each([
+        ['bitcoin-mainnet', '1', 'software', 'bc1q'.padEnd(42, 'q'), 5, 232_176],
+        ['bitcoin-mainnet', '100', 'software', 'bc1q'.padEnd(42, 'q'), 5, 242_448],
+        ['bitcoin-mainnet', '100', 'ledger', 'bc1q'.padEnd(42, 'q'), 191, 1_458_425],
+        ['dogecoin-mainnet', '1', 'software', 'D'.padEnd(34, 'o'), 151, 75_003_428],
+        ['dogecoin-mainnet', '100', 'software', 'D'.padEnd(34, 'o'), 159, 79_003_598],
+    ])('quotes the %s launch plan at amount %s for a %s signer', (
+        chainId,
+        amount,
+        signerKind,
+        address,
+        transactions,
+        fee,
+    ) => {
+        const rows = Array.from({ length: 16_343 }, () => ({
+            address, tick: 'XCHAIN', amount,
+        }));
+
+        expect(handleLargeMultiSendEstimate({
+            walletId: 'wallet-1',
+            chainId,
+            from: SOURCE.address,
+            rows,
+            feeRate: 1,
+        }, {
+            chainRegistry: defaultRegistry(),
+            signer: { kind: signerKind },
+        })).toMatchObject({ transactions, fee });
     });
 
     it('plans, stores, signs and broadcasts a start through the real flow modules', async () => {

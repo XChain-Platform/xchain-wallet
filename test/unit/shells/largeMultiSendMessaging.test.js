@@ -40,6 +40,7 @@ const SHELLS = [
 ];
 
 const WRAPPERS = [
+    ['largeMultiSendEstimate', 'largeMultiSend.estimate'],
     ['largeMultiSendStart', 'largeMultiSend.start'],
     ['largeMultiSendStatus', 'largeMultiSend.status'],
     ['largeMultiSendResume', 'largeMultiSend.resume'],
