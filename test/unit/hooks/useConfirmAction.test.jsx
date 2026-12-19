@@ -426,6 +426,30 @@ describe('useConfirmAction', () => {
         await act(async () => { result.current.reject(); await p; });
     });
 
+    it('cannot acknowledge away an invalid destination format', async () => {
+        const { result } = renderHook(() => useConfirmAction());
+        const hardFail = preflightWith({
+            verdict: 'fail',
+            findings: [{
+                code: 'DRYRUN_INVALID', severity: 'error', source: 'dryrun', overridable: false,
+                message: 'The network reports this will fail: invalid: DESTINATION (format).',
+                data: { status: 'invalid: DESTINATION (format)', permanent: true },
+            }],
+            unverified: [],
+        });
+        let p;
+        await act(async () => {
+            p = settle(result.current.confirm({
+                compose: async () => COMPOSED, onApprove: async () => 'x', chainId: 'btc', preflight: hardFail,
+            }));
+        });
+        await waitFor(() => expect(result.current.phase).toBe('ready'));
+        expect(result.current.canApprove).toBe(false);
+        await act(async () => { result.current.acknowledge('DRYRUN_INVALID'); });
+        expect(result.current.canApprove).toBe(false);
+        await act(async () => { result.current.reject(); await p; });
+    });
+
     it('interrupts signing when a stale re-check returns an unclassified consensus refusal', async () => {
         const initial = {
             verdict: 'fail',

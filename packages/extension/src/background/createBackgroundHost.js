@@ -4399,7 +4399,7 @@ export function createBackgroundHost(deps) {
             flows.explorerFreshScope(sdk, () => run(attempt))
         ));
         const settled = await settleAmountRule(sdk, req.actionString, report);
-        return await flows.withoutTouchedKeyCap(settled, chainRegistry?.get?.(chainId));
+        return settled;
     });
 
     // Retain the amount marker when dry-run approval downgrades a client format refusal.
