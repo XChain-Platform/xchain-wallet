@@ -64,6 +64,10 @@ describe('readWatcherBundle', () => {
         expect(read.commitTxid).toBe(read.bundle.commitTxid);
         expect(read.revealSpends).toEqual([read.commitTxid]);
         expect(read.revealTxid).not.toBe(read.commitTxid);
+        expect(read.commitHex).toBe(commitPsbt().data.globalMap.unsignedTx.toBuffer().toString('hex'));
+        expect(read.revealHex).toBe(
+            revealPsbt(read.commitTxid).data.globalMap.unsignedTx.toBuffer().toString('hex'),
+        );
     });
 
     it('shows a reveal that spends some other transaction', () => {

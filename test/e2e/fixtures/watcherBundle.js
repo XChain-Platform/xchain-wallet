@@ -32,7 +32,9 @@ export function readWatcherBundle(text) {
     const reveal = unsignedTransaction(bundle.revealPsbtHex);
     return {
         bundle,
+        commitHex: commit.toBuffer().toString('hex'),
         commitTxid: commit.getId(),
+        revealHex: reveal.toBuffer().toString('hex'),
         revealTxid: reveal.getId(),
         revealSpends: reveal.ins.map(spentTxid),
     };
