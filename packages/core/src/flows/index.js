@@ -80,6 +80,7 @@ export {
 } from './nativePayment.js';
 export { composeActionForConfirm } from './composeActionForConfirm.js';
 export { createReservationLedger } from './reservationLedger.js';
+export { withoutTouchedKeyCap } from './preflightTouchedKeyCap.js';
 export { buildActionPsbt } from './buildActionPsbt.js';
 // §20.5: watcher + signer auto-pairing over a shared seed.
 export {

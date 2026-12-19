@@ -487,55 +487,6 @@ describe('runJob', () => {
         expect(noLegs.broadcasts).toEqual([]);
     });
 
-    it('fails a stored batch over the SEND leg cap before funding or signing it', async () => {
-        const stored = plan();
-        stored.batches[0] = { ...stored.batches[0], state: 'confirmed', txid: 'txid-0', txids: ['txid-0'] };
-        stored.batches[1] = { ...stored.batches[1], rowCount: 8000 };
-        const h = harness({ initial: stored });
-        const progress = vi.fn();
-
-        const result = await runJob({ ...h.options, onProgress: progress });
-
-        expect(result.status).toBe('failed');
-        expect(h.store.value().batches.map((batch) => batch.state))
-            .toEqual(['confirmed', 'failed', 'planned']);
-        expect(h.store.value().batches[1].failedReason).toBe(
-            'LARGE_MULTI_SEND_BATCH_OVER_SEND_CAP: batch carries 8000 legs, over the 1000-leg SEND cap',
-        );
-        expect(progress).toHaveBeenCalledWith('failed', expect.objectContaining({ batchIndex: 1 }));
-        expect(h.createTx).not.toHaveBeenCalled();
-        expect(h.signer.signPsbt).not.toHaveBeenCalled();
-        expect(h.broadcasts).toEqual([]);
-
-        await expect(runJob(h.options)).resolves.toMatchObject({ status: 'failed' });
-        expect(h.signer.signPsbt).not.toHaveBeenCalled();
-        expect(h.broadcasts).toEqual([]);
-    });
-
-    it('fails a signed over-cap batch the network never saw instead of relaying it', async () => {
-        const stored = plan();
-        stored.batches[0] = {
-            ...stored.batches[0],
-            rowCount: 8000,
-            state: 'signed',
-            signedHex: 'signed-0',
-            txHex: 'signed-0',
-            txid: 'txid-0',
-            txids: ['txid-0'],
-            fundingOutpoint: { txid: 'txid-funding', vout: 0, value: 1200 },
-        };
-        const h = harness({ initial: stored });
-
-        await expect(runJob(h.options)).resolves.toMatchObject({ status: 'failed' });
-
-        expect(h.store.value().batches.map((batch) => batch.state))
-            .toEqual(['failed', 'planned', 'planned']);
-        expect(h.store.value().batches[0].failedReason)
-            .toMatch(/^LARGE_MULTI_SEND_BATCH_OVER_SEND_CAP: /);
-        expect(h.broadcasts).toEqual([]);
-        expect(h.signer.signPsbt).not.toHaveBeenCalled();
-    });
-
     it('fails a batch when a later leg is refused, though the first leg was credited', async () => {
         const shortBalance = 'invalid: insufficient funds';
         const legs = allValid();

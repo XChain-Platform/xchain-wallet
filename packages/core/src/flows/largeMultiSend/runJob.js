@@ -17,7 +17,7 @@ import { checkInputLiveness } from '../inputLiveness.js';
 import {
     inclusionOf, indexedActionsOf, sendLegVerdictOf, utxoListOf,
 } from '../txInclusionProbe.js';
-import { MAX_SEND_LEGS, sendBatchEncoderOptions } from '../sendBatchCapacity.js';
+import { sendBatchEncoderOptions } from '../sendBatchCapacity.js';
 import { assertSelfFundingBuild, assertSpendBound } from '../buildGuards/ownSpend.js';
 import {
     abortError,
@@ -34,7 +34,6 @@ const CONFIRMATION_POLL_MS = 15_000;
 // How long a mined carrier may wait for the indexer verdict, counted from the
 // first wait and kept across resumes, before the batch needs attention.
 export const INDEXER_VERDICT_TIMEOUT_MS = 30 * 60_000;
-export const OVER_SEND_CAP_REASON = 'LARGE_MULTI_SEND_BATCH_OVER_SEND_CAP';
 export const INDEXER_VERDICT_TIMEOUT_REASON = 'LARGE_MULTI_SEND_INDEXER_VERDICT_TIMEOUT';
 // The encoder allows 60 requests a minute per client across every method, so a
 // once-a-second poll alone would spend the whole budget and refuse the next build.
@@ -1126,24 +1125,6 @@ async function waitForIndexerVerdict(ctx, batch, txid) {
     }
 }
 
-// A batch planned before the SEND leg cap existed can carry more legs than
-// the indexer accepts in one SEND. It fails before anything is funded or
-// signed (or, signed but never relayed, before it is broadcast), since its
-// SEND is certain to be refused.
-async function refuseOverCapBatches(ctx) {
-    const over = ctx.job.batches.find((batch) => (
-        Number(batch.rowCount) > MAX_SEND_LEGS
-        && (batch.state === 'planned'
-            || (batch.state === 'signed' && ctx.verdicts.get(batch.index) === 'rebroadcast'))
-    ));
-    if (!over) return false;
-    const reason = `${OVER_SEND_CAP_REASON}: batch carries ${over.rowCount} legs, `
-        + `over the ${MAX_SEND_LEGS}-leg SEND cap`;
-    await patchBatch(ctx, over.index, { state: 'failed', failedReason: reason });
-    await report(ctx.onProgress, 'failed', { batchIndex: over.index, reason });
-    return true;
-}
-
 function chunkRevealRequest(ctx, batch) {
     return {
         pubkey: ctx.source.address,
@@ -1249,7 +1230,6 @@ export async function runJob({
     const reconciled = await applyReconciliation(ctx);
     if (reconciled) return { status: reconciled, job: ctx.job };
 
-    if (await refuseOverCapBatches(ctx)) return { status: 'failed', job: ctx.job };
     // A failed job, or one that needs attention, funds and sends nothing more.
     for (const halt of ['failed', 'needs-attention']) {
         if (ctx.job.batches.some((batch) => batch.state === halt)) return { status: halt, job: ctx.job };

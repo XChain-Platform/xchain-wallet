@@ -15,7 +15,6 @@ export const LARGE_MULTI_SEND_BATCH_STATES = Object.freeze([
 ]);
 
 const NEXT_STATES = Object.freeze({
-    // A stored batch over the SEND leg cap fails before it is signed or relayed.
     planned: new Set(['signed', 'stopped', 'failed']),
     signed: new Set(['broadcast', 'confirmed', 'stopped', 'failed']),
     broadcast: new Set(['confirmed', 'stopped', 'failed', 'needs-attention']),

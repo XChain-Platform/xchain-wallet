@@ -4398,7 +4398,8 @@ export function createBackgroundHost(deps) {
         const report = await flows.retryRateLimitedPreflight(sdk, (attempt) => (
             flows.explorerFreshScope(sdk, () => run(attempt))
         ));
-        return settleAmountRule(sdk, req.actionString, report);
+        const settled = await settleAmountRule(sdk, req.actionString, report);
+        return await flows.withoutTouchedKeyCap(settled, chainRegistry?.get?.(chainId));
     });
 
     // Retain the amount marker when dry-run approval downgrades a client format refusal.
