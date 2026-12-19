@@ -49,6 +49,7 @@ const messages = {
     'composeMessage.keyMissing': 'We can\'t encrypt to this address yet, because its key only becomes known after it sends an XChain transaction. Pick "Plain text" below, or request their key.',
     'composeMessage.requestSession': 'Request Encrypted Session (Publish Your Key)',
     'composeMessage.keyRequestSent': 'Key request sent. Once they respond or send any transaction, you can message them encrypted.',
+    'composeMessage.keyRequestRefused': 'The key request was broadcast, but the network is expected to refuse it. Check History for the result.',
     'composeMessage.keyLookingUp': 'Looking up recipient\'s public key…',
     'composeMessage.keyFound': '✓ Recipient public key found.',
     'composeMessage.keyUnavailable': 'The recipient\'s encryption key is no longer available. Refresh and try again.',

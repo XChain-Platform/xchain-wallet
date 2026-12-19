@@ -29,6 +29,7 @@ const messages = {
     'composeMessage.keyMissing': 'Ainda não podemos criptografar para este endereço, porque sua chave só se torna conhecida depois que ele envia uma transação XChain. Escolha "Texto simples" abaixo ou solicite a chave dele.',
     'composeMessage.requestSession': 'Solicitar sessão criptografada (publicar sua chave)',
     'composeMessage.keyRequestSent': 'Solicitação de chave enviada. Quando o destinatário responder ou enviar qualquer transação, você poderá enviar mensagens criptografadas para ele.',
+    'composeMessage.keyRequestRefused': 'A solicitação de chave foi transmitida, mas espera-se que a rede a recuse. Consulte o histórico para ver o resultado.',
     'composeMessage.keyLookingUp': 'Procurando a chave pública do destinatário…',
     'composeMessage.keyFound': '✓ Chave pública do destinatário encontrada.',
     'composeMessage.keyUnavailable': 'A chave de criptografia do destinatário não está mais disponível. Atualize e tente novamente.',

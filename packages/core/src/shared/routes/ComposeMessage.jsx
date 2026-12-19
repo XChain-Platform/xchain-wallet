@@ -247,6 +247,7 @@ function ComposeMessageForm({
     // branch can confirm it without leaving the compose screen.
     const [handshakeBusy, setHandshakeBusy] = useState(false);
     const [handshakeSent, setHandshakeSent] = useState(false);
+    const [handshakeRefused, setHandshakeRefused] = useState(false);
     const [handshakeResult, setHandshakeResult] = useState(/** @type {any | null} */ (null));
     // A key request that is signed and held in the broadcast queue.
     const [handshakeQueued, setHandshakeQueued] = useState(/** @type {any | null} */ (null));
@@ -845,6 +846,7 @@ function ComposeMessageForm({
         }
         setHandshakeBusy(true);
         setHandshakeError(null);
+        setHandshakeRefused(false);
         try {
             // Refuse here, not on the confirm page: that page only offers a
             // password, and a password alone cannot sign for this wallet.
@@ -855,7 +857,7 @@ function ComposeMessageForm({
             }
             const { actionData } = flowsLib.buildHandshakeActionData({
                 chainRegistry,
-                chainId,
+                chainId: destChainId,
                 from: fromAddress,
                 destination,
                 version: 0,
@@ -864,7 +866,12 @@ function ComposeMessageForm({
             const requestResult = await handshakeLane.run({
                 actionData,
                 encoderOpts: feePerKb != null ? { feePerKb } : {},
-                submitExtra: { destination, version: 0 },
+                submitExtra: {
+                    chainId: destChainId,
+                    broadcastChainId: chainId,
+                    destination,
+                    version: 0,
+                },
             });
             if (handshakeLane.isWatcherMode) {
                 setHandshakeResult(requestResult);
@@ -873,6 +880,10 @@ function ComposeMessageForm({
             // Signed but not broadcast: the request is not out, and a second press would sign a duplicate.
             if (requestResult?.queued) {
                 setHandshakeQueued(requestResult);
+                return;
+            }
+            if (requestResult?.acknowledgedRefusals?.length) {
+                setHandshakeRefused(true);
                 return;
             }
             setHandshakeSent(true);
@@ -1186,6 +1197,11 @@ function ComposeMessageForm({
                 pubkeyState === 'missing' && encryptionValue !== 'plaintext' && handshakeSent ? (
                     <StatusMessage key="key-request-sent" variant="success">
                         {t('composeMessage.keyRequestSent')}
+                    </StatusMessage>
+                ) : null,
+                pubkeyState === 'missing' && encryptionValue !== 'plaintext' && handshakeRefused ? (
+                    <StatusMessage key="key-request-refused" variant="warning">
+                        {t('composeMessage.keyRequestRefused')}
                     </StatusMessage>
                 ) : null,
                 pubkeyState === 'missing' && encryptionValue !== 'plaintext' && !handshakeSent && handshakeError ? (

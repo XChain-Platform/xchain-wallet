@@ -100,7 +100,7 @@ export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms
      * @param {() => Promise<Error | string | null>} [args.recheckBeforeSign]
      *   the form's last re-check before signing (see useConfirmAction); a
      *   non-null answer interrupts Approve with that message.
-     * @param {(prebuiltPsbt: import('../../sdk/submitWithSigner.js').PrebuiltPsbt, composed: object) => Promise<any>} args.onApprove
+     * @param {(prebuiltPsbt: import('../../sdk/submitWithSigner.js').PrebuiltPsbt, composed: object, approval: { acknowledgedRefusals: Array<{ code: string, message: string }> }) => Promise<any>} args.onApprove
      * @returns {Promise<any>}   resolves with onApprove's return value; rejects with the
      *   documented reasons from useConfirmAction (`busy`, `user-rejected`).
      */
@@ -148,7 +148,12 @@ export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms
             // the deferred fee outputs, reveal PSBT, recovery envelope, donation verdict
             // and compression report so the submit path signs exactly what was previewed.
             // Each field is explained on the shared helper.
-            onApprove: (_creds, composed) => onApprove(prebuiltPsbtFromComposed(composed), composed),
+            onApprove: async (_creds, composed, approval) => {
+                const value = await onApprove(prebuiltPsbtFromComposed(composed), composed, approval);
+                if (!approval?.acknowledgedRefusals?.length
+                    || !value || typeof value !== 'object' || Array.isArray(value)) return value;
+                return { ...value, acknowledgedRefusals: approval.acknowledgedRefusals };
+            },
         })
     ), [confirmAction, messaging, settings, walletId]);
 

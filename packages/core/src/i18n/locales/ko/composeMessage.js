@@ -39,6 +39,7 @@ const messages = {
     'composeMessage.keyMissing': "이 주소로는 아직 암호화할 수 없습니다. 키는 이 주소가 XChain 거래를 보낸 후에야 알려지기 때문입니다. 아래에서 '일반 텍스트'를 선택하거나 상대방의 키를 요청하세요.",
     'composeMessage.requestSession': "암호화된 세션 요청(키 게시)",
     'composeMessage.keyRequestSent': "키 요청이 전송되었습니다. 수신자가 응답하거나 거래를 보내면 암호화된 메시지를 보낼 수 있습니다.",
+    'composeMessage.keyRequestRefused': '키 요청이 브로드캐스트되었지만 네트워크에서 거부될 것으로 예상됩니다. 기록에서 결과를 확인하세요.',
     'composeMessage.keyLookingUp': "수신자의 공개 키를 찾는 중…",
     'composeMessage.keyFound': "✓ 수신자 공개 키를 찾았습니다.",
     'composeMessage.keyUnavailable': "수신자의 암호화 키를 더 이상 사용할 수 없습니다. 새로고침하고 다시 시도하세요.",
