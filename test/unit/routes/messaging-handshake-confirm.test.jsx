@@ -215,7 +215,16 @@ describe('MESSAGE handshakes use shared confirmation', () => {
 
         const submit = calls.find((call) => call.method === 'sendHandshake');
         expect(submit.args.prebuiltPsbt).toMatchObject({ psbtHex: 'aa00', encoding: 'psbt' });
-        expect(submit.args).toMatchObject({ destination: COUNTERPARTY, version: 1 });
+        expect(submit.args).toMatchObject({
+            chainId: CHAIN,
+            broadcastChainId: CHAIN,
+            destination: COUNTERPARTY,
+            from: {
+                address: OWNER.address,
+                addressId: OWNER.id,
+            },
+            version: 1,
+        });
     });
 
     it('names the requester network in a key reply sent over another network', async () => {
@@ -250,6 +259,20 @@ describe('MESSAGE handshakes use shared confirmation', () => {
         expect(compose.args.actionData.params).toMatchObject({
             COIN: 'BTC',
             DESTINATION: BTC_TESTNET_COUNTERPARTY,
+        });
+
+        await approve(utils);
+
+        const submit = calls.find((call) => call.method === 'sendHandshake');
+        expect(submit.args).toMatchObject({
+            chainId: 'bitcoin-testnet',
+            broadcastChainId: DOGE_CHAIN,
+            destination: BTC_TESTNET_COUNTERPARTY,
+            from: {
+                address: DOGE_OWNER.address,
+                addressId: DOGE_OWNER.id,
+            },
+            version: 1,
         });
     });
 
