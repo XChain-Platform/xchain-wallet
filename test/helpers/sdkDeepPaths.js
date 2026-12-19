@@ -46,6 +46,7 @@ const shellRequires = SDK_ANCHOR_SHELLS.map((shell) =>
 export const SDK_DEEP_PATHS = {
     bindActionCarrier: ['src/carrier/bind_action_carrier.js'],
     bindRevealInputs: ['src/carrier/bind_reveal_inputs.js'],
+    checkpoint: ['src/checkpoint.js'],
     coins: ['src/coins/index.js'],
     cosignerEnvelope: ['src/cosigner/envelope.js'],
     decoder: ['src/decoder/index.js'],
@@ -61,6 +62,7 @@ export const SDK_DEEP_PATHS = {
     musig2: ['src/musig2.js'],
     policyEvaluator: ['src/cosigner/policy_evaluator.js'],
     networks: ['src/networks.js'],
+    pinnedCheckpoints: ['src/protocol/pinned_checkpoints.js'],
     preflightAmountFormat: ['src/preflight/checks/amount_format.js'],
     preflightNumeric: ['src/preflight/numeric.js'],
     preflightConstants: ['src/preflight/constants.js'],
