@@ -123,6 +123,9 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
         /** @type {'pick' | 'password' | 'submitting' | 'inbox'} */ ('pick'),
     );
     const [messages, setMessages] = useState(/** @type {any[]} */ ([]));
+    const [verifiedKeysByAddress, setVerifiedKeysByAddress] = useState(
+        /** @type {Record<string, string>} */ ({}),
+    );
     const [selectedCounterparty, setSelectedCounterparty] = useState(
         /** @type {string | null} */ (initialCounterparty || null),
     );
@@ -183,6 +186,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
         setInboxWarning(null);
         setStage('pick');
         setMessages([]);
+        setVerifiedKeysByAddress({});
         setSelectedCounterparty(initialCounterparty || null);
         setUnreadFrom(null);
         setDraftsByCounterparty({});
@@ -398,6 +402,34 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
         () => messages.filter((m) => m.format !== 0 && m.format !== 1),
         [messages],
     );
+    // Resolve address-bound keys only when multiple counterparties could match.
+    // Merge only equal validated keys into one messaging identity.
+    useEffect(() => {
+        const peerChains = new Map();
+        for (const message of conversableMessages) {
+            const peer = counterpartyOf(message, ownerSet);
+            if (!peer || peerChains.has(peer)) continue;
+            const chainId = counterpartyChainId(message, peer, ownerSet, addrInfoByAddress);
+            if (chainId) peerChains.set(peer, chainId);
+        }
+        if (peerChains.size < 2 || typeof messaging.getRecipientPubkey !== 'function') {
+            setVerifiedKeysByAddress({});
+            return undefined;
+        }
+        let cancelled = false;
+        Promise.all([...peerChains].map(async ([address, chainId]) => {
+            try {
+                const key = await messaging.getRecipientPubkey({ chainId, address });
+                return isCompressedPublicKey(key) ? [address, key.toLowerCase()] : null;
+            } catch {
+                return null;
+            }
+        })).then((entries) => {
+            if (cancelled) return;
+            setVerifiedKeysByAddress(Object.fromEntries(entries.filter(Boolean)));
+        });
+        return () => { cancelled = true; };
+    }, [conversableMessages, ownerSet, addrInfoByAddress, messaging]);
     // Counterparties who published their key to one of our addresses (inbound
     // format-0). They've shared a pubkey, so we can now message them encrypted;
     // `ownerAddress` records which of our addresses they contacted so a reply
@@ -511,9 +543,16 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
     }, [shareTarget]);
 
     const conversations = useMemo(
-        () => buildConversations(conversableMessages, ownerSet),
-        [conversableMessages, ownerSet],
+        () => buildConversations(conversableMessages, ownerSet, verifiedKeysByAddress),
+        [conversableMessages, ownerSet, verifiedKeysByAddress],
     );
+    const conversationByAddress = useMemo(() => {
+        const map = new Map();
+        for (const conversation of conversations) {
+            for (const address of conversation.addresses) map.set(address, conversation);
+        }
+        return map;
+    }, [conversations]);
     // Per-counterparty set of seen incoming txids, derived from the persisted
     // read map for fast membership checks.
     const seenByCp = useMemo(() => {
@@ -552,32 +591,35 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
         return conversations.filter((c) => {
             if (!twoPanel && network !== 'all' && !c.coins.has(network)) return false;
             if (!q) return true;
-            const name = contactsByAddress[c.counterparty] || '';
-            return c.counterparty.toLowerCase().includes(q)
-                || name.toLowerCase().includes(q)
+            const identityMatches = c.addresses.some((address) => (
+                address.toLowerCase().includes(q)
+                || String(contactsByAddress[address] || '').toLowerCase().includes(q)
+            ));
+            return identityMatches
                 || (twoPanel && conversableMessages.some((message) => (
-                    counterpartyOf(message, ownerSet) === c.counterparty
+                    conversationByAddress.get(counterpartyOf(message, ownerSet)) === c
                     && messageMatches(message, q)
                 )));
         });
-    }, [conversations, query, network, contactsByAddress, twoPanel, conversableMessages, ownerSet]);
+    }, [conversations, query, network, contactsByAddress, twoPanel, conversableMessages, ownerSet, conversationByAddress]);
     // Wide pages always show a detail. A deep-linked or clicked conversation
     // wins while it still exists; otherwise the first inbox row is selected.
     // Search never swaps the detail under the user, so the fallback comes from
     // the complete conversation list rather than its filtered subset.
     const activeCounterparty = useMemo(() => {
-        if (selectedCounterparty
-            && conversations.some((c) => c.counterparty === selectedCounterparty)) {
-            return selectedCounterparty;
-        }
+        const selected = selectedCounterparty ? conversationByAddress.get(selectedCounterparty) : null;
+        if (selected) return selected.counterparty;
         return twoPanel ? conversations[0]?.counterparty || null : selectedCounterparty;
-    }, [selectedCounterparty, conversations, twoPanel]);
+    }, [selectedCounterparty, conversations, conversationByAddress, twoPanel]);
+    const activeConversation = activeCounterparty
+        ? conversationByAddress.get(activeCounterparty) || null
+        : null;
     const thread = useMemo(() => {
-        if (!activeCounterparty) return [];
+        if (!activeConversation) return [];
         return conversableMessages
-            .filter((m) => counterpartyOf(m, ownerSet) === activeCounterparty)
+            .filter((m) => conversationByAddress.get(counterpartyOf(m, ownerSet)) === activeConversation)
             .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-    }, [conversableMessages, activeCounterparty, ownerSet]);
+    }, [conversableMessages, activeConversation, ownerSet, conversationByAddress]);
 
     // Reply context: derive the from-address + chain from the owner side of
     // the selected thread's most recent message, so a reply originates from the
@@ -950,6 +992,8 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                     {visibleConversations.map((c) => {
                         const isUnread = Boolean(unreadByCp[c.counterparty]);
                         const selected = twoPanel && activeCounterparty === c.counterparty;
+                        const contactAddress = c.addresses.find((address) => contactRecordsByAddress[address])
+                            || c.counterparty;
                         return (
                             <li key={c.counterparty} data-selected={selected ? 'true' : undefined}>
                                 <Button
@@ -965,7 +1009,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                                 >
                                     <span className={local.convRow}>
                                       <ConversationAvatar
-                                          contact={ownerSet.has(c.counterparty) ? null : contactRecordsByAddress[c.counterparty] || null}
+                                          contact={ownerSet.has(c.counterparty) ? null : contactRecordsByAddress[contactAddress] || null}
                                           context="list"
                                       />
                                       <span className={local.convBody}>
@@ -979,8 +1023,8 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                                                     {ownerSet.has(c.counterparty) ? (
                                                         <Fragment>{t('screen.CreateBetFeedForm.you', {}, 'You')}&nbsp;·&nbsp;<AddressText address={displayAddress(c.counterparty)} />
                                                         </Fragment>
-                                                    ) : contactsByAddress[c.counterparty]
-                                                        ? neutralizeControlText(contactsByAddress[c.counterparty], { maxLength: 255 })
+                                                    ) : contactsByAddress[contactAddress]
+                                                        ? neutralizeControlText(contactsByAddress[contactAddress], { maxLength: 255 })
                                                         : <AddressText address={displayAddress(c.counterparty)} />}
                                                 </span>
                                             </span>
@@ -1014,10 +1058,12 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
     if (activeCounterparty) {
         // Both endpoints ours: name the thread rather than showing the user
         // their own address as if it were someone else's.
+        const contactAddress = activeConversation?.addresses.find((address) => contactRecordsByAddress[address])
+            || activeCounterparty;
         const cpName = ownerSet.has(activeCounterparty)
             ? t('screen.CreateBetFeedForm.you', {}, 'You')
-            : neutralizeControlText(contactsByAddress[activeCounterparty], { maxLength: 255 });
-        const cpContact = ownerSet.has(activeCounterparty) ? null : contactRecordsByAddress[activeCounterparty] || null;
+            : neutralizeControlText(contactsByAddress[contactAddress], { maxLength: 255 });
+        const cpContact = ownerSet.has(activeCounterparty) ? null : contactRecordsByAddress[contactAddress] || null;
         const replyRecord = replyContext ? recordByAddress[replyContext.fromAddress] : null;
         const threadBody = (
             thread.length === 0 ? (
@@ -1106,6 +1152,8 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                         [activeCounterparty]: '',
                     }));
                     onCompose({
+                        chainId: replyContext.chainId,
+                        fromAddressId: replyContext.fromAddressId,
                         toAddress: activeCounterparty,
                         message: draft,
                         fixedEncryption: threadEncryption,
@@ -1862,6 +1910,20 @@ function counterpartyOf(msg, ownerSet) {
     return null;
 }
 
+function isCompressedPublicKey(value) {
+    return typeof value === 'string' && /^0[23][0-9a-f]{64}$/i.test(value);
+}
+
+// Resolve the counterparty's address chain from its address coin family.
+// Preserve the network named by the scanned owner chain.
+function counterpartyChainId(message, counterparty, ownerSet, addrInfoByAddress) {
+    const ownerAddress = ownerSet.has(message?.from) ? message.from : message?.to;
+    const referenceChainId = message?.chainId || addrInfoByAddress[ownerAddress]?.chainId;
+    const network = referenceChainId ? chainRegistry.get(referenceChainId)?.networkKind : null;
+    const coin = detectAddressCoin(counterparty);
+    return coin && network ? chainRegistry.chainIdFor(coin, network) : null;
+}
+
 // Coin family (e.g. 'bitcoin') a message belongs to: derived from the
 // sweep-stamped chainId, falling back to the SDK-provided coin/chain fields.
 function coinOf(msg) {
@@ -1870,14 +1932,16 @@ function coinOf(msg) {
     return typeof msg?.coin === 'string' ? msg.coin.toLowerCase() : '';
 }
 
-function buildConversations(messages, ownerSet) {
+function buildConversations(messages, ownerSet, verifiedKeysByAddress = {}) {
     if (!ownerSet || ownerSet.size === 0) return [];
-    /** @type {Map<string, { counterparty: string, count: number, lastTimestamp: number | null, lastIncomingTimestamp: number | null, lastText: string | null, lastMethod: number | null, coins: Set<string>, incomingTxids: Set<string> }>} */
+    /** @type {Map<string, { counterparty: string, addresses: Set<string>, count: number, lastTimestamp: number | null, lastIncomingTimestamp: number | null, lastText: string | null, lastMethod: number | null, coins: Set<string>, incomingTxids: Set<string> }>} */
     const acc = new Map();
     for (const msg of messages) {
         const cp = counterpartyOf(msg, ownerSet);
         if (!cp) continue;
-        const existing = acc.get(cp);
+        const verifiedKey = verifiedKeysByAddress[cp];
+        const conversationKey = verifiedKey ? `key:${verifiedKey}` : `address:${cp}`;
+        const existing = acc.get(conversationKey);
         const ts = Number.isFinite(Number(msg.timestamp)) ? Number(msg.timestamp) : null;
         // Incoming = sent by the counterparty (our address is the `to`). Only
         // incoming messages can leave a thread unread; our own sent messages
@@ -1889,11 +1953,13 @@ function buildConversations(messages, ownerSet) {
         const coin = coinOf(msg);
         if (existing) {
             existing.count += 1;
+            existing.addresses.add(cp);
             if (coin) existing.coins.add(coin);
             if (txid) existing.incomingTxids.add(txid);
             // Track the newest message so the list row can preview it. A null
             // timestamp can't be ordered, so it never displaces a dated one.
             if (ts !== null && (existing.lastTimestamp === null || ts > existing.lastTimestamp)) {
+                existing.counterparty = cp;
                 existing.lastTimestamp = ts;
                 existing.lastText = msg.text ?? null;
                 existing.lastMethod = msg.method ?? null;
@@ -1903,8 +1969,9 @@ function buildConversations(messages, ownerSet) {
                 existing.lastIncomingTimestamp = ts;
             }
         } else {
-            acc.set(cp, {
+            acc.set(conversationKey, {
                 counterparty: cp,
+                addresses: new Set([cp]),
                 count: 1,
                 lastTimestamp: ts,
                 lastIncomingTimestamp: incoming ? ts : null,
@@ -1916,7 +1983,7 @@ function buildConversations(messages, ownerSet) {
         }
     }
     return [...acc.values()]
-        .map((c) => ({ ...c, incomingTxids: [...c.incomingTxids] }))
+        .map((c) => ({ ...c, addresses: [...c.addresses], incomingTxids: [...c.incomingTxids] }))
         .sort((a, b) => (b.lastTimestamp || 0) - (a.lastTimestamp || 0));
 }
 
