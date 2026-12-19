@@ -39,6 +39,29 @@
 import { useEffect, useRef, useState } from 'react';
 
 const POOL = 6;
+export const ACTION_PROOF_RETRY_DELAYS_MS = [30_000, 60_000, 120_000];
+
+const waitForActionProofRetry = (delay) => new Promise((resolve) => {
+    globalThis.setTimeout(resolve, delay);
+});
+
+export async function verifyActionWithRetry(
+    verifyAction,
+    request,
+    wait = waitForActionProofRetry,
+    shouldContinue = () => true,
+) {
+    let result;
+    for (let attempt = 0; attempt <= ACTION_PROOF_RETRY_DELAYS_MS.length; attempt += 1) {
+        result = await verifyAction(request);
+        const retry = result?.reason === 'CHECKPOINT_QUORUM_FAILED'
+            && attempt < ACTION_PROOF_RETRY_DELAYS_MS.length;
+        if (!retry) return result;
+        await wait(ACTION_PROOF_RETRY_DELAYS_MS[attempt]);
+        if (!shouldContinue()) return result;
+    }
+    return result;
+}
 
 /**
  * Collect one verification job per (chainId, address, token tick) from the
@@ -274,6 +297,14 @@ export function useActionProofVerification({ messaging, items, enabled }) {
             return undefined;
         }
         let cancelled = false;
+        const retryTimers = new Map();
+        const waitForRetry = (delay) => new Promise((resolve) => {
+            const timer = globalThis.setTimeout(() => {
+                retryTimers.delete(timer);
+                resolve();
+            }, delay);
+            retryTimers.set(timer, resolve);
+        });
         const settled = settledRef.current;
         const seed = {};
         const todo = [];
@@ -294,7 +325,12 @@ export function useActionProofVerification({ messaging, items, enabled }) {
                 const it = todo[cursor++];
                 let res;
                 try {
-                    res = await messaging.verifyAction({ chainId: it.chainId, actionIndex: it.actionIndex });
+                    res = await verifyActionWithRetry(
+                        messaging.verifyAction.bind(messaging),
+                        { chainId: it.chainId, actionIndex: it.actionIndex },
+                        waitForRetry,
+                        () => !cancelled,
+                    );
                 } catch (e) {
                     res = { status: 'unavailable', reason: e && e.message ? String(e.message) : 'verify failed' };
                 }
@@ -313,7 +349,14 @@ export function useActionProofVerification({ messaging, items, enabled }) {
         const pool = Math.min(POOL, todo.length);
         Promise.all(Array.from({ length: pool }, () => worker())).catch(() => { /* per-job errors already folded in */ });
 
-        return () => { cancelled = true; };
+        return () => {
+            cancelled = true;
+            for (const [timer, resolve] of retryTimers) {
+                globalThis.clearTimeout(timer);
+                resolve();
+            }
+            retryTimers.clear();
+        };
     // `sig` captures the set of keys; `list` identity changes on every
     // filter render but its contents (and thus the work) do not.
     // eslint-disable-next-line react-hooks/exhaustive-deps

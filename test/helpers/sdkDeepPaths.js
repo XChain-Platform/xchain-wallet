@@ -56,6 +56,8 @@ export const SDK_DEEP_PATHS = {
     formatSelector: ['src/formatSelector.js'],
     explorerClient: ['src/clients/explorer.js'],
     gatedFile: ['src/gatedFile.js'],
+    lightClient: ['src/protocol/light_client.js'],
+    merkle: ['src/merkle.js'],
     musig2: ['src/musig2.js'],
     policyEvaluator: ['src/cosigner/policy_evaluator.js'],
     networks: ['src/networks.js'],

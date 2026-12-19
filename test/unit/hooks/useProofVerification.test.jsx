@@ -13,6 +13,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import {
+    ACTION_PROOF_RETRY_DELAYS_MS,
+    verifyActionWithRetry,
     useActionProofVerification,
     useProofVerification,
 } from '../../../packages/core/src/shared/hooks/useProofVerification.js';
@@ -211,6 +213,71 @@ describe('useActionProofVerification', () => {
     const first = { key: 'first', chainId: 'bitcoin-regtest', actionIndex: 1 };
     const second = { key: 'second', chainId: 'bitcoin-regtest', actionIndex: 2 };
     const third = { key: 'third', chainId: 'litecoin-regtest', actionIndex: 3 };
+
+    it('becomes verified when a pending quorum miss clears on retry', async () => {
+        const verifyAction = vi.fn()
+            .mockResolvedValueOnce({ status: 'failed', reason: 'CHECKPOINT_QUORUM_FAILED', trust: 'pinned' })
+            .mockResolvedValueOnce({ status: 'verified', reason: null, trust: 'pinned' });
+        const wait = vi.fn(async () => {});
+
+        const result = await verifyActionWithRetry(
+            verifyAction,
+            { chainId: first.chainId, actionIndex: first.actionIndex },
+            wait,
+        );
+
+        expect(result).toMatchObject({ status: 'verified', reason: null });
+        expect(verifyAction).toHaveBeenCalledTimes(2);
+        expect(wait).toHaveBeenCalledWith(ACTION_PROOF_RETRY_DELAYS_MS[0]);
+    });
+
+    it('settles a persistent quorum miss as failed after the bounded retries', async () => {
+        const verifyAction = vi.fn(async () => ({
+            status: 'failed',
+            reason: 'CHECKPOINT_QUORUM_FAILED',
+            trust: 'pinned',
+        }));
+        const wait = vi.fn(async () => {});
+
+        const result = await verifyActionWithRetry(
+            verifyAction,
+            { chainId: first.chainId, actionIndex: first.actionIndex },
+            wait,
+        );
+
+        expect(result).toMatchObject({
+            status: 'failed',
+            reason: 'CHECKPOINT_QUORUM_FAILED',
+        });
+        expect(verifyAction).toHaveBeenCalledTimes(ACTION_PROOF_RETRY_DELAYS_MS.length + 1);
+        expect(wait.mock.calls.map(([delay]) => delay)).toEqual(ACTION_PROOF_RETRY_DELAYS_MS);
+    });
+
+    it.each([
+        'KEY_MISMATCH',
+        'LEAF_AMOUNT_MISMATCH',
+        'SMT_PROOF_INVALID',
+        'SUBROOT_BIND_INVALID',
+        'NONINCLUSION_NONZERO_AMOUNT',
+        'REQUESTED_IDENTITY_MISMATCH',
+        'BALANCE_QUERY_MISMATCH',
+        'LEAF_MISMATCH',
+        'MERKLE_PROOF_INVALID',
+        'ACTION_INDEX_MISMATCH',
+    ])('fails %s at once without retrying', async (reason) => {
+        const verifyAction = vi.fn(async () => ({ status: 'failed', reason, trust: 'pinned' }));
+        const wait = vi.fn(async () => {});
+
+        const result = await verifyActionWithRetry(
+            verifyAction,
+            { chainId: first.chainId, actionIndex: first.actionIndex },
+            wait,
+        );
+
+        expect(result).toMatchObject({ status: 'failed', reason });
+        expect(verifyAction).toHaveBeenCalledTimes(1);
+        expect(wait).not.toHaveBeenCalled();
+    });
 
     it('ignores item reordering and verifies again when the key set changes', async () => {
         const verifyAction = vi.fn(async () => ({
