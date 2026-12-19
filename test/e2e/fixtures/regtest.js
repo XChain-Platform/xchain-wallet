@@ -65,7 +65,9 @@ import {
 
 export { openFromAddress, FROM_ADDRESS_LABEL };
 import { kdfStepTimeout } from '../timeout-budget.js';
-import { rateLimitDelayMs, venueStartDecision } from './venueHealth.js';
+import {
+    batchBudgetReading, batchBudgetWaitMs, rateLimitDelayMs, venueStartDecision,
+} from './venueHealth.js';
 import { fundingAmountForCoin, fundingAmountForNativeFeeQuote } from './fundingAmount.js';
 import { pickOption } from './pickOption.js';
 import { fieldByLabel, searchTokenPicker } from './fields.js';
@@ -73,6 +75,7 @@ import { selectNamedToken } from './crossChain.js';
 import { compareDecimal, subtractDecimal } from '../../../packages/core/src/shared/utils/mintHeadroom.js';
 import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
 import { nativeDecimalsFor } from '../../../packages/core/src/registry/coinTicker.js';
+import { EXPLORER_RATE_LIMIT_DEFAULTS } from '../../../packages/core/src/sdk/explorerRateLimit.js';
 import {
     MIN_SEED_MARGIN_SECONDS,
     XCHAIN_PAIR,
@@ -495,6 +498,27 @@ async function waitForIndexedTip({ budgetMs = INDEX_WAIT_TIMEOUT_MS } = {}) {
         await new Promise((r) => setTimeout(r, 2_000));
     }
     return false;
+}
+
+// Match the explorer routes that draw on its per-IP batch bucket.
+const BATCH_READ_PATH = /\/api\/(?:balances|coinpay_obligations)$/;
+
+// Track the batch bucket from the page's own batch responses, so a step waits out
+// the window instead of the wallet pacing its balance reads past the action timeout.
+export function watchBatchBudget(page) {
+    let reading = null;
+    page.on('response', (response) => {
+        if (response.request().method() !== 'POST') return;
+        if (!BATCH_READ_PATH.test(new URL(response.url()).pathname)) return;
+        const next = batchBudgetReading(response.headers(), Date.now());
+        if (next) reading = next;
+    });
+    return {
+        async ready(need) {
+            const waitMs = batchBudgetWaitMs(reading, need, Date.now(), EXPLORER_RATE_LIMIT_DEFAULTS.lowWater);
+            if (waitMs > 0) await page.waitForTimeout(waitMs);
+        },
+    };
 }
 
 /** How long the wallet reuses an identical explorer read (explorerRateLimit.js reuseMs). */

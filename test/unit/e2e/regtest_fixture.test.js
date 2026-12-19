@@ -16,6 +16,7 @@ import {
     approveConfirm,
     createIndexWaitProgress,
     warmPreflight,
+    watchBatchBudget,
 } from '../../e2e/fixtures/regtest.js';
 
 const gone = () => Promise.reject(new Error('Timeout 250ms exceeded.'));
@@ -142,5 +143,48 @@ describe('regtest pre-flight warming', () => {
         expect(request.searchParams.get('params')).toBe('0|TEST|100||0||100');
         expect(request.searchParams.get('source')).toBe('bcrt1qsource');
         expect(request.searchParams.get('feeMode')).toBe('native');
+    });
+});
+
+describe('regtest batch read budget', () => {
+    function fakeBudgetPage() {
+        const handlers = [];
+        const waits = [];
+        const page = {
+            on: (event, handler) => { if (event === 'response') handlers.push(handler); },
+            waitForTimeout: async (ms) => { waits.push(ms); },
+        };
+        const respond = (method, path, remaining, reset) => {
+            const res = {
+                url: () => `http://localhost:18080${path}`,
+                request: () => ({ method: () => method }),
+                headers: () => ({
+                    'ratelimit-remaining': String(remaining),
+                    'ratelimit-reset': String(reset),
+                }),
+            };
+            for (const handler of handlers) handler(res);
+        };
+        return { page, respond, waits };
+    }
+
+    it('waits for the window when the page drained the batch bucket', async () => {
+        const { page, respond, waits } = fakeBudgetPage();
+        const budget = watchBatchBudget(page);
+        respond('POST', '/RBTC/api/coinpay_obligations', 11, 23);
+        respond('POST', '/RBTC/api/balances', 2, 23);
+        respond('GET', '/RBTC/api/balances/bcrt1qaddress', 900, 10);
+        await budget.ready(3);
+        expect(waits).toHaveLength(1);
+        expect(waits[0]).toBeGreaterThan(22_000);
+        expect(waits[0]).toBeLessThanOrEqual(23_000);
+    });
+
+    it('does not wait while the batch bucket has headroom', async () => {
+        const { page, respond, waits } = fakeBudgetPage();
+        const budget = watchBatchBudget(page);
+        respond('POST', '/RLTC/api/balances', 60, 40);
+        await budget.ready(3);
+        expect(waits).toEqual([]);
     });
 });
