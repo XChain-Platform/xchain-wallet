@@ -100,6 +100,45 @@ describe('useConfirmAction', () => {
         await expect(p).resolves.toEqual({ txid: 'T' });
     });
 
+    it('reports an acknowledged network refusal to the approval callback', async () => {
+        const refusal = {
+            verdict: 'fail',
+            findings: [{
+                code: 'DRYRUN_INVALID',
+                severity: 'error',
+                overridable: true,
+                message: 'The network expects this action to fail.',
+            }],
+            unverified: [],
+        };
+        const onApprove = vi.fn(async () => ({ txid: 'T' }));
+        const { result } = renderHook(() => useConfirmAction());
+        let pending;
+        await act(async () => {
+            pending = result.current.confirm({
+                compose: async () => COMPOSED,
+                onApprove,
+                chainId: 'btc',
+                preflight: preflightWith(refusal),
+            });
+        });
+        await waitFor(() => expect(result.current.phase).toBe('ready'));
+        await act(async () => { result.current.acknowledge('DRYRUN_INVALID'); });
+        await act(async () => { await result.current.approve({ password: 'pw' }); });
+        await pending;
+
+        expect(onApprove).toHaveBeenCalledWith(
+            { password: 'pw' },
+            COMPOSED,
+            {
+                acknowledgedRefusals: [{
+                    code: 'DRYRUN_INVALID',
+                    message: 'The network expects this action to fail.',
+                }],
+            },
+        );
+    });
+
     it('holds auto-lock until an approved signing request settles', async () => {
         const { result } = renderHook(() => useConfirmAction());
         let finishSigning;

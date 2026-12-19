@@ -30,6 +30,7 @@ const messages = {
     'composeMessage.keyMissing': 'このアドレスにはまだ暗号化できません。キーは、このアドレスが XChain トランザクションを送信した後にはじめて判明します。下の「プレーンテキスト」を選択するか、相手のキーをリクエストしてください。',
     'composeMessage.requestSession': '暗号化セッションをリクエスト（自分の鍵を公開）',
     'composeMessage.keyRequestSent': '鍵のリクエストを送信しました。相手が応答するか、いずれかのトランザクションを送信すると、暗号化したメッセージを送れるようになります。',
+    'composeMessage.keyRequestRefused': '鍵のリクエストはブロードキャストされましたが、ネットワークに拒否される見込みです。結果は履歴で確認してください。',
     'composeMessage.keyLookingUp': '受取人の公開鍵を検索しています…',
     'composeMessage.keyFound': '✓ 受取人の公開鍵が見つかりました。',
     'composeMessage.keyUnavailable': '受取人の暗号鍵は利用できなくなりました。更新して、もう一度お試しください。',

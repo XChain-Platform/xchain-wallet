@@ -27,6 +27,7 @@ const messages = {
     'composeMessage.keyMissing': '我们暂时无法向此地址加密，因为其密钥只有在它发送 XChain 交易后才会公开。请选择下方的“明文”，或请求对方的密钥。',
     'composeMessage.requestSession': '请求加密会话（发布您的密钥）',
     'composeMessage.keyRequestSent': '密钥请求已发送。对方回复或发送任意交易后，您就可以向其发送加密消息。',
+    'composeMessage.keyRequestRefused': '密钥请求已广播，但预计网络会拒绝该请求。请在历史记录中查看结果。',
     'composeMessage.keyLookingUp': '正在查找接收方的公钥…',
     'composeMessage.keyFound': '✓ 已找到接收方公钥。',
     'composeMessage.keyUnavailable': '接收方的加密密钥已不可用。请刷新后重试。',

@@ -33,6 +33,7 @@ const messages = {
     'composeMessage.keyMissing': 'لا يمكننا التشفير لهذا العنوان بعد، لأن مفتاحه لا يصبح معروفاً إلا بعد أن يرسل معاملة XChain. اختر "نص عادي" أدناه، أو اطلب مفتاحه.',
     'composeMessage.requestSession': 'طلب جلسة مشفرة (انشر مفتاحك)',
     'composeMessage.keyRequestSent': 'تم إرسال طلب المفتاح. بمجرد الرد أو إرسال أي معاملة، يمكنك مراسلتهم بشكل مشفر.',
+    'composeMessage.keyRequestRefused': 'تم بث طلب المفتاح، ولكن من المتوقع أن ترفضه الشبكة. راجع السجل لمعرفة النتيجة.',
     'composeMessage.keyLookingUp': 'جارٍ البحث عن المفتاح العام للمستلم...',
     'composeMessage.keyFound': '✓ تم العثور على المفتاح العام للمستلم.',
     'composeMessage.keyUnavailable': 'لم يعد مفتاح التشفير الخاص بالمستلم متاحًا. قم بالتحديث وحاول مرة أخرى.',
