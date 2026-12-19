@@ -119,8 +119,9 @@ function harness(encoding) {
     return sdk;
 }
 
-function build(encoding) {
+function build(encoding, prepare = () => {}) {
     const sdk = harness(encoding);
+    prepare(sdk);
     return buildActionPsbt({
         sdkRegistry: { get: () => sdk },
         chainRegistry: { get: () => ({ coin: 'LTC', networkKind: 'regtest' }) },
@@ -176,6 +177,12 @@ describe('the watcher lane exports both transactions', () => {
     it('normalizes the encoder\'s carrier spelling', async () => {
         const result = await build('p2sh');
         expect(result.bundle.carrier).toBe('P2SH');
+    });
+
+    it.each(['P2SH', 'P2WSH'])('refuses a %s commit whose encoder cannot build the reveal', async (encoding) => {
+        const built = build(encoding, (sdk) => { delete sdk.encoder.spendP2sh; });
+        await expect(built).rejects.toBeInstanceOf(WatcherChunkLaneError);
+        await expect(built).rejects.toThrow(/wallet holding the key/);
     });
 });
 
