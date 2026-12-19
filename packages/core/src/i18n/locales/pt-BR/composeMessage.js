@@ -10,6 +10,9 @@ const messages = {
     'composeMessage.encryptionLabel': 'Criptografia',
     'composeMessage.fromHelp': 'O endereço que envia esta mensagem e paga a taxa de rede. As respostas voltam para ele. Dogecoin é a rede mais rápida e barata para enviar, e Bitcoin é a mais lenta e robusta.',
     'composeMessage.recipientHelp': 'O endereço que recebe a mensagem. Escolha um dos seus contatos pelo ícone ou cole qualquer endereço desta rede.',
+    'composeMessage.recipientNetworkLabel': 'Rede do destinatário',
+    'composeMessage.recipientNetworkHelp': 'Bitcoin e Litecoin usam este formato de endereço. Escolha a rede em que o destinatário usa este endereço.',
+    'composeMessage.recipientNetworkPlaceholder': 'Escolha Bitcoin ou Litecoin',
     'composeMessage.messageHelp': 'O texto a enviar. Ele fica na blockchain permanentemente, criptografado a menos que você escolha texto simples.',
     'composeMessage.sendMessage': 'Enviar mensagem',
     'composeMessage.preparingReview': 'Preparando revisão…',
@@ -36,6 +39,7 @@ const messages = {
     'composeMessage.loadFailed': 'Não foi possível carregar os endereços.',
     'composeMessage.noSigningAddress': 'Não há endereço de assinatura disponível nesta rede de entrega.',
     'composeMessage.enterRecipient': 'Digite um endereço de destinatário.',
+    'composeMessage.chooseRecipientNetwork': 'Escolha a rede do destinatário.',
     'composeMessage.enterMessage': 'Escreva uma mensagem para enviar.',
     'composeMessage.invalidAddress': 'Digite um endereço válido',
     'composeMessage.incorrectPassword': 'Senha incorreta.',
@@ -48,7 +52,7 @@ const messages = {
     'composeMessage.whatKeyRequest': 'solicitação de chave',
     'composeMessage.whatMessage': 'mensagem',
     'composeMessage.feeSummary': 'Taxa de rede: {amount}',
-    'composeMessage.networkHelp': 'A rede pela qual a mensagem é enviada; o remetente, o destinatário e a taxa ficam todos nela.',
+    'composeMessage.networkHelp': 'A rede que registra a mensagem e paga a taxa. O destinatário pode usar outra rede compatível.',
 };
 
 export default messages;

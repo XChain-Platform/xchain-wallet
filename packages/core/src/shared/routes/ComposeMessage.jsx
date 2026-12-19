@@ -27,7 +27,12 @@ import {
 import { withAdvancedOptions } from '../components/formStandard/advancedOptions.js';
 import { registry as registryLib, flows as flowsLib } from '@xchain-wallet/core';
 import { chainIconSmallUrl } from '../../branding/branding.js';
-import { isValidAddressAnyNetwork, detectAddressCoin } from '../utils/addressValidation.js';
+import {
+    detectAddressChain,
+    detectAddressCoin,
+    isValidAddressAnyNetwork,
+    isValidAddressForChain,
+} from '../utils/addressValidation.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
@@ -38,6 +43,7 @@ import { ResultScreen } from '../components/ResultScreen.jsx';
 import { ContactsPickerScreen } from '../components/ContactsPickerScreen.jsx';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
 import { buildDeliveryNetworkOptions } from '../utils/deliveryNetworks.js';
+import { contactEntryChain } from '../utils/contactChain.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { SignCredentials, isHwSource } from '../components/SignCredentials.jsx';
 import { useSignerInfo } from '../hooks/useSignerInfo.js';
@@ -60,6 +66,7 @@ import '../../i18n/locales/en/gatedPublish.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/verifySignature.js';
 import '../../i18n/locales/en/screens/g04.js';
+import '../../i18n/locales/en/screens/g16Boot.js';
 import '../../i18n/locales/en/screens/pinned22b.js';
 
 const KEY_MISMATCH_MESSAGE = t('screen.ComposeMessage.keyMismatchError', {}, "The encryption key found for this recipient doesn't belong to their address, so nothing was signed or sent. Check the address before trying again.");
@@ -191,6 +198,7 @@ function ComposeMessageForm({
         /** @type {string | null} */ (initialFromAddressId || null),
     );
     const [toAddress, setToAddress] = useState(initialToAddress || '');
+    const [recipientCoin, setRecipientCoin] = useState(/** @type {string | null} */ (null));
     const [message, setMessage] = useState(initialMessage || '');
     const [password, setPassword] = useState('');
     // Network-fee tier picker (Low / Normal / Fast / Custom), mirroring Send.
@@ -255,6 +263,7 @@ function ComposeMessageForm({
     const form = useFormErrors();
     const fromFieldId = 'compose-message-from';
     const recipientFieldId = 'compose-message-recipient';
+    const recipientNetworkFieldId = 'compose-message-recipient-network';
     const messageFieldId = 'compose-message-body';
     const encryptionFieldId = 'compose-message-encryption';
     const feeFieldId = 'compose-message-fee';
@@ -340,18 +349,54 @@ function ComposeMessageForm({
         setContactsPickerOpen(true);
     }
 
-    // The recipient's own chain (the message's COIN / where their key is looked
-    // up), derived from the address rather than the delivery network: a message
-    // can be addressed to a Bitcoin address yet broadcast over Dogecoin. When
-    // the coin can't be told from the address (shared testnet/regtest leaders),
-    // fall back to the delivery network. `chainId` stays the broadcast/fee chain.
+    const recipientNetworkOptions = useMemo(() => {
+        const detected = detectAddressChain(toAddress);
+        const network = chainRegistry.get(chainId)?.networkKind;
+        if (!detected || detected.coin || !network) return [];
+        const labels = {
+            bitcoin: t('screen.addressValidation.bitcoin', {}, 'Bitcoin'),
+            litecoin: t('screen.addressValidation.litecoin', {}, 'Litecoin'),
+            dogecoin: t('screen.addressValidation.dogecoin', {}, 'Dogecoin'),
+        };
+        return detected.candidates
+            .filter((coin) => isValidAddressForChain(toAddress, coin, network))
+            .map((coin) => {
+                const candidateChainId = chainRegistry.chainIdFor(coin, network);
+                const iconUrl = candidateChainId ? chainIconSmallUrl(candidateChainId) : null;
+                return {
+                    value: coin,
+                    label: labels[coin] || coin,
+                    icon: iconUrl ? <img src={iconUrl} alt="" aria-hidden="true" /> : null,
+                };
+            });
+    }, [chainId, toAddress]);
+
     const destChainId = useMemo(() => {
         if (!chainId) return chainId;
-        const network = chainRegistry.get(chainId)?.networkKind;
+        const delivery = chainRegistry.get(chainId);
+        const network = delivery?.networkKind;
         const coin = detectAddressCoin(toAddress);
-        if (!coin || !network) return chainId;
-        return chainRegistry.chainIdFor(coin, network) || chainId;
-    }, [toAddress, chainId]);
+        if (!network) return null;
+        if (coin) return chainRegistry.chainIdFor(coin, network);
+        if (recipientCoin && isValidAddressForChain(toAddress, recipientCoin, network)) {
+            return chainRegistry.chainIdFor(recipientCoin, network);
+        }
+        if (delivery?.coin && isValidAddressForChain(toAddress, delivery.coin, network)) return chainId;
+        return null;
+    }, [toAddress, chainId, recipientCoin]);
+    const deliveryDescriptor = chainRegistry.get(chainId);
+    const recipientNetworkChoiceNeeded = Boolean(
+        toAddress.trim()
+        && recipientNetworkOptions.length > 1
+        && deliveryDescriptor?.coin
+        && deliveryDescriptor?.networkKind
+        && !isValidAddressForChain(
+            toAddress,
+            deliveryDescriptor.coin,
+            deliveryDescriptor.networkKind,
+        ),
+    );
+    const recipientNetworkRequired = recipientNetworkChoiceNeeded && !destChainId;
 
     useEffect(() => {
         const addr = toAddress.trim();
@@ -684,6 +729,9 @@ function ComposeMessageForm({
             [recipientFieldId]: !recipient
                 ? t('composeMessage.enterRecipient')
                 : (addressInvalid ? addressError : null),
+            [recipientNetworkFieldId]: recipientNetworkRequired
+                ? t('composeMessage.chooseRecipientNetwork')
+                : null,
             [messageFieldId]: !message.trim() ? t('composeMessage.enterMessage') : messageError,
             [feeFieldId]: feeStop ? (feeStop.formError || t('screen.ComposeMessage.chooseFeeError', {}, "Choose a valid network fee.")) : null,
             [encryptionFieldId]: recipient && !addressInvalid && !sendUnencrypted && pubkeyState !== 'found'
@@ -733,7 +781,7 @@ function ComposeMessageForm({
     async function handleSubmit(event) {
         event.preventDefault();
         if (stage === 'submitting') return;
-        if (!fromAddress || !chainId || !toAddress.trim() || !message.trim()) return;
+        if (!fromAddress || !chainId || !destChainId || !toAddress.trim() || !message.trim()) return;
         if (messageError) return;
         if (addressInvalid) return;
         if (feeStop) return;
@@ -1033,6 +1081,8 @@ function ComposeMessageForm({
                 variant={variant}
                 onPick={(entry) => {
                     setToAddress(entry.address);
+                    const savedCoin = contactEntryChain(entry);
+                    setRecipientCoin(savedCoin === 'unknown' ? null : savedCoin);
                     setContactsPickerOpen(false);
                 }}
                 onBack={() => setContactsPickerOpen(false)}
@@ -1220,6 +1270,7 @@ function ComposeMessageForm({
                 value={toAddress}
                 onChange={(e) => {
                     setToAddress(e.target.value);
+                    setRecipientCoin(null);
                     setHandshakeSent(false);
                     setHandshakeError(null);
                     setPubkeyError(null);
@@ -1231,6 +1282,24 @@ function ComposeMessageForm({
                 placeholder={t('composeMessage.recipientPlaceholder')}
                 error={addressError}
             />
+
+            {recipientNetworkChoiceNeeded ? (
+                <IconSelect
+                    id={recipientNetworkFieldId}
+                    label={t('composeMessage.recipientNetworkLabel')}
+                    help={t('composeMessage.recipientNetworkHelp')}
+                    value={recipientCoin || ''}
+                    onChange={(value) => {
+                        setRecipientCoin(value);
+                        setHandshakeSent(false);
+                        setHandshakeError(null);
+                        setPubkeyError(null);
+                        if (submitError) setSubmitError(null);
+                    }}
+                    options={recipientNetworkOptions}
+                    placeholder={t('composeMessage.recipientNetworkPlaceholder')}
+                />
+            ) : null}
 
             {/* 4. Message */}
             <Textarea
