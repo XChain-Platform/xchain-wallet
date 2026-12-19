@@ -3,7 +3,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { getDefaultAlertInbox } from '../shared/alertInbox.js';
+import {
+    announceNotificationsChanged,
+    getDefaultAlertInbox,
+} from '../shared/alertInbox.js';
 import { compactNotification } from '../shared/alertCopy.js';
 
 const PAYMENT_KINDS = new Set(['coinpay-required', 'coinpay-autopay', 'payment-deadline', 'deadline']);
@@ -52,7 +55,10 @@ export function withAlertInbox(notify, { recordAlert, now, logger } = {}) {
         : (alert) => getDefaultAlertInbox().record(alert);
     const clock = typeof now === 'function' ? now : Date.now;
     return async (payload) => {
-        try { await record(notificationToAlert(payload, clock())); }
+        try {
+            await record(notificationToAlert(payload, clock()));
+            announceNotificationsChanged();
+        }
         catch (error) { logger?.warn?.('Notification inbox write failed', error); }
         return notify(payload);
     };

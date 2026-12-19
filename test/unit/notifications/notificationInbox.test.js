@@ -19,7 +19,10 @@ import {
     notificationType,
     withAlertInbox,
 } from '../../../packages/core/src/notifications/notificationInbox.js';
-import { createAlertInbox } from '../../../packages/core/src/shared/alertInbox.js';
+import {
+    createAlertInbox,
+    NOTIFICATIONS_CHANGED_EVENT,
+} from '../../../packages/core/src/shared/alertInbox.js';
 
 function memoryStorage() {
     const values = new Map();
@@ -69,6 +72,30 @@ describe('notification inbox types', () => {
 });
 
 describe('withAlertInbox', () => {
+    it('announces a successful incoming-message write so the bell refreshes immediately', async () => {
+        const inbox = createAlertInbox(memoryStorage());
+        const changed = vi.fn();
+        globalThis.addEventListener(NOTIFICATIONS_CHANGED_EVENT, changed);
+        const send = withAlertInbox(() => true, {
+            recordAlert: (alert) => inbox.record(alert),
+            now: () => 10,
+        });
+
+        try {
+            await send({
+                kind: 'incoming-message',
+                title: 'New message',
+                body: 'You received a message.',
+                data: { actionIndex: 14 },
+            });
+
+            expect(await inbox.unreadCount()).toBe(1);
+            expect(changed).toHaveBeenCalledOnce();
+        } finally {
+            globalThis.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, changed);
+        }
+    });
+
     it('records Payments due and Coinpay notifications in the inbox, then still notifies', async () => {
         const inbox = createAlertInbox(memoryStorage());
         const notify = vi.fn(() => true);

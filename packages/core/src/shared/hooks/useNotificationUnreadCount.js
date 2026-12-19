@@ -8,6 +8,7 @@ import { useMessaging } from '../useMessaging.js';
 import { isActionRequiredAlert, withoutDeadNoticeAlerts } from '../walletAlerts.js';
 import { startVisibleInterval } from '../utils/visibleInterval.js';
 import {
+    ALERT_INBOX_STORAGE_KEY,
     NOTIFICATIONS_CHANGED_EVENT,
     announceNotificationsChanged,
 } from '../alertInbox.js';
@@ -44,13 +45,18 @@ export function useNotificationUnreadSummary({ walletId, alerts = [] } = {}) {
         };
         read();
         const stopPoll = startVisibleInterval(read, 30_000);
+        const onStorageChanged = (changes, areaName) => {
+            if (areaName === 'local' && Object.hasOwn(changes || {}, ALERT_INBOX_STORAGE_KEY)) read();
+        };
         globalThis.addEventListener?.(NOTIFICATIONS_CHANGED_EVENT, read);
         globalThis.addEventListener?.('focus', read);
+        globalThis.chrome?.storage?.onChanged?.addListener?.(onStorageChanged);
         return () => {
             active = false;
             stopPoll();
             globalThis.removeEventListener?.(NOTIFICATIONS_CHANGED_EVENT, read);
             globalThis.removeEventListener?.('focus', read);
+            globalThis.chrome?.storage?.onChanged?.removeListener?.(onStorageChanged);
         };
     }, [messaging, walletId]);
 
