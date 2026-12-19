@@ -33,7 +33,6 @@ import { AmountField } from '../components/AmountField.jsx';
 // shared TokenPicker.
 import { TokenField } from '../components/TokenField.jsx';
 import { TokenPicker } from './TokenPicker.jsx';
-import { coinFromChainId } from '../components/BalanceList.jsx';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
 import { XChainExplorerIcon } from '../components/ExplorerFavicon.jsx';
@@ -44,7 +43,7 @@ import {
     indexAfterNonCommaCount,
     roundDecimalString,
 } from '../utils/amountFormat.js';
-import { pickDefaultChainId } from '../chainSelection.js';
+import { pickDefaultChainId, recordLastUsedChain } from '../chainSelection.js';
 import { addressTypeLabel } from '../utils/addressTypeLabel.js';
 import { explorerPageUrl } from '../utils/explorerLinks.js';
 import { loadSupportedAddressTypes, offeredAddressType } from '../utils/supportedAddressTypes.js';
@@ -265,6 +264,17 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
     const [networkSettingsOpen, setNetworkSettingsOpen] = useState(false);
     // Bumped after a generate so the chain list + newest address reload.
     const [reloadKey, setReloadKey] = useState(0);
+
+    const selectReceiveChain = useCallback((chainId) => {
+        if (!chainId) return;
+        setActiveChainId(chainId);
+        void recordLastUsedChain(messaging, chainId);
+    }, [messaging]);
+
+    const handleAddressesGenerated = useCallback((_count, chainId) => {
+        if (chainId) selectReceiveChain(chainId);
+        setReloadKey((k) => k + 1);
+    }, [selectReceiveChain]);
 
     // §17.6 hardware receive-address confirmation. HW addresses are
     // host-mediated, so a compromised computer could swap the deposit
@@ -1003,7 +1013,7 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
                 walletId={walletId}
                 accountId={accountId}
                 chainId={activeChainId}
-                onChainChange={setActiveChainId}
+                onChainChange={selectReceiveChain}
                 selectedAddress={address}
                 onPick={(a) => {
                     addressManuallySelectedRef.current = true;
@@ -1018,26 +1028,24 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
             />
         );
     }
-    // The Token field opens the shared TokenPicker for the shown
-    // address's network only (its coin or any token on it); changing chain is
-    // the address picker's job.
+    // Open the shared TokenPicker across every active chain from the Token field.
     if (tokenPickerOpen && activeChainId) {
         return (
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
                 accountId={accountId}
-                chainIdFilter={activeChainId}
-                networkFilter={coinFromChainId(activeChainId)}
                 // A picker of the coin and its tokens is titled Asset.
                 title={t('send.asset')}
                 selectedKey={`${activeChainId}:${reqTick || nativeTicker}`}
                 onSelect={(sel) => {
-                    if (sel?.chainId === activeChainId && sel?.tick) {
+                    if (sel?.chainId && sel?.tick) {
                         setTokenPick({ chainId: sel.chainId, tick: String(sel.tick), divisibility: sel.divisibility ?? null });
                         setReqAmount('');
                         setFiatAmount('');
                         setAmountError(null);
+                        selectReceiveChain(sel.chainId);
+                        if (!chainsByWallet?.[sel.chainId]?.length) setAddAddressOpen(true);
                     }
                     setTokenPickerOpen(false);
                 }}
@@ -1053,7 +1061,7 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
                 chainIds={Object.keys(chainsByWallet || {})}
                 initialChainId={activeChainId || undefined}
                 onClose={() => setAddAddressOpen(false)}
-                onGenerated={() => setReloadKey((k) => k + 1)}
+                onGenerated={handleAddressesGenerated}
             />
         );
     }
