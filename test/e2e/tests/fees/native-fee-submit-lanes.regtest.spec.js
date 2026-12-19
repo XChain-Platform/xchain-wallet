@@ -49,6 +49,7 @@
 // the §3.2 recipe for a clock-frozen chain, measured safe on Bitcoin in
 // session 22. for why the spec cannot do this itself yet.
 
+import { readFile } from 'node:fs/promises';
 import {
     addWalletFromPhrase, createWallet, expect, openIssueSection, openPaletteCommand, test,
 } from '../../fixtures/wallet.js';
@@ -75,6 +76,7 @@ import {
     approveConfirm,
 } from '../../fixtures/regtest.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
+import { readWatcherBundle } from '../../fixtures/watcherBundle.js';
 
 const PASSWORD = 'regtestpassword123';
 const OTHER_CHAIN_FUNDING = 100;
@@ -331,19 +333,36 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
                 await expect(watcherPhone.getByTestId('confirm-modal'), 'the watcher review did not open')
                     .toBeVisible({ timeout: 90_000 });
                 await approveConfirm(watcherPhone, 'the watcher build');
-                // By ROLE: the panel also carries a "Copy unsigned transaction
-                // hex" button, so the label alone matches two elements.
                 const hex = watcherPhone.getByRole('textbox', { name: 'Unsigned transaction code' });
-                await expect(hex, 'the watcher build produced no unsigned transaction')
+                const bundleNotice = watcherPhone.getByTestId('result-screen-notice')
+                    .filter({ hasText: 'Bundle ready for your signer' });
+                await expect(hex.or(bundleNotice), 'the watcher build produced no unsigned hand-off')
                     .toBeVisible({ timeout: 120_000 });
+                if (await bundleNotice.isVisible()) {
+                    await expect(hex, 'the chunked watcher build offered only its commit transaction')
+                        .toHaveCount(0);
+                    const saved = watcherPhone.waitForEvent('download', { timeout: 30_000 });
+                    await main.getByRole('button', { name: 'Save File', exact: true }).click();
+                    const file = await saved;
+                    expect(file.suggestedFilename(), 'the watcher build did not export its signing bundle')
+                        .toBe('xchain-watcher-bundle.xcw');
+                    const read = readWatcherBundle(await readFile(await file.path(), 'utf8'));
+                    expect(['P2SH', 'P2WSH', 'TAPROOT'], 'the bundle does not describe a chunked carrier')
+                        .toContain(read.bundle.carrier);
+                    expect(read.commitTxid, 'the bundle names a different commit transaction')
+                        .toBe(read.bundle.commitTxid);
+                    expect(read.revealSpends, 'the bundled reveal does not spend the bundled commit')
+                        .toContain(read.commitTxid);
+                    return { wireHex: read.commitHex + read.revealHex, bundle: read };
+                }
                 const value = await hex.inputValue();
                 expect(value, 'the unsigned transaction is empty').toMatch(/^[0-9a-f]{40,}$/i);
-                return value;
+                return { wireHex: value, bundle: null };
             };
 
             if (REGTEST_COIN !== 'RBTC') {
                 const mandatory = await build(`${ISSUE_TICK}M`, true);
-                expect(mandatory, 'the mandatory watcher build is empty')
+                expect(mandatory.wireHex, 'the mandatory watcher build is empty')
                     .toMatch(/^[0-9a-f]{40,}$/i);
                 return;
             }
@@ -368,15 +387,16 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
             await watcherPhone.getByRole('button', { name: 'Build Another', exact: true }).click();
             const on = await build(`${ISSUE_TICK}B`, true);
 
-            // Differential, so no transaction parsing is needed: a dropped flag
-            // makes these two builds the same shape, and the coin fee is one
-            // extra output - roughly 34 bytes, i.e. ~68 hex characters.
-            expect(on,
+            expect(off.bundle, 'the unflagged ISSUE did not export the chunked signing bundle').toBeTruthy();
+            expect(on.bundle, 'the flagged ISSUE did not export the chunked signing bundle').toBeTruthy();
+            // The coin fee is a deferred reveal output for chunked actions.
+            expect(on.wireHex,
                 'the watcher build is byte-identical with the fee flag on and off, so the encode-only '
                 + 'lane never carried it (the PC-51 failure this sweep exists for)')
-                .not.toBe(off);
-            expect(on.length - off.length,
-                `the flagged build is not longer by an output (off=${off.length}, on=${on.length} hex chars)`)
+                .not.toBe(off.wireHex);
+            expect(on.bundle.revealHex.length - off.bundle.revealHex.length,
+                `the flagged reveal is not longer by an output (off=${off.bundle.revealHex.length}, `
+                + `on=${on.bundle.revealHex.length} hex chars)`)
                 .toBeGreaterThan(50);
         });
     });
