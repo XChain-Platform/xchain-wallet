@@ -390,6 +390,14 @@ export function TokenPicker({
         return () => { cancelled = true; };
     }, [walletId, accountId, messaging, isReceive, balanceReload, needsWalletBalances]);
 
+    const receiveChainKey = isReceive && addressesByChain
+        ? flowsLib.offerableChainIds({
+            occupied: Object.keys(addressesByChain),
+            settings,
+            chainRegistry,
+        }).join('|')
+        : '';
+
     const allRows = useMemo(() => {
         if (explicit) {
             if (!Array.isArray(explicitRows)) return [];
@@ -423,18 +431,14 @@ export function TokenPicker({
             if (r.kind === 'native') seenChains.add(r.chainId);
         }
         const synthesized = [];
-        const receiveChainIds = flowsLib.offerableChainIds({
-            occupied: Object.keys(addressesByChain),
-            settings,
-            chainRegistry,
-        });
+        const receiveChainIds = receiveChainKey.split('|').filter(Boolean);
         for (const chainId of receiveChainIds) {
             if (seenChains.has(chainId)) continue;
             const row = buildNativeRow(chainId, chainRegistry);
             if (row) synthesized.push(row);
         }
         return synthesized.length > 0 ? [...rowsFromBalances, ...synthesized] : rowsFromBalances;
-    }, [balances, addressesByChain, isReceive, explicit, explicitRows, needsWalletBalances, loadError, settings]);
+    }, [balances, addressesByChain, isReceive, explicit, explicitRows, needsWalletBalances, loadError, receiveChainKey]);
 
     const coinFamilies = useMemo(() => {
         const seen = new Set();
@@ -532,20 +536,14 @@ export function TokenPicker({
     // Build the platform-search key from every active Receive chain or from an
     // explicit picker's chain filter and row chains.
     const platformChainKey = useMemo(() => {
-        if (isReceive) return addressesByChain
-            ? flowsLib.offerableChainIds({
-                occupied: Object.keys(addressesByChain),
-                settings,
-                chainRegistry,
-            }).join('|')
-            : null;
+        if (isReceive) return addressesByChain ? receiveChainKey : null;
         if (!explicitSearch) return null;
         if (chainIdFilter) return chainIdFilter;
         const chains = new Set((Array.isArray(explicitRows) ? explicitRows : [])
             .map((entry) => entry?.chainId)
             .filter((chainId) => typeof chainId === 'string' && chainId));
         return chains.size ? [...chains].join('|') : null;
-    }, [isReceive, addressesByChain, settings, explicitSearch, chainIdFilter, explicitRows]);
+    }, [isReceive, addressesByChain, receiveChainKey, explicitSearch, chainIdFilter, explicitRows]);
 
     useEffect(() => {
         const query = tokenQuery.trim().toUpperCase();
