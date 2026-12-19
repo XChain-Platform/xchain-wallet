@@ -8,9 +8,8 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// Wide Home's detail panel keeps one ActionDetail mounted while the user
-// clicks from row to row. Each action must show its own proof verdict, never
-// the verdict of the action the panel showed before.
+// Pin each action's own proof verdict in a detail panel reused across rows,
+// as wide Home's panel is, never the verdict of the action shown before.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, waitFor, cleanup } from '@testing-library/react';
@@ -77,6 +76,29 @@ describe('ActionDetail proof verdict follows the entry it shows', () => {
         await verifyAction.mock.results.at(-1).value;
         await waitFor(() => expect(badgeStatuses(view.container)).not.toContain('failed'));
         expect(view.container.textContent).not.toContain('Proof failed');
+    });
+
+    it('shows Proof failed for a failing action opened after a verified one', async () => {
+        const verifyAction = vi.fn().mockImplementation(({ actionIndex }) => Promise.resolve(
+            String(actionIndex) === '661'
+                ? { status: 'failed', reason: 'LEAF_MISMATCH', trust: 'pinned' }
+                : { status: 'verified', reason: null, trust: 'pinned' },
+        ));
+        const messaging = {
+            getAddressHistory: vi.fn().mockResolvedValue([]),
+            getActionByIndex: vi.fn().mockResolvedValue(null),
+            getSettings: vi.fn().mockResolvedValue({}),
+            listContacts: vi.fn().mockResolvedValue([]),
+            verifyAction,
+        };
+        const view = render(panel(messaging, KEY_SHARE));
+        await waitFor(() => expect(verifyAction).toHaveBeenCalledWith({ chainId: CHAIN, actionIndex: '662' }));
+        await verifyAction.mock.results.at(-1).value;
+        expect(view.container.textContent).not.toContain('Proof failed');
+
+        view.rerender(panel(messaging, FAILING));
+        await waitFor(() => expect(view.container.textContent).toContain('Proof failed'));
+        expect(verifyAction).toHaveBeenCalledWith({ chainId: CHAIN, actionIndex: '661' });
     });
 
     it('still shows Proof failed when the shown action itself fails its proof', async () => {

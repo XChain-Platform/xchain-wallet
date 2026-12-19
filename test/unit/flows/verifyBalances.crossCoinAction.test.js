@@ -6,10 +6,8 @@
 // This file is part of XChain Platform. Licensed under the GNU Affero
 // General Public License v3.0 or later; see LICENSE.md.
 
-// Unit: a MESSAGE broadcast on Bitcoin testnet whose COIN field names the
-// recipient's coin (DOGE) verifies against the broadcast chain's checkpoint,
-// through the real light client over a captured public proof. Tampering with
-// the served proof still yields a failed verdict.
+// Verify a Bitcoin testnet MESSAGE whose COIN names DOGE against the broadcast
+// chain, via the real light client over a captured proof; tampering still fails.
 
 import { describe, it, expect } from 'vitest';
 import lightClient from 'xchain-sdk/src/protocol/light_client.js';
