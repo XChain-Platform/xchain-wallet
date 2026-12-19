@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-const DEFAULT_KEY = 'xchain.alertInbox.v1';
+export const ALERT_INBOX_STORAGE_KEY = 'xchain.alertInbox.v1';
 const DEFAULT_LIMIT = 500;
 const TYPES = new Set(['price', 'activity', 'payments', 'messages', 'security', 'wallet']);
 const ATTENTION = new Set(['autopay-cannot-sign']);
@@ -55,7 +55,7 @@ async function storageWrite(storage, key, value) {
 }
 
 /** Pure inbox operations over an injected storage adapter. */
-export function createAlertInbox(storage, { key = DEFAULT_KEY, limit = DEFAULT_LIMIT } = {}) {
+export function createAlertInbox(storage, { key = ALERT_INBOX_STORAGE_KEY, limit = DEFAULT_LIMIT } = {}) {
     let memory = '[]';
     let writes = Promise.resolve();
 
