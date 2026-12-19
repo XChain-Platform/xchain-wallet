@@ -306,7 +306,7 @@ export function useConfirmAction() {
      *
      * @param {Object} args
      * @param {() => Promise<import('../../flows/composeActionForConfirm.js').HostComposeWireEnvelope>} args.compose   host compose + tamper (messaging.composeForConfirm)
-     * @param {(credentials: object, composed: object) => Promise<any>} args.onApprove
+     * @param {(credentials: object, composed: object, approval: { acknowledgedRefusals: Array<{ code: string, message: string }> }) => Promise<any>} args.onApprove
      * @param {string} args.chainId
      * @param {(reqOpts: { actionString: string, source?: string, localDeltas?: Array<{tick:string,amount:string}>, bypassCache?: boolean, mode?: string }) => Promise<object>} [args.preflight]   host preflight (messaging.preflight); omit to skip pre-flight
      * @param {string} [args.source]
@@ -617,7 +617,14 @@ export function useConfirmAction() {
 
         try {
             updateMounted(() => setError(null));   // clear a previous attempt's retryable signing error
-            const value = await args.onApprove(credentials, built);
+            const acknowledgedRefusals = (report?.findings || [])
+                .filter((finding) => finding.severity === 'error'
+                    && acknowledged.has(preflightFindingKey(finding)))
+                .map((finding) => ({
+                    code: finding.code,
+                    message: finding.message || finding.code,
+                }));
+            const value = await args.onApprove(credentials, built, { acknowledgedRefusals });
             updateMounted(() => setPhase(/* i18n-ignore: workflow state token */ 'done'));
             settleResolve(value);
             return value;

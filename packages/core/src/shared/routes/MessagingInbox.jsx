@@ -45,6 +45,7 @@ import {
 import { parseMessageContent } from '../utils/messageContent.js';
 import { neutralizeControlText } from '../utils/textHardening.js';
 import { messageTextForDisplay } from '../utils/messageTextSafety.js';
+import { detectAddressCoin } from '../utils/addressValidation.js';
 import styles from './IssueTokenForm.module.css';
 import dispenserStyles from './DispenserExplorer.module.css';
 import local from './MessagingInbox.module.css';
@@ -460,16 +461,26 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
         update({ stage: 'sending', error: null });
         (async () => {
             try {
+                const network = chainRegistry.get(record.chainId)?.networkKind;
+                const destinationCoin = detectAddressCoin(request.from);
+                const destinationChainId = destinationCoin && network
+                    ? chainRegistry.chainIdFor(destinationCoin, network) || record.chainId
+                    : record.chainId;
                 const { actionData } = flowsLib.buildHandshakeActionData({
                     chainRegistry,
-                    chainId: record.chainId,
+                    chainId: destinationChainId,
                     from: record,
                     destination: request.from,
                     version: 1,
                 });
                 const result = await shareLaneRef.current.run({
                     actionData,
-                    submitExtra: { destination: request.from, version: 1 },
+                    submitExtra: {
+                        chainId: destinationChainId,
+                        broadcastChainId: record.chainId,
+                        destination: request.from,
+                        version: 1,
+                    },
                 });
                 if (shareLaneRef.current.isWatcherMode) update({ stage: 'idle', watcherResult: result });
                 else if (result?.queued) update({ stage: 'queued', unsaved: result.unsaved === true });

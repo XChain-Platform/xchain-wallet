@@ -11,6 +11,9 @@ const messages = {
     'composeMessage.encryptionLabel': '加密方式',
     'composeMessage.fromHelp': '发送此消息并支付网络费用的地址。回复会发送到此地址。Dogecoin 网络发送速度最快、费用最低，Bitcoin 网络最慢但安全性最强。',
     'composeMessage.recipientHelp': '接收消息的地址。可通过图标从联系人中选择，也可粘贴此网络上的任意地址。',
+    'composeMessage.recipientNetworkLabel': '接收方网络',
+    'composeMessage.recipientNetworkHelp': 'Bitcoin 和 Litecoin 使用这种地址格式。请选择接收方使用此地址的网络。',
+    'composeMessage.recipientNetworkPlaceholder': '选择 Bitcoin 或 Litecoin',
     'composeMessage.messageHelp': '要发送的文字。它会永久保存在区块链上，除非您选择明文，否则会经过加密。',
     'composeMessage.sendMessage': '发送消息',
     'composeMessage.preparingReview': '正在准备核对…',
@@ -27,6 +30,7 @@ const messages = {
     'composeMessage.keyMissing': '我们暂时无法向此地址加密，因为其密钥只有在它发送 XChain 交易后才会公开。请选择下方的“明文”，或请求对方的密钥。',
     'composeMessage.requestSession': '请求加密会话（发布您的密钥）',
     'composeMessage.keyRequestSent': '密钥请求已发送。对方回复或发送任意交易后，您就可以向其发送加密消息。',
+    'composeMessage.keyRequestRefused': '密钥请求已广播，但预计网络会拒绝该请求。请在历史记录中查看结果。',
     'composeMessage.keyLookingUp': '正在查找接收方的公钥…',
     'composeMessage.keyFound': '✓ 已找到接收方公钥。',
     'composeMessage.keyUnavailable': '接收方的加密密钥已不可用。请刷新后重试。',
@@ -37,6 +41,7 @@ const messages = {
     'composeMessage.loadFailed': '无法加载地址。',
     'composeMessage.noSigningAddress': '此传送网络上没有可用于签名的地址。',
     'composeMessage.enterRecipient': '请输入接收方地址。',
+    'composeMessage.chooseRecipientNetwork': '请选择接收方网络。',
     'composeMessage.enterMessage': '请输入要发送的消息。',
     'composeMessage.invalidAddress': '请输入有效地址',
     'composeMessage.incorrectPassword': '密码错误。',
@@ -49,7 +54,7 @@ const messages = {
     'composeMessage.whatKeyRequest': '密钥请求',
     'composeMessage.whatMessage': '消息',
     'composeMessage.feeSummary': '网络费用：{amount}',
-    'composeMessage.networkHelp': '消息发出的网络；发送方、接收方和费用都在此网络上。',
+    'composeMessage.networkHelp': '记录消息并支付费用的网络。接收方可以使用其他受支持的网络。',
 };
 
 export default messages;

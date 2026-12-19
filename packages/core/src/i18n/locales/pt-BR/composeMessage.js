@@ -10,6 +10,9 @@ const messages = {
     'composeMessage.encryptionLabel': 'Criptografia',
     'composeMessage.fromHelp': 'O endereço que envia esta mensagem e paga a taxa de rede. As respostas voltam para ele. Dogecoin é a rede mais rápida e barata para enviar, e Bitcoin é a mais lenta e robusta.',
     'composeMessage.recipientHelp': 'O endereço que recebe a mensagem. Escolha um dos seus contatos pelo ícone ou cole qualquer endereço desta rede.',
+    'composeMessage.recipientNetworkLabel': 'Rede do destinatário',
+    'composeMessage.recipientNetworkHelp': 'Bitcoin e Litecoin usam este formato de endereço. Escolha a rede em que o destinatário usa este endereço.',
+    'composeMessage.recipientNetworkPlaceholder': 'Escolha Bitcoin ou Litecoin',
     'composeMessage.messageHelp': 'O texto a enviar. Ele fica na blockchain permanentemente, criptografado a menos que você escolha texto simples.',
     'composeMessage.sendMessage': 'Enviar mensagem',
     'composeMessage.preparingReview': 'Preparando revisão…',
@@ -26,6 +29,7 @@ const messages = {
     'composeMessage.keyMissing': 'Ainda não podemos criptografar para este endereço, porque sua chave só se torna conhecida depois que ele envia uma transação XChain. Escolha "Texto simples" abaixo ou solicite a chave dele.',
     'composeMessage.requestSession': 'Solicitar sessão criptografada (publicar sua chave)',
     'composeMessage.keyRequestSent': 'Solicitação de chave enviada. Quando o destinatário responder ou enviar qualquer transação, você poderá enviar mensagens criptografadas para ele.',
+    'composeMessage.keyRequestRefused': 'A solicitação de chave foi transmitida, mas espera-se que a rede a recuse. Consulte o histórico para ver o resultado.',
     'composeMessage.keyLookingUp': 'Procurando a chave pública do destinatário…',
     'composeMessage.keyFound': '✓ Chave pública do destinatário encontrada.',
     'composeMessage.keyUnavailable': 'A chave de criptografia do destinatário não está mais disponível. Atualize e tente novamente.',
@@ -36,6 +40,7 @@ const messages = {
     'composeMessage.loadFailed': 'Não foi possível carregar os endereços.',
     'composeMessage.noSigningAddress': 'Não há endereço de assinatura disponível nesta rede de entrega.',
     'composeMessage.enterRecipient': 'Digite um endereço de destinatário.',
+    'composeMessage.chooseRecipientNetwork': 'Escolha a rede do destinatário.',
     'composeMessage.enterMessage': 'Escreva uma mensagem para enviar.',
     'composeMessage.invalidAddress': 'Digite um endereço válido',
     'composeMessage.incorrectPassword': 'Senha incorreta.',
@@ -48,7 +53,7 @@ const messages = {
     'composeMessage.whatKeyRequest': 'solicitação de chave',
     'composeMessage.whatMessage': 'mensagem',
     'composeMessage.feeSummary': 'Taxa de rede: {amount}',
-    'composeMessage.networkHelp': 'A rede pela qual a mensagem é enviada; o remetente, o destinatário e a taxa ficam todos nela.',
+    'composeMessage.networkHelp': 'A rede que registra a mensagem e paga a taxa. O destinatário pode usar outra rede compatível.',
 };
 
 export default messages;

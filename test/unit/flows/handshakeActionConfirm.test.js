@@ -32,7 +32,11 @@ const FROM = Object.freeze({
     publicKey: '02aabbcc',
     derivationPath: "m/84'/0'/0'/0/0",
 });
-const chainRegistry = { get: () => ({ coin: 'bitcoin' }) };
+const chainRegistry = {
+    get: (chainId) => ({
+        coin: chainId.startsWith('dogecoin') ? 'dogecoin' : 'bitcoin',
+    }),
+};
 
 beforeEach(() => {
     vi.mocked(submitAction).mockClear();
@@ -83,5 +87,24 @@ describe('handshakeAction confirmation contract', () => {
         const submitted = vi.mocked(submitAction).mock.calls[0][0];
         expect(submitted.prebuiltPsbt).toBe(prebuiltPsbt);
         expect(submitted.actionData.params.VERSION).toBe('1');
+    });
+
+    it('names the destination network while broadcasting on the funding network', async () => {
+        await handshakeAction({
+            vault: {},
+            walletId: 'wallet-1',
+            password: 'pw',
+            chainRegistry,
+            sdkRegistry: {},
+            chainId: 'bitcoin-testnet',
+            broadcastChainId: 'dogecoin-testnet',
+            from: FROM,
+            destination: 'tb1qcounterparty',
+            version: 0,
+        });
+
+        const submitted = vi.mocked(submitAction).mock.calls[0][0];
+        expect(submitted.actionData.params.COIN).toBe('BTC');
+        expect(submitted.chainId).toBe('dogecoin-testnet');
     });
 });

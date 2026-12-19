@@ -145,12 +145,13 @@ describe('useActionConfirmFlow orchestration', () => {
             deferredOutputs: [{ value: 1 }],
             adsPlan: { canSubmit: true, donationFiat: '25', currency: 'USD' },
         };
-        await expect(options.onApprove({}, composed)).resolves.toBe('submitted');
+        const approval = { acknowledgedRefusals: [] };
+        await expect(options.onApprove({}, composed, approval)).resolves.toBe('submitted');
         expect(onApprove).toHaveBeenCalledWith(expect.objectContaining({
             psbtHex: 'previewed-psbt',
             deferredOutputs: [{ value: 1 }],
             adsDonation: { included: true, fiat: '25', currency: 'USD' },
-        }), composed);
+        }), composed, approval);
     });
 
     it('uses a compose override without adding confirm-session persistence', async () => {

@@ -15,6 +15,7 @@ import { ComposeMessage } from '../../../packages/core/src/shared/routes/Compose
 import { MessagingInbox } from '../../../packages/core/src/shared/routes/MessagingInbox.jsx';
 
 const CHAIN = 'bitcoin-mainnet';
+const DOGE_CHAIN = 'dogecoin-testnet';
 const OWNER = Object.freeze({
     id: 'owner-1',
     chainId: CHAIN,
@@ -26,6 +27,13 @@ const OWNER = Object.freeze({
     role: 'receive',
 });
 const COUNTERPARTY = 'bc1qdevmock02ddeeff';
+const BTC_TESTNET_COUNTERPARTY = 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx';
+const DOGE_OWNER = Object.freeze({
+    ...OWNER,
+    id: 'doge-owner-1',
+    chainId: DOGE_CHAIN,
+    address: 'ndevmock02aabbcc',
+});
 const COMPOSED = Object.freeze({
     psbt: 'aa00',
     encoding: 'psbt',
@@ -152,6 +160,39 @@ describe('MESSAGE handshakes use shared confirmation', () => {
         expect(submit.args).toMatchObject({ destination: COUNTERPARTY, version: 0 });
     });
 
+    it('names the recipient network in a key request sent over another network', async () => {
+        const { messaging, calls } = recordingMessaging({
+            getAddressesByChain: () => Promise.resolve({ [DOGE_CHAIN]: [DOGE_OWNER] }),
+            getActiveAddresses: () => Promise.resolve({ [DOGE_CHAIN]: DOGE_OWNER }),
+        });
+        let utils;
+        await domAct(async () => {
+            utils = mount(ComposeMessage, messaging, { chainId: DOGE_CHAIN });
+            await drainMicrotasks();
+        });
+        await domAct(async () => {
+            fireEvent.change(utils.getByLabelText('Address'), {
+                target: { value: BTC_TESTNET_COUNTERPARTY },
+            });
+            fireEvent.change(utils.getByLabelText('Message'), { target: { value: 'hello' } });
+            vi.advanceTimersByTime(500);
+            await drainMicrotasks();
+        });
+        await domAct(async () => {
+            fireEvent.click(utils.getByRole('button', {
+                name: 'Request Encrypted Session (Publish Your Key)',
+            }));
+            await drainMicrotasks();
+        });
+
+        const compose = calls.find((call) => call.method === 'composeForConfirm');
+        expect(compose.args.chainId).toBe(DOGE_CHAIN);
+        expect(compose.args.actionData.params).toMatchObject({
+            COIN: 'BTC',
+            DESTINATION: BTC_TESTNET_COUNTERPARTY,
+        });
+    });
+
     it('confirms an inbox key-share reply before signing the exact PSBT', async () => {
         const { messaging, calls } = recordingMessaging();
         let utils;
@@ -175,6 +216,87 @@ describe('MESSAGE handshakes use shared confirmation', () => {
         const submit = calls.find((call) => call.method === 'sendHandshake');
         expect(submit.args.prebuiltPsbt).toMatchObject({ psbtHex: 'aa00', encoding: 'psbt' });
         expect(submit.args).toMatchObject({ destination: COUNTERPARTY, version: 1 });
+    });
+
+    it('names the requester network in a key reply sent over another network', async () => {
+        const { messaging, calls } = recordingMessaging({
+            getAddressesByChain: () => Promise.resolve({ [DOGE_CHAIN]: [DOGE_OWNER] }),
+            getActiveAddresses: () => Promise.resolve({ [DOGE_CHAIN]: DOGE_OWNER }),
+            getMessagingInboxSweep: () => Promise.resolve({
+                messages: [{
+                    format: 0,
+                    chainId: DOGE_CHAIN,
+                    from: BTC_TESTNET_COUNTERPARTY,
+                    to: DOGE_OWNER.address,
+                    txid: 'cross-chain-request-tx',
+                    timestamp: 1,
+                }],
+                addresses: [],
+                errors: [],
+            }),
+        });
+        let utils;
+        await domAct(async () => {
+            utils = mount(MessagingInbox, messaging);
+            await drainMicrotasks(24);
+        });
+        await domAct(async () => {
+            fireEvent.click(utils.getByRole('button', { name: 'Share My Key' }));
+            await drainMicrotasks();
+        });
+
+        const compose = calls.find((call) => call.method === 'composeForConfirm');
+        expect(compose.args.chainId).toBe(DOGE_CHAIN);
+        expect(compose.args.actionData.params).toMatchObject({
+            COIN: 'BTC',
+            DESTINATION: BTC_TESTNET_COUNTERPARTY,
+        });
+    });
+
+    it('warns and keeps the request available after signing past a refusal', async () => {
+        const refusal = {
+            verdict: 'fail',
+            findings: [{
+                code: 'DRYRUN_INVALID',
+                severity: 'error',
+                source: 'dryrun',
+                overridable: true,
+                message: 'The network reports this will fail: invalid: DESTINATION (format).',
+            }],
+            unverified: [],
+        };
+        const { messaging } = recordingMessaging({ preflight: () => Promise.resolve(refusal) });
+        let utils;
+        await domAct(async () => {
+            utils = mount(ComposeMessage, messaging, { chainId: CHAIN });
+            await drainMicrotasks();
+        });
+        await domAct(async () => {
+            fireEvent.change(utils.getByLabelText('Address'), { target: { value: COUNTERPARTY } });
+            fireEvent.change(utils.getByLabelText('Message'), { target: { value: 'hello' } });
+            vi.advanceTimersByTime(500);
+            await drainMicrotasks();
+        });
+        await domAct(async () => {
+            fireEvent.click(utils.getByRole('button', {
+                name: 'Request Encrypted Session (Publish Your Key)',
+            }));
+            await drainMicrotasks();
+        });
+        await domAct(async () => {
+            fireEvent.click(utils.getByRole('checkbox', { name: 'Sign anyway' }));
+            await drainMicrotasks();
+        });
+
+        await approve(utils);
+
+        expect(utils.queryByText(/Key request sent/)).toBeNull();
+        expect(utils.getByText(
+            'The key request was broadcast, but the network is expected to refuse it. Check History for the result.',
+        )).toBeTruthy();
+        expect(utils.getByRole('button', {
+            name: 'Request Encrypted Session (Publish Your Key)',
+        })).toBeTruthy();
     });
 
     it('gives the inbox key-share confirmation the whole screen, then returns to the list', async () => {
