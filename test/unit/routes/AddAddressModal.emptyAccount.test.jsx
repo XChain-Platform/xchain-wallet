@@ -110,7 +110,7 @@ describe('Add address on an account with no addresses', () => {
 
         await waitFor(() => expect(generateReceiveAddress).toHaveBeenCalledTimes(3));
         expect(maxInFlight).toBe(1);
-        expect(onGenerated).toHaveBeenCalledWith(3);
+        expect(onGenerated).toHaveBeenCalledWith(3, 'bitcoin-regtest');
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
@@ -139,7 +139,7 @@ describe('Add address on an account with no addresses', () => {
             chainId: 'bitcoin-regtest',
             derivationIndex: 7,
         });
-        expect(onGenerated).toHaveBeenCalledWith(1);
+        expect(onGenerated).toHaveBeenCalledWith(1, 'bitcoin-regtest');
     });
 
     it.each(['-1', '1.5', '2147483648'])('rejects the address index %s', async (bad) => {
@@ -181,7 +181,7 @@ describe('Add address on an account with no addresses', () => {
 
         expect(await screen.findByText('device disconnected')).toBeTruthy();
         expect(generateReceiveAddress).toHaveBeenCalledTimes(2);
-        expect(onGenerated).toHaveBeenCalledWith(1);
+        expect(onGenerated).toHaveBeenCalledWith(1, 'bitcoin-regtest');
         expect(onClose).not.toHaveBeenCalled();
     });
 
