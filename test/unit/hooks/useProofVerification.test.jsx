@@ -231,6 +231,108 @@ describe('useActionProofVerification', () => {
         expect(wait).toHaveBeenCalledWith(ACTION_PROOF_RETRY_DELAYS_MS[0]);
     });
 
+    it.each([
+        [
+            'an HTTP 429',
+            () => Promise.resolve({
+                status: 'unavailable',
+                reason: 'LightClient: explorer returned HTTP 429',
+                retryable: true,
+                retryAfterMs: 5_000,
+            }),
+            5_000,
+        ],
+        [
+            'an HTTP 503',
+            () => Promise.resolve({
+                status: 'unavailable',
+                reason: 'LightClient: explorer returned HTTP 503',
+                retryable: true,
+            }),
+            ACTION_PROOF_RETRY_DELAYS_MS[0],
+        ],
+        [
+            'a network error',
+            () => Promise.reject(Object.assign(new TypeError('fetch failed'), { code: 'ERR_NETWORK' })),
+            ACTION_PROOF_RETRY_DELAYS_MS[0],
+        ],
+        [
+            'a timeout',
+            () => Promise.reject(Object.assign(new Error('request timed out'), { name: 'TimeoutError' })),
+            ACTION_PROOF_RETRY_DELAYS_MS[0],
+        ],
+    ])('becomes verified when %s clears on retry', async (_label, firstResult, expectedWait) => {
+        const verifyAction = vi.fn()
+            .mockImplementationOnce(firstResult)
+            .mockResolvedValueOnce({ status: 'verified', reason: null, trust: 'pinned' });
+        const wait = vi.fn(async () => {});
+
+        const result = await verifyActionWithRetry(
+            verifyAction,
+            { chainId: first.chainId, actionIndex: first.actionIndex },
+            wait,
+        );
+
+        expect(result).toMatchObject({ status: 'verified', reason: null });
+        expect(verifyAction).toHaveBeenCalledTimes(2);
+        expect(wait).toHaveBeenCalledWith(expectedWait);
+    });
+
+    it('caps Retry-After at the current ladder step', async () => {
+        const verifyAction = vi.fn()
+            .mockResolvedValueOnce({
+                status: 'unavailable',
+                reason: 'LightClient: explorer returned HTTP 429',
+                retryable: true,
+                retryAfterMs: ACTION_PROOF_RETRY_DELAYS_MS[0] + 15_000,
+            })
+            .mockResolvedValueOnce({ status: 'verified', reason: null, trust: 'pinned' });
+        const wait = vi.fn(async () => {});
+
+        await verifyActionWithRetry(
+            verifyAction,
+            { chainId: first.chainId, actionIndex: first.actionIndex },
+            wait,
+        );
+
+        expect(wait).toHaveBeenCalledWith(ACTION_PROOF_RETRY_DELAYS_MS[0]);
+    });
+
+    it('settles four consecutive transient failures as the existing unavailable verdict', async () => {
+        const verifyAction = vi.fn(async () => {
+            throw Object.assign(new TypeError('fetch failed'), { code: 'ERR_NETWORK' });
+        });
+        const wait = vi.fn(async () => {});
+
+        const result = await verifyActionWithRetry(
+            verifyAction,
+            { chainId: first.chainId, actionIndex: first.actionIndex },
+            wait,
+        );
+
+        expect(result).toMatchObject({ status: 'unavailable', reason: 'fetch failed' });
+        expect(verifyAction).toHaveBeenCalledTimes(ACTION_PROOF_RETRY_DELAYS_MS.length + 1);
+        expect(wait.mock.calls.map(([delay]) => delay)).toEqual(ACTION_PROOF_RETRY_DELAYS_MS);
+    });
+
+    it('keeps a transient read pending while its retry wait is active', async () => {
+        const verifyAction = vi.fn(async () => ({
+            status: 'unavailable',
+            reason: 'LightClient: explorer returned HTTP 503',
+            retryable: true,
+        }));
+        const messaging = { verifyAction };
+        const mounted = renderHook(() => useActionProofVerification({
+            messaging,
+            items: [first],
+            enabled: true,
+        }));
+
+        await waitFor(() => expect(verifyAction).toHaveBeenCalledTimes(1));
+        expect(mounted.result.current.first).toMatchObject({ status: 'pending', reason: null });
+        mounted.unmount();
+    });
+
     it('settles a persistent quorum miss as failed after the bounded retries', async () => {
         const verifyAction = vi.fn(async () => ({
             status: 'failed',

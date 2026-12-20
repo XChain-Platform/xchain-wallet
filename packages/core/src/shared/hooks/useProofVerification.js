@@ -37,6 +37,7 @@
 // concurrency pool.
 
 import { useEffect, useRef, useState } from 'react';
+import { proofReadRetryInfo } from '../../flows/verifyBalances.js';
 
 const POOL = 6;
 export const ACTION_PROOF_RETRY_DELAYS_MS = [30_000, 60_000, 120_000];
@@ -53,11 +54,28 @@ export async function verifyActionWithRetry(
 ) {
     let result;
     for (let attempt = 0; attempt <= ACTION_PROOF_RETRY_DELAYS_MS.length; attempt += 1) {
-        result = await verifyAction(request);
-        const retry = result?.reason === 'CHECKPOINT_QUORUM_FAILED'
+        try {
+            result = await verifyAction(request);
+        } catch (error) {
+            const retryInfo = proofReadRetryInfo(error);
+            result = {
+                status: 'unavailable',
+                reason: error?.message ? String(error.message) : String(error),
+                ...(retryInfo.retryable ? { retryable: true } : {}),
+                ...(retryInfo.retryAfterMs !== null ? { retryAfterMs: retryInfo.retryAfterMs } : {}),
+            };
+        }
+        const retryInfo = proofReadRetryInfo(result);
+        const quorumMiss = result?.reason === 'CHECKPOINT_QUORUM_FAILED';
+        const transientRead = result?.status !== 'failed' && retryInfo.retryable;
+        const retry = (quorumMiss || transientRead)
             && attempt < ACTION_PROOF_RETRY_DELAYS_MS.length;
         if (!retry) return result;
-        await wait(ACTION_PROOF_RETRY_DELAYS_MS[attempt]);
+        const ladderDelay = ACTION_PROOF_RETRY_DELAYS_MS[attempt];
+        const delay = retryInfo.retryAfterMs === null
+            ? ladderDelay
+            : Math.min(ladderDelay, retryInfo.retryAfterMs);
+        await wait(delay);
         if (!shouldContinue()) return result;
     }
     return result;
