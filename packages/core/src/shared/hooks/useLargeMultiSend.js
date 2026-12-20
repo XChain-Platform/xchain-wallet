@@ -18,6 +18,7 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
     const [unfinished, setUnfinished] = useState([]);
     const [job, setJobState] = useState(null);
     const [busy, setBusy] = useState(false);
+    const [resuming, setResuming] = useState(false);
     const [error, setError] = useState(null);
     const aliveRef = useRef(false);
     const busyRef = useRef(false);
@@ -118,6 +119,7 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
     const resume = useCallback(async () => {
         const operation = begin();
         if (operation === null) return null;
+        setResuming(true);
         const jobId = jobRef.current?.jobId;
         try {
             await withAutoLockHold(() => messaging.largeMultiSendResume({ walletId, jobId }));
@@ -132,6 +134,7 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
             if (current(operation)) setError(cause);
             return null;
         } finally {
+            setResuming(false);
             finish(operation);
         }
     }, [begin, current, finish, messaging, setJob, walletId]);
@@ -150,13 +153,13 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
     }, [messaging, reload, setJob, walletId]);
 
     useEffect(() => {
-        if (job?.state !== 'running' || busy) return undefined;
+        if (job?.state !== 'running' || (busy && !resuming)) return undefined;
         const jobId = job.jobId;
         const view = viewRef.current;
         let cancelled = false;
         let pending = false;
         const poll = async () => {
-            if (cancelled || pending || busyRef.current) return;
+            if (cancelled || pending || (busyRef.current && !resuming)) return;
             pending = true;
             try {
                 const status = await messaging.largeMultiSendStatus({ walletId, jobId });
@@ -175,7 +178,7 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
             cancelled = true;
             stopPoll();
         };
-    }, [busy, intervalMs, job, messaging, setJob, walletId]);
+    }, [busy, intervalMs, job, messaging, resuming, setJob, walletId]);
 
     return { unfinished, job, busy, error, start, open, resume, reload };
 }

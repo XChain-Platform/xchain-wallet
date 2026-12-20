@@ -8,7 +8,9 @@ import { createRequire } from 'node:module';
 import { base58check } from '@scure/base';
 import { sha256 } from '@noble/hashes/sha2';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+    act, cleanup, fireEvent, render, screen, waitFor, within,
+} from '@testing-library/react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import {
     LargeMultiSend,
@@ -22,6 +24,16 @@ const BOB = '1BoatSLRHtKNngkdXEeobR76b53LETtpyT';
 const require = createRequire(import.meta.url);
 const bitcoin = require('bitcoinjs-lib');
 const base58 = base58check(sha256);
+const polling = vi.hoisted(() => ({ callback: null }));
+
+vi.mock('../../../packages/core/src/shared/utils/visibleInterval.js', () => ({
+    startVisibleInterval: (callback) => {
+        polling.callback = callback;
+        return () => {
+            if (polling.callback === callback) polling.callback = null;
+        };
+    },
+}));
 
 function launchAddress(chainId, index) {
     const hash = createHash('sha256').update(`airdrop-recipient-${index}`).digest().subarray(0, 20);
@@ -33,6 +45,12 @@ function launchCsv(chainId, amount) {
     return Array.from({ length: 16_343 }, (_, index) => (
         `${launchAddress(chainId, index)},${amount}`
     )).join('\n');
+}
+
+function deferred() {
+    let resolve;
+    const promise = new Promise((resolvePromise) => { resolve = resolvePromise; });
+    return { promise, resolve };
 }
 
 function host({
@@ -85,6 +103,7 @@ async function uploadCsv(text, name = 'recipients.csv') {
 
 afterEach(() => {
     cleanup();
+    polling.callback = null;
     vi.restoreAllMocks();
 });
 
@@ -286,6 +305,46 @@ describe('LargeMultiSend confirmation and progress', () => {
             walletId: 'wallet-a',
             jobId: 'job-old',
         });
+    });
+
+    it('shows batches 1, 2 and 3 in order while a resumed job is running', async () => {
+        const status = (batchIndex) => ({
+            state: 'running',
+            batchIndex,
+            batchCount: 3,
+            chainId: CHAIN,
+            batches: [0, 1, 2].map((index) => ({
+                index,
+                state: index < batchIndex ? 'confirmed' : 'planned',
+                txids: index < batchIndex ? [`tx-${index + 1}`] : [],
+            })),
+            stoppedReason: null,
+        });
+        const pendingResume = deferred();
+        const messaging = host({
+            jobs: [{ jobId: 'job-old', ...status(0) }],
+            statuses: { 'job-old': status(0) },
+        });
+        messaging.largeMultiSendResume.mockReturnValue(pendingResume.promise);
+        messaging.largeMultiSendStatus
+            .mockResolvedValueOnce(status(0))
+            .mockResolvedValueOnce(status(1))
+            .mockResolvedValueOnce(status(2))
+            .mockResolvedValueOnce({ ...status(2), state: 'complete' });
+        mount(messaging);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Open Job' }));
+        expect(await screen.findByText('Sending batch 1 of 3.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+        await waitFor(() => expect(messaging.largeMultiSendResume).toHaveBeenCalledOnce());
+
+        await act(async () => { await polling.callback?.(); });
+        expect(await screen.findByText('Sending batch 2 of 3.')).toBeInTheDocument();
+        await act(async () => { await polling.callback?.(); });
+        expect(await screen.findByText('Sending batch 3 of 3.')).toBeInTheDocument();
+
+        pendingResume.resolve({ jobId: 'job-old' });
+        expect(await screen.findByText('Every batch is done.')).toBeInTheDocument();
     });
 
     it('shows the done state after an opened job completes', async () => {
