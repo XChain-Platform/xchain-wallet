@@ -7,7 +7,7 @@
 // General Public License v3.0 or later; see LICENSE.md. A commercial
 // license is available from Dankest, LLC.
 
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { HDKey } from '@scure/bip32';
 import { mnemonicToSeedSync } from '@scure/bip39';
@@ -24,6 +24,7 @@ import {
     test,
 } from '../../fixtures/wallet.js';
 import {
+    explorerJson,
     fundAddress,
     mintXchain,
     readReceiveAddress,
@@ -34,11 +35,18 @@ import {
 } from '../../fixtures/regtest.js';
 import { pickOption } from '../../fixtures/pickOption.js';
 import { GAS_ISSUE } from '../../fixtures/gasToken.js';
+import { carrierTally, indexerVerdicts, traceLargeSend } from '../../fixtures/largeSendTrace.js';
 
 const WALLET_UNLOCK = ['large-list-regtest', 'pass', 'word'].join('-');
-const ROW_COUNT = 2_000;
-const FUNDING_BTC = 1;
-const MINT_XCHAIN = 300_000;
+// Size the list with XC_LARGE_MULTISEND_ROWS; above about 8,100 rows the send
+// no longer fits one envelope carrier and runs batch after batch.
+const ROW_COUNT = Number(process.env.XC_LARGE_MULTISEND_ROWS || 2_000);
+if (!Number.isSafeInteger(ROW_COUNT) || ROW_COUNT < 2) {
+    throw new Error(`XC_LARGE_MULTISEND_ROWS must be an integer of at least 2, got ${process.env.XC_LARGE_MULTISEND_ROWS}`);
+}
+const ROWS_TEXT = ROW_COUNT.toLocaleString('en-US');
+const FUNDING_BTC = Math.max(1, Math.ceil(ROW_COUNT / 8_000));
+const MIN_MINT_XCHAIN = 300_000;
 const PROOF_MODULE = '../../../../tools/regtest/largeMultiSendProof.mjs';
 const REGTEST_NETWORK = {
     bech32: 'bcrt',
@@ -150,6 +158,22 @@ function mergedPlant(csv) {
     return `${lines.join('\n')}\n`;
 }
 
+// Cover the merged list in whole MAX_MINT steps, never below the 2,000-row default.
+function mintFor(csv) {
+    const step = BigInt(GAS_ISSUE.MAX_MINT);
+    const total = csv.trim().split(/\r?\n/).slice(1)
+        .reduce((sum, line) => sum + BigInt(line.split(',')[1].trim()), 0n);
+    const steps = (total + step - 1n) / step;
+    return Math.max(MIN_MINT_XCHAIN, Number(steps * step));
+}
+
+function csvRows(csv) {
+    return csv.trim().split(/\r?\n/).slice(1).map((line) => {
+        const [address, amount] = line.split(',');
+        return { address: address.trim(), amount: amount.trim() };
+    });
+}
+
 async function openLargeList(page) {
     await openPaletteCommand(page, 'large send', {
         option: /^(?:Send (?:a )?list|Large.*send)\b/i,
@@ -172,9 +196,8 @@ async function reportText(report, result) {
 
 test.describe('large multi-send on regtest', () => {
     test.use({ actionTimeout: 60_000 });
-    // One 2,000-recipient block can take 25 to 45 minutes to index on the shared venue (and its
-    // watchdog may roll the block back and retry), so the two indexing-dependent waits below get
-    // 60 minutes each and this ceiling covers setup plus the slowest settle with margin.
+    // Allow each indexing wait 60 minutes because a 2,000-recipient block can take 25 to 45
+    // minutes and may be rolled back for retry; include setup and settlement margin.
     const INDEXED_WAIT_MS = 3_600_000;
     test.setTimeout(6_000_000);
 
@@ -189,9 +212,13 @@ test.describe('large multi-send on regtest', () => {
         const options = proofOptions(report);
         const generated = await generatedCsv(api.generate, options);
         const csv = plantDuplicate(generated);
+        const merged = mergedPlant(generated);
+        const mintXchainTotal = mintFor(merged);
         const wallet = fundedImport();
         let sender;
         let senderBefore;
+        let trace;
+        const readExplorer = (route) => explorerJson(route, { allowErrorBody: true });
 
         await test.step('import a funded wallet and mint the list balance', async () => {
             await fundAddress(wallet.address, FUNDING_BTC);
@@ -202,13 +229,13 @@ test.describe('large multi-send on regtest', () => {
                 .toBe(wallet.address);
             for (
                 let minted = Number(GAS_ISSUE.MAX_MINT);
-                minted <= MINT_XCHAIN;
+                minted <= mintXchainTotal;
                 minted += Number(GAS_ISSUE.MAX_MINT)
             ) {
                 await mintXchain(page, GAS_ISSUE.MAX_MINT);
                 await waitForTokenBalance(sender, 'XCHAIN', minted);
             }
-            await waitForTokenBalance(sender, 'XCHAIN', MINT_XCHAIN);
+            await waitForTokenBalance(sender, 'XCHAIN', mintXchainTotal);
             await page.reload();
             await unlockAfterReload(page, WALLET_UNLOCK);
         });
@@ -223,21 +250,24 @@ test.describe('large multi-send on regtest', () => {
             });
 
             const main = page.getByRole('main');
-            await expect(main).toContainText('2,001', { timeout: 30_000 });
+            await expect(main).toContainText((ROW_COUNT + 1).toLocaleString('en-US'), { timeout: 30_000 });
             const merge = main.getByRole('button', { name: /^Merge duplicates$/i });
             await expect(merge).toBeEnabled();
             await merge.click();
-            await expect(main).toContainText('2,000');
+            await expect(main).toContainText(ROWS_TEXT);
             await expect(async () => {
                 expect(await merge.count() === 0 || await merge.isDisabled()).toBe(true);
             }).toPass({ timeout: 15_000 });
             await main.getByRole('button', { name: 'Continue', exact: true }).click();
         });
 
+        trace = traceLargeSend(page);
+        page.once('close', () => trace.stop());
+
         await test.step('approve once and reload while the job is running', async () => {
             const sendDialog = page.getByRole('dialog', { name: /^Confirm Large Send$/i });
             await expect(sendDialog).toBeVisible({ timeout: 60_000 });
-            await expect(sendDialog).toContainText('2,000');
+            await expect(sendDialog).toContainText(ROWS_TEXT);
             let release;
             const held = new Promise((resolve) => { release = resolve; });
             let broadcastSeen = false;
@@ -275,22 +305,41 @@ test.describe('large multi-send on regtest', () => {
             await expect(page.getByRole('dialog', { name: /^Confirm Large Send$/i })).toHaveCount(0);
             const done = main.getByText(/^Every batch is done\.$/);
             const stopped = main.getByRole('alert').filter({ hasText: 'Large Send Stopped' });
-            await expect(done.or(stopped), 'the resumed Large Send neither completed nor showed why it stopped')
-                .toBeVisible({ timeout: INDEXED_WAIT_MS });
-            if (await stopped.isVisible()) {
-                throw new Error((await stopped.innerText()).trim());
+            try {
+                await expect(done.or(stopped), 'the resumed Large Send neither completed nor showed why it stopped')
+                    .toBeVisible({ timeout: INDEXED_WAIT_MS });
+                if (await stopped.isVisible()) {
+                    throw new Error((await stopped.innerText()).trim());
+                }
+                await expect(done).toBeVisible({ timeout: INDEXED_WAIT_MS });
+            } finally {
+                console.log(`[large-send] terminal screen: ${await trace.ui()}`);
+                console.log(`[large-send] broadcast txids: ${trace.txids().join(' ') || 'none'}`);
+                for (const line of await indexerVerdicts(trace.txids(), readExplorer)) {
+                    console.log(`[large-send] indexer ${line}`);
+                }
             }
-            await expect(done).toBeVisible({ timeout: INDEXED_WAIT_MS });
         });
 
         await test.step('the proof reconcile reports every generated recipient credited once', async () => {
-            const txids = await page.getByRole('main').locator('a[href*="tx"]')
-                .evaluateAll((links) => links.map((link) => (
-                    link.href.match(/[0-9a-f]{64}/i)?.[0] || link.textContent?.trim()
-                )).filter(Boolean));
-            const merged = mergedPlant(generated);
+            // Read carriers from traced broadcasts because the finished screen had no regtest links;
+            // tie each carrier to recipients through the indexer's legs.
+            const txids = trace.txids();
             const [lastAddress, lastAmount] = merged.trim().split(/\r?\n/).at(-1).split(',');
             await waitForTokenBalance(lastAddress.trim(), 'XCHAIN', Number(lastAmount), INDEXED_WAIT_MS);
+            const tally = await carrierTally(txids, readExplorer, csvRows(merged));
+            for (const carrier of tally.carriers) {
+                console.log(`[large-send] carrier ${carrier.txid} block=${carrier.block} action=${carrier.action} `
+                    + `legs=${carrier.legs} valid=${carrier.valid} sum=${carrier.sum}`);
+                await writeFile(path.join(reportDir, `carrier-${process.pid}-${carrier.action}.json`),
+                    JSON.stringify(carrier.data));
+            }
+            console.log(`[large-send] carrier tally carriers=${tally.carriers.length} credited=${tally.credited} `
+                + `duplicates=${tally.duplicates.length} mismatched=${tally.mismatched.length} missing=${tally.missing.length}`);
+            expect(tally.duplicates.slice(0, 10), 'a recipient was paid by more than one carrier leg').toEqual([]);
+            expect(tally.mismatched.slice(0, 10), 'a carrier leg paid an amount the list did not hold').toEqual([]);
+            expect(tally.missing.slice(0, 10), 'a listed recipient was paid by no carrier').toEqual([]);
+            expect(tally.credited).toBe(ROW_COUNT);
             const result = await api.reconcile({
                 ...options,
                 csv: merged,
@@ -299,6 +348,9 @@ test.describe('large multi-send on regtest', () => {
                 tick: 'XCHAIN',
                 txids,
             });
+            console.log(`[large-send] reconcile recipients=${result?.recipients} credited_once=${result?.creditedOnce} `
+                + `failures=${result?.failures?.length} sender ${result?.senderBefore} -> ${result?.senderAfter} `
+                + `carriers=${tally.carriers.map((carrier) => carrier.txid).join(' ')}`);
             const text = await reportText(report, result);
             if (text) {
                 expect(text).toContain('large multisend regtest: PASS');
