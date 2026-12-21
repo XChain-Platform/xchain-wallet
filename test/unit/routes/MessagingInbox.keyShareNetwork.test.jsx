@@ -21,17 +21,19 @@ const BTC_TESTNET_COUNTERPARTY = 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx';
 const COMPOSED = Object.freeze({ psbt: 'aa00', encoding: 'psbt', version: 1 });
 
 // Expected names are written out, not derived, so a wrong helper cannot agree with itself.
+// Product screens name the coin only; a network kind label is banned outside settings.
 const NETWORKS = [
     ['bitcoin-mainnet', 'Bitcoin'],
-    ['bitcoin-testnet', 'Bitcoin testnet'],
-    ['bitcoin-regtest', 'Bitcoin regtest'],
+    ['bitcoin-testnet', 'Bitcoin'],
+    ['bitcoin-regtest', 'Bitcoin'],
     ['dogecoin-mainnet', 'Dogecoin'],
-    ['dogecoin-testnet', 'Dogecoin testnet'],
-    ['dogecoin-regtest', 'Dogecoin regtest'],
+    ['dogecoin-testnet', 'Dogecoin'],
+    ['dogecoin-regtest', 'Dogecoin'],
     ['litecoin-mainnet', 'Litecoin'],
-    ['litecoin-testnet', 'Litecoin testnet'],
-    ['litecoin-regtest', 'Litecoin regtest'],
+    ['litecoin-testnet', 'Litecoin'],
+    ['litecoin-regtest', 'Litecoin'],
 ];
+const NETWORK_LABEL_RE = /\b(?:regtest|testnet)\b|Not mainnet/i;
 
 beforeEach(() => {
     resetWalletModes();
@@ -139,9 +141,10 @@ describe('Share my key result names its network', () => {
 
         expect(calls).toHaveLength(1);
         expect(calls[0].broadcastChainId).toBe(chainId);
-        expect(utils.getByText(
+        const notice = utils.getByText(
             `Key shared on ${name}. They can now send you encrypted messages.`,
-        )).toBeTruthy();
+        );
+        expect(notice.textContent).not.toMatch(NETWORK_LABEL_RE);
     });
 
     it('names the network that carried the share, not the requester network', async () => {
@@ -150,7 +153,7 @@ describe('Share my key result names its network', () => {
 
         expect(calls[0]).toMatchObject({ chainId: 'bitcoin-testnet', broadcastChainId: 'dogecoin-testnet' });
         expect(utils.getByText(
-            'Key shared on Dogecoin testnet. They can now send you encrypted messages.',
+            'Key shared on Dogecoin. They can now send you encrypted messages.',
         )).toBeTruthy();
         expect(utils.container.textContent).not.toMatch(/Key shared on Bitcoin/);
     });

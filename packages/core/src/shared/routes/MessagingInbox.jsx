@@ -68,13 +68,9 @@ import '../../i18n/locales/en/components.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
-// Name a chain as the network pickers do: display name, plus the network kind off mainnet.
+// Name a chain by its coin display name; product screens never label the network kind.
 function networkName(chainId) {
-    const descriptor = chainRegistry.get(chainId);
-    if (!descriptor?.displayName) return chainId;
-    return descriptor.networkKind && descriptor.networkKind !== 'mainnet'
-        ? `${descriptor.displayName} ${descriptor.networkKind}`
-        : descriptor.displayName;
+    return chainRegistry.get(chainId)?.displayName || chainId;
 }
 
 /**
