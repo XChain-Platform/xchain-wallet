@@ -146,15 +146,15 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
 
     it('reads 0 available for a token sitting at its supply cap', async () => {
         mountMint();
-        expect(await screen.findByText(/0 S18PROBE available to mint/)).toBeInTheDocument();
+        expect(await screen.findByText(/^0 available to mint/)).toBeInTheDocument();
         // The old, wrong number must be nowhere on the screen.
-        expect(screen.queryByText(/5,000 S18PROBE available/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/5,000 available/)).not.toBeInTheDocument();
         expect(document.body.textContent).not.toMatch(/regtest|testnet|Not mainnet/i);
     });
 
     it('offers no Max at the cap, so it can\'t fill a rejectable amount', async () => {
         mountMint();
-        await screen.findByText(/0 S18PROBE available to mint/);
+        await screen.findByText(/^0 available to mint/);
         // Max stays in the field but inert: a live Max here would drop the
         // whole supply into the field.
         const max = screen.getByRole('button', { name: /max available/i });
@@ -165,19 +165,19 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
 
     it('quotes the remaining headroom when the token is below its cap', async () => {
         mountMint({ totalSupply: '1200' });
-        expect(await screen.findByText(/3,800 S18PROBE available to mint/)).toBeInTheDocument();
+        expect(await screen.findByText(/^3,800 available to mint/)).toBeInTheDocument();
     });
 
     it('Max fills the headroom, not the balance', async () => {
         mountMint({ totalSupply: '1200' });
-        await screen.findByText(/3,800 S18PROBE available to mint/);
+        await screen.findByText(/^3,800 available to mint/);
         fireEvent.click(screen.getByRole('button', { name: /max available/i }));
         await waitFor(async () => expect((await amountField()).value).toBe('3,800'));
     });
 
     it('lets the per-transaction MAX_MINT bind when it\'s the smaller cap', async () => {
         mountMint({ totalSupply: '1200', mintMax: '100' });
-        expect(await screen.findByText(/100 S18PROBE available to mint/)).toBeInTheDocument();
+        expect(await screen.findByText(/^100 available to mint/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /max available/i }));
         await waitFor(async () => expect((await amountField()).value).toBe('100'));
     });
@@ -189,7 +189,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
             mintAddressMax: '100',
             mintedAmount: '60',
         });
-        expect(await screen.findByText(/40 S18PROBE available to mint/)).toBeInTheDocument();
+        expect(await screen.findByText(/^40 available to mint/)).toBeInTheDocument();
         expect(screen.getByText(/40 left for this address/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /max available/i }));
         await waitFor(async () => expect((await amountField()).value).toBe('40'));
@@ -214,7 +214,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
         ['address room', { totalSupply: '2500', mintMax: '73', mintAddressMax: '400', mintedAmount: '389' }, '11'],
     ])('Max fills the smallest of three set caps when %s binds', async (_name, caps, expected) => {
         mountMint(caps);
-        expect(await screen.findByText(new RegExp(`^${expected} S18PROBE available to mint`)))
+        expect(await screen.findByText(new RegExp(`^${expected} available to mint`)))
             .toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /max available/i }));
         await waitFor(async () => expect((await amountField()).value).toBe(expected));
@@ -229,7 +229,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
             mintedAmount: '2.87654321',
             divisibility: 8,
         });
-        expect(await screen.findByText(/^0\.12345679 S18PROBE available to mint/)).toBeInTheDocument();
+        expect(await screen.findByText(/^0\.12345679 available to mint/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /max available/i }));
         await waitFor(async () => expect((await amountField()).value).toBe('0.12345679'));
     });
@@ -242,14 +242,14 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
             mintAddressMax: '100',
             mintedRead: () => new Promise((resolve) => { finishRead = resolve; }),
         });
-        await screen.findByText(/500 S18PROBE available to mint/);
+        await screen.findByText(/^500 available to mint/);
         const max = screen.getByRole('button', { name: /max available/i });
         expect(max).toBeDisabled();
         fireEvent.click(max);
         expect((await amountField()).value).toBe('');
 
         finishRead({ amount: '63' });
-        expect(await screen.findByText(/^37 S18PROBE available to mint/)).toBeInTheDocument();
+        expect(await screen.findByText(/^37 available to mint/)).toBeInTheDocument();
         await waitFor(() => expect(screen.getByRole('button', { name: /max available/i })).toBeEnabled());
         fireEvent.click(screen.getByRole('button', { name: /max available/i }));
         await waitFor(async () => expect((await amountField()).value).toBe('37'));
@@ -262,7 +262,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
             mintAddressMax: '100',
             mintedError: new Error('explorer unavailable'),
         });
-        expect(await screen.findByText(/100 S18PROBE available to mint/)).toBeInTheDocument();
+        expect(await screen.findByText(/^100 available to mint/)).toBeInTheDocument();
         expect(screen.getByText(/100 per address in total/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /max available/i }));
         await waitFor(async () => expect((await amountField()).value).toBe('100'));
@@ -275,7 +275,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
             mintAddressMax: '100',
             mintedPending: true,
         });
-        expect(await screen.findByText(/500 S18PROBE available to mint/)).toBeInTheDocument();
+        expect(await screen.findByText(/^500 available to mint/)).toBeInTheDocument();
         expect(screen.getByText(/100 per address in total \(mint history loading\)/))
             .toBeInTheDocument();
         expect(screen.getByRole('button', { name: /max available/i })).toBeDisabled();
@@ -289,7 +289,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
 
     it('blocks an over-mint at the form, before any composing or signing', async () => {
         const messaging = mountMint();
-        await screen.findByText(/0 S18PROBE available to mint/);
+        await screen.findByText(/^0 available to mint/);
         fireEvent.change(await amountField(), { target: { value: '5000' } });
         fireEvent.click(submitButton());
         expect(await screen.findByRole('alert'))
@@ -299,17 +299,17 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
 
     it('names the amount that would still fit when there is some headroom', async () => {
         const messaging = mountMint({ totalSupply: '1200' });
-        await screen.findByText(/3,800 S18PROBE available to mint/);
+        await screen.findByText(/^3,800 available to mint/);
         fireEvent.change(await amountField(), { target: { value: '4000' } });
         fireEvent.click(submitButton());
         expect(await screen.findByRole('alert'))
-            .toHaveTextContent('Only 3,800 S18PROBE can still be minted.');
+            .toHaveTextContent('Only 3,800 can still be minted.');
         expect(messaging.composeForConfirm).not.toHaveBeenCalled();
     });
 
     it('keeps an indivisible mint out of review when the amount has decimals', async () => {
         const messaging = mountMint({ totalSupply: '1200' });
-        await screen.findByText(/3,800 S18PROBE available to mint/);
+        await screen.findByText(/^3,800 available to mint/);
         // The field knows the token's precision, so it refuses the fraction
         // as it is typed (U61) and the stored amount never takes it.
         fireEvent.change(await amountField(), { target: { value: '1.5' } });
@@ -321,7 +321,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
 
     it('rejects a malformed optional destination before composing', async () => {
         const messaging = mountMint({ totalSupply: '1200' });
-        await screen.findByText(/3,800 S18PROBE available to mint/);
+        await screen.findByText(/^3,800 available to mint/);
         fireEvent.change(await amountField(), { target: { value: '10' } });
         fireEvent.change(screen.getByLabelText('Destination'), {
             target: { value: 'not-an-address' },
@@ -335,7 +335,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
 
     it('lets a mint the headroom covers through to composing', async () => {
         const messaging = mountMint({ totalSupply: '1200' });
-        await screen.findByText(/3,800 S18PROBE available to mint/);
+        await screen.findByText(/^3,800 available to mint/);
         fireEvent.change(await amountField(), { target: { value: '3800' } });
         fireEvent.click(submitButton());
         await waitFor(() => expect(messaging.composeForConfirm).toHaveBeenCalled());
@@ -384,7 +384,7 @@ describe('MintForm sizes off mint headroom, not holdings', () => {
         'dogecoin-mainnet',
     ])('offers no protocol-fee control or native fee output on %s', async (chainId) => {
         const messaging = mountMint({ chainId, totalSupply: '1200' });
-        await screen.findByText(/3,800 S18PROBE available to mint/);
+        await screen.findByText(/^3,800 available to mint/);
         expect(screen.queryByLabelText(/protocol fee/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/protocol fee/i)).not.toBeInTheDocument();
         fireEvent.change(await amountField(), { target: { value: '10' } });

@@ -97,7 +97,7 @@ describe('route field help tips', () => {
         mount(MintForm, {
             walletId: 'wallet-1', initialChainId: CHAIN, initialTick: 'HELP', onBack() {},
         });
-        await screen.findByText(/500 HELP available to mint/);
+        await screen.findByText(/^500 available to mint/);
 
         await expectHelp({
             buttonName: 'About Amount (HELP)',

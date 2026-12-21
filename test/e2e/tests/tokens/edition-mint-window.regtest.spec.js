@@ -567,7 +567,7 @@ test.describe(`limited-edition mint window on ${REGTEST_CHAIN_LABEL}`, () => {
             // and the network refuses. Either way nothing is sent.
             expect(footer, 'the amount field says nothing about the per-address cap')
                 .toMatch(new RegExp('This address has reached its per-address cap'
-                    + `|${PER_TX} ${TICK} available to mint, ${PER_ADDRESS} per address in total`));
+                    + `|${PER_TX} available to mint, ${PER_ADDRESS} per address in total`));
 
             // Which side answers depends on whether the history read landed
             // before the tap, so the branch follows the screen, not the footer.

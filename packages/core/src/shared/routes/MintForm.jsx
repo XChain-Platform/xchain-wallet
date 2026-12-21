@@ -547,7 +547,7 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
             setFormError(addressRoom === '0'
                 ? t('screen.MintForm.addressCapReached', {}, 'This address has reached its per-address cap.')
                 : (Number(headroom) > 0
-                    ? t('screen.MintForm.onlyAmountCanBeMinted', { amount: formatWithThousands(headroom), tick: TICK }, 'Only {amount} {tick} can still be minted.')
+                    ? t('screen.MintForm.onlyAmountLeftToMint', { amount: formatWithThousands(headroom) }, 'Only {amount} can still be minted.')
                     : t('screen.MintForm.supplyCapReached', { tick: TICK }, '{tick} is at its supply cap - no more can be minted.')));
             return;
         }
@@ -930,20 +930,21 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
     if (!mintBalanceText && addressRoom === '0') {
         mintBalanceText = t('screen.MintForm.addressCapReached', {}, 'This address has reached its per-address cap.');
     } else if (!mintBalanceText && headroom !== null && ticker) {
+        // Quote the number alone: the Amount label already names the unit,
+        // and a numeric ticker beside it reads as a second number.
         const balanceVars = {
             amount: formatWithThousands(headroom),
-            tick: String(ticker),
             cap: addressCap == null ? '' : formatWithThousands(addressCap),
             addressRoom: addressRoom == null ? '' : formatWithThousands(addressRoom),
         };
         if (addressMintStatus === 'loading') {
-            mintBalanceText = t('screen.MintForm.availableWithHistoryLoading', { amount: balanceVars.amount, tick: balanceVars.tick, cap: balanceVars.cap }, '{amount} {tick} available to mint, {cap} per address in total (mint history loading)');
+            mintBalanceText = t('screen.MintForm.availableWithHistoryLoading', { amount: balanceVars.amount, cap: balanceVars.cap }, '{amount} available to mint, {cap} per address in total (mint history loading)');
         } else if (addressMintStatus === 'loaded') {
-            mintBalanceText = t('screen.MintForm.availableWithAddressRoom', { amount: balanceVars.amount, tick: balanceVars.tick, addressRoom: balanceVars.addressRoom }, '{amount} {tick} available to mint, {addressRoom} left for this address');
+            mintBalanceText = t('screen.MintForm.availableWithAddressRoom', { amount: balanceVars.amount, addressRoom: balanceVars.addressRoom }, '{amount} available to mint, {addressRoom} left for this address');
         } else if (addressMintStatus === 'failed') {
-            mintBalanceText = t('screen.MintForm.availableWithAddressCap', { amount: balanceVars.amount, tick: balanceVars.tick, cap: balanceVars.cap }, '{amount} {tick} available to mint, {cap} per address in total');
+            mintBalanceText = t('screen.MintForm.availableWithAddressCap', { amount: balanceVars.amount, cap: balanceVars.cap }, '{amount} available to mint, {cap} per address in total');
         } else {
-            mintBalanceText = t('screen.MintForm.availableToMint', { amount: balanceVars.amount, tick: balanceVars.tick }, '{amount} {tick} available to mint');
+            mintBalanceText = t('screen.MintForm.availableToMint', { amount: balanceVars.amount }, '{amount} available to mint');
         }
     } else if (!mintBalanceText && addressMintStatus === 'loading') {
         mintBalanceText = t('screen.MintForm.addressCapHistoryLoading', { cap: formatWithThousands(addressCap) }, '{cap} per address in total (mint history loading)');
