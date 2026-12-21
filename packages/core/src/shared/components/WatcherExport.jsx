@@ -18,7 +18,7 @@
 
 import { useMemo, useState } from 'react';
 import { AnimatedQrFrames, Icon, IconSelect, StatusMessage } from '../../ui/index.js';
-import { Button } from '../../ui/index.js';
+import { Button, Tabs } from '../../ui/index.js';
 import { CopyButton, Textarea } from '../../ui/index.js';
 import { AddressText } from '../../ui/index.js';
 import { encodeXcwChunks } from '../../uri/psbtQr.js';
@@ -57,6 +57,7 @@ function WatcherBundleExport({
         nativeTicker: tickerForDescriptor(descriptor),
         settings,
     });
+    const separate = handoffFormat === 'separate';
     return (
         <div className={styles.body}>
             <FromSection
@@ -75,6 +76,16 @@ function WatcherBundleExport({
                 icon={Icon.UploadIcon}
                 defaultOpen
             >
+                {separate ? (
+                    <Tabs
+                        value={bundlePhase}
+                        onChange={setBundlePhase}
+                        items={[
+                            { id: 'commit', label: t('screen.WatcherExport.commitPhase', undefined, 'Commit'), icon: <Icon.LockIcon /> },
+                            { id: 'reveal', label: t('screen.WatcherExport.revealPhase', undefined, 'Reveal'), icon: <Icon.UnlockIcon /> },
+                        ]}
+                    />
+                ) : null}
                 <WatcherBundleSummary bundle={result.bundle} />
                 {exportFrames && exportFrames.error ? (
                     <StatusMessage variant="error">{exportFrames.error}</StatusMessage>
@@ -86,9 +97,13 @@ function WatcherBundleExport({
                     />
                 ) : null}
                 <div className={styles.bundleActions}>
+                    {/* Copy the selected phase PSBT in Two PSBTs mode, the whole bundle otherwise. */}
                     <CopyButton
-                        value={bundleText}
-                        label={t('screen.WatcherExport.copyBundle', undefined, 'Copy Bundle')}
+                        key={separate ? bundlePhase : 'bundle'}
+                        value={separate ? exportValue : bundleText}
+                        label={separate
+                            ? t('components.watcherResultPanel.copyHex', undefined, 'Copy Code')
+                            : t('screen.WatcherExport.copyBundle', undefined, 'Copy Bundle')}
                         appearance="outlined"
                     />
                     <Button
