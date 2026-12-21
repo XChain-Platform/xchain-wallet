@@ -736,6 +736,16 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     }, [pollClosedUnderCast]);
     const showCast = stage === 'cast' && !pollClosedUnderCast;
 
+    // Return to the poll on Done when embedded, since the panel has no route
+    // to pop; go back when the poll page is its own route.
+    function finishVote() {
+        if (!embedded) { onBack(); return; }
+        setResult(null);
+        setFormError(null);
+        setEditingBallot(false);
+        setStage('view'); // i18n-ignore: internal stage identifier
+    }
+
     const header = (
         // i18n-ignore: internal stage identifiers control navigation
         <PageHeader
@@ -797,10 +807,10 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         // pipeline resolves that case rather than throwing, so without this
         // branch the done screen below reports it as a completed action.
         if (result?.queued) {
-            return wrap(<ResultScreen state="signed-not-broadcast" onDone={onBack} unsaved={result.unsaved} />);
+            return wrap(<ResultScreen state="signed-not-broadcast" onDone={finishVote} unsaved={result.unsaved} />);
         }
         if (result?.psbtHex && !txid) {
-            return wrap(<ResultScreen state="unsigned" result={result} onBuildAnother={() => setStage('view')} onDone={onBack} />); // i18n-ignore: internal stage identifier
+            return wrap(<ResultScreen state="unsigned" result={result} onBuildAnother={() => setStage('view')} onDone={finishVote} />); // i18n-ignore: internal stage identifier
         }
         return wrap(
             <ListPage>
@@ -811,7 +821,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                     <dt className={styles.detailsLabel}>{t('send.txid', undefined, 'Transaction ID')}</dt>
                     <dd className={styles.detailsValue}>{String(txid || t('governance.detail.notAvailable', undefined, 'n/a'))}</dd>
                 </dl>
-                <div className={styles.actions}><Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done')}</Button></div>
+                <div className={styles.actions}><Button variant="success" icon={<Icon.CheckIcon />} onClick={finishVote}>{t('common.done')}</Button></div>
             </ListPage>,
         );
     }
