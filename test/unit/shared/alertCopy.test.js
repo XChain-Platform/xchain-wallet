@@ -106,6 +106,35 @@ describe('every notification kind stays three short lines', () => {
     });
 });
 
+describe('dispenser stock alerts keep their state words whole', () => {
+    const escrow = (giveTick, dispensesLeft, title) => ({
+        kind: 'dispenser-escrow', title, body: '', data: { giveTick, dispensesLeft },
+    });
+
+    it('shows a hyphenated ticker and "running low" without an ellipsis', () => {
+        const copy = notificationToAlert(escrow('MESSAGE-ME', 1, 'MESSAGE-ME dispenser is running low'), 1);
+        expect(copy.title).toBe('MESSAGE-ME is running low');
+        expect(copy.message).toBe('Enough for 1 more buyer');
+        expectThreeShortLines(copy);
+    });
+
+    it('shortens a long ticker, never the state words', () => {
+        const low = compactNotification(escrow(LONG, 2, `${LONG} dispenser is running low`));
+        expect(low.title).toMatch(/… is running low$/);
+        expectThreeShortLines(low);
+        const empty = compactNotification(escrow(LONG, 0, `${LONG} dispenser is empty`));
+        expect(empty.title).toMatch(/… is empty$/);
+        expect(empty.message).toBe('Top it up to resume sales');
+        expectThreeShortLines(empty);
+    });
+
+    it('keeps the old title for a stored payload that carries no ticker', () => {
+        const copy = compactNotification({ kind: 'dispenser-escrow', title: 'ALIGHT dispenser is empty', body: '' });
+        expect(copy.title).toBe('ALIGHT dispenser is empty');
+        expect(copy.message).toBe('Top it up to resume sales');
+    });
+});
+
 describe('wallet-derived alerts stay three short lines', () => {
     it('unread messages (one, many, and a huge count), migration and legacy format', () => {
         const handlers = { onMessaging: noop, onMigrateToBip39: noop };

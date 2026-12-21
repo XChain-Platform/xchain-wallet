@@ -52,6 +52,12 @@ function firstSentence(text) {
     return (match ? match[0] : value).replace(/[.!?]+$/, '');
 }
 
+/** A `{tick}` title inside the title budget, shortening only the ticker so the rest reads whole. */
+function tickTitle(tick, render) {
+    const room = ALERT_TITLE_MAX - render('').length;
+    return render(clip(tick, Math.max(1, room)));
+}
+
 /** The copy as the row stores it: every line inside its budget. */
 function fit({ label, title, message }) {
     return {
@@ -155,10 +161,15 @@ export function compactNotification(payload) {
         }
         case 'dispenser-escrow': {
             const left = Number(data.dispensesLeft);
-            const empty = /is empty$/.test(title);
+            const tick = String(data.giveTick || '').trim();
+            const empty = tick && data.dispensesLeft != null ? left === 0 : /is empty$/.test(title);
             return fit({
                 label: t("screen.actionDisplayLabel.DISPENSER", {}, "Dispenser"),
-                title,
+                title: tick
+                    ? tickTitle(tick, empty
+                        ? (value) => t('screen.alertCopy.tickIsEmpty', { tick: value }, '{tick} is empty')
+                        : (value) => t('screen.alertCopy.tickRunningLow', { tick: value }, '{tick} is running low'))
+                    : title,
                 message: empty
                     ? t('screen.alertCopy.topUpToResume', {}, 'Top it up to resume sales')
                     : Number.isFinite(left)

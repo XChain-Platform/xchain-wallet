@@ -61,7 +61,7 @@ describe('watchers stopped while a read is pending', () => {
             getActiveAddresses: ADDRESSES,
             getSdkForChain: () => ({
                 getDispensers: async () => ({
-                    data: [{ action_index: '2592', status: 'valid', give_amount: '10', give_tick: 'XCHAIN' }],
+                    data: [{ action_index: '2592', status: 'valid', give_amount: '10', give_escrow: '1000', give_tick: 'XCHAIN' }],
                 }),
                 getAction: async () => {
                     pending.reached = true;
@@ -209,7 +209,7 @@ describe('watchers stopped mid-poll keep the stored seen-state', () => {
             return true;
         });
         const rows = ['1', '2'].map((index) => ({
-            action_index: index, status: 'valid', give_amount: '10', give_tick: 'XCHAIN',
+            action_index: index, status: 'valid', give_amount: '10', give_escrow: '1000', give_tick: 'XCHAIN',
         }));
         const watcher = new DispenserEscrowWatcher({
             getActiveAddresses: ADDRESSES,

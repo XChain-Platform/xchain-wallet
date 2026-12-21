@@ -93,6 +93,7 @@ describe('DispenserEscrowWatcher limits and malformed detail', () => {
             action_index: String(26 - index),
             status: 'valid',
             give_amount: '10',
+            give_escrow: '1000',
             give_tick: 'TOK',
         }));
         const sdk = {

@@ -29,8 +29,9 @@ function makeSdk(rows, details) {
     };
 }
 
+// give_escrow is the stock the dispenser was created with (100 fills here).
 const listing = (over = {}) => ({
-    action_index: '2592', status: 'valid', give_amount: '10', give_tick: 'XCHAIN', ...over,
+    action_index: '2592', status: 'valid', give_amount: '10', give_escrow: '1000', give_tick: 'XCHAIN', ...over,
 });
 const detail = (giveRemaining, status = 'open') => ({
     state: { give_remaining: String(giveRemaining), status },
@@ -186,6 +187,96 @@ describe('DispenserEscrowWatcher', () => {
         // Only the refill form can state where the operator stands against the
         // 5-refill / 6,000 lifetime ceiling, so the alert must not imply one.
         expect(n.body).not.toMatch(/you can refill|refill is available|will be accepted/i);
+    });
+
+    describe('only after the dispenser has sold down from a larger stock', () => {
+        it('stays quiet on a dispenser just created with one unit', async () => {
+            const row = listing({ give_tick: 'MESSAGE-ME', give_amount: '1', give_escrow: '1' });
+            const { watcher, notify } = makeWatcher(makeSdk([row], { 2592: detail(1) }));
+            await watcher.pollOnce();
+            await watcher.pollOnce();
+            expect(notify).not.toHaveBeenCalled();
+        });
+
+        it('stays quiet when the starting stock was already within the low threshold', async () => {
+            // Created with 3 fills, one sold: 2 left, but it never held more than 3.
+            const { watcher, notify } = makeWatcher(makeSdk([listing({ give_escrow: '30' })], { 2592: detail(20) }));
+            await watcher.pollOnce();
+            expect(notify).not.toHaveBeenCalled();
+        });
+
+        it('announces once a larger stock sells down to the last few', async () => {
+            const details = { 2592: detail(1000) };
+            const { watcher, notify } = makeWatcher(makeSdk([listing()], details));
+            await watcher.pollOnce();
+            expect(notify).not.toHaveBeenCalled();
+            details['2592'] = detail(10);       // 1 fill left of 100
+            await watcher.pollOnce();
+            expect(notify).toHaveBeenCalledTimes(1);
+            expect(notify.mock.calls[0][0].data.dispensesLeft).toBe(1);
+        });
+
+        it('announces a small dispenser that was refilled above the threshold and sold down again', async () => {
+            const details = { 2592: detail(5000) };
+            const { watcher, notify } = makeWatcher(makeSdk([listing({ give_escrow: '10' })], details));
+            await watcher.pollOnce();           // refilled to 500 fills
+            details['2592'] = detail(20);       // sold down to 2
+            await watcher.pollOnce();
+            expect(notify).toHaveBeenCalledTimes(1);
+        });
+
+        it('remembers a refill seen before a restart', async () => {
+            const details = { 2592: detail(5000) };
+            const sdk = makeSdk([listing({ give_escrow: '10' })], details);
+            let stored = null;
+            const persist = { loadSeen: async () => stored, saveSeen: async (s) => { stored = s; } };
+            const first = makeWatcher(sdk, persist);
+            await first.watcher.pollOnce();
+            first.watcher.stop();
+            details['2592'] = detail(20);
+            const second = makeWatcher(sdk, persist);
+            await second.watcher.pollOnce();
+            expect(second.notify).toHaveBeenCalledTimes(1);
+        });
+
+        it('without a reported starting stock, waits until it has seen the dispenser above the threshold', async () => {
+            const details = { 2592: detail(20) };
+            const { watcher, notify } = makeWatcher(makeSdk([listing({ give_escrow: undefined })], details));
+            await watcher.pollOnce();
+            expect(notify).not.toHaveBeenCalled();
+            details['2592'] = detail(1000);
+            await watcher.pollOnce();
+            details['2592'] = detail(20);
+            await watcher.pollOnce();
+            expect(notify).toHaveBeenCalledTimes(1);
+        });
+
+        it('stores nothing for a dispenser that started large and is still well stocked', async () => {
+            const saveSeen = vi.fn();
+            const { watcher } = makeWatcher(makeSdk([listing()], { 2592: detail(1000) }), { saveSeen });
+            await watcher.pollOnce();
+            expect(saveSeen).not.toHaveBeenCalled();
+        });
+
+        it('forgets a refill sighting once the dispenser closes', async () => {
+            const details = { 2592: detail(5000) };
+            let stored = null;
+            const { watcher } = makeWatcher(makeSdk([listing({ give_escrow: '10' })], details), {
+                saveSeen: async (s) => { stored = s; },
+            });
+            await watcher.pollOnce();
+            expect(stored['bitcoin-regtest']).toEqual(['2592:stocked']);
+            details['2592'] = detail(0, 'closed');
+            await watcher.pollOnce();
+            expect(stored['bitcoin-regtest']).toEqual([]);
+        });
+
+        it('still says "empty" for a small dispenser that sold out but stays open', async () => {
+            const { watcher, notify } = makeWatcher(makeSdk([listing({ give_escrow: '10' })], { 2592: detail(0) }));
+            await watcher.pollOnce();
+            expect(notify).toHaveBeenCalledTimes(1);
+            expect(notify.mock.calls[0][0].title).toContain('empty');
+        });
     });
 
     it('requires its dependencies', () => {

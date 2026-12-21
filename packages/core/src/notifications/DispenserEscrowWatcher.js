@@ -30,6 +30,9 @@
 // the lowest-indexed ones checked this tick and the rest next tick, and the
 // cap is logged rather than silently truncating.
 //
+// Warn "running low" only after a sell-down: the dispenser held more than the threshold
+// at creation (`give_escrow`) or at a refill a tick saw (kept as `actionIndex:stocked`).
+//
 // RE-ANNOUNCES ON A FURTHER DROP. The notify-once key carries the bucket the
 // dispenser is in (`low` or `empty`), so a dispenser that slides from 3 left to
 // 0 announces again. Keying on the id alone would say "running low" once and
@@ -263,7 +266,14 @@ export class DispenserEscrowWatcher {
                 // A dispenser that gives nothing per dispense has no "how many
                 // left" to compute; skip rather than divide by zero.
                 if (compareDecimalStrings(giveAmount, '0') !== 1) continue;
-                candidates.set(actionIndex, { actionIndex, giveAmount, giveTick: row.give_tick || '' });
+                const startText = row.give_escrow == null ? null
+                    : decimalQuotientFloor(String(row.give_escrow), giveAmount);
+                candidates.set(actionIndex, {
+                    actionIndex,
+                    giveAmount,
+                    giveTick: row.give_tick || '',
+                    startDispenses: startText === null ? null : BigInt(startText),
+                });
             }
         }
         if (candidates.size === 0) return false;
@@ -278,6 +288,10 @@ export class DispenserEscrowWatcher {
             );
         }
 
+        const before = this._seen.get(chainId) || new Set();
+        const threshold = BigInt(this._lowDispenses);
+        const sighted = new Set();
+        const closed = new Set();
         const low = (await mapWithConcurrency(budget, READ_CONCURRENCY, async (d) => {
             try {
                 const detail = await explorerReadOnce(
@@ -287,12 +301,19 @@ export class DispenserEscrowWatcher {
                     EXPLORER_BACKGROUND_REQUEST,
                 );
                 const state = detail && typeof detail === 'object' ? detail.state : null;
+                if (state && state.status != null && String(state.status) !== 'open') closed.add(d.actionIndex);
                 if (!state || String(state.status) !== 'open') return null;
                 const remaining = String(state.give_remaining ?? '');
                 const dispensesLeftText = decimalQuotientFloor(remaining, d.giveAmount);
                 if (dispensesLeftText === null) return null;
-                if (BigInt(dispensesLeftText) > BigInt(this._lowDispenses)) return null;
+                const startedLarge = d.startDispenses !== null && d.startDispenses > threshold;
+                // Remember a small-start dispenser seen above the threshold, so a refilled one warns later.
+                if (BigInt(dispensesLeftText) > threshold) {
+                    if (!startedLarge) sighted.add(d.actionIndex);
+                    return null;
+                }
                 const dispensesLeft = Number(dispensesLeftText);
+                if (dispensesLeft > 0 && !startedLarge && !before.has(`${d.actionIndex}:stocked`)) return null;
                 return {
                     ...d,
                     remaining,
@@ -304,23 +325,33 @@ export class DispenserEscrowWatcher {
                 return null;
             }
         })).filter(Boolean);
+        // A lock during the reads cleared the seen-state; writing into it would restore the old one.
+        if (generation !== this._generation) return false;
 
         const seen = this._seen.get(chainId) || new Set();
+        let changed = false;
+        for (const id of sighted) {
+            if (!seen.has(`${id}:stocked`)) { seen.add(`${id}:stocked`); changed = true; }
+        }
         // Prune keys whose dispenser is no longer low (a refill landed), so the
-        // next drop announces again.
+        // next drop announces again; a stocked key goes once the dispenser closes or leaves the listing.
         const liveKeys = new Set(low.map((d) => `${d.actionIndex}:${d.bucket}`));
         const stillLow = new Set(low.map((d) => d.actionIndex));
-        let changed = false;
         for (const key of seen) {
-            const id = key.split(':')[0];
-            if (!liveKeys.has(key) && !stillLow.has(id)) { seen.delete(key); changed = true; }
+            const [id, bucket] = key.split(':');
+            const keep = bucket === 'stocked'
+                ? candidates.has(id) && !closed.has(id)
+                : (liveKeys.has(key) || stillLow.has(id));
+            if (!keep) { seen.delete(key); changed = true; }
         }
 
         const fresh = low.filter((d) => !seen.has(`${d.actionIndex}:${d.bucket}`));
         this._seen.set(chainId, seen);
+        let announced = 0;
+        for (const key of seen) if (!key.endsWith(':stocked')) announced += 1;
 
         for (const d of fresh) {
-            if (seen.size >= SEEN_CAP_PER_CHAIN) break;
+            if (announced >= SEEN_CAP_PER_CHAIN) break;
             if (generation !== this._generation) return changed;
             const empty = d.bucket === 'empty';
             try {
@@ -344,6 +375,7 @@ export class DispenserEscrowWatcher {
                 });
                 if (delivered !== false) {
                     seen.add(`${d.actionIndex}:${d.bucket}`);
+                    announced += 1;
                     changed = true;
                 }
             } catch (e) {
