@@ -30,6 +30,7 @@ import {
     isNetworkApprovalFinding,
     networkApprovalIsPartial,
     preflightCheckState,
+    uncoveredUnverified,
 } from './preflightCheckState.js';
 import { isHardPreflightFinding, preflightFindingKey } from './preflightFindingKey.js';
 import { errorText, unverifiedText, warningText } from './preflightFindingCopy.js';
@@ -771,7 +772,7 @@ export function confirmStatus({ report = null, applies = true, loading = false, 
         // The wallet's headline names which limits wait; the SDK's reason text
         // is report-reader wording, so it stays out of this note.
         const settlePoints = [{ key: 'settle-checks', text: t('confirmStandard.settleChecks.body'), place: 'lead' }];
-        uniqueHeadlines(report.unverified).forEach((text, i) => {
+        uniqueHeadlines(uncoveredUnverified(report)).forEach((text, i) => {
             settlePoints.push({ key: `settle-${i}`, text });
         });
         return {
@@ -834,7 +835,7 @@ export function confirmStatus({ report = null, applies = true, loading = false, 
             points.push({ key: 'partial', text: t('confirmStandard.warning.partialBody'), place: 'lead' });
         }
         if (report?.restricted) points.push({ key: 'restricted', text: t('confirmStandard.warning.restricted') });
-        uniqueHeadlines(Array.isArray(report?.unverified) ? report.unverified : []).forEach((text, i) => {
+        uniqueHeadlines(uncoveredUnverified(report)).forEach((text, i) => {
             points.push({ key: `unverified-${i}`, text });
         });
     }

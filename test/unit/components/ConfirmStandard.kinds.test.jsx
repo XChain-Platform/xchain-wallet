@@ -751,6 +751,20 @@ describe('Confirm Standard status notice and short warning', () => {
         }
     });
 
+    it('an approved ballot reads as checked, and its line stays off a list the approval covered', () => {
+        const ballot = { check: 'VOTE_STATE', reason: 'poll state, ballot validity, and vote weight resolve server-side; re-voting is legal (overwrite)' };
+        const ballotLine = 'Whether the poll is open, your ballot is valid, and how much your vote counts';
+        expect(confirmStatus({ report: { ...PASS, unverified: [ballot] } }).state).toBe('pass');
+        const beside = confirmStatus({ report: { ...PASS, unverified: [ballot, { check: 'BALANCE_LOOKUP', reason: 'timeout' }] } });
+        expect(beside.state).toBe('partial');
+        expect(beside.points.map((p) => p.text)).not.toContain(ballotLine);
+        expect(beside.points.map((p) => p.text)).toContain("Your token balance, which couldn't be read");
+        // A batch the network only partly judged keeps the ballot line.
+        const batch = confirmStatus({ report: { ...PARTIAL, unverified: [ballot] } });
+        expect(batch.state).toBe('partial');
+        expect(batch.points.map((p) => p.text)).toContain(ballotLine);
+    });
+
     it('owed oracle fees keep a settle-time-only report red', () => {
         const report = { ...PASS, unverified: [SETTLE_ONLY], findings: [...PASS.findings, { code: 'DRYRUN_ORACLE_FEES_OWED', severity: 'info', source: 'dryrun', message: 'owes 1 XCHAIN', data: {} }] };
         const status = confirmStatus({ report });

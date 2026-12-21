@@ -68,6 +68,22 @@ export function isSettleTimeUnverified(u) {
     return typeof u?.check === 'string' && SETTLE_TIME_UNVERIFIED_CHECKS.includes(u.check);
 }
 
+// Checks the SDK declares on every action of its kind that the indexer's dry-run judges
+// itself, so its full approval answers them. Matched by code; only beside a full approval.
+export const DRYRUN_JUDGED_UNVERIFIED_CHECKS = Object.freeze([
+    'VOTE_STATE',   // misc.js, every ballot: the dry-run runs the ballot handler; weight is set at close
+]);
+
+/**
+ * Whether an unverified entry is one the indexer's dry-run judges itself.
+ *
+ * @param {any} u
+ * @returns {boolean}
+ */
+export function isDryRunJudgedUnverified(u) {
+    return typeof u?.check === 'string' && DRYRUN_JUDGED_UNVERIFIED_CHECKS.includes(u.check);
+}
+
 /**
  * Whether a finding is the indexer's own valid verdict on this action.
  *
@@ -136,8 +152,28 @@ export function preflightCheckState(report) {
     if (approvals.some(networkApprovalIsPartial)) return S.PARTIAL;
     if (findings.some((f) => f?.code === DRYRUN_SUBCOMMAND_UNJUDGED)) return S.PARTIAL;
     if (report.restricted) return S.PARTIAL;
-    if (Array.isArray(report.unverified) && report.unverified.length > 0) {
-        return report.unverified.every(isSettleTimeUnverified) ? S.SETTLE_CHECKS : S.PARTIAL;
+    const open = uncoveredUnverified(report);
+    if (open.length > 0) {
+        return open.every(isSettleTimeUnverified) ? S.SETTLE_CHECKS : S.PARTIAL;
     }
     return S.PASS;
+}
+
+/**
+ * The unverified entries a report still leaves open: every entry, less the ones the
+ * indexer's dry-run judged itself when it approved all of the action without restriction.
+ *
+ * @param {any} report
+ * @returns {Array<any>}
+ */
+export function uncoveredUnverified(report) {
+    const unverified = Array.isArray(report?.unverified) ? report.unverified : [];
+    const findings = Array.isArray(report?.findings) ? report.findings : [];
+    const approvals = findings.filter(isNetworkApprovalFinding);
+    const fullApproval = approvals.length > 0
+        && report.verdict === 'pass'
+        && !report.restricted
+        && !approvals.some(networkApprovalIsPartial)
+        && !findings.some((f) => f?.code === DRYRUN_UNAVAILABLE || f?.code === DRYRUN_SUBCOMMAND_UNJUDGED);
+    return fullApproval ? unverified.filter((u) => !isDryRunJudgedUnverified(u)) : unverified;
 }
