@@ -326,6 +326,9 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
             });
 
             const build = async (tick, nativeFee) => {
+                // Remount the form through Home: a bundle result offers no Build Another,
+                // and reopening Issue token over a mounted result keeps that result.
+                await openPaletteCommand(watcherPhone, 'Home');
                 const main = await fillIssueForm(watcherPhone, tick, { nativeFee });
                 await main.getByRole('button', { name: 'Issue Token', exact: true }).click();
                 // The watcher review is the shared confirm screen; its
@@ -336,8 +339,16 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
                 const hex = watcherPhone.getByRole('textbox', { name: 'Unsigned transaction code' });
                 const bundleNotice = watcherPhone.getByTestId('result-screen-notice')
                     .filter({ hasText: 'Bundle ready for your signer' });
-                await expect(hex.or(bundleNotice), 'the watcher build produced no unsigned hand-off')
+                // Fail on the review's own refusal at once rather than waiting out the hand-off.
+                const refused = watcherPhone.getByTestId('confirm-error')
+                    .or(watcherPhone.getByTestId('confirm-notice'));
+                await expect(hex.or(bundleNotice).or(refused).first(),
+                    'the watcher build produced no unsigned hand-off and no refusal')
                     .toBeVisible({ timeout: 120_000 });
+                if (await refused.first().isVisible()) {
+                    const said = (await refused.first().innerText()).trim();
+                    throw new Error(`the watcher build of ${tick} was refused: ${said}`);
+                }
                 if (await bundleNotice.isVisible()) {
                     await expect(hex, 'the chunked watcher build offered only its commit transaction')
                         .toHaveCount(0);
@@ -378,13 +389,6 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
             // flag reached the wire.
             await fundForIssue(source, `${ISSUE_TICK}B`);
             const off = await build(`${ISSUE_TICK}A`, false);
-            // BACK VIA THE SCREEN'S OWN CONTROL, not the palette: re-selecting
-            // "Issue token" while the route is already mounted changes no state,
-            // so the form stays on its result screen and the second build never
-            // starts. Same shape as D-117 on the betting hub - a command for the
-            // route you are already on is a no-op - and here the wallet offers
-            // "Build another" precisely for this.
-            await watcherPhone.getByRole('button', { name: 'Build Another', exact: true }).click();
             const on = await build(`${ISSUE_TICK}B`, true);
 
             expect(off.bundle, 'the unflagged ISSUE did not export the chunked signing bundle').toBeTruthy();
