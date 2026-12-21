@@ -247,8 +247,7 @@ describe.skipIf(!installed)('Confirm status on the real pre-flight path', () => 
         expect(out.text).not.toMatch(/server-side|capability|_[A-Z]{3,}/);
     }, 30_000);
 
-    // A ballot the network approves: its dry-run ran the ballot handler (poll open,
-    // voter holds the poll token, ballot fits the poll), and weight is set at close.
+    // Read an approved ballot as checked: its dry-run ran the ballot handler, and weight is set at close.
     it.each(CHAINS)('a ballot on an open poll on %s reads as checked', async (chainId) => {
         const out = await confirmNotice(chainId, action('VOTE|1|653|0|'));
         expect(out.unverified).toEqual(['VOTE_STATE']);

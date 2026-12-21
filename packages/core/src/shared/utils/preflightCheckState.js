@@ -68,8 +68,7 @@ export function isSettleTimeUnverified(u) {
     return typeof u?.check === 'string' && SETTLE_TIME_UNVERIFIED_CHECKS.includes(u.check);
 }
 
-// Checks the SDK declares on every action of its kind that the indexer's dry-run judges
-// itself, so its full approval answers them. Matched by code; only beside a full approval.
+// Name the declared checks the indexer's dry-run judges itself, answered by its full approval.
 export const DRYRUN_JUDGED_UNVERIFIED_CHECKS = Object.freeze([
     'VOTE_STATE',   // misc.js, every ballot: the dry-run runs the ballot handler; weight is set at close
 ]);

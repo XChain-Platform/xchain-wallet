@@ -303,10 +303,7 @@ describe('preflightCheckState settle-time checks', () => {
     });
 });
 
-// The SDK declares VOTE_STATE on every ballot with no read (xchain-sdk misc.js). The
-// indexer's dry-run runs the ballot handler itself (poll exists and is open, the voter
-// holds the poll token, the ballot fits the poll), and weight is only set at the poll's
-// close, so the network's full approval leaves nothing about the ballot unchecked.
+// Pass an approved ballot: the dry-run runs the ballot handler, and weight is set at the poll's close.
 describe('preflightCheckState for an approved ballot', () => {
     const approval = (data = {}) => ({ code: 'DRYRUN_VALID', severity: 'info', source: 'dryrun', message: 'ok', data });
     const BALLOT = { check: 'VOTE_STATE', reason: 'poll state, ballot validity, and vote weight resolve server-side; re-voting is legal (overwrite)' };

@@ -759,7 +759,7 @@ describe('Confirm Standard status notice and short warning', () => {
         expect(beside.state).toBe('partial');
         expect(beside.points.map((p) => p.text)).not.toContain(ballotLine);
         expect(beside.points.map((p) => p.text)).toContain("Your token balance, which couldn't be read");
-        // A batch the network only partly judged keeps the ballot line.
+        // Keep the ballot line on a batch the network only partly judged.
         const batch = confirmStatus({ report: { ...PARTIAL, unverified: [ballot] } });
         expect(batch.state).toBe('partial');
         expect(batch.points.map((p) => p.text)).toContain(ballotLine);
