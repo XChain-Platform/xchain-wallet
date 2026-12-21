@@ -76,7 +76,12 @@ import {
 } from '../components/formStandard/index.js';
 import { NATIVE_FEE_WARNING } from '../../sdk/nativeFeePreflight.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
-import { MAX_TICKER_LENGTH, TICKER_HELP, tickerGrammarError } from '../utils/tickerGrammar.js';
+import {
+    MAX_TICKER_LENGTH,
+    TICKER_HELP,
+    newTopLevelTickerError,
+    tickerGrammarError,
+} from '../utils/tickerGrammar.js';
 import {
     issueDescriptionError,
     issueImageUrlError,
@@ -668,6 +673,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
     // The availability lookup checks that tick, and only once the name (and a
     // subtoken's parent) passes the grammar.
     const lookupTick = tickerGrammarError(ticker)
+        || (!isSubtoken && newTopLevelTickerError(ticker))
         || (isSubtoken && tickerGrammarError(parentToken, {
             noun: t('issue.parentToken', undefined, 'Parent token'),
             allowDot: true,
@@ -902,7 +908,8 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         // Same grammar module as the wizard, so the two authoring
         // surfaces cannot drift apart on what a ticker may be called. It covers
         // the empty case too, which is why the separate blank check went with it.
-        const tickerError = tickerGrammarError(ticker);
+        // Apply the new-name floor only off the Subtoken template, whose child name is exempt.
+        const tickerError = tickerGrammarError(ticker) || (!isSubtoken && newTopLevelTickerError(ticker));
         if (tickerError) {
             issues.push(tickerError);
         }

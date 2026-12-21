@@ -25,7 +25,8 @@
 // `xchain-sdk/src/validator.js` (TICK_REGEX) mirrors it byte for byte. Measured
 // at a regtest venue's own /feequote on 2026-08-27, `JDOG$`, `WOW!`, `A~B` and
 // a lowercase tick all answer `status: valid`; a genuine refusal always names
-// its reason (`invalid: TICK (length)`).
+// its reason (`invalid: TICK (length)`). A NEW top-level name also has the
+// tick-namespace floor of four characters; see newTopLevelTickerError below.
 //
 // WHY THE CARET IS STILL CLOSED, and it is the one deliberate difference from
 // the chain's allowlist. `^` is a member of TICK_CHARACTERS and a caret tick
@@ -69,6 +70,9 @@ export const MIN_TICKER_LENGTH = 1;
 
 /** Mirrors xchain-indexer config MAX_TICK_LENGTH. */
 export const MAX_TICKER_LENGTH = 250;
+
+/** Mirrors the indexer's floor for a new top-level name, armed on every chain the wallet runs. */
+export const MIN_NEW_TOP_LEVEL_TICKER_LENGTH = 4;
 
 /**
  * One dot-separated level of a ticker: the allowlist above, minus the dot,
@@ -129,6 +133,20 @@ export function tickerGrammarError(value, { noun = 'Ticker', allowDot = false } 
         return `${noun} can only use letters, numbers and ~!@#$%&*()_+-={}[]:<>?`;
 
     return null;
+}
+
+// Return why `value` is too short to coin as a new top-level token, or null;
+// a subtoken's own name, a dotted name and a `^id` reference are exempt.
+/**
+ * @param {unknown} value raw field contents; trimmed here, once
+ * @param {{ noun?: string }} [options]
+ * @returns {string|null}
+ */
+export function newTopLevelTickerError(value, { noun = 'Ticker' } = {}) {
+    const tick = String(value ?? '').trim();
+    if (!tick || tick.includes('.') || tick.startsWith('^')) return null;
+    if (tick.length >= MIN_NEW_TOP_LEVEL_TICKER_LENGTH) return null;
+    return `${noun} must be at least ${MIN_NEW_TOP_LEVEL_TICKER_LENGTH} characters.`;
 }
 
 /**

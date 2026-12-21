@@ -179,13 +179,13 @@ describe('live fee quotes for issue and dispenser forms', () => {
         const messaging = makeMessaging();
         mount(<IssueTokenForm walletId="wallet-1" onBack={() => {}} />, messaging);
 
-        fireEvent.change(await screen.findByLabelText('Ticker'), { target: { value: 'NEW' } });
+        fireEvent.change(await screen.findByLabelText('Ticker'), { target: { value: 'NEWCOIN' } });
         fireEvent.change(screen.getByRole('textbox', { name: 'Max supply' }), { target: { value: '100' } });
 
         await expectLiveQuote(messaging, {
             action: 'ISSUE',
             params: {
-                VERSION: '0', TICK: 'NEW', DECIMALS: '8',
+                VERSION: '0', TICK: 'NEWCOIN', DECIMALS: '8',
                 MAX_SUPPLY: '100', MINT_SUPPLY: '100',
             },
         });
@@ -195,11 +195,11 @@ describe('live fee quotes for issue and dispenser forms', () => {
         const messaging = makeMessaging();
         mount(<IssueTokenForm walletId="wallet-1" onBack={() => {}} />, messaging);
 
-        fireEvent.change(await screen.findByLabelText('Ticker'), { target: { value: 'NEW' } });
+        fireEvent.change(await screen.findByLabelText('Ticker'), { target: { value: 'NEWCOIN' } });
 
         await expectLiveQuote(messaging, {
             action: 'ISSUE',
-            params: { VERSION: '0', TICK: 'NEW', DECIMALS: '8' },
+            params: { VERSION: '0', TICK: 'NEWCOIN', DECIMALS: '8' },
         });
     });
 
@@ -207,7 +207,7 @@ describe('live fee quotes for issue and dispenser forms', () => {
         const messaging = makeMessaging();
         mount(<IssueTokenForm walletId="wallet-1" onBack={() => {}} />, messaging);
 
-        fireEvent.change(await screen.findByLabelText('Ticker'), { target: { value: 'NEW' } });
+        fireEvent.change(await screen.findByLabelText('Ticker'), { target: { value: 'NEWCOIN' } });
         fireEvent.change(screen.getByRole('textbox', { name: 'Max supply' }), { target: { value: '100' } });
         await waitFor(() => expect(messaging.quoteProtocolFee).toHaveBeenCalled(), { timeout: 3000 });
         messaging.quoteProtocolFee.mockClear();
@@ -266,7 +266,7 @@ describe('live fee quotes for issue and dispenser forms', () => {
         const messaging = makeMessaging({ quoteProtocolFee: undefined });
         mount(<IssueTokenForm walletId="wallet-1" onBack={() => {}} />, messaging);
 
-        fireEvent.change(await screen.findByLabelText('Ticker'), { target: { value: 'NEW' } });
+        fireEvent.change(await screen.findByLabelText('Ticker'), { target: { value: 'NEWCOIN' } });
         fireEvent.change(screen.getByRole('textbox', { name: 'Max supply' }), { target: { value: '100' } });
 
         // The Protocol fee line says so; no Total row repeats it in the form.

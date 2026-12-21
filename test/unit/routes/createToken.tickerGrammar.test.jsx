@@ -38,7 +38,7 @@ import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { TokenWizard } from '../../../packages/core/src/shared/routes/TokenWizard.jsx';
 import { IssueTokenForm } from '../../../packages/core/src/shared/routes/IssueTokenForm.jsx';
-import { tickerGrammarError } from '../../../packages/core/src/shared/utils/tickerGrammar.js';
+import { newTopLevelTickerError, tickerGrammarError } from '../../../packages/core/src/shared/utils/tickerGrammar.js';
 
 const ADDRESSES = {
     'bitcoin-mainnet': [
@@ -108,7 +108,7 @@ async function submitForm(Component, tick) {
     });
     // The form holds submit until its availability lookup for a well-formed
     // ticker settles; a refused ticker never starts one.
-    if (!tickerGrammarError(tick.trim())) {
+    if (!tickerGrammarError(tick.trim()) && !newTopLevelTickerError(tick)) {
         await waitFor(() => expect(getTokenInfo).toHaveBeenCalledWith(expect.objectContaining({ tick })), { timeout: 3000 });
         await act(async () => { await getTokenInfo.mock.results.at(-1).value; });
     }
@@ -147,8 +147,8 @@ describe.each(SURFACES)('%s ticker grammar', (_label, submit) => {
     });
 
     it('accepts a tilde inside the name', async () => {
-        await submit('A~B');
-        expect(await composedTick()).toBe('A~B');
+        await submit('AB~C');
+        expect(await composedTick()).toBe('AB~C');
     });
 
     it('keeps a lowercase ticker lowercase, in the field and on the wire', async () => {
@@ -165,9 +165,10 @@ describe.each(SURFACES)('%s ticker grammar', (_label, submit) => {
         expect(await composedTick()).toBe('JDog$');
     });
 
-    it('accepts a one-character ticker, which MIN_TICK_LENGTH allows', async () => {
+    it('refuses a one-character new name, which the tick-namespace floor refuses', async () => {
         await submit('F');
-        expect(await composedTick()).toBe('F');
+        expect((await screen.findAllByText(/at least 4 characters/)).length).toBeGreaterThan(0);
+        expect(composeForConfirm).not.toHaveBeenCalled();
     });
 
     it('refuses a caret ticker, and does not compose it', async () => {

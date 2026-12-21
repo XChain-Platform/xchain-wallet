@@ -38,7 +38,8 @@
 //
 //   WALLET, both authoring surfaces, now reading ONE module:
 //     packages/core/src/shared/utils/tickerGrammar.js
-//   which is TICK_CHARACTERS minus `^` and the same 1..250 band. No case
+//   which is TICK_CHARACTERS minus `^` and the same 1..250 band, with the
+//   four-character floor on a new top-level name (tick namespace). No case
 //   coercion anywhere: the input keeps what was typed and the params builder
 //   passes it through. The dot stays out of the fields that COIN a name,
 //   because `issue.js` reads `A.B` as a child of `A` and answers "parent
