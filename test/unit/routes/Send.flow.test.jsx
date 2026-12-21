@@ -1592,3 +1592,40 @@ describe('Send refused by a freeze armed during the review', () => {
         expect(screen.queryByText(/panic|frozen/i)).not.toBeInTheDocument();
     });
 });
+
+describe('Send interrupted note', () => {
+    // A fresh module stands in for the next page load: storage stays, live submits go.
+    async function nextLoadNote() {
+        vi.resetModules();
+        const memory = await import('../../../packages/core/src/shared/utils/lastViewMemory.js');
+        return memory.takeInterruptedView(WALLET_ID);
+    }
+
+    it('leaves no note once the send has its result, even if the wallet locks on it', async () => {
+        const messaging = mount();
+        await openPasswordConfirm(messaging);
+        await approveWithPassword(messaging);
+        expect(await screen.findByRole('heading', { name: 'Broadcast pending' })).toBeInTheDocument();
+        messaging.unmountView();
+        expect(await nextLoadNote()).toBeNull();
+    });
+
+    it('notes a send the page lost while it was submitting', async () => {
+        const pending = deferred();
+        const messaging = mount({ sendResult: () => pending.promise });
+        await openPasswordConfirm(messaging);
+        await approveWithPassword(messaging);
+        expect(await nextLoadNote()).toBe('send');
+        pending.resolve({ txid: TXID });
+    });
+
+    it('clears the note when a submit finishes after the wallet locked mid-send', async () => {
+        const pending = deferred();
+        const messaging = mount({ sendResult: () => pending.promise });
+        await openPasswordConfirm(messaging);
+        await approveWithPassword(messaging);
+        messaging.unmountView();
+        await act(async () => { pending.resolve({ txid: TXID }); await pending.promise; });
+        expect(await nextLoadNote()).toBeNull();
+    });
+});

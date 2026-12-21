@@ -57,6 +57,7 @@ import {
 import { addressValidationError, detectAddressCoin, isValidAddressForChain } from '../utils/addressValidation.js';
 import { neutralizeControlText, ZERO_WIDTH } from '../utils/textHardening.js';
 import { findLookalike } from '../utils/lookalike.js';
+import { runTransactionSubmit } from '../utils/lastViewMemory.js';
 import { checkPasteIntegrity } from '../utils/pasteIntegrity.js';
 import { humanizeError } from '../utils/humanizeError.js';
 import {
@@ -3439,13 +3440,14 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                         setUndoHoldActive(true);
                         startUndoSend(sendBase.undoSeconds);
                     }
-                    const dispatched = isHwSource
+                    // Mark the send unresolved until the dispatch settles, even after an unmount.
+                    const dispatched = runTransactionSubmit(walletId, 'send', () => (isHwSource
                         ? messaging.sendAssetHw({
                             ...attempt, signerId: fromAddress.signerId, prebuiltPsbt,
                         })
                         : messaging.sendToken({
                             ...attempt, password: passwordValueRef.current, prebuiltPsbt,
-                        });
+                        })));
                     // A rejected attempt (wrong password, device retry) leaves the confirm
                     // open for another Approve. Its countdown ends here, or the retry
                     // would start a second one while the first still counts.
@@ -3611,9 +3613,11 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             if (isWatcherMode) {
                 res = await messaging.buildSendPsbtRequest(base);
             } else if (isHwSource) {
-                res = await messaging.sendAssetHw({ ...base, signerId: fromAddress.signerId });
+                res = await runTransactionSubmit(walletId, 'send',
+                    () => messaging.sendAssetHw({ ...base, signerId: fromAddress.signerId }));
             } else {
-                res = await messaging.sendToken({ ...base, password });
+                res = await runTransactionSubmit(walletId, 'send',
+                    () => messaging.sendToken({ ...base, password }));
             }
             if (!isWatcherMode) invalidateAddressHistory({ walletId, chainId });
             recordLastUsedChain(messaging, chainId);

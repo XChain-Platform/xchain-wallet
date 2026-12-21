@@ -284,29 +284,29 @@ describe('useLastView', () => {
         expect(options.onResume).toHaveBeenCalledWith('history', { source: 'history' });
     });
 
-    it('lands unsafe transaction routes on Home with a one-shot interruption marker', () => {
+    it('lands an open transaction route on Home with no interruption note after the session ends', () => {
         const onResume = vi.fn();
         localStorage.setItem('xchain.broadcastQueue', '{"entries":["signed-send"]}');
         const { rerender } = renderHook(
-            ({ currentView }) => useLastView(args({ currentView, onResume })),
-            { initialProps: { currentView: 'home' } },
+            ({ currentView, sessionActive }) => useLastView(args({ currentView, onResume, sessionActive })),
+            { initialProps: { currentView: 'home', sessionActive: true } },
         );
 
-        rerender({ currentView: 'history' });
+        rerender({ currentView: 'history', sessionActive: true });
         expect(readLastViewRoute('wallet-1')).toEqual({ view: 'history', params: null });
-        rerender({ currentView: 'send' });
+        rerender({ currentView: 'send', sessionActive: true });
         expect(readLastViewRoute('wallet-1')).toBeNull();
-        expect(takeInterruptedView('wallet-1')).toBe('send');
+
+        // The session ends while Send shows its form or its result, then an unlock.
+        rerender({ currentView: 'home', sessionActive: false });
+        rerender({ currentView: 'home', sessionActive: true });
+        expect(readLastViewRoute('wallet-1')).toBeNull();
         expect(takeInterruptedView('wallet-1')).toBeNull();
         expect(localStorage.getItem('xchain.broadcastQueue'))
             .toBe('{"entries":["signed-send"]}');
 
-        rerender({ currentView: 'cross-chain-swap' });
+        rerender({ currentView: 'cross-chain-swap', sessionActive: true });
         expect(readLastViewRoute('wallet-1')).toBeNull();
-        expect(takeInterruptedView('wallet-1')).toBe('swap');
-
-        rerender({ currentView: 'send' });
-        rerender({ currentView: 'home' });
         expect(takeInterruptedView('wallet-1')).toBeNull();
     });
 });

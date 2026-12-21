@@ -25,12 +25,12 @@
 import { clearHistoryCacheForWallet } from './historyCache.js';
 
 const NS = 'xc:lastView:';
-
-const INTERRUPTED_VIEW_KIND = Object.freeze({
-    send: 'send',
-    swap: 'swap',
-    'cross-chain-swap': 'swap',
-});
+// Keep a submit awaiting its result under its own key, so a route saved
+// meanwhile and the note for a lost submit never overwrite each other.
+const SUBMIT_NS = 'xc:txSubmit:';
+const SUBMIT_KINDS = new Set(['send', 'swap']);
+// Count submits still running in this page: a lock unmounts the form, not its await.
+const liveSubmits = new Map();
 
 // View identifiers safe to resume without re-priming context state.
 // Keep in lockstep with the per-shell App.jsx switch. Adding a new
@@ -101,24 +101,24 @@ export function normalizeRouteParams(view, params) {
     ]);
 }
 
-function safeGet(key) {
+function safeGet(key, ns = NS) {
     try {
         if (typeof localStorage === 'undefined') return null;
-        return localStorage.getItem(NS + key);
+        return localStorage.getItem(ns + key);
     } catch { return null; }
 }
 
-function safeSet(key, value) {
+function safeSet(key, value, ns = NS) {
     try {
         if (typeof localStorage === 'undefined') return;
-        localStorage.setItem(NS + key, value);
+        localStorage.setItem(ns + key, value);
     } catch { /* noop */ }
 }
 
-function safeRemove(key) {
+function safeRemove(key, ns = NS) {
     try {
         if (typeof localStorage === 'undefined') return;
-        localStorage.removeItem(NS + key);
+        localStorage.removeItem(ns + key);
     } catch { /* noop */ }
 }
 
@@ -154,22 +154,20 @@ export function readLastView(walletId, includeParams = false) {
 
 /**
  * Persist the current view for a wallet. Non-resumable views no-op unless the
- * shell requests interruption handling. Only safe routes or a one-shot
- * interruption marker land in storage.
+ * shell asks to clear the older destination, so only safe routes land in
+ * storage. An open Send or Swap is not a lost transaction: only a submit
+ * that never settled leaves a note (beginTransactionSubmit).
  *
  * @param {string | null | undefined} walletId
  * @param {string | null | undefined} view
  * @param {unknown} [params]
- * @param {{ markInterrupted?: boolean }} [options]
+ * @param {{ markInterrupted?: boolean }} [options] clear the saved route on an unsafe view
  */
 export function writeLastView(walletId, view, params = null, options = {}) {
     if (typeof walletId !== 'string' || !walletId) return;
     if (typeof view !== 'string' || !view) return;
     if (!RESUMABLE_SET.has(view)) {
-        if (!options.markInterrupted) return;
-        safeRemove(walletId);
-        const interrupted = INTERRUPTED_VIEW_KIND[view];
-        if (interrupted) safeSet(walletId, JSON.stringify({ interrupted }));
+        if (options.markInterrupted) safeRemove(walletId);
         return;
     }
     if (view === 'home') {
@@ -188,25 +186,79 @@ export function writeLastView(walletId, view, params = null, options = {}) {
 }
 
 /**
- * Consume the one-shot note left when a restart abandons a transaction route.
- * The marker shares the last-view key so a safe route and an interrupted route
- * cannot both claim the next launch.
+ * Record a Send or Swap submit as awaiting its result until the returned
+ * settle runs. A page that dies first leaves the record for the next Home.
+ *
+ * @param {string | null | undefined} walletId
+ * @param {'send' | 'swap'} kind
+ * @returns {() => void} settle: call once the submit resolved or failed
+ */
+export function beginTransactionSubmit(walletId, kind) {
+    if (typeof walletId !== 'string' || !walletId || !SUBMIT_KINDS.has(kind)) return () => {};
+    liveSubmits.set(walletId, (liveSubmits.get(walletId) || 0) + 1);
+    safeSet(walletId, JSON.stringify({ interrupted: kind }), SUBMIT_NS);
+    let settled = false;
+    return () => {
+        if (settled) return;
+        settled = true;
+        const left = (liveSubmits.get(walletId) || 1) - 1;
+        if (left > 0) {
+            liveSubmits.set(walletId, left);
+            return;
+        }
+        liveSubmits.delete(walletId);
+        safeRemove(walletId, SUBMIT_NS);
+    };
+}
+
+/**
+ * Run a Send or Swap dispatch under beginTransactionSubmit, settling it
+ * whichever way the dispatch ends.
+ *
+ * @template T
+ * @param {string | null | undefined} walletId
+ * @param {'send' | 'swap'} kind
+ * @param {() => T | Promise<T>} run
+ * @returns {Promise<T>}
+ */
+export async function runTransactionSubmit(walletId, kind, run) {
+    const settle = beginTransactionSubmit(walletId, kind);
+    try {
+        return await run();
+    } finally {
+        settle();
+    }
+}
+
+/**
+ * Consume the one-shot note for a submit an earlier page lost before its
+ * result. A submit still running in this page is not reported.
  *
  * @param {string | null | undefined} walletId
  * @returns {'send' | 'swap' | null}
  */
 export function takeInterruptedView(walletId) {
     if (typeof walletId !== 'string' || !walletId) return null;
-    const raw = safeGet(walletId);
+    dropOpenViewMarker(walletId);
+    if (liveSubmits.has(walletId)) return null;
+    const raw = safeGet(walletId, SUBMIT_NS);
     if (typeof raw !== 'string' || !raw) return null;
+    safeRemove(walletId, SUBMIT_NS);
     try {
         const interrupted = JSON.parse(raw)?.interrupted;
-        if (interrupted !== 'send' && interrupted !== 'swap') return null;
-        safeRemove(walletId);
-        return interrupted;
+        return SUBMIT_KINDS.has(interrupted) ? interrupted : null;
     } catch {
         return null;
     }
+}
+
+// Drop unseen the note older builds stored for merely having Send or Swap open.
+function dropOpenViewMarker(walletId) {
+    const raw = safeGet(walletId);
+    if (typeof raw !== 'string' || !raw.startsWith('{')) return;
+    try {
+        if (JSON.parse(raw)?.interrupted) safeRemove(walletId);
+    } catch { /* noop */ }
 }
 
 /**
@@ -217,5 +269,6 @@ export function takeInterruptedView(walletId) {
 export function clearLastView(walletId) {
     if (typeof walletId !== 'string' || !walletId) return;
     safeRemove(walletId);
+    safeRemove(walletId, SUBMIT_NS);
     clearHistoryCacheForWallet(walletId);
 }

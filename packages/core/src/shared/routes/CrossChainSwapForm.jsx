@@ -9,6 +9,7 @@
 // contact legal@dankest.llc.
 
 import { userFacingMessage } from '../utils/userFacingMessage.js';
+import { runTransactionSubmit } from '../utils/lastViewMemory.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusNoticeOnAttempt } from '../hooks/useFocusNoticeOnAttempt.js';
 import { AddressField, AddressText, Button, ChainBadge, CopyButton, FormNotice, FormPage, Icon, ListPage, PageHeader, Screen, SectionHeader, StatusMessage } from '@xchain-wallet/core/ui';
@@ -499,7 +500,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     const singleEncode = !isWatcherMode;
     const passwordValueRef = useRef('');
     passwordValueRef.current = password;
-    const submitConfirmed = useConfirmSubmit({
+    const dispatchConfirmed = useConfirmSubmit({
         messaging,
         isHw: hw,
         signerId: fromAddress?.signerId,
@@ -507,6 +508,8 @@ export function CrossChainSwapForm({ walletId, onBack }) {
         software: 'swapAction',
         hardware: 'swapActionHw',
     });
+    // Mark the swap unresolved until the dispatch settles, even after an unmount.
+    const submitConfirmed = (request) => runTransactionSubmit(walletId, 'swap', () => dispatchConfirmed(request));
 
     // Compose, tamper-check and pre-flight run HOST-side; Approve signs the
     // byte-identical prebuilt PSBT. Reject is a calm no-op back to the form.
@@ -660,9 +663,11 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                     },
                 });
             } else if (hw) {
-                r = await messaging.swapActionHw({ ...base, signerId: fromAddress.signerId });
+                r = await runTransactionSubmit(walletId, 'swap',
+                    () => messaging.swapActionHw({ ...base, signerId: fromAddress.signerId }));
             } else {
-                r = await messaging.swapAction({ ...base, password });
+                r = await runTransactionSubmit(walletId, 'swap',
+                    () => messaging.swapAction({ ...base, password }));
             }
             setResult(r);
             setStage('done'); // i18n-ignore: internal state identifier

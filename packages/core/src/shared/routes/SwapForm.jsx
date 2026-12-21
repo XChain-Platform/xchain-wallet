@@ -9,6 +9,7 @@
 // contact legal@dankest.llc.
 
 import { userFacingMessage } from '../utils/userFacingMessage.js';
+import { runTransactionSubmit } from '../utils/lastViewMemory.js';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusNoticeOnAttempt } from '../hooks/useFocusNoticeOnAttempt.js';
 import { AddressField, AddressText, Button, ChainBadge, FieldNote, FormNotice, FormPage, Icon, PageHeader, Screen, StatusMessage } from '@xchain-wallet/core/ui';
@@ -488,7 +489,7 @@ export function SwapForm({ walletId, onBack, initialChainId, initialGiveTick, in
     passwordValueRef.current = password;
     // Hardware signs the SAME prebuilt PSBT through the same host
     // flow, with the device standing in for the password.
-    const submitConfirmed = useConfirmSubmit({
+    const dispatchConfirmed = useConfirmSubmit({
         messaging,
         isHw: hw,
         signerId: fromAddress?.signerId,
@@ -496,6 +497,8 @@ export function SwapForm({ walletId, onBack, initialChainId, initialGiveTick, in
         software: 'swapAction',
         hardware: 'swapActionHw',
     });
+    // Mark the swap unresolved until the dispatch settles, even after an unmount.
+    const submitConfirmed = (request) => runTransactionSubmit(walletId, 'swap', () => dispatchConfirmed(request));
 
     // Compose + tamper-check + pre-flight all run HOST-side; Approve signs the
     // byte-identical prebuilt PSBT. Reject is a calm no-op back to the form.
@@ -637,9 +640,11 @@ export function SwapForm({ walletId, onBack, initialChainId, initialGiveTick, in
                     },
                 });
             } else if (hw) {
-                r = await messaging.swapActionHw({ ...base, signerId: fromAddress.signerId });
+                r = await runTransactionSubmit(walletId, 'swap',
+                    () => messaging.swapActionHw({ ...base, signerId: fromAddress.signerId }));
             } else {
-                r = await messaging.swapAction({ ...base, password });
+                r = await runTransactionSubmit(walletId, 'swap',
+                    () => messaging.swapAction({ ...base, password }));
             }
             setResult(r);
             // i18n-ignore: internal state identifier

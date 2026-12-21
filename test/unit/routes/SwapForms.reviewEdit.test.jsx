@@ -903,3 +903,40 @@ describe('swap review editing', () => {
         expect(screen.getByRole('button', { name: /^Speed and Fees/ })).toBeInTheDocument();
     });
 });
+
+describe('swap interrupted note', () => {
+    // A fresh module stands in for the next page load: storage stays, live submits go.
+    async function nextLoadNote() {
+        vi.resetModules();
+        const memory = await import('../../../packages/core/src/shared/utils/lastViewMemory.js');
+        return memory.takeInterruptedView('w');
+    }
+
+    it('notes a cross-chain swap the page lost while it was submitting, and clears once it settles', async () => {
+        const msg = messaging({ walletMode: 'full' });
+        let finish;
+        msg.swapAction = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+        render(
+            <MessagingProvider shell="desktop" messaging={msg}>
+                <CrossChainSwapForm walletId="w" onBack={() => {}} />
+            </MessagingProvider>,
+        );
+        await waitFor(() => expect(screen.getByRole('button', { name: /Give token:/ })).toBeInTheDocument());
+        fireEvent.click(screen.getByRole('button', { name: /Give token:/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Choose Select Give Token' }));
+        fireEvent.click(screen.getByRole('button', { name: /Get token:/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Choose Select Get Token' }));
+        setAmount('Give amount (ALPHA)', '1');
+        setAmount('Get amount (BETA)', '2');
+        fireEvent.click(screen.getByRole('button', { name: 'Create Cross-Chain Swap' }));
+        const approve = await screen.findByTestId('confirm-approve');
+        await waitFor(() => expect(approve).toBeEnabled());
+        fireEvent.click(approve);
+        await waitFor(() => expect(msg.swapAction).toHaveBeenCalledTimes(1));
+
+        expect(JSON.parse(localStorage.getItem('xc:txSubmit:w'))).toEqual({ interrupted: 'swap' });
+        await act(async () => { finish({ txid: 'swap-tx' }); });
+        expect(localStorage.getItem('xc:txSubmit:w')).toBeNull();
+        expect(await nextLoadNote()).toBeNull();
+    });
+});
