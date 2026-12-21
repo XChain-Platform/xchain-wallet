@@ -256,6 +256,29 @@ describe.skipIf(!installed)('Confirm status on the real pre-flight path', () => 
         expect(out.text).not.toContain('Whether the poll is open');
     }, 30_000);
 
+    // Read an approved poll as checked: its dry-run ran the poll-creation handler at the tip.
+    it.each(CHAINS)('a new poll on %s reads as checked', async (chainId) => {
+        const out = await confirmNotice(chainId, action('VOTE|0|XCHAIN|123456789|Big Mac,Filet of Fish|1|approval|balance|0.20|2|1||Welcome'));
+        expect(out.unverified).toEqual(['VOTE_CREATE_STATE']);
+        expect(out.state).toBe('pass');
+        expect(out.text).not.toContain('Only partly checked');
+        expect(out.text).not.toContain('Whether you can create this poll');
+    }, 30_000);
+
+    // Read an approved delegation as checked: its dry-run ran the delegation handler at the tip.
+    it.each(CHAINS)('a vote delegation on %s reads as checked', async (chainId) => {
+        const out = await confirmNotice(chainId, action('VOTE|3|XCHAIN|bcrt1qdelegatefixture|'));
+        expect(out.unverified).toEqual(['VOTE_DELEGATION_STATE']);
+        expect(out.state).toBe('pass');
+        expect(out.text).not.toContain('Only partly checked');
+    }, 30_000);
+
+    it('a poll whose dry run never answers is not checked', async () => {
+        const out = await confirmNotice('bitcoin-testnet', action('VOTE|0|XCP|123456789|Yes,No|1|approval|balance|||||Q'), { dryRunDown: true });
+        expect(out.state).toBe('notChecked');
+        expect(out.text).toContain('Not checked with the network');
+    }, 30_000);
+
     it('a ballot whose dry run never answers is not checked', async () => {
         const out = await confirmNotice('bitcoin-testnet', action('VOTE|1|653|0|'), { dryRunDown: true });
         expect(out.state).toBe('notChecked');

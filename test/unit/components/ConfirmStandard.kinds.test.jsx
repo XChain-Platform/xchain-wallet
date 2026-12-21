@@ -765,6 +765,21 @@ describe('Confirm Standard status notice and short warning', () => {
         expect(batch.points.map((p) => p.text)).toContain(ballotLine);
     });
 
+    it.each([
+        ['poll', 'VOTE_CREATE_STATE', 'Whether you can create this poll and how its rules are applied'],
+        ['delegation', 'VOTE_DELEGATION_STATE', 'Whether this token can be used for voting and how much voting power your delegation moves'],
+    ])('an approved %s reads as checked, and its line stays off a list the approval covered', (_kind, check, line) => {
+        const note = { check, reason: 'declared' };
+        expect(confirmStatus({ report: { ...PASS, unverified: [note] } }).state).toBe('pass');
+        const beside = confirmStatus({ report: { ...PASS, unverified: [note, { check: 'BALANCE_LOOKUP', reason: 'timeout' }] } });
+        expect(beside.state).toBe('partial');
+        expect(beside.points.map((p) => p.text)).not.toContain(line);
+        // Keep the line on a batch the network only partly judged.
+        const batch = confirmStatus({ report: { ...PARTIAL, unverified: [note] } });
+        expect(batch.state).toBe('partial');
+        expect(batch.points.map((p) => p.text)).toContain(line);
+    });
+
     it('owed oracle fees keep a settle-time-only report red', () => {
         const report = { ...PASS, unverified: [SETTLE_ONLY], findings: [...PASS.findings, { code: 'DRYRUN_ORACLE_FEES_OWED', severity: 'info', source: 'dryrun', message: 'owes 1 XCHAIN', data: {} }] };
         const status = confirmStatus({ report });
