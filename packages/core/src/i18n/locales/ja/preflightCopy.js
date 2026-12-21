@@ -96,6 +96,8 @@ const messages = {
     'preflightCopy.nativeFee.oraclePriceInactive': 'このオラクルには現在有効な価格がありません。公開された価格は、そのブロックの24時間後から適用が始まり、有効になってから24時間後に終了します。保留中の価格を待つか、新しい価格を公開してください。署名も送信も行われていません。',
     'preflightCopy.nativeFee.oraclePricePairMissing': 'このディスペンサーのオラクル価格を、{coin}の現在のネットワーク価格と組み合わせることができません。署名も送信も行われていません。両方の価格が最新になってから、もう一度お試しください。',
     'preflightCopy.nativeFee.validatorPriceMissing': 'ネットワークに換算の基準となる{coin}の現在のレートがないため、今はオラクル利用料の価格を算出できません。署名も送信も行われていません。しばらくしてからもう一度お試しください。',
+    'preflightCopy.nativeFee.batchContractCall': "このバッチはこのネットワークでは送信できません。ネットワークはバッチ内のコントラクト呼び出しの価格を算出できず、ここでプロトコル手数料を支払う方法は{coin}だけです。署名も送信も行われていません。コントラクト呼び出しは単独のトランザクションとして送信してください。",
+    'preflightCopy.nativeFee.batchStepUnpriced': "このバッチはこのネットワークでは送信できません。ネットワークはその手順の一つの価格を算出できず、ここでプロトコル手数料を支払う方法は{coin}だけです。署名も送信も行われていません。各手順を個別のトランザクションとして送信してください。",
 };
 
 export default messages;

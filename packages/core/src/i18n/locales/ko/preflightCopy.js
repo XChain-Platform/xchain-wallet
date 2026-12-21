@@ -103,6 +103,8 @@ const messages = {
     'preflightCopy.nativeFee.oraclePriceInactive': "이 오라클에는 현재 적용 중인 가격이 없습니다. 게시된 가격은 해당 블록 이후 24시간부터 적용되고 적용된 뒤 24시간 후 중지됩니다. 대기 중인 가격을 기다리거나 새 가격을 게시하세요. 아무것도 서명하거나 보내지 않았습니다.",
     'preflightCopy.nativeFee.oraclePricePairMissing': "이 디스펜서 오라클 가격을 {coin}의 현재 네트워크 가격과 연결할 수 없습니다. 아무것도 서명하거나 보내지 않았습니다. 두 가격이 모두 최신일 때 다시 시도하세요.",
     'preflightCopy.nativeFee.validatorPriceMissing': "네트워크에 비교하여 가치를 계산할 현재 {coin} 환율이 없어 오라클 사용 수수료의 가격을 정할 수 없습니다. 아무것도 서명하거나 보내지 않았습니다. 잠시 후 다시 시도하세요.",
+    'preflightCopy.nativeFee.batchContractCall': "이 배치는 이 네트워크에서 제출할 수 없습니다. 네트워크가 배치 안의 컨트랙트 호출 가격을 정할 수 없고, 여기서는 프로토콜 수수료를 {coin}(으)로만 낼 수 있습니다. 아무것도 서명하거나 보내지 않았습니다. 컨트랙트 호출은 별도의 트랜잭션으로 보내세요.",
+    'preflightCopy.nativeFee.batchStepUnpriced': "이 배치는 이 네트워크에서 제출할 수 없습니다. 네트워크가 배치 단계 중 하나의 가격을 정할 수 없고, 여기서는 프로토콜 수수료를 {coin}(으)로만 낼 수 있습니다. 아무것도 서명하거나 보내지 않았습니다. 각 단계를 별도의 트랜잭션으로 보내세요.",
 };
 
 export default messages;

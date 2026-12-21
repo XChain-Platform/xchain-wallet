@@ -34,6 +34,8 @@ const messages = {
     'execute.depositHint': '在同一笔交易中、调用前发送到合约 #{contract}。只能存入 {chain} 上的代币。',
     'execute.balanceAvailable': '可用 {amount} {tick}',
     'execute.removeDeposit': '移除存入项',
+    'execute.depositStaysIfCallFails': "如果调用失败，存入仍会完成并留在合约中。",
+    'execute.depositWithCallUnavailable': "在此网络上，存入不能与合约调用一起发送：{coin} 是支付协议费的唯一方式，而网络无法为批处理中的合约调用定价。没有签名或发送任何内容。请移除存入项，先使用此合约的“存入”操作，然后在不存入的情况下调用该方法。",
     'execute.networkHelp': '合约运行的网络，由您调用的合约决定，无法更改。',
 };
 

@@ -130,6 +130,13 @@ export function nativeFeeErrorMessage(
               `not relay it. ${untick}${mint}`;
     }
     if (reason === 'unsupported') {
+        // A batch with an unpriced step is refused for that step, not for a missing price.
+        const batch = mandatory ? batchFeeRefusal(err) : null;
+        if (batch) {
+            return batch.subAction === 'EXECUTE'
+                ? t('preflightCopy.nativeFee.batchContractCall', { coin })
+                : t('preflightCopy.nativeFee.batchStepUnpriced', { coin });
+        }
         return mandatory
             ? `This action cannot be submitted on this network: its protocol fee has no ${coin} price, ` +
               `and ${coin} is the only way to pay a protocol fee here.`
@@ -312,6 +319,31 @@ function invalidDetailFromMessage(err) {
 function dustAmountFromMessage(err) {
     const m = /\(dust\): ([0-9.]+) is below the dust threshold/.exec(String((err && err.message) || ''));
     return m ? m[1] : null;
+}
+
+const BATCH_REFUSAL = /not supported for BATCH\b(?: with an? ([A-Z_]+) sub-command)?/;
+
+/**
+ * The step a refused BATCH fee quote could not price, or null when the refusal is
+ * not about a batch.
+ *
+ * The indexer prices a BATCH on LTC/DOGE from one dry run of its steps, but refuses
+ * one that carries a step it will not run, naming it in `deniedSubAction` and in the
+ * error text. The text is read too, because a popup form receives only the message.
+ * An older indexer refused every BATCH without naming a step: `subAction` is null.
+ *
+ * @param {unknown} err   a NativeFeeForfeitError, whole or serialized
+ * @returns {{ subAction: string | null } | null}
+ */
+export function batchFeeRefusal(err) {
+    if (!err || forfeitReason(err) !== 'unsupported') return null;
+    const quote = /** @type {any} */ (err).quote;
+    const named = quote && quote.action === 'BATCH' && typeof quote.deniedSubAction === 'string'
+        ? quote.deniedSubAction.trim().toUpperCase()
+        : '';
+    const m = BATCH_REFUSAL.exec(String(/** @type {any} */ (err).message || ''));
+    if (!named && !m) return null;
+    return { subAction: named || (m && m[1]) || null };
 }
 
 function forfeitReason(err) {

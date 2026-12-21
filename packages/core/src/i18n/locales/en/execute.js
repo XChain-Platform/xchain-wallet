@@ -50,6 +50,9 @@ const messages = {
         'Sent into contract #{contract} in the same transaction, before the call. Only tokens on {chain} can be deposited.',
     'execute.balanceAvailable': '{amount} {tick} available',
     'execute.removeDeposit': 'Remove Deposit',
+    'execute.depositStaysIfCallFails': 'If the call fails, the deposit still goes through and stays in the contract.',
+    'execute.depositWithCallUnavailable':
+        "A deposit can't be sent with a contract call on this network: {coin} is the only way to pay the protocol fee, and the network can't price a contract call inside a batch. Nothing was signed or sent. Remove the deposit, use this contract's Deposit action first, then call the method without a deposit.",
     'execute.networkHelp': 'The network the contract runs on, fixed by the contract you are calling.',
 };
 

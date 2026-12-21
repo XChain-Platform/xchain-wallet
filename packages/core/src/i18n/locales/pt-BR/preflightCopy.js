@@ -93,6 +93,8 @@ const messages = {
     "preflightCopy.nativeFee.oraclePriceInactive": "Este oráculo não tem um preço em vigor agora. Um preço publicado começa a valer 24 horas depois de seu bloco e deixa de valer 24 horas depois de entrar em vigor; aguarde um preço pendente ou publique um novo. Nada foi assinado nem enviado.",
     "preflightCopy.nativeFee.oraclePricePairMissing": "O preço do oráculo deste distribuidor não pode ser combinado com um preço atual da rede para {coin}. Nada foi assinado nem enviado; tente novamente quando os dois preços estiverem atuais.",
     "preflightCopy.nativeFee.validatorPriceMissing": "A taxa de uso do oráculo não pode ser calculada agora porque a rede não tem uma cotação atual de {coin} para compará-la. Nada foi assinado nem enviado; tente novamente em instantes.",
+    'preflightCopy.nativeFee.batchContractCall': "Este lote não pode ser enviado nesta rede: a rede não consegue calcular o preço de uma chamada ao contrato dentro de um lote, e {coin} é a única forma de pagar uma taxa de protocolo aqui. Nada foi assinado nem enviado. Envie a chamada ao contrato como uma transação separada.",
+    'preflightCopy.nativeFee.batchStepUnpriced': "Este lote não pode ser enviado nesta rede: a rede não consegue calcular o preço de uma de suas etapas, e {coin} é a única forma de pagar uma taxa de protocolo aqui. Nada foi assinado nem enviado. Envie cada etapa como uma transação separada.",
 };
 
 export default messages;

@@ -44,6 +44,8 @@ const messages = {
         "호출 전에 같은 거래에서 계약 #{contract}로 전송됩니다. {chain}의 토큰만 입금할 수 있습니다.",
     'execute.balanceAvailable': "{amount} {tick} 사용 가능",
     'execute.removeDeposit': "입금 제거",
+    'execute.depositStaysIfCallFails': "호출이 실패해도 입금은 그대로 처리되어 컨트랙트에 남습니다.",
+    'execute.depositWithCallUnavailable': "이 네트워크에서는 컨트랙트 호출과 함께 입금을 보낼 수 없습니다. 프로토콜 수수료는 {coin}(으)로만 낼 수 있고, 네트워크가 배치 안의 컨트랙트 호출 가격을 정할 수 없기 때문입니다. 아무것도 서명하거나 보내지 않았습니다. 입금을 제거하고, 먼저 이 컨트랙트의 '입금' 작업을 사용한 다음 입금 없이 메서드를 호출하세요.",
     'execute.networkHelp': "계약이 실행되는 네트워크는 호출하는 계약에 의해 고정됩니다.",
 };
 

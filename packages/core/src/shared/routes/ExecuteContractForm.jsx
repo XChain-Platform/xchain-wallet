@@ -25,6 +25,7 @@ import { NativeFeeToggle } from '../components/NativeFeeToggle.jsx';
 import { useNativeFee } from '../hooks/useNativeFee.js';
 import { protocolCoinTickerFor } from '../../registry/nativeFee.js';
 import {
+    batchFeeRefusal,
     NATIVE_FEE_WARNING,
     NATIVE_FEE_UNVERIFIED_NOTICE,
 } from '../../sdk/nativeFeePreflight.js';
@@ -531,6 +532,10 @@ export function ExecuteContractForm({
         skip: !depositTick.trim(),
     });
     const depositDivisibility = depositTokenInfo?.divisibility ?? 8;
+    // Name the two-step route when the native-fee quote refuses the deposit's BATCH.
+    const depositRefusal = (err) => (hasDeposit && nativeFee.mandatory && batchFeeRefusal(err)
+        ? t('execute.depositWithCallUnavailable', { coin: coinTicker })
+        : null);
 
     // DEPOSIT first: the contract checks its balance rose when the call runs.
     async function composeBatchParams() {
@@ -609,6 +614,8 @@ export function ExecuteContractForm({
             setStage('done');
         } catch (err) {
             if (isUserRejection(err)) return;
+            const depositCopy = depositRefusal(err);
+            if (depositCopy) { failIn('deposit', depositCopy); return; }
             setFormError(submitFailureMessage(err, {
                 chainId,
                 coinTicker,
@@ -946,7 +953,7 @@ export function ExecuteContractForm({
             setSubmitError(
                 isBadPassword
                     ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
-                    : submitFailureMessage(err, {
+                    : depositRefusal(err) || submitFailureMessage(err, {
                         chainId,
                         coinTicker,
                         mandatory: nativeFee.mandatory,
@@ -1359,6 +1366,8 @@ export function ExecuteContractForm({
                             contract: contractActionIndex,
                             chain: t('send.rbf.thisChain', undefined, 'this network'),
                         })}
+                        // Batch steps settle one by one, so a failed call keeps the deposit.
+                        hint={t('execute.depositStaysIfCallFails')}
                         amount={depositQuantity}
                         tick={depositTick}
                         divisibility={depositDivisibility}

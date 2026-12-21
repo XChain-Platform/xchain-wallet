@@ -96,6 +96,8 @@ const messages = {
     'preflightCopy.nativeFee.oraclePriceInactive': '此预言机目前没有生效价格。已发布的价格会在其区块之后 24 小时开始定价，并在生效 24 小时后停止。请等待待处理价格生效或发布新价格。没有签名或发送任何内容。',
     'preflightCopy.nativeFee.oraclePricePairMissing': '此自动售卖器预言机价格无法与 {coin} 的当前网络价格配对。没有签名或发送任何内容；请在两个价格均为最新时重试。',
     'preflightCopy.nativeFee.validatorPriceMissing': '网络没有可用于换算的当前 {coin} 汇率，因此目前无法计算预言机使用费。没有签名或发送任何内容；请稍后重试。',
+    'preflightCopy.nativeFee.batchContractCall': "此批处理无法在此网络上提交：网络无法为批处理中的合约调用定价，而 {coin} 是此处支付协议费的唯一方式。没有签名或发送任何内容。请将合约调用作为单独的交易发送。",
+    'preflightCopy.nativeFee.batchStepUnpriced': "此批处理无法在此网络上提交：网络无法为其中一个步骤定价，而 {coin} 是此处支付协议费的唯一方式。没有签名或发送任何内容。请将每个步骤作为单独的交易发送。",
 };
 addEnglish(messages);
 export default messages;

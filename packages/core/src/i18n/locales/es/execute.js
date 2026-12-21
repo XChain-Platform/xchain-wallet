@@ -34,6 +34,8 @@ const messages = {
     'execute.depositHint': 'Se envía al contrato n.º {contract} en la misma transacción, antes de la llamada. Solo se pueden depositar tokens de {chain}.',
     'execute.balanceAvailable': '{amount} {tick} disponibles',
     'execute.removeDeposit': 'Quitar depósito',
+    'execute.depositStaysIfCallFails': "Si la llamada falla, el depósito se realiza igualmente y queda en el contrato.",
+    'execute.depositWithCallUnavailable': "En esta red no se puede enviar un depósito junto con una llamada al contrato: {coin} es la única forma de pagar la comisión de protocolo y la red no puede calcular el precio de una llamada al contrato dentro de un lote. No se firmó ni se envió nada. Quita el depósito, usa primero la acción Depósito de este contrato y luego llama al método sin depósito.",
     'execute.networkHelp': 'La red en la que se ejecuta el contrato, fijada por el contrato al que llamas.',
 };
 
