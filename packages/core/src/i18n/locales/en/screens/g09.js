@@ -168,7 +168,7 @@ const messages = {
     "screen.MessagingInbox.labelMessageActions": "Message actions",
     "screen.MessagingInbox.writeMessageError": "Write a message before continuing.",
     "screen.MessagingInbox.keyShare": "key share",
-    "screen.MessagingInbox.keySharedTheyCanNowSendYouEncrypted": "Key shared. They can now send you encrypted messages.",
+    "screen.MessagingInbox.keySharedOnNetwork": "Key shared on {network}. They can now send you encrypted messages.",
     "screen.MessagingInbox.decline": "Decline",
     "screen.MessagingInbox.ecies": "ECIES",
     "screen.MessagingInbox.ecdh": "ECDH",

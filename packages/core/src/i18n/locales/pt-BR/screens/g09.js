@@ -159,7 +159,7 @@ const messages = {
     "screen.MessagingInbox.labelMessageActions": "Ações da mensagem",
     "screen.MessagingInbox.writeMessageError": "Escreva uma mensagem antes de continuar.",
     "screen.MessagingInbox.keyShare": "compartilhamento de chave",
-    "screen.MessagingInbox.keySharedTheyCanNowSendYouEncrypted": "Chave compartilhada. Agora podem enviar mensagens criptografadas a você.",
+    "screen.MessagingInbox.keySharedOnNetwork": "Chave compartilhada em {network}. Agora podem enviar mensagens criptografadas a você.",
     "screen.MessagingInbox.decline": "Recusar",
     "screen.MessagingInbox.ecies": "ECIES",
     "screen.MessagingInbox.ecdh": "ECDH",

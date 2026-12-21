@@ -166,7 +166,7 @@ const messages = {
     "screen.MessagingInbox.labelMessageActions": "Действия с сообщением",
     "screen.MessagingInbox.writeMessageError": "Напишите сообщение, прежде чем продолжить.",
     "screen.MessagingInbox.keyShare": "передача ключа",
-    "screen.MessagingInbox.keySharedTheyCanNowSendYouEncrypted": "Ключ передан. Теперь собеседник может отправлять вам зашифрованные сообщения.",
+    "screen.MessagingInbox.keySharedOnNetwork": "Ключ передан в сети {network}. Теперь собеседник может отправлять вам зашифрованные сообщения.",
     "screen.MessagingInbox.decline": "Отклонить",
     "screen.MessagingInbox.ecies": "ECIES",
     "screen.MessagingInbox.ecdh": "ECDH",

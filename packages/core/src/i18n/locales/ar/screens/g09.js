@@ -166,7 +166,7 @@ const messages = {
     "screen.MessagingInbox.labelMessageActions": "إجراءات الرسالة",
     "screen.MessagingInbox.writeMessageError": "اكتب رسالة قبل المتابعة.",
     "screen.MessagingInbox.keyShare": "مشاركة المفتاح",
-    "screen.MessagingInbox.keySharedTheyCanNowSendYouEncrypted": "تمت مشاركة المفتاح. يمكنهم الآن إرسال رسائل مشفرة إليك.",
+    "screen.MessagingInbox.keySharedOnNetwork": "تمت مشاركة المفتاح على {network}. يمكنهم الآن إرسال رسائل مشفرة إليك.",
     "screen.MessagingInbox.decline": "رفض",
     "screen.MessagingInbox.ecies": "ECIES",
     "screen.MessagingInbox.ecdh": "ECDH",

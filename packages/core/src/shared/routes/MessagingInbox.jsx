@@ -68,6 +68,15 @@ import '../../i18n/locales/en/components.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 
+// Name a chain as the network pickers do: display name, plus the network kind off mainnet.
+function networkName(chainId) {
+    const descriptor = chainRegistry.get(chainId);
+    if (!descriptor?.displayName) return chainId;
+    return descriptor.networkKind && descriptor.networkKind !== 'mainnet'
+        ? `${descriptor.displayName} ${descriptor.networkKind}`
+        : descriptor.displayName;
+}
+
 /**
  * §41.7.2 Messaging inbox, scoped to the active account.
  *
@@ -471,7 +480,7 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
         /** @type {{ request: { id: string, from: string, ownerAddress: string }, record: any } | null} */ (null),
     );
     const [shareStates, setShareStates] = useState(
-        /** @type {Record<string, { stage?: 'idle' | 'sending' | 'sent' | 'queued' | 'queued-seen', error?: string | null, watcherResult?: any, unsaved?: boolean }>} */ ({}),
+        /** @type {Record<string, { stage?: 'idle' | 'sending' | 'sent' | 'queued' | 'queued-seen', error?: string | null, watcherResult?: any, unsaved?: boolean, chainId?: string }>} */ ({}),
     );
     const shareLane = useOwnerActionLane({
         messaging,
@@ -514,9 +523,10 @@ export function MessagingInbox({ walletId, activeAccountId, onCompose, onBack, i
                         version: 1,
                     },
                 });
+                // A sent share keeps the chain that carried it so the result can name it.
                 if (shareLaneRef.current.isWatcherMode) update({ stage: 'idle', watcherResult: result });
                 else if (result?.queued) update({ stage: 'queued', unsaved: result.unsaved === true });
-                else update({ stage: 'sent' });
+                else update({ stage: 'sent', chainId: record.chainId });
             } catch (err) {
                 if (isUserRejection(err)) {
                     update({ stage: 'idle' });
@@ -1799,7 +1809,7 @@ function ThreadComposer({ value, onChange, onSubmit }) {
  * @param {{ id: string, from: string, ownerAddress: string }} props.request
  * @param {string} props.walletId
  * @param {string} [props.contactName]
- * @param {{ stage?: 'idle' | 'sending' | 'sent' | 'queued' | 'queued-seen', error?: string | null, watcherResult?: any, unsaved?: boolean } | null} props.shareState
+ * @param {{ stage?: 'idle' | 'sending' | 'sent' | 'queued' | 'queued-seen', error?: string | null, watcherResult?: any, unsaved?: boolean, chainId?: string } | null} props.shareState
  * @param {boolean} props.shareBusy            a share (this one or another) is running
  * @param {() => void} props.onShare
  * @param {() => void} props.onClearWatcherResult
@@ -1854,7 +1864,7 @@ function SessionRequestRow({
             {stage === 'queued-seen' ? (
                 <StatusMessage variant="warning">{SIGNED_NOT_BROADCAST_MESSAGE}</StatusMessage>
             ) : stage === 'sent' ? (
-                <StatusMessage variant="success">{t('screen.MessagingInbox.keySharedTheyCanNowSendYouEncrypted', {}, 'Key shared. They can now send you encrypted messages.')}</StatusMessage>
+                <StatusMessage variant="success">{t('screen.MessagingInbox.keySharedOnNetwork', { network: networkName(shareState?.chainId) }, 'Key shared on {network}. They can now send you encrypted messages.')}</StatusMessage>
             ) : (
                 <div className={local.requestActions}>
                     <Button variant="secondary" icon={<Icon.XIcon />} onClick={onDecline} disabled={stage === 'sending'}>{t('screen.MessagingInbox.decline', {}, 'Decline')}</Button>

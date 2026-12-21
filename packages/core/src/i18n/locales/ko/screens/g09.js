@@ -166,7 +166,7 @@ const messages = {
     "screen.MessagingInbox.labelMessageActions": "메시지 작업",
     "screen.MessagingInbox.writeMessageError": "계속하기 전에 메시지를 작성하세요.",
     "screen.MessagingInbox.keyShare": "키 공유",
-    "screen.MessagingInbox.keySharedTheyCanNowSendYouEncrypted": "키를 공유했습니다. 이제 상대가 암호화된 메시지를 보낼 수 있습니다.",
+    "screen.MessagingInbox.keySharedOnNetwork": "{network}에서 키를 공유했습니다. 이제 상대가 암호화된 메시지를 보낼 수 있습니다.",
     "screen.MessagingInbox.decline": "거절",
     "screen.MessagingInbox.ecies": "ECIES",
     "screen.MessagingInbox.ecdh": "ECDH",

@@ -166,7 +166,7 @@ const messages = {
     "screen.MessagingInbox.labelMessageActions": "消息操作",
     "screen.MessagingInbox.writeMessageError": "请先编写消息再继续。",
     "screen.MessagingInbox.keyShare": "密钥共享",
-    "screen.MessagingInbox.keySharedTheyCanNowSendYouEncrypted": "密钥已共享。对方现在可以向您发送加密消息。",
+    "screen.MessagingInbox.keySharedOnNetwork": "已在 {network} 上共享密钥。对方现在可以向您发送加密消息。",
     "screen.MessagingInbox.decline": "拒绝",
     "screen.MessagingInbox.ecies": "ECIES",
     "screen.MessagingInbox.ecdh": "ECDH",

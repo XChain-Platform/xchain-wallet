@@ -159,7 +159,7 @@ const messages = {
     "screen.MessagingInbox.labelMessageActions": "メッセージ操作",
     "screen.MessagingInbox.writeMessageError": "続行する前にメッセージを入力してください。",
     "screen.MessagingInbox.keyShare": "鍵の共有",
-    "screen.MessagingInbox.keySharedTheyCanNowSendYouEncrypted": "鍵を共有しました。相手は暗号化メッセージを送信できるようになりました。",
+    "screen.MessagingInbox.keySharedOnNetwork": "{network} で鍵を共有しました。相手は暗号化メッセージを送信できるようになりました。",
     "screen.MessagingInbox.decline": "拒否",
     "screen.MessagingInbox.ecies": "ECIES",
     "screen.MessagingInbox.ecdh": "ECDH",
