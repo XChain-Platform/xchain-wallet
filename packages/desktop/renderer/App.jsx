@@ -3659,6 +3659,7 @@ function AppInner() {
                             hasGovernanceAddress={hasGovernanceAddress}
                             hasDexSurface
                             isSignerMode={isSignerMode}
+                            messagingUnread={messagingUnread}
                         />
                     }
                     bottomBar={
@@ -3735,6 +3736,7 @@ function AppInner() {
                             },
                             currentView: unlockedView,
                             onSelect: handleShellSelect,
+                            messagingUnread,
                             onOpenSettings: handleOpenSettings,
                             onLock: handleNavLock,
                         }}

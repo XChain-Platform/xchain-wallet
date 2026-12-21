@@ -375,6 +375,7 @@ describe('desktop renderer shell', () => {
         expect(boot.alertsRouteProps.alerts).toEqual(expect.arrayContaining([
             expect.objectContaining({ id: 'unread-messages' }),
         ]));
+        expect(boot.commandPaletteProps.menu.messagingUnread).toBe(3);
     });
 
     it('keeps a chosen DEX asset when the Markets row is selected again later', async () => {

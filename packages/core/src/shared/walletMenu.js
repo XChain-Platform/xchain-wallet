@@ -230,3 +230,17 @@ export function walletMenuRowLabel(id) {
     const row = walletMenuRow(id);
     return row ? t(row.labelKey) : '';
 }
+
+/**
+ * Build a menu row's unread pill text (capped at 99+, as the bell does) and
+ * its accessible name with the full count; null at 0.
+ * @param {string} label
+ * @param {number} [count]
+ * @returns {{ text: string, label: string } | null}
+ */
+export function walletMenuUnread(label, count) {
+    const n = Math.floor(Number(count) || 0);
+    if (n <= 0) return null;
+    const countLabel = n > 99 ? '99+' : String(n);
+    return { text: countLabel, label: t('components.leftNav.unreadRow', { label, count: n }) };
+}

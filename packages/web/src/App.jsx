@@ -3644,6 +3644,7 @@ function AppInner({ pwaInstall }) {
                             hasGovernanceAddress={hasGovernanceAddress}
                             hasDexSurface={DEX_SURFACE_ENABLED}
                             isSignerMode={isSignerMode}
+                            messagingUnread={messagingUnread}
                         />
                     }
                     bottomBar={
@@ -3811,6 +3812,7 @@ function AppInner({ pwaInstall }) {
                                     },
                                     currentView: unlockedView,
                                     onSelect: handleMenuSelect,
+                                    messagingUnread,
                                     onOpenSettings: handleOpenSettings,
                                     onLock: handleNavLock,
                                     onInstall: pwaInstall.install,

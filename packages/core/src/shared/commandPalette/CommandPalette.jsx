@@ -34,7 +34,7 @@ import styles from './CommandPalette.module.css';
 import { useBackHandler } from '../../ui/backStack.js';
 import { useFocusTrap } from '../utils/focusTrap.js';
 import { t } from '../../i18n/index.js';
-import { visibleWalletMenu, walletLockAction } from '../walletMenu.js';
+import { visibleWalletMenu, walletLockAction, walletMenuUnread } from '../walletMenu.js';
 import { TIER_RAIL_MIN_PX } from '../styles/breakpoints.js';
 import '../../i18n/locales/en/commandPalette.js';
 import '../../i18n/locales/en/walletMenu.js';
@@ -107,10 +107,11 @@ function orderMenuSearchResults(results, commands, query = '') {
  *   onOpenSidebar?: () => void,
  *   onOpenFullScreen?: () => void,
  *   onInstall?: () => void | Promise<void>,
+ *   messagingUnread?: number,
  * }} [props.menu]
  *        onOpenPopup, onOpenSidebar and onOpenFullScreen are the extension's
  *        view switches; each shows as a header button only when the shell
- *        passes it.
+ *        passes it. messagingUnread puts a count pill on the Messaging row.
  * @param {boolean} [props.focusSearch=true]  with a menu, false opens with the
  *        menu's scroll surface focused instead of the search field, so a
  *        click on the menu button can scroll the menu at once; typing a
@@ -535,6 +536,7 @@ export function CommandPalette({
                                             const selected = index === activeIndex;
                                             const current = row.id === menu.currentView;
                                             const RowIcon = Icon[row.icon];
+                                            const unread = row.id === 'messaging' ? walletMenuUnread(row.label, menu.messagingUnread) : null;
                                             return (
                                                 <li key={row.id} role="presentation">
                                                     <button
@@ -548,6 +550,7 @@ export function CommandPalette({
                                                         role="option"
                                                         aria-selected={selected}
                                                         aria-current={current ? 'page' : undefined}
+                                                        aria-label={unread?.label}
                                                         onMouseMove={() => {
                                                             setWalletKeyboardFocus(false);
                                                             setActiveIndex(index);
@@ -558,6 +561,11 @@ export function CommandPalette({
                                                             {RowIcon ? <RowIcon /> : null}
                                                         </span>
                                                         <span className={styles.walletRowLabel}>{row.label}</span>
+                                                        {unread ? (
+                                                            <span className={styles.unreadPill} aria-hidden="true" data-xc-unread-pill="">
+                                                                {unread.text}
+                                                            </span>
+                                                        ) : null}
                                                         <span className={styles.rowChevron} aria-hidden="true">
                                                             <Icon.ForwardIcon />
                                                         </span>

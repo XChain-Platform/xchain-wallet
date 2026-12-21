@@ -513,6 +513,26 @@
     word-break: normal;
 }
 
+/* Draw the Messaging unread count just before the chevron, as the side menu's pill. */
+.unreadPill {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--xc-icon-md);
+    height: var(--xc-icon-md);
+    padding-inline: var(--xc-space-1);
+    box-sizing: border-box;
+    border-radius: var(--xc-radius-pill, 999px);
+    background: var(--xc-accent-primary);
+    color: var(--xc-on-accent);
+    font-size: var(--xc-text-xs);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    pointer-events: none;
+}
+
 .rowChevron {
     --xc-icon-size: 32px;
     display: inline-flex;

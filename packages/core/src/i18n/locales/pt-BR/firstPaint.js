@@ -69,6 +69,7 @@ const messages = {
     'components.leftNav.showSideMenu': 'Mostrar menu lateral',
     'components.leftNav.resizeSideMenu': 'Redimensionar menu lateral',
     'components.leftNav.resizeSideMenuHint': 'Arraste para redimensionar ou pressione Home para redefinir.',
+    'components.leftNav.unreadRow': '{label}, {count, plural, one {# conversa não lida} other {# conversas não lidas}}',
     'components.bottomTabBar.bottomNavigation': 'Navegação inferior',
     'components.bottomTabBar.switchWallet': 'Trocar de carteira',
     'components.contactsPickerScreen.contacts': 'Contatos',

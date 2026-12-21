@@ -3869,6 +3869,7 @@ function AppInner({ canOpenInTab, titleEnabled }) {
                             hasGovernanceAddress={hasGovernanceAddress}
                             hasDexSurface
                             isSignerMode={isSignerMode}
+                            messagingUnread={messagingUnread}
                         />
                     )}
                     header={(
@@ -3945,6 +3946,7 @@ function AppInner({ canOpenInTab, titleEnabled }) {
                             },
                             currentView: unlockedView,
                             onSelect: handleWalletMenuSelect,
+                            messagingUnread,
                             onOpenSettings: () => openSettingsSection(null),
                             onLock: handleLock,
                             onOpenPopup: viewSwitches.popup ? openPopupView : undefined,
