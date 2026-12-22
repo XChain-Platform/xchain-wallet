@@ -32,7 +32,7 @@ import { xchainProtocolFeeLine } from '../../flows/protocolFeeDisclosure.js';
 import { FEE_BEARING_ACTIONS, isFeeBearingAction } from '../../flows/feeBearingActions.js';
 import { oracleUsageFeeLine } from '../../flows/oracleFeeDisclosure.js';
 import { envelopeTransactionLines } from '../../flows/envelopeFeeDisclosure.js';
-import { isSettleTimeUnverified } from '../utils/preflightCheckState.js';
+import { isSettleTimeUnverified, uncoveredUnverified } from '../utils/preflightCheckState.js';
 import { automaticDonationLine } from '../utils/adsDonationLine.js';
 import { actionWarningLines, actionWarningTitle, withoutCoveredWarnings } from '../../flows/actionWarnings.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
@@ -181,9 +181,11 @@ export function reportWithoutUnverifiedNativeFeeWarning(report) {
     // no unverified line, so holding warn would read as a reason the action
     // fails. preflightCheckState keeps it notChecked, never a pass.
     const unanswered = findings.some((finding) => finding?.code === 'DRYRUN_UNAVAILABLE');
+    // Read the gaps as if the stripped warning never raised warn, so a full approval covers its judged notes.
+    const open = uncoveredUnverified({ ...report, findings, verdict: hasFinding ? report.verdict : 'pass' });
     const hasVisibleConcern = hasFinding || (!unanswered && (report.restricted
         // A check settlement decides is the blue note, never a concern that holds warn.
-        || (report.unverified || []).some((u) => !isSettleTimeUnverified(u))));
+        || open.some((u) => !isSettleTimeUnverified(u))));
     return {
         ...report,
         findings,

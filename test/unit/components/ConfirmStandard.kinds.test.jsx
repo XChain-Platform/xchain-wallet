@@ -768,6 +768,17 @@ describe('Confirm Standard status notice and short warning', () => {
     it.each([
         ['poll', 'VOTE_CREATE_STATE', 'Whether you can create this poll and how its rules are applied'],
         ['delegation', 'VOTE_DELEGATION_STATE', 'Whether this token can be used for voting and how much voting power your delegation moves'],
+        ['stake', 'STAKE_STATE', 'Whether the stake target accepts this stake'],
+        ['unstake', 'UNSTAKE_STATE', 'Whether you have an active stake to withdraw and its waiting period has passed'],
+        ['key delegation', 'DELEGATE_STATE', 'Whether you have an active stake to delegate'],
+        ['reward claim', 'COLLECT_STATE', 'Your unclaimed rewards, and whether the pool can pay them'],
+        ['deposit', 'DEPOSIT_STATE', "Whether the contract is active and the token's rules allow this deposit"],
+        ['withdrawal', 'WITHDRAW_STATE', "Whether you may withdraw from this contract and the token's rules allow it"],
+        ['file', 'FILE_STATE', 'Ownership and escrow of the gated content'],
+        ['address change', 'ADDRESS_STATE', 'Whether the contract can be bound to this address'],
+        ['pause', 'SLEEP_STATE', 'Ownership, locks and escrow on what this action pauses'],
+        ['order change', 'ORDER_REFERENCE', 'Whether the order this action changes exists'],
+        ['swap change', 'SWAP_REFERENCE', 'Whether the swap this action changes exists'],
     ])('an approved %s reads as checked, and its line stays off a list the approval covered', (_kind, check, line) => {
         const note = { check, reason: 'declared' };
         expect(confirmStatus({ report: { ...PASS, unverified: [note] } }).state).toBe('pass');

@@ -73,6 +73,17 @@ export const DRYRUN_JUDGED_UNVERIFIED_CHECKS = Object.freeze([
     'VOTE_STATE',             // misc.js, every ballot: the dry-run runs the ballot handler; weight is set at close
     'VOTE_CREATE_STATE',      // every poll: token, creator balance, end block, rules and deposit
     'VOTE_DELEGATION_STATE',  // every delegation: token, sleep state and the self rule
+    'STAKE_STATE',            // every STAKE: target contract, key, balance and guard
+    'UNSTAKE_STATE',          // every UNSTAKE: active stake, its owner and the amount
+    'DELEGATE_STATE',         // every DELEGATE: backing stake, key collisions and revoke target
+    'COLLECT_STATE',          // every COLLECT: active stake, unclaimed rewards and the pool's balance
+    'DEPOSIT_STATE',          // every DEPOSIT: active contract, token, balance and both guards
+    'WITHDRAW_STATE',         // every WITHDRAW: contract owner, contract balance and both guards
+    'FILE_STATE',             // every FILE: gate token owner and escrow; a part's bytes get no verdict
+    'ADDRESS_STATE',          // every ADDRESS: controller contract and any live bind
+    'SLEEP_STATE',            // every SLEEP: token owner, sleep lock and escrow
+    'ORDER_REFERENCE',        // trading.js, an ORDER cancel or edit: order exists, is owned and is open
+    'SWAP_REFERENCE',         // trading.js, a SWAP cancel or edit: swap exists, is owned and is open
 ]);
 
 /**

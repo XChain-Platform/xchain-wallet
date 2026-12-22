@@ -68,7 +68,7 @@ const notFound = () => Object.assign(new Error('Request failed with status code 
 const refused = (what) => async () => { throw new Error(`network read refused in test: ${what}`); };
 
 // The real SDK the wallet builds for this chain, its explorer approving and answering every read.
-function realSdkFor(chainId, { failTokenRead = false, dryRunDown = false } = {}) {
+function realSdkFor(chainId, { failTokenRead = false, dryRunDown = false, dryRun = null } = {}) {
     const XChainSDK = requireSdkDeep('xchainSdkIndex').XChainSDK;
     const registry = new SDKRegistry({ chainRegistry: defaultRegistry(), sdkFactory: adaptXChainSDK(XChainSDK) });
     const sdk = registry.get(chainId);
@@ -81,7 +81,7 @@ function realSdkFor(chainId, { failTokenRead = false, dryRunDown = false } = {})
     sdk.explorer.getPreflight = dryRunDown
         // What the wallet sees when the request never answers: an aborted fetch or a timeout.
         ? async () => { throw new Error('Explorer request failed: Network Error'); }
-        : async () => ({ supported: true, valid: true, status: 'valid' });
+        : async () => dryRun ?? { supported: true, valid: true, status: 'valid' };
     // The explorer layer backs the whole host off after that transport failure
     // (explorerRateLimit.js, 1.5 to 2.5 s), so a read the pre-flight makes beside
     // the dry run can miss its own budget too: an ISSUE's activation read does.
@@ -272,6 +272,61 @@ describe.skipIf(!installed)('Confirm status on the real pre-flight path', () => 
         expect(out.state).toBe('pass');
         expect(out.text).not.toContain('Only partly checked');
     }, 30_000);
+
+    // Read these approved actions as checked: each dry-run ran the handler that refuses the named state.
+    it.each([
+        ['UNSTAKE_STATE', `UNSTAKE|0|${'ab'.repeat(32)}`],
+        ['DELEGATE_STATE', `DELEGATE|2|${'ab'.repeat(32)}`],
+        ['COLLECT_STATE', 'COLLECT|0'],
+        ['DEPOSIT_STATE', 'DEPOSIT|0|7|XCP|1'],
+        ['WITHDRAW_STATE', 'WITHDRAW|0|7|XCP|1'],
+        ['FILE_STATE', 'FILE|0|note.txt|text/plain|Note'],
+        ['ADDRESS_STATE', 'ADDRESS|1|7|transfer|10'],
+        ['SLEEP_STATE', 'SLEEP|1|-1|XCP'],
+        ['STAKE_STATE', `STAKE|3|1|${'ab'.repeat(32)}|7|XCP|${'cd'.repeat(64)}`],
+    ])('an approved action short only %s reads as checked', async (check, actionString) => {
+        const out = await confirmNotice('bitcoin-testnet', action(actionString));
+        expect(out.unverified).toEqual([check]);
+        expect(out.state).toBe('pass');
+        expect(out.text).not.toContain('Only partly checked');
+    }, 30_000);
+
+    // Strip the fee-forfeit warning from a cancel without the judged note holding it at warn.
+    it.each(CHAINS)('an order cancel and a swap cancel on %s read as checked', async (chainId) => {
+        for (const [check, actionString] of [['ORDER_REFERENCE', 'ORDER|1|653'], ['SWAP_REFERENCE', 'SWAP|1|653']]) {
+            const out = await confirmNotice(chainId, action(actionString));
+            expect(out.unverified).toEqual([check]);
+            expect(out.state).toBe('pass');
+        }
+    }, 60_000);
+
+    // Keep a sweep and a link flagged: a coin-paid fee and another chain's action are not judged.
+    it('an approved sweep and an approved link are never read as checked', async () => {
+        const sweep = await confirmNotice('bitcoin-testnet', action('SWEEP|0|mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn|1|1'));
+        expect(sweep.unverified).toContain('SWEEP_STATE');
+        expect(sweep.state).toBe('warn');
+        const link = await confirmNotice('bitcoin-testnet', action('LINK|0|BTC|5|DOGE|9'));
+        expect(link.unverified).toEqual(['LINK_STATE']);
+        expect(link.state).toBe('partial');
+    }, 60_000);
+
+    // Keep a guard flagged: alone it is no verdict, and a batch always carries the not-atomic warning.
+    it('a deposit a controller guard gates never reads as checked', async () => {
+        const status = 'invalid: FEE_QUOTE_CONTROLLER_UNSUPPORTED (contract 7 controls transfer for token XCP)';
+        const alone = await confirmNotice('bitcoin-testnet', action('DEPOSIT|0|7|XCP|1'), {
+            dryRun: { supported: true, valid: null, guardInert: true, status },
+        });
+        expect(alone.unverified).toEqual(['DEPOSIT_STATE']);
+        expect(alone.state).toBe('notChecked');
+        const batch = await confirmNotice('bitcoin-testnet', action('BATCH|0|DEPOSIT|0|7|XCP|1;SLEEP|1|-1|XCP'), {
+            dryRun: { supported: true, valid: true, status: 'valid', subCommands: [
+                { position: 0, action: 'DEPOSIT', status: null, refused: 'a bound controller gates this action' },
+                { position: 1, action: 'SLEEP', status: 'valid', refused: null },
+            ] },
+        });
+        expect(batch.unverified).toContain('DEPOSIT_STATE');
+        expect(batch.state).toBe('warn');
+    }, 60_000);
 
     it('a poll whose dry run never answers is not checked', async () => {
         const out = await confirmNotice('bitcoin-testnet', action('VOTE|0|XCP|123456789|Yes,No|1|approval|balance|||||Q'), { dryRunDown: true });
