@@ -193,6 +193,10 @@ async function contractFor(codeHash) {
     return (list?.data || []).find((c) => c.code_hash === codeHash) || null;
 }
 
+// The confirm screen adds this notice once a run passes 60 s (useLongOperationStatus),
+// while the run carries on. Three legs that each wait for a block often take longer.
+const STILL_WORKING = /Signing is taking longer than expected/;
+
 /** Opens the deploy form from the Contracts route. */
 async function openDeployForm(page) {
     await openPaletteCommand(page, 'Contracts');
@@ -472,7 +476,8 @@ test.describe('§11.3: the chunked deploy lane', () => {
                 // because it is the only benign alert on this screen and a
                 // genuine error must still trip this.
                 const failed = page.getByRole('alert').filter({ hasText: /\S/ })
-                    .filter({ hasNotText: /paying the network protocol fee in the native coin/ });
+                    .filter({ hasNotText: /paying the network protocol fee in the native coin/ })
+                    .filter({ hasNotText: STILL_WORKING });
                 await expect(done.or(failed).first(),
                     'the chunked run neither finished nor reported a failure')
                     .toBeVisible({ timeout: 900_000 });
@@ -644,10 +649,12 @@ test.describe('§11.3: the chunked deploy lane', () => {
                 // because it is the only benign alert on this screen and a
                 // genuine error must still trip this.
                 const failed = page.getByRole('alert').filter({ hasText: /\S/ })
-                    .filter({ hasNotText: /paying the network protocol fee in the native coin/ });
+                    .filter({ hasNotText: /paying the network protocol fee in the native coin/ })
+                    .filter({ hasNotText: STILL_WORKING });
                 await expect(done.or(failed).first()).toBeVisible({ timeout: 900_000 });
                 const alertText = await failed.first().textContent().catch(() => null);
                 expect(alertText || '', 'the chunked deploy failed').toBe('');
+                await expect(done, 'the run never reached the deployed screen').toBeVisible();
             } finally {
                 clearInterval(nudger);
             }
@@ -932,10 +939,12 @@ test.describe('§11.3: the chunked deploy lane', () => {
                 // because it is the only benign alert on this screen and a
                 // genuine error must still trip this.
                 const failed = page.getByRole('alert').filter({ hasText: /\S/ })
-                    .filter({ hasNotText: /paying the network protocol fee in the native coin/ });
+                    .filter({ hasNotText: /paying the network protocol fee in the native coin/ })
+                    .filter({ hasNotText: STILL_WORKING });
                 await expect(done.or(failed).first()).toBeVisible({ timeout: 900_000 });
                 const alertText = await failed.first().textContent().catch(() => null);
                 expect(alertText || '', 'the resumed run failed').toBe('');
+                await expect(done, 'the run never reached the deployed screen').toBeVisible();
             } finally {
                 clearInterval(nudger);
             }

@@ -2265,7 +2265,7 @@ async function readConfirmBlockers(page) {
  * reason the screen gave, `error` with the message a signing failure left, or
  * `ignored` when nothing changed at all.
  */
-async function readApproveOutcome(page, approve, windowMs = 1_500) {
+async function readApproveOutcome(page, approve, windowMs = 1_500, nextScreen = null) {
     const blocked = page.getByTestId('confirm-blocked');
     const failed = page.getByTestId('confirm-error').or(page.getByTestId('confirm-notice'));
     const deadline = Date.now() + windowMs;
@@ -2276,6 +2276,9 @@ async function readApproveOutcome(page, approve, windowMs = 1_500) {
     // tap as ignored.
     const quick = { timeout: 250 };
     for (;;) {
+        // The next confirm screen carries the same Approve id, so only its own
+        // content can say that this tap was taken and must not be repeated.
+        if (nextScreen && await nextScreen.isVisible().catch(() => false)) return { kind: 'accepted' };
         if (await approve.count() === 0 || !(await approve.isVisible().catch(() => false))) {
             return { kind: 'accepted' };
         }
@@ -2318,8 +2321,15 @@ async function readApproveOutcome(page, approve, windowMs = 1_500) {
  * A cold dry run on this shared venue has been measured at several seconds,
  * so the budget is generous but finite: a bare click on an Approve that can
  * never go ahead would otherwise wait out the 30 min test timeout.
+ *
+ * A review whose Approve opens a SECOND confirm screen passes `nextScreen`, a
+ * locator only that second screen matches. On a fast venue the compose between
+ * them ends inside one poll, and without it the second screen's idle Approve
+ * reads as the first one ignoring the tap, so the retry signs it unseen.
+ *
+ * @param {{ nextScreen?: import('@playwright/test').Locator }} [options]
  */
-export async function approveConfirm(page, what = 'this action', timeoutMs = 120_000) {
+export async function approveConfirm(page, what = 'this action', timeoutMs = 120_000, { nextScreen = null } = {}) {
     const approve = page.getByTestId('confirm-approve');
     const checking = page.getByTestId('confirm-checking');
     const deadline = Date.now() + timeoutMs;
@@ -2338,8 +2348,9 @@ export async function approveConfirm(page, what = 'this action', timeoutMs = 120
         if (!(await approve.isVisible().catch(() => false))) {
             await fail('the Approve button is not on screen');
         }
+        if (last && nextScreen && await nextScreen.isVisible().catch(() => false)) return;
         await approve.click();
-        last = await readApproveOutcome(page, approve);
+        last = await readApproveOutcome(page, approve, undefined, nextScreen);
         if (last.kind === 'accepted') return;
         if (last.kind === 'error') await fail(`signing stopped with "${last.text}"`);
         if (last.kind === 'blocked' && last.reason !== 'checking') {

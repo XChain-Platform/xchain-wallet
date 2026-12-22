@@ -111,6 +111,13 @@ describe('regtest approve taps', () => {
         expect(taps()).toBe(2);
     });
 
+    it('does not tap the next confirm screen when the first tap opened it at once', async () => {
+        const { page, taps } = fakeConfirmPage({ takenOnTap: 99, noticeReads: 0 });
+        const nextScreen = { isVisible: async () => taps() >= 1 };
+        await expect(approveConfirm(page, 'the review', 20_000, { nextScreen })).resolves.toBeUndefined();
+        expect(taps()).toBe(1);
+    });
+
     it('still fails on a refusal that stays on screen, naming its reason', async () => {
         const { page, taps } = fakeConfirmPage({
             takenOnTap: 99, noticeReads: Infinity, reason: 'fails', text: 'This action would be refused.',
