@@ -189,6 +189,12 @@ async function chooseXchain(page) {
     await pickOption(trigger, 'XCHAIN');
 }
 
+// Read the count on its own card, since a small count also matches line numbers and totals.
+async function expectValidRows(main, count, options) {
+    const card = main.getByText('Valid rows', { exact: true }).locator('..');
+    await expect(card).toHaveText(`Valid rows${count.toLocaleString('en-US')}`, options);
+}
+
 async function reportText(report, result) {
     const written = await readFile(report, 'utf8').catch(() => '');
     return written || result?.report || result?.reportText || '';
@@ -201,7 +207,7 @@ test.describe('large multi-send on regtest', () => {
     const INDEXED_WAIT_MS = 3_600_000;
     test.setTimeout(6_000_000);
 
-    test('2,000 generated rows merge, resume, and credit every recipient once', async ({ page }) => {
+    test(`${ROWS_TEXT} generated rows merge, resume, and credit every recipient once`, async ({ page }) => {
         expect(REGTEST_CHAIN_ID, '--chain BTC requires the Bitcoin regtest venue')
             .toBe('bitcoin-regtest');
 
@@ -240,7 +246,7 @@ test.describe('large multi-send on regtest', () => {
             await unlockAfterReload(page, WALLET_UNLOCK);
         });
 
-        await test.step('upload 2,000 generated rows and merge the planted duplicate', async () => {
+        await test.step(`upload ${ROWS_TEXT} generated rows and merge the planted duplicate`, async () => {
             await openLargeList(page);
             await chooseXchain(page);
             await page.locator('input[type="file"]').setInputFiles({
@@ -250,11 +256,11 @@ test.describe('large multi-send on regtest', () => {
             });
 
             const main = page.getByRole('main');
-            await expect(main).toContainText((ROW_COUNT + 1).toLocaleString('en-US'), { timeout: 30_000 });
+            await expectValidRows(main, ROW_COUNT + 1, { timeout: 30_000 });
             const merge = main.getByRole('button', { name: /^Merge duplicates$/i });
             await expect(merge).toBeEnabled();
             await merge.click();
-            await expect(main).toContainText(ROWS_TEXT);
+            await expectValidRows(main, ROW_COUNT);
             await expect(async () => {
                 expect(await merge.count() === 0 || await merge.isDisabled()).toBe(true);
             }).toPass({ timeout: 15_000 });
@@ -267,7 +273,7 @@ test.describe('large multi-send on regtest', () => {
         await test.step('approve once and reload while the job is running', async () => {
             const sendDialog = page.getByRole('dialog', { name: /^Confirm Large Send$/i });
             await expect(sendDialog).toBeVisible({ timeout: 60_000 });
-            await expect(sendDialog).toContainText(ROWS_TEXT);
+            await expect(sendDialog).toContainText(`Send ${ROWS_TEXT} rows to ${ROWS_TEXT} recipients`);
             let release;
             const held = new Promise((resolve) => { release = resolve; });
             let broadcastSeen = false;

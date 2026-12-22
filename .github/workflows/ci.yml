@@ -561,6 +561,9 @@ jobs:
       # only live regtest chain on the CI venue; the repo variable XC_REGTEST_COIN
       # moves a run to another chain without a commit.
       XC_REGTEST_COIN: ${{ vars.XC_REGTEST_COIN || 'RBTC' }}
+      # Send the fewest rows that still outgrow one plain data action (170), because
+      # one 2,000-row block holds the shared venue's indexer for most of an hour.
+      XC_LARGE_MULTISEND_ROWS: '171'
       XC_REGTEST_SSH_KEY: ${{ secrets.XC_REGTEST_SSH_KEY }}
     steps:
       - uses: actions/checkout@v4
