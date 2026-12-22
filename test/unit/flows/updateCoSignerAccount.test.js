@@ -80,7 +80,10 @@ describe('updateCoSignerAccount', () => {
         expect(validateCoSignerAccount(updated).ok).toBe(true);
     });
 
-    it('stamps a legacy window with coverage under the pre-edit duration', async () => {
+    it.each([
+        ['the pre-edit duration when the limit keeps its length', 24, 24],
+        ['the edit time when the limit gets longer', 48, 0],
+    ])('stamps a legacy window with coverage from %s', async (_label, hours, covered) => {
         const hour = 3600 * 1000;
         const now = 72 * hour;
         record = {
@@ -97,11 +100,11 @@ describe('updateCoSignerAccount', () => {
         const updated = await updateCoSignerAccount({
             vault,
             id: record.id,
-            patch: { policy: { allowedActions: ['SEND'], maxPerWindow: { hours: 48 } } },
+            patch: { policy: { allowedActions: ['SEND'], maxPerWindow: { hours } } },
             now: () => now,
         });
 
-        expect(updated.window.coverageStart).toBe(now - 24 * hour);
+        expect(updated.window.coverageStart).toBe(now - covered * hour);
     });
 
     it('rejects an empty policy and a blank name', async () => {

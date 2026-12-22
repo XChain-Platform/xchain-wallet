@@ -31,6 +31,8 @@
 // structurally-corrupt persisted state THROWS on load rather than silently
 // resetting the window (a silent reset would re-open the whole budget).
 
+import { WINDOW_HISTORY_PENDING } from './windowCoverage.js';
+
 // Exact decimal-string addition (no float, no dependency). The amounts are
 // bounded token quantities (<= 8 decimal places), so a scaled-BigInt add is
 // exact. The result is a numerically-correct decimal string; the SDK policy
@@ -170,30 +172,15 @@ export class VaultWindowStore {
         try {
             raw = await this._persistence.read();
         } catch (e) {
+            // A damaged record is a fault now, not a wait that ends in one.
+            if (e?.code === WINDOW_HISTORY_PENDING) this._assertReadable(e.state);
             throw new WindowStateCorruptError(e?.message ?? String(e), { cause: e });
         }
         if (raw === null) {
             this._state = { version: WINDOW_STATE_VERSION, entries: [] };
             return;
         }
-        if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.entries)) {
-            throw new WindowStateCorruptError('entries missing or not an array');
-        }
-        if (raw.version !== WINDOW_STATE_VERSION) {
-            throw new WindowStateCorruptError(
-                `unsupported version ${String(raw.version)} (expected ${WINDOW_STATE_VERSION})`,
-            );
-        }
-        if (raw.lastSeen !== undefined && (!Number.isFinite(raw.lastSeen) || raw.lastSeen < 0)) {
-            throw new WindowStateCorruptError('lastSeen is not a valid timestamp');
-        }
-        for (const e of raw.entries) {
-            if (!e || typeof e !== 'object' || Array.isArray(e)
-                || typeof e.t !== 'number' || !Number.isFinite(e.t) || e.t < 0) {
-                throw new WindowStateCorruptError('an entry has no valid timestamp');
-            }
-            this._validateEntry(e, WindowStateCorruptError);
-        }
+        this._assertReadable(raw);
         const entries = raw.entries.map((e) => ({ ...e }));
         // G19: the rolling window trusts wall-clock time, so a clock the daemon
         // does not control is part of the trust boundary. Refuse a future-dated
@@ -212,6 +199,28 @@ export class VaultWindowStore {
         const lastSeen = raw.lastSeen > now + CLOCK_SKEW_TOLERANCE_MS ? now : raw.lastSeen;
         this._state = { version: WINDOW_STATE_VERSION, entries, lastSeen };
         if (clamped || lastSeen !== raw.lastSeen) this._markDirty();
+    }
+
+    /** Throws {@link WindowStateCorruptError} unless the stored window is well formed. */
+    _assertReadable(raw) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.entries)) {
+            throw new WindowStateCorruptError('entries missing or not an array');
+        }
+        if (raw.version !== WINDOW_STATE_VERSION) {
+            throw new WindowStateCorruptError(
+                `unsupported version ${String(raw.version)} (expected ${WINDOW_STATE_VERSION})`,
+            );
+        }
+        if (raw.lastSeen !== undefined && (!Number.isFinite(raw.lastSeen) || raw.lastSeen < 0)) {
+            throw new WindowStateCorruptError('lastSeen is not a valid timestamp');
+        }
+        for (const e of raw.entries) {
+            if (!e || typeof e !== 'object' || Array.isArray(e)
+                || typeof e.t !== 'number' || !Number.isFinite(e.t) || e.t < 0) {
+                throw new WindowStateCorruptError('an entry has no valid timestamp');
+            }
+            this._validateEntry(e, WindowStateCorruptError);
+        }
     }
 
     _ensureLoaded() {

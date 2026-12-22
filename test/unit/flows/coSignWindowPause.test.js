@@ -74,13 +74,22 @@ describe('co-sign requests while the first full window fills', () => {
         });
     });
 
-    it('pauses a widened window until the history spans the longer one', async () => {
+    it('pauses a widened window for one full longer window from the edit', async () => {
         await setPolicy(capped(24), T0);
         await setPolicy(capped(48), T0 + 30 * HOUR);
         expect(await preview(T0 + 30 * HOUR)).toMatchObject({
+            policyReason: 'WINDOW_HISTORY_PENDING', windowReadyAt: T0 + 78 * HOUR,
+        });
+        expect((await preview(T0 + 78 * HOUR - 1)).policyOk).toBe(false);
+        expect((await preview(T0 + 78 * HOUR)).policyOk).toBe(true);
+    });
+
+    it('pauses a widened window on an account that has approved nothing yet', async () => {
+        await vault.coSignerAccounts.put({ ...account, policy: { ...account.policy, ...capped(24) }, window: null });
+        await setPolicy(capped(48), T0);
+        expect(await preview(T0)).toMatchObject({
             policyReason: 'WINDOW_HISTORY_PENDING', windowReadyAt: T0 + 48 * HOUR,
         });
-        expect((await preview(T0 + 48 * HOUR)).policyOk).toBe(true);
     });
 
     it('names a rule the request breaks instead of promising a later approval', async () => {
@@ -99,6 +108,16 @@ describe('co-sign requests while the first full window fills', () => {
         vi.spyOn(vault.coSignerAccounts, 'get').mockImplementation(async (id) => (
             { ...(await get(id)), window: { ...stored.window, coverageStart: null } }));
         await expect(preview(T0 + 48 * HOUR)).rejects.toMatchObject({ code: 'WINDOW_STATE_CORRUPT' });
+    });
+
+    it.each([
+        ['an unsupported version', { version: 2, entries: [] }],
+        ['a negative amount', { version: 1, entries: [{ t: T0 - HOUR, amount: '-5' }] }],
+        ['a bad last-seen time', { version: 1, entries: [], lastSeen: 'x' }],
+    ])('reports a record with %s as a fault while the window is still filling', async (_label, window) => {
+        await vault.coSignerAccounts.put({ ...account, window });
+        await setPolicy(capped(24), T0);
+        await expect(preview(T0 + HOUR)).rejects.toMatchObject({ code: 'WINDOW_STATE_CORRUPT' });
     });
 
     async function listPending() {

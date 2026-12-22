@@ -19,12 +19,16 @@ export const WINDOW_HISTORY_PENDING = 'WINDOW_HISTORY_PENDING';
 
 /** Thrown while the recorded history is shorter than the rolling window. */
 export class WindowHistoryPendingError extends Error {
-    /** @param {number} readyAt  epoch-ms the first full window completes */
-    constructor(readyAt) {
+    /**
+     * @param {number} readyAt  epoch-ms the first full window completes
+     * @param {any} [state]     the stored window, so the reader can still check it is readable
+     */
+    constructor(readyAt, state) {
         super('window coverage does not span the configured duration');
         this.name = 'WindowHistoryPendingError';
         this.code = WINDOW_HISTORY_PENDING;
         this.readyAt = readyAt;
+        this.state = state;
     }
 }
 
@@ -43,7 +47,7 @@ export function historyReadyAt(err) {
 }
 
 /**
- * The start of recorded history after a cap is removed or added. Never earlier
+ * The start of recorded history after a cap is removed, added or lengthened. Never earlier
  * than a time already on the record: a clock set back for the edit would
  * otherwise backdate the history and clear the wait once it is put right.
  *
@@ -57,8 +61,8 @@ export function restartedCoverageStart(window, now) {
 
 /**
  * How long saving a rolling limit of `hours` would pause approvals, in ms:
- * one full window when the account has no limit now, the missing part when the
- * window gets longer, 0 when the edit pauses nothing.
+ * one full window when the account has no limit now or the window gets longer,
+ * 0 when the edit pauses nothing.
  *
  * @param {{ policy?: any, window?: any } | null | undefined} account  the stored account
  * @param {number} hours
@@ -68,15 +72,6 @@ export function restartedCoverageStart(window, now) {
 export function savePauseMs(account, hours, now) {
     if (!account || !Number.isFinite(hours) || hours <= 0) return 0;
     const oldHours = account.policy?.maxPerWindow?.hours;
-    const window = account.window;
-    let start;
-    if (!Number.isFinite(oldHours) || oldHours <= 0) {
-        start = restartedCoverageStart(window, now);
-    } else {
-        // A limit whose window was never written has nothing to wait for.
-        if (hours <= oldHours || !window) return 0;
-        start = window.coverageStart === undefined ? now - oldHours * HOUR_MS : window.coverageStart;
-        if (!Number.isFinite(start)) return 0;
-    }
-    return Math.max(0, start + hours * HOUR_MS - now);
+    if (Number.isFinite(oldHours) && oldHours > 0 && hours <= oldHours) return 0;
+    return restartedCoverageStart(account.window, now) + hours * HOUR_MS - now;
 }

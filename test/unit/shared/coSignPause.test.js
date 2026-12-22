@@ -74,10 +74,10 @@ describe('the line before a save', () => {
         expect(savePauseText({ policy: {}, window: null }, on('0.5'), T0)).toContain('for 30 minutes');
     });
 
-    it('names only the missing part when the window gets longer', () => {
-        expect(savePauseText(capped(24, { coverageStart: T0 - 24 * HOUR }), on('48'), T0)).toContain('for 24 hours');
-        expect(savePauseText(capped(24, { entries: [] }), on('30'), T0)).toContain('for 6 hours');
-        expect(savePauseText(capped(24, null), on('48'), T0)).toBeNull();
+    it('names one full longer window when the window gets longer', () => {
+        expect(savePauseText(capped(24, { coverageStart: T0 - 24 * HOUR }), on('48'), T0)).toContain('for 2 days');
+        expect(savePauseText(capped(24, { entries: [] }), on('30'), T0)).toContain('for 30 hours');
+        expect(savePauseText(capped(24, null), on('48'), T0)).toContain('for 2 days');
     });
 
     it('says nothing when the save pauses nothing', () => {

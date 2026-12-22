@@ -105,7 +105,7 @@ export function createVaultWindowPersistence(vault, accountId, expectedScope = {
             throw new Error('window coverage boundary is invalid');
         }
         if (coverageStart() < state.coverageStart) {
-            throw new WindowHistoryPendingError(state.coverageStart + hours * 3600 * 1000);
+            throw new WindowHistoryPendingError(state.coverageStart + hours * 3600 * 1000, state);
         }
         return state;
     }
