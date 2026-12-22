@@ -30,6 +30,10 @@ const bsc = base58check(sha256);
 // in its input, so a pasted blob well past this length would otherwise freeze the
 // page for minutes before being refused.
 const MAX_ADDRESS_LENGTH = 90;
+
+function devMockAddressesAllowed() {
+    return import.meta.env?.DEV === true;
+}
 const COIN_DISPLAY = {
     bitcoin: () => t('screen.addressValidation.bitcoin', {}, 'Bitcoin'),
     litecoin: () => t('screen.addressValidation.litecoin', {}, 'Litecoin'),
@@ -223,7 +227,7 @@ export function detectAddressChain(address) {
 export function isValidAddressForChain(address, coin, network) {
     const a = String(address || '').trim();
     if (!a) return false;
-    if (isDevMockAddress(a)) return true;
+    if (devMockAddressesAllowed() && isDevMockAddress(a)) return true;
     const params = ADDRESS_PARAMS[coin]?.[network];
     if (!params) return false;
     return matchesParams(a, params);
@@ -289,7 +293,7 @@ export function addressValidationError(address, descriptor) {
 
 /**
  * True when `address` is a structurally valid address on ANY supported coin and
- * network (or a dev-mock placeholder). A MESSAGE can be broadcast on any chain
+ * network (or, in a development build, a dev-mock placeholder). A MESSAGE can be broadcast on any chain
  * regardless of the recipient's chain (a Bitcoin address can be messaged over
  * Dogecoin; see protocol/actions/MESSAGE.md), so the recipient address must NOT
  * be tied to the delivery network: it only needs to be a real address. Does not
@@ -302,7 +306,7 @@ export function addressValidationError(address, descriptor) {
 export function isValidAddressAnyNetwork(address) {
     const a = String(address || '').trim();
     if (!a) return false;
-    if (isDevMockAddress(a)) return true;
+    if (devMockAddressesAllowed() && isDevMockAddress(a)) return true;
     for (const coin of Object.keys(ADDRESS_PARAMS)) {
         for (const network of Object.keys(ADDRESS_PARAMS[coin])) {
             if (matchesParams(a, ADDRESS_PARAMS[coin][network])) return true;

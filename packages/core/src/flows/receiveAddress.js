@@ -32,6 +32,7 @@ import { HardwareAddressMismatchError } from './verifyReceiveAddress.js';
 import {
     defaultAddressTypeForAccount,
     indexSpaceSharedForAccountFormat,
+    serializeExternalAllocation,
 } from './_addressIndexSpace.js';
 import { sdkSupportedAddressTypes } from './sdkAddressTypes.js';
 import { assertSignerOwnsAccount } from './addressCustody/accountCustody.js';
@@ -113,25 +114,15 @@ async function probeIndexFunding({
  */
 
 /**
- * Calls on one vault take turns. Each call reads the held indexes, picks the
- * lowest free one and writes the record, so two in flight (a double tap, the
- * Receive screen beside the Add addresses dialog) would both pick the same
- * index and store the same address twice. A failed call never blocks the next.
+ * All external-address allocators on one vault take turns, so each call reads
+ * the record written by the preceding receive or dispenser allocation.
  *
  * @param {ReceiveAddressOpts} opts
  * @returns {Promise<import('../schemas/address.js').Address>}
  */
 export function receiveAddress(opts) {
-    const vault = opts?.vault;
-    if (vault === null || typeof vault !== 'object') return deriveReceiveAddress(opts);
-    const previous = receiveQueues.get(vault) ?? Promise.resolve();
-    const run = previous.then(() => deriveReceiveAddress(opts));
-    receiveQueues.set(vault, run.catch(() => {}));
-    return run;
+    return serializeExternalAllocation(opts?.vault, () => deriveReceiveAddress(opts));
 }
-
-/** Tail of each vault's receive-address queue. */
-const receiveQueues = new WeakMap();
 
 async function deriveReceiveAddress({
     vault,

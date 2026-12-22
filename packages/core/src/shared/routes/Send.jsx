@@ -148,7 +148,9 @@ import { findContactByName, withEntriesAdded } from '../utils/contactMerge.js';
 import { contactEntryChain } from '../utils/contactChain.js';
 import {
     formatNativeBaseUnits,
+    isNativeTick,
     nativeDecimalsFor,
+    nativeTickKey,
     nativeUnitScaleFor,
     tickerForDescriptor,
 } from '../../registry/coinTicker.js';
@@ -368,16 +370,17 @@ const PRIMARY_TOKEN_PICKER = '__primary__';
 const MULTI_TOKEN_PICKER = '__multi__';
 const MULTI_ADD_TOKEN_PICKER = '__multi_add__';
 
-// Descriptor.coin is the long-form coin name ('bitcoin' / 'litecoin' /
-// 'dogecoin'); the user-facing native ticker is the short symbol the SDK
-// emits as `b.native.tick` (BTC / LTC / DOGE). Uppercasing descriptor.coin
-// directly compares against the wrong string ('BITCOIN' !== 'BTC') and
-// breaks every "is this the native asset?" check downstream (most
-// visibly the SelectedTokenHero, which falls through to the letter-badge
-// + chain-overlay branch meant for tokens.
+// Descriptor.coin is the long-form coin name. The SDK uses the coin-derived
+// ticker as native asset identity, while descriptor.nativeTicker may replace
+// only the label shown to the user. Keep both helpers so display text never
+// becomes a payment or balance identity check.
 function nativeTickerFor(descriptor) {
     if (!descriptor?.coin) return null;
     return tickerForDescriptor(descriptor);
+}
+
+function nativeTickKeyFor(descriptor) {
+    return nativeTickKey(descriptor);
 }
 
 function hasMeaningfulSendDraft(values) {
@@ -391,7 +394,7 @@ function hasMeaningfulSendDraft(values) {
     const descriptor = typeof values.chainId === 'string'
         ? chainRegistry.get(values.chainId)
         : null;
-    return tick !== nativeTickerFor(descriptor);
+    return !isNativeTick(tick, descriptor);
 }
 
 // The Multi list a saved draft holds: its own list when it was saved from
@@ -980,7 +983,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         [typedToAddress, amount, memo, fiatAmount, password]
             .some((value) => String(value || '').trim().length > 0)
         || (tick.trim().length > 0
-            && tick.trim().toUpperCase() !== nativeTickerFor(chainId ? chainRegistry.get(chainId) : null))
+            && !isNativeTick(tick, chainId ? chainRegistry.get(chainId) : null))
         || extraLegs.some((leg) => [leg.to, leg.amount, leg.tick]
             .some((value) => String(value || '').trim().length > 0))
         || multiRecipients.length > 0
@@ -1309,7 +1312,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             const nextTick = typeof tickParam === 'string' && tickParam.length > 0
                 ? neutralizeControlText(tickParam).toUpperCase()
                 : (requestDescriptor?.uriScheme === detected.scheme && requestChainId !== chainId
-                    ? (nativeTickerFor(requestDescriptor) || '')
+                    ? (nativeTickKeyFor(requestDescriptor) || '')
                     : tick);
             const chainChanged = Boolean(
                 requestDescriptor?.uriScheme === detected.scheme && requestChainId !== chainId,
@@ -1369,7 +1372,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             const nextDescriptor = nextChainId ? chainRegistry.get(nextChainId) : null;
             const nextTick = intent.tick
                 ? intent.tick.toUpperCase()
-                : (nextChainId !== chainId ? (nativeTickerFor(nextDescriptor) || '') : tick);
+                : (nextChainId !== chainId ? (nativeTickKeyFor(nextDescriptor) || '') : tick);
             const chainChanged = Boolean(nextChainId && nextChainId !== chainId);
             const tokenChanged = nextTick.trim().toUpperCase() !== tick.trim().toUpperCase();
             const assetChanged = chainChanged || tokenChanged;
@@ -1476,7 +1479,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const amountFiatRate = useTickFiatRate({
         chainCoin: !isDemo && chainId ? chainRegistry.get(chainId)?.coin : null,
         tick,
-        nativeTicker: nativeTickerFor(chainId ? chainRegistry.get(chainId) : null),
+        nativeTicker: nativeTickKeyFor(chainId ? chainRegistry.get(chainId) : null),
         fiatCurrency,
         allowCoingeckoFallback: settings?.privacy?.priceDataEnabled !== false,
         enabled: chainRegistry.get(chainId || '')?.networkKind === 'mainnet',
@@ -1490,8 +1493,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const testSendThresholdUnits = useMemo(() => {
         if (!testSendThresholdFiat) return null;
         const desc = chainId ? chainRegistry.get(chainId) : null;
-        const nativeTicker = nativeTickerFor(desc);
-        if (!desc || !nativeTicker || tick.trim().toUpperCase() !== nativeTicker) return null;
+        const nativeTicker = nativeTickKeyFor(desc);
+        if (!desc || !nativeTicker || !isNativeTick(tick, desc)) return null;
         // A native tick, so this is the coin's own rate.
         if (!amountFiatRate) return null;
         const coin = fiatToCoin(testSendThresholdFiat, amountFiatRate, nativeDecimalsFor(desc));
@@ -1505,8 +1508,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const dest = toAddress.trim();
         const desc = chainId ? chainRegistry.get(chainId) : null;
         if (!dest || !desc?.coin) return null;
-        const nativeTicker = nativeTickerFor(desc);
-        if (!nativeTicker || tick.trim().toUpperCase() !== nativeTicker) return null;
+        const nativeTicker = nativeTickKeyFor(desc);
+        if (!nativeTicker || !isNativeTick(tick, desc)) return null;
         return checkRecipientNovelty({
             address: dest,
             chainCoin: desc.coin,
@@ -1530,8 +1533,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const dest = toAddress.trim();
         if (!dest) return null;
         const desc = chainId ? chainRegistry.get(chainId) : null;
-        const nativeTicker = nativeTickerFor(desc);
-        if (!nativeTicker || tick.trim().toUpperCase() !== nativeTicker) return null;
+        const nativeTicker = nativeTickKeyFor(desc);
+        if (!nativeTicker || !isNativeTick(tick, desc)) return null;
         const amountSats = nativeDecimalsFor(desc) === 8
             ? exactSatsBigIntFromDecimalString(amount)
             : exactSatsBigIntFromDecimalString(amount, desc);
@@ -1542,14 +1545,13 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         return {
             amountSats,
             threshold,
-            ticker: nativeTicker,
+            ticker: nativeTickerFor(desc) || nativeTicker,
         };
     }, [testSendThresholdUnits, toAddress, tick, amount, chainId, primaryRecipientNovelty, testedThisSession]);
 
     const isNativeSend = useMemo(() => {
         const desc = chainId ? chainRegistry.get(chainId) : null;
-        const nativeTicker = nativeTickerFor(desc);
-        return Boolean(nativeTicker && tick.trim().toUpperCase() === nativeTicker);
+        return isNativeTick(tick, desc);
     }, [chainId, tick]);
 
     // PC-52 derived state. `sendLegs` is the whole recipient list (first row +
@@ -1636,7 +1638,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         chainId: chainId || undefined,
         // A demo wallet reads no prices, as the amount rate above.
         chainCoin: !isDemo && chainId ? chainRegistry.get(chainId)?.coin : undefined,
-        nativeTicker: nativeTickerFor(chainId ? chainRegistry.get(chainId) : null),
+        nativeTicker: nativeTickKeyFor(chainId ? chainRegistry.get(chainId) : null),
         settings,
     });
 
@@ -1675,7 +1677,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         setChainId(cid);
         setFromAddressId(null);
         setMultisigSource(null);
-        setTick(nativeTickerFor(nextDescriptor) || '');
+        setTick(nativeTickKeyFor(nextDescriptor) || '');
         cancelMax();
         const hadAmount = Boolean(amount) || extraLegs.length > 0;
         setAmount('');
@@ -1833,7 +1835,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         // by 'TBTC' the moment this effect fires post-mount.
         const descriptor = chainRegistry.get(chainId);
         if (descriptor && !tickRef.current.trim()) {
-            const nativeTicker = nativeTickerFor(descriptor);
+            const nativeTicker = nativeTickKeyFor(descriptor);
             if (nativeTicker) setTick(nativeTicker);
         }
     }, [stage, confirmBusy, chainId, addressesByChain, activeByChain, pickedSourceChain]);
@@ -2113,12 +2115,17 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     setChainBalanceState({ chainId, status: 'unknown' });
                     return;
                 }
-                const nativeTicker = nativeTickerFor(chainRegistry.get(chainId));
-                const funded = entries.some((entry) => {
-                    const native = decoderLib.balancesFromSdk(entry.balances)
-                        .find((row) => String(row.tick || '').toUpperCase() === nativeTicker);
-                    return compareDecimalStrings(String(native?.amount || '0'), '0') === 1;
-                });
+                const nativeRows = entries.map((entry) => (
+                    decoderLib.balancesFromSdk(entry.balances)
+                        .find((row) => row.isCoin === true)
+                ));
+                if (nativeRows.some((row) => row?.unknown === true)) {
+                    setChainBalanceState({ chainId, status: 'unknown' });
+                    return;
+                }
+                const funded = nativeRows.some((native) => (
+                    compareDecimalStrings(String(native?.amount || '0'), '0') === 1
+                ));
                 setChainBalanceState({ chainId, status: funded ? 'funded' : 'empty' });
             })
             .catch(() => {
@@ -2203,7 +2210,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     });
     // Each recipient of a multi-recipient Send triggers the open dispensers at
     // its own address, so every row gets the same lookup and notice.
-    const sendLegsNativeTicker = nativeTickerFor(descriptor);
+    const sendLegsNativeTicker = nativeTickKeyFor(descriptor);
     const dispensersByRecipient = useDispenserDestinations({
         messaging,
         chainId,
@@ -2535,7 +2542,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             sendTotals,
             balances,
             feeAmount,
-            nativeTicker: nativeTickerFor(descriptor),
+            nativeTicker: nativeTickKeyFor(descriptor),
             isNativeSend,
         });
     }, [
@@ -2561,7 +2568,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             : null;
         return {
             addressError: (address) => destinationAddressError(address, descriptor),
-            nativeTicker: nativeTickerFor(descriptor),
+            nativeTicker: nativeTickKeyFor(descriptor),
             isHeld: held ? (heldTick) => held.has(heldTick) : null,
             decimalsFor: shape ? (heldTick) => heldDivisibility(shape, heldTick) : null,
         };
@@ -3298,10 +3305,10 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const signRisk = useMemo(() => {
         if (!isHwSource) return { requireExplicitConfirm: false, reason: null };
         const desc = chainId ? chainRegistry.get(chainId) : null;
-        const nativeTicker = nativeTickerFor(desc);
+        const nativeTicker = nativeTickKeyFor(desc);
         const sats = exactSatsBigIntFromDecimalString(amount, desc);
         const isNativeSend = !!nativeTicker
-            && tick.trim().toUpperCase() === nativeTicker
+            && isNativeTick(tick, desc)
             && sats !== null && sats > 0n;
         const amountSats = isNativeSend ? sats : 0n;
         return classifySignRisk({
@@ -3877,8 +3884,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const snapshotTotals = Array.isArray(snapshot?.totals) ? snapshot.totals : [];
         const snapshotMulti = snapshot?.isMultiSend === true;
         const snapshotNative = snapshot?.isNativeSend === true;
-        const sendTick = String(snapshot?.tick || '').trim().toUpperCase();
+        const sendTickKey = String(snapshot?.tick || '').trim().toUpperCase();
         const nativeTick = nativeTickerFor(summaryDescriptor) || '';
+        const sendTick = snapshotNative ? nativeTick : sendTickKey;
         const composedFeeSats = confirmAction.composed?.networkFeeSats;
         const sendFeeAmount = Number.isSafeInteger(composedFeeSats) && composedFeeSats >= 0
             ? decimalStringFromSats(BigInt(composedFeeSats), summaryDescriptor)
@@ -4293,7 +4301,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const nativeTick = nativeTickerFor(descriptor) || '';
         const reviewRecipients = sendLegs.map((leg) => ({
             to: leg.to,
-            tick: leg.tick.toUpperCase(),
+            tick: isNativeTick(leg.tick, descriptor) ? nativeTick : leg.tick.toUpperCase(),
             amount: leg.amount,
         }));
         const reviewFeeAmount = feeEstimate?.coinAmount
@@ -4634,10 +4642,11 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     // Closed-section summaries of the standard frame; the Fees section writes its own.
     const tickUpper = tick.trim().toUpperCase();
     const nativeTick = nativeTickerFor(descriptor) || '';
+    const displayTick = isNativeSend ? nativeTick : tickUpper;
     const multiTotals = extraLegs.length > 0 && sendTotals.length > 0 && !nativeMultiSendBlock;
     const amountSummary = multiTotals
         ? sendTotals.map((item) => `${formatWithThousands(item.amount)} ${item.tick}`).join(' + ')
-        : (amount ? `${formatWithThousands(amount) || amount} ${tickUpper}`.trim() : tickUpper);
+        : (amount ? `${formatWithThousands(amount) || amount} ${displayTick}`.trim() : displayTick);
     const toSummary = sendMode !== 'single' && extraLegs.length > 0
         ? t('screen.send.toRecipients', { count: extraLegs.length + 1 }, 'to {count} recipients')
         : toAddress.trim()
@@ -4941,7 +4950,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 label={t('send.asset')}
                 placeholder={t('send.selectAsset')}
                 help={t('send.token.hint')}
-                value={chainId && tick.trim() ? { chainId, tick: tick.trim().toUpperCase() } : null}
+                value={chainId && tick.trim() ? { chainId, tick: displayTick } : null}
                 onOpenPicker={() => setTokenPickerRecipientId(PRIMARY_TOKEN_PICKER)}
                 disabled={!chainId}
             />
@@ -4950,7 +4959,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 id="send-amount"
                 amount={amount}
                 fiatAmount={fiatAmount}
-                tick={tick}
+                tick={displayTick}
                 fiatRate={amountFiatRate}
                 fiatCurrency={fiatCurrency}
                 amountInputMode={amountInputMode}
@@ -5146,8 +5155,7 @@ export function AssetIconPicker({ chainId, tick, label, onOpen, error, help }) {
 export function SelectedTokenHero({ chainId, tick, descriptor, prefill, onChangeAsset, allowRemoteImages }) {
     const tickTrim = (tick || '').trim();
     if (!chainId || !tickTrim) return null;
-    const nativeTicker = nativeTickerFor(descriptor);
-    const isNative = !!nativeTicker && tickTrim.toUpperCase() === nativeTicker;
+    const isNative = isNativeTick(tickTrim, descriptor);
     const chainIconUrl = branding.chainIconSmallUrl(chainId);
     const chainIconLarge = branding.chainIconLargeUrl(chainId);
     const prefillMatches = prefill

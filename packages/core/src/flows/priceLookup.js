@@ -37,6 +37,17 @@ import {
 } from '../shared/utils/amountFormat.js';
 import { fetchWithRetry } from '../shared/utils/fetchWithRetry.js';
 import { EXPLORER_RATE_LIMIT_DEFAULTS } from '../sdk/explorerRateLimit.js';
+import {
+    isPlausibleNativeRate,
+    MIN_PLAUSIBLE_NATIVE_RATE,
+    minPlausibleNativeRate,
+} from './price/ratePlausibility.js';
+
+export {
+    isPlausibleNativeRate,
+    MIN_PLAUSIBLE_NATIVE_RATE,
+    minPlausibleNativeRate,
+};
 
 // Oracle rounds finalize every ~10 minutes (ORACLE_ROUND_INTERVAL
 // 600s on the hub). A snapshot older than three missed rounds means
@@ -226,6 +237,7 @@ function persistedRate(value) {
     if (!['oracle', 'coingecko', 'market'].includes(source)) return null;
     const tick = value.tick == null ? null : normalizeTick(value.tick);
     if (value.tick != null && !tick) return null;
+    if (!tick && !isPlausibleNativeRate(chainCoin, fiatCurrency, rate)) return null;
     return {
         rate: Object.freeze({
             rate,
@@ -742,7 +754,7 @@ async function refreshFiatRateBatch({
         () => readOracle(),
     ));
     for (const { coin, rate } of oracleResults) {
-        if (rate != null) {
+        if (rate != null && isPlausibleNativeRate(coin, fiatCurrency, rate)) {
             put(coin, rate, 'oracle');
         } else {
             unresolved.push(coin);
@@ -754,7 +766,9 @@ async function refreshFiatRateBatch({
     if (unresolved.length > 0 && allowCoingeckoFallback) {
         try {
             const rates = await fetchCoingeckoRates(fetchImpl, unresolved, fiatCurrency, signal);
-            for (const [coin, rate] of Object.entries(rates)) put(coin, rate, 'coingecko');
+            for (const [coin, rate] of Object.entries(rates)) {
+                if (isPlausibleNativeRate(coin, fiatCurrency, rate)) put(coin, rate, 'coingecko');
+            }
         } catch (err) {
             if (signal?.aborted) throw err;
             // Keep whatever the cache already holds.
@@ -1375,6 +1389,7 @@ export function coinToFiatExact(coinAmount, rate) {
 export function fiatToCoin(fiatAmount, rate, decimals = 8) {
     const rateDecimal = plainDecimalNumber(rate?.rate);
     if (rateDecimal === null || rate.rate <= 0) return null;
+    if (!rate?.tick && !isPlausibleNativeRate(rate?.chainCoin, rate?.fiatCurrency, rate?.rate)) return null;
     const amountDecimal = typeof fiatAmount === 'number'
         ? plainDecimalNumber(fiatAmount)
         : String(fiatAmount).trim();

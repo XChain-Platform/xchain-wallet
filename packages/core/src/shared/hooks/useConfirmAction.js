@@ -40,6 +40,7 @@ import {
 import { reserveFromSimulation } from '../../flows/reserveFromSimulation.js';
 import { livenessMessage } from '../../flows/inputLiveness.js';
 import { compareNativeFeeQuote, isNativeFeeRefusal, nativeFeeChangedError } from '../../flows/nativeFeeRequote.js';
+import { nativeFeeSafetyLimitForChain } from '../../sdk/feeSafety/limits.js';
 import { isHardPreflightFinding, preflightFindingKey } from '../utils/preflightFindingKey.js';
 import { APPROVE_REFUSAL_NAME } from '../utils/approveRefusal.js';
 import {
@@ -552,7 +553,8 @@ export function useConfirmAction() {
                 // transaction that is probably still correctly priced (§4.2).
                 fresh = null;
             }
-            const requote = compareNativeFeeQuote({ composed: built.quote, fresh });
+            const safetyLimitSats = nativeFeeSafetyLimitForChain(args.chainId, built.actionString);
+            const requote = compareNativeFeeQuote({ composed: built.quote, fresh, safetyLimitSats });
             if (isNativeFeeRefusal(requote)) {
                 const err = nativeFeeChangedError(requote);
                 updateMounted(() => {

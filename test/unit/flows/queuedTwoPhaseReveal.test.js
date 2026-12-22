@@ -16,11 +16,16 @@
 // reveal field existed, or for a single-transaction action, drains as before.
 
 import { describe, it, expect, vi } from 'vitest';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
+import { psbtForSignedTx } from '../../helpers/atomicBuild/signedTxPsbt.js';
+import { signedTxFor } from '../../helpers/signedTx.js';
 import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
 import { drainQueuedBroadcast } from '../../../packages/core/src/flows/queuedBroadcast.js';
 import { validatePendingTx, queuedRevealOf } from '../../../packages/core/src/schemas/pendingTx.js';
 
 const CHAIN = 'litecoin-regtest';
+const REVEAL = signedTxFor({ inputs: [{ type: 'p2wpkh' }] });
+const REVEAL_PSBT = psbtForSignedTx(REVEAL);
 
 function memCollection() {
     const m = new Map();
@@ -54,7 +59,7 @@ function twoPhase(encoding, broadcastTx) {
     };
     const encoder = {
         createTx: vi.fn(async () => ({ psbt: 'PHASE1', encoding })),
-        spendP2sh: vi.fn(async () => ({ psbt: 'PHASE2' })),
+        spendP2sh: vi.fn(async () => ({ psbt: REVEAL_PSBT })),
         broadcastTx: vi.fn(broadcastTx),
     };
     const sdk = {
@@ -62,10 +67,13 @@ function twoPhase(encoding, broadcastTx) {
         actions: { createAction: () => ({ actionString: 'DEPLOY|0|x|1', action: 'DEPLOY', version: 0 }) },
         wallet: { decomposePsbt: () => revealLegs('txid-PHASE1', encoding) },
     };
+    faithfulAtomicBuilds(sdk);
     const signer = {
         kind: 'software',
         signPsbt: vi.fn(async ({ psbtHex }) => ({
-            signedPsbtHex: `SIGNED(${psbtHex})`, txHex: `TX(${psbtHex})`, txid: `txid-${psbtHex}`,
+            signedPsbtHex: `SIGNED(${psbtHex})`,
+            txHex: psbtHex === REVEAL_PSBT ? REVEAL.txHex : `TX(${psbtHex})`,
+            txid: psbtHex === REVEAL_PSBT ? 'txid-PHASE2' : `txid-${psbtHex}`,
         })),
     };
     const submit = (extra = {}) => submitAction({
@@ -111,14 +119,14 @@ describe.each(['P2SH', 'P2WSH'])('%s checkpoint before the commit goes out', (en
             txid: 'txid-PHASE1',
             txHex: 'TX(PHASE1)',
             revealTxid: 'txid-PHASE2',
-            revealTxHex: 'TX(PHASE2)',
+            revealTxHex: REVEAL.txHex,
         });
         expect(validatePendingTx(row).ok).toBe(true);
     });
 
     for (const [when, hungOn] of [
         ['before the commit reached a node', 'TX(PHASE1)'],
-        ['after the commit broadcast', 'TX(PHASE2)'],
+        ['after the commit broadcast', REVEAL.txHex],
     ]) {
         it(`a crash ${when} resumes with the commit and then the reveal`, async () => {
             // The submit's worker dies inside a broadcast: the call never settles.
@@ -133,18 +141,18 @@ describe.each(['P2SH', 'P2WSH'])('%s checkpoint before the commit goes out', (en
             const sent = [];
             const r = drainWith(h.vault, async (hex) => {
                 sent.push(hex);
-                if (hex === 'TX(PHASE1)' && hungOn === 'TX(PHASE2)') throw new Error('txn-already-in-mempool');
+                if (hex === 'TX(PHASE1)' && hungOn === REVEAL.txHex) throw new Error('txn-already-in-mempool');
                 return {};
             });
             const out = await r.drain(row.id);
 
-            expect(sent).toEqual(['TX(PHASE1)', 'TX(PHASE2)']);
+            expect(sent).toEqual(['TX(PHASE1)', REVEAL.txHex]);
             expect(out.broadcast).toBe(true);
             const after = await h.pendingTxs.get(row.id);
             expect(after).toMatchObject({
                 status: 'broadcast',
                 txid: 'txid-PHASE2',
-                txHex: 'TX(PHASE2)',
+                txHex: REVEAL.txHex,
                 commitLanded: true,
                 commitTxid: 'txid-PHASE1',
             });
@@ -158,7 +166,7 @@ describe('a drain of a two-phase record', () => {
         id: 'p1', schemaVersion: 3, chain: 'litecoin', network: 'regtest', fromAddress: 'rltc1qsrc',
         toAddress: null, action: 'DEPLOY', actionSummary: 'Deploy', psbtHex: '',
         txHex: 'TX(PHASE1)', txid: 'txid-PHASE1', status: 'queued',
-        revealTxHex: 'TX(PHASE2)', revealTxid: 'txid-PHASE2',
+        revealTxHex: REVEAL.txHex, revealTxid: 'txid-PHASE2',
         createdAt: '2026-01-01T00:00:00.000Z', broadcastAt: null, confirmedAt: null,
         rbfReplacement: null, error: 'ETIMEDOUT',
         ...extra,
@@ -174,29 +182,29 @@ describe('a drain of a two-phase record', () => {
         expect(out).toMatchObject({ broadcast: false, permanence: 'transient' });
         expect(r.encoder.broadcastTx.mock.calls.map(([hex]) => hex)).toEqual(['TX(PHASE1)']);
         expect(await pendingTxs.get('p1')).toMatchObject({
-            status: 'queued', txHex: 'TX(PHASE1)', revealTxHex: 'TX(PHASE2)', error: 'ECONNREFUSED',
+            status: 'queued', txHex: 'TX(PHASE1)', revealTxHex: REVEAL.txHex, error: 'ECONNREFUSED',
         });
-        expect(queuedRevealOf(await pendingTxs.get('p1'))).toEqual({ txHex: 'TX(PHASE2)', txid: 'txid-PHASE2' });
+        expect(queuedRevealOf(await pendingTxs.get('p1'))).toEqual({ txHex: REVEAL.txHex, txid: 'txid-PHASE2' });
     });
 
     it('queues the reveal alone, commit-landed, when only the reveal is refused', async () => {
         const pendingTxs = memCollection();
         await pendingTxs.put(pairRecord());
         const first = drainWith({ pendingTxs }, async (hex) => {
-            if (hex === 'TX(PHASE2)') throw new Error('ETIMEDOUT');
+            if (hex === REVEAL.txHex) throw new Error('ETIMEDOUT');
             return {};
         });
         await first.drain('p1');
         const queued = await pendingTxs.get('p1');
         expect(queued).toMatchObject({
-            status: 'queued', txid: 'txid-PHASE2', txHex: 'TX(PHASE2)',
+            status: 'queued', txid: 'txid-PHASE2', txHex: REVEAL.txHex,
             commitLanded: true, commitTxid: 'txid-PHASE1',
         });
 
         // The retry sends the reveal and never the commit again.
         const second = drainWith({ pendingTxs }, async () => ({}));
         await second.drain('p1');
-        expect(second.encoder.broadcastTx.mock.calls.map(([hex]) => hex)).toEqual(['TX(PHASE2)']);
+        expect(second.encoder.broadcastTx.mock.calls.map(([hex]) => hex)).toEqual([REVEAL.txHex]);
         expect(await pendingTxs.get('p1')).toMatchObject({ status: 'broadcast', txid: 'txid-PHASE2' });
     });
 
@@ -204,7 +212,7 @@ describe('a drain of a two-phase record', () => {
         const pendingTxs = memCollection();
         await pendingTxs.put(pairRecord());
         const r = drainWith({ pendingTxs }, async (hex) => {
-            if (hex === 'TX(PHASE2)') throw new Error('missing inputs');
+            if (hex === REVEAL.txHex) throw new Error('missing inputs');
             return {};
         });
         const out = await r.drain('p1');
@@ -230,7 +238,7 @@ describe('a drain of a two-phase record', () => {
         const out = await r.drain('p1');
 
         expect(refused).toBe(1);
-        expect(r.encoder.broadcastTx.mock.calls.map(([hex]) => hex)).toEqual(['TX(PHASE1)', 'TX(PHASE2)']);
+        expect(r.encoder.broadcastTx.mock.calls.map(([hex]) => hex)).toEqual(['TX(PHASE1)', REVEAL.txHex]);
         expect(out.broadcast).toBe(true);
         expect(await pendingTxs.get('p1')).toMatchObject({ status: 'broadcast', txid: 'txid-PHASE2' });
     });
@@ -274,21 +282,21 @@ describe.each(['P2SH', 'P2WSH'])('a %s commit refused by a temporary broadcast f
         const [row] = await h.pendingTxs.list();
         expect(row).toMatchObject({
             status: 'queued', txid: 'txid-PHASE1', txHex: 'TX(PHASE1)',
-            revealTxHex: 'TX(PHASE2)', revealTxid: 'txid-PHASE2',
+            revealTxHex: REVEAL.txHex, revealTxid: 'txid-PHASE2',
         });
         expect(row.commitLanded).toBeUndefined();
         expect(validatePendingTx(row).ok).toBe(true);
         expect(onBroadcastFailure).toHaveBeenCalledTimes(1);
         expect(onBroadcastFailure.mock.calls[0][0]).toMatchObject({
             signedTxHex: 'TX(PHASE1)', txid: 'txid-PHASE1', pendingTxId: row.id,
-            revealTxHex: 'TX(PHASE2)', revealTxid: 'txid-PHASE2',
+            revealTxHex: REVEAL.txHex, revealTxid: 'txid-PHASE2',
         });
 
         const r = drainWith(h.vault, async () => ({}));
         const out = await r.drain(row.id);
 
         expect(out.broadcast).toBe(true);
-        expect(r.encoder.broadcastTx.mock.calls.map(([hex]) => hex)).toEqual(['TX(PHASE1)', 'TX(PHASE2)']);
+        expect(r.encoder.broadcastTx.mock.calls.map(([hex]) => hex)).toEqual(['TX(PHASE1)', REVEAL.txHex]);
         expect(await h.pendingTxs.get(row.id)).toMatchObject({
             status: 'broadcast', txid: 'txid-PHASE2', commitLanded: true, commitTxid: 'txid-PHASE1',
         });
@@ -297,18 +305,18 @@ describe.each(['P2SH', 'P2WSH'])('a %s commit refused by a temporary broadcast f
     it('queues a reveal refused after its commit landed as the reveal alone', async () => {
         const onBroadcastFailure = vi.fn(async () => true);
         const h = twoPhase(encoding, async (hex) => {
-            if (hex === 'TX(PHASE2)') throw new Error('ETIMEDOUT');
+            if (hex === REVEAL.txHex) throw new Error('ETIMEDOUT');
             return {};
         });
 
         await expect(h.submit({ onBroadcastFailure })).rejects.toMatchObject({ name: 'BroadcastFailedTransientError' });
 
         const entry = onBroadcastFailure.mock.calls[0][0];
-        expect(entry).toMatchObject({ signedTxHex: 'TX(PHASE2)', commitLanded: true, commitTxid: 'txid-PHASE1' });
+        expect(entry).toMatchObject({ signedTxHex: REVEAL.txHex, commitLanded: true, commitTxid: 'txid-PHASE1' });
         expect(entry.revealTxHex).toBeUndefined();
         const [row] = await h.pendingTxs.list();
         const r = drainWith(h.vault, async () => ({}));
         await r.drain(row.id);
-        expect(r.encoder.broadcastTx.mock.calls.map(([hex]) => hex)).toEqual(['TX(PHASE2)']);
+        expect(r.encoder.broadcastTx.mock.calls.map(([hex]) => hex)).toEqual([REVEAL.txHex]);
     });
 });

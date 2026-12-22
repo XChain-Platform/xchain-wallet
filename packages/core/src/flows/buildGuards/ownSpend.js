@@ -18,6 +18,8 @@
 // or one the caller has bound itself.
 
 import { sameSats, TamperDetectedError } from '../confirmChecks.js';
+import { conservativeTransactionBytes } from '../feeSizeEstimate.js';
+import { exactSats } from '../psbtNetworkFee.js';
 
 const MISMATCH = 'The transaction the encoder built does not match what this wallet asked for.';
 
@@ -111,13 +113,16 @@ export function assertSpendBound({
 }
 
 /**
- * Refuse, before signing, a funding split that pays anything but the source
- * address or leaves out one of the outputs the job asked for.
+ * Refuse, before signing, a funding split that pays anything but the source,
+ * leaves out a requested output, or spends an excessive miner fee.
  *
  * @param {{ decomposePsbt: (hex: string) => object, psbtHex: string,
- *   expectedOutputs: Array<{ address: string, value: number }>, ownAddress: string, label: string }} args
+ *   expectedOutputs: Array<{ address: string, value: number }>, ownAddress: string, label: string,
+ *   feeRate: number, dustAllowanceSats?: number|string|bigint }} args
  */
-export function assertSelfFundingBuild({ decomposePsbt, psbtHex, expectedOutputs, ownAddress, label }) {
+export function assertSelfFundingBuild({
+    decomposePsbt, psbtHex, expectedOutputs, ownAddress, label, feeRate, dustAllowanceSats = 0,
+}) {
     const decoded = decodeBuild(decomposePsbt, psbtHex, label);
     const slots = (expectedOutputs || []).map((out) => ({ ...out, consumed: false }));
     decoded.outputs.forEach((out, index) => {
@@ -129,4 +134,20 @@ export function assertSelfFundingBuild({ decomposePsbt, psbtHex, expectedOutputs
         if (slot) slot.consumed = true;
     });
     if (slots.some((slot) => !slot.consumed)) throw refuse('requested-output-missing', label);
+    if (!Number.isFinite(feeRate) || feeRate <= 0) throw refuse('fee-rate-missing', label);
+    const inputs = decoded.inputs.map((input) => exactSats(input?.value));
+    const outputs = decoded.outputs.map((output) => exactSats(output?.value));
+    if (inputs.some((value) => value === null)) throw refuse('input-value-unknown', label);
+    if (outputs.some((value) => value === null)) throw refuse('output-value-unknown', label);
+    const dust = exactSats(dustAllowanceSats);
+    if (dust === null) throw refuse('dust-allowance-invalid', label);
+    const totalIn = inputs.reduce((sum, value) => sum + value, 0n);
+    const totalOut = outputs.reduce((sum, value) => sum + value, 0n);
+    if (totalOut > totalIn) throw refuse('outputs-exceed-inputs', label);
+    const size = conservativeTransactionBytes(decoded.inputs.length, decoded.outputs.length);
+    const ceiling = BigInt(Math.ceil(feeRate * size * 2)) + dust;
+    const fee = totalIn - totalOut;
+    if (fee > ceiling) {
+        throw refuse('fee-over-ceiling', label, { fee: fee.toString(), ceiling: ceiling.toString() });
+    }
 }

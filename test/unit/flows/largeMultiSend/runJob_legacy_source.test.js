@@ -132,6 +132,7 @@ function harness({ carrier, addressType, chain }) {
         config: { network: chain },
     };
     const signer = {
+        kind: 'software',
         signPsbt: vi.fn(async ({ psbtHex }) => ({
             txHex: `${psbtHex}-hex`,
             txid: `${psbtHex}-txid`,

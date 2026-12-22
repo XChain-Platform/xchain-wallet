@@ -78,6 +78,7 @@ function harness(initial = job()) {
         getFeeTiers: vi.fn(async () => ({ high: { rate: 2 } })),
     };
     const signer = {
+        kind: 'software',
         signPsbt: vi.fn(async ({ psbtHex }) => (
             psbtHex === 'commit-psbt'
                 ? { txHex: 'commit-hex', txid: 'commit-txid' }
@@ -360,7 +361,8 @@ describe('runJob funding-change wait pacing', () => {
             const outputs = request.customOutputs.map((output, vout) => ({
                 ...output, vout, scriptPubKey: `funding-script-${vout}`,
             }));
-            built.set(psbt, { inputs: [{}], outputs });
+            const outputValue = outputs.reduce((sum, output) => sum + output.value, 0);
+            built.set(psbt, { inputs: [{ value: outputValue + 100 }], outputs });
             return { psbt, outputs };
         });
         h.sdk.wallet.decomposePsbt.mockImplementation((psbt) => built.get(psbt) ?? { inputs: [{}], outputs: [] });

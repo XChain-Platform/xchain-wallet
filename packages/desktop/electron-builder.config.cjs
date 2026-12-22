@@ -1374,10 +1374,11 @@ const config = {
 
     // --- electron-updater --------------------------------------------
     // Update channel config (§40.12 Step 19 Q3: electron-updater over
-    // generic https). `publish: null` means the build CLI doesn't
-    // auto-upload; we control release cadence manually. The renderer
-    // still gets update checks at runtime via `main/updater.js`, which
-    // points at the URL below.
+    // generic https). The generic entry bakes app-update.yml and names the
+    // update-info files. Uploading is disabled by `--publish never` in the
+    // package scripts; without it, electron-builder enables publishing in CI
+    // and a package-specific target can select its own publisher. The renderer
+    // still gets update checks at runtime via `main/updater.js`.
     //
     // `generic` provider reads an `app-update.yml` shipped in the
     // bundle + fetches the matching artifact + the update-info file from

@@ -26,7 +26,11 @@ import {
     readsFromBatchEntry,
     shapeFromReads,
 } from '@xchain-wallet/core/flows/balances.js';
-import { clearSigningSecret, saveSigningSecret } from './signingSecretSession.js';
+import {
+    clearSigningSecret,
+    encodeSigningKeySession,
+    saveSigningKeySession,
+} from './signingSecretSession.js';
 import {
     bumpSessionGeneration,
     claimSessionGeneration,
@@ -68,7 +72,7 @@ export const DEFAULT_ACTIVE_CHAIN_IDS = registry.DEFAULT_ONBOARDING_CHAIN_IDS;
  * @typedef {Object} WalletCreateDeps
  * @property {import('../storage/ChromeStorageBackend.js').ChromeStorageBackend} storageBackend
  * @property {import('../storage/ChromeSessionBackend.js').ChromeSessionBackend} sessionBackend
- * @property {import('../storage/ChromeSessionBackend.js').ChromeSessionBackend} [signingSecretBackend]   session slot for the cached password; lets ensureHost re-populate the SignerPool after a service-worker restart
+ * @property {import('../storage/ChromeSessionBackend.js').ChromeSessionBackend} [signingSecretBackend]   session slot for derived signing keys used after a service-worker restart
  * @property {import('../storage/ChromeMetaBackend.js').ChromeMetaBackend} metaBackend
  * @property {import('@xchain-wallet/core').registry.ChainRegistry} chainRegistry
  * @property {import('@xchain-wallet/core').sdk.SDKRegistry} sdkRegistry
@@ -104,6 +108,7 @@ async function createWithMnemonic(request, deps) {
     const masterKey = cryptoLib.deriveMasterKey(password, kdfParams);
     let mnemonic;
     let pooled = false;
+    let signingSessionBlob = null;
     try {
         const vault = new storageLib.Vault({
             backend: deps.storageBackend,
@@ -144,13 +149,16 @@ async function createWithMnemonic(request, deps) {
                     masterKeyKdfParams: kdfParams,
                 });
             }
+            signingSessionBlob = encodeSigningKeySession(
+                await vault.wallets.list(), deps.signerPool, kdfParams,
+            );
         } finally {
             // Vault kept its own copy of the key; close zeros that copy.
             vault.close();
         }
 
         await deps.metaBackend.save({ kdfParams });
-        if (!(await commitOnboardingSession(deps, masterKey, password, operationGeneration))) {
+        if (!(await commitOnboardingSession(deps, masterKey, signingSessionBlob, operationGeneration))) {
             if (pooled) lockOnboardingPool(deps, operationGeneration);
             return { locked: true };
         }
@@ -210,6 +218,7 @@ async function importWallet(request, deps) {
     let importedFormat;
     let walletId;
     let labelSyncToken = null;
+    let signingSessionBlob = null;
     try {
         const vault = new storageLib.Vault({
             backend: deps.storageBackend,
@@ -255,13 +264,16 @@ async function importWallet(request, deps) {
             await vault.save();
             importedFormat = result.format ?? result.wallet.format;
             walletId = result.wallet.id;
+            signingSessionBlob = encodeSigningKeySession(
+                await vault.wallets.list(), deps.signerPool, kdfParams,
+            );
         } finally {
             // Vault kept its own copy of the key; close zeros that copy.
             vault.close();
         }
 
         await deps.metaBackend.save({ kdfParams });
-        if (!(await commitOnboardingSession(deps, masterKey, password, operationGeneration))) {
+        if (!(await commitOnboardingSession(deps, masterKey, signingSessionBlob, operationGeneration))) {
             return { locked: true };
         }
         startPhraseRecoveryReconcile(deps, masterKey, password);
@@ -377,6 +389,7 @@ async function importBackupFresh(request, deps) {
     let deviceKdfParams = null;
     let pooled = false;
     let result;
+    let signingSessionBlob = null;
     try {
         const vault = new storageLib.Vault({
             backend: deps.storageBackend,
@@ -415,7 +428,7 @@ async function importBackupFresh(request, deps) {
                 : await flows.importBackupFile({ ...common, fileContent: req.fileContent });
             await vault.save();
             // Pool the restored wallet with the re-key's key while the vault is
-            // open, so the host build need not re-derive it from the cached password.
+            // open, so the host build can persist it without retaining the password.
             // Best-effort, as at unlock: on failure the host build re-pools as before.
             if (deps.signerPool && deps.chainRegistry && deps.sdkRegistry) {
                 try {
@@ -431,13 +444,16 @@ async function importBackupFresh(request, deps) {
                     });
                 } catch { /* best-effort, see above */ }
             }
+            signingSessionBlob = encodeSigningKeySession(
+                await vault.wallets.list(), deps.signerPool, kdfParams,
+            );
         } finally {
             // Vault kept its own copy of the key; close zeros that copy.
             vault.close();
         }
 
         await deps.metaBackend.save({ kdfParams });
-        if (!(await commitOnboardingSession(deps, masterKey, password, operationGeneration))) {
+        if (!(await commitOnboardingSession(deps, masterKey, signingSessionBlob, operationGeneration))) {
             if (pooled) lockOnboardingPool(deps, operationGeneration);
             return { locked: true };
         }
@@ -500,6 +516,7 @@ async function createHardware(request, deps) {
     const kdfParams = cryptoLib.makeFreshKdfParams();
     const masterKey = cryptoLib.deriveMasterKey(password, kdfParams);
     let result;
+    let signingSessionBlob = null;
     try {
         const vault = new storageLib.Vault({
             backend: deps.storageBackend,
@@ -512,12 +529,15 @@ async function createHardware(request, deps) {
             await seedHardwareSettings(vault, deps.chainRegistry, input.accounts);
             result = await addHardwareWallet({ ...input, vault, chainRegistry: deps.chainRegistry });
             await vault.save();
+            signingSessionBlob = encodeSigningKeySession(
+                await vault.wallets.list(), deps.signerPool, kdfParams,
+            );
         } finally {
             vault.close();
         }
 
         await deps.metaBackend.save({ kdfParams });
-        if (!(await commitOnboardingSession(deps, masterKey, password, operationGeneration))) {
+        if (!(await commitOnboardingSession(deps, masterKey, signingSessionBlob, operationGeneration))) {
             return { locked: true };
         }
         startPhraseRecoveryReconcile(deps, masterKey, password);
@@ -814,7 +834,7 @@ async function clearOwnedOnboardingSession(deps, operationGeneration) {
     await clearOwnedOnboardingResource(deps.signingSecretBackend, operationGeneration);
 }
 
-async function commitOnboardingSession(deps, masterKey, password, operationGeneration) {
+async function commitOnboardingSession(deps, masterKey, signingSessionBlob, operationGeneration) {
     if (currentSessionGeneration() !== operationGeneration) return false;
     claimSessionGeneration(deps.sessionBackend, operationGeneration);
     claimSessionGeneration(deps.signingSecretBackend, operationGeneration);
@@ -823,7 +843,7 @@ async function commitOnboardingSession(deps, masterKey, password, operationGener
         await clearOwnedOnboardingSession(deps, operationGeneration);
         return false;
     }
-    await saveSigningSecret(deps.signingSecretBackend, password);
+    await saveSigningKeySession(deps.signingSecretBackend, signingSessionBlob);
     if (currentSessionGeneration() === operationGeneration) return true;
     await clearOwnedOnboardingSession(deps, operationGeneration);
     return false;

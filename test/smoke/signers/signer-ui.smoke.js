@@ -195,8 +195,13 @@ assert.ok(
     'background host registers wallet.exportPrivateKey',
 );
 assert.ok(
-    /exportPrivateKey\(\{\s*\.\.\.req,\s*signer:[^}]+vault,\s*chainRegistry,\s*sdkRegistry\s*\}\)/.test(bg),
-    'handler forwards deps to the core flow',
+    /wallet\.exportPrivateKey'[\s\S]{0,500}?password is required[\s\S]{0,500}?walletId: req\?\.walletId[\s\S]{0,500}?password: req\.password/.test(bg),
+    'handler requires a password and forwards explicit fields to the core flow',
+);
+const exportHandler = bg.match(/host\.register\('wallet\.exportPrivateKey'[\s\S]*?\n\s*\}\);/)?.[0] || '';
+assert.ok(
+    exportHandler && !/\.\.\.req|signer:/.test(exportHandler),
+    'handler cannot forward a caller-supplied or session signer',
 );
 
 for (const [shell, msgPath] of [

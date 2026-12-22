@@ -188,6 +188,7 @@ export {
     CHUNK_REVEAL_CAPABLE_SIGNER_KINDS,
     signerSupportsEnvelopeReveal,
     ENVELOPE_REVEAL_CAPABLE_SIGNER_KINDS,
+    LargeMultiSendSignerCapabilityError,
 } from './signerCapability.js';
 export { storedSizeSummary, storedSizeLine } from './storedSizeSummary.js';
 export { getProjectForTick } from './projectQueries.js';
@@ -222,6 +223,13 @@ export {
     gateMinAmountScheduledHeight,
     isGateMinAmountActive,
     resolveGateMinAmountActive,
+    WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
+    CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
+    ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
+    resolveWalletSignedPolicyActive,
+    walletSignedPolicyScheduledHeight,
+    walletPolicyBlockHeight,
     LIST_EDIT_REMOVE_ACTIVATION_HEIGHTS,
     LIST_EDIT_REMOVE_ACTIVATION_TIMES,
     isListEditRemoveActive,

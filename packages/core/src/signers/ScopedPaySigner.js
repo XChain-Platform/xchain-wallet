@@ -26,17 +26,10 @@
 // person unlocks.
 
 import { Signer } from './Signer.js';
+import { conservativeTransactionBytes } from '../flows/feeSizeEstimate.js';
 
 /** Signer kind reported for the locked auto pay lane. */
 export const SCOPED_PAY_SIGNER_KIND = 'scoped-pay';
-
-// Conservative byte sizes for the fee ceiling: a legacy P2PKH input with its
-// signature is about 148 bytes and an output at most about 43, so these
-// over-estimate every script type the wallet funds from. The ceiling is a
-// tripwire for a fee the payment never meant to spend, not a fee policy.
-const INPUT_BYTES = 150;
-const OUTPUT_BYTES = 45;
-const OVERHEAD_BYTES = 12;
 
 /**
  * Raised for every request the scoped signer will not sign. `reason` is a
@@ -157,7 +150,7 @@ export function checkScopedPayment({ decomposed, decodedAction, binding, nowSeco
     const fee = inTotal - outTotal;
     const rate = Number(binding.feeRatePerByteCeiling);
     if (!Number.isFinite(rate) || rate <= 0) return fail('bad-binding');
-    const sizeBytes = OVERHEAD_BYTES + INPUT_BYTES * inputs.length + OUTPUT_BYTES * outputs.length;
+    const sizeBytes = conservativeTransactionBytes(inputs.length, outputs.length);
     const ceiling = BigInt(Math.ceil(rate)) * BigInt(sizeBytes);
     if (fee > ceiling) return fail('fee-over-ceiling');
 

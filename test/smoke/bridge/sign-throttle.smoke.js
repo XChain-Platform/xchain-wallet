@@ -18,9 +18,9 @@
 //      { allowed: false, retryAfterMs, burst, windowMs }.
 //   3. Different origins maintain independent buckets.
 //   4. clear(origin) drops a single bucket; clear() drops all.
-//   5. Bridge handlers register a throttle and call assertNotThrottled
-//      from each of the four sign methods (signMessage, signAction,
-//      signPsbt, signIn); connect / disconnect / read methods do NOT.
+//   5. Bridge handlers register separate sign and connect-prompt throttles.
+//      Sign methods use the sign throttle, prompt-opening connects use the
+//      connect throttle, and disconnect / read methods use neither.
 //   6. The bridge-spec BridgeErrorCode union and the bridge doc's error table
 //      both list THROTTLED.
 
@@ -101,12 +101,14 @@ assert.equal(t.check(B).allowed, true, 'clear() resets B too');
 assert.equal(t.check('').allowed, true, 'empty origin not throttled');
 assert.equal(t.check(undefined).allowed, true, 'undefined origin not throttled');
 
-// 5. Bridge handlers wire the throttle into the four sign methods.
+// 5. Bridge handlers wire separate throttles into sign and connect prompts.
 const handlersSrc = read('packages/extension/src/bridge/handlers.js');
 assert.ok(/createSignThrottle,?/.test(handlersSrc),
     'bridge handlers destructure createSignThrottle from flows');
 assert.ok(/const signThrottle = opts\.signThrottle \?\? createSignThrottle\(\)/.test(handlersSrc),
     'bridge handlers construct or accept a signThrottle');
+assert.ok(/const connectPromptThrottle = opts\.connectPromptThrottle \?\? createSignThrottle\(\{/.test(handlersSrc),
+    'bridge handlers construct or accept a separate connectPromptThrottle');
 // Helper exists.
 
 assert.ok(/function assertNotThrottled\(throttle, req\)/.test(handlersSrc),
@@ -117,7 +119,7 @@ assert.ok(/bridgeError\(\s*\n?\s*'THROTTLED'/.test(handlersSrc),
     'assertNotThrottled raises a THROTTLED bridge error');
 assert.ok(/err\.retryAfterMs = result\.retryAfterMs/.test(handlersSrc),
     'THROTTLED error carries retryAfterMs for the dApp');
-// All four sign methods call it; connect / read methods do not.
+// All four sign methods call it with the sign throttle.
 
 const signMethods = ['signMessage', 'signAction', 'signPsbt', 'signIn'];
 for (const method of signMethods) {
@@ -128,8 +130,17 @@ for (const method of signMethods) {
         `bridge.${method} calls assertNotThrottled before approvals`);
 }
 
+const connectHandler = handlersSrc.slice(
+    handlersSrc.indexOf('const connectHandler ='),
+    handlersSrc.indexOf("register('bridge.connect', connectHandler)"),
+);
+const connectCheck = connectHandler.indexOf('assertNotThrottled(connectPromptThrottle, req)');
+const connectPrompt = connectHandler.indexOf('approvals.connect({');
+assert.ok(connectCheck >= 0 && connectCheck < connectPrompt,
+    'bridge.connect checks the prompt throttle immediately before opening approval');
+
 const noThrottleMethods = [
-    'connect', 'disconnect',
+    'disconnect',
     'getAccounts', 'getAddresses', 'getBalances',
     'getSupportedChains', 'getActiveChains',
 ];
@@ -139,7 +150,7 @@ for (const method of noThrottleMethods) {
     );
     assert.ok(block, `bridge.${method} handler block found`);
     assert.ok(!/assertNotThrottled/.test(block[0]),
-        `bridge.${method} does NOT call assertNotThrottled (read/connect path)`);
+        `bridge.${method} does NOT call assertNotThrottled (read/disconnect path)`);
 }
 
 // 6. THROTTLED listed in bridge-spec union and docs error table.

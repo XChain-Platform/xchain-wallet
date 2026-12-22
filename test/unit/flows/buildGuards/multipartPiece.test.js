@@ -153,6 +153,7 @@ describe('funding split over a real PSBT', () => {
     const run = (psbtHex) => reasonOf(() => assertSelfFundingBuild({
         decomposePsbt: (value) => sdk.wallet.decomposePsbt(value),
         psbtHex, expectedOutputs, ownAddress: OWN.address, label: 'funding',
+        feeRate: 10,
     }));
 
     it('passes the planned outputs plus change, and refuses an added foreign output', () => {

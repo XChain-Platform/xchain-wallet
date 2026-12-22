@@ -48,88 +48,21 @@ import {
 import { buildExpectedOutputs } from './confirmChecks.js';
 import { MAX_COMPILED_ACTION_BYTES } from './fileSizeLimits.js';
 import { isBareNativePayment, withNativePaymentOutput } from './nativePayment.js';
-import { compressionFieldOf, declaresDeflateRaw } from './payloadCompression.js';
-import { compiledPayloadByteLen, envelopeEncoderOpts, rawDataByteLen } from './envelopeSelection.js';
+import { carriedPayloadOf } from './carriedPayload.js';
+import { compiledPayloadByteLen, envelopeEncoderOpts } from './envelopeSelection.js';
 import { capRbfToDescriptor } from './rbfCap.js';
 import { assertSafeActionText } from '../shared/utils/actionTextSafety.js';
 import { withDefaultFeePerKb } from './feeEstimate.js';
 import {
-    encodedFeeRateInfo,
-    meetsFeeRate,
-    scaledFeePerKb,
+    CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
+    resolveWalletSignedPolicyActive,
+    walletPolicyBlockHeight,
+} from './protocolActivations.js';
+import {
+    buildAtChosenFeeRate,
 } from './psbtFeeRate.js';
 
-export class ComposedFeeRateError extends Error {
-    constructor(chosenRate, bestRate) {
-        super(`The composed transaction does not meet the chosen fee rate (chosen ${chosenRate} sat/vB; best ${bestRate} sat/vB).`);
-        this.name = 'ComposedFeeRateError';
-        this.chosenRate = chosenRate;
-        this.bestRate = bestRate;
-    }
-}
-
-function bestAdjustedFeeRate(transactions) {
-    const hundredths = transactions.reduce((best, transaction) => {
-        const current = (BigInt(transaction.feeSats) * 100n) / BigInt(transaction.adjustedVsize);
-        return best === null || current < best ? current : best;
-    }, null);
-    return Number(hundredths) / 100;
-}
-
-// FILE v0's COMPRESSION field index in the full action string, and the encoder's
-// own field-setting rule mirrored byte for byte (pad the optional fields up to
-// it, then drop the trailing empties). Mirrored rather than imported because the
-// encoder is a separate container with no shared module tree; it is used ONLY to
-// re-derive the one string the encoder is allowed to have written, never to
-// compress anything here.
-const COMPRESSION_FIELD_INDEX = 10;
-
-function withCompressionField(actionString, value) {
-    const parts = String(actionString).split('|');
-    while (parts.length <= COMPRESSION_FIELD_INDEX) parts.push('');
-    parts[COMPRESSION_FIELD_INDEX] = String(value == null ? '' : value);
-    while (parts.length > 2 && parts[parts.length - 1] === '') parts.pop();
-    return parts.join('|');
-}
-
-/**
- * The action string and payload the built PSBT ACTUALLY carries.
- *
- * The encoder's transparent FILE compression rewrites the COMPRESSION field and
- * deflates the payload inside create_tx, so the string this wallet composed is
- * not the string in the transaction. Stating the composed one made a
- * compressible FILE upload refuse itself as tampered; re-deriving the written
- * one LOCALLY is worse, because the reveal then rebuilds from the caller's
- * uncompressed payload and cannot reproduce the commit's carrier, stranding the
- * commit. Both halves have to come from the encoder, which now returns them.
- *
- * The encoder is the artifact the confirm check polices, so its answer is
- * VERIFIED, not trusted: the written string must be this wallet's own composed
- * string with nothing but the COMPRESSION field set to a codec we know, and the
- * stored payload must be no larger than the bytes handed over. Anything else is
- * an encoder writing something the user did not approve, and refusing here -
- * before the modal opens and before any signature - is the recoverable outcome.
- */
-function carriedPayloadOf(composedActionString, suppliedRawData, compression) {
-    if (!compression || compression.compressed !== true)
-        return { actionString: composedActionString, rawData: suppliedRawData, compressed: false };
-
-    const written = typeof compression.data === 'string' ? compression.data : '';
-    const code = compressionFieldOf(written);
-    if (!written || !declaresDeflateRaw(code)
-        || written !== withCompressionField(composedActionString, code)) {
-        throw new Error(
-            'The action encoded in the transaction does not match what you approved.');
-    }
-
-    const stored = typeof compression.rawData === 'string' ? compression.rawData : null;
-    if (stored !== null && stored.length > rawDataByteLen(suppliedRawData)) {
-        throw new Error(
-            'The action encoded in the transaction does not match what you approved.');
-    }
-
-    return { actionString: written, rawData: stored, compressed: true };
-}
+export { ComposedFeeRateError } from './psbtFeeRate.js';
 
 /**
  * The INTERNAL compose result, host-side only.
@@ -154,7 +87,7 @@ function carriedPayloadOf(composedActionString, suppliedRawData, compression) {
  * @property {boolean} payFeeInNativeCoin      read off the quote, not off encoderOpts (which strips it)
  * @property {{ address: string, value: number|string }|null} deferredFeeOutput  protocol fee the reveal emits
  * @property {Array<{ address: string, value: number|string }>} deferredOutputs  EVERY output the reveal emits
- * @property {{ change: string|null, rawData: string|null }|null} revealOpts     what the reveal must be built with
+ * @property {{ change: string|null, rawData: string|null, rbf?: boolean|null, feePerKb?: number|null, fee?: number|null }|null} revealOpts     what the reveal must be built with
  * @property {string|null} revealPsbt          TAPROOT envelope reveal PSBT built against `psbt`; NULL off the envelope lane
  * @property {{ commitTxid: string, commitVout: number, commitValue: number|string, commitAddress: string, internalPubkey?: string, tapleafHash: string }|null} envelope  TAPROOT recovery record; NULL off the envelope lane
  * @property {object|null} oracleFeeQuote      Mode B dispenser oracle usage fee quote, when one was priced
@@ -414,38 +347,18 @@ export async function composeForConfirm({
     // Rebuilt without the donation (the address could not cover it): these
     // bytes do not pay it, so the next review may.
     if (!adsPlan?.canSubmit) await releaseAdsClaim();
+    const chosenFeePerKb = finalEncoderOpts?.feePerKb;
     let transactionVsizes;
     try {
-        transactionVsizes = encodedFeeRateInfo(encoded);
+        ({ encoded, encoderOpts: finalEncoderOpts, transactionVsizes } = await buildAtChosenFeeRate({
+            encoded,
+            encoderOpts: finalEncoderOpts,
+            build: buildEncoded,
+            releaseInputs: releaseEncodedInputs,
+        }));
     } catch (err) {
         await releaseAdsClaim();
-        await releaseEncodedInputs(encoded);
-        throw new Error(`The composed transaction fee could not be verified: ${err.message}`);
-    }
-    const chosenFeePerKb = finalEncoderOpts?.feePerKb;
-    if (transactionVsizes.some((transaction) => !meetsFeeRate(transaction, chosenFeePerKb))) {
-        const retryFeePerKb = scaledFeePerKb(chosenFeePerKb, transactionVsizes);
-        const expectedSizeRoles = transactionVsizes.map((transaction) => transaction.role).join(',');
-        await releaseEncodedInputs(encoded);
-        const retryEncoderOpts = { ...finalEncoderOpts, feePerKb: retryFeePerKb };
-        try {
-            encoded = await buildEncoded(retryEncoderOpts);
-            finalEncoderOpts = retryEncoderOpts;
-            transactionVsizes = encodedFeeRateInfo(encoded);
-        } catch (err) {
-            await releaseAdsClaim();
-            await releaseEncodedInputs(encoded);
-            throw annotateEncoderFeeRequirement(err, feePreflight.quote);
-        }
-        if (transactionVsizes.map((transaction) => transaction.role).join(',') !== expectedSizeRoles
-            || transactionVsizes.some((transaction) => !meetsFeeRate(transaction, chosenFeePerKb))) {
-            await releaseAdsClaim();
-            await releaseEncodedInputs(encoded);
-            throw new ComposedFeeRateError(
-                chosenFeePerKb / 1000,
-                bestAdjustedFeeRate(transactionVsizes),
-            );
-        }
+        throw annotateEncoderFeeRequirement(err, feePreflight.quote);
     }
     const builtEncoderOpts = withSourceDefaults(finalEncoderOpts);
 
@@ -526,10 +439,23 @@ export async function composeForConfirm({
         await refuseAfterBuild(new Error(
             'The action encoded in the transaction does not match what you approved.'));
     }
+    const revealPolicyActive = isChunkEncoding(encoded.encoding)
+        ? await resolveWalletSignedPolicyActive({
+            chainId,
+            heights: CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
+            getBlockHeight: () => walletPolicyBlockHeight(sdk),
+        })
+        : false;
     const revealOpts = isChunkEncoding(encoded.encoding)
         ? {
             change: builtEncoderOpts.change ?? null,
             rawData: carried.rawData ?? builtEncoderOpts.rawData ?? null,
+            ...(revealPolicyActive ? {
+                rbf: builtEncoderOpts.rbf ?? null,
+                // Commit-only retry scaling does not describe the reveal.
+                feePerKb: chosenFeePerKb ?? null,
+                fee: builtEncoderOpts.fee ?? null,
+            } : {}),
         }
         : null;
 

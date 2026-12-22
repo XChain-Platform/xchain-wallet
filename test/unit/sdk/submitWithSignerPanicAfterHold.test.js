@@ -15,6 +15,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulRegistry } from '../../helpers/atomicBuild/faithfulBuild.js';
 import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
 import {
     __resetPanicModePersistenceForTests,
@@ -57,17 +58,17 @@ function harness(encoding) {
         return { signedPsbtHex: `SIGNED(${psbtHex})`, txHex: `TX(${psbtHex})`, txid };
     });
     const args = {
-        sdkRegistry: { get: () => ({
+        sdkRegistry: faithfulRegistry({
             encoder,
             actions: {
                 createAction: () => ({ actionString: 'FILE|0|a.txt|text/plain', action: 'FILE', version: 0 }),
             },
             wallet: { decomposePsbt: () => revealLegs('txid-PHASE1', encoding) },
-        }) },
+        }),
         chainId: 'BTC',
         chainRegistry: { get: () => ({ id: 'BTC', coin: 'bitcoin' }) },
         actionData: { action: 'FILE', params: {} },
-        encoderOpts: { pubkey: '03abc', rawData: 'x' },
+        encoderOpts: { pubkey: '03abc', sourceAddress: 'bcrt1qsource', change: 'bcrt1qsource', rawData: 'x' },
         signer: { kind: 'software', signPsbt },
         signingPaths: [{ inputIndex: 0, path: "m/86'/0'/0'/0/3" }],
     };

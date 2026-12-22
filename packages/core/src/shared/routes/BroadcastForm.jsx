@@ -200,8 +200,9 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
     const coinTicker = tickerForDescriptor(descriptor);
 
     // Keep the chain-required flag in every submit path without presenting a
-    // protocol-fee choice for this feeless action.
-    const nativeFee = nativeFeeForFeelessAction(coinTicker);
+    // protocol-fee choice for this feeless action. The flag follows the
+    // descriptor's coin, so a custom display ticker cannot switch it off.
+    const nativeFee = nativeFeeForFeelessAction(descriptor);
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).

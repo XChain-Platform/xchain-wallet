@@ -56,6 +56,11 @@ function cleanHref(href) {
     return index === -1 ? href : href.slice(0, index);
 }
 
+function withoutFragment(href) {
+    const index = href.indexOf('#');
+    return index === -1 ? href : href.slice(0, index);
+}
+
 function qrSvg(doc, link) {
     const { size, modules } = encodeQr(link);
     const ns = 'http://www.w3.org/2000/svg';
@@ -230,7 +235,7 @@ export function createClient(options = {}) {
             envelope = buildRequest(method, params, {
                 ...(options.now === undefined ? {} : { now: options.now }),
                 ...(requestOptions.callback === undefined && requestOptions.return === undefined && win?.location?.href
-                    ? { return: cleanHref(win.location.href) }
+                    ? { return: withoutFragment(win.location.href) }
                     : {}),
                 ...requestOptions,
                 state: requestOptions.state ?? token(options.randomBytes),

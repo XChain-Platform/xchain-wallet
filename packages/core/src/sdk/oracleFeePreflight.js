@@ -168,6 +168,9 @@ export async function applyOracleFeePreflight({ sdk, actionData, encoderOpts = {
             });
         }
     }
+    // No upper limit applies here. A Mode B oracle fee scales with the escrowed
+    // amount and the oracle's own price, so the protocol sets no maximum a fixed
+    // wallet limit could sit above; the amount is disclosed on the confirm screen.
     if (!quote.belowDust && sats > 0) {
         outs.push({ address: ctx.oracleAddress, value: sats });
     }

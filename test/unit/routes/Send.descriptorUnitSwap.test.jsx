@@ -18,6 +18,18 @@ afterEach(() => {
 });
 
 describe('Send descriptor fee-unit updates', () => {
+    it('composes with native identity while showing a display ticker override', async () => {
+        defaultRegistry().applyRemoteDescriptors([{ ...ORIGINAL, nativeTicker: 'tBTC' }]);
+        const messaging = mountSend();
+
+        expect(await screen.findByRole('button', { name: 'Asset: tBTC on Bitcoin' })).toBeInTheDocument();
+        await fillNativeSend('0.001');
+        fireEvent.click(sendButton());
+
+        await waitFor(() => expect(messaging.composeForConfirm).toHaveBeenCalledTimes(1));
+        expect(messaging.composeForConfirm).toHaveBeenCalledWith(expect.objectContaining({ tick: 'BTC' }));
+    });
+
     it('preserves the chosen per-kB rate and refreshes tiers after a unit change', async () => {
         const messaging = mountSend();
         await fillNativeSend('0.001');

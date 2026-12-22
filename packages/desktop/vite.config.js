@@ -31,6 +31,7 @@ import {
     PROFILE_STAMP_FILE,
     profileStampFor,
 } from '../web/buildProfile.js';
+import { regtestSidecarPlugin } from '../web/regtestSidecar.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
@@ -153,6 +154,7 @@ export default defineConfig({
     },
     plugins: [
         ...surfaceBuildPlugins(RENDERER_PROFILE),
+        regtestSidecarPlugin(RENDERER_PROFILE),
         profileStampPlugin,
         polyfillShimResolver,
         react(),

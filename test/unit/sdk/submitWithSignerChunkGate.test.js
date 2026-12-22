@@ -19,6 +19,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { submitWithSigner, HardwareChunkLaneError } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulRegistry } from '../../helpers/atomicBuild/faithfulBuild.js';
 import { isWatcherChunkLane, submitFailureMessage } from '../../../packages/core/src/shared/utils/submitFailureMessage.js';
 
 // A commit with one data leg and a reveal that spends it, as decomposePsbt reads them
@@ -34,13 +35,11 @@ function harness({ encoding = 'P2SH' } = {}) {
         broadcastTx: vi.fn(async () => ({})),
         spendP2sh: vi.fn(async () => ({ psbt: '70736274ee' })),
     };
-    const sdkRegistry = {
-        get: () => ({
+    const sdkRegistry = faithfulRegistry({
             encoder,
             actions: { createAction: () => ({ actionString: 'DEPLOY|0|x', action: 'DEPLOY', version: 0 }) },
             wallet: { decomposePsbt: () => revealLegs('TXID', encoding) },
-        }),
-    };
+    });
     return { sdkRegistry, encoder };
 }
 

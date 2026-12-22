@@ -120,7 +120,7 @@ function hasOwnChangeOutput(outputs, expectedOutputs, ownAddresses) {
  * @property {boolean} payFeeInNativeCoin    which lane pays the protocol fee
  * @property {{ address: string, value: number|string }|null} deferredFeeOutput  protocol-fee output the reveal emits
  * @property {Array<{ address: string, value: number|string }>} deferredOutputs  every output the reveal emits
- * @property {{ change: string|null, rawData: string|null }|null} revealOpts     what the reveal must be built with
+ * @property {{ change: string|null, rawData: string|null, rbf?: boolean|null, feePerKb?: number|null, fee?: number|null }|null} revealOpts     what the reveal must be built with
  * @property {string|null} revealPsbt       TAPROOT envelope reveal PSBT built against `psbt`; NULL off the envelope lane
  * @property {object|null} envelope         TAPROOT recovery record the submit path persists before the commit; NULL off the envelope lane
  * @property {{ commitFeeSats: number|null, revealFeeSats: number|null, totalFeeSats: number|null }|null} envelopeFees  TAPROOT only: each transaction's exact miner fee; NULL off the envelope lane

@@ -301,6 +301,7 @@ const messages = {
     'screen.submitFailureMessage.composedFeeRate': 'ネットワークサービスは、このトランザクションを{rate} サトシ/vB（マイナーと同じ方法で計算）より高いレートでは作成できません。{rate} サトシ/vB以下を選ぶか、後でもう一度お試しください。',
     'screen.submitFailureMessage.networkFeeTooLow': 'ネットワーク手数料が低すぎるため、ネットワークがこのトランザクションを拒否しました。',
     'screen.submitFailureMessage.reviewForm': '{message} フォームを確認して、もう一度お試しください。',
+    'screen.submitFailureMessage.signedFeeRate': 'この操作の2件目のトランザクションの手数料率が、選択したレートを下回ります。何も送信されていません。別の手数料率を選ぶか、もう一度お試しください。',
     'screen.submitFailureMessage.signedNotBroadcastTitle': '署名済み。まだブロードキャストされていません。',
     'screen.submitFailureMessage.signingCancelled': '署名がキャンセルされました。何も署名されていません。詳細を確認し、準備ができたらもう一度お試しください。',
     'screen.submitFailureMessage.unreadableNestedVersion': 'このバッチ内の{action}ステップには読取り可能なバージョンがありません。そのステップのパラメーターにあるVERSIONの値を確認してください。',

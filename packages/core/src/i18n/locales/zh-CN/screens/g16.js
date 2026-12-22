@@ -308,6 +308,7 @@ const messages = {
     "screen.submitFailureMessage.composedFeeRate": "网络服务无法以高于 {rate} 聪/vB 的费率构建此交易（按矿工的计算方式）。请选择 {rate} 聪/vB 或更低的费率，或稍后重试。",
     "screen.submitFailureMessage.networkFeeTooLow": "网络拒绝了此交易，因为网络费用过低。",
     "screen.submitFailureMessage.reviewForm": "{message}请检查表单后重试。",
+    "screen.submitFailureMessage.signedFeeRate": "此操作的第二笔交易支付的费率低于您选择的费率。未发送任何内容。请选择其他费率或重试。",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "已签名，尚未广播。",
     "screen.submitFailureMessage.signingCancelled": "签名已取消。没有任何内容被签名。请检查详情，准备好后重试。",
     "screen.submitFailureMessage.unreadableNestedVersion": "此批处理中的一个 {action} 步骤没有可读取的版本。请检查该步骤参数中的 VERSION 值。",

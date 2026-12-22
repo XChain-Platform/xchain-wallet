@@ -57,14 +57,14 @@ export const COINPAY_BATCH_WINDOW_MS = 25;
 export const COINPAY_BATCH_MAX_ADDRESSES = 20;
 
 /**
- * Windows currently open, one per (SDK instance, chainId).
+ * Windows currently open, one per (SDK instance, chainId, request priority).
  *
  * A plain Set scanned linearly rather than a keyed map, because the key is a
- * PAIR whose first half is an object identity: at most a handful of chains can
- * have a window open inside 25 ms, so the scan is cheaper than the composite
- * key it would replace, and clearing the set is all a test reset has to do.
+ * tuple whose first item is an object identity: at most a handful of chains
+ * can have a window open inside 25 ms, so the scan is cheaper than the
+ * composite key it would replace, and clearing the set resets every window.
  *
- * @type {Set<{ sdk: object, chainId: string, addresses: string[], resolvers: {resolve: Function, reject: Function}[], opts: object | undefined, timer: * }>}
+ * @type {Set<{ sdk: object, chainId: string, priority: string, addresses: string[], resolvers: {resolve: Function, reject: Function}[], opts: object | undefined, timer: * }>}
  */
 const openWindows = new Set();
 
@@ -171,16 +171,16 @@ function flushWindow(w) {
  *
  * The signature and the answer are unchanged; what changed is how many
  * requests N callers cost. Calls landing within COINPAY_BATCH_WINDOW_MS on the
- * same (SDK instance, chain) are answered by ONE request, so the badge scan of
- * a five-address wallet is one read per chain instead of five. Callers of a
- * chain whose SDK or explorer has no batch route go straight to the
- * per-address read with no window at all, so that path gains no latency.
+ * same (SDK instance, chain, request priority) are answered by ONE request, so
+ * the badge scan of a five-address wallet is one read per chain instead of
+ * five. Callers of a chain whose SDK or explorer has no batch route go straight
+ * to the per-address read with no window at all, so that path gains no latency.
  *
- * `opts` is taken from the FIRST caller in a window and applies to the whole
- * request, which is honest only because every wallet caller passes none (the
- * badge hook, the CoinpayForm scan, the autopay watcher and the sign-time
- * re-read below). A caller that needs its own paging should read the SDK
- * directly rather than expect a window to keep two sets of query options.
+ * Windows are split by request priority, so the autopay watcher's background
+ * reads never share options with the foreground badge, form, or sign-time
+ * reads. Other `opts` still come from the FIRST caller in a window. A caller
+ * that needs other query options should read the SDK directly rather than
+ * expect a window to keep two sets of query options.
  *
  * An address whose obligations outgrow one page is read down the explorer's
  * `next_before` cursor, up to OBLIGATION_PAGE_CAP further pages, and the rows
@@ -213,13 +213,17 @@ async function readFirstPage({ sdkRegistry, chainId, address, opts, fresh }) {
     const canBatch = sdk && typeof sdk.getCoinpayObligationsBatch === 'function'
         && !isBatchUnsupported(sdk, BATCH_FEATURE_COINPAY);
     if (!canBatch) return readOneAddress(sdk, address, fresh ? { ...(opts || {}), fresh: true } : opts);
+    const priority = opts?.priority === 'background' ? 'background' : 'foreground';
     return new Promise((resolve, reject) => {
         let w = null;
         for (const open of openWindows) {
-            if (open.sdk === sdk && open.chainId === chainId) { w = open; break; }
+            if (open.sdk === sdk && open.chainId === chainId && open.priority === priority) {
+                w = open;
+                break;
+            }
         }
         if (!w) {
-            w = { sdk, chainId, addresses: [], resolvers: [], opts, timer: null };
+            w = { sdk, chainId, priority, addresses: [], resolvers: [], opts, timer: null };
             openWindows.add(w);
             w.timer = setTimeout(() => flushWindow(w), COINPAY_BATCH_WINDOW_MS);
         }

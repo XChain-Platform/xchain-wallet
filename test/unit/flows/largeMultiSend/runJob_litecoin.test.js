@@ -105,7 +105,10 @@ function harness({ chainId, address, carrier = 'envelope', wallet, declaredType 
         createTx,
         options: {
             job, store, reconcile: vi.fn(async () => [null]), estimateFee: vi.fn(), sdk,
-            signer: { signPsbt: vi.fn(async ({ psbtHex }) => ({ txHex: `${psbtHex}-hex`, txid: `${psbtHex}-txid` })) },
+            signer: {
+                kind: 'software',
+                signPsbt: vi.fn(async ({ psbtHex }) => ({ txHex: `${psbtHex}-hex`, txid: `${psbtHex}-txid` })),
+            },
         },
     };
 }

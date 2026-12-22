@@ -234,6 +234,26 @@ describe('RBF request guard and cleanup branches', () => {
         })).rejects.toBeInstanceOf(RbfInvalidEntryError);
         expect(replaceTx).not.toHaveBeenCalled();
     });
+
+    it('routes stale non-RBF records to CPFP only above the descriptor gate', async () => {
+        const doge = {
+            coin: 'dogecoin', networkKind: 'regtest', feeStrategy: { rbfSupported: false },
+        };
+        const pending = { rbf: true, hasStoredPlan: true, hasWalletChange: true };
+        const replaceTx = vi.fn(async () => ({ replacementTxHash: '22'.repeat(32) }));
+        const cpfpTx = vi.fn(async () => ({ replacementTxHash: '33'.repeat(32) }));
+        const regtest = entry({ chainId: 'dogecoin-regtest', pending });
+        const mainnet = entry({ chainId: 'dogecoin-mainnet', pending });
+
+        await expect(replaceFromHistoryEntry({
+            messaging: { replaceTx, cpfpTx }, entry: regtest, strategy: 'speedup', descriptor: doge,
+        })).resolves.toMatchObject({ replacementTxHash: '33'.repeat(32) });
+        await expect(replaceFromHistoryEntry({
+            messaging: { replaceTx, cpfpTx }, entry: mainnet, strategy: 'speedup', descriptor: doge,
+        })).resolves.toMatchObject({ replacementTxHash: '22'.repeat(32) });
+        expect(cpfpTx).toHaveBeenCalledOnce();
+        expect(replaceTx).toHaveBeenCalledOnce();
+    });
 });
 
 describe('RBF cancel acknowledgement for XChain actions', () => {

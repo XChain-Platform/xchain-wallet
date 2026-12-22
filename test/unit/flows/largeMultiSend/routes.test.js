@@ -38,6 +38,8 @@ const SOURCE = Object.freeze({
     address: 'nZlargeMultiSendSource',
     publicKey: `02${'11'.repeat(32)}`,
     derivationPath: "m/44'/1'/0'/0/0",
+    source: 'hd',
+    signerId: null,
 });
 
 function collection(initial = []) {
@@ -52,12 +54,14 @@ function collection(initial = []) {
     };
 }
 
-function fakeVault() {
+function fakeVault(source = SOURCE) {
+    const addresses = collection([source]);
     return {
         pendingTxs: collection(),
         addresses: {
+            ...addresses,
             findBy: vi.fn(async (field, value) => (
-                field === 'address' && value === SOURCE.address ? [SOURCE] : []
+                field === 'address' && value === source.address ? [source] : []
             )),
         },
         accounts: { get: vi.fn(async () => ({ id: 'account-1', walletId: 'wallet-1' })) },
@@ -229,6 +233,21 @@ describe('large multi-send host routes', () => {
         });
     });
 
+    it.each(['ledger', 'trezor'])('refuses a %s signer before storing or funding a job whose batch needs a reveal', async (kind) => {
+        const h = harness();
+        h.signer.kind = kind;
+        const rows = ['One', 'Two', 'Three'].map((name, index) => ({
+            address: `nZrecipient${name}`.padEnd(34, 'x'), tick: 'DANK', amount: String(index + 1),
+        }));
+
+        await expect(handleLargeMultiSendStart({ ...request(), rows }, h.deps))
+            .rejects.toMatchObject({ name: 'LargeMultiSendSignerCapabilityError' });
+        expect(h.signer.signPsbt).not.toHaveBeenCalled();
+        expect(h.sdk.encoder.createTx).not.toHaveBeenCalled();
+        await expect(handleLargeMultiSendList({ walletId: 'wallet-1' }, h.deps))
+            .resolves.toEqual({ jobs: [] });
+    });
+
     it('reports a SEND the indexer refused as a failed job, never complete', async () => {
         const refusal = 'invalid: SEND (too many legs)';
         const h = harness({ legStatuses: [refusal] });
@@ -288,6 +307,7 @@ describe('large multi-send host routes', () => {
 
     it('keeps a job whose P2SH commit went out without its reveal unfinished and listed', async () => {
         const h = harness();
+        h.signer.kind = 'software';
         const build = h.sdk.encoder.createTx.getMockImplementation();
         h.sdk.encoder.createTx.mockImplementation(async (input) => {
             const built = await build(input);
@@ -413,5 +433,15 @@ describe('large multi-send host routes', () => {
             type: 'largeMultiSend.list',
             request: { walletId: 'wallet-1' },
         })).resolves.toEqual({ ok: true, result: { jobs: [] } });
+    });
+
+    it('binds a string source to its stored device record before start', async () => {
+        const vault = fakeVault({ ...SOURCE, source: 'ledger', signerId: 'device-1' });
+        const host = backgroundHost(vault);
+        const res = await host.handle({ type: 'largeMultiSend.start', request: request() });
+
+        expect(res.ok).toBe(false);
+        expect(res.error.message).toMatch(/ledger address; sign it with its own device/);
+        expect(await vault.pendingTxs.list()).toEqual([]);
     });
 });

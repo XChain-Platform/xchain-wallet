@@ -22,6 +22,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
 
 const SPENDER = 'bcrt1qspender';
 const ROTATED = 'bcrt1qrotatedinternal';
@@ -47,6 +48,7 @@ function makeHarness(encoderOpts) {
         },
         quoteNativeFee,
     };
+    faithfulAtomicBuilds(sdk);
     const signer = {
         kind: 'software',
         signPsbt: vi.fn(async ({ psbtHex }) => ({ txHex: `TX(${psbtHex})`, txid: `txid-${psbtHex}` })),

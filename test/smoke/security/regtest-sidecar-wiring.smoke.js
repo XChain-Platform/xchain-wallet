@@ -8,7 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// Smoke: both store-capable shells wire the regtest-sidecar strip plugin.
+// Smoke: all three store-capable shells wire the regtest-sidecar strip plugin.
 //
 // regtestSidecarPlugin is the only guard between the regtest full-node sidecar
 // and a store build (mobile ships the web dist verbatim, so it inherits the web
@@ -39,5 +39,13 @@ assert.match(extSrc, /^import \{ regtestSidecarPlugin \} from '\.\.\/web\/regtes
     `packages/extension/vite.config.js no longer imports regtestSidecarPlugin: ${LOST}`);
 assert.match(extSrc, /^\s*regtestSidecarPlugin\(resolveBuildProfile\(\)\),?\s*$/m,
     `packages/extension/vite.config.js no longer calls regtestSidecarPlugin(resolveBuildProfile()): ${LOST}`);
+
+const desktopSrc = read('desktop', 'vite.config.js');
+assert.match(desktopSrc, /^import \{ regtestSidecarPlugin \} from '\.\.\/web\/regtestSidecar\.js';?$/m,
+    `packages/desktop/vite.config.js no longer imports regtestSidecarPlugin: ${LOST}`);
+assert.match(desktopSrc, /^const RENDERER_PROFILE = /m,
+    `packages/desktop/vite.config.js no longer resolves RENDERER_PROFILE: ${LOST}`);
+assert.match(desktopSrc, /^\s*regtestSidecarPlugin\(RENDERER_PROFILE\),?\s*$/m,
+    `packages/desktop/vite.config.js no longer calls regtestSidecarPlugin(RENDERER_PROFILE): ${LOST}`);
 
 console.log('regtest-sidecar wiring smoke OK');

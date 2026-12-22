@@ -13,19 +13,19 @@
 //
 // The host holds an open Vault and nothing about how its key was made. The
 // key is derived from the unlock password under the kdfParams in the meta
-// slot, and after unlock the shell caches two more things the password
-// governs: the derived key in the session slot (so a restarted worker or a
-// relaunched desktop app can reopen the vault) and the password itself in the
-// signing slot (so the signer pool can be refilled). A password change that
-// re-seals the vault but leaves either cache on the old password reopens to a
-// key that no longer decrypts anything, so the change hands both to the shell
-// once the new blob is written.
+// slot. The signing slot separately holds per-wallet derived keys for records
+// that do not share the vault key. A password change clears those old keys and
+// refreshes them from the newly pooled signers.
 //
 // The kdfParams are read, never written: a change keeps the vault's cost and
 // salt, so the meta slot already describes the new seal.
 
 import { crypto as cryptoLib } from '@xchain-wallet/core';
-import { clearSigningSecret, saveSigningSecret } from './signingSecretSession.js';
+import {
+    clearSigningSecret,
+    encodeSigningKeySession,
+    saveSigningKeySession,
+} from './signingSecretSession.js';
 import { bumpSessionGeneration } from './sessionGeneration.js';
 
 /**
@@ -35,11 +35,13 @@ import { bumpSessionGeneration } from './sessionGeneration.js';
  * @property {(password: string, vault: import('@xchain-wallet/core').storage.Vault) => Promise<boolean>} verifyPassword
  *   derives the supplied password under the vault's KDF parameters and compares
  *   it with the key of the already-open vault without exposing either key
- * @property {(next: { masterKey: Uint8Array, password: string, previousKey: Uint8Array }) => Promise<boolean>} commit
- *   called once the vault blob is sealed under the new key; caches it and the new password,
+ * @property {(next: { masterKey: Uint8Array, previousKey: Uint8Array }) => Promise<boolean>} commit
+ *   called once the vault blob is sealed under the new key; caches it and clears stale signing keys,
  *   but only while the session slot still holds `previousKey`. A lock clears that slot, so
  *   a change that finishes after a lock re-arms nothing. Resolves true when it wrote.
  *   The caller zeroes both keys afterwards, so a backend must keep its own copy.
+ * @property {(vault: any, signerPool: any, knownWalletKeys?: Map<string, Uint8Array>) => Promise<boolean>} syncSigningKeys
+ *   rewrites the derived-key session while the unlocked session still owns its master-key slot
  */
 
 /** @param {unknown} a @param {unknown} b */
@@ -81,7 +83,31 @@ export function createVaultKeyring({ metaBackend, sessionBackend = null, signing
                 key.fill(0);
             }
         },
-        async commit({ masterKey, password, previousKey }) {
+        async syncSigningKeys(vault, signerPool, knownWalletKeys) {
+            if (!signingSecretBackend || !vault?.wallets?.list) return false;
+            const sessionKey = sessionBackend ? await sessionBackend.load() : null;
+            if (sessionBackend && !sessionKey) return false;
+            try {
+                const meta = /** @type {any} */ (await metaBackend.load());
+                if (!meta?.kdfParams) return false;
+                const blob = encodeSigningKeySession(
+                    await vault.wallets.list(), signerPool, meta.kdfParams, knownWalletKeys,
+                );
+                if (sessionBackend) {
+                    const current = await sessionBackend.load();
+                    if (!sameKeyBytes(current, sessionKey)) return false;
+                }
+                await saveSigningKeySession(signingSecretBackend, blob);
+                if (sessionBackend && !(await sessionBackend.load())) {
+                    await clearSigningSecret(signingSecretBackend);
+                    return false;
+                }
+                return true;
+            } finally {
+                sessionKey?.fill(0);
+            }
+        },
+        async commit({ masterKey, previousKey }) {
             // Session slot empty or on another key: the session was locked (or
             // never cached) while the change ran, and writing now would leave
             // an unlocked-looking session behind the lock.
@@ -97,11 +123,10 @@ export function createVaultKeyring({ metaBackend, sessionBackend = null, signing
                     throw err;
                 }
             }
-            await saveSigningSecret(signingSecretBackend, password);
+            await clearSigningSecret(signingSecretBackend);
             // A lock clears the session slot first and the signing slot second.
-            // One that cleared both before the write above leaves the password
-            // behind, so an emptied session slot after the write means it landed
-            // inside this commit: take back what the commit put in storage.
+            // An emptied session slot after the write means a lock landed inside
+            // this commit, so take back what the commit put in storage.
             if (sessionBackend && !(await sessionBackend.load())) {
                 bumpSessionGeneration();
                 await sessionBackend.clear();

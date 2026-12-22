@@ -39,6 +39,7 @@ import {
     shouldAutoApproveSign,
 } from '@xchain-wallet/core/shared/utils/originAutoApprove.js';
 import { logConsole } from '@xchain-wallet/core/shared/utils/logConsole.js';
+import { neutralizeControlText } from '@xchain-wallet/core/shared/utils/textHardening.js';
 import {
     CHAIN_GATED_ACTIONS,
     assertActionAllowedOnChain,
@@ -95,6 +96,9 @@ const {
 // legitimate cross-chain composer draft (§42.8.2) yet small enough that the
 // grouped approval modal stays reviewable.
 const MAX_PARALLEL_ACTIONS = 20;
+const CONNECT_PROMPT_THROTTLE_BURST = 3;
+const CONNECT_PROMPT_THROTTLE_WINDOW_MS = 60_000;
+const BRIDGE_APP_NAME_MAX = 120;
 
 // Subdirectory (relative to the extension root) where the build copies the
 // per-chain branding icons and exposes them via `web_accessible_resources`
@@ -115,6 +119,16 @@ function approvalRequester(req) {
     return Number.isInteger(req?.requesterTabId)
         ? { requesterTabId: req.requesterTabId }
         : {};
+}
+
+function bridgeSiteIdentity(req) {
+    const requestedName = typeof req?.appName === 'string'
+        ? neutralizeControlText(req.appName, { maxLength: BRIDGE_APP_NAME_MAX })
+        : '';
+    return {
+        appName: requestedName || neutralizeControlText(req.origin, { maxLength: BRIDGE_APP_NAME_MAX }),
+        appIcon: typeof req?.appIcon === 'string' ? req.appIcon : '',
+    };
 }
 
 /**
@@ -140,6 +154,7 @@ function resolveChainIconUrl(getAssetUrl, icon) {
  * @param {{
  *   approvals?: import('./Approvals.js').Approvals,
  *   signThrottle?: ReturnType<typeof createSignThrottle>,
+ *   connectPromptThrottle?: ReturnType<typeof createSignThrottle>,
  *   signThrottleReady?: (vault: import('@xchain-wallet/core').storage.Vault) => Promise<void>,
  *   events?: typeof noopBridgeEvents,
  *   signPasswordCache?: import('./signPasswordCache.js').SignPasswordCache,
@@ -150,6 +165,10 @@ function resolveChainIconUrl(getAssetUrl, icon) {
 export function registerBridgeHandlers(host, opts = {}) {
     const approvals = opts.approvals ?? rejectAllApprovals;
     const signThrottle = opts.signThrottle ?? createSignThrottle();
+    const connectPromptThrottle = opts.connectPromptThrottle ?? createSignThrottle({
+        burst: CONNECT_PROMPT_THROTTLE_BURST,
+        windowMs: CONNECT_PROMPT_THROTTLE_WINDOW_MS,
+    });
     const signThrottleReady = opts.signThrottleReady ?? (async () => {});
     const events = opts.events ?? noopBridgeEvents;
     const getAssetUrl = opts.getAssetUrl ?? defaultAssetUrl;
@@ -250,7 +269,8 @@ export function registerBridgeHandlers(host, opts = {}) {
                 `requested ${JSON.stringify(requiredBridgeVersion)}; supported: ${BRIDGE_SUPPORTED_VERSIONS.join(', ')}`,
             );
         }
-        const { origin, appName = origin, appIcon } = req;
+        const { origin } = req;
+        const { appName, appIcon } = bridgeSiteIdentity(req);
         // The site's own icon, rasterized to PNG by the content script inside
         // the requesting page (contentScript.js captureSiteIcon). It is page
         // data, so anything but a small PNG data URL is dropped here; the
@@ -331,6 +351,9 @@ export function registerBridgeHandlers(host, opts = {}) {
                 const accountOptions = await deps.vault.accounts.list()
                     .then((list) => list.map((a) => ({ id: a.id, name: a.name })))
                     .catch(() => []);
+                // Count only requests that will open a prompt. Existing grants,
+                // joined tabs and Developer-Mode auto-approval stay unaffected.
+                assertNotThrottled(connectPromptThrottle, req);
                 decision = await approvals.connect({
                     origin,
                     appName,

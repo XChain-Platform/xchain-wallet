@@ -28,6 +28,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
 
 // A commit with one data leg and a reveal that spends it, as decomposePsbt reads them
 const revealLegs = (commitTxid, encoding) => {
@@ -48,21 +49,22 @@ function harness({ compression } = {}) {
             ...(compression ? { compression } : {}),
         })),
         broadcastTx: vi.fn(async () => ({})),
-        spendP2sh: vi.fn(async () => ({ psbt: '70736274ff' })),
+        spendP2sh: vi.fn(async () => ({ psbt: '70736274ff02' })),
     };
-    const sdkRegistry = {
-        get: () => ({
-            encoder,
-            wallet: { decomposePsbt: () => revealLegs('TXID', 'P2WSH') },
-            actions: {
-                createAction: () => ({
-                    actionString: 'FILE|0|a.json|application/json',
-                    action: 'FILE',
-                    version: 0,
-                }),
-            },
-        }),
+    const sdk = {
+        encoder,
+        wallet: { decomposePsbt: () => revealLegs('TXID', 'P2WSH') },
+        actions: {
+            createAction: () => ({
+                actionString: 'FILE|0|a.json|application/json',
+                action: 'FILE',
+                version: 0,
+            }),
+        },
     };
+    // The live-encode lane checks the commit against the request before signing.
+    faithfulAtomicBuilds(sdk);
+    const sdkRegistry = { get: () => sdk };
     const signPsbt = vi.fn(async () => ({ txHex: 'signed-hex', txid: 'TXID' }));
     return { sdkRegistry, signPsbt, encoder };
 }
@@ -72,7 +74,8 @@ const submit = ({ sdkRegistry, signPsbt }, prebuiltPsbt) => submitWithSigner({
     chainId: 'BTC',
     chainRegistry: { get: () => ({}) },
     actionData: { action: 'FILE', params: {} },
-    encoderOpts: { pubkey: '03abc', rawData: 'x' },
+    // Longer than the stored payload: compression never grows what it stores.
+    encoderOpts: { pubkey: '03abc', rawData: 'x'.repeat(64) },
     // `kind: software` is what signerCapability allows onto the P2WSH
     // chunk lane, and it is the lane a real Publish file takes.
     signer: { signPsbt, kind: 'software' },

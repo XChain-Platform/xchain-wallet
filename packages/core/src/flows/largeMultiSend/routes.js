@@ -3,6 +3,7 @@
 
 import { sendBatchCapacity } from '../sendBatchCapacity.js';
 import { signerSupportsEnvelopeReveal } from '../signerCapability.js';
+import { assertSignerCanRunJob } from './signerLane.js';
 import {
     createJobStore,
     LARGE_MULTI_SEND_JOB_KIND,
@@ -11,6 +12,7 @@ import { estimateJobFee, planBatches } from './planBatches.js';
 import { createEncoderPacer } from './encoderPacing.js';
 import { reconcileJob } from './reconcileJob.js';
 import { runJob } from './runJob.js';
+import { isAdsCountedSend } from '../ads.js';
 
 function requireText(value, field, caller) {
     if (typeof value !== 'string' || value.trim().length === 0) {
@@ -82,6 +84,21 @@ async function executionSource({ vault }, walletId, from) {
     throw new Error('largeMultiSend.start: source address record is required');
 }
 
+export async function largeMultiSendSigningSource(type, req, { vault }) {
+    if (type === 'start') {
+        const walletId = requireText(req?.walletId, 'walletId', 'largeMultiSend.start');
+        const from = requireText(req?.from, 'from', 'largeMultiSend.start');
+        return executionSource({ vault }, walletId, from);
+    }
+    if (type !== 'resume') throw new TypeError('largeMultiSend signing source: unknown route');
+    const { walletId, jobId } = requestIdentity(req, 'largeMultiSend.resume');
+    const job = await storeFor(vault, walletId).get(jobId);
+    if (!job) throw new Error(`largeMultiSend.resume: no job "${jobId}"`);
+    const storedFrom = job.executionSource?.address ?? job.from ?? job.approvedPlan?.from;
+    const from = typeof storedFrom === 'string' ? storedFrom : storedFrom?.address;
+    return executionSource({ vault }, walletId, from);
+}
+
 async function pendingRecordFor(store, jobId) {
     const records = await store.collection.list();
     return records.find((record) => (
@@ -143,7 +160,9 @@ function execute(job, store, deps, requestedFeeRate) {
     return run;
 }
 
-async function executeOnce(job, store, { sdkRegistry, signer, onProgress }, requestedFeeRate) {
+async function executeOnce(job, store, {
+    sdkRegistry, signer, onProgress, vault, chainRegistry,
+}, requestedFeeRate) {
     const runnable = runnableJob(job);
     const feeRate = Number(requestedFeeRate ?? runnable.feeRate);
     if (!Number.isFinite(feeRate) || feeRate <= 0) {
@@ -151,6 +170,13 @@ async function executeOnce(job, store, { sdkRegistry, signer, onProgress }, requ
     }
     const chainSdk = sdkFor(sdkRegistry, runnable.chain);
     const sdk = sdkAtFeeRate(chainSdk, feeRate);
+    let adsCounts = false;
+    try {
+        adsCounts = isAdsCountedSend({
+            settings: await vault?.settings?.get?.(),
+            descriptor: chainRegistry?.get?.(runnable.chain),
+        });
+    } catch { /* ADS cannot block a send */ }
     return runJob({
         job: runnable,
         store: await runnerStore(store, runnable.jobId),
@@ -160,6 +186,7 @@ async function executeOnce(job, store, { sdkRegistry, signer, onProgress }, requ
         sdk,
         onProgress,
         encoderPacer: encoderPacerFor(chainSdk),
+        ads: { vault, counts: adsCounts },
     });
 }
 
@@ -216,6 +243,7 @@ export function handleLargeMultiSendEstimate(req, deps) {
 
 export async function handleLargeMultiSendStart(req, deps) {
     const { walletId, from, feeRate, plan } = planForRequest(req, deps, 'largeMultiSend.start');
+    assertSignerCanRunJob(deps?.signer, plan);
     const source = await executionSource(deps, walletId, from);
     const store = storeFor(deps?.vault, walletId);
     let job = await store.create(plan);

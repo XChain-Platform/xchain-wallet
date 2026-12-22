@@ -61,6 +61,8 @@ overrides:
   minimatch: ^11.0.10
   glob: ^14.0.6
   'xcode>uuid': ^11.1.1
+  # Keep the resident 6.x line at the patched range-parser floor.
+  'semver@6': ^6.3.2
   # tar 8 is a promise/web-stream rewrite with no Node streams; node-gyp 12.4.0
   # (via @electron/rebuild) pipes the headers download into tar.extract(), which
   # tar 8 rejects. Stay on 7.x at the floor that closes GHSA node-tar path-reservation DoS.

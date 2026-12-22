@@ -39,6 +39,7 @@
 
 import { satsToCoinDecimal } from './feeEstimate.js';
 import { isBaseOnlyExecuteQuote } from '../sdk/nativeFeePreflight.js';
+import { NATIVE_FEE_SAFETY_REFUSAL, nativeFeeSafetyError } from '../sdk/feeSafety/limits.js';
 
 /** `code` on the error a refused re-quote raises, for callers that branch on it. */
 export const NATIVE_FEE_CHANGED = 'NATIVE_FEE_CHANGED';
@@ -112,9 +113,10 @@ export function installExactNativeFeeQuoteFallback(sdk, exactQuoteUrl) {
  * @param {Object} [args]
  * @param {{ requiredFeeSats?: number|string, dustThresholdSats?: number|string } | null} [args.composed]  the compose-time quote
  * @param {object | null} [args.fresh]   the Approve-time quote (sdk.quoteNativeFee)
+ * @param {number | null} [args.safetyLimitSats] local upper bound for protocol-bounded actions
  * @returns {NativeFeeRequoteComparison}
  */
-export function compareNativeFeeQuote({ composed, fresh } = {}) {
+export function compareNativeFeeQuote({ composed, fresh, safetyLimitSats } = {}) {
     const rawPaidSats = composed && composed.requiredFeeSats;
     const paidSats = intOrNull(rawPaidSats);
     const base = { paidSats: paidSats || 0, expectedSats: null, minSats: null, maxSats: null, coin: null, reason: null };
@@ -158,6 +160,15 @@ export function compareNativeFeeQuote({ composed, fresh } = {}) {
     if (quotedExpectedSats === null) {
         return { ...base, coin, verdict: 'unavailable', reason: 'quote carries no amount' };
     }
+    const safetyLimit = Number.isSafeInteger(safetyLimitSats) && safetyLimitSats > 0
+        ? safetyLimitSats : null;
+    if (safetyLimit !== null && quotedExpectedSats > safetyLimit) {
+        return {
+            ...base, coin, expectedSats: quotedExpectedSats, minSats: null,
+            maxSats: safetyLimit, verdict: 'invalid',
+            reason: nativeFeeSafetyError(quotedExpectedSats, safetyLimit),
+        };
+    }
 
     // Bounds come from the quote's own band when it converts to satoshis
     // exactly, and otherwise (absent, or past 8 dp) from the tolerances,
@@ -185,7 +196,9 @@ export function compareNativeFeeQuote({ composed, fresh } = {}) {
         ? Math.max(quotedExpectedSats, dustThresholdSats)
         : quotedExpectedSats;
     const minSats = dustThresholdSats ? Math.max(quotedMinSats, dustThresholdSats) : quotedMinSats;
-    const maxSats = dustThresholdSats ? Math.max(quotedMaxSats, dustThresholdSats) : quotedMaxSats;
+    const bandMaxSats = dustThresholdSats ? Math.max(quotedMaxSats, dustThresholdSats) : quotedMaxSats;
+    const maxSats = safetyLimit === null
+        ? bandMaxSats : Math.min(bandMaxSats, safetyLimit);
 
     const cmp = { ...base, coin, expectedSats, minSats, maxSats };
     if (paidSats < minSats) return { ...cmp, verdict: 'short' };
@@ -216,6 +229,9 @@ export function nativeFeeRequoteMessage(cmp, { coinTicker } = {}) {
     const paid = satsToCoinDecimal(Number(cmp && cmp.paidSats) || 0);
     const now = satsToCoinDecimal(Number(cmp && cmp.expectedSats) || 0);
     if (cmp && cmp.verdict === 'invalid') {
+        if (/^native protocol fee quote \d+ sats exceeds wallet safety limit \d+ sats$/.test(cmp.reason || '')) {
+            return NATIVE_FEE_SAFETY_REFUSAL;
+        }
         return `The protocol fee quote expired while this was on screen. The network no longer accepts this action at the quoted fee. `
             + `Nothing was signed or sent. Go back and start the action again to get a current quote.`;
     }

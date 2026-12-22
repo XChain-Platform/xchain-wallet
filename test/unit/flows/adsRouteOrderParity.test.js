@@ -5,6 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { composeForConfirm } from '../../../packages/core/src/flows/composeForConfirm.js';
 import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
+import { psbtForSignedTx } from '../../helpers/atomicBuild/signedTxPsbt.js';
+import { signedTxFor } from '../../helpers/signedTx.js';
 
 // A fixed coin price, so the due $25.00 queue is 0.0005 coin = 50,000 sats.
 vi.mock('../../../packages/core/src/flows/priceLookup.js', async (importOriginal) => ({
@@ -14,6 +17,8 @@ vi.mock('../../../packages/core/src/flows/priceLookup.js', async (importOriginal
 }));
 
 const CHAIN_ID = 'bitcoin-regtest';
+const REVEAL = signedTxFor({ inputs: [{ type: 'p2wpkh' }] });
+const REVEAL_PSBT = psbtForSignedTx(REVEAL);
 const SOURCE = 'bcrt1qsource';
 const EXISTING = { address: 'bcrt1qrecipient', value: 7000 };
 // The native fee pre-flight pays only the destination pinned for the SDK's own
@@ -35,7 +40,7 @@ function harness({ encoding = 'OP_RETURN' } = {}) {
     const defaults = createDefaultSettings();
     let settings = { ...defaults, ads: { ...defaults.ads, queued: '25', sendAt: '25' } };
     const createTx = vi.fn(async () => ({ psbt: 'COMMIT-PSBT', encoding }));
-    const spendP2sh = vi.fn(async () => ({ psbt: 'REVEAL-PSBT' }));
+    const spendP2sh = vi.fn(async () => ({ psbt: REVEAL_PSBT }));
     const sdk = {
         options: { network: 'bitcoin-regtest' },
         actions: {
@@ -66,7 +71,7 @@ function harness({ encoding = 'OP_RETURN' } = {}) {
         })),
         wallet: {
             getBitcoinNetwork: () => ({ dustThreshold: 546 }),
-            decomposePsbt: (psbt) => psbt === 'REVEAL-PSBT'
+            decomposePsbt: (psbt) => psbt === REVEAL_PSBT
                 ? {
                     inputs: [{
                         prevTxHash: 'a'.repeat(64),
@@ -84,6 +89,8 @@ function harness({ encoding = 'OP_RETURN' } = {}) {
                 : { inputs: [{}], outputs: [{ scriptType: 'p2sh' }] },
         },
     };
+    // The atomic lane checks its commit against the request before signing.
+    faithfulAtomicBuilds(sdk);
     // Only a mainnet send carries the automatic donation, and the ADS gate
     // reads the descriptor's network kind; the native fee pin reads the SDK's
     // own network above, so the regtest fee destination still applies.
@@ -166,7 +173,7 @@ describe('automatic donation output order parity', () => {
                 kind: 'software',
                 signPsbt: vi.fn(async ({ psbtHex }) => ({
                     signedPsbtHex: psbtHex,
-                    txHex: `TX(${psbtHex})`,
+                    txHex: psbtHex === REVEAL_PSBT ? REVEAL.txHex : `TX(${psbtHex})`,
                     txid: psbtHex === 'COMMIT-PSBT' ? 'a'.repeat(64) : 'b'.repeat(64),
                 })),
             },

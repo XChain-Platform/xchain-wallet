@@ -18,6 +18,13 @@ import {
     gateMinAmountScheduledHeight,
     isGateMinAmountActive,
     resolveGateMinAmountActive,
+    WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
+    CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
+    ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
+    resolveWalletSignedPolicyActive,
+    walletSignedPolicyScheduledHeight,
+    walletPolicyBlockHeight,
     VOTE_BINDING_MINIMUMS_TIMES,
     VOTE_CALLBACK_TIMELOCK_TIMES,
     isVoteBindingMinimumsActive,
@@ -25,6 +32,72 @@ import {
     LIST_EDIT_REMOVE_ACTIVATION_TIMES,
     isListEditRemoveActive,
 } from '../../../packages/core/src/flows/protocolActivations.js';
+
+describe('wallet signed-policy activation gates', () => {
+    const maps = [
+        CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
+        CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
+        ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
+    ];
+
+    it('keeps mainnet and testnet unarmed and activates regtest from genesis', async () => {
+        const readHeight = vi.fn(async () => { throw new Error('must not read'); });
+        for (const heights of maps) {
+            expect(heights).toEqual({
+                mainnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+                testnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+                regtest: 0,
+            });
+            await expect(resolveWalletSignedPolicyActive({
+                chainId: 'dogecoin-mainnet', heights, getBlockHeight: readHeight,
+            })).resolves.toBe(false);
+            await expect(resolveWalletSignedPolicyActive({
+                chainId: 'dogecoin-regtest', heights, getBlockHeight: readHeight,
+            })).resolves.toBe(true);
+        }
+        expect(readHeight).not.toHaveBeenCalled();
+    });
+
+    it('compares a future armed height inclusively and fails closed', async () => {
+        const heights = { regtest: 100 };
+        await expect(resolveWalletSignedPolicyActive({
+            chainId: 'bitcoin-regtest', heights, getBlockHeight: async () => 99,
+        })).resolves.toBe(false);
+        await expect(resolveWalletSignedPolicyActive({
+            chainId: 'bitcoin-regtest', heights, getBlockHeight: async () => 100,
+        })).resolves.toBe(true);
+        await expect(resolveWalletSignedPolicyActive({
+            chainId: 'bitcoin-regtest', heights, getBlockHeight: async () => null,
+        })).resolves.toBe(false);
+    });
+
+    it('lets a full chain id key arm one coin ahead of the bare network key', async () => {
+        const heights = { 'litecoin-testnet': 0, testnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT };
+        const readHeight = vi.fn(async () => { throw new Error('must not read'); });
+        expect(walletSignedPolicyScheduledHeight('litecoin-testnet', heights)).toBe(0);
+        expect(walletSignedPolicyScheduledHeight('bitcoin-testnet', heights))
+            .toBe(WALLET_SIGNED_POLICY_UNARMED_HEIGHT);
+        expect(walletSignedPolicyScheduledHeight('bitcoin-regtest', heights)).toBeNull();
+        expect(walletSignedPolicyScheduledHeight('bitcoin-toString', {})).toBeNull();
+        await expect(resolveWalletSignedPolicyActive({
+            chainId: 'litecoin-testnet', heights, getBlockHeight: readHeight,
+        })).resolves.toBe(true);
+        await expect(resolveWalletSignedPolicyActive({
+            chainId: 'bitcoin-testnet', heights, getBlockHeight: readHeight,
+        })).resolves.toBe(false);
+        expect(readHeight).not.toHaveBeenCalled();
+    });
+
+    it('reads only the matching indexed height and fails closed on a coin gap', async () => {
+        const getStatus = vi.fn(async () => ({ last_block: { RBTC: 41, RLTC: 42 } }));
+        await expect(walletPolicyBlockHeight({ explorer: { coin: 'RBTC' }, getStatus }))
+            .resolves.toBe(41);
+        await expect(walletPolicyBlockHeight({ explorer: { coin: 'RDOGE' }, getStatus }))
+            .resolves.toBeNull();
+        await expect(walletPolicyBlockHeight({ getStatus })).resolves.toBeNull();
+        await expect(walletPolicyBlockHeight({ getStatus: async () => ({}) })).resolves.toBeNull();
+    });
+});
 
 describe('LIST_EDIT_REMOVE activation', () => {
     it('is live from genesis on mainnet and regtest', () => {

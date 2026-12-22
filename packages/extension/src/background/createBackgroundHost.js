@@ -97,6 +97,10 @@ import {
 import { planRbfReplacement, RbfPlanError } from '@xchain-wallet/core/flows/rbfPlan.js';
 import { sigopAdjustedVsize } from '@xchain-wallet/core/flows/txVsize.js';
 import {
+    CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
+    resolveWalletSignedPolicyActive,
+} from '@xchain-wallet/core/flows/protocolActivations.js';
+import {
     assertReplacementPsbt as assertCoreReplacementPsbt,
     assertStoredRevealReplacement as assertCoreStoredRevealReplacement,
     buildReplacementPsbt,
@@ -806,23 +810,17 @@ function isDeviceSource(source) {
 
 /**
  * The spending Address record that decides whether an oversized payload may
- * ride the Taproot envelope: the vault's own record when the request names one,
- * else the request's `from`. A wrong claim cannot strand coin, because the
- * submit path signs the reveal before it broadcasts the commit.
+ * ride the Taproot envelope. Use the signing path's wallet-scoped lookup so
+ * compose and signing agree when a request names the address by any supported
+ * id field or by its address string.
  *
  * @param {any} vault
  * @param {any} req
  * @returns {Promise<{ source?: string }|null>}
  */
 async function envelopeSignerOf(vault, req) {
-    const id = req?.from?.addressId;
-    if (typeof id === 'string' && id.length > 0) {
-        // An unreadable record falls back to the request, never to a guess.
-        try {
-            const record = await vault.addresses.get(id);
-            if (record) return record;
-        } catch { /* fall through */ }
-    }
+    const record = await storedRecordForSigning(req, vault);
+    if (record) return record;
     return req?.from && typeof req.from === 'object' ? req.from : null;
 }
 
@@ -1030,6 +1028,14 @@ function pooledSoftwareSession(signerPool, walletId, password) {
     return masterKey instanceof Uint8Array && masterKey.length > 0 ? { signer: pooled, masterKey } : null;
 }
 
+async function syncSigningKeyCache(vaultKeyring, vault, signerPool, knownWalletKeys) {
+    try {
+        await vaultKeyring?.syncSigningKeys?.(vault, signerPool, knownWalletKeys);
+    } catch (err) {
+        console.error('[xchain] signing-key session refresh failed:', err);
+    }
+}
+
 /**
  * The unlocked session's software signer for an extended public key export,
  * or null. A typed password always wins (the caller then unlocks with it),
@@ -1170,10 +1176,10 @@ async function storedRecordForSigning(req, vault) {
  * that names no device: the flow would fall back to unlocking the wallet's
  * software seed and sign the address's path with the wrong key. A route whose
  * flow refuses those two itself, or that signs nothing, passes `leaveToFlow`
- * and gets back true for a device address that names no device, which means
- * "hand the flow no signer". A record that cannot be found is left to the
- * flow, which reports the missing address. A request with no id is resolved by
- * its address string within the request wallet before that rule applies.
+ * and gets back true for either case, which means "hand the flow no signer".
+ * A record that cannot be found is left to the flow, which reports the missing
+ * address. A request with no id is resolved by its address string within the
+ * request wallet before that rule applies.
  *
  * @param {any} req
  * @param {any} vault
@@ -1186,7 +1192,7 @@ async function checkSignerAgainstStoredAddress(req, vault, leaveToFlow) {
     const named = record.id;
     const signerId = typeof req?.signerId === 'string' && req.signerId.length > 0 ? req.signerId : null;
     if (record.source === 'watch-only') {
-        if (leaveToFlow) return false;
+        if (leaveToFlow) return true;
         throw new Error(`address "${named}" is watch-only; it has no signer`);
     }
     if (isDeviceSource(record.source)) {
@@ -1369,6 +1375,23 @@ function permanentReleasePatch(entry, failure) {
         txid: entry.commitTxid ?? entry.txid ?? null,
         revealRetired: true,
         error: failure,
+    };
+}
+
+/**
+ * Preserve the landed commit identity when a replacement reveal enters the
+ * live broadcast queue. Plain replacement entries carry no marker.
+ *
+ * @param {{ commitLanded?: boolean, commitTxid?: string }|null} pending
+ * @returns {{ commitLanded: true, commitTxid?: string }|{}}
+ */
+export function replacementQueueCommitFields(pending) {
+    if (pending?.commitLanded !== true) return {};
+    return {
+        commitLanded: true,
+        ...(typeof pending.commitTxid === 'string' && pending.commitTxid
+            ? { commitTxid: pending.commitTxid }
+            : {}),
     };
 }
 
@@ -2466,6 +2489,7 @@ export function createBackgroundHost(deps) {
                 });
             } catch { /* best-effort: fallback is per-op password prompt */ }
         }
+        await syncSigningKeyCache(vaultKeyring, vault, signerPool);
         // 'preserve': the vault already holds the other wallets' contacts and
         // labels, and an added wallet's published copy must not overwrite a
         // record the user edited here since.
@@ -2520,7 +2544,9 @@ export function createBackgroundHost(deps) {
     // reimplementing it, so a second copy would only be a second thing to
     // drift. The vault this reads is the host's own, opened for the session,
     // not the short-lived one the pre-host unlock handler closes.
-    host.register('wallet.passphrase.capture', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
+    host.register('wallet.passphrase.capture', async (req, {
+        vault, chainRegistry, sdkRegistry, signerPool, vaultKeyring,
+    }) => {
         const walletId = req?.walletId;
         if (typeof walletId !== 'string' || !walletId) {
             throw new Error('wallet.passphrase.capture: walletId is required');
@@ -2544,6 +2570,7 @@ export function createBackgroundHost(deps) {
             chainRegistry,
             sdkRegistry,
         });
+        await syncSigningKeyCache(vaultKeyring, vault, signerPool);
         // The safe projection carries `passphraseStored: true`, which is the
         // whole answer the UI needs: this wallet no longer asks for anything
         // but the password.
@@ -3309,7 +3336,9 @@ export function createBackgroundHost(deps) {
     // + conflict policy. Returns the imported walletId + write/skip
     // counts so the shell can surface "Imported wallet 'X' with N
     // addresses" copy.
-    host.register('wallet.importBackup', async (req, { vault, vaultKeyring, chainRegistry, sdkRegistry }) => {
+    host.register('wallet.importBackup', async (req, {
+        vault, vaultKeyring, chainRegistry, sdkRegistry, signerPool,
+    }) => {
         await assertRestoreDevicePassword(req?.devicePassword, vault, vaultKeyring);
         // The re-seal's key, lent so the recovery record needs no second derivation.
         let lentKey = null;
@@ -3332,6 +3361,12 @@ export function createBackgroundHost(deps) {
                 chainRegistry,
             });
             if (r.writes?.settings) await rehydrateAfterSettingsRestore(vault, chainRegistry, sdkRegistry);
+            await syncSigningKeyCache(
+                vaultKeyring,
+                vault,
+                signerPool,
+                lentKey && r.walletId ? new Map([[r.walletId, lentKey]]) : undefined,
+            );
             await publishSurfaceState('wallets', { change: 'added', walletId: r.walletId });
             // Copied synchronously inside, so the finally below may zero ours.
             refreshPhraseRecoveryAfterAdd({ vault, vaultKeyring }, req?.devicePassword,
@@ -3358,30 +3393,43 @@ export function createBackgroundHost(deps) {
     // locations are fetched; on-chain FILE references are a follow-up
     // that needs SDK wiring and are rejected explicitly rather than
     // silently ignored.
-    host.register('wallet.importBackupPointer', async (req, { vault, vaultKeyring, chainRegistry, sdkRegistry }) => {
+    host.register('wallet.importBackupPointer', async (req, {
+        vault, vaultKeyring, chainRegistry, sdkRegistry, signerPool,
+    }) => {
         await assertRestoreDevicePassword(req?.devicePassword, vault, vaultKeyring);
-        const r = await restoreFromBackupPointer({
-            vault,
-            pointer: req?.pointer,
-            password: req?.password,
-            walletPassword: req?.walletPassword,     // As wallet.importBackup above
-            devicePassword: req?.devicePassword,
-            onConflict: req?.onConflict,
-            mode: req?.mode,
-            chainRegistry,
-            resolveBackupContent: resolveBackupPointerContent,
-        });
-        if (r.writes?.settings) await rehydrateAfterSettingsRestore(vault, chainRegistry, sdkRegistry);
-        await publishSurfaceState('wallets', { change: 'added', walletId: r.walletId });
-        refreshPhraseRecoveryAfterAdd({ vault, vaultKeyring }, req?.devicePassword);
-        return {
-            walletId: r.walletId,
-            writes: r.writes,
-            skipped: r.skipped,
-            rekeyed: r.rekeyed,
-            walletName: r.payload?.wallet?.name,
-            pointer: r.pointer,
-        };
+        let lentKey = null;
+        try {
+            const r = await restoreFromBackupPointer({
+                onDeviceKey: (key) => {
+                    if (lentKey) lentKey.fill(0);
+                    lentKey = new Uint8Array(key);
+                },
+                vault,
+                pointer: req?.pointer,
+                password: req?.password,
+                walletPassword: req?.walletPassword,     // As wallet.importBackup above
+                devicePassword: req?.devicePassword,
+                onConflict: req?.onConflict,
+                mode: req?.mode,
+                chainRegistry,
+                resolveBackupContent: resolveBackupPointerContent,
+            });
+            if (r.writes?.settings) await rehydrateAfterSettingsRestore(vault, chainRegistry, sdkRegistry);
+            const walletKeys = lentKey && r.walletId ? new Map([[r.walletId, lentKey]]) : undefined;
+            await syncSigningKeyCache(vaultKeyring, vault, signerPool, walletKeys);
+            await publishSurfaceState('wallets', { change: 'added', walletId: r.walletId });
+            refreshPhraseRecoveryAfterAdd({ vault, vaultKeyring }, req?.devicePassword, walletKeys);
+            return {
+                walletId: r.walletId,
+                writes: r.writes,
+                skipped: r.skipped,
+                rekeyed: r.rekeyed,
+                walletName: r.payload?.wallet?.name,
+                pointer: r.pointer,
+            };
+        } finally {
+            if (lentKey) lentKey.fill(0);
+        }
     });
 
     // §35.1: destructively remove a wallet and all its descendants.
@@ -3402,6 +3450,7 @@ export function createBackgroundHost(deps) {
         if (signerPool && typeof signerPool.evict === 'function') {
             try { signerPool.evict(walletId); } catch { /* best-effort */ }
         }
+        await syncSigningKeyCache(vaultKeyring, vault, signerPool);
         // The queued-broadcast surface is keyed by walletId on its own storage
         // key, so `removeWallet`'s PendingTx prune does not reach it. Left
         // alone, the removed wallet's entries keep their signed spends in the
@@ -4837,6 +4886,14 @@ export function createBackgroundHost(deps) {
         }
         const parentTransaction = coreTransactionForSizing(storedParentTransaction);
 
+        const descriptorParityActive = await resolveWalletSignedPolicyActive({
+            chainId,
+            heights: CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
+            getBlockHeight: async () => (
+                await indexerWatermark({ sdkRegistry, chainId, fresh: true })
+            ).watermark,
+        });
+
         let feeRate = Number(req?.feeRate);
         if (!Number.isFinite(feeRate) || feeRate <= 0) {
             const owner = typeof sdk?.getFeeTiers === 'function' ? sdk : sdk?.encoder;
@@ -4849,7 +4906,9 @@ export function createBackgroundHost(deps) {
         if (!Number.isFinite(feeRate) || feeRate <= 0) {
             throw new Error('tx.cpfp: a positive fee rate is required');
         }
-        if (descriptor.feeStrategy?.unit === 'sats-per-kbyte') feeRate /= 1000;
+        // Encoder tiers are base units per vbyte on every chain; the division stays
+        // below the gate so its child transactions keep their bytes.
+        if (!descriptorParityActive && descriptor.feeStrategy?.unit === 'sats-per-kbyte') feeRate /= 1000;
         let networkParams = {};
         try {
             networkParams = typeof sdk.wallet.getBitcoinNetwork === 'function'
@@ -4938,6 +4997,12 @@ export function createBackgroundHost(deps) {
                 throw fundingErr;
             }
         }
+        if (descriptorParityActive) {
+            plan = {
+                ...plan,
+                encoderOpts: capRbfToDescriptor(descriptor, plan.encoderOpts),
+            };
+        }
         const feeQuote = {
             method: 'cpfp',
             originalFee: coinAmountFromSats(plan.parentFeeSats),
@@ -4999,7 +5064,7 @@ export function createBackgroundHost(deps) {
             action: 'SEND',
             actionSummary: `Speed up ${record.actionSummary}`,
             psbtHex: childPsbtHex,
-            rbf: true,
+            rbf: descriptorParityActive ? plan.encoderOpts.rbf === true : true,
         });
         pending = {
             ...pending,
@@ -5678,6 +5743,7 @@ export function createBackgroundHost(deps) {
             txid: signed.txid,
             pendingTxId: pending.id,
             rbfReplacesPendingTxId: conflictRecord.id,
+            ...replacementQueueCommitFields(pending),
             ...(resumedClaim ? { resumedClaim: true } : {}),
         });
         await flushOwedSettlements(vault);
@@ -6359,7 +6425,7 @@ export function createBackgroundHost(deps) {
             currency: null,
             mainnet: counted,
             reservationId: null,
-            bookingKey: knownTxid ?? pending.id,
+            bookingKey: knownTxid ? knownTxid.toLowerCase() : pending.id,
         };
         pending = {
             ...pending,
@@ -7234,9 +7300,11 @@ export function createBackgroundHost(deps) {
         });
     });
     host.register('largeMultiSend.start', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
-        const { handleLargeMultiSendStart } = await loadLargeMultiSendRoutes();
+        const { handleLargeMultiSendStart, largeMultiSendSigningSource } = await loadLargeMultiSendRoutes();
+        const source = await largeMultiSendSigningSource('start', req, { vault });
+        const signingReq = { ...req, from: { addressId: source.addressId, address: source.address } };
         return handleLargeMultiSendStart(req, {
-            signer: await sessionSigner(req, vault, signerPool),
+            signer: await sessionSigner(signingReq, vault, signerPool),
             vault,
             chainRegistry,
             sdkRegistry,
@@ -7245,11 +7313,16 @@ export function createBackgroundHost(deps) {
     host.register('largeMultiSend.status', async (req, { vault }) => {
         return loadLargeMultiSendRoutes().then((module) => module.handleLargeMultiSendStatus(req, { vault }));
     });
-    host.register('largeMultiSend.resume', async (req, { vault, sdkRegistry, signerPool }) => {
-        const { handleLargeMultiSendResume } = await loadLargeMultiSendRoutes();
+    host.register('largeMultiSend.resume', async (req, {
+        vault, chainRegistry, sdkRegistry, signerPool,
+    }) => {
+        const { handleLargeMultiSendResume, largeMultiSendSigningSource } = await loadLargeMultiSendRoutes();
+        const source = await largeMultiSendSigningSource('resume', req, { vault });
+        const signingReq = { ...req, from: { addressId: source.addressId, address: source.address } };
         return handleLargeMultiSendResume(req, {
-            signer: await sessionSigner(req, vault, signerPool),
+            signer: await sessionSigner(signingReq, vault, signerPool),
             vault,
+            chainRegistry,
             sdkRegistry,
         });
     });
@@ -8236,9 +8309,20 @@ export function createBackgroundHost(deps) {
     });
 
 
-    host.register('wallet.exportPrivateKey', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
+    host.register('wallet.exportPrivateKey', async (req, { vault, chainRegistry, sdkRegistry }) => {
         assertWalletUnlockedForReveal(vault, 'exportPrivateKey');
-        return exportPrivateKey({ ...req, signer: await flowCheckedSigner(req, vault, signerPool), vault, chainRegistry, sdkRegistry });
+        if (typeof req?.password !== 'string' || req.password.length === 0) {
+            throw new Error('exportPrivateKey: password is required');
+        }
+        return exportPrivateKey({
+            vault,
+            chainRegistry,
+            sdkRegistry,
+            walletId: req?.walletId,
+            addressId: req?.addressId,
+            password: req.password,
+            bip39Passphrase: req?.bip39Passphrase,
+        });
     });
 
 
@@ -8800,20 +8884,20 @@ export async function changeWalletPassword(req, deps, operations = {}) {
         const result = { changed: true, vaultRekeyed, walletIds: candidates.map((c) => c.id) };
         // A lock that lands while the change runs closes this vault. The blob
         // is written either way, so the change stands, but nothing below may
-        // run after a lock: a session key or signing password written now, or
+        // run after a lock: a session key or derived signing key written now, or
         // a signer pooled now, would leave the wallet usable behind the lock.
         const stillOpen = () => deps.vault.isOpen !== false;
         if (applied === false || !stillOpen()) return result;
 
         // Committed. The shell's caches follow the vault key: a stale session
         // key would reopen nothing after a worker restart or relaunch, and a
-        // stale signing password would refill the pool with nothing. A failure
+        // stale derived signing key would refill the pool with nothing. A failure
         // here does not undo the change; it costs one password unlock later.
         // The keyring writes only while its slot still holds the old key,
         // which a lock clears before it closes the vault.
         if (newVaultKey) {
             try {
-                await keyring.commit({ masterKey: newVaultKey, password: newPassword, previousKey: oldVaultKey });
+                await keyring.commit({ masterKey: newVaultKey, previousKey: oldVaultKey });
             } catch (err) {
                 console.error('[xchain] wallet.changePassword: session cache not updated:', err);
             }
@@ -8857,6 +8941,7 @@ export async function changeWalletPassword(req, deps, operations = {}) {
                 pool.evict?.(candidate.id);
             }
         }
+        if (stillOpen()) await syncSigningKeyCache(keyring, deps.vault, pool);
         return result;
     } finally {
         if (oldVaultKey) oldVaultKey.fill(0);

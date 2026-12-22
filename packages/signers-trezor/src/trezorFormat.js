@@ -22,6 +22,7 @@
 import {
     enablesRelativeLock, isDeviceTxVersion, isValidSequence,
 } from '../../core/src/signers/verifySignedTx.js';
+import { accountPrefix } from '../../core/src/signers/changeOutputs.js';
 import { toTrezorRefTx } from './trezorRefTx.js';
 
 /**
@@ -54,6 +55,12 @@ const INPUT_SCRIPT_TYPE = {
     p2wpkh: 'SPENDWITNESS',
     'p2sh-p2wpkh': 'SPENDP2SHWITNESS',
     p2pkh: 'SPENDADDRESS',
+};
+
+const OUTPUT_SCRIPT_TYPE = {
+    p2wpkh: 'PAYTOWITNESS',
+    'p2sh-p2wpkh': 'PAYTOP2SHWITNESS',
+    p2pkh: 'PAYTOADDRESS',
 };
 
 // The only sighash this seam signs under; see the refusal in
@@ -118,9 +125,10 @@ export function opReturnPayloadHex(scriptPubKeyHex) {
  * @param {import('../../core/src/signers/types.js').DecomposedPsbt} opts.decomposed   from sdk.wallet.decomposePsbt
  * @param {string} opts.coin                                    Trezor coin short name from CHAIN_ID_TO_TREZOR_COIN ('btc' | 'test' | 'regtest' | 'ltc' | 'tltc' | 'doge').
  * @param {Array<{inputIndex: number, path: string, sighashType?: number}>} opts.signingPaths
+ * @param {Array<{outputIndex: number, address: string, path: string}>} [opts.changeOutputs]
  * @returns {{ coin: string, inputs: object[], outputs: object[], refTxs: object[] }}
  */
-export function toTrezorSignTransaction({ decomposed, coin, signingPaths }) {
+export function toTrezorSignTransaction({ decomposed, coin, signingPaths, changeOutputs }) {
     if (!decomposed || !Array.isArray(decomposed.inputs)) {
         throw new Error('toTrezorSignTransaction: decomposed PSBT is required');
     }
@@ -244,6 +252,35 @@ export function toTrezorSignTransaction({ decomposed, coin, signingPaths }) {
         };
     });
 
+    const changeByIndex = new Map();
+    if (changeOutputs !== undefined) {
+        if (!Array.isArray(changeOutputs)) {
+            throw new Error('toTrezorSignTransaction: changeOutputs must be an array');
+        }
+        const inputAccounts = new Set(signingPaths
+            .map((entry) => accountPrefix(entry.path))
+            .filter(Boolean));
+        const seenChangeIndexes = new Set();
+        for (const entry of changeOutputs) {
+            if (!Number.isInteger(entry?.outputIndex)
+                || entry.outputIndex < 0
+                || entry.outputIndex >= decomposed.outputs.length) {
+                throw new Error('toTrezorSignTransaction: change output index is out of range');
+            }
+            if (seenChangeIndexes.has(entry.outputIndex)) {
+                throw new Error(`toTrezorSignTransaction: duplicate change output index ${entry.outputIndex}`);
+            }
+            seenChangeIndexes.add(entry.outputIndex);
+            const output = decomposed.outputs[entry.outputIndex];
+            if (!output?.address || output.address !== entry.address) {
+                throw new Error(`toTrezorSignTransaction: change output ${entry.outputIndex} address does not match`);
+            }
+            const addressN = pathToAddressN(entry.path);
+            if (!inputAccounts.has(accountPrefix(entry.path))) continue;
+            changeByIndex.set(entry.outputIndex, { addressN });
+        }
+    }
+
     const outputs = decomposed.outputs.map((out, idx) => {
         // OP_RETURN first: the default small-action lane and every native-coin
         // send carry the action as an address-less nulldata output, which
@@ -265,6 +302,16 @@ export function toTrezorSignTransaction({ decomposed, coin, signingPaths }) {
             throw new Error(
                 `toTrezorSignTransaction: output ${idx} has no address (raw script outputs other than OP_RETURN not yet supported)`,
             );
+        }
+        const change = changeByIndex.get(idx);
+        const changeScriptType = OUTPUT_SCRIPT_TYPE[out.scriptType];
+        if (change && changeScriptType
+            && !(coin === TREZOR_LTC_TESTNET_COIN && out.scriptType === 'p2sh-p2wpkh')) {
+            return {
+                address_n: change.addressN,
+                amount: String(out.value),
+                script_type: changeScriptType,
+            };
         }
         // Trezor's Litecoin Testnet coin decodes P2SH at version 58 ("Q..."),
         // while the wallet and the SDK encode it at 0xc4 ("2..."). The device

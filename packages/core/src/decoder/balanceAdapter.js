@@ -91,8 +91,9 @@ export function balancesFromSdk(sdkBalances) {
  * @returns {string | null}
  */
 function scaleDown(qty, divisibility) {
-    const div = Number(divisibility ?? 0);
     if (qty === null || qty === undefined) return null;
+    if (divisibility === null || divisibility === undefined) return null;
+    const div = Number(divisibility);
     const raw = String(qty).trim();
     if (!Number.isInteger(div) || div < 0 || div > 18) return null;
     if (!/^-?\d+$/.test(raw)) return null;

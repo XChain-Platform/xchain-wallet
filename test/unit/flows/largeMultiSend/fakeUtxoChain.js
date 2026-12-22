@@ -310,6 +310,7 @@ export function createFakeUtxoChain({
     };
 
     const signer = {
+        kind: 'software',
         signed: [],
         async signPsbt({ psbtHex }) {
             this.signed.push(psbtHex);

@@ -225,6 +225,9 @@ function fakeActionPsbt(request) {
     ]).toString('hex');
 }
 
+// The miner fee every fake transaction pays, under the runner's ceiling at 1 sat/vB.
+const FAKE_FEE_SATS = 200;
+
 function fakePsbt(request) {
     if (request.data) return fakeActionPsbt(request);
     return Buffer.from(JSON.stringify(request)).toString('base64url');
@@ -317,15 +320,20 @@ function fakeRuntime({ network, storedJob = null }) {
             decomposePsbt(psbt) {
                 const request = requestFor(psbt);
                 const funding = request.utxos?.[0];
+                const outputs = request.customOutputs
+                    ? request.customOutputs.map((output, vout) => ({ ...output, vout }))
+                    : [
+                        { address: null, value: 0, scriptPubKeyHex: '6a00', vout: 0 },
+                        { address: request.change, value: 1, vout: 1 },
+                    ];
+                const value = outputs.reduce((sum, output) => sum + Number(output.value), FAKE_FEE_SATS);
                 return {
                     // A batch spends exactly its funding output and pays a data output plus change.
-                    inputs: [funding ? { prevTxHash: funding.txid, prevTxIndex: funding.vout } : {}],
-                    outputs: request.customOutputs
-                        ? request.customOutputs.map((output, vout) => ({ ...output, vout }))
-                        : [
-                            { address: null, value: 0, scriptPubKeyHex: '6a00', vout: 0 },
-                            { address: request.change, value: 1, vout: 1 },
-                        ],
+                    inputs: [{
+                        value,
+                        ...(funding ? { prevTxHash: funding.txid, prevTxIndex: funding.vout } : {}),
+                    }],
+                    outputs,
                 };
             },
         },
@@ -363,6 +371,7 @@ function fakeRuntime({ network, storedJob = null }) {
         source: { address: source, publicKey: `02${'11'.repeat(32)}`, addressId: 'proof-source' },
         sdk,
         signer: {
+            kind: 'software',
             async signPsbt({ psbtHex }) {
                 signCalls += 1;
                 return { txHex: psbtHex, txid: sha256(psbtHex).toString('hex') };
@@ -652,6 +661,7 @@ export async function liveRuntime({ network, storedJob = null }, dependencies = 
         secret,
         sdk,
         signer: {
+            kind: 'software',
             async signPsbt({ psbtHex }) { return sdk.wallet.signPsbt(psbtHex, key.wif); },
         },
         capacity,

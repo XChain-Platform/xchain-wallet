@@ -79,7 +79,13 @@ describe('composeForConfirm encoder failure and fallback branches', () => {
 
         const composed = await composeForConfirm(h.args);
 
-        expect(composed.revealOpts).toEqual({ change: null, rawData: null });
+        expect(composed.revealOpts).toEqual({
+            change: null,
+            rawData: null,
+            rbf: null,
+            feePerKb: 6000,
+            fee: null,
+        });
         expect(composed.releaseEncoderInputs).toBeUndefined();
         expect(composed.carrierScripts).toEqual(['aa']);
     });

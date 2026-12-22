@@ -105,6 +105,65 @@ export async function resolveGateMinAmountActive({ chainId, getBlockHeight, heig
     return Number.isFinite(height) && Number(height) >= scheduled;
 }
 
+// Signed wallet policy changes use the fleet's numeric UNARMED sentinel so
+// their rows stay identical to the shared activation registry. Mainnet and
+// testnet remain byte-compatible until an operator replaces the sentinel with
+// a reached height; regtest exercises the new policy from genesis.
+export const WALLET_SIGNED_POLICY_UNARMED_HEIGHT = 9999999999;
+
+export const CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS = Object.freeze({
+    mainnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    testnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    regtest: 0,
+});
+
+export const CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS = Object.freeze({
+    mainnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    testnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    regtest: 0,
+});
+
+export const ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS = Object.freeze({
+    mainnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    testnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    regtest: 0,
+});
+
+/** The scheduled height for one chain: a full chain id key (`bitcoin-mainnet`)
+ * wins over the bare network key, matching the registry's `<COIN>:<network>`
+ * row with its bare-network fallback, so one coin can arm without a code change. */
+export function walletSignedPolicyScheduledHeight(chainId, heights) {
+    if (typeof chainId !== 'string' || !heights) return null;
+    if (Object.hasOwn(heights, chainId)) return heights[chainId];
+    const network = chainId.split('-').at(-1);
+    return Object.hasOwn(heights, network) ? heights[network] : null;
+}
+
+/** Resolve a wallet signed-byte height gate without reading the tip for a
+ * genesis-active or UNARMED network. Positive armed heights fail closed when
+ * the indexed tip cannot be read. */
+export async function resolveWalletSignedPolicyActive({ chainId, heights, getBlockHeight }) {
+    const scheduled = walletSignedPolicyScheduledHeight(chainId, heights);
+    if (scheduled === 0) return true;
+    if (!Number.isFinite(scheduled) || scheduled >= WALLET_SIGNED_POLICY_UNARMED_HEIGHT) return false;
+    let height = null;
+    try { height = await getBlockHeight(); } catch { return false; }
+    return Number.isFinite(height) && Number(height) >= Number(scheduled);
+}
+
+/** Latest indexed height for a wallet policy gate, or null on any read gap. */
+export async function walletPolicyBlockHeight(sdk) {
+    if (!sdk || typeof sdk.getStatus !== 'function') return null;
+    let status = null;
+    try { status = await sdk.getStatus(); } catch { return null; }
+    const blocks = status && typeof status === 'object' ? status.last_block : null;
+    if (!blocks || typeof blocks !== 'object') return null;
+    const coin = typeof sdk.explorer?.coin === 'string' ? sdk.explorer.coin : null;
+    if (!coin) return null;
+    const own = blocks[coin];
+    return own != null && Number.isFinite(Number(own)) ? Number(own) : null;
+}
+
 /**
  * Chain activation block times for the zero sentinel on DISPENSER, ORDER, and
  * SWAP list edits. Null leaves the feature unarmed.

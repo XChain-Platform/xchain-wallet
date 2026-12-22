@@ -46,6 +46,7 @@ import {
 import { assertSignerCanRevealLane } from './signerCapability.js';
 import { assertSigningAllowed } from './panicMode.js';
 import { assertSelfFundingBuild } from './buildGuards/ownSpend.js';
+import { resolveDustThreshold } from '../sdk/nativeFeePreflight.js';
 import {
     assertEnvelopeRevealBuild,
     assertPieceCommitBuild,
@@ -423,6 +424,8 @@ async function fundUpload(ctx, pieceValues) {
         expectedOutputs: opts.customOutputs,
         ownAddress: ctx.source.address,
         label: 'file upload funding',
+        feeRate: ctx.rate,
+        dustAllowanceSats: resolveDustThreshold(ctx.sdk) ?? 0,
     });
     const signed = await signPsbt({ ...ctx, psbt: encoded.psbt });
     const expected = opts.customOutputs;

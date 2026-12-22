@@ -8,8 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// §15.6: the signing-secret session slot holds the password and
-// nothing else.
+// The signing session slot holds derived wallet keys and no password.
 //
 // A BIP39 passphrase is captured once at create/import and lives encrypted on
 // the wallet record, so unlock has no second secret to cache. The JSON-marker
@@ -33,7 +32,10 @@ vi.mock('../../../packages/core/src/flows/unlockWallet.js', async (importOrigina
         // A signer with no getPublicKey makes the pool's ownership check
         // return "nothing to compare", which it treats as accepted. Address
         // verification is SignerPool's own test's business.
-        unlockWalletRecord: vi.fn(async () => ({ lock() { /* nothing to zero */ } })),
+        unlockWalletRecord: vi.fn(async () => ({
+            getMasterKey: () => new Uint8Array(32).fill(9),
+            lock() { /* nothing to zero */ },
+        })),
     };
 });
 
@@ -47,6 +49,7 @@ vi.mock('@xchain-wallet/core', async (importOriginal) => {
             // Opens and closes cleanly; the wrong-password path belongs to
             // unlockThrottle.test.js.
             Vault: class FakeVault {
+                wallets = { list: async () => [] };
                 async open() { /* password accepted */ }
                 close() { /* nothing to zero */ }
             },
@@ -55,10 +58,12 @@ vi.mock('@xchain-wallet/core', async (importOriginal) => {
 });
 
 const {
-    SIGNING_SECRET_SESSION_KEY,
-    saveSigningSecret,
+    encodeSigningKeySession,
+    loadSigningSession,
     loadSigningSecret,
     loadSigningCredentials,
+    rehydrateSignerPoolFromSession,
+    saveSigningKeySession,
 } = await import('../../../packages/extension/src/background/signingSecretSession.js');
 const { handleWalletUnlock } = await import('../../../packages/extension/src/background/walletUnlock.js');
 const { SignerPool } = await import('../../../packages/core/src/signers/SignerPool.js');
@@ -69,7 +74,7 @@ function memoryBackend() {
     let blob = null;
     return {
         async save(b) { blob = new Uint8Array(b); },
-        async load() { return blob; },
+        async load() { return blob ? new Uint8Array(blob) : null; },
         async clear() { blob = null; },
     };
 }
@@ -83,7 +88,7 @@ async function slotText(backend) {
 describe('signingSecretSession: slot shapes', () => {
     it('stores a bare password unchanged and reads it back through both loaders', async () => {
         const be = memoryBackend();
-        await saveSigningSecret(be, 'hunter2');
+        await be.save(new TextEncoder().encode('hunter2'));
         expect(await slotText(be)).toBe('hunter2');
         expect(await loadSigningSecret(be)).toBe('hunter2');
         expect(await loadSigningCredentials(be)).toEqual({ password: 'hunter2', bip39Passphrase: '' });
@@ -113,7 +118,7 @@ describe('signingSecretSession: slot shapes', () => {
     it('does not mistake a JSON-looking password for the marked shape', async () => {
         const be = memoryBackend();
         const tricky = '{"password":"x","bip39Passphrase":"y"}';
-        await saveSigningSecret(be, tricky);
+        await be.save(new TextEncoder().encode(tricky));
         expect(await loadSigningCredentials(be)).toEqual({ password: tricky, bip39Passphrase: '' });
     });
 
@@ -150,7 +155,9 @@ describe('handleWalletUnlock: the slot receives the password ALONE', () => {
     it('writes exactly the password, with no marker and no JSON envelope', async () => {
         const be = memoryBackend();
         await handleWalletUnlock({ password: 'hunter2' }, deps(be));
-        expect(await slotText(be)).toBe('hunter2');
+        const text = await slotText(be);
+        expect(text).not.toContain('hunter2');
+        expect(JSON.parse(text)).toEqual({ v: 2, keys: {} });
     });
 
     // The unlock request still ACCEPTS a 25th word (a legacy wallet's one-time
@@ -159,7 +166,7 @@ describe('handleWalletUnlock: the slot receives the password ALONE', () => {
         const be = memoryBackend();
         await handleWalletUnlock({ password: 'hunter2', bip39Passphrase: 'my 25th word' }, deps(be));
         const text = await slotText(be);
-        expect(text).toBe('hunter2');
+        expect(text).not.toContain('hunter2');
         expect(text).not.toContain('my 25th word');
         expect(text.startsWith('\u0000')).toBe(false);
     });
@@ -218,21 +225,17 @@ describe('handleWalletUnlock: the slot receives the password ALONE', () => {
     });
 });
 
-// The MV3 worker-restart path. This mirrors background.js's ensureHost
-// rehydrate block: read the slot, re-populate, then park whatever still owes
-// a passphrase. Kept here rather than imported because background.js is a
-// service-worker entry with top-level chrome side effects.
-async function rehydrate({ pool, vault, secretSlot, captureSlot }) {
-    const cached = await loadSigningCredentials(secretSlot);
-    if (!cached) return null;
-    const pooled = await pool.populate({
-        vault,
-        password: cached.password,
-        bip39Passphrase: cached.bip39Passphrase,
+async function rehydrate({ pool, vault, secretSlot }) {
+    return rehydrateSignerPoolFromSession({
+        pool, vault,
         chainRegistry: {},
         sdkRegistry: {},
+        sessionBackend: {
+            load: async () => new Uint8Array(32).fill(3),
+        },
+        metaBackend: { load: async () => ({ kdfParams: VAULT_KDF }) },
+        signingBackend: secretSlot,
     });
-    return pooled;
 }
 
 /** A vault with wallet records only; the pool's address check finds nothing to compare. */
@@ -240,14 +243,29 @@ function vaultOf(...wallets) {
     return { wallets: { list: async () => wallets } };
 }
 
+const VAULT_KDF = {
+    algorithm: 'argon2id', salt: 'AAAAAAAAAAA=', iterations: 1, memory: 8192, parallelism: 1,
+};
+const WALLET_KDF = { ...VAULT_KDF, salt: 'AQEBAQEBAQE=' };
+
 const legacyWallet = {
     id: 'w-legacy', name: 'Cold', format: 'bip39',
-    passphraseEnabled: true, encryptedPassphrase: null,
+    passphraseEnabled: true, encryptedPassphrase: null, kdfParams: WALLET_KDF,
 };
 const storedWallet = {
     id: 'w-stored', name: 'Savings', format: 'bip39',
-    passphraseEnabled: true, encryptedPassphrase: 'base64-ciphertext',
+    passphraseEnabled: true, encryptedPassphrase: 'base64-ciphertext', kdfParams: WALLET_KDF,
 };
+
+async function saveCurrentSlot(backend, wallets) {
+    const signerPool = {
+        get: () => ({ getMasterKey: () => new Uint8Array(32).fill(9) }),
+    };
+    await saveSigningKeySession(
+        backend,
+        encodeSigningKeySession(wallets, signerPool, VAULT_KDF),
+    );
+}
 
 describe('service-worker restart: re-pooling from the slot', () => {
     let secretSlot;
@@ -261,7 +279,7 @@ describe('service-worker restart: re-pooling from the slot', () => {
     // Test 4, and the mechanism behind acceptance test AT6: nothing but the
     // password is in play, and the pool needs nothing else.
     it('re-pools a stored-passphrase wallet from the password alone', async () => {
-        await saveSigningSecret(secretSlot, 'hunter2');
+        await saveCurrentSlot(secretSlot, [storedWallet]);
         // A fresh pool stands in for the one Chrome discarded with the worker.
         const pooled = await rehydrate({
             pool: new SignerPool(), vault: vaultOf(storedWallet), secretSlot, captureSlot,
@@ -270,8 +288,7 @@ describe('service-worker restart: re-pooling from the slot', () => {
         expect(pooled.passphraseCaptureNeeded).toEqual([]);
         // No prompt is owed, so nothing is parked for the next popup open.
         expect(pooled.passphraseCaptureNeeded).toEqual([]);
-        // And the slot still holds the password and only the password.
-        expect(await slotText(secretSlot)).toBe('hunter2');
+        expect(await slotText(secretSlot)).not.toContain('hunter2');
     });
 
     // Test 3: the upgraded-mid-session case. The slot predates the upgrade, so
@@ -286,12 +303,15 @@ describe('service-worker restart: re-pooling from the slot', () => {
         expect(pooled.pooled).toEqual(['w-legacy']);
         expect(pooled.passphraseCaptureNeeded).toEqual([]);
         expect(pooled.passphraseCaptureNeeded).toEqual([]);
+        const upgraded = await slotText(secretSlot);
+        expect(upgraded).not.toContain('hunter2');
+        expect(JSON.parse(upgraded)).toMatchObject({ v: 2 });
     });
 
     // The same legacy wallet with a slot written by THIS build: no passphrase
     // to pass through, so the pool leaves it out and it owes a capture.
     it('leaves a legacy wallet unpooled and queued when the slot holds the password alone', async () => {
-        await saveSigningSecret(secretSlot, 'hunter2');
+        await saveCurrentSlot(secretSlot, [legacyWallet, storedWallet]);
         const pooled = await rehydrate({
             pool: new SignerPool(), vault: vaultOf(legacyWallet, storedWallet), secretSlot, captureSlot,
         });
@@ -301,7 +321,9 @@ describe('service-worker restart: re-pooling from the slot', () => {
 
     it('does nothing at all when the session slot is empty (locked session)', async () => {
         const pool = new SignerPool();
-        expect(await rehydrate({ pool, vault: vaultOf(storedWallet), secretSlot, captureSlot })).toBeNull();
+        const summary = await rehydrate({ pool, vault: vaultOf(storedWallet), secretSlot, captureSlot });
+        expect(summary.pooled).toEqual([]);
+        expect(summary.skipped).toEqual(['w-stored']);
         expect(pool.size()).toBe(0);
     });
 });

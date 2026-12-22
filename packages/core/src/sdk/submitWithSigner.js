@@ -31,6 +31,16 @@ import { assertSigningAllowed } from '../flows/panicMode.js';
 import { nativeFeeOutputOf, isChunkEncoding } from '../flows/nativeFeeLane.js';
 import { signerSupportsChunkReveal } from '../flows/signerCapability.js';
 import { capRbfToDescriptor } from '../flows/rbfCap.js';
+import {
+    ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
+    CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
+    resolveWalletSignedPolicyActive,
+    walletPolicyBlockHeight,
+} from '../flows/protocolActivations.js';
+import {
+    assertSignedTxMeetsFeeRate,
+    buildAtChosenFeeRate,
+} from '../flows/psbtFeeRate.js';
 import { applyNativeFeePreflight } from './nativeFeePreflight.js';
 import { annotateEncoderFeeRequirement } from './encoderErrors.js';
 import { applyOracleFeePreflight } from './oracleFeePreflight.js';
@@ -45,6 +55,8 @@ import { compiledPayloadByteLen, envelopeEncoderOpts } from '../flows/envelopeSe
 import { chunkLaneOpener, signerSubject } from '../shared/utils/chunkLaneCopy.js';
 import { assertBuiltActionMatchesIntent } from '../flows/verifyBuiltAction.js';
 import { isDeviceSignerKind } from '../schemas/constants.js';
+import { buildExpectedOutputs } from '../flows/confirmChecks.js';
+import { changeOutputsForPsbt } from '../signers/changeOutputs.js';
 
 export { RevealInputsRefusedError } from './p2shRevealInputs.js';
 
@@ -266,9 +278,10 @@ export function assertCompleteEnvelope(built, action) {
  * @property {number|string} [version]
  * @property {{ address: string, value: string | number } | null} [deferredFeeOutput]
  * @property {Array<{ address: string, value: string | number }>} [deferredOutputs]
- * @property {{ change?: string | null, rawData?: string | null } | null} [revealOpts]  what the compose built the commit with, so the phase-2 reveal agrees
+ * @property {{ change?: string | null, rawData?: string | null, rbf?: boolean | null, feePerKb?: number | null, fee?: number | null } | null} [revealOpts]  what the compose built the commit with, so the phase-2 reveal agrees
  * @property {{ included: boolean, fiat?: string | null, currency?: string | null, reservationId?: string | null } | null} [adsDonation]  whether THESE bytes carry the automatic donation, the queued fiat amount it settles, and the review claim the compose took for it
  * @property {{ compressed: boolean, data?: string, rawData?: string } | null} [compression]  the encoder's transparent-compression report for these bytes, carried so the result can state the size actually stored on chain
+ * @property {{ addressed: Array<{ address: string, value: number|string }> } | null} [expectedOutputs]  recipient outputs approved on the confirm screen; hardware change detection excludes every address named here
  * @property {string | null} [revealPsbt]  TAPROOT only: the reveal PSBT composed with `psbtHex`, signed byte-identically before the commit is broadcast
  * @property {{ commitTxid: string, commitVout: number, commitValue: number|string, commitAddress: string, internalPubkey?: string, tapleafHash: string } | null} [envelope]  TAPROOT only: the recovery record persisted before the commit is broadcast
  */
@@ -281,6 +294,7 @@ export function assertCompleteEnvelope(built, action) {
  * @property {SubmitEncoderOpts} encoderOpts
  * @property {import('../signers/Signer.js').Signer} signer
  * @property {Array<{ inputIndex: number, path: string, sighashType?: number }>} signingPaths
+ * @property {Array<{ address: string, path: string }>} [ownOutputPaths] hardware-owned address records eligible for transaction-scoped change detection
  * @property {PrebuiltPsbt} [prebuiltPsbt] single-encode pipeline: when set, skip
  *                                           createAction + encoder.createTx and sign THIS PSBT
  *                                           byte-identically (the one composeForConfirm built,
@@ -290,9 +304,9 @@ export function assertCompleteEnvelope(built, action) {
  * @property {(phase: SubmitPhase, data: object) => void} [onProgress]
  * @property {(transactions: { signed: { signedPsbtHex: string, txHex: string, txid: string }, revealSigned: { signedPsbtHex: string, txHex: string, txid: string } | null, psbtHex: string, finalPsbtHex: string }) => void | Promise<void>} [beforeBroadcast] called after the commit and any reveal (the TAPROOT envelope reveal or the P2SH/P2WSH phase-2 spend) are signed and before anything is broadcast
  * @property {() => void | Promise<void>} [assertBroadcastAllowed] side-effect-free final check after the durable broadcast checkpoint and before phase 1 reaches the network
- * @property {boolean} [verifyBuiltTx]   atomic path only: run the confirm pipeline's tamper checks on the
- *                                       PSBT the encoder returns before the signer sees it (flows/verifyBuiltAction.js).
- *                                       Set by callers whose approval came before the build, such as a dApp signAction.
+ * @property {boolean} [verifyBuiltTx]   accepted for existing callers and ignored: the atomic path always runs the
+ *                                       confirm pipeline's tamper checks on the PSBT the encoder returns before the
+ *                                       signer sees it (flows/verifyBuiltAction.js), whatever this says.
  */
 
 /**
@@ -323,13 +337,13 @@ export async function submitWithSigner({
     encoderOpts,
     signer,
     signingPaths,
+    ownOutputPaths = [],
     prebuiltPsbt,
     waitForTxid,
     waitOpts,
     onProgress = () => {},
     beforeBroadcast,
     assertBroadcastAllowed,
-    verifyBuiltTx = false,
 }) {
     if (!sdkRegistry) throw new Error('submitWithSigner: sdkRegistry is required');
     if (!actionData?.action) throw new Error('submitWithSigner: actionData.action is required');
@@ -351,6 +365,16 @@ export async function submitWithSigner({
             'submitWithSigner: SDK encoder not initialized; call sdkRegistry.initActive([chainId]) first',
         );
     }
+    const revealPolicyActive = await resolveWalletSignedPolicyActive({
+        chainId,
+        heights: CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
+        getBlockHeight: () => walletPolicyBlockHeight(sdk),
+    });
+    const atomicFeeRatePolicyActive = await resolveWalletSignedPolicyActive({
+        chainId,
+        heights: ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
+        getBlockHeight: () => walletPolicyBlockHeight(sdk),
+    });
 
     // single-encode pipeline: when the caller supplies a prebuilt PSBT
     // (composeForConfirm's output, already previewed + tamper-checked), skip
@@ -358,6 +382,8 @@ export async function submitWithSigner({
     // identically. The atomic createAction->createTx->sign path below is the
     // legacy behaviour; both converge at Step 3.
     let createResult, effectiveEncoderOpts, encoded, preflight;
+    // Hands an atomic build's reserved inputs back to the encoder.
+    let releaseBuiltInputs = async () => {};
     let bareNativePayment = false;
     // Set when the native-fee output has been moved off the phase-1
     // commit and on to the phase-2 reveal, which is the transaction the
@@ -387,7 +413,9 @@ export async function submitWithSigner({
             action: actionData.action,
             version: prebuiltPsbt.version,
         };
-        effectiveEncoderOpts = encoderOpts;
+        effectiveEncoderOpts = revealPolicyActive
+            ? capRbfToDescriptor(chainRegistry?.get(chainId), encoderOpts)
+            : encoderOpts;
         // The compression report rides along when compose produced one, so the
         // result carries it exactly as the live-encode branch does. The result
         // builder below only sets `compression` when `encoded.compression`
@@ -539,12 +567,26 @@ export async function submitWithSigner({
         // A build that fails here fails BEFORE signing, and the
         // pre-flight quote is the amount the user is short. Stamp it on so the
         // form's message can say how much, not just that something is missing.
+        const buildAtomic = (opts) => encoder.createTx({
+            ...(bareNativePayment ? {} : { data: createResult.actionString }),
+            ...opts,
+            ...deviceSignerBuildOpts(signer),
+        });
+        const releaseAtomicInputs = async (value) => {
+            const reservationId = value?.reservation?.id;
+            if (!reservationId || typeof encoder.releaseInputs !== 'function') return;
+            try { await encoder.releaseInputs(reservationId); } catch { /* Let the reservation lapse. */ }
+        };
         try {
-            encoded = await encoder.createTx({
-                ...(bareNativePayment ? {} : { data: createResult.actionString }),
-                ...effectiveEncoderOpts,
-                ...deviceSignerBuildOpts(signer),
-            });
+            encoded = await buildAtomic(effectiveEncoderOpts);
+            if (atomicFeeRatePolicyActive) {
+                ({ encoded } = await buildAtChosenFeeRate({
+                    encoded,
+                    encoderOpts: effectiveEncoderOpts,
+                    build: buildAtomic,
+                    releaseInputs: releaseAtomicInputs,
+                }));
+            }
         } catch (err) {
             throw annotateEncoderFeeRequirement(err, preflight.quote);
         }
@@ -565,22 +607,7 @@ export async function submitWithSigner({
                 : [];
         }
 
-        // An approval given before this build (a dApp signAction) has not seen
-        // these bytes, so they are held to the confirm pipeline's checks before
-        // any signer is asked. Read after createTx: the ADS fold appends its
-        // donation to this same array on the way in. Throws, unsigned, on a
-        // mismatch; never changes the bytes of a build that passes.
-        if (verifyBuiltTx) {
-            assertBuiltActionMatchesIntent({
-                sdk,
-                encoded,
-                actionString: bareNativePayment ? null : createResult.actionString,
-                bareNativePayment,
-                customOutputs: effectiveEncoderOpts.customOutputs,
-                ownAddresses: [effectiveEncoderOpts.sourceAddress, effectiveEncoderOpts.change],
-                rawData: effectiveEncoderOpts.rawData,
-            });
-        }
+        releaseBuiltInputs = releaseAtomicInputs;
     }
 
     // P2SH/P2WSH two-phase: the encoder paid to a script and phase 2 spends it
@@ -604,6 +631,30 @@ export async function submitWithSigner({
             encoding: encoded.encoding,
             signerKind: typeof signerKind === 'string' ? signerKind : undefined,
         });
+    }
+
+    // Nobody has seen encoder-built bytes: the encoder is a network service and
+    // no confirm screen compared its answer to the request. So every atomic
+    // build is held to the confirm pipeline's checks before any signer is
+    // asked, whichever caller reached that branch. Read after createTx: the
+    // ADS fold appends its donation to the same customOutputs array on the way
+    // in. Throws, unsigned, on a mismatch; never changes the bytes of a build
+    // that passes. A refused build hands its reserved inputs back.
+    if (!prebuiltPsbt) {
+        try {
+            assertBuiltActionMatchesIntent({
+                sdk,
+                encoded,
+                actionString: bareNativePayment ? null : createResult.actionString,
+                bareNativePayment,
+                customOutputs: effectiveEncoderOpts.customOutputs,
+                ownAddresses: [effectiveEncoderOpts.sourceAddress, effectiveEncoderOpts.change],
+                rawData: effectiveEncoderOpts.rawData,
+            });
+        } catch (err) {
+            await releaseBuiltInputs(encoded);
+            throw err;
+        }
     }
     // Read the commit's outputs before anything is signed; the reveal check needs them
     const phase1Outputs = needsPhase2 ? sdk.wallet.decomposePsbt(encoded.psbt).outputs : null;
@@ -645,10 +696,25 @@ export async function submitWithSigner({
 
     // Step 3: sign via the injected Signer.
     onProgress('signing', { encoding: encoded.encoding });
+    const commitSigningPaths = expandSigningPaths(encoded.psbt);
+    const expectedOutputs = prebuiltPsbt
+        ? prebuiltPsbt.expectedOutputs
+        : buildExpectedOutputs({
+            customOutputs: effectiveEncoderOpts.customOutputs,
+            encoding: encoded.encoding,
+        });
+    const changeOutputs = changeOutputsForPsbt({
+        psbtHex: encoded.psbt,
+        ownOutputPaths,
+        signingPaths: commitSigningPaths,
+        expectedOutputs,
+        decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
+    });
     const signed = await signer.signPsbt({
         psbtHex: encoded.psbt,
         chainId,
-        signingPaths: expandSigningPaths(encoded.psbt),
+        signingPaths: commitSigningPaths,
+        ...(changeOutputs.length ? { changeOutputs } : {}),
     });
 
     // The reveal and the recovery record both name the commit by txid, so a
@@ -682,6 +748,14 @@ export async function submitWithSigner({
     if (needsPhase2) {
         // One value for the encoder's sweep address and the output check below.
         const revealChange = revealOpts?.change ?? effectiveEncoderOpts.change;
+        const revealEncoderOpts = revealPolicyActive
+            ? capRbfToDescriptor(chainRegistry?.get(chainId), {
+                ...effectiveEncoderOpts,
+                fee: revealOpts?.fee ?? effectiveEncoderOpts.fee,
+                feePerKb: revealOpts?.feePerKb ?? effectiveEncoderOpts.feePerKb,
+                rbf: revealOpts?.rbf ?? effectiveEncoderOpts.rbf,
+            })
+            : effectiveEncoderOpts;
         const spendResult = await encoder.spendP2sh({
             pubkey: effectiveEncoderOpts.pubkey,
             // Phase 2 spends the P2SH/P2WSH output created by phase 1. The encoder
@@ -710,9 +784,9 @@ export async function submitWithSigner({
             // envelope's `psbtHex` could not already name (§5.3's unbound
             // prebuilt-submit seam is its own item).
             change: revealChange,
-            fee: effectiveEncoderOpts.fee,
-            feePerKb: effectiveEncoderOpts.feePerKb,
-            rbf: effectiveEncoderOpts.rbf,
+            fee: revealEncoderOpts.fee,
+            feePerKb: revealEncoderOpts.feePerKb,
+            rbf: revealEncoderOpts.rbf,
             // The protocol fee rides the REVEAL, the transaction that
             // carries the action and therefore the one the indexer checks.
             // spendP2sh has always accepted customOutputs (xchain-sdk
@@ -753,6 +827,13 @@ export async function submitWithSigner({
             // signing key; the software signer signs+custom-finalizes every input.
             reveal: true,
         });
+        if (revealPolicyActive) {
+            assertSignedTxMeetsFeeRate({
+                txHex: phase2Signed.txHex,
+                psbt: spendResult.psbt,
+                feePerKb: revealEncoderOpts.feePerKb,
+            });
+        }
     }
 
     // The reveal that follows the commit: the TAPROOT envelope reveal, or the

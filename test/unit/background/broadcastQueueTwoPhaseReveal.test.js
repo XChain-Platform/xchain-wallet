@@ -15,6 +15,8 @@
 // which spends its coin into a script that nothing opens.
 
 import { describe, it, expect, vi } from 'vitest';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
+import { psbtForSignedTx } from '../../helpers/atomicBuild/signedTxPsbt.js';
 import { networks } from 'bitcoinjs-lib';
 import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
 import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
@@ -34,6 +36,8 @@ const REVEAL = signedTxFor({
     inputs: [{ type: 'p2wpkh', txid: '0002'.repeat(16), vout: 1 }],
     outputs: [{ script: `0014${'dd'.repeat(20)}`, value: 89_000 }],
 });
+
+const REVEAL_PSBT = psbtForSignedTx(REVEAL);
 
 function memCollection() {
     const m = new Map();
@@ -122,7 +126,7 @@ const revealLegs = (commitTxid, encoding) => {
 function submitTwoPhase({ encoding, pendingTxs, broadcastTx, onBroadcastFailure }) {
     const encoder = {
         createTx: vi.fn(async () => ({ psbt: 'PHASE1', encoding })),
-        spendP2sh: vi.fn(async () => ({ psbt: 'PHASE2' })),
+        spendP2sh: vi.fn(async () => ({ psbt: REVEAL_PSBT })),
         broadcastTx: vi.fn(broadcastTx),
     };
     const sdk = {
@@ -130,6 +134,7 @@ function submitTwoPhase({ encoding, pendingTxs, broadcastTx, onBroadcastFailure 
         actions: { createAction: () => ({ actionString: 'DEPLOY|0|x|1', action: 'DEPLOY', version: 0 }) },
         wallet: { decomposePsbt: () => revealLegs('txid-PHASE1', encoding) },
     };
+    faithfulAtomicBuilds(sdk);
     const run = submitAction({
         vault: { pendingTxs, settings: { get: async () => ({}), put: async () => {} } },
         walletId: W,
@@ -143,8 +148,8 @@ function submitTwoPhase({ encoding, pendingTxs, broadcastTx, onBroadcastFailure 
             kind: 'software',
             signPsbt: async ({ psbtHex }) => ({
                 signedPsbtHex: `SIGNED(${psbtHex})`,
-                txHex: psbtHex === 'PHASE2' ? REVEAL.txHex : COMMIT.txHex,
-                txid: `txid-${psbtHex}`,
+                txHex: psbtHex === REVEAL_PSBT ? REVEAL.txHex : COMMIT.txHex,
+                txid: psbtHex === REVEAL_PSBT ? 'txid-PHASE2' : 'txid-PHASE1',
             }),
         },
         pendingTxMeta: { fromAddress: ADDR, toAddress: null, actionSummary: 'Deploy' },

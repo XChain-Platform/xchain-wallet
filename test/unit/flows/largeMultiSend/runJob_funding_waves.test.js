@@ -121,6 +121,7 @@ async function harness({ batchCount = 25, getUTXOs } = {}) {
         decoder: {},
     };
     const signer = {
+        kind: 'software',
         signPsbt: vi.fn(async ({ psbtHex }) => ({
             txHex: `signed-${psbtHex}`,
             txid: `txid-${psbtHex}`,

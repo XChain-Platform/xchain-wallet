@@ -15,6 +15,7 @@
 // refusal releases it, and the next send may carry the payout again.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
 import { networks } from 'bitcoinjs-lib';
 import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
 import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
@@ -407,6 +408,8 @@ describe('a claim never blocks or fails a send', () => {
                 decomposePsbt: () => ({ inputs: [{ address: SOURCE, value: 10_000_000_000 }], outputs: [] }),
             },
         };
+        // The build without the donation pays the requested payment and change.
+        faithfulAtomicBuilds(sdk);
         // The claim lands; the release write right after it is refused once.
         const put = w.vault.settings.put.getMockImplementation();
         let writes = 0;

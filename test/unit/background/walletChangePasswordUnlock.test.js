@@ -26,7 +26,7 @@ import { ARGON2ID_TEST_TIMEOUT_MS } from '../../helpers/argon2idTimeout.js';
 import { changeWalletPassword } from '../../../packages/extension/src/background/createBackgroundHost.js';
 import { handleWalletUnlock } from '../../../packages/extension/src/background/walletUnlock.js';
 import { createVaultKeyring } from '../../../packages/extension/src/background/vaultKeyring.js';
-import { loadSigningCredentials, saveSigningSecret } from '../../../packages/extension/src/background/signingSecretSession.js';
+import { loadSigningCredentials, loadSigningSession } from '../../../packages/extension/src/background/signingSecretSession.js';
 import { storage as storageLib, crypto as cryptoLib, signers as signersLib } from '../../../packages/core/src/index.js';
 import { encryptWalletSeed, decryptWalletSeed } from '../../../packages/core/src/crypto/walletBlob.js';
 import { createWallet } from '../../../packages/core/src/schemas/wallet.js';
@@ -57,7 +57,7 @@ const OTHER = 'a-different-password';
 function memBackend() {
     let v = null;
     return {
-        load: async () => v,
+        load: async () => v instanceof Uint8Array ? new Uint8Array(v) : v,
         save: async (next) => { v = next instanceof Uint8Array ? new Uint8Array(next) : next; },
         clear: async () => { v = null; },
     };
@@ -100,7 +100,7 @@ async function onboardedVault(walletSpecs) {
         await vault.wallets.put(await sealedWallet(spec));
     }
     await sessionBackend.save(new Uint8Array(key));
-    await saveSigningSecret(signingSecretBackend, OLD);
+    await signingSecretBackend.save(new TextEncoder().encode(OLD));
     key.fill(0);
     return { vault, storageBackend, metaBackend, sessionBackend, signingSecretBackend };
 }
@@ -216,8 +216,9 @@ describe('wallet.changePassword, then wallet.unlock', () => {
         const v = new storageLib.Vault({ backend: env.storageBackend, masterKey: cachedKey });
         await expect(v.open()).resolves.toBeUndefined();
         v.close();
-        const creds = await loadSigningCredentials(env.signingSecretBackend);
-        expect(creds?.password === NEW).toBe(true);
+        const signingSession = await loadSigningSession(env.signingSecretBackend);
+        expect(signingSession?.kind).toBe('keys');
+        expect(new TextDecoder().decode(await env.signingSecretBackend.load())).not.toContain(NEW);
     });
 
     it('re-pools the changed wallet in the live session under the new password', async () => {
@@ -317,8 +318,11 @@ describe('wallet.changePassword, then wallet.unlock', () => {
         const v = new storageLib.Vault({ backend: env.storageBackend, masterKey: cachedKey });
         await expect(v.open()).resolves.toBeUndefined();
         v.close();
-        const creds = await loadSigningCredentials(env.signingSecretBackend);
-        expect(creds?.password === winner).toBe(true);
+        const signingSession = await loadSigningSession(env.signingSecretBackend);
+        expect(signingSession?.kind).toBe('keys');
+        const slot = new TextDecoder().decode(await env.signingSecretBackend.load());
+        expect(slot).not.toContain(winner);
+        expect(slot).not.toContain(OLD);
     });
 
     // wallet.lock (or the idle auto-lock) is a separate message and can land

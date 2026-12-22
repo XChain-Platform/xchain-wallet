@@ -30,8 +30,8 @@
 // permanently skipped rather than being handed to a second recipient,
 // buyer, or explorer record.
 //
-// Structurally a twin of receiveAddress.js; the differences are the role
-// tag and default label.
+// Receive and dispenser allocations on one vault share a queue, so neither
+// can persist an index chosen from the other's stale snapshot.
 
 import { createAddress } from '../schemas/address.js';
 import { addressSourceForSignerKind, isDeviceAddressSource } from '../schemas/constants.js';
@@ -42,6 +42,7 @@ import { tickerForCoin } from '../registry/coinTicker.js';
 import {
     defaultAddressTypeForAccount,
     indexSpaceSharedForAccountFormat,
+    serializeExternalAllocation,
 } from './_addressIndexSpace.js';
 import { sdkSupportedAddressTypes } from './sdkAddressTypes.js';
 import { assertSignerOwnsAccount } from './addressCustody/accountCustody.js';
@@ -112,7 +113,11 @@ async function probeIndexFunding({
  * @param {DispenserAddressOpts} opts
  * @returns {Promise<import('../schemas/address.js').Address>}
  */
-export async function dispenserAddress({
+export async function dispenserAddress(opts) {
+    return serializeExternalAllocation(opts?.vault, () => deriveDispenserAddress(opts));
+}
+
+async function deriveDispenserAddress({
     vault,
     walletId,
     password,

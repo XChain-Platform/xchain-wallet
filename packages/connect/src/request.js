@@ -190,7 +190,7 @@ function validateTarget(value, name, developerMode) {
     const localDevelopment = developerMode && url.protocol === 'http:' && isDeveloperLoopback(url);
     if (!secure && !localDevelopment) refuse(`${name} must use https`);
     if (url.username || url.password) refuse(`${name} must not contain credentials`);
-    if (url.hash) refuse(`${name} must not contain a fragment`);
+    if (value.includes('#')) refuse(`${name} must not contain a fragment`);
     return url;
 }
 

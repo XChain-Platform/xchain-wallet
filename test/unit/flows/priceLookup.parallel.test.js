@@ -65,7 +65,7 @@ describe('native price concurrency', () => {
         expect(peakActive).toBe(4);
         for (const coin of coins.slice(1)) gates.get(coin).resolve();
 
-        await expect(refresh).resolves.toEqual({ updated: coins });
+        await expect(refresh).resolves.toEqual({ updated: [] });
         expect(gates.size).toBe(5);
     });
 

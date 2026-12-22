@@ -106,7 +106,8 @@ function harness({
             const outputs = request.customOutputs.map((output, vout) => ({
                 ...output, vout, scriptPubKey: `funding-script-${vout}`,
             }));
-            composed.set(psbt, { inputs: [{}], outputs });
+            const outputValue = outputs.reduce((sum, output) => sum + output.value, 0);
+            composed.set(psbt, { inputs: [{ value: outputValue + 100 }], outputs });
             return { psbt, outputs };
         }
         // Each batch spends exactly its funding output, as the real encoder builds it.
@@ -177,6 +178,7 @@ function harness({
         }),
     };
     const signer = {
+        kind: 'software',
         signPsbt: vi.fn(async ({ psbtHex }) => {
             const suffix = psbtHex.startsWith('funding-psbt')
                 ? psbtHex.replace('funding-psbt', 'funding')

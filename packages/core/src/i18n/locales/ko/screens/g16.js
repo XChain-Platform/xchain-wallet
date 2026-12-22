@@ -308,6 +308,7 @@ const messages = {
     "screen.submitFailureMessage.composedFeeRate": "네트워크 서비스에서 이 거래를 {rate} 사토시/vB(채굴자가 계산하는 방식)보다 높게 생성할 수 없습니다. {rate} 사토시/vB 이하를 선택하거나 나중에 다시 시도하세요.",
     "screen.submitFailureMessage.networkFeeTooLow": "네트워크 수수료가 너무 낮아 네트워크에서 이 거래를 거부했습니다.",
     "screen.submitFailureMessage.reviewForm": "{message} 양식을 검토하고 다시 시도하세요.",
+    "screen.submitFailureMessage.signedFeeRate": "이 작업의 두 번째 거래 수수료율이 선택한 수수료율보다 낮습니다. 아무것도 전송되지 않았습니다. 다른 수수료율을 선택하거나 다시 시도하세요.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "서명됨. 아직 브로드캐스트되지 않음.",
     "screen.submitFailureMessage.signingCancelled": "서명이 취소되었습니다. 아무것도 서명되지 않았습니다. 세부 정보를 검토하고 준비되면 다시 시도하세요.",
     "screen.submitFailureMessage.unreadableNestedVersion": "이 배치의 {action} 단계에 읽을 수 있는 버전이 없습니다. 해당 단계의 매개변수에서 VERSION 값을 확인하세요.",

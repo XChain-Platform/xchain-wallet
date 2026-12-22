@@ -308,6 +308,7 @@ const messages = {
     "screen.submitFailureMessage.composedFeeRate": "Сетевая служба не создаст эту транзакцию со ставкой выше {rate} сатоши/vB (с учётом по правилам майнеров). Выберите {rate} сатоши/vB или меньше либо повторите попытку позже.",
     "screen.submitFailureMessage.networkFeeTooLow": "Сеть отклонила эту транзакцию из-за слишком низкой комиссии.",
     "screen.submitFailureMessage.reviewForm": "{message} Проверьте форму и повторите попытку.",
+    "screen.submitFailureMessage.signedFeeRate": "Вторая транзакция этого действия заплатила бы меньше выбранной вами ставки комиссии. Ничего не отправлено. Выберите другую ставку или повторите попытку.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "Подписано. Ещё не передано в сеть.",
     "screen.submitFailureMessage.signingCancelled": "Подписание отменено. Ничего не подписано. Проверьте сведения и повторите попытку, когда будете готовы.",
     "screen.submitFailureMessage.unreadableNestedVersion": "У шага «{action}» в этом пакете нет читаемой версии. Проверьте значение VERSION в параметрах этого шага.",

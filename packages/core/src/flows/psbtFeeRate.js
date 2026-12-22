@@ -10,6 +10,7 @@
 
 import { rawTxid, readSignedRawTx } from '../signers/verifySignedTx.js';
 import { sigopAdjustedVsize } from './txVsize.js';
+import { Transaction } from 'bitcoinjs-lib';
 
 function bytesToHex(bytes) {
     let out = '';
@@ -107,7 +108,7 @@ function renderedSats(value) {
     return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : value.toString();
 }
 
-export function psbtFeeRateInfo(value) {
+function psbtFeeParts(value) {
     const bytes = psbtBytes(value);
     if (!bytes) return null;
     const cursor = new Cursor(bytes);
@@ -133,6 +134,14 @@ export function psbtFeeRateInfo(value) {
     const fee = totalIn - totalOut;
     if (fee < 0n) throw new Error('PSBT outputs exceed its inputs');
 
+    return { fee, parsed, prevouts, unsignedBytes };
+}
+
+export function psbtFeeRateInfo(value) {
+    const parts = psbtFeeParts(value);
+    if (!parts) return null;
+    const { fee, parsed, prevouts, unsignedBytes } = parts;
+
     const tx = {
         ins: parsed.tx.inputs.map((_input, index) => ({
             script: hexToBytes(parsed.signatures[index].scriptSigHex),
@@ -146,6 +155,72 @@ export function psbtFeeRateInfo(value) {
         rawVsize: unsignedBytes.length,
         adjustedVsize: sigopAdjustedVsize(tx, prevouts),
     };
+}
+
+function sameUnsignedTransaction(expected, actual) {
+    if (expected.version !== actual.version || expected.locktime !== actual.locktime
+        || expected.inputs.length !== actual.inputs.length
+        || expected.outputs.length !== actual.outputs.length) return false;
+    const inputsMatch = expected.inputs.every((input, index) => {
+        const other = actual.inputs[index];
+        return input.prevTxHash === other.prevTxHash
+            && input.prevTxIndex === other.prevTxIndex
+            && input.sequence === other.sequence;
+    });
+    const outputsMatch = expected.outputs.every((output, index) => {
+        const other = actual.outputs[index];
+        return output.valueSat === other.valueSat
+            && output.scriptPubKeyHex === other.scriptPubKeyHex;
+    });
+    return inputsMatch && outputsMatch;
+}
+
+/** Fee and actual signed size for bytes produced from a PSBT. */
+export function signedTxFeeRateInfo({ txHex, psbt }) {
+    const parts = psbtFeeParts(psbt);
+    if (!parts) throw new Error('signed fee-rate check requires a PSBT');
+    const signed = readSignedRawTx(txHex);
+    if (!sameUnsignedTransaction(parts.parsed.tx, signed.tx)) {
+        throw new Error('signed transaction does not match its PSBT');
+    }
+    const transaction = Transaction.fromHex(txHex);
+    const sized = {
+        ins: transaction.ins.map((input) => ({
+            ...input,
+            script: Uint8Array.from(input.script),
+            witness: input.witness.map((item) => Uint8Array.from(item)),
+        })),
+        outs: transaction.outs.map((output) => ({
+            ...output,
+            script: Uint8Array.from(output.script),
+        })),
+        weight: () => transaction.weight(),
+    };
+    return {
+        feeSats: renderedSats(parts.fee),
+        rawVsize: transaction.virtualSize(),
+        adjustedVsize: sigopAdjustedVsize(sized, parts.prevouts),
+    };
+}
+
+export class SignedFeeRateError extends Error {
+    constructor(feePerKb, info) {
+        super('The signed reveal does not meet the selected fee rate.');
+        this.name = 'SignedFeeRateError';
+        this.feePerKb = feePerKb;
+        this.info = info;
+    }
+}
+
+/** Refuse a signed reveal below its selected fee rate. */
+export function assertSignedTxMeetsFeeRate({ txHex, psbt, feePerKb }) {
+    if (feePerKb == null) return null;
+    if (!Number.isSafeInteger(feePerKb) || feePerKb <= 0) {
+        throw new RangeError('signed fee-rate check requires a positive integer feePerKb');
+    }
+    const info = signedTxFeeRateInfo({ txHex, psbt });
+    if (!meetsFeeRate(info, feePerKb)) throw new SignedFeeRateError(feePerKb, info);
+    return info;
 }
 
 export function encodedFeeRateInfo(encoded) {
@@ -171,4 +246,53 @@ export function scaledFeePerKb(feePerKb, transactions) {
         scaled,
         Math.ceil(feePerKb * transaction.adjustedVsize / transaction.rawVsize),
     ), feePerKb);
+}
+
+function bestAdjustedFeeRate(transactions) {
+    const hundredths = transactions.reduce((best, transaction) => {
+        const current = (BigInt(transaction.feeSats) * 100n) / BigInt(transaction.adjustedVsize);
+        return best === null || current < best ? current : best;
+    }, null);
+    return Number(hundredths) / 100;
+}
+
+export class ComposedFeeRateError extends Error {
+    constructor(chosenRate, bestRate) {
+        super(`The composed transaction does not meet the chosen fee rate (chosen ${chosenRate} sat/vB; best ${bestRate} sat/vB).`);
+        this.name = 'ComposedFeeRateError';
+        this.chosenRate = chosenRate;
+        this.bestRate = bestRate;
+    }
+}
+
+/** Rebuild once when sigop-adjusted size misses the selected rate. */
+export async function buildAtChosenFeeRate({
+    encoded,
+    encoderOpts,
+    build,
+    releaseInputs = async () => {},
+}) {
+    let transactionVsizes = encodedFeeRateInfo(encoded);
+    const chosenFeePerKb = encoderOpts?.feePerKb;
+    if (!transactionVsizes.some((transaction) => !meetsFeeRate(transaction, chosenFeePerKb))) {
+        return { encoded, encoderOpts, transactionVsizes };
+    }
+
+    const expectedRoles = transactionVsizes.map((transaction) => transaction.role).join(',');
+    const retryEncoderOpts = {
+        ...encoderOpts,
+        feePerKb: scaledFeePerKb(chosenFeePerKb, transactionVsizes),
+    };
+    await releaseInputs(encoded);
+    const rebuilt = await build(retryEncoderOpts);
+    transactionVsizes = encodedFeeRateInfo(rebuilt);
+    if (transactionVsizes.map((transaction) => transaction.role).join(',') !== expectedRoles
+        || transactionVsizes.some((transaction) => !meetsFeeRate(transaction, chosenFeePerKb))) {
+        await releaseInputs(rebuilt);
+        throw new ComposedFeeRateError(
+            chosenFeePerKb / 1000,
+            bestAdjustedFeeRate(transactionVsizes),
+        );
+    }
+    return { encoded: rebuilt, encoderOpts: retryEncoderOpts, transactionVsizes };
 }

@@ -24,10 +24,9 @@
 //      password auth-fails inside AES-GCM; `Vault.open()` throws. We
 //      translate that into `InvalidPasswordError` for the popup.
 //   4. Persist the master key to the session backend.
-//   5. Cache the password in the signing-secret session slot (when a
-//      `signingSecretBackend` is supplied) so `ensureHost()` can rebuild
-//      the SignerPool after an MV3 service-worker restart; the master key
-//      alone can't (the seed is password-encrypted). See
+//   5. Cache per-wallet derived keys in the signing session slot so
+//      `ensureHost()` can rebuild the SignerPool after an MV3 worker restart.
+//      The reusable password and BIP39 passphrase never enter that slot. See
 //      `signingSecretSession.js` for the security rationale.
 //   6. Fire `onUnlocked()` so background.js can call `ensureHost()` and
 //      attach the full MessageHost to chrome.runtime.onMessage.
@@ -37,7 +36,7 @@
 
 import { crypto as cryptoLib, storage as storageLib, flows as flowsLib } from '@xchain-wallet/core';
 import { VaultIncompleteError } from '@xchain-wallet/core/storage/backend.js';
-import { saveSigningSecret } from './signingSecretSession.js';
+import { encodeSigningKeySession, saveSigningKeySession } from './signingSecretSession.js';
 import {
     bumpSessionGeneration,
     claimSessionGeneration,
@@ -76,7 +75,7 @@ export class NoVaultError extends Error {
  * @typedef {Object} WalletUnlockDeps
  * @property {import('../storage/ChromeStorageBackend.js').ChromeStorageBackend} storageBackend
  * @property {import('../storage/ChromeSessionBackend.js').ChromeSessionBackend} sessionBackend
- * @property {import('../storage/ChromeSessionBackend.js').ChromeSessionBackend} [signingSecretBackend]   session slot for the cached password; when supplied, lets ensureHost re-populate the SignerPool after a service-worker restart
+ * @property {import('../storage/ChromeSessionBackend.js').ChromeSessionBackend} [signingSecretBackend]   session slot for derived signing keys; when supplied, lets ensureHost re-populate the SignerPool after a service-worker restart
  * @property {import('../storage/ChromeMetaBackend.js').ChromeMetaBackend} metaBackend
  * @property {{ load: () => Promise<any>, save: (s: any) => Promise<void>, clear: () => Promise<void> }} [unlockThrottleStore]   background-persisted attempt throttle; when absent, unlock is not throttled here (the shell gates it elsewhere)
  * @property {import('@xchain-wallet/core').signers.SignerPool} [signerPool]   when supplied, every Wallet record's signer is unlocked into the pool while the password is in scope; lets account.create / receive.getAddress (etc.) skip the per-op password prompt
@@ -176,6 +175,7 @@ async function performWalletUnlock(request, deps) {
     /** @type {string[]} */
     let pooledWalletIds = [];
     let poolUnavailable = false;
+    let signingSessionBlob = null;
 
     const masterKey = cryptoLib.deriveMasterKey(password, meta.kdfParams);
     try {
@@ -254,6 +254,14 @@ async function performWalletUnlock(request, deps) {
                     throw new flowsLib.PassphraseMismatchError(pooled.passphraseMismatchNames);
                 }
             }
+            const wallets = typeof vault.wallets?.list === 'function'
+                ? await vault.wallets.list()
+                : [];
+            signingSessionBlob = encodeSigningKeySession(
+                wallets,
+                deps.signerPool,
+                meta.kdfParams,
+            );
         } finally {
             // Vault kept its own copy of the key; close zeros that copy.
             vault.close();
@@ -277,12 +285,7 @@ async function performWalletUnlock(request, deps) {
                 await clearOwnedUnlockWrites(deps, unlockGeneration);
                 return { locked: true };
             }
-            // Cache the password so the SignerPool can be rebuilt after a
-            // service-worker restart; the master key can't decrypt seeds. The
-            // password is now the whole secret: a passphrase wallet carries its
-            // own encrypted 25th word on the record, so a typed one has nothing
-            // left to unlock and is deliberately NOT written to the slot.
-            await saveSigningSecret(deps.signingSecretBackend, password);
+            await saveSigningKeySession(deps.signingSecretBackend, signingSessionBlob);
         } catch (err) {
             // A failed commit opens no session, so no pooled signer or cached
             // secret may survive it. Each rollback step is independent so the

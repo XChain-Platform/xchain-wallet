@@ -85,6 +85,17 @@ describe('nativePayment', () => {
         expect(isBareNativePayment({ ...payment, rest: ['extra'] }, descriptor)).toBe(false);
     });
 
+    it('uses coin identity when the descriptor has a display ticker override', () => {
+        const displayOverride = { coin: 'bitcoin', nativeTicker: 'tBTC' };
+        expect(isBareNativePayment(payment, displayOverride)).toBe(true);
+        expect(nativePaymentOutput({
+            tick: 'BTC', amount: '1', destination: 'bc1qrecipient', descriptor: displayOverride,
+        })).toEqual({ address: 'bc1qrecipient', value: '100000000' });
+        expect(nativePaymentOutput({
+            tick: 'tBTC', amount: '1', destination: 'bc1qrecipient', descriptor: displayOverride,
+        })).toBeNull();
+    });
+
     it('appends the exact payment once and preserves other outputs', () => {
         const encoderOpts = {
             fee: 1200,

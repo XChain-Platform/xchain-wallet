@@ -22,6 +22,7 @@ vi.mock('@xchain-wallet/core', async (importOriginal) => {
     class TestVault {
         constructor({ backend }) {
             this.backend = backend;
+            this.wallets = { list: async () => [] };
         }
         async open() { /* blank test vault */ }
         async save() { await this.backend.save(new Uint8Array([1])); }

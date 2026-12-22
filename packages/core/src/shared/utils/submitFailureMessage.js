@@ -96,6 +96,15 @@ function composedFeeRateMessage(err) {
     );
 }
 
+function signedFeeRateMessage(err) {
+    if (!err || typeof err !== 'object' || /** @type {any} */ (err).name !== 'SignedFeeRateError') return '';
+    return t(
+        'screen.submitFailureMessage.signedFeeRate',
+        {},
+        'The second transaction for this action would pay less than the fee rate you chose. Nothing was sent. Choose another fee rate or try again.',
+    );
+}
+
 function compactActionableMessage(message) {
     const plain = message
         .replace(/,\s*quoting "[A-Z][A-Z0-9_]+"/g, '')
@@ -170,6 +179,7 @@ export function isWatcherChunkLane(err) {
     // the reveal (submitWithSigner.js#HardwareChunkLaneError).
     if (e.name === 'HardwareChunkLaneError') return true;
     if (e.name === 'MultipartSignerCapabilityError') return true;
+    if (e.name === 'LargeMultiSendSignerCapabilityError') return true;
     // Same shape: a single-encode compose refused a TAPROOT envelope it cannot
     // carry (submitWithSigner.js#EnvelopeConfirmLaneError).
     if (e.name === 'EnvelopeConfirmLaneError') return true;
@@ -439,6 +449,8 @@ export function submitFailureMessage(
     if (isActiveNetworkChanged(err)) return String(/** @type {any} */ (err).message).trim();
     const composedRateCopy = composedFeeRateMessage(err);
     if (composedRateCopy) return composedRateCopy;
+    const signedRateCopy = signedFeeRateMessage(err);
+    if (signedRateCopy) return signedRateCopy;
     // Errors the wallet raises with a sentence written for the user (a stale
     // donation, a changed fee, spent inputs, a refused cosigner reply) carry a
     // code the tail would otherwise reduce to the generic line.
@@ -562,7 +574,7 @@ export function submitFailureMessage(
  * @returns {string}
  */
 export function submitFailureDetails(err, message) {
-    if (composedFeeRateMessage(err)) return '';
+    if (composedFeeRateMessage(err) || signedFeeRateMessage(err)) return '';
     const unknownCode = unknownSdkErrorCode(err);
     if (unknownCode) return unknownCode;
     if (knownSdkErrorMessage(err)) return '';

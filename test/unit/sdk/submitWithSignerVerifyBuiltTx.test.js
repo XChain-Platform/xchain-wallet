@@ -187,14 +187,49 @@ describe('verifyBuiltTx: a build that is not what was approved is refused unsign
 });
 
 describe('verifyBuiltTx is opt-in', () => {
+    // The flag no longer opts in: an honest build by any other atomic caller
+    // signs exactly the bytes it signed before, and the check ran on them.
     it('leaves every other atomic caller exactly as it was', async () => {
         const h = harness({
             actionData: TOKEN_SEND,
-            outputs: [OPRETURN, out(ATTACKER, 20000), CHANGE],
+            outputs: [OPRETURN, CHANGE],
             verifyBuiltTx: false,
         });
-        await h.run();
+        const res = await h.run();
         expect(h.signer.signPsbt).toHaveBeenCalledTimes(1);
-        expect(h.sdk.decoder.decodeActionStringFromPsbt).not.toHaveBeenCalled();
+        expect(h.signer.signPsbt.mock.calls[0][0].psbtHex).toBe('BUILT');
+        expect(res.txid).toBe('txid-BUILT');
+        expect(h.sdk.decoder.decodeActionStringFromPsbt).toHaveBeenCalled();
+    });
+});
+
+describe('every atomic build is checked, whatever verifyBuiltTx says', () => {
+    it.each([false, undefined])('refuses an extra output with verifyBuiltTx %s', async (flag) => {
+        await expectRefusedUnsigned(
+            harness({ actionData: TOKEN_SEND, outputs: [OPRETURN, out(ATTACKER, 20000), CHANGE], verifyBuiltTx: flag }),
+            /did not approve/,
+        );
+    });
+
+    it('refuses a native payment sent to another destination with the flag off', async () => {
+        await expectRefusedUnsigned(
+            harness({ actionData: NATIVE_SEND, outputs: [out(ATTACKER, '50000000'), CHANGE], verifyBuiltTx: false }),
+            /did not approve/,
+        );
+    });
+
+    it('refuses a native payment of another amount with the flag off', async () => {
+        await expectRefusedUnsigned(
+            harness({ actionData: NATIVE_SEND, outputs: [out(DEST, '49999000'), CHANGE], verifyBuiltTx: false }),
+            /did not approve/,
+        );
+    });
+
+    it('hands a refused build its reserved inputs back', async () => {
+        const h = harness({ actionData: TOKEN_SEND, outputs: [OPRETURN, out(ATTACKER, 20000), CHANGE], verifyBuiltTx: false });
+        h.sdk.encoder.createTx.mockResolvedValue({ psbt: 'BUILT', encoding: 'OP_RETURN', reservation: { id: 'r-1' } });
+        h.sdk.encoder.releaseInputs = vi.fn(async () => ({}));
+        await expectRefusedUnsigned(h, /did not approve/);
+        expect(h.sdk.encoder.releaseInputs).toHaveBeenCalledWith('r-1');
     });
 });

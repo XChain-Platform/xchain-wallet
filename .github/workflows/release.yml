@@ -479,6 +479,8 @@ jobs:
       # moment the Snap credential lands. The snap itself is outside the
       # reproduce set (§6 step 3 reproduces the AppImage and the deb), so
       # building it on the host costs nothing that is claimed of it.
+      # The credential enables the build only. The desktop dist script pins
+      # `--publish never`; without that pin this target selects an edge publisher.
       - name: Build the Snap Store package (opt-in, §16)
         if: env.SNAP_CSC_LINK != ''
         env:

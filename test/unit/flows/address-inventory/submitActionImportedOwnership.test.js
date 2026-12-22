@@ -7,7 +7,8 @@ import { sendToken } from '../../../../packages/core/src/flows/sendToken.js';
 
 const CHAIN_ID = 'bitcoin-regtest';
 const SOURCE = 'bcrt1qsource';
-const SMUGGLED = 'bcrt1qsmuggled';
+// A valid address, because the payment goes to it.
+const SMUGGLED = 'bcrt1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5phstwt';
 
 function submissionHarness() {
     const rows = new Map();
@@ -36,8 +37,8 @@ function submissionHarness() {
         },
         wallet: { decomposePsbt: () => ({
             inputs: [{ value: '100000' }],
+            // A native payment to the imported-but-foreign address, no change.
             outputs: [
-                { address: 'bcrt1qrecipient', value: '20000' },
                 { address: SMUGGLED, value: '79000' },
             ],
         }) },
@@ -57,9 +58,9 @@ describe('submitAction imported-address ownership', () => {
             sdkRegistry: { get: () => sdk },
             chainId: CHAIN_ID,
             from: { address: SOURCE, publicKey: 'pub', derivationPath: 'm/0' },
-            to: 'bcrt1qqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5phstwt',
-            tick: 'PEPE',
-            amount: '1',
+            to: SMUGGLED,
+            tick: 'BTC',
+            amount: '0.00079',
             change: SOURCE,
             signer: {
                 kind: 'software',

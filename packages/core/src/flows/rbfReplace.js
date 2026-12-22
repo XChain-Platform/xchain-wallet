@@ -31,7 +31,11 @@
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/flows.js';
 import '../i18n/locales/en/send.js';
-import { tickerForCoin, tickerForDescriptor } from '../registry/coinTicker.js';
+import { nativeTickKey, tickerForCoin } from '../registry/coinTicker.js';
+import {
+    CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
+    resolveWalletSignedPolicyActive,
+} from './protocolActivations.js';
 
 const activeBroadcasts = new WeakMap();
 
@@ -163,7 +167,7 @@ export function entryCarriesXChainAction(entry, { descriptor } = {}) {
 
     const tick = String(entry?.raw?.tick ?? entry?.tick ?? '').trim().toUpperCase();
     const chainCoin = String(entry?.chainId || '').split('-', 1)[0];
-    const nativeTicker = (tickerForDescriptor(descriptor) || tickerForCoin(chainCoin)).toUpperCase();
+    const nativeTicker = nativeTickKey(descriptor) || tickerForCoin(chainCoin).toUpperCase();
     return Boolean(tick && nativeTicker && tick !== nativeTicker);
 }
 
@@ -300,6 +304,18 @@ export async function replaceFromHistoryEntry({
     }
     if (isActionCancel) request.acknowledgeActionLoss = true;
     if (strategy === 'speedup') {
+        const descriptorParityActive = await resolveWalletSignedPolicyActive({
+            chainId: entry?.chainId,
+            heights: CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
+            getBlockHeight: async () => {
+                if (typeof messaging?.getIndexerWatermark !== 'function') return null;
+                const status = await messaging.getIndexerWatermark({
+                    chainId: entry?.chainId,
+                    fresh: true,
+                });
+                return status?.watermark;
+            },
+        });
         const cpfpRequest = {
             chainId: entry?.chainId,
             txid: entry?.txHash,
@@ -307,7 +323,9 @@ export async function replaceFromHistoryEntry({
             feeRate,
             ...(preview === true && { preview: true }),
         };
-        const rbfSignalled = (entry?.pending?.rbf ?? entry?.rbf) === true;
+        const descriptorAllowsRbf = descriptor?.feeStrategy?.rbfSupported === true;
+        const rbfSignalled = (!descriptorParityActive || descriptorAllowsRbf)
+            && (entry?.pending?.rbf ?? entry?.rbf) === true;
         if (!forceCpfp && rbfSignalled && isReplaceCallAvailable(messaging)) {
             const result = await sendRbfRequest({ messaging, request });
             if (result?.ok !== false || result?.code !== 'RBF_UNAVAILABLE') return result;

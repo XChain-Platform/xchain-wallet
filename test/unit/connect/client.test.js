@@ -162,6 +162,18 @@ describe('pending store and requests', () => {
         const envelope = parseRequest(win.location.assign.mock.calls[0][0], { now: NOW });
         expect(envelope).toMatchObject({ method: 'login', state: 'abc' });
     });
+
+    it.each([
+        'https://site.example/page#',
+        'https://site.example/page#section',
+    ])('drops the current page fragment from the default return target', (href) => {
+        const location = { origin: 'https://site.example', href, assign: vi.fn() };
+        const { client, win, body } = setup({ location });
+        client.request('login', {});
+        body.children[0].children.find((child) => child.dataset.pick === 'app').handlers.click();
+        const envelope = parseRequest(win.location.assign.mock.calls[0][0], { now: NOW });
+        expect(envelope.return).toBe('https://site.example/page');
+    });
 });
 
 describe('handleReturn', () => {

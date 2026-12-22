@@ -15,9 +15,14 @@ import { siblingCheckout, skipOrFail } from '../../helpers/siblingCheckout.js';
 import registry from '../../fixtures/indexer-protocol-gates.json' with { type: 'json' };
 import { FILE_MULTIPART_ACTIVATION_TIME } from '../../../packages/core/src/flows/fileSizeLimits.js';
 import {
+    ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
+    CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
+    CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
     LIST_EDIT_REMOVE_ACTIVATION_TIMES,
     VOTE_BINDING_MINIMUMS_TIMES,
     VOTE_CALLBACK_TIMELOCK_TIMES,
+    WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    walletSignedPolicyScheduledHeight,
 } from '../../../packages/core/src/flows/protocolActivations.js';
 import { KEY_PROOF_ACTIVATION_HEIGHTS } from '../../../packages/core/src/flows/signingKeyCheck.js';
 
@@ -42,6 +47,23 @@ function expandedGate(source, gateName) {
             `${coin}-${network}`,
             values.has(`${ticker}:${network}`) ? values.get(`${ticker}:${network}`) : values.get(network),
         ])
+    )));
+}
+
+const SIGNED_POLICY_GATES = [
+    ['wallet_cpfp_descriptor_parity.CPFP_DESCRIPTOR_PARITY_ACTIVATION', CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS],
+    ['wallet_chunk_reveal_policy.CHUNK_REVEAL_POLICY_ACTIVATION', CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS],
+    ['wallet_atomic_fee_rate_policy.ATOMIC_FEE_RATE_POLICY_ACTIVATION', ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS],
+];
+
+// The wallet's per-chain reading of a signed-policy table, with the house
+// UNARMED sentinel shown as null the way the registry parser shows it.
+function walletSignedPolicyByChain(heights) {
+    return Object.fromEntries(Object.keys(COINS).flatMap((coin) => (
+        ['mainnet', 'testnet', 'regtest'].map((network) => {
+            const value = walletSignedPolicyScheduledHeight(`${coin}-${network}`, heights);
+            return [`${coin}-${network}`, value >= WALLET_SIGNED_POLICY_UNARMED_HEIGHT ? null : value];
+        })
     )));
 }
 
@@ -78,6 +100,22 @@ describe('wallet protocol gates conform to the indexer registry', () => {
     it('matches the pinned FILE_MULTIPART network times', () => {
         expect(FILE_MULTIPART_ACTIVATION_TIME).toEqual(registry.FILE_MULTIPART);
     });
+
+    it.each(SIGNED_POLICY_GATES)('matches the pinned per-chain %s heights', (key, heights) => {
+        expect(walletSignedPolicyByChain(heights)).toEqual(registry[key]);
+    });
+
+    // it.for passes the test context, which the skip below needs; it.each does not.
+    it.for(SIGNED_POLICY_GATES)(
+        'keeps the pinned %s copy aligned with an available indexer sibling',
+        ([key], ctx) => {
+        const root = resolve('..', 'xchain-indexer', 'src', 'protocol_changes');
+        const sibling = siblingCheckout(process.cwd(), root);
+        if (!skipOrFail(ctx, sibling, 'the pinned wallet signed-policy gate guard')) return;
+        const source = readFileSync(join(sibling.path, 'shared_rows_5.js'), 'utf8');
+        expect(registry[key]).toEqual(expandedGate(source, key));
+        },
+    );
 
     it('keeps the pinned copy aligned with an available indexer sibling', (ctx) => {
         const root = resolve('..', 'xchain-indexer', 'src', 'protocol_changes');

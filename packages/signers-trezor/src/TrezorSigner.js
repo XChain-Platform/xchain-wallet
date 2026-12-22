@@ -296,7 +296,7 @@ export class TrezorSigner extends Signer {
      * @param {import('../../core/src/signers/Signer.js').SignPsbtParams} params
      * @returns {Promise<import('../../core/src/signers/Signer.js').SignPsbtReturn>}
      */
-    async signPsbt({ psbtHex, chainId, signingPaths, envelopeReveal }) {
+    async signPsbt({ psbtHex, chainId, signingPaths, changeOutputs, envelopeReveal }) {
         // The renderer registers THIS class as the live signer, so the
         // RemoteSigner backstop is not in the path on desktop or the popup.
         // Without this the flag was ignored and the request failed later at
@@ -313,7 +313,9 @@ export class TrezorSigner extends Signer {
         // All-or-refuse: a mixed-input (co-signed) PSBT gets the capability
         // message here, not the converter's `no signingPath for input index N`.
         assertFullInputCoverage(this._id, decomposed.inputs.length, signingPaths);
-        const payload = toTrezorSignTransaction({ decomposed, coin, signingPaths });
+        const payload = toTrezorSignTransaction({
+            decomposed, coin, signingPaths, changeOutputs,
+        });
         const res = await this._connect.signTransaction(payload);
         if (!res?.success) {
             throw signerFailure(this._id, 'signTransaction', res);
@@ -325,8 +327,8 @@ export class TrezorSigner extends Signer {
             );
         }
         // The device never saw the PSBT; it signed the transaction
-        // toTrezorSignTransaction REBUILT from `decomposed` (PAYTOADDRESS /
-        // PAYTOOPRETURN, OP_RETURN payloads re-parsed by hand), so the
+        // toTrezorSignTransaction REBUILT from `decomposed` (address payments,
+        // path-based change, and OP_RETURN payloads re-parsed by hand), so the
         // confirm-time output-set checks covered bytes that are not these ones.
         // Compare the reply back to the PSBT before its txid escapes this
         // method, because every caller downstream treats txHex as approved.

@@ -18,6 +18,7 @@
 // (which fields reach it, what is saved, what is answered), not the flow.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { createPriceOracle } from '../../../packages/core/src/flows/priceOracle.js';
 
 const hw = { add: vi.fn() };
 vi.mock('@xchain-wallet/core/flows/hardwareWallet.js', async (importOriginal) => {
@@ -288,6 +289,18 @@ function itemsFor(perChain) {
 }
 
 describe('wallet.hardware.balances (pre-host, any session state)', () => {
+    it('gives a coin priced under the floor no fiat value', async () => {
+        const { registry } = countingSdkRegistry('0.5');
+        const priceOracle = createPriceOracle({
+            fetch: async () => ({ ok: true, status: 200, json: async () => ({ bitcoin: { usd: 5000 }, litecoin: { usd: 80 } }) }),
+        });
+        const rows = await dispatchPreHost('wallet.hardware.balances', { items: itemsFor(1) }, preHostDeps({
+            sdkRegistry: registry,
+            priceOracle,
+        }));
+        expect(rows.map(({ balance, fiat }) => [balance, fiat])).toEqual([['0.5', null], ['0.5', 40]]);
+    });
+
     it('answers balance and fiat per row in request order', async () => {
         const { registry } = countingSdkRegistry('0.5');
         const priceOracle = countingPriceOracle();

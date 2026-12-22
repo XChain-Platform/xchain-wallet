@@ -21,6 +21,7 @@ import {
     coinToFiat,
     coinToFiatExact,
     fiatToCoin,
+    isPlausibleNativeRate,
 } from '../../../packages/core/src/flows/priceLookup.js';
 
 const NOW = Date.parse('2026-07-17T12:00:00Z');
@@ -93,6 +94,22 @@ describe('flows/priceLookup', () => {
         expect(getFiatRate({ chainCoin: 'litecoin' })).toBeNull();
     });
 
+    it('drops an implausibly low persisted native rate', () => {
+        localStorage.setItem('xchain-wallet:fiat-rates:v1', JSON.stringify({
+            version: 1,
+            rates: [{
+                rate: 1000,
+                chainCoin: 'bitcoin',
+                fiatCurrency: 'USD',
+                source: 'oracle',
+                fetchedAt: new Date(NOW).toISOString(),
+            }],
+        }));
+        _resetPriceLookupForTests({ preservePersistent: true });
+
+        expect(getFiatRate({ chainCoin: 'bitcoin' })).toBeNull();
+    });
+
     it('serves a fresh finalized oracle snapshot as the primary source', async () => {
         const fetchImpl = vi.fn(async (url) => {
             expect(url).toContain('https://explorer.test/BTC/api/price_snapshots/FINALIZED/status');
@@ -149,6 +166,32 @@ describe('flows/priceLookup', () => {
         await refreshFiatRates({ chainCoins: ['dogecoin'] });
         expect(getFiatRate({ chainCoin: 'dogecoin' })).toMatchObject({ rate: 0.1, source: 'coingecko' });
         expect(urls.some((u) => u.startsWith('https://api.coingecko.com/'))).toBe(true);
+    });
+
+    it('falls back when the oracle native rate is below the local floor', async () => {
+        configureFiatRateSource({
+            now: () => NOW,
+            explorerUrlByCoin: { bitcoin: 'https://explorer.test' },
+            fetch: async (url) => (url.includes('/api/price_snapshots/')
+                ? snapshotResponse([snapshotRow('BTC/USD', '1000')])
+                : { ok: true, json: async () => ({ bitcoin: { usd: 50000 } }) }),
+        });
+
+        await refreshFiatRates({ chainCoins: ['bitcoin'] });
+        expect(getFiatRate({ chainCoin: 'bitcoin' })).toMatchObject({ rate: 50000, source: 'coingecko' });
+    });
+
+    it('keeps native fiat conversion unavailable when every rate is implausible', async () => {
+        configureFiatRateSource({
+            now: () => NOW,
+            explorerUrlByCoin: { bitcoin: 'https://explorer.test' },
+            fetch: async (url) => (url.includes('/api/price_snapshots/')
+                ? snapshotResponse([snapshotRow('BTC/USD', '1000')])
+                : { ok: true, json: async () => ({ bitcoin: { usd: 999 } }) }),
+        });
+
+        await refreshFiatRates({ chainCoins: ['bitcoin'] });
+        expect(getFiatRate({ chainCoin: 'bitcoin' })).toBeNull();
     });
 
     it('rejects an oracle snapshot timestamp far in the future', async () => {
@@ -299,7 +342,7 @@ describe('flows/priceLookup', () => {
     });
 
     it('conversion helpers keep their contract', () => {
-        const rate = { rate: 40000 };
+        const rate = { rate: 40000, chainCoin: 'bitcoin', fiatCurrency: 'USD' };
         expect(coinToFiat('0.5', rate)).toBe(20000);
         expect(coinToFiatExact('9007199254740993.01', { ...rate, rate: 1 }))
             .toBe('9007199254740993.01');
@@ -311,7 +354,7 @@ describe('flows/priceLookup', () => {
     it('fiatToCoin emits grammar-valid fixed-notation amounts, never exponential', () => {
         // Sub-1e-6 coin amounts previously round-tripped to "9e-8" via
         // Number(...).toString(), which the consensus amount grammar rejects.
-        const rate = { rate: 110000 };
+        const rate = { rate: 110000, chainCoin: 'bitcoin', fiatCurrency: 'USD' };
         expect(fiatToCoin(0.01, rate)).toBe('0.00000009');
         expect(fiatToCoin(110000, rate)).toBe('1');
         expect(fiatToCoin(55000, rate)).toBe('0.5');
@@ -329,9 +372,27 @@ describe('flows/priceLookup', () => {
     it('converts finite exponential numbers without losing the decimal grammar', () => {
         expect(coinToFiatExact(1e-8, { rate: 1e-8 })).toBe('0.0000000000000001');
         expect(coinToFiatExact('0.00000001', { rate: 1e21 })).toBe('10000000000000');
-        expect(fiatToCoin(1e-8, { rate: 1 }, 8)).toBe('0.00000001');
-        expect(fiatToCoin('1', { rate: 1e-8 })).toBe('100000000');
+        expect(fiatToCoin(1e-8, { rate: 1, tick: 'T' }, 8)).toBe('0.00000001');
+        expect(fiatToCoin('1', { rate: 1e-8, tick: 'T' })).toBe('100000000');
         expect(fiatToCoin('1', { rate: -1 })).toBeNull();
         expect(coinToFiat('2', { rate: 1e308 })).toBeNull();
+    });
+
+    it('refuses low or unknown native pairs but leaves token conversion independent', () => {
+        expect(isPlausibleNativeRate('bitcoin', 'USD', 1000)).toBe(false);
+        expect(fiatToCoin('100', {
+            rate: 1000, chainCoin: 'bitcoin', fiatCurrency: 'USD',
+        })).toBeNull();
+        expect(fiatToCoin('100', {
+            rate: 100000,
+            chainCoin: 'bitcoin',
+            fiatCurrency: 'USD',
+        })).toBe('0.001');
+        expect(fiatToCoin('1', {
+            rate: 1,
+            chainCoin: 'unknown',
+            fiatCurrency: 'USD',
+        })).toBeNull();
+        expect(fiatToCoin('1', { rate: 1, tick: 'TOKEN' })).toBe('1');
     });
 });

@@ -60,7 +60,15 @@ import {
     sumDecimalStrings,
 } from '../shared/utils/amountFormat.js';
 import { getActiveNetwork } from './effectiveNetwork.js';
-import { fiatToCoin, getFiatRate, refreshFiatRates } from './priceLookup.js';
+import {
+    fiatToCoin,
+    getFiatRate,
+    refreshFiatRates,
+} from './priceLookup.js';
+import {
+    MIN_PLAUSIBLE_NATIVE_RATE,
+    minPlausibleNativeRate,
+} from './price/ratePlausibility.js';
 import { serializeSettingsWrites } from './settings.js';
 import { RESERVATION_TTL_MS } from './reservationLedger.js';
 import { retiredRevealReleasesDonation } from './nativeFeeLane.js';
@@ -75,28 +83,9 @@ export const ADS_RECIPIENT_ROLE = Object.freeze({
 // A payout waits this long for a price before the send goes out without one.
 export const ADS_PRICE_TIMEOUT_MS = 4000;
 
-// Keep release-pinned bounds well below ordinary market rates. If a market
-// crosses one, pause donations and keep the queue until the table is updated.
-export const ADS_MIN_PLAUSIBLE_RATE_BY_COIN = Object.freeze({
-    bitcoin: Object.freeze({
-        USD: 10000, EUR: 9000, GBP: 8000, JPY: 1500000, CNY: 70000, AUD: 15000,
-        CAD: 14000, CHF: 9000, INR: 800000, BRL: 50000, MXN: 180000, ZAR: 180000,
-    }),
-    litecoin: Object.freeze({
-        USD: 10, EUR: 9, GBP: 8, JPY: 1500, CNY: 70, AUD: 15,
-        CAD: 14, CHF: 9, INR: 800, BRL: 50, MXN: 180, ZAR: 180,
-    }),
-    dogecoin: Object.freeze({
-        USD: 0.01, EUR: 0.009, GBP: 0.008, JPY: 1.5, CNY: 0.07, AUD: 0.015,
-        CAD: 0.014, CHF: 0.009, INR: 0.8, BRL: 0.05, MXN: 0.18, ZAR: 0.18,
-    }),
-});
-
-/** Return the local lower bound for a coin and fiat pair, or null. */
-export function adsMinPlausibleRate(coin, currency) {
-    const rate = ADS_MIN_PLAUSIBLE_RATE_BY_COIN[coin]?.[currency];
-    return Number.isFinite(rate) && rate > 0 ? rate : null;
-}
+// Backward-compatible names for the donation planner and its public tests.
+export const ADS_MIN_PLAUSIBLE_RATE_BY_COIN = MIN_PLAUSIBLE_NATIVE_RATE;
+export const adsMinPlausibleRate = minPlausibleNativeRate;
 
 // A claim whose send never reached signing (its process ended mid-compose or
 // mid-sign) is let go after this long; a hardware prompt can hold a sign open
@@ -307,7 +296,11 @@ export async function resolveAdsPayout({ settings, chainId, chainRegistry, sdk =
     }
 
     const decimals = nativeDecimalsFor(descriptor);
-    const coinAmount = fiatToCoin(ads.queued, rate, decimals);
+    const coinAmount = fiatToCoin(ads.queued, {
+        ...rate,
+        chainCoin: descriptor.coin,
+        fiatCurrency: ads.currency,
+    }, decimals);
     const units = coinAmount === null ? null : decimalToBaseUnits(coinAmount, decimals);
     if (units === null || units <= 0n) return skip(ads, 'no-price');
     const dust = resolveDustThreshold(sdk) ?? dustThresholdForCoin(descriptor.coin);

@@ -52,14 +52,32 @@ import {
     BROADCAST_FAILED_TRANSIENT_UNSAVED_NAME,
 } from './broadcastPermanence.js';
 import { invalidateTokenInfoForAction } from '../shared/utils/tokenInfoCache.js';
-import { resolveChangeAddress } from './changeAddress.js';
+import { resolveChangeAddress, signerOwnsSource } from './changeAddress.js';
 import { actionDisplayLabel } from '../shared/utils/actionDisplayLabel.js';
 import { addressBelongsToWallet, importedAddressIdsFor } from './_importedAddressIds.js';
 import { assertNoOfferCancelInFlight, assertReferencedOfferActionable } from './marketExpiry.js';
 import { withDefaultFeePerKb } from './feeEstimate.js';
 import { assertSafeActionText } from '../shared/utils/actionTextSafety.js';
+import { isDeviceSignerKind } from '../schemas/constants.js';
 
 export const ADS_DONATION_STALE = 'ADS_DONATION_STALE';
+
+async function hardwareOutputPaths(vault, signer, descriptor) {
+    if (!descriptor || !signer || !vault?.addresses?.list) return [];
+    if (!isDeviceSignerKind(signer.kind)) return [];
+    let addresses;
+    try {
+        addresses = await vault.addresses.list();
+    } catch {
+        return [];
+    }
+    return addresses.flatMap((record) => {
+        if (record?.chain !== descriptor.coin || record?.network !== descriptor.networkKind) return [];
+        if (typeof record.address !== 'string' || typeof record.derivationPath !== 'string') return [];
+        if (!signerOwnsSource(signer, record)) return [];
+        return [{ address: record.address, path: record.derivationPath }];
+    });
+}
 
 /**
  * §4.7: the single-tick debit a SEND moves, for the concurrent-window
@@ -156,7 +174,7 @@ function queuedSoldNames(actionData) {
  * @property {(phase: string, data: object) => void} [onProgress]
  * @property {(transactions: { signed: object, revealSigned: object | null, psbtHex?: string, finalPsbtHex?: string }) => void | Promise<void>} [beforeBroadcast] awaited after signing and before any broadcast
  * @property {() => void | Promise<void>} [assertBroadcastAllowed] side-effect-free final check after the durable broadcast checkpoint
- * @property {boolean} [verifyBuiltTx]   hold the encoder's PSBT to the confirm pipeline's tamper checks before signing (submitWithSigner)
+ * @property {boolean} [verifyBuiltTx]   accepted for existing callers; submitWithSigner always holds an encoder-built PSBT to the confirm pipeline's tamper checks before signing
  * @property {boolean} [scopedPayment]   locked auto pay: build with no rotated change address; it follows the automatic donation rule like every other send
  * @property {boolean} [adsPayout]       default true. False when the screen that approved this send cannot name a donation (the dApp approval window): the send still accrues, but never carries the queued donation
  * @property {(entry: { signedTxHex: string, txid: string, chainId: string, signedAt: number, summary: string, error: string, pendingTxId: string | null, adsCommit: { chainId: string, donationIncluded: boolean, donatedFiat?: string | null, currency?: string | null } | null, commitLanded?: true, commitTxid?: string | null, revealTxHex?: string, revealTxid?: string | null }) => boolean | void | Promise<boolean | void>} [onBroadcastFailure]   Cluster G FOLLOWUP 1: fires when the broadcast leg fails after a successful sign. A two-phase commit's entry carries its signed reveal (`revealTxHex`), which the queue sends right after the commit. The bridge background host resolves false when the entry did not reach §49.5's durable queued-broadcast surface; legacy void callbacks are treated as accepted handoffs.
@@ -510,6 +528,7 @@ export async function submitAction({
             settings: storedSettings,
         });
     }
+    const ownOutputPaths = await hardwareOutputPaths(vault, signer, descriptor);
 
     // §36: claim the due queue for this send before anything is signed, so no
     // other send carries the payout while this one is pending (signing, an undo
@@ -684,6 +703,7 @@ export async function submitAction({
                 prebuiltPsbt,
                 signer,
                 signingPaths,
+                ownOutputPaths,
                 waitForTxid,
                 waitOpts,
                 onProgress: composedOnProgress,

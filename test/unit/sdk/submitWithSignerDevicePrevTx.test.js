@@ -14,21 +14,23 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
 
 const PUBKEY = `02${'11'.repeat(32)}`;
 const CHAIN = { id: 'bitcoin-regtest', coin: 'bitcoin', addressTypes: ['p2pkh', 'p2wpkh'] };
 
 async function submit({ signer, encoderOpts = {} }) {
     const createTx = vi.fn(async () => ({ psbt: '70736274ff', encoding: 'OP_RETURN' }));
-    await submitWithSigner({
-        sdkRegistry: {
-            get: () => ({
-                encoder: { createTx, broadcastTx: vi.fn(async () => ({})) },
-                actions: {
-                    createAction: vi.fn(() => ({ actionString: 'BROADCAST|0|gm', action: 'BROADCAST', version: 0 })),
-                },
-            }),
+    const sdk = {
+        encoder: { createTx, broadcastTx: vi.fn(async () => ({})) },
+        actions: {
+            createAction: vi.fn(() => ({ actionString: 'BROADCAST|0|gm', action: 'BROADCAST', version: 0 })),
         },
+        wallet: { decomposePsbt: () => ({ inputs: [{}], outputs: [] }) },
+    };
+    faithfulAtomicBuilds(sdk);
+    await submitWithSigner({
+        sdkRegistry: { get: () => sdk },
         chainRegistry: { get: () => CHAIN },
         chainId: CHAIN.id,
         actionData: { action: 'BROADCAST', params: {} },

@@ -12,12 +12,17 @@
 // and which says nothing.
 
 import { describe, it, expect } from 'vitest';
+import { minPlausibleNativeRate } from '../../../packages/core/src/flows/price/ratePlausibility.js';
+import { PROTOCOL_FIAT_CODES } from '../../../packages/core/src/shared/utils/fiatCurrencies.js';
 import { dispenserPriceNotes } from '../../../packages/core/src/shared/hooks/useDispenserPriceFloor.js';
 
 const BASE = {
     coin: 'dogecoin', coinTicker: 'DOGE', payWith: 'coin', triggerPrice: '', giveAmount: '1',
     fiatCode: '', fiatAmount: '', oracleAddress: '', fiatRate: null,
 };
+
+// The rate object the price lookup hands the form.
+const USD_RATE = { rate: 0.2, chainCoin: 'dogecoin', fiatCurrency: 'USD' };
 
 describe('dispenserPriceNotes', () => {
 
@@ -48,15 +53,28 @@ describe('dispenserPriceNotes', () => {
 
     it('warns, without refusing, when a fiat price converts under the floor at today\'s rate', () => {
         // $0.0001 at $0.20 per DOGE is 0.0005 DOGE, half the floor.
-        const n = dispenserPriceNotes({ ...BASE, fiatCode: 'USD', fiatAmount: '0.0001', fiatRate: { rate: 0.2 } });
+        const n = dispenserPriceNotes({ ...BASE, fiatCode: 'USD', fiatAmount: '0.0001', fiatRate: USD_RATE });
         expect(n.block).toBe(null);
         expect(n.fiatWarning).toContain('0.0005 DOGE');
         expect(n.fiatWarning).toContain('2 fills at a time');
     });
 
+    it('warns for every fiat the protocol can price a dispenser in', () => {
+        for (const fiatCurrency of PROTOCOL_FIAT_CODES) {
+            const rate = minPlausibleNativeRate('dogecoin', fiatCurrency);
+            const n = dispenserPriceNotes({
+                ...BASE,
+                fiatCode: fiatCurrency,
+                fiatAmount: (rate * 0.0005).toFixed(12),
+                fiatRate: { rate, chainCoin: 'dogecoin', fiatCurrency },
+            });
+            expect(n.fiatWarning, fiatCurrency).toContain('0.0005 DOGE');
+        }
+    });
+
     it('stays quiet on a fiat price with no rate or one that clears the floor', () => {
         expect(dispenserPriceNotes({ ...BASE, fiatCode: 'USD', fiatAmount: '0.0001' }).fiatWarning).toBe(null);
-        expect(dispenserPriceNotes({ ...BASE, fiatCode: 'USD', fiatAmount: '1', fiatRate: { rate: 0.2 } }).fiatWarning)
+        expect(dispenserPriceNotes({ ...BASE, fiatCode: 'USD', fiatAmount: '1', fiatRate: USD_RATE }).fiatWarning)
             .toBe(null);
     });
 

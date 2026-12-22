@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { describe, it, expect, vi } from 'vitest';
 import bitcoin from 'bitcoinjs-lib';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulDecoder } from '../../helpers/atomicBuild/faithfulBuild.js';
 import {
     RevealOutputsRefusedError,
     revealOutputsRefusal,
@@ -134,12 +135,14 @@ function harness(encoding, revealHex, c) {
     const broadcastTx = vi.fn(async () => ({}));
     const live = {
         encoder: {
-            createTx: vi.fn(async () => ({ psbt: c.psbtHex, encoding })),
+            createTx: vi.fn(async () => ({ psbt: c.psbtHex, encoding, carrierScripts: [DATA_SCRIPT.toString('hex')] })),
             spendP2sh: vi.fn(async () => ({ psbt: revealHex })),
             broadcastTx,
         },
         actions: { createAction: vi.fn(() => ({ actionString: 'DEPLOY|0|x|1', action: 'DEPLOY', version: 0 })) },
         wallet: sdk.wallet,
+        // The commit's carrier is checked before signing; this payload is not a real action.
+        decoder: faithfulDecoder(() => 'DEPLOY|0|x|1'),
     };
     const signPsbt = vi.fn(async ({ psbtHex }) => (psbtHex === c.psbtHex
         ? { txHex: c.txHex, txid: c.txid }

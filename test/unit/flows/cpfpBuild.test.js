@@ -40,6 +40,35 @@ function parentFixture(change = 8_000) {
     };
 }
 
+function plannedFixture(rbf) {
+    const fixture = parentFixture();
+    const plan = planCpfpChild({
+        parentTxid: fixture.parent.getId(),
+        parent: fixture.shape,
+        sourceAddress: SOURCE,
+        feeRate: 10,
+        parentVbytes: 200,
+        network: { dustThreshold: 546, supportsSegwit: true },
+    });
+    return { fixture, plan: { ...plan, encoderOpts: { ...plan.encoderOpts, rbf } } };
+}
+
+function decomposedChild(psbt) {
+    return {
+        inputs: psbt.txInputs.map((input, index) => ({
+            prevTxHash: Buffer.from(input.hash).reverse().toString('hex'),
+            prevTxIndex: input.index,
+            sequence: input.sequence,
+            value: psbt.data.inputs[index].witnessUtxo.value,
+            scriptPubKeyHex: psbt.data.inputs[index].witnessUtxo.script.toString('hex'),
+        })),
+        outputs: psbt.txOutputs.map((output) => ({
+            address: bitcoin.address.fromOutputScript(output.script, bitcoin.networks.regtest),
+            value: output.value,
+        })),
+    };
+}
+
 describe('local CPFP child build boundary', () => {
     it('builds and audits the plain payment locally', () => {
         const fixture = parentFixture();
@@ -99,5 +128,35 @@ describe('local CPFP child build boundary', () => {
 
         expect(plan.encoderOpts.utxos).toHaveLength(2);
         expect(Buffer.from(psbt.txInputs[1].hash).reverse().toString('hex')).toBe(FUNDING_TXID);
+    });
+
+    it('uses final sequences when the descriptor cap disables RBF', () => {
+        const { fixture, plan } = plannedFixture(false);
+        const psbt = bitcoin.Psbt.fromHex(buildCpfpChildPsbt({
+            plan,
+            network: bitcoin.networks.regtest,
+            parentTxHex: fixture.parent.toHex(),
+        }), { network: bitcoin.networks.regtest });
+
+        expect(psbt.txInputs.every((input) => input.sequence === 0xffffffff)).toBe(true);
+        expect(() => assertCpfpChildPsbt(decomposedChild(psbt), plan)).not.toThrow();
+    });
+
+    it('rejects sequence policy mismatches in either direction', () => {
+        const disabled = plannedFixture(false);
+        const enabled = plannedFixture(true);
+        const child = (entry) => decomposedChild(bitcoin.Psbt.fromHex(buildCpfpChildPsbt({
+            plan: entry.plan,
+            network: bitcoin.networks.regtest,
+            parentTxHex: entry.fixture.parent.toHex(),
+        }), { network: bitcoin.networks.regtest }));
+        const signalling = child(enabled);
+        const final = child(disabled);
+        const alternateFinal = structuredClone(final);
+        alternateFinal.inputs[0].sequence = 0xfffffffe;
+
+        expect(() => assertCpfpChildPsbt(signalling, disabled.plan)).toThrow(/changed planned input/);
+        expect(() => assertCpfpChildPsbt(final, enabled.plan)).toThrow(/changed planned input/);
+        expect(() => assertCpfpChildPsbt(alternateFinal, disabled.plan)).toThrow(/changed planned input/);
     });
 });

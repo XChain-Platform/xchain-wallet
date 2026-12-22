@@ -8,32 +8,11 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// SignerPool: keeps unlocked SoftwareSigners in memory for the
-// lifetime of an unlocked session. Populated once at `wallet.unlock`
-// using the password the user just typed; subsequent HD-derive ops
-// (account.create, receive.getAddress, action.send for software
-// signers) reuse the pre-unlocked signer without prompting.
-//
-// Why this exists: the user's mental model is "enter the wallet
-// password once, then everything inside that wallet is reachable".
-// The data-at-rest model already meets that for vault contents (the
-// vault master key sits in session backend after unlock), but each
-// Wallet record's seed is encrypted with a *separate* per-wallet KDF
-// so it needs its own decrypt step. Doing that decrypt up-front and
-// holding the unlocked Signer eliminates the per-account password
-// prompt without introducing any new password storage.
-//
-// Lifecycle:
-//   - Created once per host construction
-//   - `populate(vault, password, ...)` unlocks every Wallet's signer
-//     and stashes it by walletId; called once after `wallet.unlock`
-//   - `unlockOne(walletId, ...)` adds a single signer (used after
-//     adding a new wallet mid-session)
-//   - `captureOne(...)` stores a legacy wallet's passphrase after
-//     verifying it, then pools that wallet's signer
-//   - `get(walletId)` returns the cached signer, or null if absent
-//   - `lockAll()` zeros every signer's key material; called on
-//     `wallet.lock` and on tear-down
+// SignerPool keeps unlocked SoftwareSigners for one unlocked session.
+// populate restores every wallet, unlockOne and captureOne add or refresh one,
+// get returns a cached signer, and lockAll zeros and drops every entry.
+// Keeping derived keys in signers avoids repeated password prompts without
+// retaining the password itself.
 
 import { PassphraseMismatchError, unlockWalletRecord } from '../flows/unlockWallet.js';
 import { encryptWalletPassphrase } from '../crypto/walletBlob.js';
@@ -137,10 +116,13 @@ export class SignerPool {
      *   signer copies it, the caller zeroes it
      * @param {import('../crypto/kdf.js').KdfParams} [opts.masterKeyKdfParams]  the params `masterKey`
      *   was derived with; required with it
+     * @param {Map<string, { key: Uint8Array, kdfParams: import('../crypto/kdf.js').KdfParams }>} [opts.walletKeys]
+     *   per-wallet derived keys restored from an extension session; borrowed for this call only
      * @returns {Promise<PopulateSummary>}
      */
     async populate({
         vault, password, bip39Passphrase = '', chainRegistry, sdkRegistry, masterKey, masterKeyKdfParams,
+        walletKeys,
     }) {
         if (masterKey !== undefined && masterKeyKdfParams === undefined) {
             throw new Error('SignerPool.populate: a supplied masterKey needs the kdfParams it was derived with');
@@ -179,11 +161,16 @@ export class SignerPool {
             }
             const hasMatchingMasterKey = masterKey !== undefined
                 && kdfParamsEqual(w.kdfParams, masterKeyKdfParams);
+            const cached = walletKeys instanceof Map ? walletKeys.get(w.id) : null;
+            const hasMatchingWalletKey = ArrayBuffer.isView(cached?.key)
+                && cached.key.BYTES_PER_ELEMENT === 1
+                && cached.key.length === 32
+                && kdfParamsEqual(w.kdfParams, cached.kdfParams);
             // A restored desktop session holds the vault key, not the user's
             // password. It can reopen wallets sealed with that same key, while
             // wallets with independent KDF params stay out of the pool and
             // trigger the normal unlock fallback at the network switch.
-            if (!hasMatchingMasterKey
+            if (!hasMatchingMasterKey && !hasMatchingWalletKey
                 && (typeof password !== 'string' || password.length === 0)) {
                 summary.skipped.push(w.id);
                 continue;
@@ -195,7 +182,9 @@ export class SignerPool {
                     password,
                     // Identical params make the supplied key valid for this
                     // wallet; anything else derives from the password.
-                    masterKey: hasMatchingMasterKey ? masterKey : undefined,
+                    masterKey: hasMatchingMasterKey
+                        ? masterKey
+                        : hasMatchingWalletKey ? cached.key : undefined,
                     bip39Passphrase,
                     chainRegistry,
                     sdkRegistry,

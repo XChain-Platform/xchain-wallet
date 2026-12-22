@@ -37,10 +37,11 @@
 // capability check that is false in every browser and every WebView, so a
 // `store` bundle could never have executed it. `default` builds are untouched
 // by scope choice, not because a default bundle reads the sidecar: the
-// desktop renderer is sandboxed with browser stubs for `fs` and `path`, so the
-// loader is equally dead there, and its Vite config does not register this
-// plugin. The sidecar's real readers are Node processes that load the SDK,
-// which this transform cannot reach.
+// desktop renderer is sandboxed with browser stubs for `fs` and `path`, so its
+// loader is equally dead. The renderer registers this plugin so its Mac App
+// Store `apple-store` build is stripped; default desktop builds leave the
+// plugin inactive. The sidecar's real readers are Node processes that load the
+// SDK, which this transform cannot reach.
 //
 // HASH-NEUTRAL TOO, and that part is not obvious: the `$`-prefixed keys are
 // descriptors, and `consensusSubset()` strips every descriptor before hashing

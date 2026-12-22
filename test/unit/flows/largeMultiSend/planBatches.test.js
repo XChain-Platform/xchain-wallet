@@ -17,6 +17,11 @@ import { sendBatchCapacity } from '../../../../packages/core/src/flows/sendBatch
 import { buildSendParams } from '../../../../packages/core/src/flows/sendLegs.js';
 import { multipartPairSizes } from '../../../../packages/core/src/flows/uploadMethod.js';
 import { variadicActionBytes } from '../../../../packages/core/src/flows/variadicActionSize.js';
+import {
+    assertSignerCanRunJob,
+    assertSignerCanSignCommit,
+    batchNeedsChunkReveal,
+} from '../../../../packages/core/src/flows/largeMultiSend/signerLane.js';
 
 const registry = defaultRegistry();
 const BTC = registry.get('bitcoin-regtest');
@@ -207,5 +212,60 @@ describe('large multi-send batch planning', () => {
             from: FROM,
             capacity: { carrier: 'data', maxBytes: 1 },
         })).toThrow(/rows\[0\] does not fit/);
+    });
+});
+
+describe('large multi-send signer lane', () => {
+    const LEDGER = { kind: 'ledger' };
+    const SOFTWARE = { kind: 'software' };
+    // A 75-byte action compiles to 76 bytes, the most OP_RETURN carries beside the magic.
+    const FITS = { state: 'planned', actionString: 'a'.repeat(75) };
+    const CHUNKED = { state: 'planned', actionString: 'a'.repeat(76) };
+    const job = (...batches) => ({ carrier: 'data', batches });
+
+    it('predicts a reveal exactly when the action leaves the OP_RETURN lane', () => {
+        expect(batchNeedsChunkReveal(FITS)).toBe(false);
+        expect(batchNeedsChunkReveal(CHUNKED)).toBe(true);
+        expect(batchNeedsChunkReveal({ actionString: 'a'.repeat(76) })).toBe(true);
+        expect(batchNeedsChunkReveal({ ...CHUNKED, state: 'confirmed' })).toBe(false);
+        expect(batchNeedsChunkReveal({ state: 'broadcast', encoding: 'p2wsh' })).toBe(true);
+        expect(batchNeedsChunkReveal({ state: 'signed', encoding: 'P2SH', revealTxHex: 'ab' })).toBe(false);
+    });
+
+    it('keeps a device signer on a job whose every batch fits OP_RETURN', () => {
+        expect(() => assertSignerCanRunJob(LEDGER, job(FITS, { ...CHUNKED, state: 'confirmed' })))
+            .not.toThrow();
+        expect(() => assertSignerCanRunJob(SOFTWARE, job(FITS, CHUNKED))).not.toThrow();
+        expect(() => assertSignerCanRunJob(SOFTWARE, { carrier: 'envelope', batches: [CHUNKED] }))
+            .not.toThrow();
+    });
+
+    it.each([
+        ['ledger', LEDGER, job(FITS, CHUNKED), 'data'],
+        ['trezor', { kind: 'trezor' }, job({ state: 'broadcast', encoding: 'P2SH' }), 'data'],
+        ['ledger', LEDGER, { carrier: 'envelope', batches: [FITS] }, 'envelope'],
+    ])('refuses a %s signer that cannot finish the job', (kind, signer, planned, carrier) => {
+        expect(() => assertSignerCanRunJob(signer, planned)).toThrow(expect.objectContaining({
+            name: 'LargeMultiSendSignerCapabilityError',
+            code: 'LARGE_MULTI_SEND_SIGNER_UNSUPPORTED',
+            userFacing: true,
+            carrier,
+            signerKind: kind,
+        }));
+    });
+
+    it('fails closed when the signer kind is missing or throws', () => {
+        for (const signer of [{}, null, { get kind() { throw new Error('abstract'); } }]) {
+            expect(() => assertSignerCanRunJob(signer, job(CHUNKED))).toThrow(/software wallet key/);
+        }
+    });
+
+    it('checks a composed commit on its actual encoding', () => {
+        expect(() => assertSignerCanSignCommit(LEDGER, 'OP_RETURN')).not.toThrow();
+        expect(() => assertSignerCanSignCommit(SOFTWARE, 'P2SH')).not.toThrow();
+        for (const encoding of ['P2SH', 'p2wsh']) {
+            expect(() => assertSignerCanSignCommit(LEDGER, encoding))
+                .toThrow(expect.objectContaining({ name: 'LargeMultiSendSignerCapabilityError' }));
+        }
     });
 });

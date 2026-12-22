@@ -15,6 +15,9 @@ import {
     script as bitcoinScript,
 } from 'bitcoinjs-lib';
 
+const RBF_SEQUENCE = 0xfffffffd;
+const FINAL_SEQUENCE = 0xffffffff;
+
 function exact(value, label) {
     if (typeof value === 'bigint' && value >= 0n) return value;
     if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
@@ -75,6 +78,7 @@ export function buildCpfpChildPsbt({ plan, network, parentTxHex } = {}) {
         : null;
     const result = new Psbt({ network });
     result.setVersion(2);
+    const sequence = plan.encoderOpts.rbf === true ? RBF_SEQUENCE : FINAL_SEQUENCE;
     inputs.forEach((input, index) => {
         const scriptHex = String(input?.scriptPubKey || input?.scriptPubKeyHex || '').toLowerCase();
         if (!/^(?:[0-9a-f]{2})+$/.test(scriptHex)) {
@@ -87,7 +91,7 @@ export function buildCpfpChildPsbt({ plan, network, parentTxHex } = {}) {
         const data = {
             hash: input.txid,
             index: input.vout,
-            sequence: 0xfffffffd,
+            sequence,
             witnessUtxo: { script: Buffer.from(scriptHex, 'hex'), value: Number(value) },
         };
         if (index === 0 && parentTx) {
@@ -116,6 +120,7 @@ export function assertCpfpChildPsbt(child, plan) {
         throw new Error('tx.cpfp: child PSBT could not be inspected');
     }
     const wantedInputs = plan.encoderOpts.utxos;
+    const expectedSequence = plan.encoderOpts.rbf === true ? RBF_SEQUENCE : FINAL_SEQUENCE;
     if (child.inputs.length !== wantedInputs.length || child.outputs.length !== 1) {
         throw new Error('tx.cpfp: child changed its planned input or output count');
     }
@@ -125,8 +130,7 @@ export function assertCpfpChildPsbt(child, plan) {
             || Number(input?.prevTxIndex) !== wanted.vout
             || exact(input?.value, `child input ${index}`) !== exact(wanted.value, `planned input ${index}`)
             || String(input?.scriptPubKeyHex || '').toLowerCase() !== wanted.scriptPubKey
-            || !Number.isInteger(input?.sequence)
-            || input.sequence >= 0xfffffffe) {
+            || input?.sequence !== expectedSequence) {
             throw new Error(`tx.cpfp: child changed planned input ${index}`);
         }
     });

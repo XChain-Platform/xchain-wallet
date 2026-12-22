@@ -6,7 +6,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { networks, Psbt, Transaction } from 'bitcoinjs-lib';
 import { signedTxFor, trackerFor } from '../../helpers/signedTx.js';
-import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
+import {
+    createBackgroundHost,
+    replacementQueueCommitFields,
+} from '../../../packages/extension/src/background/createBackgroundHost.js';
 import {
     rbfFailureMessage,
     RBF_REPLACEMENT_QUEUED_MESSAGE,
@@ -166,6 +169,17 @@ const call = (host, request = {}) => host.handle({ type: 'tx.replace', request: 
 const queueOf = async (host) => (await host.handle({
     type: 'broadcast.queue.list', request: { walletId: WALLET },
 })).result;
+
+describe('replacement queue commit marker', () => {
+    it('keeps the landed commit identity only for a queued reveal', () => {
+        expect(replacementQueueCommitFields({
+            commitLanded: true,
+            commitTxid: REPLACEMENT,
+        })).toEqual({ commitLanded: true, commitTxid: REPLACEMENT });
+        expect(replacementQueueCommitFields({ commitLanded: false, commitTxid: REPLACEMENT })).toEqual({});
+        expect(replacementQueueCommitFields(null)).toEqual({});
+    });
+});
 
 describe('tx.replace after a broadcast that resolved without its txid', () => {
     const cases = [['returns no txid', {}, /did not return a txid/],

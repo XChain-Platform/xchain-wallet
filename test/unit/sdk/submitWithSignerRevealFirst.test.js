@@ -10,6 +10,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
 
 const revealLegs = (commitTxid, encoding) => {
     const scriptType = encoding === 'P2WSH' ? 'p2wsh' : 'p2sh';
@@ -31,12 +32,14 @@ function harness({ encoding = 'P2SH', spendP2sh } = {}) {
             return { txHex: `TX(${psbtHex})`, txid: `txid-${psbtHex}` };
         }),
     };
+    const sdk = {
+        encoder,
+        actions: { createAction: () => ({ actionString: 'DEPLOY|0|x|1', action: 'DEPLOY', version: 0 }) },
+        wallet: { decomposePsbt: () => revealLegs('txid-PHASE1', encoding) },
+    };
+    faithfulAtomicBuilds(sdk);
     const args = {
-        sdkRegistry: { get: () => ({
-            encoder,
-            actions: { createAction: () => ({ actionString: 'DEPLOY|0|x|1', action: 'DEPLOY', version: 0 }) },
-            wallet: { decomposePsbt: () => revealLegs('txid-PHASE1', encoding) },
-        }) },
+        sdkRegistry: { get: () => sdk },
         chainId: 'litecoin-regtest',
         chainRegistry: { get: () => ({ id: 'litecoin-regtest', coin: 'litecoin' }) },
         actionData: { action: 'DEPLOY', params: { VERSION: '0', CODE: 'x', GAS_LIMIT: '1' } },

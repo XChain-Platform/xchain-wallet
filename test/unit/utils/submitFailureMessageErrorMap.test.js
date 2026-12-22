@@ -16,6 +16,7 @@ import {
     KNOWN_SDK_ERROR_CODES,
     knownSdkErrorMessage,
 } from '../../../packages/core/src/sdk/sdkErrorMessages.js';
+import { SignedFeeRateError } from '../../../packages/core/src/flows/psbtFeeRate.js';
 import { OracleFeeUnpayableError } from '../../../packages/core/src/sdk/oracleFeePreflight.js';
 import { NativeFeeForfeitError } from '../../../packages/core/src/sdk/nativeFeePreflight.js';
 import {
@@ -109,6 +110,18 @@ describe('submitFailureMessage SDK error map', () => {
         expect(submitFailureMessage(transported, { fallback: transported.message })).toBe(
             "The network service won't build this transaction above 4.21 sat/vB "
             + '(counted the way miners count it). Pick 4.21 sat/vB or lower, or try again later.',
+        );
+        expect(submitFailureDetails(transported, transported.message)).toBe('');
+    });
+
+    it('says nothing was sent when a signed reveal misses the chosen fee rate', () => {
+        const refusal = new SignedFeeRateError(5000, { feeSats: 100, rawVsize: 110, adjustedVsize: 110 });
+
+        const transported = hydrateEnvelopeError(serializeError(refusal).error);
+
+        expect(submitFailureMessage(transported, { fallback: transported.message })).toBe(
+            'The second transaction for this action would pay less than the fee rate you chose. '
+            + 'Nothing was sent. Choose another fee rate or try again.',
         );
         expect(submitFailureDetails(transported, transported.message)).toBe('');
     });

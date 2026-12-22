@@ -20,15 +20,18 @@ import { MessagingProvider } from '../../../packages/core/src/shared/MessagingPr
 import { resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 import { Send } from '../../../packages/core/src/shared/routes/Send.jsx';
 import { humanizeError } from '../../../packages/core/src/shared/utils/humanizeError.js';
+import { BUNDLED_DESCRIPTORS, defaultRegistry } from '../../../packages/core/src/registry/index.js';
 
 const CHAIN_ID = 'bitcoin-mainnet';
 const FROM = 'bc1qsendersendersendersendersendersendersa';
+const ORIGINAL = BUNDLED_DESCRIPTORS.find((descriptor) => descriptor.id === CHAIN_ID);
 
 function mount(quantity, {
     walletMode = 'full', onReceive = vi.fn(), walletBalancesError = false, multisigs = [], onSessionStarted,
+    nativeTick = 'BTC',
 } = {}) {
     const balances = {
-        native: { tick: 'BTC', quantity, divisibility: 8 },
+        native: { tick: nativeTick, quantity, divisibility: 8 },
         tokens: [],
     };
     const base = {
@@ -65,7 +68,11 @@ function mount(quantity, {
     return { messaging, onReceive };
 }
 
-afterEach(() => { cleanup(); resetWalletModes(); });
+afterEach(() => {
+    cleanup();
+    resetWalletModes();
+    defaultRegistry().applyRemoteDescriptors([ORIGINAL]);
+});
 
 describe('Send from an address holding no coin', () => {
     it('shows a Receive action instead of the form when the selected network is empty', async () => {
@@ -91,6 +98,13 @@ describe('Send from an address holding no coin', () => {
         mount('100000000');
         await screen.findByText(/BTC available/, {}, { timeout: 10_000 });
         expect(screen.queryByText(/This address holds no BTC/)).toBeNull();
+    });
+
+    it('uses the native-row marker when a display override differs from its identity ticker', async () => {
+        defaultRegistry().applyRemoteDescriptors([{ ...ORIGINAL, nativeTicker: 'tBTC' }]);
+        mount('100000000', { nativeTick: 'BTC' });
+        expect(await screen.findByRole('form', { name: 'Send' }, { timeout: 10_000 })).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Nothing to send yet' })).toBeNull();
     });
 
     it('keeps the form available for watcher-mode unsigned PSBT creation', async () => {

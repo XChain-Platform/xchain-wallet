@@ -40,6 +40,7 @@
 import { COINGECKO_API_BASE } from '../branding/branding.js';
 
 import { fetchWithRetry } from '../shared/utils/fetchWithRetry.js';
+import { isPlausibleNativeRate } from './price/ratePlausibility.js';
 
 const SPOT_TTL_MS = 5 * 60 * 1000;
 const SPARKLINE_TTL_MS = 60 * 60 * 1000;
@@ -111,13 +112,20 @@ const COINGECKO_ID_BY_CHAIN = {
  * successful observations lazily, while Node and service-worker contexts
  * without localStorage continue to use only the in-memory cache.
  *
- * @param {{ fetch: typeof fetch, now?: () => number,
+ * A spot price under the wallet's floor (price/ratePlausibility.js) is treated
+ * as a missing price for that coin alone: nothing is stored, the last believable
+ * observation stays, and the result carries the missing-price error. Chart
+ * series are history, so they are not filtered. `allowLowPrices` turns the
+ * floor off for a caller that reports the price itself, such as price alerts.
+ *
+ * @param {{ fetch: typeof fetch, now?: () => number, allowLowPrices?: boolean,
  *           sleep?: (ms: number, signal?: AbortSignal) => Promise<void> }} deps
  */
 export function createPriceOracle({
     fetch,
     now = () => Date.now(),
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    allowLowPrices = false,
 }) {
     if (typeof fetch !== 'function') {
         throw new Error('createPriceOracle: fetch is required');
@@ -225,14 +233,19 @@ export function createPriceOracle({
             const resp = await fetchWithRetry(fetch, url, { signal });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const data = await resp.json();
-            const entries = lookups.map((lk) => {
+            let lowPriceError = null;
+            const entries = lookups.flatMap((lk) => {
                 const key = cacheKey(lk.chainId, vsCurrency);
                 const row = data?.[lk.coingeckoId];
                 const priceFiat = numOrNull(row?.[vsCurrency]);
                 if (priceFiat === null || priceFiat <= 0) {
-                    throw new Error(`CoinGecko returned no valid ${vsCurrency.toUpperCase()} price for ${lk.coingeckoId}`);
+                    throw new Error(noPriceMessage(lk.coingeckoId, vsCurrency));
                 }
-                return {
+                if (!allowLowPrices && !isPlausibleNativeRate(lk.coingeckoId, vsCurrency, priceFiat)) {
+                    lowPriceError ||= noPriceMessage(lk.coingeckoId, vsCurrency);
+                    return [];
+                }
+                return [{
                     key,
                     entry: {
                         priceFiat,
@@ -241,11 +254,11 @@ export function createPriceOracle({
                         sparkline: null,
                         fetchedAt: tNow,
                     },
-                };
+                }];
             });
             for (const { key, entry } of entries) cache.set(key, entry);
-            persistSpotCache(cache, tNow);
-            return { error: null };
+            if (entries.length > 0) persistSpotCache(cache, tNow);
+            return { error: lowPriceError };
         } catch (err) {
             if (signal?.aborted) return { error: null, aborted: err };
             return { error: err && err.message ? String(err.message) : String(err) };
@@ -561,6 +574,15 @@ function validPersistedKey(key) {
     return Boolean(COINGECKO_ID_BY_CHAIN[chainId]) && /^[a-z]{3}$/.test(currency);
 }
 
+function isPlausibleSpot(key, priceFiat) {
+    const split = key.lastIndexOf('|');
+    return isPlausibleNativeRate(COINGECKO_ID_BY_CHAIN[key.slice(0, split)], key.slice(split + 1), priceFiat);
+}
+
+function noPriceMessage(coingeckoId, vsCurrency) {
+    return `CoinGecko returned no valid ${vsCurrency.toUpperCase()} price for ${coingeckoId}`;
+}
+
 function validFetchedAt(value, tNow) {
     return Number.isFinite(value) && value >= 0 && tNow - value <= PERSISTED_MAX_AGE_MS;
 }
@@ -571,6 +593,7 @@ function persistedSpotEntry(value, tNow) {
     const marketCapFiat = numOrNull(value.marketCapFiat);
     const change24hPct = numOrNull(value.change24hPct);
     if (priceFiat === null || priceFiat <= 0 || !validFetchedAt(value.fetchedAt, tNow)) return null;
+    if (!isPlausibleSpot(value.key, priceFiat)) return null;
     if (value.marketCapFiat != null && marketCapFiat === null) return null;
     if (value.change24hPct != null && change24hPct === null) return null;
     return {
@@ -626,8 +649,10 @@ function persistSpotCache(cache, tNow) {
     trimCache(cache, tNow);
     const storage = localPriceStorage();
     if (!storage) return;
+    // Every instance on the page shares this store, so one without the floor
+    // must not leave a low price in it.
     const entries = [...cache.entries()]
-        .filter(([, entry]) => entry.fetchedAt >= 0)
+        .filter(([key, entry]) => entry.fetchedAt >= 0 && isPlausibleSpot(key, entry.priceFiat))
         .map(([key, entry]) => ({
             key,
             priceFiat: entry.priceFiat,

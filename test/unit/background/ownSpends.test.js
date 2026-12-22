@@ -93,6 +93,7 @@ function makeHost(sourceUtxos = SOURCE_UTXOS) {
             addresses: {
                 list: async () => [{
                     id: 'addr-one', address: 'source-one', accountId: 'acct-one', chain: 'bitcoin', network: 'mainnet',
+                    publicKey: '02ab', derivationPath: "m/84'/0'/0'/0/0",
                 }],
             },
             accounts: { get: async (id) => (id === 'acct-one' ? { id, walletId: 'wallet-one' } : null) },

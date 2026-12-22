@@ -29,35 +29,69 @@ function reasonOf(run) {
 describe('assertSelfFundingBuild', () => {
     const expectedOutputs = [{ address: OWN, value: 400 }, { address: OWN, value: 500 }];
     const own = (value) => ({ address: OWN, value });
+    const check = (decoded, extra = {}) => reasonOf(() => assertSelfFundingBuild({
+        decomposePsbt: decomposer(decoded),
+        psbtHex: 'p',
+        expectedOutputs,
+        ownAddress: OWN,
+        label: 'funding',
+        feeRate: 1,
+        ...extra,
+    }));
 
     it('passes the planned outputs plus change to the source', () => {
-        const decomposePsbt = decomposer({ inputs: [{}], outputs: [own(500), own(400), own('9007199254740993')] });
-        expect(reasonOf(() => assertSelfFundingBuild({
-            decomposePsbt, psbtHex: 'p', expectedOutputs, ownAddress: OWN, label: 'funding',
-        }))).toBeNull();
+        expect(check({ inputs: [{ value: 2000 }], outputs: [own(500), own(400), own(1080)] }))
+            .toBeNull();
     });
 
     it('refuses any output to another address', () => {
-        const decomposePsbt = decomposer({
-            inputs: [{}], outputs: [own(400), own(500), { address: 'bcrt1qother', value: 1 }],
-        });
-        expect(reasonOf(() => assertSelfFundingBuild({
-            decomposePsbt, psbtHex: 'p', expectedOutputs, ownAddress: OWN, label: 'funding',
-        }))).toBe('pays-unrequested-output');
+        expect(check({
+            inputs: [{ value: 2000 }],
+            outputs: [own(400), own(500), { address: 'bcrt1qother', value: 1 }],
+        })).toBe('pays-unrequested-output');
     });
 
     it('refuses a split that leaves out a planned output or folds two into one', () => {
-        const decomposePsbt = decomposer({ inputs: [{}], outputs: [own(900)] });
-        expect(reasonOf(() => assertSelfFundingBuild({
-            decomposePsbt, psbtHex: 'p', expectedOutputs, ownAddress: OWN, label: 'funding',
-        }))).toBe('requested-output-missing');
+        expect(check({ inputs: [{ value: 1000 }], outputs: [own(900)] }))
+            .toBe('requested-output-missing');
     });
 
     it('refuses an answer the SDK cannot decode', () => {
         const decomposePsbt = () => { throw new Error('bad psbt'); };
         expect(reasonOf(() => assertSelfFundingBuild({
             decomposePsbt, psbtHex: 'p', expectedOutputs, ownAddress: OWN, label: 'funding',
+            feeRate: 1,
         }))).toBe('build-unreadable');
+    });
+
+    it('refuses a no-change build that turns the input surplus into miner fee', () => {
+        expect(check({ inputs: [{ value: 100000 }], outputs: [own(400), own(500)] }))
+            .toBe('fee-over-ceiling');
+    });
+
+    it('allows a sub-dust remainder to be folded into the miner fee', () => {
+        expect(check(
+            { inputs: [{ value: 1500 }], outputs: [own(400), own(500)] },
+            { dustAllowanceSats: 100 },
+        )).toBeNull();
+    });
+
+    it('fails closed on unknown values and a missing fee rate', () => {
+        expect(check({ inputs: [{}], outputs: [own(400), own(500)] }))
+            .toBe('input-value-unknown');
+        expect(check(
+            { inputs: [{ value: 1000 }], outputs: [own(400), own(500)] },
+            { feeRate: 0 },
+        )).toBe('fee-rate-missing');
+    });
+
+    it('refuses outputs above inputs and handles values above Number precision exactly', () => {
+        expect(check({ inputs: [{ value: 800 }], outputs: [own(400), own(500)] }))
+            .toBe('outputs-exceed-inputs');
+        expect(check({
+            inputs: [{ value: '9007199254742000' }],
+            outputs: [own(400), own(500), own('9007199254741000')],
+        })).toBeNull();
     });
 });
 

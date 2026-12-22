@@ -29,7 +29,10 @@
 //     the wallet.
 //
 // The expected-output set is assembled the way composeForConfirm assembles it,
-// so a request that passes the confirm screen's check passes this one.
+// so a request that passes the confirm screen's check passes this one. That
+// includes transparent FILE compression: the encoder's report is verified by
+// the same carriedPayloadOf the confirm lane uses, then the checks read the
+// string and payload the PSBT really carries.
 // Read-only: it never changes the bytes, so a request that passes signs
 // exactly what it signed before.
 
@@ -37,8 +40,24 @@ import { assertNoTamper, buildExpectedOutputs, TamperDetectedError } from './con
 import { isChunkEncoding } from './nativeFeeLane.js';
 import { compiledPayloadByteLen } from './envelopeSelection.js';
 import { checkEnvelopeReveal, envelopeRevealRefusalMessage } from './envelopeRevealCheck.js';
+import { carriedPayloadOf } from './carriedPayload.js';
 
 const MISMATCH = 'The action encoded in the transaction does not match what you approved.';
+
+// The verified string and payload behind a compression report, or a typed refusal.
+function carriedOrRefuse(actionString, rawData, compression) {
+    if (!actionString) {
+        if (compression?.compressed === true) {
+            throw new TamperDetectedError(MISMATCH, { reason: 'unrequested-compression' });
+        }
+        return { actionString, rawData, compressed: false };
+    }
+    try {
+        return carriedPayloadOf(actionString, rawData, compression);
+    } catch {
+        throw new TamperDetectedError(MISMATCH, { reason: 'compression-mismatch' });
+    }
+}
 
 /**
  * Throw TamperDetectedError unless `encoded` is the transaction the wallet asked for.
@@ -60,12 +79,10 @@ export function assertBuiltActionMatchesIntent({
     if (!encoded || typeof encoded.psbt !== 'string' || encoded.psbt.length === 0) {
         throw new TamperDetectedError(MISMATCH, { reason: 'no-psbt' });
     }
-    // The confirm lane accepts a payload the encoder compressed only after
-    // checking the rewritten string against its own; this lane never asks for
-    // compression, so a report of one is an answer to a different request.
-    if (encoded.compression?.compressed === true) {
-        throw new TamperDetectedError(MISMATCH, { reason: 'unrequested-compression' });
-    }
+    // A bare payment carries no action string, so any compression report
+    // refuses there; an action's report is verified against its own string.
+    const carried = carriedOrRefuse(
+        bareNativePayment ? null : actionString, rawData ?? null, encoded.compression);
     const own = [...new Set([...(ownAddresses || [])].filter(Boolean).map(String))];
     const requested = Array.isArray(customOutputs) ? customOutputs : [];
 
@@ -74,6 +91,12 @@ export function assertBuiltActionMatchesIntent({
     // phase-1 expected set drops them all, exactly as composeForConfirm drops
     // its deferred outputs.
     const chunk = !bareNativePayment && isChunkEncoding(encoded.encoding);
+    // The carrier scripts hash the stored payload, so a chunk build reported
+    // compressed without those bytes cannot be checked; composeForConfirm
+    // refuses the same answer.
+    if (chunk && carried.compressed && carried.rawData === null) {
+        throw new TamperDetectedError(MISMATCH, { reason: 'compressed-payload-missing' });
+    }
     // The TAPROOT label alone makes a pair: the lane check admits TAPROOT only
     // because its reveal is checked below, so a label with no reveal is refused.
     const envelopePair = Boolean(encoded.revealPsbt || encoded.envelope || encoded.encoding === 'TAPROOT');
@@ -96,7 +119,10 @@ export function assertBuiltActionMatchesIntent({
         encoding: bareNativePayment ? null : encoded.encoding,
         payloadByteLen: bareNativePayment || !actionString
             ? undefined
-            : compiledPayloadByteLen(actionString, rawData ?? null, null),
+            : compiledPayloadByteLen(
+                carried.actionString,
+                carried.rawData ?? rawData ?? null,
+                carried.compressed ? encoded.compression : null),
     });
 
     assertNoTamper({
@@ -104,14 +130,16 @@ export function assertBuiltActionMatchesIntent({
         expected,
         ownAddresses: own,
         decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
-        actionString,
+        actionString: carried.actionString,
         // The raw string extractor, as the confirm lane uses for the wallet's
         // own actions; decodeActionFromPsbt is the co-signer policy decoder.
         decodeActionFromPsbt: (hex) => sdk.decoder.decodeActionStringFromPsbt(hex),
         psbt: encoded.psbt,
         carrierScripts: Array.isArray(encoded.carrierScripts) ? encoded.carrierScripts : [],
+        // The payload the wallet handed over, not the stored form: the decoder
+        // inflates a compressed push and compares it to these bytes.
         rawData: rawData ?? null,
-        rawDataCompressed: false,
+        rawDataCompressed: carried.compressed,
         network: sdk.config && sdk.config.network,
         verifyCarrierScripts: sdk.decoder?.verifyCarrierScripts,
         rawDataMatches: sdk.decoder?.rawDataMatches,
@@ -123,7 +151,9 @@ export function assertBuiltActionMatchesIntent({
             reveal: sdk.wallet.decomposePsbt(encoded.revealPsbt),
             envelope,
             ownAddresses: own,
-            actionString,
+            actionString: carried.actionString,
+            // The binding rule reads the composed string, as on the confirm lane.
+            approvedActionString: actionString,
             rawData: rawData ?? null,
             decodeRevealAction: () => sdk.decoder.decodeActionFromPsbt(encoded.revealPsbt),
             revealPsbt: encoded.revealPsbt,

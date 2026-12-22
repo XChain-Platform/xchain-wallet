@@ -30,6 +30,7 @@ import common from './common.js';
 import components from './components.js';
 import composeMessage from './composeMessage.js';
 import confirmStandard from './confirmStandard.js';
+import contacts from './contacts.js';
 import createOrder from './createOrder.js';
 import createWallet from './createWallet.js';
 import crossChainOrder from './crossChainOrder.js';
@@ -122,6 +123,7 @@ const ar = {
     ...components,
     ...composeMessage,
     ...confirmStandard,
+    ...contacts,
     ...createOrder,
     ...createWallet,
     ...crossChainOrder,

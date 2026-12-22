@@ -14,7 +14,7 @@
 // shape mockDeriveAddress produces, so a pasted string that merely mentions
 // the marker is rejected like any other non-address.
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { base58check, bech32, bech32m } from '@scure/base';
 import { sha256 } from '@noble/hashes/sha2';
 import {
@@ -25,6 +25,7 @@ import {
     addressValidationError,
 } from '../../../../packages/core/src/shared/utils/addressValidation.js';
 import { addressTypeHint } from '../../../../packages/core/src/shared/routes/AddAddressModal.jsx';
+import { assertValidDestination } from '../../../../packages/core/src/flows/sendToken.js';
 import {
     MOCK_ADDRESS_PREFIXES,
     isDevMockAddress,
@@ -127,6 +128,30 @@ describe('isValidAddressAnyNetwork', () => {
         for (const s of ['devmock', 'a devmock b', 'Devmock']) {
             expect(isValidAddressAnyNetwork(s), s).toBe(false);
         }
+    });
+});
+
+describe('production address validation', () => {
+    beforeEach(() => {
+        vi.stubEnv('DEV', false);
+        vi.stubEnv('PROD', true);
+    });
+
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('rejects dev placeholders but still accepts a real regtest address', () => {
+        const btcMock = mockDeriveAddress('bitcoin-regtest', 'p2wpkh', PUBKEY_HEX);
+        const dogeMock = mockDeriveAddress('dogecoin-mainnet', 'p2pkh', PUBKEY_HEX);
+        expect(isValidAddressForChain('1devmock', 'bitcoin', 'mainnet')).toBe(false);
+        expect(isValidAddressForChain(btcMock, 'bitcoin', 'regtest')).toBe(false);
+        expect(isValidAddressAnyNetwork(dogeMock)).toBe(false);
+        expect(isValidAddressForChain(REAL_BCRT, 'bitcoin', 'regtest')).toBe(true);
+    });
+
+    it('keeps the shared SEND destination guard fail closed', () => {
+        const registry = { get: () => ({ coin: 'bitcoin', networkKind: 'mainnet' }) };
+        expect(() => assertValidDestination('sendToken', '1devmock', registry, 'bitcoin-mainnet'))
+            .toThrow(/not a valid bitcoin mainnet address/);
     });
 });
 

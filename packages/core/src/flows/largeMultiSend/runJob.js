@@ -19,6 +19,9 @@ import {
 } from '../txInclusionProbe.js';
 import { sendBatchEncoderOptions } from '../sendBatchCapacity.js';
 import { assertSelfFundingBuild, assertSpendBound } from '../buildGuards/ownSpend.js';
+import { resolveDustThreshold } from '../../sdk/nativeFeePreflight.js';
+import { assertSignerCanRunJob, assertSignerCanSignCommit } from './signerLane.js';
+import { commitAdsStep, releaseAdsBookingScopes } from '../ads.js';
 import {
     abortError,
     assertNotAborted,
@@ -30,6 +33,7 @@ import {
 } from './encoderPacing.js';
 
 const MAX_FUNDING_OUTPUTS = 24;
+const TXID = /^[0-9a-f]{64}$/i;
 const CONFIRMATION_POLL_MS = 15_000;
 // Allow one 8,000-leg block four times the measured 45-minute 2,000-leg bound,
 // plus an hour for load, before a motionless processed tip needs attention.
@@ -179,6 +183,29 @@ async function report(onProgress, phase, data = {}) {
     if (typeof onProgress === 'function') await onProgress(phase, data);
 }
 
+function adsScope(ctx) {
+    return `largeMultiSend:${ctx.job.jobId}:transactions`;
+}
+
+async function bookTx(ctx, txid) {
+    if (!ctx.ads?.counts || typeof txid !== 'string' || !TXID.test(txid)) return;
+    try {
+        await commitAdsStep({
+            vault: ctx.ads.vault,
+            mainnet: true,
+            bookingScope: adsScope(ctx),
+            bookingKey: txid.toLowerCase(),
+        });
+    } catch (error) {
+        ctx.adsBookingFailed = true;
+        await report(ctx.onProgress, 'ads-commit-failed', {
+            jobId: ctx.job.jobId,
+            txid,
+            error: error && error.message ? String(error.message) : String(error),
+        });
+    }
+}
+
 function isInputsReservedRefusal(error) {
     const code = String(error?.code ?? error?.details?.code ?? '');
     if (code === 'INPUT_RESERVED' || code === 'DUPLICATE_TRANSACTION') return true;
@@ -226,11 +253,12 @@ async function relay(ctx, txHex, txid, { resend = false } = {}) {
     try {
         await ctx.sdk.encoder.broadcastTx(txHex);
     } catch (error) {
-        if (isAlreadyOnNetworkRejection(error)) return;
-        if (ctx.signal?.aborted) throw abortError(ctx.signal);
-        if (resend && await minedTx(ctx, txid)) return;
-        throw error;
+        if (!isAlreadyOnNetworkRejection(error)) {
+            if (ctx.signal?.aborted) throw abortError(ctx.signal);
+            if (!(resend && await minedTx(ctx, txid))) throw error;
+        }
     }
+    await bookTx(ctx, txid);
 }
 
 function cloneJob(job) {
@@ -536,6 +564,8 @@ async function ensureFunding(ctx) {
             expectedOutputs: request.customOutputs,
             ownAddress: ctx.source.address,
             label: 'large multi-send funding',
+            feeRate: rate,
+            dustAllowanceSats: resolveDustThreshold(ctx.sdk) ?? 0,
         });
         const signed = await sign(ctx, encoded.psbt);
         const outputs = matchFundingOutputs(
@@ -658,6 +688,8 @@ async function applyReconciliation(ctx) {
         if (verdict === 'done' && batch.state === 'signed') {
             // On chain is not landed: the run loop still waits for the
             // indexer verdict before the batch may read confirmed.
+            await bookTx(ctx, batch.commitTxid);
+            await bookTx(ctx, batch.txid ?? batch.txids?.at(-1));
             await patchBatch(ctx, batch.index, { state: 'broadcast' });
             assertNotAborted(ctx.signal);
         } else if (verdict === 'stop') {
@@ -844,6 +876,7 @@ async function composeAndSign(ctx, batch) {
     const planned = encoded;
     if (!await stopUnless(ctx, batch, () => assertPlannedAction(ctx, batch, planned))) return null;
 
+    if (ctx.job.carrier !== 'envelope') assertSignerCanSignCommit(ctx.signer, encoded.encoding);
     commit ??= await sign(ctx, encoded.psbt);
     let carrier = commit;
     if (encoded.revealPsbt) {
@@ -1262,7 +1295,7 @@ async function composeAndSignChunkReveal(ctx, batch) {
  */
 export async function runJob({
     job, store, reconcile, estimateFee, signer, sdk, onProgress, signal, encoderPacer,
-    confirmationPolicy: policyOverrides,
+    confirmationPolicy: policyOverrides, ads,
 }) {
     if (!job || !Array.isArray(job.batches)) throw new TypeError('runJob: invalid job');
     if (typeof reconcile !== 'function') throw new TypeError('runJob: reconcile is required');
@@ -1275,6 +1308,7 @@ export async function runJob({
     }
 
     const current = await readJob(store, job);
+    assertSignerCanRunJob(signer, current);
     // Every encoder request the job makes, reconcile reads included, draws on one
     // budget. Reads that have their own retry or timeout (reconcile, the funding
     // poll) get one attempt each and leave the wait to their caller.
@@ -1290,6 +1324,7 @@ export async function runJob({
         readIndexerTip: indexerTipReader(pacedSdk),
         readTxStatus: txStatusReader(pacedSdk),
         policy: confirmationPolicy(policyOverrides),
+        ads, adsBookingFailed: false,
     };
     assertNotAborted(signal);
     const reconciled = await applyReconciliation(ctx);
@@ -1327,6 +1362,14 @@ export async function runJob({
         if (settled.state === 'failed' || settled.state === 'needs-attention') {
             return { status: settled.state, job: ctx.job };
         }
+    }
+    if (!ctx.adsBookingFailed && ctx.ads?.counts) {
+        try {
+            await releaseAdsBookingScopes({
+                vault: ctx.ads.vault,
+                prefix: `largeMultiSend:${ctx.job.jobId}:`,
+            });
+        } catch { /* stale keys preserve retry idempotence */ }
     }
     await report(onProgress, 'complete', { jobId: ctx.job.jobId });
     return { status: 'complete', job: ctx.job };

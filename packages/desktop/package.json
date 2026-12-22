@@ -19,8 +19,8 @@
         "start": "pnpm run build:renderer && electron .",
         "build:renderer": "vite build",
         "build": "pnpm run build:renderer",
-        "dist": "pnpm run build:renderer && electron-builder --config ./electron-builder.config.cjs",
-        "dist:unpacked": "pnpm run build:renderer && electron-builder --config ./electron-builder.config.cjs --dir",
+        "dist": "pnpm run build:renderer && electron-builder --config ./electron-builder.config.cjs --publish never",
+        "dist:unpacked": "pnpm run build:renderer && electron-builder --config ./electron-builder.config.cjs --publish never --dir",
         "reproduce": "bash scripts/reproduce.sh"
     },
     "dependencies": {

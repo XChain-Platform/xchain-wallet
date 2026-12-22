@@ -53,6 +53,14 @@ describe('request links', () => {
         }
     });
 
+    it('rejects a bare fragment marker on either delivery target', () => {
+        for (const target of ['return', 'callback']) {
+            const envelope = validEnvelope({ [target]: `https://request.example/${target}#` });
+            if (target === 'callback') delete envelope.return;
+            expect(inspectRequestLink(encode(envelope), { now: vectors.now }).status).toBe('invalid');
+        }
+    });
+
     it('routes a valid request before the general URI parser', () => {
         const intent = parseXchainUri(encode(validEnvelope()), { now: vectors.now });
         expect(intent.kind).toBe('request');

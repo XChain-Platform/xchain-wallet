@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest';
+import { faithfulDecoder } from '../../helpers/atomicBuild/faithfulBuild.js';
 import {
     applyPendingBalanceDeltas,
     walletBalances,
@@ -86,10 +87,11 @@ describe('pending send balance projection', () => {
             },
             wallets: { get: async () => ({ importedKeys: [] }) },
         };
+        // A token SEND pays its carrier and change; the fee is the debit.
         const decomposed = {
             inputs: [{ value: '100000' }],
             outputs: [
-                { address: 'bcrt1qrecipient', value: '20000' },
+                { address: null, scriptPubKeyHex: '6a0458434e48', scriptType: 'nulldata', value: '0' },
                 { address: CHANGE, value: '79000' },
             ],
         };
@@ -102,6 +104,7 @@ describe('pending send balance projection', () => {
                 broadcastTx: async () => ({}),
             },
             wallet: { decomposePsbt: () => decomposed },
+            decoder: faithfulDecoder(() => 'SEND|0|PEPE|1|dest'),
         };
         const signer = {
             kind: 'software',
@@ -151,7 +154,7 @@ describe('pending send balance projection', () => {
             return {
                 inputs: [{ value: '100000' }],
                 outputs: [
-                    { address: 'bcrt1qrecipient', value: '20000' },
+                    { address: null, scriptPubKeyHex: '6a0458434e48', scriptType: 'nulldata', value: '0' },
                     { address: CHANGE, value: '79000' },
                 ],
             };
@@ -165,6 +168,7 @@ describe('pending send balance projection', () => {
                 broadcastTx: async () => ({}),
             },
             wallet: { decomposePsbt },
+            decoder: faithfulDecoder(() => 'SEND|0|PEPE|1|dest'),
         };
         const signer = {
             kind: 'ledger',

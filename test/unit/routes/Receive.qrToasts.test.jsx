@@ -28,7 +28,7 @@ vi.mock('../../../packages/core/src/shared/components/ToastHost.jsx', () => ({
 
 vi.mock('../../../packages/core/src/shared/hooks/useFiatRate.js', async (importOriginal) => ({
     ...(await importOriginal()),
-    useFiatRate: () => ({ rate: 50000, fiatCurrency: 'USD' }),
+    useFiatRate: () => ({ rate: 50000, chainCoin: 'bitcoin', fiatCurrency: 'USD' }),
 }));
 
 // jsdom has no canvas, so the real encoder cannot draw the QR; a fixed PNG

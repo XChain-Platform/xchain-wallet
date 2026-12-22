@@ -38,6 +38,11 @@ import { satsResponseAmount } from './amountValidation.js';
 import { nativeFeeOutputOf } from '../flows/nativeFeeLane.js';
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/preflightCopy.js';
+import {
+    NATIVE_FEE_SAFETY_REFUSAL,
+    nativeFeeSafetyError,
+    nativeFeeSafetyLimitFor,
+} from './feeSafety/limits.js';
 
 // Consensus fee destinations copied from the SDK coin registry. The remote quote may
 // confirm this address, but it never chooses it. Selecting by the SDK's local chain identity
@@ -156,6 +161,9 @@ export function nativeFeeErrorMessage(
         return 'The network could not estimate the gas this contract call needs, so it quoted only '
             + 'the base fee. Paying that could run the call out of gas and lose the fee, so nothing '
             + 'was signed or sent. Try again in a moment.';
+    }
+    if (/^native protocol fee quote \d+ sats exceeds wallet safety limit \d+ sats$/.test(detail || '')) {
+        return NATIVE_FEE_SAFETY_REFUSAL;
     }
     // The USER-ORACLE verdicts have to be read before the price heuristic below,
     // because they are the one family that contains the words the heuristic looks
@@ -425,6 +433,13 @@ export async function applyNativeFeePreflight({ sdk, actionData, encoderOpts = {
     // only a minimum payment. Raise a small quote to the relay floor and carry both amounts so
     // approval-time re-quoting can distinguish necessary dust rounding from an accidental overpay.
     const quotedFeeSats = quotedFeeSatsOf(quote);
+    const safetyLimitSats = nativeFeeSafetyLimitFor(sdk, actionData);
+    if (safetyLimitSats !== null && quotedFeeSats > safetyLimitSats) {
+        throw new NativeFeeForfeitError({
+            reason: 'invalid',
+            quote: { ...quote, error: nativeFeeSafetyError(quotedFeeSats, safetyLimitSats) },
+        });
+    }
     const dustThreshold = resolveDustThreshold(sdk);
     // Refuse to size a positive fee against an unknown floor; guessing Bitcoin's 546 would pad a
     // Dogecoin or Litecoin fee to an output the node rejects. A zero quote builds no output.

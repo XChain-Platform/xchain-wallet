@@ -303,6 +303,7 @@ const messages = {
     "screen.submitFailureMessage.composedFeeRate": "The network service won't build this transaction above {rate} sat/vB (counted the way miners count it). Pick {rate} sat/vB or lower, or try again later.",
     "screen.submitFailureMessage.networkFeeTooLow": "The network rejected this transaction because its fee is too low.",
     "screen.submitFailureMessage.reviewForm": "{message} Review the form and try again.",
+    "screen.submitFailureMessage.signedFeeRate": "The second transaction for this action would pay less than the fee rate you chose. Nothing was sent. Choose another fee rate or try again.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "Signed. Not broadcast yet.",
     "screen.submitFailureMessage.signingCancelled": "Signing was cancelled. Nothing was signed. Review the details and try again when you are ready.",
     "screen.submitFailureMessage.unreadableNestedVersion": "A {action} step in this batch has no readable version. Check the VERSION value in that step's parameters.",

@@ -23,6 +23,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulRegistry } from '../../helpers/atomicBuild/faithfulBuild.js';
 import { listPendingCommits } from '../../../packages/core/src/shared/utils/envelopeRecoveryMemory.js';
 
 const ENVELOPE = {
@@ -53,17 +54,15 @@ function harness({ withReveal = true, revealSignThrows = false, revealBroadcastT
         createTx: vi.fn(async () => ({
             psbt: '70736274ff',
             encoding: 'TAPROOT',
-            ...(withReveal ? { revealPsbt: '70736274ff', envelope: ENVELOPE } : {}),
+            ...(withReveal ? { revealPsbt: '70736274ee', envelope: ENVELOPE } : {}),
         })),
         broadcastTx,
         spendP2sh: vi.fn(async () => ({ psbt: '70736274ff' })),
     };
-    const sdkRegistry = {
-        get: () => ({
+    const sdkRegistry = faithfulRegistry({
             encoder,
             actions: { createAction: () => ({ actionString: 'FILE|0|a.txt|text/plain', action: 'FILE', version: 0 }) },
-        }),
-    };
+    });
     return { sdkRegistry, signPsbt, broadcastTx, trace };
 }
 
@@ -72,7 +71,7 @@ const call = ({ sdkRegistry, signPsbt }) => submitWithSigner({
     chainId: 'BTC',
     chainRegistry: { get: () => ({}) },
     actionData: { action: 'FILE', params: {} },
-    encoderOpts: { pubkey: '03abc', rawData: 'x' },
+    encoderOpts: { pubkey: '03abc', sourceAddress: 'bcrt1qsource', change: 'bcrt1qsource', rawData: 'x' },
     signer: { signPsbt },
     signingPaths: [{ inputIndex: 0, path: "m/86'/0'/0'/0/3" }],
 });

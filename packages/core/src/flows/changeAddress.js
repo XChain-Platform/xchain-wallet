@@ -55,7 +55,7 @@ const isHdSource = (source) => source === 'hd' || isDeviceAddressSource(source);
  * device record without a signer id cannot be tied to a device and fails the
  * check.
  */
-function signerOwnsSource(signer, sourceRecord) {
+export function signerOwnsSource(signer, sourceRecord) {
     let source;
     try {
         source = addressSourceForSignerKind(signer.kind);

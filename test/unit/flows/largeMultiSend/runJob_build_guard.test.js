@@ -29,13 +29,17 @@ const ATTACKER = { address: 'bcrt1qattacker', value: 900000, scriptType: 'p2wpkh
 const DATA_OUTPUT = { address: null, value: 0, scriptPubKeyHex: '6a0c53454e447c317c544f4b454e', scriptType: 'unknown' };
 
 // Fake encoder whose answers are recorded as the decompositions the SDK would return.
-function fakeCreateTx(decoded, { fundingExtra, batchExtraOutput, batchExtraInput }) {
+function fakeCreateTx(decoded, {
+    fundingExtra, fundingNoChange, batchExtraOutput, batchExtraInput,
+}) {
     return vi.fn(async (request) => {
         if (request.customOutputs) {
             const outputs = request.customOutputs.map((output, vout) => ({ ...output, vout }));
+            const change = { address: SOURCE.address, value: 3790, vout: outputs.length };
+            const fundingOutputs = fundingNoChange ? outputs : [...outputs, change];
             decoded.set('funding-psbt', {
-                inputs: [{ prevTxHash: 'aa'.repeat(32), prevTxIndex: 0 }],
-                outputs: fundingExtra ? [...outputs, ATTACKER] : outputs,
+                inputs: [{ prevTxHash: 'aa'.repeat(32), prevTxIndex: 0, value: 5000 }],
+                outputs: fundingExtra ? [...fundingOutputs, ATTACKER] : fundingOutputs,
             });
             return { psbt: 'funding-psbt', outputs };
         }
@@ -55,9 +59,13 @@ function fakeCreateTx(decoded, { fundingExtra, batchExtraOutput, batchExtraInput
     });
 }
 
-function harness({ fundingExtra = false, batchExtraOutput = false, batchExtraInput = false } = {}) {
+function harness({
+    fundingExtra = false, fundingNoChange = false, batchExtraOutput = false, batchExtraInput = false,
+} = {}) {
     const decoded = new Map();
-    const createTx = fakeCreateTx(decoded, { fundingExtra, batchExtraOutput, batchExtraInput });
+    const createTx = fakeCreateTx(decoded, {
+        fundingExtra, fundingNoChange, batchExtraOutput, batchExtraInput,
+    });
     const broadcasts = [];
     const sdk = {
         getTransaction: vi.fn(async (txid) => ({
@@ -80,6 +88,7 @@ function harness({ fundingExtra = false, batchExtraOutput = false, batchExtraInp
         config: { network: 'regtest' },
     };
     const signer = {
+        kind: 'software',
         signPsbt: vi.fn(async ({ psbtHex }) => ({
             txHex: `signed-${psbtHex}`,
             txid: psbtHex === 'funding-psbt' ? 'ab'.repeat(32) : 'cd'.repeat(32),
@@ -116,6 +125,16 @@ describe('runJob binds each encoder answer before signing', () => {
         const h = harness({ fundingExtra: true });
         const outcome = await runJob(h.options).then((result) => result, (error) => error);
         expect(outcome).toMatchObject({ name: 'TamperDetectedError' });
+        expect(signed(h)).toEqual([]);
+        expect(h.broadcasts).toEqual([]);
+    });
+
+    it('refuses a funding split that omits change before the signer sees it', async () => {
+        const h = harness({ fundingNoChange: true });
+        await expect(runJob(h.options)).rejects.toMatchObject({
+            name: 'TamperDetectedError',
+            details: expect.objectContaining({ reason: 'fee-over-ceiling' }),
+        });
         expect(signed(h)).toEqual([]);
         expect(h.broadcasts).toEqual([]);
     });

@@ -34,6 +34,11 @@ function parentTransaction(change = 8_000, changeScript = CHANGE_SCRIPT, parentI
 }
 
 function harness({
+    chainId = CHAIN,
+    coin = 'bitcoin',
+    networkKind = 'regtest',
+    feeStrategy = { rbfSupported: true },
+    getFeeTiers,
     change = 8_000,
     changeAddress = SOURCE,
     changeScript = CHANGE_SCRIPT,
@@ -60,8 +65,8 @@ function harness({
     };
     const rows = new Map([['pending-parent', {
         id: 'pending-parent',
-        chain: 'bitcoin',
-        network: 'regtest',
+        chain: coin,
+        network: networkKind,
         fromAddress: SOURCE,
         toAddress: null,
         action: 'ISSUE',
@@ -114,6 +119,7 @@ function harness({
         };
     });
     const sdk = {
+        ...(getFeeTiers ? { getFeeTiers } : {}),
         encoder: {
             createTx,
             broadcastTx,
@@ -130,8 +136,8 @@ function harness({
         addresses: { list: vi.fn(async () => [{
             id: 'address-1',
             accountId: 'account-1',
-            chain: 'bitcoin',
-            network: 'regtest',
+            chain: coin,
+            network: networkKind,
             address: SOURCE,
             publicKey: '02'.padEnd(66, '1'),
             derivationPath: "m/84'/1'/0'/0/0",
@@ -149,21 +155,21 @@ function harness({
                 return true;
             }),
         },
-        settings: { get: vi.fn(async () => ({ activeNetwork: 'regtest' })) },
+        settings: { get: vi.fn(async () => ({ activeNetwork: networkKind })) },
     };
     const descriptor = {
-        id: CHAIN,
-        coin: 'bitcoin',
-        networkKind: 'regtest',
+        id: chainId,
+        coin,
+        networkKind,
         displayName: 'Bitcoin Regtest',
         addressTypes: ['p2pkh', 'p2wpkh'],
-        feeStrategy: { rbfSupported: true },
+        feeStrategy,
     };
     const host = createBackgroundHost({
         vault,
         chainRegistry: {
-            get: (id) => (id === CHAIN ? descriptor : null),
-            chainIdFor: () => CHAIN,
+            get: (id) => (id === chainId ? descriptor : null),
+            chainIdFor: () => chainId,
         },
         sdkRegistry: { get: () => sdk },
         signerPool: { get: () => ({ signPsbt }), has: () => true },
@@ -173,7 +179,7 @@ function harness({
     });
     const call = (request = {}) => host.handle({
         type: 'tx.cpfp',
-        request: { chainId: CHAIN, walletId: WALLET, txid: parentTxid, feeRate: 10, ...request },
+        request: { chainId, walletId: WALLET, txid: parentTxid, feeRate: 10, ...request },
     });
     return {
         call, rows, put, createTx, broadcastTx, signPsbt, parentTxid,
@@ -342,5 +348,45 @@ describe('tx.cpfp background route', () => {
             { inputIndex: 0, path: "m/84'/1'/0'/1/7" },
             { inputIndex: 1, path: "m/84'/1'/0'/1/7" },
         ]);
+    });
+
+    it('keeps legacy DOGE bytes below the gate and applies descriptor parity above it', async () => {
+        const options = {
+            coin: 'dogecoin',
+            change: 20_000,
+            feeStrategy: { unit: 'sats-per-kbyte', rbfSupported: false },
+            getFeeTiers: vi.fn(async () => ({ high: 10 })),
+        };
+        const legacy = harness({
+            ...options, chainId: 'dogecoin-mainnet', networkKind: 'mainnet',
+        });
+        const active = harness({
+            ...options, chainId: 'dogecoin-regtest', networkKind: 'regtest',
+        });
+
+        const legacyPreview = await legacy.call({ preview: true, feeRate: undefined });
+        const activePreview = await active.call({ preview: true, feeRate: undefined });
+        const explicitPreview = await harness({
+            ...options, chainId: 'dogecoin-regtest', networkKind: 'regtest',
+        }).call({ preview: true, feeRate: 10 });
+        expect(activePreview, JSON.stringify(activePreview.error)).toMatchObject({ ok: true });
+        expect(legacyPreview, JSON.stringify(legacyPreview.error)).toMatchObject({ ok: true });
+        // Encoder tiers are per vbyte, so only the legacy path divides them by 1,000.
+        expect(Number(activePreview.result.feeIncrease))
+            .toBeGreaterThan(Number(legacyPreview.result.feeIncrease) * 100);
+        expect(explicitPreview.result.feeIncrease).toBe(activePreview.result.feeIncrease);
+
+        await legacy.call({ feeRate: undefined });
+        await active.call({ feeRate: undefined });
+        const legacyPsbt = bitcoin.Psbt.fromHex(legacy.signPsbt.mock.calls[0][0].psbtHex, {
+            network: bitcoin.networks.regtest,
+        });
+        const activePsbt = bitcoin.Psbt.fromHex(active.signPsbt.mock.calls[0][0].psbtHex, {
+            network: bitcoin.networks.regtest,
+        });
+        expect(legacyPsbt.txInputs[0].sequence).toBe(0xfffffffd);
+        expect(activePsbt.txInputs[0].sequence).toBe(0xffffffff);
+        expect([...legacy.rows.values()].at(-1).rbf).toBe(true);
+        expect([...active.rows.values()].at(-1).rbf).toBe(false);
     });
 });

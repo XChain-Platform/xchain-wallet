@@ -60,7 +60,7 @@ import { XChainSDK } from './background/sdkStatic.js';
 import { preflightAmountModules } from './background/sdkStatic.js';
 import {
     SIGNING_SECRET_SESSION_KEY,
-    loadSigningCredentials,
+    rehydrateSignerPoolFromSession,
 } from './background/signingSecretSession.js';
 import { attachPanicStateListener, initPanicModePersistence } from './background/panicModeStorage.js';
 import { isTrustedExtensionSender } from './bridge/publicSurface.js';
@@ -425,33 +425,22 @@ async function buildHost() {
     }
     if (epoch !== hostEpoch) return abandonBuild();
 
-    // Re-populate the SignerPool after a service-worker restart. On the
-    // normal unlock path the pre-host handler already filled the pool while
-    // the password was in scope, so this only fires when Chrome killed and
-    // restarted the worker mid-session (the pool is module state and didn't
-    // survive). The master key can't decrypt seeds, so we use the password
-    // cached in the signing-secret session slot. Best-effort: a failure just
-    // leaves the per-op password prompt as the fallback.
-    //
-    // `cached.bip39Passphrase` is empty for anything this build wrote, because
-    // a passphrase wallet re-pools from the password alone once its record
-    // holds the encrypted 25th word. It is non-empty only for a session that
-    // was unlocked on the previous build and has not locked since, which is
-    // the one case where passing it through is what keeps signing alive.
+    // Re-populate the SignerPool after a service-worker restart. Current slots
+    // hold per-wallet derived keys. A legacy password slot is accepted once,
+    // replaced immediately with derived keys, and never written again.
     if (pool.size() === 0) {
+        const signingBackend = new ChromeSessionBackend({ key: SIGNING_SECRET_SESSION_KEY });
         try {
-            const cached = await loadSigningCredentials(
-                new ChromeSessionBackend({ key: SIGNING_SECRET_SESSION_KEY }),
-            );
-            if (cached) {
-                await pool.populate({
-                    vault: buildVault,
-                    password: cached.password,
-                    bip39Passphrase: cached.bip39Passphrase,
-                    chainRegistry,
-                    sdkRegistry,
-                });
-            }
+            await rehydrateSignerPoolFromSession({
+                pool,
+                vault: buildVault,
+                chainRegistry,
+                sdkRegistry,
+                sessionBackend,
+                metaBackend: new ChromeMetaBackend(),
+                signingBackend,
+                isCurrent: () => epoch === hostEpoch,
+            });
         } catch (err) {
             console.error('[xchain] SignerPool rehydrate failed:', err);
         }
@@ -470,8 +459,7 @@ async function buildHost() {
         chainRegistry,
         sdkRegistry,
         signerPool,
-        // A password change re-seals the vault and must move the cached
-        // session key and signing password with it (vaultKeyring.js).
+        // A password change re-seals the vault and refreshes its session keys.
         vaultKeyring: createVaultKeyring({
             metaBackend: new ChromeMetaBackend(),
             sessionBackend: new ChromeSessionBackend(),
@@ -546,7 +534,7 @@ async function buildHost() {
     // hard-gates on settings.privacy.priceDataEnabled + notifications.priceAlerts
     // and makes zero network calls when no alert is armed.
     if (!priceAlertWatcher && typeof globalThis.fetch === 'function') {
-        const priceOracle = flowsLib.createPriceOracle({ fetch: globalThis.fetch.bind(globalThis) });
+        const priceOracle = flowsLib.createPriceOracle({ fetch: globalThis.fetch.bind(globalThis), allowLowPrices: true });
         // Token-ticker alerts need the token price source; a core build without
         // the export leaves the watcher on native prices only. The privacy
         // setting is read once per poll so the lookup sees the live value.

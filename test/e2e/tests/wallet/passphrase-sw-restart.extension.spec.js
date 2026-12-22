@@ -184,9 +184,13 @@ test.describe('a stored-passphrase wallet survives an MV3 worker eviction (§15.
                         + 'passphrase in session storage alongside the password, and no shipped '
                         + 'caller writes that shape any more')
                         .toBe(false);
-                    expect(slot === PASSWORD,
-                        'the slot does not hold the wallet password alone')
-                        .toBe(true);
+                    expect(JSON.parse(slot)).toMatchObject({ v: 2, keys: {} });
+                    expect(slot.includes(PASSWORD),
+                        'the wallet password is present in the signing session slot')
+                        .toBe(false);
+                    expect(slot.includes(PASSPHRASE),
+                        'the passphrase is present in the signing session slot')
+                        .toBe(false);
                 });
 
             await test.step('EVICT: the worker is stamped, then really terminated', async () => {
@@ -308,9 +312,10 @@ test.describe('a stored-passphrase wallet survives an MV3 worker eviction (§15.
                 expect(slot.includes(PASSPHRASE),
                     'the passphrase is present in the signing-secret session slot')
                     .toBe(false);
-                expect(slot === PASSWORD,
-                    'the slot does not hold the wallet password alone after the restart')
-                    .toBe(true);
+                expect(JSON.parse(slot)).toMatchObject({ v: 2, keys: {} });
+                expect(slot.includes(PASSWORD),
+                    'the wallet password is present after the restart')
+                    .toBe(false);
             });
         });
 });

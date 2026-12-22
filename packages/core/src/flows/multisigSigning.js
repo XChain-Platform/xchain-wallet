@@ -42,6 +42,7 @@ import { assembleMultisigTx } from './multisigSpend.js';
 import { assertMultisigTransactionBinding, findMatchingMultisigConfig } from './multisigTransactionBinding.js';
 import { isAlreadyOnNetworkRejection } from './broadcastPermanence.js';
 import { commitAdsStepWithBooking, isAdsCountedSend } from './ads.js';
+import { ADS_DELIVERY_BOOKING_SCOPE } from './adsDelivery.js';
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/multisig.js';
 
@@ -728,6 +729,13 @@ async function bookMultisigBroadcastAds({ vault, chainRegistry, session }) {
             vault,
             donationIncluded: false,
             mainnet,
+            // The signed-bytes routes deliver the same transaction under this
+            // key. It is read from the bytes because the recorded txid is
+            // stored as supplied and an already-known reply never checks it.
+            ...(mainnet ? {
+                bookingScope: ADS_DELIVERY_BOOKING_SCOPE,
+                bookingKey: rawTxid(session.finalizedTxHex),
+            } : {}),
         });
     } catch {
         // ADS accounting cannot turn a landed multisig transaction into a failure.

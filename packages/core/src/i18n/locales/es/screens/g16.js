@@ -303,6 +303,7 @@ const messages = {
     'screen.submitFailureMessage.composedFeeRate': 'El servicio de red no creará esta transacción por encima de {rate} sat/vB (según el cálculo de los mineros). Elige {rate} sat/vB o menos, o inténtalo de nuevo más tarde.',
     'screen.submitFailureMessage.networkFeeTooLow': 'La red rechazó esta transacción porque su comisión es demasiado baja.',
     'screen.submitFailureMessage.reviewForm': '{message} Revisa el formulario e inténtalo de nuevo.',
+    'screen.submitFailureMessage.signedFeeRate': 'La segunda transacción de esta acción pagaría menos que la tarifa que elegiste. No se envió nada. Elige otra tarifa o inténtalo de nuevo.',
     'screen.submitFailureMessage.signedNotBroadcastTitle': 'Firmada. Aún no se ha transmitido.',
     'screen.submitFailureMessage.signingCancelled': 'Se canceló la firma. No se firmó nada. Revisa los detalles e inténtalo de nuevo cuando estés listo.',
     'screen.submitFailureMessage.unreadableNestedVersion': 'Un paso {action} de este lote no tiene una versión legible. Comprueba el valor VERSION en los parámetros de ese paso.',

@@ -38,7 +38,9 @@ const DOGE_REGISTRY = {
 
 describe('exact signed and safety amount math', () => {
     it('rounds fiat conversion half up without losing a satoshi', () => {
-        expect(fiatToCoin('29.91', { rate: 25523.20 })).toBe('0.00117188');
+        expect(fiatToCoin('29.91', {
+            rate: 25523.20, chainCoin: 'bitcoin', fiatCurrency: 'USD',
+        })).toBe('0.00117188');
     });
 
     it('compares send risk amounts and thresholds above the safe integer limit', () => {

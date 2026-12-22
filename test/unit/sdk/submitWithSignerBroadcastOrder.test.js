@@ -23,6 +23,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulRegistry } from '../../helpers/atomicBuild/faithfulBuild.js';
 
 // A commit with one data leg and a reveal that spends it, as decomposePsbt reads them
 const revealLegs = (commitTxid, encoding) => {
@@ -38,12 +39,10 @@ function harness({ progressDelayMs = 0, progressThrows = false } = {}) {
         broadcastTx: vi.fn(async () => { trace.push('broadcast'); return {}; }),
         spendP2sh: vi.fn(async () => ({ psbt: '70736274ff' })),
     };
-    const sdkRegistry = {
-        get: () => ({
+    const sdkRegistry = faithfulRegistry({
             encoder,
             actions: { createAction: () => ({ actionString: 'FILE|0|a.txt|text/plain', action: 'FILE', version: 0 }) },
-        }),
-    };
+    });
     // Stands in for submitAction's composedOnProgress: async, and the durable put
     // only lands after an await - which is precisely why firing it unawaited raced.
     const onProgress = vi.fn(async (phase) => {
@@ -116,11 +115,11 @@ describe('submitWithSigner reads an already-on-network answer as delivery', () =
             signPsbt: vi.fn(async ({ psbtHex }) => ({ txHex: `TX(${psbtHex})`, txid: `txid-${psbtHex}` })),
         };
         const args = {
-            sdkRegistry: { get: () => ({
+            sdkRegistry: faithfulRegistry({
                 encoder,
                 actions: { createAction: () => ({ actionString: 'DEPLOY|0|x|1', action: 'DEPLOY', version: 0 }) },
                 wallet: { decomposePsbt: () => revealLegs('txid-PHASE1', encoding) },
-            }) },
+            }),
             chainId: 'litecoin-regtest',
             chainRegistry: { get: () => ({ id: 'litecoin-regtest', coin: 'litecoin' }) },
             actionData: { action: 'DEPLOY', params: { VERSION: '0', CODE: 'x', GAS_LIMIT: '1' } },

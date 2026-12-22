@@ -308,6 +308,7 @@ const messages = {
     "screen.submitFailureMessage.composedFeeRate": "لن تنشئ خدمة الشبكة هذه المعاملة بمعدل أعلى من {rate} سات/بايت افتراضي (محسوب بالطريقة التي يحسب بها المعدنون). اختر {rate} سات/بايت افتراضي أو أقل، أو حاول مرة أخرى لاحقا.",
     "screen.submitFailureMessage.networkFeeTooLow": "رفضت الشبكة هذه المعاملة لأن رسومها منخفضة جدا.",
     "screen.submitFailureMessage.reviewForm": "{message} راجع النموذج وحاول مجددا.",
+    "screen.submitFailureMessage.signedFeeRate": "ستدفع المعاملة الثانية لهذا الإجراء أقل من معدل الرسوم الذي اخترته. لم يتم إرسال أي شيء. اختر معدل رسوم آخر أو حاول مرة أخرى.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "تم التوقيع. لم يتم البث بعد.",
     "screen.submitFailureMessage.signingCancelled": "ألغي التوقيع. لم يوقع شيء. راجع التفاصيل وحاول مجددا عندما تكون جاهزا.",
     "screen.submitFailureMessage.unreadableNestedVersion": "توجد خطوة {action} في هذه الدفعة بلا إصدار قابل للقراءة. تحقق من قيمة VERSION في معاملات تلك الخطوة.",

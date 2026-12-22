@@ -17,7 +17,10 @@
 // to the encoder's caller-address default, with the same reuse.
 
 import { describe, it, expect, vi } from 'vitest';
+import bitcoin from 'bitcoinjs-lib';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
+import { signedTxFor } from '../../helpers/signedTx.js';
 
 // A commit with one data leg and a reveal that spends it, as decomposePsbt reads them
 const revealLegs = (commitTxid, encoding) => {
@@ -29,24 +32,57 @@ const revealLegs = (commitTxid, encoding) => {
 const SPENDER = 'bcrt1qspender';
 const ROTATED = 'bcrt1qrotatedinternal';
 
-function makeHarness({ encoderOpts, prebuiltPsbt, encoding = 'P2SH' }) {
+function revealFeeFixture({ outputValue = 9_000 } = {}) {
+    const outputScript = `0014${'22'.repeat(20)}`;
+    const txid = '11'.repeat(32);
+    const signed = signedTxFor({
+        inputs: [{ type: 'p2wpkh', value: 10_000, txid }],
+        outputs: [{ script: outputScript, value: outputValue }],
+    });
+    const psbt = new bitcoin.Psbt({ network: bitcoin.networks.regtest });
+    psbt.setVersion(2);
+    psbt.addInput({
+        hash: txid, index: 0, sequence: 0xfffffffd,
+        witnessUtxo: {
+            script: Buffer.from(signed.prevouts[0].scriptPubKeyHex, 'hex'),
+            value: 10_000,
+        },
+    });
+    psbt.addOutput({ script: Buffer.from(outputScript, 'hex'), value: outputValue });
+    const tx = bitcoin.Transaction.fromHex(signed.txHex);
+    return { psbt: psbt.toHex(), txHex: signed.txHex, txid: tx.getId() };
+}
+
+function makeHarness({
+    encoderOpts,
+    prebuiltPsbt,
+    encoding = 'P2SH',
+    chainId = 'litecoin-regtest',
+    descriptor = { id: chainId, coin: 'litecoin', feeStrategy: { rbfSupported: true } },
+    revealFixture,
+}) {
     const createTx = vi.fn(async () => ({ psbt: 'COMMIT', encoding }));
-    const spendP2sh = vi.fn(async () => ({ psbt: 'REVEAL' }));
+    const spendP2sh = vi.fn(async () => ({ psbt: revealFixture?.psbt || 'REVEAL' }));
+    const broadcastTx = vi.fn(async () => ({}));
     const sdk = {
-        encoder: { createTx, spendP2sh, broadcastTx: vi.fn(async () => ({})) },
+        encoder: { createTx, spendP2sh, broadcastTx },
         actions: { createAction: vi.fn(() => ({ actionString: 'DEPLOY|0|x|1', action: 'DEPLOY', version: 0 })) },
         wallet: { decomposePsbt: () => revealLegs('txid-COMMIT', encoding) },
     };
+    faithfulAtomicBuilds(sdk);
     const signer = {
         kind: 'software',
-        signPsbt: vi.fn(async ({ psbtHex }) => ({ txHex: `TX(${psbtHex})`, txid: `txid-${psbtHex}` })),
+        signPsbt: vi.fn(async ({ psbtHex }) => (psbtHex === revealFixture?.psbt
+            ? { txHex: revealFixture.txHex, txid: revealFixture.txid }
+            : { txHex: `TX(${psbtHex})`, txid: `txid-${psbtHex}` })),
     };
     return {
         spendP2sh,
+        broadcastTx,
         args: {
             sdkRegistry: { get: () => sdk },
-            chainRegistry: { get: () => ({ id: 'litecoin-regtest', coin: 'litecoin' }) },
-            chainId: 'litecoin-regtest',
+            chainRegistry: { get: () => descriptor },
+            chainId,
             actionData: { action: 'DEPLOY', params: { VERSION: '0', CODE: 'x', GAS_LIMIT: '1' } },
             encoderOpts,
             prebuiltPsbt,
@@ -126,6 +162,69 @@ describe('the prebuilt reveal is built with the commit compose-side opts', () =>
         });
         await submitWithSigner(h.args);
         expect(h.spendP2sh.mock.calls[0][0].rbf).toBe(true);
+    });
+
+    it('uses the carried RBF and fee policy above the gate', async () => {
+        const revealFixture = revealFeeFixture();
+        const h = makeHarness({
+            encoderOpts: { pubkey: 'pub', change: SPENDER, fee: 999, feePerKb: 20_000 },
+            prebuiltPsbt: envelope({
+                revealOpts: {
+                    change: ROTATED, rawData: null, rbf: true, fee: 123, feePerKb: 1_000,
+                },
+            }),
+            revealFixture,
+        });
+        await submitWithSigner(h.args);
+        expect(h.spendP2sh.mock.calls[0][0]).toMatchObject({
+            rbf: true, fee: 123, feePerKb: 1_000,
+        });
+    });
+
+    it('caps carried RBF and keeps a carried false value', async () => {
+        const unsupported = makeHarness({
+            encoderOpts: { pubkey: 'pub' },
+            prebuiltPsbt: envelope({ revealOpts: { change: ROTATED, rbf: true } }),
+            descriptor: { id: 'litecoin-regtest', coin: 'litecoin', feeStrategy: { rbfSupported: false } },
+        });
+        const disabled = makeHarness({
+            encoderOpts: { pubkey: 'pub', rbf: true },
+            prebuiltPsbt: envelope({ revealOpts: { change: ROTATED, rbf: false } }),
+        });
+        await submitWithSigner(unsupported.args);
+        await submitWithSigner(disabled.args);
+        expect(unsupported.spendP2sh.mock.calls[0][0].rbf).toBe(false);
+        expect(disabled.spendP2sh.mock.calls[0][0].rbf).toBe(false);
+    });
+
+    it('keeps the legacy submit-side policy below the gate', async () => {
+        const revealFixture = revealFeeFixture();
+        const h = makeHarness({
+            chainId: 'litecoin-mainnet',
+            descriptor: { id: 'litecoin-mainnet', coin: 'litecoin', feeStrategy: { rbfSupported: false } },
+            encoderOpts: { pubkey: 'pub', rbf: true, fee: 44, feePerKb: 1_000 },
+            prebuiltPsbt: envelope({
+                revealOpts: { change: ROTATED, rbf: false, fee: 88, feePerKb: 2_000 },
+            }),
+            revealFixture,
+        });
+        await submitWithSigner(h.args);
+        expect(h.spendP2sh.mock.calls[0][0]).toMatchObject({
+            rbf: true, fee: 44, feePerKb: 1_000,
+        });
+    });
+
+    it('refuses an underpriced signed reveal before either transaction broadcasts', async () => {
+        const revealFixture = revealFeeFixture();
+        const h = makeHarness({
+            encoderOpts: { pubkey: 'pub' },
+            prebuiltPsbt: envelope({
+                revealOpts: { change: ROTATED, feePerKb: 100_000 },
+            }),
+            revealFixture,
+        });
+        await expect(submitWithSigner(h.args)).rejects.toMatchObject({ name: 'SignedFeeRateError' });
+        expect(h.broadcastTx).not.toHaveBeenCalled();
     });
 
     // The atomic path builds both halves itself and has nothing to carry.
