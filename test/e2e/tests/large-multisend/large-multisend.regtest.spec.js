@@ -311,6 +311,13 @@ test.describe('large multi-send on regtest', () => {
             await expect(page.getByRole('dialog', { name: /^Confirm Large Send$/i })).toHaveCount(0);
             const done = main.getByText(/^Every batch is done\.$/);
             const stopped = main.getByRole('alert').filter({ hasText: 'Large Send Stopped' });
+            // Someone watching the job moves the pointer. Without that the wallet locks itself
+            // after 15 idle minutes, which one slow block plus the 5-minute coin hold can outlast.
+            let watched = 0;
+            const watching = setInterval(() => {
+                watched += 1;
+                page.mouse.move(200 + (watched % 2) * 10, 200).catch(() => {});
+            }, 60_000);
             try {
                 await expect(done.or(stopped), 'the resumed Large Send neither completed nor showed why it stopped')
                     .toBeVisible({ timeout: INDEXED_WAIT_MS });
@@ -320,6 +327,7 @@ test.describe('large multi-send on regtest', () => {
                 }
                 await expect(done).toBeVisible({ timeout: INDEXED_WAIT_MS });
             } finally {
+                clearInterval(watching);
                 console.log(`[large-send] terminal screen: ${await trace.ui()}`);
                 console.log(`[large-send] broadcast txids: ${trace.txids().join(' ') || 'none'}`);
                 for (const line of await indexerVerdicts(trace.txids(), readExplorer)) {
