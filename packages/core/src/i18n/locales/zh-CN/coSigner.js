@@ -84,6 +84,13 @@ const messages = {
     'coSigner.detail.recoveryKey': '恢复密钥',
     'coSigner.detail.activeHint': '每个请求都会在此等待您的批准；任何超出规则范围的请求都会被拒绝。',
     'coSigner.detail.offHint': '此账户已关闭。在您重新开启前，所有请求都会被拒绝。',
+    'coSigner.pause.title': '批准功能暂时停用',
+    'coSigner.pause.why': '此账户的滚动上限是新添加或刚更改的，首个完整时段的活动仍在记录中。{time}后即可恢复批准。在此之前，任何请求都无法批准，手动批准也不行。',
+    'coSigner.pause.beforeSave': '保存后，此代理的批准将暂停 {time}，以便记录首个完整时段。',
+    'coSigner.pause.minutes': '{count, plural, one {# 分钟} other {# 分钟}}',
+    'coSigner.pause.hours': '{count, plural, one {# 小时} other {# 小时}}',
+    'coSigner.pause.days': '{count, plural, one {# 天} other {# 天}}',
+    'coSigner.pause.pair': '{first} {second}',
 };
 
 export default messages;

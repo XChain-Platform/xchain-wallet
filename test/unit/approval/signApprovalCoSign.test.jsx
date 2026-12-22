@@ -13,7 +13,7 @@
 
 import React from 'react';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 
 vi.mock('../../../packages/core/src/shared/approval/index.js', () => ({
     listWallets: async () => [{ id: 'wallet-1', name: 'Wallet 1' }],
@@ -184,5 +184,40 @@ describe('SignApproval co-sign clock warning', () => {
         await screen.findByText(/Agent one/);
         expect(screen.queryByTestId('cosign-clock-details')).toBeNull();
         expect(alertText()).not.toContain('clock on this device');
+    });
+});
+
+describe('SignApproval while a rolling limit fills its first window', () => {
+    it('shows one note with the time left and no warning, and announces it on Approve', async () => {
+        messaging.parseCoSign.mockResolvedValue({
+            account: ACCOUNT,
+            decodeOk: true,
+            decodeReason: null,
+            action: 'SEND',
+            params: {},
+            amount: '5',
+            tick: 'JDOG',
+            destinations: [],
+            policyOk: false,
+            policyReason: 'WINDOW_HISTORY_PENDING',
+            windowReadyAt: Date.now() + 5 * 3600 * 1000,
+            needsConfirmation: false,
+            clockWarnings: [],
+        });
+        renderCoSign();
+
+        const note = await screen.findByTestId('cosign-paused');
+        expect(note.textContent).toContain('Approvals are paused for now');
+        expect(note.textContent).toContain('Approvals start again in 5 hours.');
+        expect(note.getAttribute('data-tone')).toBe('info');
+        expect(note.getAttribute('role')).toBe('status');
+        expect(alertText()).toBe('');
+        expect(document.body.textContent).not.toMatch(/outside the account policy|couldn't be read|WINDOW_/);
+
+        messaging.resolveApproval.mockClear();
+        fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+        await waitFor(() => expect(screen.getByTestId('cosign-paused').getAttribute('role')).toBe('alert'));
+        expect(screen.queryByTestId('confirm-blocked')).toBeNull();
+        expect(messaging.resolveApproval).not.toHaveBeenCalled();
     });
 });

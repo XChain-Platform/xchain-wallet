@@ -23,6 +23,8 @@
 
 import { validateCoSignerAccount, normalizeStoredPolicy } from '../schemas/coSignerAccount.js';
 import { withAccountLock } from '../cosigner/accountLock.js';
+import { WINDOW_STATE_VERSION } from '../cosigner/vaultWindowStore.js';
+import { restartedCoverageStart } from '../cosigner/windowCoverage.js';
 
 export class CoSignerAccountNotFoundError extends Error {
     constructor(id) {
@@ -76,8 +78,8 @@ async function applyUpdate(vault, id, patch, readNow) {
         }
     }
 
-    // Preserve provable coverage under the pre-edit duration; uncapped approvals were never recorded.
-    // Refuse a later widening until the stored history spans the new duration.
+    // Preserve provable coverage under the pre-edit duration, and refuse a later
+    // widening until the stored history spans the new duration.
     const next = { ...existing, updatedAt: new Date().toISOString() };
     const oldHours = existing.policy?.maxPerWindow?.hours;
     if (existing.window && typeof existing.window === 'object'
@@ -108,6 +110,19 @@ async function applyUpdate(vault, id, patch, readNow) {
         // Normalize through the same path createCoSignerAccount uses so the
         // stored shape (uppercase actions, arrays not Sets) stays identical.
         next.policy = normalizeStoredPolicy(patch.policy);
+    }
+
+    // Approvals made while uncapped are never recorded, so removing a cap or adding
+    // one back starts recorded history at this edit. The coverage check then refuses
+    // automatic approvals until one full window of recorded history exists.
+    const newHours = next.policy?.maxPerWindow?.hours;
+    const hadCap = Number.isFinite(oldHours) && oldHours > 0;
+    const hasCap = Number.isFinite(newHours) && newHours > 0;
+    if (hadCap !== hasCap && (existing.window || hasCap)) {
+        next.window = {
+            ...(existing.window ?? { version: WINDOW_STATE_VERSION, entries: [] }),
+            coverageStart: restartedCoverageStart(existing.window, readNow()),
+        };
     }
 
     if (patch.allowedOutputs !== undefined) {

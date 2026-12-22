@@ -47,9 +47,11 @@ import {
 import { TickerIcon } from '@xchain-wallet/core/shared/components/TickerIcon.jsx';
 import { OriginIdentity } from '@xchain-wallet/core/shared/components/OriginIdentity.jsx';
 import '@xchain-wallet/core/i18n/locales/en/confirmStandard.js';
+import '@xchain-wallet/core/i18n/locales/en/coSigner.js';
 import { psbtRefusalReason } from '@xchain-wallet/core/shared/components/PsbtConfirmScreen.jsx';
 import { describeUnreadableReason, isUnreadableActionReason } from '@xchain-wallet/core/shared/components/psbtDecodeReasons.js';
 import { describePolicyReason } from '@xchain-wallet/core/shared/components/coSignPolicyReasons.js';
+import { coSignPauseText } from '@xchain-wallet/core/shared/utils/coSignPause.js';
 import { userFacingMessage } from '@xchain-wallet/core/shared/utils/userFacingMessage.js';
 import {
     isAnotherDeviceLogin,
@@ -929,6 +931,9 @@ export function SignApproval({ id, kind, payload, onReject }) {
             !coSignPreview.preview ||
             !coSignPreview.preview.decodeOk ||
             !coSignPreview.preview.policyOk);
+    // A rolling limit still filling its first window: a wait with an end, so it
+    // reads as a note with the time left, never as a warning.
+    const coSignPause = kind === 'coSign' ? coSignPauseText(coSignPreview.preview) : null;
 
     // §5.5 refusal, layered on top of the presentation gates: a PSBT that
     // spends our inputs but carries action bytes the decoder cannot explain
@@ -985,6 +990,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
             return confirmationStatus?.overrides?.length > 0 && confirmationStatus.overrides.length === errors.length ? { key: 'signAnyway', text: t('confirmStandard.blocked.signAnyway') } : { key: 'fails', text: t('confirmStandard.blocked.fails') };
         }
         if (psbtApprovalBlocked || coSignApprovalBlocked) {
+            if (coSignPause) return { key: 'paused', text: coSignPause };
             return (psbtDecodePending || coSignPreview.loading)
                 ? { key: 'checking', text: t('confirmStandard.blocked.checking') }
                 : { key: 'refusal', text: t('confirmStandard.blocked.fails') };
@@ -1267,7 +1273,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
     const shownApprovalBlock = currentBlock && blockedTap
         ? (currentBlock.key === 'checking' && blockedTap.key !== 'checking' ? blockedTap : currentBlock)
         : null;
-    const shownBlock = shownApprovalBlock || anotherDeviceLogin;
+    const shownBlock = shownApprovalBlock || anotherDeviceLogin || coSignPause;
     const signInAsLabel = linkMode
         ? t('extension.sign.signInAs')
         : t('extension.sign.providerSignInAs');
@@ -1366,7 +1372,20 @@ export function SignApproval({ id, kind, payload, onReject }) {
                                     {t('extension.sign.anotherDevice', { origin })}
                                 </Notice>
                             ) : null}
-                            {shownApprovalBlock ? (
+                            {/* One note for the wait; a tap on Approve announces it again. */}
+                            {coSignPause ? (
+                                <Notice
+                                    key={shownApprovalBlock ? 'tapped' : 'shown'}
+                                    tone="info"
+                                    role={shownApprovalBlock ? 'alert' : 'status'}
+                                    title={t('coSigner.pause.title')}
+                                    testId="cosign-paused"
+                                    flush
+                                >
+                                    {coSignPause}
+                                </Notice>
+                            ) : null}
+                            {shownApprovalBlock && shownApprovalBlock.key !== 'paused' ? (
                                 <Notice tone="danger" role="alert" testId="confirm-blocked" data-reason={shownApprovalBlock.key} flush>
                                     {shownApprovalBlock.text}
                                 </Notice>
@@ -1476,6 +1495,8 @@ function coSignWarningLines(coSignPreview) {
         ? [t('extension.sign.clockWarning')]
         : [];
     if (!preview.decodeOk) return [coSignUndecodedSentence(preview.decodeReason), ...clock];
+    // The wait has its own note at the top of the window.
+    if (coSignPauseText(preview)) return clock;
     if (!preview.policyOk) {
         return [`${coSignPolicySentence(preview.policyReason)} ${t('extension.sign.policyRefusal')}`, ...clock];
     }

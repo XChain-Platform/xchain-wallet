@@ -8615,7 +8615,16 @@ export function createBackgroundHost(deps) {
                 });
                 return { ...base, ...preview };
             } catch (err) {
-                return { ...base, decodeOk: false, decodeReason: err?.message || 'DECODE_FAILED', policyOk: false };
+                // The preview reports an unreadable action itself; what it throws
+                // is another fault, so a spending-window fault carries its own code.
+                const windowFault = err?.code === 'WINDOW_STATE_CORRUPT';
+                return {
+                    ...base,
+                    decodeOk: false,
+                    decodeReason: windowFault ? null : err?.message || 'DECODE_FAILED',
+                    policyOk: false,
+                    ...(windowFault ? { policyReason: err.code } : {}),
+                };
             }
         }));
     });

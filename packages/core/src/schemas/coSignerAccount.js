@@ -55,6 +55,7 @@ function isWindowEntry(e) {
 
 // Keep embedded window state across policy edits, including cap removal and duration changes.
 // Use its coverage boundary to refuse durations that reach beyond retained history.
+// Removing a cap or adding one starts that boundary at the edit, since uncapped approvals are not recorded.
 function isWindowState(w) {
     if (w === null || w === undefined) return true;
     if (!isPlainObject(w)) return false;

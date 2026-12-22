@@ -17,6 +17,7 @@
 
 import { VaultWindowStore } from './vaultWindowStore.js';
 import { withAccountLock } from './accountLock.js';
+import { WindowHistoryPendingError } from './windowCoverage.js';
 
 /**
  * Persistence port reading/writing the `window` field of one CoSignerAccount.
@@ -104,7 +105,7 @@ export function createVaultWindowPersistence(vault, accountId, expectedScope = {
             throw new Error('window coverage boundary is invalid');
         }
         if (coverageStart() < state.coverageStart) {
-            throw new Error('window coverage does not span the configured duration');
+            throw new WindowHistoryPendingError(state.coverageStart + hours * 3600 * 1000);
         }
         return state;
     }

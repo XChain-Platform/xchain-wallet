@@ -76,8 +76,8 @@ export function addDecimalStrings(a, b) {
 }
 
 export class WindowStateCorruptError extends Error {
-    constructor(message) {
-        super(`cosigner window state is unreadable (${message}); inspect/remove it deliberately to reset the spending window`);
+    constructor(message, options) {
+        super(`cosigner window state is unreadable (${message}); inspect/remove it deliberately to reset the spending window`, options);
         this.name = 'WindowStateCorruptError';
         this.code = 'WINDOW_STATE_CORRUPT';
     }
@@ -170,7 +170,7 @@ export class VaultWindowStore {
         try {
             raw = await this._persistence.read();
         } catch (e) {
-            throw new WindowStateCorruptError(e?.message ?? String(e));
+            throw new WindowStateCorruptError(e?.message ?? String(e), { cause: e });
         }
         if (raw === null) {
             this._state = { version: WINDOW_STATE_VERSION, entries: [] };

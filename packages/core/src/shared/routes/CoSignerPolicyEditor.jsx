@@ -40,6 +40,7 @@ import { actionOptionIcon } from '../utils/actionOptionIcon.jsx';
 import { BITCOIN_ACTIONS } from '../../registry/actions.js';
 import { allowedTicksMode, nativeTickForChain, normalizeAllowedTicks } from '../../cosigner/allowedTicks.js';
 import { applyTickLookup, policyTickNames } from '../../cosigner/tickIdResolver.js';
+import { savePauseText } from '../utils/coSignPause.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/coSigner.js';
 import '../../i18n/locales/en/home.js';
@@ -518,8 +519,9 @@ function PolicySection({ id, title, icon: SectionIcon, optional = false, default
  * @param {(next: PolicyDraft) => void} props.onChange
  * @param {Record<string, number> | null} [props.tokenIds]     token numbers saved with the rules (or found by the last save)
  * @param {Record<string, string> | null} [props.tokenErrors]  per-ticker messages from the last save's lookup
+ * @param {object | null} [props.savedAccount]                 the stored account being edited; none while a new one is made
  */
-export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenErrors = null }) {
+export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenErrors = null, savedAccount = null }) {
     // Defensive defaults keep the component renderable even when mounted
     // without a controlled value (e.g. the route-render sweep).
     const draft = value || emptyPolicyDraft();
@@ -538,6 +540,7 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
     const patchRow = (key, i, patch) => set({
         [key]: draft[key].map((r, idx) => (idx === i ? { ...r, ...patch } : r)),
     });
+    const pauseText = savePauseText(savedAccount, draft);
     const actionPreview = previewActions(draft.allowedActionsText);
     const pickedKeys = actionPreview.map((a) => a.key);
     // Rewrite the action list from raw keys; every other key, unknown ones included, keeps its place.
@@ -726,6 +729,7 @@ export function CoSignerPolicyEditor({ value, onChange, tokenIds = null, tokenEr
                                 placeholder={t('screen.CoSignerPolicyEditor.noCap', {}, '(no cap)')}
                             />
                         </div>
+                        {pauseText ? <p style={helpStyle} data-testid="policy-save-pause">{pauseText}</p> : null}
                         {draft.windowPerTick.map((row, i) => (
                             <div key={i} className={styles.policyRow}>
                                 <Input

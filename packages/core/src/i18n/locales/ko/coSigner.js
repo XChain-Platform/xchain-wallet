@@ -94,6 +94,13 @@ const messages = {
     'coSigner.detail.recoveryKey': "복구 키",
     'coSigner.detail.activeHint': "모든 요청은 여기에서 내 승인을 기다립니다. 규칙에 맞지 않는 요청은 모두 거부됩니다.",
     'coSigner.detail.offHint': "이 계정은 사용 중지되었습니다. 모든 요청은 활성화할 때까지 거부됩니다.",
+    'coSigner.pause.title': "지금은 승인이 일시 중지되었습니다",
+    'coSigner.pause.why': "이 계정의 이동 한도가 추가되거나 변경되어 첫 전체 기간의 활동을 아직 기록하고 있습니다. {time} 후에 승인이 다시 시작됩니다. 그때까지는 직접 승인하더라도 어떤 요청도 승인할 수 없습니다.",
+    'coSigner.pause.beforeSave': "저장하면 첫 전체 기간을 기록하는 {time} 동안 이 에이전트의 승인이 일시 중지됩니다.",
+    'coSigner.pause.minutes': "{count, plural, one {#분} other {#분}}",
+    'coSigner.pause.hours': "{count, plural, one {#시간} other {#시간}}",
+    'coSigner.pause.days': "{count, plural, one {#일} other {#일}}",
+    'coSigner.pause.pair': "{first} {second}",
 };
 
 export default messages;

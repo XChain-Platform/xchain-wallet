@@ -88,6 +88,13 @@ const messages = {
     'coSigner.detail.recoveryKey': '復旧用の鍵',
     'coSigner.detail.activeHint': 'すべてのリクエストがここで承認を待ち、ルール外のものは拒否されます。',
     'coSigner.detail.offHint': 'このアカウントはオフです。オンに戻すまで、すべてのリクエストが拒否されます。',
+    'coSigner.pause.title': '現在、承認は一時停止中です',
+    'coSigner.pause.why': 'このアカウントのローリング上限が追加または変更されたため、最初の期間全体のアクティビティをまだ記録しています。あと{time}で承認を再開できます。それまでは、手動でもリクエストを承認できません。',
+    'coSigner.pause.beforeSave': '保存すると、最初の期間全体を記録する間、このエージェントの承認が{time}停止します。',
+    'coSigner.pause.minutes': '{count, plural, one {#分} other {#分}}',
+    'coSigner.pause.hours': '{count, plural, one {#時間} other {#時間}}',
+    'coSigner.pause.days': '{count, plural, one {#日} other {#日}}',
+    'coSigner.pause.pair': '{first} {second}',
 };
 
 export default messages;

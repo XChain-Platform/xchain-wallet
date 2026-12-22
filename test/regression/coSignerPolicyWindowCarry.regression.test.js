@@ -72,7 +72,7 @@ describe('agent account spending window across policy edits', () => {
         expect(buildAccountWindowStore({ vault, account: stored, now: () => NOW })).toBeNull();
     });
 
-    it('counts the kept entry when the cap is added back', async () => {
+    it('keeps the entry but refuses when the cap is added back, since uncapped spends were not recorded', async () => {
         const { vault, record } = await openVaultWithAccount();
         await seedWindow(vault, record.id, [HOUR]);
         await setPolicy(vault, record.id, { allowedActions: ['SEND'] });
@@ -82,7 +82,8 @@ describe('agent account spending window across policy edits', () => {
             maxPerWindow: { hours: 24, maxActions: 1 },
         });
 
-        expect(await windowCount(vault, stored)).toBe(1);
+        expect(stored.window.entries).toHaveLength(1);
+        await expect(windowCount(vault, stored)).rejects.toThrow(/does not span/);
     });
 
     it('drops entries outside a shortened window', async () => {

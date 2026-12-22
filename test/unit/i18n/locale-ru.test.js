@@ -97,6 +97,9 @@ const translatedProtectedNamesByKey = new Map([
     }],
 ]);
 const russianPluralCategoryKeys = new Set([
+    'coSigner.pause.minutes',
+    'coSigner.pause.hours',
+    'coSigner.pause.days',
     'contacts.import.addsFields',
     'contacts.import.couldNotSave',
     'contacts.import.done',

@@ -23,6 +23,7 @@
 // action + amount + destinations, and whether it is within policy.
 
 import { buildAccountWindowStore } from '../cosigner/vaultWindowPersistence.js';
+import { WINDOW_HISTORY_PENDING, historyReadyAt } from '../cosigner/windowCoverage.js';
 import { evaluateAllowedTicks, nativeTickForChain, sdkValueUnreadable } from '../cosigner/allowedTicks.js';
 import { CoSignerAccountNotFoundError } from './passiveCoSignForAccount.js';
 
@@ -38,6 +39,7 @@ import { CoSignerAccountNotFoundError } from './passiveCoSignForAccount.js';
  * @property {string[]} destinations
  * @property {boolean} policyOk                 whether the stored policy would allow it
  * @property {string|null} policyReason         violation code when policyOk is false
+ * @property {number|null} [windowReadyAt]      epoch-ms approvals start again, set with policyReason WINDOW_HISTORY_PENDING
  * @property {boolean} needsConfirmation        policy flagged it above the confirm threshold
  * @property {string[]} clockWarnings           spending-window clock anomalies noticed at load; empty when none
  */
@@ -48,7 +50,7 @@ import { CoSignerAccountNotFoundError } from './passiveCoSignForAccount.js';
  * @param {import('../sdk/SDKRegistry.js').SDKRegistry} opts.sdkRegistry
  * @param {string} opts.accountId
  * @param {import('./passiveCoSign.js').PassiveCoSignRequest} opts.request
- * @param {number} [opts.now]                   injectable clock (ms) for window pruning
+ * @param {number | (() => number)} [opts.now]  injectable clock (ms) for the spending window
  * @returns {Promise<CoSignPreview>}
  */
 export async function previewCoSignRequest({ vault, sdkRegistry, accountId, request, now } = {}) {
@@ -108,11 +110,22 @@ export async function previewCoSignRequest({ vault, sdkRegistry, accountId, requ
     //    (read-only: load the window but never record).
     let windowUsage;
     let clockWarnings = [];
-    const windowStore = buildAccountWindowStore({ vault, account, now });
+    let windowReadyAt = null;
+    const clock = Number.isFinite(now) ? () => now : now;
+    const windowStore = buildAccountWindowStore({ vault, account, now: clock });
     if (windowStore) {
-        await windowStore.load();
-        windowUsage = windowStore.snapshot();
-        if (typeof windowStore.clockWarnings === 'function') clockWarnings = windowStore.clockWarnings();
+        try {
+            await windowStore.load();
+            windowUsage = windowStore.snapshot();
+            if (typeof windowStore.clockWarnings === 'function') clockWarnings = windowStore.clockWarnings();
+        } catch (err) {
+            // A window still filling is a wait, not a fault. The other rules are
+            // still checked against no usage, so a request they refuse says so
+            // instead of promising it can be approved later.
+            windowReadyAt = historyReadyAt(err);
+            if (windowReadyAt === null) throw err;
+            windowUsage = { count: 0, perTick: Object.create(null) };
+        }
     }
     // The decoded VERSION rides along: without it the evaluator cannot tell
     // whether an amount cap can bind this exact format (G2), and the preview
@@ -149,6 +162,7 @@ export async function previewCoSignRequest({ vault, sdkRegistry, accountId, requ
             needsConfirmation: false,
         };
     }
+    const waiting = verdict.ok === true && windowReadyAt !== null;
     return {
         account: accountSummary,
         decodeOk: true,
@@ -158,8 +172,11 @@ export async function previewCoSignRequest({ vault, sdkRegistry, accountId, requ
         amount: evalu.amount,
         tick: evalu.tick,
         destinations: Array.isArray(evalu.destinations) ? evalu.destinations : [],
-        policyOk: verdict.ok === true,
-        policyReason: verdict.ok ? null : (verdict.violation && verdict.violation.code) || 'POLICY_DENIED',
+        policyOk: verdict.ok === true && !waiting,
+        policyReason: waiting
+            ? WINDOW_HISTORY_PENDING
+            : verdict.ok ? null : (verdict.violation && verdict.violation.code) || 'POLICY_DENIED',
+        windowReadyAt: waiting ? windowReadyAt : null,
         needsConfirmation: Boolean(evalu.needsConfirmation),
         clockWarnings,
     };

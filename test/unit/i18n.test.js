@@ -844,6 +844,14 @@ describe('translations', () => {
             ['coSigner.detail.withdraw', 'screen.actionDisplayLabel.WITHDRAW'],
             // Startup-path copy kept out of a route namespace for the initial bundle budget.
             ['coSigner.look.title', 'screen.useDocumentTitle.listLook'],
+            // A co-signer wait and another duration: only the wait carries every plural form its languages need.
+            ['coSigner.pause.days', 'screen.CreateBetFeedForm.dayCount'],
+            // A co-signer wait and another duration: only the wait carries every plural form its languages need.
+            ['coSigner.pause.hours', 'locked.countdown.hours'],
+            // A co-signer wait and another duration: only the wait carries every plural form its languages need.
+            ['coSigner.pause.minutes', 'locked.countdown.minutes'],
+            // A co-signer wait and another duration: only the wait carries every plural form its languages need.
+            ['coSigner.pause.pair', 'locked.countdown.pair'],
             // A token count on an agent account and the Project Tokens section's closed summary.
             ['coSigner.tokenCount', 'projectRoster.tokenCount'],
             // Startup-path copy kept out of a route namespace for the initial bundle budget.
