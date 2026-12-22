@@ -21,7 +21,7 @@ overrides:
   protobufjs: ^7.5.8
   form-data: ^4.0.6
   '@tootallnate/once': ^2.0.1
-  axios: ^1.20.0
+  axios: ^1.21.0
   follow-redirects: ^1.16.2
   js-yaml@4: ^4.3.2
   fast-uri: ^3.1.8
@@ -1931,8 +1931,8 @@ packages:
     resolution: {integrity: sha512-zBQouZixDTbo3jMGqHKyePxYxr1e5W8UdTmBQ7sNtaA9M2bE32daxxPLS/jojhKOHxQ7LWwPjfiwf/fhaJWzlg==}
     engines: {node: '>=4'}
 
-  axios@1.20.0:
-    resolution: {integrity: sha512-r8aOh8j9cGKpgQAqpzrUHnSIc6a59Y3Xf/cv8sy1DrHCkZHzQGEuoq1tARk6qSyDdtQGSDgpb9kFlruzPvrgwg==}
+  axios@1.21.0:
+    resolution: {integrity: sha512-YCzXMB53Q9PZBsh7yN7wtapit4WepwcHS2fP8QhGsBxSz5YtgYobV7GGlWlAJi+RxfU77GQTQi2DSLUma42EYA==}
 
   balanced-match@1.0.2:
     resolution: {integrity: sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==}
@@ -4943,7 +4943,7 @@ snapshots:
       acorn: 8.16.0
       acorn-walk: 8.3.5
       astring: 1.9.0
-      axios: 1.20.0
+      axios: 1.21.0
       bip174: 3.0.1
       bitcoinjs-lib: 7.0.5(typescript@5.9.3)
       cors: 2.8.6
@@ -4977,7 +4977,7 @@ snapshots:
       acorn: 8.16.0
       acorn-walk: 8.3.5
       astring: 1.9.0
-      axios: 1.20.0
+      axios: 1.21.0
       bip174: 3.0.1
       bitcoinjs-lib: 7.0.5(typescript@5.9.3)
       cors: 2.8.6
@@ -6168,7 +6168,7 @@ snapshots:
 
   axe-core@4.11.3: {}
 
-  axios@1.20.0:
+  axios@1.21.0:
     dependencies:
       follow-redirects: 1.16.2
       form-data: 4.0.6
