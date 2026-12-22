@@ -96,7 +96,9 @@ import { OFFER_LIFECYCLE_REFUSAL } from '../../flows/marketExpiry.js';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
 import {
     blocksDurationText,
+    currentBallotRows,
     headerVoterCount,
+    isAcceptedBallot,
     latestBallotRows,
     pollOutcome,
     pollResultSummary,
@@ -113,11 +115,6 @@ const POLL_RANGES = CHART_RANGES.filter((range) => range.id !== 'ytd');
 
 /** The poll's ballot read for Activity is one bounded page. */
 const POLL_VOTE_LIMIT = 500;
-
-/** A ballot the chain accepted; a rejected one counts for nobody. */
-function isAcceptedVote(row) {
-    return !(typeof row?.status === 'string' && /^invalid/i.test(row.status));
-}
 
 const PROTOCOL_COIN_TICKER = {
     bitcoin: 'BTC',
@@ -866,23 +863,20 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     const winnerKnown = poll.winning_option !== null && poll.winning_option !== undefined && poll.winning_option !== '';
 
     // Voters: the frozen count once finalized, else the distinct addresses
-    // behind the accepted ballots in the poll's own read, but only when that
+    // behind the standing ballots in the poll's own read, but only when that
     // read is complete; a full page may have left voters out.
     const finalVoters = poll.total_voters !== null && poll.total_voters !== undefined && poll.total_voters !== ''
         ? Number(poll.total_voters)
         : null;
     const completeVotes = Array.isArray(pollVotes) && !pollVotesFailed && pollVotes.length < POLL_VOTE_LIMIT
-        ? pollVotes.filter(isAcceptedVote)
+        ? currentBallotRows(pollVotes)
         : null;
     const liveVoters = completeVotes ? new Set(completeVotes.map((row) => String(row?.source ?? ''))).size : null;
     const { voters: voterCount, ballotsListed } = headerVoterCount({ finalVoters, liveVoters, tally });
     const votersText = voterCount === null ? null
         : t(voterCount === 1 ? 'governance.detail.voter' : 'governance.detail.voters', { count: formatWithThousands(String(voterCount)) });
-    // Votes: the accepted ballots in that same complete read. One ballot is
-    // one VOTE action, which an approval or split ballot lists as a row per
-    // choice, so rows are counted once per action; a later ballot from the
-    // same address is a vote of its own (only the latest counts at the
-    // close, which the voter count already reflects).
+    // Count one vote per standing ballot (a re-vote replaces the earlier one),
+    // once per action since a multi-choice ballot lists a row per choice.
     const voteCount = completeVotes && ballotsListed
         ? new Set(completeVotes.map((row, n) => String(row?.action_index ?? row?.tx_hash ?? `row-${n}`))).size
         : null;
@@ -1487,7 +1481,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
             {recentVotes.length ? (
                 <OutcomeActivity
                     rows={recentVotes.map((row, n) => {
-                        const invalid = !isAcceptedVote(row);
+                        const invalid = !isAcceptedBallot(row);
                         // A thumb for a Yes or No vote, else the choice's
                         // letter on its colour, as the bet market's Activity.
                         // A missing choice reads as unknown, never as choice 0.

@@ -319,8 +319,8 @@ describe('the shared outcome hero', () => {
                 { action_index: 54, source: 'bc1qrejected', poll_index: 7, choice: 0, share: '1', block_index: 103, status: 'invalid: balance' },
             ],
         });
-        // Three accepted ballots from two addresses; the rejected one counts for nobody.
-        expect(hero().querySelector('[data-poll-hero-stats]').textContent).toBe('3 votes · 2 votersQuorum 20% of supply needed');
+        // Two standing ballots: voter one's re-vote replaced its first, and the rejected one counts for nobody.
+        expect(hero().querySelector('[data-poll-hero-stats]').textContent).toBe('2 votes · 2 votersQuorum 20% of supply needed');
         cleanup();
 
         // An approval ballot listed as a row per choice is one vote.

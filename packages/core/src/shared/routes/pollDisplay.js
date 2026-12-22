@@ -272,6 +272,32 @@ function actionIndex(row) {
     return /^\d+$/.test(raw) ? BigInt(raw) : null;
 }
 
+/** A ballot the chain accepted; a rejected one counts for nobody. */
+export function isAcceptedBallot(row) {
+    return !(typeof row?.status === 'string' && /^invalid/i.test(row.status));
+}
+
+/**
+ * Keep each voter's standing ballot: accepted rows at the highest action index,
+ * since a later valid ballot replaces the earlier one and an invalid one does not.
+ *
+ * @param {any[] | null | undefined} rows  a poll's ballot rows, any order
+ * @returns {any[]}  the standing rows, in their original order
+ */
+export function currentBallotRows(rows) {
+    const accepted = (Array.isArray(rows) ? rows : []).filter(isAcceptedBallot);
+    const latest = new Map();
+    for (const row of accepted) {
+        const voter = String(row?.source ?? '');
+        const index = actionIndex(row);
+        if (index !== null && (!latest.has(voter) || index > latest.get(voter))) latest.set(voter, index);
+    }
+    return accepted.filter((row) => {
+        const voter = String(row?.source ?? '');
+        return !latest.has(voter) || actionIndex(row) === latest.get(voter);
+    });
+}
+
 /** Return the latest complete ballot set cast directly by one address. */
 export function latestBallotRows(rows, address) {
     const matching = (Array.isArray(rows) ? rows : [])
