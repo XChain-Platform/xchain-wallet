@@ -414,6 +414,104 @@ describe('<AddressText> on a page of many addresses', () => {
     });
 });
 
+describe('<AddressText> beside other addresses of one page', () => {
+    const LONG = `tb1p${'023456789acdefghjklmnpqrstuvwx'.repeat(2).slice(0, 58)}`;
+    const shownOf = (element) => element.firstChild.data;
+
+    // 10px a character. A row is as wide as what it shows, and every row sits
+    // on its own line of one 420px parent.
+    function mockStackedRows() {
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function width() {
+            const values = this.querySelectorAll('[aria-label]');
+            return values.length === 1 && this.dataset.row ? shownOf(values[0]).length * 10 : 420;
+        });
+        vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function width() {
+            return Math.max(420, ...Array.from(this.querySelectorAll('[aria-label]'), (value) => shownOf(value).length * 10));
+        });
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function bounds() {
+            const row = Number(this.closest('[data-row]')?.dataset.row || 0) * 20;
+            let width = 420;
+            if (this.hasAttribute('data-address-measure')) width = this.textContent.length * 10;
+            else if (this.hasAttribute('aria-label')) width = shownOf(this).length * 10;
+            else if (this.dataset.row) width = shownOf(this.querySelector('[aria-label]')).length * 10;
+            return { width, height: 20, top: row, right: width, bottom: row + 20, left: 0, x: 0, y: row, toJSON() {} };
+        });
+    }
+
+    it('keeps a short address whole when a longer one in the list does not fit', () => {
+        mockStackedRows();
+        render(
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+                {[LONG, ADDRESS, DOGE_ADDRESS].map((address, i) => (
+                    <div key={address} data-row={i + 1}><AddressText address={address} /></div>
+                ))}
+            </div>,
+        );
+        expect(screen.getByLabelText(ADDRESS)).toHaveTextContent(ADDRESS);
+        expect(screen.getByLabelText(DOGE_ADDRESS)).toHaveTextContent(DOGE_ADDRESS);
+        expect(screen.getByLabelText(LONG)).toHaveTextContent(truncateAddress(LONG));
+    });
+
+    it('still fits the others when one address cannot be measured', () => {
+        const report = vi.fn();
+        vi.stubGlobal('reportError', report);
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function bounds() {
+            if (this.closest(`[aria-label="${DOGE_ADDRESS}"]`)) throw new Error('no layout');
+            const width = this.textContent.length * 10;
+            return { width, height: 0, top: 0, right: width, bottom: 0, left: 0, x: 0, y: 0, toJSON() {} };
+        });
+        render(<>{[ADDRESS, DOGE_ADDRESS, BTC_TESTNET_ADDRESS].map((address) => (
+            <div key={address}><AddressText address={address} /></div>
+        ))}</>);
+        expect(screen.getByLabelText(ADDRESS)).toHaveTextContent(ADDRESS);
+        expect(screen.getByLabelText(BTC_TESTNET_ADDRESS)).toHaveTextContent(BTC_TESTNET_ADDRESS);
+        expect(screen.getByLabelText(DOGE_ADDRESS)).toHaveTextContent(truncateAddress(DOGE_ADDRESS));
+        expect(report).toHaveBeenCalledWith(expect.objectContaining({ message: 'no layout' }));
+    });
+
+    it('shows the new fit in the frame a resize is measured in, before it paints', () => {
+        const frames = [];
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+        vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+        let room = 1000;
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => room);
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function bounds() {
+            const width = this.textContent.length * 10;
+            return { width, height: 0, top: 0, right: width, bottom: 0, left: 0, x: 0, y: 0, toJSON() {} };
+        });
+        render(<div><AddressText address={ADDRESS} /></div>);
+        expect(screen.getByLabelText(ADDRESS)).toHaveTextContent(ADDRESS);
+        room = 290;
+        // Outside act, as in a browser: a render left for later would not be
+        // in the document when the frame callback returns.
+        const acting = globalThis.IS_REACT_ACT_ENVIRONMENT;
+        globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+        try {
+            window.dispatchEvent(new Event('resize'));
+            for (const run of frames.splice(0)) run(16);
+            expect(screen.getByLabelText(ADDRESS)).toHaveTextContent(`${ADDRESS.slice(0, 14)}…${ADDRESS.slice(-14)}`);
+        } finally {
+            globalThis.IS_REACT_ACT_ENVIRONMENT = acting;
+        }
+    });
+
+    it('fits only the address shown now when it changes before its frame', () => {
+        const frames = [];
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+        mockAddressMeasurements();
+        const page = (address) => <div data-fit-width="1000"><AddressText address={address} /></div>;
+        const view = render(page(ADDRESS));
+        act(() => { window.dispatchEvent(new Event('resize')); });
+        view.rerender(page(DOGE_ADDRESS));
+        act(() => { for (const run of frames.splice(0)) run(16); });
+        expect(screen.getByLabelText(DOGE_ADDRESS)).toHaveTextContent(DOGE_ADDRESS);
+        expect(screen.queryByLabelText(ADDRESS)).toBeNull();
+        view.unmount();
+        expect(() => { for (const run of frames.splice(0)) run(32); }).not.toThrow();
+    });
+});
+
 describe('<AddressText> inside a control', () => {
     it('is not a second tab stop when a button or link already owns the row', () => {
         render(

@@ -9,6 +9,7 @@
 // contact legal@dankest.llc.
 
 import { useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import styles from './AddressText.module.css';
 
 /**
@@ -303,7 +304,7 @@ function createFitBatch(view) {
     const flush = () => {
         const due = [...jobs];
         jobs.clear();
-        if (due.length > 0) fitTogether(due);
+        if (due.length > 0) fitEach(due);
     };
     return {
         jobs,
@@ -313,7 +314,9 @@ function createFitBatch(view) {
             if (frame !== null) return;
             const run = () => {
                 frame = null;
-                flush();
+                // Shown in this same frame: a later render would let a
+                // resized page paint once with the old text cut off.
+                flushSync(flush);
             };
             frame = byFrame ? view.requestAnimationFrame(run) : setTimeout(run, 16);
         },
@@ -327,9 +330,32 @@ function createFitBatch(view) {
     };
 }
 
+// An address that cannot be measured keeps the form it has and is reported;
+// the others are still fitted.
+function fitEach(jobs) {
+    try {
+        fitTogether(jobs);
+    } catch (error) {
+        if (jobs.length > 1) {
+            for (const job of jobs) fitEach([job]);
+        } else if (typeof globalThis.reportError === 'function') {
+            globalThis.reportError(error);
+        } else {
+            console.error(error);
+        }
+    }
+}
+
+const shortForm = (job) => (job.highlight ? '…' : truncateAddress(job.address));
+const wholeForm = (job) => (job.highlight ? job.address.slice(6, -6) : job.address);
+
 function fitTogether(jobs) {
     for (const round of fitRounds(jobs)) {
-        const rooms = withForms(round, (job) => (job.highlight ? '…' : truncateAddress(job.address)), (job) => roomWidth(job.box, job.element));
+        const crowded = new Set();
+        const rooms = withForms(round, shortForm, (job) => {
+            if (overflowsParent(job.box)) crowded.add(job);
+            return roomWidth(job.box, job.element);
+        });
         const counts = fitAddressesToWidths(round, rooms);
         // A box sized by its content (a flex item, an inline-flex pair of
         // address and copy icon, a list row's trailing value) is only as
@@ -340,13 +366,60 @@ function fitTogether(jobs) {
             const count = counts.get(job);
             return count !== null && count < job.address.length && sizesToContent(job.box);
         });
-        const wide = withForms(again, (job) => (job.highlight ? job.address.slice(6, -6) : job.address), (job) => (
-            overflowsParent(job.box) ? 0 : roomWidth(job.box, job.element)
-        ));
+        const wide = wholeRooms(again, crowded);
         const wider = again.filter((job) => wide.get(job) > rooms.get(job));
         for (const [job, count] of fitAddressesToWidths(wider, wide)) counts.set(job, count);
         for (const job of round) job.settle(counts.get(job));
     }
+}
+
+// Each address's room with its whole value in place; 0 when that pushes its
+// box out of the parent. Boxes stacked in one parent are read together, so an
+// overflow is put down to the boxes that stick out and the rest are read again
+// without them; when none does, that parent's addresses are read one by one.
+// `crowded` holds the addresses whose parent overflows even with short forms.
+function wholeRooms(jobs, crowded) {
+    const rooms = new Map();
+    let waiting = jobs;
+    let reading = jobs;
+    while (reading.length > 0) {
+        const read = withForms(reading, wholeForm, (job) => (
+            overflowsParent(job.box)
+                ? { over: true, out: sticksOut(job.box) }
+                : { over: false, room: roomWidth(job.box, job.element) }
+        ));
+        const sharing = new Map();
+        for (const job of reading) {
+            const { over, room } = read.get(job);
+            if (!over) rooms.set(job, room);
+            else sharing.set(job.box.parentElement, [...(sharing.get(job.box.parentElement) || []), job]);
+        }
+        const single = new Set();
+        for (const [parent, group] of sharing) {
+            const out = group.filter((job) => crowded.has(job) || read.get(job).out);
+            const blamed = group.length === 1 ? group : out;
+            for (const job of blamed) rooms.set(job, 0);
+            if (blamed.length === 0) single.add(parent);
+        }
+        waiting = waiting.filter((job) => !rooms.has(job));
+        const taken = new Set();
+        reading = waiting.filter((job) => {
+            const parent = job.box.parentElement;
+            if (!single.has(parent)) return true;
+            if (taken.has(parent)) return false;
+            taken.add(parent);
+            return true;
+        });
+    }
+    return rooms;
+}
+
+function sticksOut(box) {
+    const parent = box.parentElement;
+    if (!parent) return true;
+    const mine = box.getBoundingClientRect();
+    const left = parent.getBoundingClientRect().left + parent.clientLeft;
+    return mine.right > left + parent.clientWidth + 1 || mine.left < left - 1;
 }
 
 // Addresses side by side in one parent share its width, so each is measured
@@ -354,15 +427,19 @@ function fitTogether(jobs) {
 // lines of their own (the rows of a list) are all measured in the first round.
 function fitRounds(jobs) {
     const rounds = [];
-    const lastIn = new Map();
+    const placed = new Map();
     for (const job of jobs) {
         const parent = job.box.parentElement || job.box;
         const rect = job.box.getBoundingClientRect();
-        const last = lastIn.get(parent);
-        const beside = last && (last.box === job.box
-            || (rect.top < last.rect.bottom && rect.bottom > last.rect.top));
-        const round = beside ? last.round + 1 : 0;
-        lastIn.set(parent, { box: job.box, rect, round });
+        const others = placed.get(parent) || [];
+        let round = 0;
+        for (const other of others) {
+            const beside = other.box === job.box
+                || (rect.top < other.rect.bottom && rect.bottom > other.rect.top);
+            if (beside) round = Math.max(round, other.round + 1);
+        }
+        others.push({ box: job.box, rect, round });
+        placed.set(parent, others);
         (rounds[round] ||= []).push(job);
     }
     return rounds;
@@ -374,14 +451,14 @@ function fitRounds(jobs) {
 // The text is put back before the browser paints.
 function withForms(jobs, formOf, read) {
     const shown = [];
-    for (const job of jobs) {
-        const holder = job.highlight ? job.element.children[1] : job.element;
-        const text = holder?.firstChild;
-        if (!text || text.nodeType !== 3) continue;
-        shown.push([text, text.data]);
-        text.data = formOf(job);
-    }
     try {
+        for (const job of jobs) {
+            const holder = job.highlight ? job.element.children[1] : job.element;
+            const text = holder?.firstChild;
+            if (!text || text.nodeType !== 3) continue;
+            shown.push([text, text.data]);
+            text.data = formOf(job);
+        }
         return new Map(jobs.map((job) => [job, read(job)]));
     } finally {
         for (const [text, data] of shown) text.data = data;
