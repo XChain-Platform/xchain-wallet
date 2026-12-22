@@ -199,7 +199,9 @@ describe('LargeMultiSend confirmation and progress', () => {
 
         mount(messaging);
 
-        expect(await screen.findByText('Batch 1 stopped: The connection was lost.')).toBeInTheDocument();
+        expect(await screen.findByText('Large Send Stopped')).toBeInTheDocument();
+        expect(screen.getByText('Batch 1 stopped. Something went wrong that the wallet can’t explain.'))
+            .toBeInTheDocument();
         expect(messaging.largeMultiSendResume).not.toHaveBeenCalled();
     });
 
@@ -266,7 +268,9 @@ describe('LargeMultiSend confirmation and progress', () => {
         expect(await screen.findByText('Large Send Waiting')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Open Job' }));
 
-        expect(await screen.findByText('Batch 2 stopped: The network fee changed.')).toBeInTheDocument();
+        expect(await screen.findByText(
+            'Batch 2 stopped. Something went wrong that the wallet can’t explain.',
+        )).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /tx-old/ })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /tx-stopped/ })).toBeInTheDocument();
         expect(messaging.largeMultiSendResume).not.toHaveBeenCalled();
@@ -277,6 +281,72 @@ describe('LargeMultiSend confirmation and progress', () => {
             walletId: 'wallet-a',
             jobId: 'job-old',
         });
+    });
+
+    const MAY_ARRIVE = /could still go through later.*don’t send to these recipients again unless/;
+    const MAY_BE_PAID = /may already be paid.*don’t send to them again unless/;
+    const PAY_OTHERS = /Check in a block explorer who has been paid, then pay only the others/;
+
+    it.each([
+        ['stopped', 'evicted-input-spent', /Another transaction used the coins/, MAY_ARRIVE],
+        ['stopped', 'reconcile-stop', /Another transaction used the coins/, MAY_ARRIVE],
+        ['stopped', 'evicted-funding-missing', /no longer has the transaction/, MAY_ARRIVE],
+        ['stopped', 'evicted-resend-limit', /kept dropping its transaction/, MAY_ARRIVE],
+        ['stopped', 'evicted-input-unchecked', /couldn’t tell if it was safe/, MAY_ARRIVE],
+        ['stopped', 'LARGE_MULTI_SEND_ACTION_MISMATCH', /didn’t pass the wallet’s safety check/, PAY_OTHERS],
+        ['stopped', 'REVEAL_INPUTS_REFUSED', /didn’t pass the wallet’s safety check/, PAY_OTHERS],
+        ['stopped', 'SOMETHING_NEW', /Something went wrong/, MAY_ARRIVE],
+        ['stopped', null, /didn’t receive a reason/, MAY_ARRIVE],
+        ['failed', 'invalid: insufficient funds', /refused it, so its recipients weren’t paid/, PAY_OTHERS],
+        ['failed', '2 of 40 legs refused (invalid: destination); 38 credited',
+            /only some recipients were paid/, PAY_OTHERS],
+        ['failed', 'something new', /Something went wrong/, MAY_BE_PAID],
+        ['needs-attention', 'LARGE_MULTI_SEND_INDEXER_STALLED: processed tip 9 did not advance for four hours '
+            + 'while carrier block 10 waited', /didn’t update for four hours/, MAY_BE_PAID],
+        ['needs-attention', 'LARGE_MULTI_SEND_INDEXER_CAUGHT_UP_NO_VERDICT: processed tip 9 reached '
+            + 'carrier block 9 without a verdict', /couldn’t confirm that its recipients were paid/, MAY_BE_PAID],
+        ['needs-attention', 'something new', /Something went wrong/, MAY_BE_PAID],
+    ])('explains a %s batch stored as %j and keeps the raw text behind closed details', async (
+        state,
+        reason,
+        happened,
+        next,
+    ) => {
+        const halted = {
+            state,
+            batchIndex: 0,
+            batchCount: 2,
+            chainId: CHAIN,
+            batches: [
+                { index: 0, state, txids: ['tx-halted'] },
+                { index: 1, state: 'planned', txids: [] },
+            ],
+            stoppedReason: state === 'stopped' ? reason : null,
+            failedReason: state === 'failed' ? reason : null,
+            attentionReason: state === 'needs-attention' ? reason : null,
+        };
+        mount(host({
+            jobs: [{ jobId: 'job-old', ...halted }],
+            statuses: { 'job-old': halted },
+        }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Open Job' }));
+
+        const banner = (await screen.findByText('Large Send Stopped')).closest('[role="alert"]');
+        const details = banner.querySelector('details');
+        const visible = [...banner.querySelectorAll('p')].map((line) => line.textContent);
+        expect(visible).toHaveLength(2);
+        expect(visible[0]).toMatch(/^Batch 1 stopped\. /);
+        expect(visible[0]).toMatch(happened);
+        expect(visible[1]).toMatch(next);
+        expect(visible.join(' ')).not.toMatch(/try again|resume|raise the fee|evicted|LARGE_MULTI|carrier|legs/i);
+        if (reason === null) {
+            expect(details).toBeNull();
+            return;
+        }
+        expect(details).not.toHaveAttribute('open');
+        expect(within(details).getByText('Technical details')).toBeInTheDocument();
+        expect(within(details).getByText(reason)).toBeInTheDocument();
+        expect(visible.join(' ')).not.toContain(reason);
     });
 
     it('offers Resume for a job a reload interrupted, then resumes exactly once', async () => {

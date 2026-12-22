@@ -140,6 +140,49 @@ function TxidList({ progress, chainId }) {
     );
 }
 
+// What to do next. A halted job never sends again, so none of these offers a
+// retry, and a batch that may have paid asks for a check first.
+const STOP_NEXT = {
+    mayArrive: () => t('screen.LargeMultiSend.stopNext.mayArrive'),
+    mayBePaid: () => t('screen.LargeMultiSend.stopNext.mayBePaid'),
+    payOthers: () => t('screen.LargeMultiSend.stopNext.payOthers'),
+};
+
+const STOP_COPY = {
+    coinsSpent: [() => t('screen.LargeMultiSend.stopReason.coinsSpent'), STOP_NEXT.mayArrive],
+    fundingMissing: [() => t('screen.LargeMultiSend.stopReason.fundingMissing'), STOP_NEXT.mayArrive],
+    dropped: [() => t('screen.LargeMultiSend.stopReason.dropped'), STOP_NEXT.mayArrive],
+    unchecked: [() => t('screen.LargeMultiSend.stopReason.unchecked'), STOP_NEXT.mayArrive],
+    notSigned: [() => t('screen.LargeMultiSend.stopReason.notSigned'), STOP_NEXT.payOthers],
+    refused: [() => t('screen.LargeMultiSend.stopReason.refused'), STOP_NEXT.payOthers],
+    partlyRefused: [() => t('screen.LargeMultiSend.stopReason.partlyRefused'), STOP_NEXT.payOthers],
+    unconfirmed: [() => t('screen.LargeMultiSend.stopReason.unconfirmed'), STOP_NEXT.mayBePaid],
+    delayed: [() => t('screen.LargeMultiSend.stopReason.delayed'), STOP_NEXT.mayBePaid],
+    noReason: [() => t('screen.LargeMultiSend.noStoppedReason'), STOP_NEXT.mayArrive],
+    unknownStopped: [() => t('screen.LargeMultiSend.stopReason.unknown'), STOP_NEXT.mayArrive],
+    unknownFailed: [() => t('screen.LargeMultiSend.stopReason.unknown'), STOP_NEXT.mayBePaid],
+    unknownHeld: [() => t('screen.LargeMultiSend.stopReason.unknown'), STOP_NEXT.mayBePaid],
+};
+
+function StoppedNotice({ stopped }) {
+    const [reason, next] = STOP_COPY[stopped.kind];
+    return (
+        <StatusMessage
+            variant="error"
+            title={t('screen.LargeMultiSend.stoppedTitle')}
+            details={stopped.reason}
+        >
+            <p>
+                {t('screen.LargeMultiSend.stoppedMessage', {
+                    batch: formatCount(stopped.batchNumber),
+                    reason: reason(),
+                })}
+            </p>
+            <p>{next()}</p>
+        </StatusMessage>
+    );
+}
+
 function JobPanel({ job, busy, onResume, onDone }) {
     const progress = jobProgressView(job);
     const chainId = job.chainId || '';
@@ -154,14 +197,7 @@ function JobPanel({ job, busy, onResume, onDone }) {
     return (
         <FormPage
             as="div"
-            status={stopped ? (
-                <StatusMessage variant="error" title={t('screen.LargeMultiSend.stoppedTitle')}>
-                    {t('screen.LargeMultiSend.stoppedMessage', {
-                        batch: formatCount(stopped.batchNumber),
-                        reason: stopped.reason || t('screen.LargeMultiSend.noStoppedReason'),
-                    })}
-                </StatusMessage>
-            ) : null}
+            status={stopped ? <StoppedNotice stopped={stopped} /> : null}
             actions={progress.done ? (
                 <Button type="button" icon={<Icon.CheckIcon />} onClick={onDone}>
                     {t('common.done')}

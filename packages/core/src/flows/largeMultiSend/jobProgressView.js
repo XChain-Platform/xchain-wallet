@@ -9,6 +9,50 @@ function batchNumberFor(batch, fallback) {
     return Number.isInteger(batch?.index) ? batch.index + 1 : fallback;
 }
 
+// The reasons a runner stores on a halted batch, by what they mean to the
+// person reading the banner. They are spelled out here, not imported from the
+// runner, so the screen does not load its signing code. VERDICT_TIMEOUT and
+// OVER_SEND_CAP are only in jobs saved by older versions.
+const STOPPED_KINDS = new Map([
+    ['evicted-input-spent', 'coinsSpent'],
+    ['reconcile-stop', 'coinsSpent'],
+    ['evicted-funding-missing', 'fundingMissing'],
+    ['evicted-resend-limit', 'dropped'],
+    ['evicted-input-unchecked', 'unchecked'],
+    ['LARGE_MULTI_SEND_ACTION_MISMATCH', 'notSigned'],
+    ['REVEAL_INPUTS_REFUSED', 'notSigned'],
+]);
+const INDEXER_STALLED = /^LARGE_MULTI_SEND_INDEXER_STALLED\b/;
+const INDEXER_NO_VERDICT = /^LARGE_MULTI_SEND_INDEXER_(CAUGHT_UP_NO_VERDICT|VERDICT_TIMEOUT)\b/;
+const OVER_SEND_CAP = /^LARGE_MULTI_SEND_BATCH_OVER_SEND_CAP\b/;
+const PARTLY_REFUSED = /^\d+ of \d+ legs refused \(/;
+const REFUSED = /^(invalid|refused)\b/i;
+
+/**
+ * What a halted batch's stored reason means, as a fixed set of names the
+ * screen has copy for. A reason nobody listed gets an `unknown` name that
+ * keeps what its state proves: a stopped batch may still go through, a failed
+ * or held one may already have paid.
+ *
+ * @param {'stopped' | 'failed' | 'needs-attention'} state
+ * @param {string | null} reason  the stored text, unchanged
+ * @returns {string}
+ */
+export function stopKindOf(state, reason) {
+    const text = nonEmptyString(reason) ? reason.trim() : '';
+    if (state === 'needs-attention') {
+        if (INDEXER_STALLED.test(text)) return 'delayed';
+        return INDEXER_NO_VERDICT.test(text) ? 'unconfirmed' : 'unknownHeld';
+    }
+    if (state === 'failed') {
+        if (PARTLY_REFUSED.test(text)) return 'partlyRefused';
+        if (REFUSED.test(text)) return 'refused';
+        return OVER_SEND_CAP.test(text) ? 'notSigned' : 'unknownFailed';
+    }
+    if (!text) return 'noReason';
+    return STOPPED_KINDS.get(text) ?? 'unknownStopped';
+}
+
 export function jobProgressView(status) {
     if (status === null || typeof status !== 'object' || Array.isArray(status)) {
         throw new TypeError('jobProgressView: status must be an object');
@@ -61,6 +105,7 @@ export function jobProgressView(status) {
             batchNumber: stoppedBatch
                 ? batchNumberFor(stoppedBatch, batchNumber)
                 : batchNumber,
+            kind: stopKindOf(state, reason),
             reason: nonEmptyString(reason) ? reason : null,
         } : null,
         txids,

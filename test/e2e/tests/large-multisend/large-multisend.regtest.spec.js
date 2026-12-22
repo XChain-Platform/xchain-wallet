@@ -315,7 +315,8 @@ test.describe('large multi-send on regtest', () => {
                 await expect(done.or(stopped), 'the resumed Large Send neither completed nor showed why it stopped')
                     .toBeVisible({ timeout: INDEXED_WAIT_MS });
                 if (await stopped.isVisible()) {
-                    throw new Error((await stopped.innerText()).trim());
+                    // textContent also reads the stored reason inside the closed details.
+                    throw new Error((await stopped.textContent()).trim());
                 }
                 await expect(done).toBeVisible({ timeout: INDEXED_WAIT_MS });
             } finally {
