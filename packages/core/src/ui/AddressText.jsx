@@ -74,6 +74,7 @@ export function AddressText({
     const [focused, setFocused] = useState(false);
     const [nested, setNested] = useState(false);
     const [fitted, setFitted] = useState(null);
+    const [pass, setPass] = useState(0);
     const ref = useRef(null);
     const measureRef = useRef(null);
     const fitHistoryRef = useRef({ address: null, readings: [], cycle: null });
@@ -92,32 +93,27 @@ export function AddressText({
         const measure = measureRef.current;
         if (!box || !measure) return undefined;
         fitHistoryRef.current = { address, readings: [], cycle: null };
-        const update = () => {
-            const room = withForm(element, highlight, highlight ? '…' : truncateAddress(address), () => roomWidth(box, element));
-            let count = room > 0 ? fitAddressToWidth(address, room, measure) : null;
-            // A box sized by its content (a flex item, an inline-flex pair of
-            // address and copy icon, a list row's trailing value) is only as
-            // wide as the short form, so it is read again with the whole value
-            // in place. That reading counts only when it does not push the box
-            // out of its parent.
-            if (count !== null && count < address.length && sizesToContent(box)) {
-                const wide = withForm(element, highlight, highlight ? address.slice(6, -6) : address, () => (
-                    overflowsParent(box) ? 0 : roomWidth(box, element)
+        const batch = fitBatchFor(element.ownerDocument?.defaultView);
+        const job = {
+            address, element, box, measure, highlight,
+            settle: (reading) => {
+                const count = convergedFitCount(fitHistoryRef, address, reading);
+                setFitted((current) => (
+                    current?.address === address && current.count === count
+                        ? current
+                        : { address, count }
                 ));
-                if (wide > room) count = fitAddressToWidth(address, wide, measure);
-            }
-            count = convergedFitCount(fitHistoryRef, address, count);
-            setFitted((current) => (
-                current?.address === address && current.count === count
-                    ? current
-                    : { address, count }
-            ));
+            },
         };
-        update();
+        // The first fit waits for the rest of this commit: every address on the
+        // page queues here, and the `pass` effect below fits them all at once
+        // in the synchronous re-render React runs before the browser paints.
+        batch.jobs.add(job);
+        setPass((n) => n + 1);
         const view = element.ownerDocument?.defaultView;
         const refresh = () => {
             fitHistoryRef.current.cycle = null;
-            update();
+            batch.schedule(job);
         };
         view?.addEventListener?.('resize', refresh);
         // A web font that lands after the first paint changes every width.
@@ -125,19 +121,8 @@ export function AddressText({
         element.ownerDocument?.fonts?.ready?.then?.(() => { if (live) refresh(); }, () => {});
         const Observer = globalThis.ResizeObserver;
         let observer = null;
-        let observerFrame = null;
-        const scheduleObserverUpdate = () => {
-            if (observerFrame !== null) return;
-            const run = () => {
-                observerFrame = null;
-                if (live) update();
-            };
-            observerFrame = typeof view?.requestAnimationFrame === 'function'
-                ? view.requestAnimationFrame(run)
-                : setTimeout(run, 16);
-        };
         if (typeof Observer === 'function') {
-            observer = new Observer(scheduleObserverUpdate);
+            observer = new Observer(() => batch.schedule(job));
             observer.observe(box);
             // A grid or flex cell held open by a long value does not shrink
             // with the page, but the box around it does: watch that too.
@@ -147,12 +132,12 @@ export function AddressText({
             live = false;
             view?.removeEventListener?.('resize', refresh);
             observer?.disconnect();
-            if (observerFrame !== null) {
-                if (typeof view?.cancelAnimationFrame === 'function') view.cancelAnimationFrame(observerFrame);
-                else clearTimeout(observerFrame);
-            }
+            batch.drop(job);
         };
     }, [address, fits, highlight]);
+    useLayoutEffect(() => {
+        if (pass > 0) fitBatchFor(ref.current?.ownerDocument?.defaultView).flush();
+    }, [pass]);
     const cls = `${styles.addr} ${styles[size]} ${className}`.trim();
     if (typeof address !== 'string' || address.length === 0) {
         return <span className={cls} dir="ltr">…</span>;
@@ -293,20 +278,113 @@ function roomBox(element) {
     return box;
 }
 
-// The address's room is measured with a known form in place (the six-and-six
+// Every address of a window that waits for a fit. Reading a width after
+// changing any text makes the browser lay the whole page out again, so
+// addresses fitted one after another cost a layout each and a page of hundreds
+// froze for half a minute. Fitted together, all the text is written, then all
+// the widths are read: the layouts stay the same few however many there are.
+const fitBatches = new WeakMap();
+const windowless = {};
+
+function fitBatchFor(view) {
+    const key = view || windowless;
+    let batch = fitBatches.get(key);
+    if (!batch) {
+        batch = createFitBatch(view);
+        fitBatches.set(key, batch);
+    }
+    return batch;
+}
+
+function createFitBatch(view) {
+    const jobs = new Set();
+    let frame = null;
+    const byFrame = typeof view?.requestAnimationFrame === 'function';
+    const flush = () => {
+        const due = [...jobs];
+        jobs.clear();
+        if (due.length > 0) fitTogether(due);
+    };
+    return {
+        jobs,
+        flush,
+        schedule(job) {
+            jobs.add(job);
+            if (frame !== null) return;
+            const run = () => {
+                frame = null;
+                flush();
+            };
+            frame = byFrame ? view.requestAnimationFrame(run) : setTimeout(run, 16);
+        },
+        drop(job) {
+            jobs.delete(job);
+            if (jobs.size > 0 || frame === null) return;
+            if (byFrame) view.cancelAnimationFrame?.(frame);
+            else clearTimeout(frame);
+            frame = null;
+        },
+    };
+}
+
+function fitTogether(jobs) {
+    for (const round of fitRounds(jobs)) {
+        const rooms = withForms(round, (job) => (job.highlight ? '…' : truncateAddress(job.address)), (job) => roomWidth(job.box, job.element));
+        const counts = fitAddressesToWidths(round, rooms);
+        // A box sized by its content (a flex item, an inline-flex pair of
+        // address and copy icon, a list row's trailing value) is only as
+        // wide as the short form, so it is read again with the whole value
+        // in place. That reading counts only when it does not push the box
+        // out of its parent.
+        const again = round.filter((job) => {
+            const count = counts.get(job);
+            return count !== null && count < job.address.length && sizesToContent(job.box);
+        });
+        const wide = withForms(again, (job) => (job.highlight ? job.address.slice(6, -6) : job.address), (job) => (
+            overflowsParent(job.box) ? 0 : roomWidth(job.box, job.element)
+        ));
+        const wider = again.filter((job) => wide.get(job) > rooms.get(job));
+        for (const [job, count] of fitAddressesToWidths(wider, wide)) counts.set(job, count);
+        for (const job of round) job.settle(counts.get(job));
+    }
+}
+
+// Addresses side by side in one parent share its width, so each is measured
+// with the others as they are shown: they go in separate rounds. Addresses on
+// lines of their own (the rows of a list) are all measured in the first round.
+function fitRounds(jobs) {
+    const rounds = [];
+    const lastIn = new Map();
+    for (const job of jobs) {
+        const parent = job.box.parentElement || job.box;
+        const rect = job.box.getBoundingClientRect();
+        const last = lastIn.get(parent);
+        const beside = last && (last.box === job.box
+            || (rect.top < last.rect.bottom && rect.bottom > last.rect.top));
+        const round = beside ? last.round + 1 : 0;
+        lastIn.set(parent, { box: job.box, rect, round });
+        (rounds[round] ||= []).push(job);
+    }
+    return rounds;
+}
+
+// An address's room is measured with a known form in place (the six-and-six
 // form first), so a long value already shown never holds its own box open:
 // the reading is the width the layout gives, whatever the address shows now.
 // The text is put back before the browser paints.
-function withForm(element, highlight, form, read) {
-    const holder = highlight ? element.children[1] : element;
-    const text = holder?.firstChild;
-    if (!text || text.nodeType !== 3) return read();
-    const shown = text.data;
-    text.data = form;
+function withForms(jobs, formOf, read) {
+    const shown = [];
+    for (const job of jobs) {
+        const holder = job.highlight ? job.element.children[1] : job.element;
+        const text = holder?.firstChild;
+        if (!text || text.nodeType !== 3) continue;
+        shown.push([text, text.data]);
+        text.data = formOf(job);
+    }
     try {
-        return read();
+        return new Map(jobs.map((job) => [job, read(job)]));
     } finally {
-        text.data = shown;
+        for (const [text, data] of shown) text.data = data;
     }
 }
 
@@ -406,26 +484,40 @@ function lineOthersWidth(box, element, content) {
     return Math.min(others, Math.max(0, content - mine.width));
 }
 
-// Characters of each end that fit `width`: address.length when the whole
-// value fits, else the most that fit around one middle ellipsis.
-function fitAddressToWidth(address, width, measure) {
-    const measuredWidth = (value) => {
-        measure.textContent = value;
-        const rectWidth = measure.getBoundingClientRect().width;
-        return rectWidth || measure.scrollWidth;
+// Characters of each end that fit each address's room: address.length when the
+// whole value fits, else the most that fit around one middle ellipsis; null
+// when there is no room to measure. One halving step reads every address.
+function fitAddressesToWidths(jobs, widths) {
+    const counts = new Map(jobs.map((job) => [job, null]));
+    const measured = jobs.filter((job) => widths.get(job) > 0);
+    const fitting = (list, valueOf) => {
+        for (const job of list) job.measure.textContent = valueOf(job);
+        return new Set(list.filter((job) => {
+            const width = job.measure.getBoundingClientRect().width || job.measure.scrollWidth;
+            return width <= widths.get(job);
+        }));
     };
-
     try {
-        if (measuredWidth(address) <= width) return address.length;
-        let low = 0;
-        let high = Math.floor((address.length - 1) / 2);
-        while (low < high) {
-            const count = Math.ceil((low + high) / 2);
-            if (measuredWidth(cutAddress(address, count)) <= width) low = count;
-            else high = count - 1;
+        const whole = fitting(measured, (job) => job.address);
+        const spans = new Map();
+        for (const job of measured) {
+            if (whole.has(job)) counts.set(job, job.address.length);
+            else spans.set(job, { low: 0, high: Math.floor((job.address.length - 1) / 2) });
         }
-        return low;
+        const middle = (job) => Math.ceil((spans.get(job).low + spans.get(job).high) / 2);
+        for (;;) {
+            const open = [...spans.keys()].filter((job) => spans.get(job).low < spans.get(job).high);
+            if (open.length === 0) break;
+            const fit = fitting(open, (job) => cutAddress(job.address, middle(job)));
+            for (const job of open) {
+                const count = middle(job);
+                if (fit.has(job)) spans.get(job).low = count;
+                else spans.get(job).high = count - 1;
+            }
+        }
+        for (const [job, span] of spans) counts.set(job, span.low);
+        return counts;
     } finally {
-        measure.textContent = '';
+        for (const job of measured) job.measure.textContent = '';
     }
 }

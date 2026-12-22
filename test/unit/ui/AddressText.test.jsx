@@ -371,6 +371,49 @@ describe('<AddressText> default fit (G99)', () => {
     });
 });
 
+// A width read after a text change makes the browser lay the page out again, so
+// the count of those reads is what a page of many addresses costs.
+describe('<AddressText> on a page of many addresses', () => {
+    function layoutsFor(rows) {
+        let dirty = true;
+        let layouts = 0;
+        const read = () => {
+            if (dirty) layouts += 1;
+            dirty = false;
+        };
+        const watch = new Map();
+        for (const [proto, name] of [[CharacterData.prototype, 'data'], [Node.prototype, 'textContent']]) {
+            const own = Object.getOwnPropertyDescriptor(proto, name);
+            watch.set(proto, [name, own]);
+            Object.defineProperty(proto, name, { ...own, set(value) { dirty = true; own.set.call(this, value); } });
+        }
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => { read(); return 290; });
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function bounds() {
+            read();
+            const width = this.textContent.length * 10;
+            return { width, height: 20, top: 0, right: width, bottom: 20, left: 0, x: 0, y: 0, toJSON() {} };
+        });
+        const list = Array.from({ length: rows }, (_, i) => `${ADDRESS.slice(0, 36)}${String(1000 + i)}`);
+        try {
+            const view = render(<ul>{list.map((a) => <li key={a}><div style={{ display: 'flex' }}><AddressText address={a} /></div></li>)}</ul>);
+            for (const a of list) {
+                expect(screen.getByLabelText(a)).toHaveTextContent(`${a.slice(0, 14)}…${a.slice(-14)}`);
+            }
+            view.unmount();
+        } finally {
+            for (const [proto, [name, own]] of watch) Object.defineProperty(proto, name, own);
+            vi.restoreAllMocks();
+        }
+        return layouts;
+    }
+
+    it('lays the page out no more often for 200 addresses than for 2', () => {
+        const few = layoutsFor(2);
+        expect(few).toBeGreaterThan(0);
+        expect(layoutsFor(200)).toBe(few);
+    });
+});
+
 describe('<AddressText> inside a control', () => {
     it('is not a second tab stop when a button or link already owns the row', () => {
         render(
