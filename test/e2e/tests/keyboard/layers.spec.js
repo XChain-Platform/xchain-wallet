@@ -157,7 +157,11 @@ for (const size of SIZES) {
         for (const route of ['Send', 'Receive', 'Settings']) {
             test(`${route} is fully reachable by Tab with visible focus`, async ({ page }) => {
                 await gotoSection(page, route);
-                await expect(page.getByRole('heading', { level: 1, name: route, exact: true })).toHaveCount(1);
+                const heading = page.getByRole('heading', { level: 1, name: route, exact: true });
+                await expect(heading).toHaveCount(1);
+                // The walk starts from the last focused place. Before the screen has moved
+                // focus to its heading, that can be past the form, in the navigation bar.
+                await expect(heading, 'arriving puts focus on the heading').toBeFocused();
                 await page.evaluate(() => document.activeElement?.blur());
                 const stops = [];
                 for (let i = 0; i < 60; i += 1) {

@@ -1,7 +1,7 @@
 // Copyright © 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import {
     chmodSync,
     existsSync,
@@ -46,6 +46,12 @@ afterEach(async () => {
 const javaHome = process.env.JAVA_HOME || '/opt/homebrew/opt/openjdk@21';
 const javac = join(javaHome, 'bin/javac');
 const java = join(javaHome, 'bin/java');
+// A cold JVM start plus a compile is about a second of CPU, but it has taken over
+// 10s of wall time on a CI runner whose cores the other test workers hold. The
+// client compiler and the serial collector halve that CPU for a run this short.
+const JVM_FLAGS = ['-XX:TieredStopAtLevel=1', '-XX:+UseSerialGC'];
+// Far above any slow start, so reaching it means the tool hung.
+const JAVA_TOOL_TIMEOUT_MS = 60_000;
 
 describe('wear-pair.sh', () => {
     it('drives Pixel Watch companion bridge pairing before instrumentation', () => {
@@ -150,22 +156,40 @@ describe('wear-pair.sh', () => {
     });
 
     // Skip only where no JDK is installed (the Linux gate venues); GitHub runners and the Mac run it.
-    it.skipIf(!existsSync(javac))('executes the Android capability predicate against connected node states', () => {
+    it.skipIf(!existsSync(javac))('executes the Android capability predicate against connected node states', async () => {
         const fixture = makeJavaFixture();
-        const compile = spawnSync(javac, ['-d', fixture.classes, ...fixture.sources], {
-            encoding: 'utf8',
-            timeout: 10_000,
-        });
+        const compile = await runJavaTool(javac, [
+            ...JVM_FLAGS.map((flag) => `-J${flag}`), '-d', fixture.classes, ...fixture.sources,
+        ]);
 
         expect(compile.status, compile.stderr).toBe(0);
-        const execute = spawnSync(java, ['-cp', fixture.classes, 'WatchPairedHarness'], {
-            encoding: 'utf8',
-            timeout: 10_000,
-        });
+        const execute = await runJavaTool(java, [...JVM_FLAGS, '-cp', fixture.classes, 'WatchPairedHarness']);
         expect(execute.status, execute.stderr).toBe(0);
         expect(execute.stdout.trim()).toBe('capability predicate scenarios passed');
-    });
+    }, 2 * JAVA_TOOL_TIMEOUT_MS + 10_000);
 });
+
+// Runs off the event loop, so a slow JVM never blocks the test worker.
+function runJavaTool(command, args) {
+    return new Promise((resolveRun, rejectRun) => {
+        const started = Date.now();
+        execFile(command, args, {
+            encoding: 'utf8',
+            timeout: JAVA_TOOL_TIMEOUT_MS,
+            killSignal: 'SIGKILL',
+        }, (error, stdout, stderr) => {
+            if (error?.killed) {
+                rejectRun(new Error(`${command} hung: no exit after ${Date.now() - started} ms\n${stderr}`));
+                return;
+            }
+            if (error && typeof error.code !== 'number') {
+                rejectRun(error);
+                return;
+            }
+            resolveRun({ status: error ? error.code : 0, stdout, stderr });
+        });
+    });
+}
 
 function makeJavaFixture() {
     mkdirSync(fixtureRoot, { recursive: true });
