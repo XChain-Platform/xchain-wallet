@@ -56,11 +56,22 @@ assert.ok(
     /importVariant\s*===\s*['"]freewallet['"]\s*\?\s*['"]freewallet['"]\s*:\s*['"]bip39['"]/.test(importWallet),
     'ImportWallet maps the old route to the FreeWallet wallet type',
 );
-assert.ok(/<IconSelect[\s\S]*label="Wallet type"/.test(importWallet), 'ImportWallet renders the Wallet type IconSelect');
+// The control is shared: the route draws it, the component holds the IconSelect.
+const walletTypeSelect = withEnglishCopy(
+    readFileSync(join(core, 'src', 'shared', 'components', 'WalletTypeSelect.jsx'), 'utf8'),
+);
+assert.ok(
+    /import\s*\{\s*WalletTypeSelect\s*\}\s*from\s*['"]\.\.\/components\/WalletTypeSelect\.jsx['"]/.test(importWallet)
+        && /<WalletTypeSelect\b/.test(importWallet),
+    'ImportWallet draws the shared WalletTypeSelect',
+);
+assert.ok(/<IconSelect[\s\S]*label="Wallet type"/.test(walletTypeSelect), 'WalletTypeSelect renders the Wallet type IconSelect');
 for (const type of ["'bip39'", "'freewallet'"]) {
-    assert.ok(importWallet.includes(`value: ${type}`), `ImportWallet offers ${type} wallet type`);
+    assert.ok(walletTypeSelect.includes(`value: ${type}`), `WalletTypeSelect offers ${type} wallet type`);
 }
-assert.ok(!importWallet.includes("value: 'counterwallet'"), 'ImportWallet has no duplicate Counterwallet wallet type');
+for (const src of [importWallet, walletTypeSelect]) {
+    assert.ok(!src.includes("value: 'counterwallet'"), 'ImportWallet has no duplicate Counterwallet wallet type');
+}
 assert.ok(
     /acceptedWordCounts\s*=\s*isLegacyType\s*\?\s*\[12\]/.test(importWallet),
     'ImportWallet tightens legacy wallet types to 12 words',

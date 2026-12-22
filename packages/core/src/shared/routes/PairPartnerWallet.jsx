@@ -39,6 +39,7 @@ import { useOwnWalletWriteHold } from '../hooks/useOwnWalletWriteHold.js';
 import { notifyWalletModesChanged } from '../hooks/useWalletMode.js';
 import styles from './PairPartnerWallet.module.css';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
+import { WalletTypeSelect } from '../components/WalletTypeSelect.jsx';
 import { formatWithThousands } from '../utils/amountFormat.js';
 import {
     importPhraseFormat,
@@ -121,6 +122,12 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
     // A cleared or blank name field names the wallet by its default; the vault refuses an empty name.
     const walletName = name.trim() || t('screen.PairPartnerWallet.pairedWallet', {}, 'Paired Wallet');
     const [mnemonic, setMnemonic] = useState('');
+    // The shared phrase's wallet type, chosen as on the Import screen: a
+    // FreeWallet / PartyWallet phrase pairs on its legacy key paths, and each
+    // type stays strict so a typo never opens a wallet in the other format.
+    const [walletType, setWalletType] = useState(/** @type {'bip39' | 'freewallet'} */ ('bip39'));
+    const isLegacyType = walletType === 'freewallet';
+    const acceptedWordCounts = isLegacyType ? [12] : ACCEPTED_WORD_COUNTS;
     // The open vault's own password: an added wallet is sealed under it.
     const [password, setPassword] = useState('');
 
@@ -268,8 +275,8 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
         const trimmed = normalizeRecoveryPhrase(mnemonic);
         const typedName = name.trim();
         const wordCount = trimmed ? trimmed.split(' ').length : 0;
-        const acceptedFormat = trimmed && ACCEPTED_WORD_COUNTS.includes(wordCount)
-            ? importPhraseFormat(trimmed, false)
+        const acceptedFormat = trimmed && acceptedWordCounts.includes(wordCount)
+            ? importPhraseFormat(trimmed, isLegacyType)
             : null;
         const nameError = typedName.length > 0 && !hasVisibleText(typedName)
             ? t('screen.CreateWallet.visibleNameRequired', {}, 'Wallet name must include a visible character.')
@@ -280,12 +287,12 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                 : null;
         const phraseError = !trimmed
             ? t('screen.PairPartnerWallet.recoveryPhraseRequired', {}, 'Recovery phrase is required.')
-            : !ACCEPTED_WORD_COUNTS.includes(wordCount)
+            : !acceptedWordCounts.includes(wordCount)
                 ? t('importWallet.phrase.wrongWordCount', {
-                    expected: formatOrList(ACCEPTED_WORD_COUNTS),
+                    expected: formatOrList(acceptedWordCounts),
                     count: wordCount,
                 }, 'Expected {expected} words, got {count}.')
-                : !acceptedFormat ? importPhraseRefusal(trimmed, false) : null;
+                : !acceptedFormat ? importPhraseRefusal(trimmed, isLegacyType) : null;
         if (!formErrors.validate({
             'wallet-name': nameError,
             'shared-recovery-phrase': phraseError,
@@ -304,7 +311,7 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
         setError(null);
         setBusy(true);
         try {
-            const formatArg = importPhraseFormatArg(acceptedFormat, false);
+            const formatArg = importPhraseFormatArg(acceptedFormat);
             // The role picked above is this wallet's mode (§20), so the
             // wallet is added in it.
             const r = await messaging.addImportedWallet({
@@ -489,6 +496,16 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                         help={t('screen.PairPartnerWallet.walletNameHelp', {}, 'The name this wallet shows on this phone. Only you see it.')}
                         value={name}
                         onChange={(e) => setName(e.target.value)}
+                        disabled={busy}
+                    />
+                    <WalletTypeSelect
+                        id="pair-wallet-type"
+                        value={walletType}
+                        onChange={(nextType) => {
+                            setWalletType(nextType);
+                            clearFormError('shared-recovery-phrase');
+                            if (error) setError(null);
+                        }}
                         disabled={busy}
                     />
                     <Textarea
