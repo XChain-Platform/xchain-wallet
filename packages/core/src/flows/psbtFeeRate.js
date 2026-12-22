@@ -265,19 +265,35 @@ export class ComposedFeeRateError extends Error {
     }
 }
 
-/** Rebuild once when sigop-adjusted size misses the selected rate. */
+/**
+ * Rebuild once when sigop-adjusted size misses the selected rate. An output
+ * added by the encoder also lowers the rate, so `verify` (throws on a build
+ * that does not match the request) runs on every build that misses it, before
+ * the miss is retried or reported. A build that meets the rate is returned
+ * unverified: checking it stays the caller's job.
+ */
 export async function buildAtChosenFeeRate({
     encoded,
     encoderOpts,
     build,
     releaseInputs = async () => {},
+    verify = () => {},
 }) {
+    const verifyOrRelease = async (value) => {
+        try {
+            verify(value);
+        } catch (err) {
+            await releaseInputs(value);
+            throw err;
+        }
+    };
     let transactionVsizes = encodedFeeRateInfo(encoded);
     const chosenFeePerKb = encoderOpts?.feePerKb;
     if (!transactionVsizes.some((transaction) => !meetsFeeRate(transaction, chosenFeePerKb))) {
         return { encoded, encoderOpts, transactionVsizes };
     }
 
+    await verifyOrRelease(encoded);
     const expectedRoles = transactionVsizes.map((transaction) => transaction.role).join(',');
     const retryEncoderOpts = {
         ...encoderOpts,
@@ -288,6 +304,7 @@ export async function buildAtChosenFeeRate({
     transactionVsizes = encodedFeeRateInfo(rebuilt);
     if (transactionVsizes.map((transaction) => transaction.role).join(',') !== expectedRoles
         || transactionVsizes.some((transaction) => !meetsFeeRate(transaction, chosenFeePerKb))) {
+        await verifyOrRelease(rebuilt);
         await releaseInputs(rebuilt);
         throw new ComposedFeeRateError(
             chosenFeePerKb / 1000,

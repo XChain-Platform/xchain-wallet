@@ -384,6 +384,15 @@ export async function submitWithSigner({
     let createResult, effectiveEncoderOpts, encoded, preflight;
     // Hands an atomic build's reserved inputs back to the encoder.
     let releaseBuiltInputs = async () => {};
+    const assertBuildMatchesRequest = (built) => assertBuiltActionMatchesIntent({
+        sdk,
+        encoded: built,
+        actionString: bareNativePayment ? null : createResult.actionString,
+        bareNativePayment,
+        customOutputs: effectiveEncoderOpts.customOutputs,
+        ownAddresses: [effectiveEncoderOpts.sourceAddress, effectiveEncoderOpts.change],
+        rawData: effectiveEncoderOpts.rawData,
+    });
     let bareNativePayment = false;
     // Set when the native-fee output has been moved off the phase-1
     // commit and on to the phase-2 reveal, which is the transaction the
@@ -585,6 +594,8 @@ export async function submitWithSigner({
                     encoderOpts: effectiveEncoderOpts,
                     build: buildAtomic,
                     releaseInputs: releaseAtomicInputs,
+                    // A tampered build is named as tampering, not as a low fee rate.
+                    verify: assertBuildMatchesRequest,
                 }));
             }
         } catch (err) {
@@ -642,15 +653,7 @@ export async function submitWithSigner({
     // that passes. A refused build hands its reserved inputs back.
     if (!prebuiltPsbt) {
         try {
-            assertBuiltActionMatchesIntent({
-                sdk,
-                encoded,
-                actionString: bareNativePayment ? null : createResult.actionString,
-                bareNativePayment,
-                customOutputs: effectiveEncoderOpts.customOutputs,
-                ownAddresses: [effectiveEncoderOpts.sourceAddress, effectiveEncoderOpts.change],
-                rawData: effectiveEncoderOpts.rawData,
-            });
+            assertBuildMatchesRequest(encoded);
         } catch (err) {
             await releaseBuiltInputs(encoded);
             throw err;

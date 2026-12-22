@@ -378,29 +378,33 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
                 return;
             }
 
-            // A SECOND coin output before the pair of builds. An unsigned build
-            // is an outstanding transaction, so the encoder reserves its inputs
-            // for five minutes, and after LANE 1 this address holds exactly one
-            // output: without another, the second build is refused with "all 1
-            // candidate input(s) are reserved by a transaction built in the last
-            // 5 minutes". Selection stops at sufficiency, so each build takes
-            // one input, and two equal-shape P2WPKH inputs keep the length
-            // differential below exact; that differential is what proves the
-            // flag reached the wire.
+            // ONE coin output PER BUILD, each able to pay the protocol fee. An
+            // unsigned build is an outstanding transaction, so the encoder
+            // reserves its inputs for five minutes, and it selects the largest
+            // output first: with a single funded output the unflagged build
+            // takes it and leaves the flagged one only LANE 1's change, which
+            // covers the fee only while the venue prices XCHAIN low. Selection
+            // stops at sufficiency, so each build takes one P2WPKH input and
+            // the length differential below stays exact.
+            await fundForIssue(source, `${ISSUE_TICK}A`);
             await fundForIssue(source, `${ISSUE_TICK}B`);
             const off = await build(`${ISSUE_TICK}A`, false);
             const on = await build(`${ISSUE_TICK}B`, true);
 
-            expect(off.bundle, 'the unflagged ISSUE did not export the chunked signing bundle').toBeTruthy();
-            expect(on.bundle, 'the flagged ISSUE did not export the chunked signing bundle').toBeTruthy();
-            // The coin fee is a deferred reveal output for chunked actions.
+            // The encoder picks the carrier from the payload size, and the pair
+            // differs only in the flag, so both builds must ride the same one.
+            expect(on.bundle?.bundle.carrier ?? null, 'the fee flag changed how the ISSUE is carried')
+                .toBe(off.bundle?.bundle.carrier ?? null);
             expect(on.wireHex,
                 'the watcher build is byte-identical with the fee flag on and off, so the encode-only '
                 + 'lane never carried it (the PC-51 failure this sweep exists for)')
                 .not.toBe(off.wireHex);
-            expect(on.bundle.revealHex.length - off.bundle.revealHex.length,
-                `the flagged reveal is not longer by an output (off=${off.bundle.revealHex.length}, `
-                + `on=${on.bundle.revealHex.length} hex chars)`)
+            // The coin fee is an output of the transaction that carries the
+            // action: the reveal when chunked, otherwise the single one.
+            const carrying = (built) => (built.bundle ? built.bundle.revealHex : built.wireHex);
+            expect(carrying(on).length - carrying(off).length,
+                `the flagged transaction is not longer by an output (off=${carrying(off).length}, `
+                + `on=${carrying(on).length} hex chars)`)
                 .toBeGreaterThan(50);
         });
     });

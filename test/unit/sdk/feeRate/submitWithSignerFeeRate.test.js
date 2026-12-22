@@ -26,7 +26,7 @@ function multisignPsbtWithFee(feeSats) {
     return psbt.toBase64();
 }
 
-function harness({ network = 'regtest', fees, feePerKb = 4_300, customOutputs = [] }) {
+function harness({ network = 'regtest', fees, feePerKb = 4_300, customOutputs = [], tamperedBuilds = [] }) {
     const responses = fees.map((fee, index) => ({
         psbt: multisignPsbtWithFee(fee),
         encoding: 'MULTISIGN',
@@ -41,6 +41,14 @@ function harness({ network = 'regtest', fees, feePerKb = 4_300, customOutputs = 
         wallet: { decomposePsbt: () => ({ inputs: [{}], outputs: [] }) },
     };
     faithfulAtomicBuilds(sdk);
+    const honestDecompose = sdk.wallet.decomposePsbt;
+    sdk.wallet.decomposePsbt = (hex) => {
+        const honest = honestDecompose(hex);
+        if (!tamperedBuilds.includes(responses.findIndex((response) => response.psbt === hex))) return honest;
+        return { ...honest, outputs: [...honest.outputs, {
+            address: 'bcrt1qattacker', scriptPubKeyHex: `0014${'aa'.repeat(20)}`, scriptType: 'p2wpkh', value: 1_000,
+        }] };
+    };
     const signer = {
         kind: 'software',
         signPsbt: vi.fn(async ({ psbtHex }) => ({ txHex: `TX(${psbtHex})`, txid: 'signed-txid' })),
@@ -91,6 +99,31 @@ describe('submitWithSigner atomic sigop-adjusted fee policy', () => {
         });
         expect(h.releaseInputs).toHaveBeenCalledWith('reservation-1');
         expect(h.releaseInputs).toHaveBeenCalledWith('reservation-2');
+        expect(h.signer.signPsbt).not.toHaveBeenCalled();
+        expect(h.broadcastTx).not.toHaveBeenCalled();
+    });
+
+    it('names an added output as tampering when it also lowers the fee rate', async () => {
+        const h = harness({ fees: [2_300, 2_301], tamperedBuilds: [0, 1] });
+
+        await expect(h.run()).rejects.toMatchObject({
+            name: 'TamperDetectedError', message: expect.stringMatching(/1 output\(s\) you did not approve/),
+        });
+        expect(h.createTx).toHaveBeenCalledOnce();
+        expect(h.releaseInputs.mock.calls).toEqual([['reservation-1']]);
+        expect(h.signer.signPsbt).not.toHaveBeenCalled();
+        expect(h.broadcastTx).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['misses', 2_301],
+        ['meets', 5_246],
+    ])('names an output added only to a rebuild that %s the rate as tampering', async (_label, retryFee) => {
+        const h = harness({ fees: [2_300, retryFee], tamperedBuilds: [1] });
+
+        await expect(h.run()).rejects.toMatchObject({ name: 'TamperDetectedError' });
+        expect(h.createTx).toHaveBeenCalledTimes(2);
+        expect(h.releaseInputs.mock.calls).toEqual([['reservation-1'], ['reservation-2']]);
         expect(h.signer.signPsbt).not.toHaveBeenCalled();
         expect(h.broadcastTx).not.toHaveBeenCalled();
     });
