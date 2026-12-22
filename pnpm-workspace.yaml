@@ -147,6 +147,11 @@ overrides:
   'qs@6': ^6.16.1
   '@hono/node-server@2': ^2.1.6
   'pbkdf2@3': ^3.1.7
+  # GHSA-wp8c-jm64-5g84: parse5 >=7.0.0 <8.1.1 throws on two consecutive low
+  # surrogates, and no 7.x release is patched. Only jsdom, the test environment,
+  # uses it. jsdom 25 calls parse5 exactly as jsdom 27.4 does, which declares
+  # parse5 8; parse5 8 is ESM only, so tests need Node 22.12 or later.
+  'jsdom@25>parse5': ^8.1.1
 
 # "Lifecycle scripts disabled or allowlisted". This is the
 # allowlist. Anything NOT named here has its preinstall/install/postinstall
