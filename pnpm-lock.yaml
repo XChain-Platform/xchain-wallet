@@ -209,8 +209,8 @@ importers:
         specifier: ^8.12.2
         version: 8.12.3
       xchain-sdk:
-        specifier: npm:@dankest-llc/xchain-sdk@1.0.6
-        version: '@dankest-llc/xchain-sdk@1.0.6(@dankest-llc/xchain-connect@packages+connect)(typescript@5.9.3)'
+        specifier: npm:@dankest-llc/xchain-sdk@1.0.10
+        version: '@dankest-llc/xchain-sdk@1.0.10(@dankest-llc/xchain-connect@packages+connect)(typescript@5.9.3)'
     devDependencies:
       '@vitejs/plugin-react':
         specifier: ^4.3.0
@@ -258,8 +258,8 @@ importers:
         specifier: ^18.3.0
         version: 18.3.1(react@18.3.1)
       xchain-sdk:
-        specifier: npm:@dankest-llc/xchain-sdk@1.0.6
-        version: '@dankest-llc/xchain-sdk@1.0.6(@dankest-llc/xchain-connect@1.0.1)(typescript@5.9.3)'
+        specifier: npm:@dankest-llc/xchain-sdk@1.0.10
+        version: '@dankest-llc/xchain-sdk@1.0.10(@dankest-llc/xchain-connect@1.0.1)(typescript@5.9.3)'
     devDependencies:
       '@vitejs/plugin-react':
         specifier: ^4.3.0
@@ -341,8 +341,8 @@ importers:
         specifier: ^18.3.0
         version: 18.3.1(react@18.3.1)
       xchain-sdk:
-        specifier: npm:@dankest-llc/xchain-sdk@1.0.6
-        version: '@dankest-llc/xchain-sdk@1.0.6(@dankest-llc/xchain-connect@1.0.1)(typescript@5.9.3)'
+        specifier: npm:@dankest-llc/xchain-sdk@1.0.10
+        version: '@dankest-llc/xchain-sdk@1.0.10(@dankest-llc/xchain-connect@1.0.1)(typescript@5.9.3)'
     devDependencies:
       '@vitejs/plugin-basic-ssl':
         specifier: ^1.1.0
@@ -782,8 +782,8 @@ packages:
   '@dankest-llc/xchain-connect@1.0.1':
     resolution: {integrity: sha512-bngh3htSphJdfaQWLV4/XYS3bN0oJRQ4VUOlUsw1AkQySSF9nEshJq2ZO1sZpR0fqOmeBROxeVyTF/ruo4qybQ==}
 
-  '@dankest-llc/xchain-sdk@1.0.6':
-    resolution: {integrity: sha512-kM8zxSgOFIW3l7H68ukl5MDotqQbyaUQiL3V8onTkr3+02FK8ssbuNzEhew1cRm4/IEzhnzmJ5Oy5tDT8jwamg==}
+  '@dankest-llc/xchain-sdk@1.0.10':
+    resolution: {integrity: sha512-0v4TNnysXO6JBthHxsMZSs5w9BFHvXnvpRg7FwDioY3Vv5i1023fNOpoTc18SEZnmqg+4ZDdQB5BocWjpRK6Zw==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       '@dankest-llc/xchain-connect': ^1.0.0
@@ -4933,7 +4933,7 @@ snapshots:
   '@dankest-llc/xchain-connect@1.0.1':
     optional: true
 
-  '@dankest-llc/xchain-sdk@1.0.6(@dankest-llc/xchain-connect@1.0.1)(typescript@5.9.3)':
+  '@dankest-llc/xchain-sdk@1.0.10(@dankest-llc/xchain-connect@1.0.1)(typescript@5.9.3)':
     dependencies:
       '@bitcoinerlab/secp256k1': 2.0.0
       '@brandonblack/musig': 0.0.1-alpha.1
@@ -4967,7 +4967,7 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@dankest-llc/xchain-sdk@1.0.6(@dankest-llc/xchain-connect@packages+connect)(typescript@5.9.3)':
+  '@dankest-llc/xchain-sdk@1.0.10(@dankest-llc/xchain-connect@packages+connect)(typescript@5.9.3)':
     dependencies:
       '@bitcoinerlab/secp256k1': 2.0.0
       '@brandonblack/musig': 0.0.1-alpha.1
