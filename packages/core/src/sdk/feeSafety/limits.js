@@ -1,6 +1,8 @@
 // Copyright © 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { minPlausibleNativeRate } from '../../flows/price/ratePlausibility.js';
+
 const CHAIN_BY_ROUTE = Object.freeze({
     BTC: 'bitcoin-mainnet', TBTC: 'bitcoin-testnet', RBTC: 'bitcoin-regtest',
     LTC: 'litecoin-mainnet', TLTC: 'litecoin-testnet', RLTC: 'litecoin-regtest',
@@ -17,6 +19,14 @@ const NATIVE_BY_COIN = Object.freeze({
     litecoin: 116_959_065,
     dogecoin: 66_666_666_667,
 });
+
+// The same stop in XCHAIN: 10 times the 10 XCHAIN VM ceiling. The fee is set in
+// XCHAIN and paid at the oracle's XCHAIN to coin rate, so a fixed satoshi figure
+// refuses every legitimate fee once XCHAIN trades above the stated example. When
+// the quote states its rate, the stop is this many XCHAIN at that rate, with the
+// coin price held at or above the wallet's own plausibility floor, and never
+// below the fixed figure above.
+const STOP_XCHAIN = 100;
 
 // These action families have one fixed gas charge (or no charge) for every
 // wallet-authored format. Their maximum is below the VM ceiling above.
@@ -102,18 +112,39 @@ function chainIdOf(sdk) {
     return null;
 }
 
-/** Resolve the local catastrophe stop for a bounded action. */
-export function nativeFeeSafetyLimitFor(sdk, subject) {
-    const resolved = composedSubject(sdk, subject);
-    if (!hasBoundedNativeProtocolFee(resolved)) return null;
-    return nativeFeeSafetyLimitForChain(chainIdOf(sdk), resolved);
+function positivePrice(value) {
+    const price = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
+    return Number.isFinite(price) && price > 0 ? price : null;
 }
 
-/** Resolve the stop from a trusted local chain id, never from a remote quote. */
-export function nativeFeeSafetyLimitForChain(chainId, subject) {
+// 100 XCHAIN at the quote's stated rate. The coin price is floored locally, so a
+// quote cannot raise the stop by understating the coin. A quote without both
+// prices keeps the fixed figure.
+function rateScaledStop(coin, fixed, quote) {
+    const xchainUsd = positivePrice(quote?.xchainUsdPrice);
+    const statedCoinUsd = positivePrice(quote?.coinUsdPrice);
+    const floorUsd = minPlausibleNativeRate(coin, 'USD');
+    if (xchainUsd === null || statedCoinUsd === null || floorUsd === null) return fixed;
+    const coinUsd = Math.max(statedCoinUsd, floorUsd);
+    const scaled = Math.ceil((STOP_XCHAIN * xchainUsd * 1e8) / coinUsd);
+    if (!Number.isFinite(scaled)) return fixed;
+    return Math.min(Math.max(fixed, scaled), Number.MAX_SAFE_INTEGER);
+}
+
+/** Resolve the local catastrophe stop for a bounded action. */
+export function nativeFeeSafetyLimitFor(sdk, subject, quote) {
+    const resolved = composedSubject(sdk, subject);
+    if (!hasBoundedNativeProtocolFee(resolved)) return null;
+    return nativeFeeSafetyLimitForChain(chainIdOf(sdk), resolved, quote);
+}
+
+/** Resolve the stop from a trusted local chain id and the quote's stated rate. */
+export function nativeFeeSafetyLimitForChain(chainId, subject, quote) {
     if (!hasBoundedNativeProtocolFee(subject)) return null;
     const coin = chainId && chainId.split('-')[0];
-    return (coin && NATIVE_BY_COIN[coin]) || null;
+    const fixed = (coin && NATIVE_BY_COIN[coin]) || null;
+    if (fixed === null) return null;
+    return rateScaledStop(coin, fixed, quote);
 }
 
 /** Stable detail carried through the extension error boundary. */

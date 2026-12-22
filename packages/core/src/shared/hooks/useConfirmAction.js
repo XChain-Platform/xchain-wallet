@@ -553,7 +553,7 @@ export function useConfirmAction() {
                 // transaction that is probably still correctly priced (§4.2).
                 fresh = null;
             }
-            const safetyLimitSats = nativeFeeSafetyLimitForChain(args.chainId, built.actionString);
+            const safetyLimitSats = nativeFeeSafetyLimitForChain(args.chainId, built.actionString, fresh);
             const requote = compareNativeFeeQuote({ composed: built.quote, fresh, safetyLimitSats });
             if (isNativeFeeRefusal(requote)) {
                 const err = nativeFeeChangedError(requote);

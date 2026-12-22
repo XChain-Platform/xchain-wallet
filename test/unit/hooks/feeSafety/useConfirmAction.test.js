@@ -11,9 +11,9 @@ const SOURCE = readFileSync(
 );
 
 describe('useConfirmAction native fee safety wiring', () => {
-    it('selects a local action limit before judging the remote requote', () => {
+    it('selects the action limit from the local chain id before judging the remote requote', () => {
         const limit = SOURCE.indexOf(
-            'nativeFeeSafetyLimitForChain(args.chainId, built.actionString)',
+            'nativeFeeSafetyLimitForChain(args.chainId, built.actionString, fresh)',
         );
         const comparison = SOURCE.indexOf(
             'compareNativeFeeQuote({ composed: built.quote, fresh, safetyLimitSats })',

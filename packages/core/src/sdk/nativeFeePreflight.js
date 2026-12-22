@@ -433,7 +433,7 @@ export async function applyNativeFeePreflight({ sdk, actionData, encoderOpts = {
     // only a minimum payment. Raise a small quote to the relay floor and carry both amounts so
     // approval-time re-quoting can distinguish necessary dust rounding from an accidental overpay.
     const quotedFeeSats = quotedFeeSatsOf(quote);
-    const safetyLimitSats = nativeFeeSafetyLimitFor(sdk, actionData);
+    const safetyLimitSats = nativeFeeSafetyLimitFor(sdk, actionData, quote);
     if (safetyLimitSats !== null && quotedFeeSats > safetyLimitSats) {
         throw new NativeFeeForfeitError({
             reason: 'invalid',

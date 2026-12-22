@@ -93,6 +93,50 @@ describe('bounded native protocol fee policy', () => {
         expect(nativeFeeSafetyLimitFor(throwing, { action: 'BET', params: { version: 0 } })).toBe(null);
     });
 
+    // A 1 XCHAIN ISSUE quoted by a Bitcoin regtest venue whose oracle priced
+    // XCHAIN at $80.64 and BTC at $45,150.67.
+    const venueIssueQuote = Object.freeze({
+        supported: true, action: 'ISSUE', coin: 'BTC', status: 'valid', validated: true, valid: true,
+        xchainFee: '1.00000000', xchainUsdPrice: '80.64097600', coinUsdPrice: '45150.67000000',
+        requiredFeeNative: '0.00178604', requiredFeeSats: 178604, requiredFeeSatsExact: '178604',
+    });
+
+    it('admits a legitimate ISSUE quote once XCHAIN trades above the stated example price', () => {
+        const limit = nativeFeeSafetyLimitForChain('bitcoin-regtest', 'ISSUE|0', venueIssueQuote);
+        expect(venueIssueQuote.requiredFeeSats).toBeLessThanOrEqual(limit);
+        // 100 XCHAIN at the quote's own rate.
+        expect(limit).toBe(Math.ceil((100 * 80.640976 * 1e8) / 45150.67));
+        const sdk = { options: { network: 'bitcoin-regtest' } };
+        expect(nativeFeeSafetyLimitFor(sdk, 'ISSUE|0', venueIssueQuote)).toBe(limit);
+    });
+
+    it('still refuses a quote far above 100 XCHAIN at its own stated rate', () => {
+        const limit = nativeFeeSafetyLimitForChain('bitcoin-regtest', 'ISSUE|0', venueIssueQuote);
+        expect(venueIssueQuote.requiredFeeSats * 101).toBeGreaterThan(limit);
+        // Whole coins read as satoshis.
+        expect(0.00178604 * 1e8 * 1e8).toBeGreaterThan(limit);
+    });
+
+    it('holds the coin price at the local floor so an understated coin cannot raise the stop', () => {
+        const dogePriced = { ...venueIssueQuote, coinUsdPrice: '0.10000000' };
+        const limit = nativeFeeSafetyLimitForChain('bitcoin-mainnet', 'ISSUE|0', dogePriced);
+        expect(limit).toBe(Math.ceil((100 * 80.640976 * 1e8) / 10_000));
+        // The same 1 XCHAIN fee priced against the DOGE figure is refused.
+        expect(Math.round((80.640976 / 0.1) * 1e8)).toBeGreaterThan(limit);
+    });
+
+    it('never falls below the fixed figure and keeps it when the quote states no rate', () => {
+        const cheap = { ...venueIssueQuote, xchainUsdPrice: '0.01000000' };
+        expect(nativeFeeSafetyLimitForChain('bitcoin-mainnet', 'EXECUTE|0', cheap)).toBe(100_000);
+        expect(nativeFeeSafetyLimitForChain('bitcoin-mainnet', 'EXECUTE|0', {})).toBe(100_000);
+        expect(nativeFeeSafetyLimitForChain('bitcoin-mainnet', 'EXECUTE|0', null)).toBe(100_000);
+        expect(nativeFeeSafetyLimitForChain('litecoin-mainnet', 'ISSUE|0', { xchainUsdPrice: 'x', coinUsdPrice: '30' }))
+            .toBe(116_959_065);
+        expect(nativeFeeSafetyLimitForChain('bitcoin-mainnet', 'DIVIDEND|0', venueIssueQuote)).toBe(null);
+        const absurd = { ...venueIssueQuote, xchainUsdPrice: '1e300' };
+        expect(nativeFeeSafetyLimitForChain('bitcoin-mainnet', 'ISSUE|0', absurd)).toBe(100_000);
+    });
+
     it('keeps one stable refusal sentence while preserving amounts in the error detail', () => {
         expect(NATIVE_FEE_SAFETY_REFUSAL)
             .toBe("The network quoted a protocol fee above this wallet's safety limit. Nothing was signed or sent.");
