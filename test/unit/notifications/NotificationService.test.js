@@ -250,7 +250,7 @@ describe('NotificationService', () => {
         }
     });
 
-    it('caps failed socket attempts and emits one sanitized warning', async () => {
+    it('keeps retrying a failed socket and emits one sanitized warning', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(1_000);
         const logger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -265,10 +265,12 @@ describe('NotificationService', () => {
             await svc.start();
             await vi.advanceTimersByTimeAsync(1_000);
             await vi.advanceTimersByTimeAsync(2_000);
-            await vi.advanceTimersByTimeAsync(60_000);
-            await svc.refresh();
-
             expect(deps.sdks['bitcoin-mainnet'].connectWs).toHaveBeenCalledTimes(3);
+            await svc.refresh();
+            expect(deps.sdks['bitcoin-mainnet'].connectWs).toHaveBeenCalledTimes(3);
+            await vi.advanceTimersByTimeAsync(60_000);
+
+            expect(deps.sdks['bitcoin-mainnet'].connectWs.mock.calls.length).toBeGreaterThan(3);
             expect(deps.sdks['bitcoin-mainnet'].onAddress).not.toHaveBeenCalled();
             expect(logger.warn).toHaveBeenCalledTimes(1);
             expect(logger.warn.mock.calls[0][0]).toMatch(/^\[notify\] NotificationService: WebSocket unavailable/);

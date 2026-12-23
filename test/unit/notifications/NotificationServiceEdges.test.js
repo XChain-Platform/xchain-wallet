@@ -88,8 +88,8 @@ describe('NotificationService synchronization edges', () => {
         expect(bad.connectWs).toHaveBeenCalledTimes(1);
         expect(good.connectWs).toHaveBeenCalledTimes(1);
         expect(good.onAddress).toHaveBeenCalledWith('mine', expect.any(Function));
-        // The first failure only arms a bounded retry; the warning comes once
-        // the attempts run out (NotificationService.test.js covers the cap).
+        // Expect no log yet: the first failure only arms a retry, and the
+        // warning comes at the third (NotificationService.test.js covers it).
         expect(logger.error).not.toHaveBeenCalled();
         service.stop();
     });
