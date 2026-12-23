@@ -9,7 +9,7 @@ import {
     LARGE_MULTI_SEND_JOB_KIND,
 } from './jobStore.js';
 import { estimateJobFee, planBatches } from './planBatches.js';
-import { createEncoderPacer } from './encoderPacing.js';
+import { assertNotAborted, createEncoderPacer } from './encoderPacing.js';
 import { reconcileJob } from './reconcileJob.js';
 import { runJob } from './runJob.js';
 import { isAdsCountedSend } from '../ads.js';
@@ -107,7 +107,7 @@ async function pendingRecordFor(store, jobId) {
     )) ?? null;
 }
 
-async function runnerStore(store, jobId) {
+async function runnerStore(store, jobId, signal) {
     const record = await pendingRecordFor(store, jobId);
     if (!record) throw new Error(`largeMultiSend routes: no job "${jobId}"`);
     return {
@@ -115,6 +115,8 @@ async function runnerStore(store, jobId) {
         put: async (job) => {
             const current = await store.collection.get(record.id);
             if (!current) throw new Error(`largeMultiSend routes: no job "${jobId}"`);
+            // Refuse a late write from a run that a newer one replaced.
+            assertNotAborted(signal);
             await store.collection.put({
                 ...current,
                 params: {
@@ -151,17 +153,27 @@ function encoderPacerFor(sdk) {
     return encoderPacers.get(sdk);
 }
 
+// Report whether a lock ended the session a run belongs to: each unlock opens a
+// new vault handle and pools a new software signer.
+function sessionEnded(run, { vault, signer }) {
+    return run.vault !== vault || (run.signer?.kind === 'software' && run.signer !== signer);
+}
+
 function execute(job, store, deps, requestedFeeRate) {
     const jobId = job?.jobId;
-    if (runningJobs.has(jobId)) return runningJobs.get(jobId);
-    const run = executeOnce(job, store, deps, requestedFeeRate)
-        .finally(() => { runningJobs.delete(jobId); });
+    const running = runningJobs.get(jobId);
+    if (running && !sessionEnded(running, deps)) return running.promise;
+    running?.controller.abort();
+    const controller = new AbortController();
+    const run = { vault: deps.vault, signer: deps.signer, controller };
+    run.promise = executeOnce(job, store, { ...deps, signal: controller.signal }, requestedFeeRate)
+        .finally(() => { if (runningJobs.get(jobId) === run) runningJobs.delete(jobId); });
     runningJobs.set(jobId, run);
-    return run;
+    return run.promise;
 }
 
 async function executeOnce(job, store, {
-    sdkRegistry, signer, onProgress, vault, chainRegistry,
+    sdkRegistry, signer, onProgress, vault, chainRegistry, signal,
 }, requestedFeeRate) {
     const runnable = runnableJob(job);
     const feeRate = Number(requestedFeeRate ?? runnable.feeRate);
@@ -179,12 +191,13 @@ async function executeOnce(job, store, {
     } catch { /* ADS cannot block a send */ }
     return runJob({
         job: runnable,
-        store: await runnerStore(store, runnable.jobId),
+        store: await runnerStore(store, runnable.jobId, signal),
         reconcile: reconcileJob,
         estimateFee: (plan) => estimateJobFee(plan, feeRate),
         signer,
         sdk,
         onProgress,
+        signal,
         encoderPacer: encoderPacerFor(chainSdk),
         ads: { vault, counts: adsCounts },
     });
