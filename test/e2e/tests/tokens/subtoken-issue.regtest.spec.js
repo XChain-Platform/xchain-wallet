@@ -396,6 +396,8 @@ test.describe(`subtoken issuance on ${REGTEST_CHAIN_LABEL}`, () => {
         let childQuote;
         /** The same quote for a PLAIN token from the same address at the same block. */
         let plainQuote;
+        /** The protocol fee the confirm screen states, in sats. */
+        let projected;
 
         await test.step('onboard, fund, and issue the parent from the only address', async () => {
             owner = await onboardAndIssueParent(page, 'Subtoken Wallet');
@@ -462,21 +464,32 @@ test.describe(`subtoken issuance on ${REGTEST_CHAIN_LABEL}`, () => {
             // THE ASSERTION THIS TEST EXISTS FOR. Litecoin forces the native
             // lane, so the cost is disclosed as a coin row in the
             // projection. It must be the SUBTOKEN quote.
-            const projected = await projectedProtocolFeeSats(page);
+            projected = await projectedProtocolFeeSats(page);
+            // Read both quotes again: the venue price can move while the form is
+            // filled, so the screen is held to a quote from either side of the compose.
+            const childAfter = await feeQuote(`${PARENT}.${CHILD}`, owner);
+            const plainAfter = await feeQuote(PLAIN_PROBE, owner);
+            const childSats = [childQuote, childAfter].map((q) => Number(q.requiredFeeSats));
+            const plainSats = [plainQuote, plainAfter].map((q) => Number(q.requiredFeeSats));
             expect(projected,
-                'the balance projection carries no protocol-fee row, so the screen is showing the '
-                + 'miner fee as the whole cost of a fee-bearing action')
-                .toBe(Number(childQuote.requiredFeeSats));
-            expect(projected,
+                'the confirm screen states no protocol fee in coin, so it is showing the miner fee '
+                + 'as the whole cost of a fee-bearing action')
+                .not.toBeNull();
+            expect(plainSats,
                 'the screen priced this subtoken as a PLAIN ISSUE - double what the chain charges. '
                 + 'That is a quote composed without the parent join')
-                .not.toBe(Number(plainQuote.requiredFeeSats));
+                .not.toContain(projected);
+            expect(childSats,
+                `the screen states a protocol fee of ${projected} sats, which is neither subtoken quote `
+                + `the venue gave around the compose (${childSats.join(' before, ')} after)`)
+                .toContain(projected);
         });
 
         await test.step('the chain accepts it, and takes exactly what the screen said', async () => {
             const satsBefore = await coinBalanceSats(owner);
             const minerSats = await screenNetworkFeeSats(page);
-            const feeSats = Number(childQuote.requiredFeeSats);
+            // Hold the chain to the screen's figure: the fee output is sized at compose.
+            const feeSats = projected;
 
             const action = await waitForIndexedAction(await approveAndGetTxid(page));
             expect(String(action.status), 'the chain rejected a subtoken under its own parent')

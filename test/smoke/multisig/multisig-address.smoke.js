@@ -22,6 +22,8 @@ if (!globalThis.crypto) {
 }
 
 import { flows } from '../../../packages/core/src/index.js';
+import { en } from '../../../packages/core/src/i18n/locales/en/index.js';
+import { withEnglishCopy } from '../../helpers/englishSource.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -161,10 +163,13 @@ for (const [shell, msgPath] of [
 
 // --- Receive route integration ---
 
-const receive = readFileSync(join(sharedRoutes, 'Receive.jsx'), 'utf8');
+// Swap t() calls for their English here too, so a direct run reads what the runner reads.
+const receive = withEnglishCopy(readFileSync(join(sharedRoutes, 'Receive.jsx'), 'utf8'));
+const multisigLabel = en['receive.multisigReceiveAddress'];
+assert.ok(multisigLabel, 'the English dictionary names the multisig receive section');
 assert.ok(/messaging\.getMultisigReceiveAddress/.test(receive),
     'Receive route fetches the multisig address');
-assert.ok(/aria-label="Multisig receive address"/.test(receive),
+assert.ok(receive.includes(`aria-label="${multisigLabel}"`),
     'Receive renders a labeled multisig section');
 // The badge component's smoke covers its threshold and cosigner-count rendering;
 // this assertion pins the Receive integration.
