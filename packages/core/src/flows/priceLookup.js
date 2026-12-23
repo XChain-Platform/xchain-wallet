@@ -36,6 +36,7 @@ import {
     multiplyDecimalStrings,
 } from '../shared/utils/amountFormat.js';
 import { fetchWithRetry } from '../shared/utils/fetchWithRetry.js';
+import { fetchCoingeckoSpot, resetCoingecko } from './price/coingeckoClient.js';
 import { EXPLORER_RATE_LIMIT_DEFAULTS } from '../sdk/explorerRateLimit.js';
 import {
     isPlausibleNativeRate,
@@ -300,7 +301,8 @@ function notifyListeners() {
 
 function resolveFetch() {
     if (typeof deps.fetch === 'function') return deps.fetch;
-    if (typeof globalThis.fetch === 'function') return globalThis.fetch.bind(globalThis);
+    // Unbound, so every reader on the page shares one CoinGecko client.
+    if (typeof globalThis.fetch === 'function') return globalThis.fetch;
     return null;
 }
 
@@ -486,27 +488,20 @@ function fetchOracleRate(fetchImpl, chainCoin, nowMs, signal) {
     return fetchOracleSnapshotRate(fetchImpl, chainCoin, `${tickerForCoin(chainCoin)}/USD`, nowMs, signal);
 }
 
-/**
- * Fallback source: one batched CoinGecko spot call for all the coins
- * the oracle couldn't serve. Returns `{ coin: rate }` for the coins
- * it could price. Throws on transport errors.
- */
-async function fetchCoingeckoRates(fetchImpl, chainCoins, fiatCurrency, signal) {
+/** Return `{ rates: { coin: rate }, fetchedAt }` for the coins the shared CoinGecko fallback
+ *  prices. Throws on transport errors and while a refusal is waited out. */
+async function fetchCoingeckoRates(fetchImpl, chainCoins, fiatCurrency, force, signal) {
     const vs = String(fiatCurrency).toLowerCase();
-    const ids = chainCoins
-        .map((c) => COINGECKO_ID_BY_COIN[c])
-        .filter(Boolean);
-    if (ids.length === 0) return {};
-    const url = `${COINGECKO_API_BASE}/simple/price?ids=${encodeURIComponent(ids.join(','))}&vs_currencies=${encodeURIComponent(vs)}`;
-    const json = await fetchJson(fetchImpl, url, signal);
     /** @type {Record<string, number>} */
-    const out = {};
+    const rates = {};
+    if (!chainCoins.some((c) => COINGECKO_ID_BY_COIN[c])) return { rates, fetchedAt: deps.now() };
+    const { data, fetchedAt } = await fetchCoingeckoSpot(fetchImpl, vs, { now: deps.now, signal, force });
     for (const coin of chainCoins) {
         const id = COINGECKO_ID_BY_COIN[coin];
-        const rate = Number(json?.[id]?.[vs]);
-        if (Number.isFinite(rate) && rate > 0) out[coin] = rate;
+        const rate = Number(data?.[id]?.[vs]);
+        if (Number.isFinite(rate) && rate > 0) rates[coin] = rate;
     }
-    return out;
+    return { rates, fetchedAt };
 }
 
 /**
@@ -681,6 +676,7 @@ export async function refreshFiatRates({
             wanted: owned,
             fiatCurrency,
             allowCoingeckoFallback,
+            force,
             fetchImpl,
             nowMs,
             signal: sharedSignal,
@@ -703,6 +699,7 @@ async function refreshFiatRateBatch({
     wanted,
     fiatCurrency,
     allowCoingeckoFallback,
+    force,
     fetchImpl,
     nowMs,
     signal,
@@ -710,17 +707,17 @@ async function refreshFiatRateBatch({
 
     /** @type {string[]} */
     const updated = [];
-    const put = (coin, rate, source) => {
+    const put = (coin, rate, source, fetchedAtMs = nowMs) => {
         writeCacheEntry(rateCache, cacheKey(coin, fiatCurrency), {
             rate: Object.freeze({
                 rate,
                 chainCoin: coin,
                 fiatCurrency,
                 source,
-                fetchedAt: new Date(nowMs).toISOString(),
+                fetchedAt: new Date(fetchedAtMs).toISOString(),
                 stale: false,
             }),
-            fetchedAtMs: nowMs,
+            fetchedAtMs,
         }, NATIVE_RATE_CACHE_MAX);
         coinMissAt.delete(cacheKey(coin, fiatCurrency));
         updated.push(coin);
@@ -765,9 +762,9 @@ async function refreshFiatRateBatch({
     // couldn't serve.
     if (unresolved.length > 0 && allowCoingeckoFallback) {
         try {
-            const rates = await fetchCoingeckoRates(fetchImpl, unresolved, fiatCurrency, signal);
+            const { rates, fetchedAt } = await fetchCoingeckoRates(fetchImpl, unresolved, fiatCurrency, force, signal);
             for (const [coin, rate] of Object.entries(rates)) {
-                if (isPlausibleNativeRate(coin, fiatCurrency, rate)) put(coin, rate, 'coingecko');
+                if (isPlausibleNativeRate(coin, fiatCurrency, rate)) put(coin, rate, 'coingecko', fetchedAt);
             }
         } catch (err) {
             if (signal?.aborted) throw err;
@@ -1325,6 +1322,8 @@ export function _resetPriceLookupForTests({ preservePersistent = false } = {}) {
     snapshotReads.clear();
     listeners.clear();
     persistedRatesHydrated = false;
+    const fetchImpl = resolveFetch();
+    if (fetchImpl) resetCoingecko(fetchImpl);
     if (!preservePersistent) {
         try { localRateStorage()?.removeItem(PERSISTED_RATES_KEY); } catch { /* tolerate */ }
     }

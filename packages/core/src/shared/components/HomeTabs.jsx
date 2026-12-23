@@ -8,7 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, Icon, Tabs } from '@xchain-wallet/core/ui';
 import * as branding from '@xchain-wallet/core/branding/branding.js';
 import {
@@ -175,6 +175,13 @@ function compareBalanceNames(a, b) {
 }
 
 const NO_PRICES = Object.freeze({});
+
+/** True when a price answer failed, is stale, or leaves out a requested coin. */
+function pricesNeedRetry(result, chainIds) {
+    if (result?.disabled) return false;
+    if (result?.error || !result?.prices) return true;
+    return chainIds.some((id) => result.prices[id] === undefined || result.prices[id]?.stale === true);
+}
 
 export function watchPublishRows(allRows, hiddenKeys, automaticHiddenKeys) {
     return allRows.filter((row) => {
@@ -436,7 +443,11 @@ export const HomeTabs = memo(function HomeTabs({ onWideChange, walletName = '', 
     const [nativePriceMap, setNativePriceMap] = useState(/** @type {Record<string, any>} */ (NO_PRICES));
     const [nativePricesLoading, setNativePricesLoading] = useState(false);
     const [nativePricesError, setNativePricesError] = useState(/** @type {string | null} */ (null));
+    const nativePricesDue = useRef(false);
+    const nativePricesRound = useRef(0);
     useEffect(() => {
+        nativePricesDue.current = false;
+        nativePricesRound.current += 1;
         if (isDemo) {
             setNativePriceMap(synthesizeDemoNativePrices(nativeChainIds));
             setNativePricesLoading(false);
@@ -458,16 +469,37 @@ export const HomeTabs = memo(function HomeTabs({ onWideChange, walletName = '', 
             fiatCurrency,
         }).then((result) => {
             if (cancelled) return;
+            nativePricesDue.current = pricesNeedRetry(result, nativeChainIds);
             setNativePriceMap(result?.disabled ? NO_PRICES : (result?.prices || {}));
             setNativePricesLoading(false);
         }).catch((err) => {
             if (cancelled) return;
+            nativePricesDue.current = true;
             setNativePriceMap(NO_PRICES);
             setNativePricesLoading(false);
             setNativePricesError(readFailureMessage(err, 'load portfolio price history'));
         });
         return () => { cancelled = true; };
     }, [isDemo, messaging, nativeChainKey, fiatCurrency]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Ask again on a balance poll while a price is missing or stale. The host
+    // paces the network, and the prices on screen stay until better ones land.
+    useEffect(() => {
+        if (!nativePricesDue.current) return undefined;
+        let cancelled = false;
+        const round = nativePricesRound.current;
+        messaging.getNativePricesRequest({
+            chainIds: nativeChainIds,
+            includeSparkline: true,
+            fiatCurrency,
+        }).then((result) => {
+            if (cancelled || nativePricesRound.current !== round) return;
+            nativePricesDue.current = pricesNeedRetry(result, nativeChainIds);
+            if (result?.disabled) setNativePriceMap(NO_PRICES);
+            else if (result?.prices) setNativePriceMap((held) => ({ ...held, ...result.prices }));
+            if (!nativePricesDue.current) setNativePricesError(null);
+        }).catch(() => { /* the held prices stay until the next poll */ });
+        return () => { cancelled = true; };
+    }, [balancesFetchedAt]); // eslint-disable-line react-hooks/exhaustive-deps
     const filteredRows = useMemo(() => {
         if (networkFilter === 'all') return allRows;
         return allRows.filter((r) => (r.coin || coinFromChainId(r.chainId)) === networkFilter);

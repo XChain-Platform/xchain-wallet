@@ -69,7 +69,7 @@ describe('native price concurrency', () => {
         expect(gates.size).toBe(5);
     });
 
-    it('loads per-coin oracles together and falls back only for unresolved coins', async () => {
+    it('loads per-coin oracles together and applies the fallback only to unresolved coins', async () => {
         const oracleGates = new Map();
         const urls = [];
         configureFiatRateSource({
@@ -88,11 +88,10 @@ describe('native price concurrency', () => {
                     oracleGates.set(coin, gate);
                     return gate.promise;
                 }
-                expect(url).toContain('ids=litecoin%2Cdogecoin');
-                expect(url).not.toContain('bitcoin');
+                expect(url).toContain('ids=bitcoin%2Clitecoin%2Cdogecoin');
                 return {
                     ok: true,
-                    json: async () => ({ litecoin: { usd: 80 }, dogecoin: { usd: 0.2 } }),
+                    json: async () => ({ bitcoin: { usd: 65000 }, litecoin: { usd: 80 }, dogecoin: { usd: 0.2 } }),
                 };
             },
         });

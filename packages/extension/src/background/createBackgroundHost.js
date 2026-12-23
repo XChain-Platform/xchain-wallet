@@ -8503,7 +8503,7 @@ export function createBackgroundHost(deps) {
     // host-construction deps (not yet wired, but the seam is here for
     // when smoke coverage lands).
     const priceOracle = (typeof globalThis !== 'undefined' && typeof globalThis.fetch === 'function')
-        ? createPriceOracle({ fetch: globalThis.fetch.bind(globalThis) })
+        ? createPriceOracle({ fetch: globalThis.fetch })
         : null;
     // The fiat-rate lookup (flows/priceLookup.js) runs in the page. Where
     // the page may not fetch (the desktop renderer pins connect-src 'self'),

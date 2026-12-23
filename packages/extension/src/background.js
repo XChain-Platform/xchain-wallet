@@ -534,7 +534,7 @@ async function buildHost() {
     // hard-gates on settings.privacy.priceDataEnabled + notifications.priceAlerts
     // and makes zero network calls when no alert is armed.
     if (!priceAlertWatcher && typeof globalThis.fetch === 'function') {
-        const priceOracle = flowsLib.createPriceOracle({ fetch: globalThis.fetch.bind(globalThis), allowLowPrices: true });
+        const priceOracle = flowsLib.createPriceOracle({ fetch: globalThis.fetch, allowLowPrices: true });
         // Token-ticker alerts need the token price source; a core build without
         // the export leaves the watcher on native prices only. The privacy
         // setting is read once per poll so the lookup sees the live value.

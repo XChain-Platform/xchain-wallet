@@ -1281,7 +1281,7 @@ function startNotificationsNow() {
             getNativePrices: async ({ chainIds, fiatCurrency }) => {
                 if (!priceOracleInstance) {
                     const flowsNs = await getFlows();
-                    priceOracleInstance = flowsNs.createPriceOracle({ fetch: globalThis.fetch.bind(globalThis), allowLowPrices: true });
+                    priceOracleInstance = flowsNs.createPriceOracle({ fetch: globalThis.fetch, allowLowPrices: true });
                 }
                 return priceOracleInstance.getNativePrices({ chainIds, fiatCurrency });
             },

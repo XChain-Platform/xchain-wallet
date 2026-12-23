@@ -611,7 +611,7 @@ let sharedPriceOracle = null;
 function defaultPriceOracle() {
     if (sharedPriceOracle) return sharedPriceOracle;
     if (typeof globalThis.fetch !== 'function' || typeof flows.createPriceOracle !== 'function') return null;
-    sharedPriceOracle = flows.createPriceOracle({ fetch: globalThis.fetch.bind(globalThis) });
+    sharedPriceOracle = flows.createPriceOracle({ fetch: globalThis.fetch });
     return sharedPriceOracle;
 }
 

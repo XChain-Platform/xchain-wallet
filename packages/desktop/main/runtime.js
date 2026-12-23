@@ -593,7 +593,7 @@ async function buildHost(runtime) {
 
         // §46 price-alert poll watcher: same lifecycle + adapter as above.
         if (runtime.notify && !runtime.priceAlertWatcher && typeof globalThis.fetch === 'function') {
-            const priceOracle = flowsLib.createPriceOracle({ fetch: globalThis.fetch.bind(globalThis), allowLowPrices: true });
+            const priceOracle = flowsLib.createPriceOracle({ fetch: globalThis.fetch, allowLowPrices: true });
             // Token alerts price through the chain registry; the setting is read
             // once per poll so a privacy toggle applies without a restart.
             let tokenPriceDeps = {};
