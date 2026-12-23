@@ -292,6 +292,7 @@ describe('large multi-send host routes', () => {
             .resolves.toEqual({
                 jobs: [{
                     jobId,
+                    chainId: 'dogecoin-regtest',
                     state: 'stopped',
                     batchIndex: 0,
                     batchCount: 1,

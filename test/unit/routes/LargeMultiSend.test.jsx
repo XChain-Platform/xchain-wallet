@@ -283,6 +283,22 @@ describe('LargeMultiSend confirmation and progress', () => {
         });
     });
 
+    it('opens an old stored job with no chain id and shows its transaction without a link', async () => {
+        const old = {
+            state: 'running',
+            batchIndex: 0,
+            batchCount: 1,
+            batches: [{ index: 0, state: 'broadcast', txids: ['tx-old'] }],
+            stoppedReason: null,
+        };
+        mount(host({ jobs: [{ jobId: 'job-old', ...old }], statuses: { 'job-old': old } }));
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Open Job' }));
+
+        expect(await screen.findByText('tx-old')).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /tx-old/ })).not.toBeInTheDocument();
+    });
+
     const MAY_ARRIVE = /could still go through later.*don’t send to these recipients again unless/;
     const MAY_BE_PAID = /may already be paid.*don’t send to them again unless/;
     const PAY_OTHERS = /Check in a block explorer who has been paid, then pay only the others/;

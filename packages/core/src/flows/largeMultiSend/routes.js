@@ -282,12 +282,18 @@ export async function handleLargeMultiSendResume(req, deps) {
     return { jobId };
 }
 
+// Name the stored chain, or nothing for an old job that has none.
+function storedChain(job) {
+    const chainId = job.chain ?? job.approvedPlan?.chain;
+    return typeof chainId === 'string' && chainId ? { chainId } : {};
+}
+
 export async function handleLargeMultiSendList(req, { vault }) {
     const walletId = requireText(req?.walletId, 'walletId', 'largeMultiSend.list');
     const jobs = await storeFor(vault, walletId).list();
     return {
         jobs: jobs
-            .map((job) => ({ jobId: job.jobId, ...publicStatus(job) }))
+            .map((job) => ({ jobId: job.jobId, ...storedChain(job), ...publicStatus(job) }))
             .filter((job) => job.state !== 'complete'),
     };
 }
