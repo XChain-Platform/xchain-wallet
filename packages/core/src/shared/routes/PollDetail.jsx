@@ -54,7 +54,9 @@ import { RANGES as CHART_RANGES, defaultRangeId } from '../components/PortfolioC
 // like the Bet tab (operator ruling 2026-11-13).
 import { OutcomeList, OutcomeMark, outcomeMarkOf } from './OutcomeList.jsx';
 import { WarningCard, WarningLine } from '../components/WarningCard.jsx';
-import { blockTimestampMs, estimatePastBlockMs, targetBlockSecondsForCoin } from '../utils/blockDateEstimate.js';
+import {
+    blockTimestampMs, estimatePastBlockMs, recentBlockSeconds, targetBlockSecondsForCoin,
+} from '../utils/blockDateEstimate.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/governance.js';
 import '../../i18n/locales/en/send.js';
@@ -852,7 +854,10 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     const awaitingFinal = pollReportsOpen && blocksRemaining !== null && blocksRemaining < 0;
     const optionText = (index) => `${index}: ${options[index] ?? ''}`;
     const blockSeconds = targetBlockSecondsForCoin(descriptor?.coin);
-    const timeLeft = blocksDurationText(blocksRemaining, blockSeconds);
+    // Count down at the chain's pace since the poll opened, not its target interval.
+    const timeLeft = blocksDurationText(blocksRemaining, recentBlockSeconds({
+        rows: [poll], height: currentHeight, now: Date.now(), fallback: blockSeconds,
+    }));
     // Count "Closed 2 days ago" from the closing block's time, or an estimate until
     // it is known; keep "Voting closed" when the height is unknown.
     let closedAgo = null;

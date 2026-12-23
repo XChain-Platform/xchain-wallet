@@ -245,8 +245,8 @@ export function headerVoterCount({ finalVoters, liveVoters, tally }) {
 }
 
 /**
- * "in 3 days","in 4 h", "in 20 min" for a block count at the chain's
- * target block interval; null when either is unknown or the span passes a year.
+ * "in 3 days","in 4 h", "in 20 min" for a block count at the given
+ * seconds per block; null when either is unknown or the span passes a year.
  *
  * @param {number | null} blocks
  * @param {number | null} blockSeconds

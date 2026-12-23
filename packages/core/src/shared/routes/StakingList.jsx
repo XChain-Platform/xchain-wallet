@@ -22,6 +22,7 @@ import { useWalletSource } from '../hooks/useDemoGuard.jsx';
 import { useSupportedChains } from '../hooks/useSupportedChains.js';
 import { coinFromChainId, tickerColor } from '../components/BalanceList.jsx';
 import { formatWithThousands } from '../utils/amountFormat.js';
+import { recentBlockSeconds } from '../utils/blockDateEstimate.js';
 import {
     unclaimedRewards,
     cooldownStatus,
@@ -384,6 +385,14 @@ export function StakingList({
         }
         return () => { cancelled = true; };
     }, [chainsWithAddresses, messaging, source.live]);
+
+    // Measure each chain's pace once from its loaded rows, for every countdown on it.
+    const paceByChain = useMemo(() => {
+        const now = Date.now();
+        return Object.fromEntries(Object.entries(stateByChain).map(([cid, state]) => [cid, recentBlockSeconds({
+            rows: Object.values(state.positions || {}).flat(), height: heightByChain[cid], now,
+        })]));
+    }, [stateByChain, heightByChain]);
 
     // PC-47: what every validator address on every chain can claim right now.
     const claimable = useMemo(() => {
@@ -757,11 +766,13 @@ export function StakingList({
                                     unstake: { cooldown_end_block: row.cooldownEndBlock },
                                     height: heightByChain[row.chainId],
                                     coin: chainRegistry.get(row.chainId)?.coin,
+                                    blockSeconds: paceByChain[row.chainId],
                                 }), row.kind)
                                 : stakingLockText(stakingLockStatus({
                                     stake: { activation_block: row.lockEndBlock },
                                     height: heightByChain[row.chainId],
                                     coin: chainRegistry.get(row.chainId)?.coin,
+                                    blockSeconds: paceByChain[row.chainId],
                                 }))}
                             selected={showPanel && sameStake(row.ref, shownStake)}
                             split={showPanel}

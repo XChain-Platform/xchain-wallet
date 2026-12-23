@@ -57,10 +57,11 @@ export function targetBlockSecondsForCoin(coin) {
  * @param {string | null | undefined} args.coin
  * @param {number | string | null | undefined} args.currentHeight
  * @param {number | string | null | undefined} args.targetBlock
+ * @param {number | null} [args.blockSeconds]   measured pace; defaults to the coin's target interval
  * @returns {Date | null}   null when any input is missing, the coin is unrecognized, or the numbers aren't finite
  */
-export function estimateBlockDate({ coin, currentHeight, targetBlock }) {
-    const seconds = targetBlockSecondsForCoin(coin);
+export function estimateBlockDate({ coin, currentHeight, targetBlock, blockSeconds }) {
+    const seconds = blockSeconds || targetBlockSecondsForCoin(coin);
     // Explicit null/undefined/empty-string rejection first: Number(null)
     // is 0 (finite), so the isFinite check alone would silently treat a
     // missing currentHeight as "chain tip is block 0" instead of
@@ -115,6 +116,40 @@ export function estimatePastBlockMs({ block, height, blockSeconds, now, knownBlo
         return knownMs + ((target - known) / (tip - known)) * (now - knownMs);
     }
     return blockSeconds ? now + (target - tip) * blockSeconds * 1000 : null;
+}
+
+// Block times are random, so a span this short says little about the pace.
+const MIN_PACE_BLOCKS = 10;
+// Prefer the newest row at least this old: recent, yet long enough to be steady.
+const STEADY_PACE_BLOCKS = 100;
+
+/**
+ * Measure the chain's recent seconds per block from rows already loaded, each
+ * with its own block and block time, up to the current indexed height.
+ *
+ * @param {object} args
+ * @param {Array<any>} args.rows                                  rows with `block_index` and `timestamp` (or `block_time`)
+ * @param {number | string | null | undefined} args.height        current indexed height
+ * @param {number} args.now                                       ms
+ * @param {number | null} [args.fallback]                         target block interval
+ * @returns {number | null}   the fallback when no row spans enough blocks
+ */
+export function recentBlockSeconds({ rows, height, now, fallback = null }) {
+    const tip = height == null || height === '' ? Number.NaN : Number(height);
+    if (!Number.isFinite(tip)) return fallback;
+    let best = null;
+    for (const row of rows) {
+        const block = row?.block_index == null || row.block_index === '' ? Number.NaN : Number(row.block_index);
+        const ms = blockTimestampMs(row?.timestamp ?? row?.block_time);
+        const blocks = tip - block;
+        if (ms === null || ms >= now || !(blocks >= MIN_PACE_BLOCKS)) continue;
+        const steady = blocks >= STEADY_PACE_BLOCKS;
+        const better = !best || (steady
+            ? best.blocks < STEADY_PACE_BLOCKS || blocks < best.blocks
+            : best.blocks < blocks);
+        if (better) best = { blocks, ms };
+    }
+    return best ? (now - best.ms) / 1000 / best.blocks : fallback;
 }
 
 /**

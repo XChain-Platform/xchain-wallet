@@ -26,7 +26,9 @@ import {
     multiplyDecimalStrings,
 } from '../utils/amountFormat.js';
 import { formatFiatAmount } from '../utils/fiatAmountFormat.js';
-import { blockTimestampMs, estimatePastBlockMs, targetBlockSecondsForCoin } from '../utils/blockDateEstimate.js';
+import {
+    blockTimestampMs, estimatePastBlockMs, recentBlockSeconds, targetBlockSecondsForCoin,
+} from '../utils/blockDateEstimate.js';
 import { explorerPageUrl } from '../utils/explorerLinks.js';
 import {
     unclaimedRewards,
@@ -319,6 +321,13 @@ export function StakeDetail({
 
     const descriptor = chainRegistry.get(chainId);
     const blockSeconds = targetBlockSecondsForCoin(descriptor?.coin);
+    // Count down at the pace measured from this position's own rows.
+    const paceSeconds = useMemo(() => recentBlockSeconds({
+        rows: [...stakes, ...delegations, ...rewards, ...rewardClaims, ...contractStakes, ...contractUnstakes, ...slashEvents, contract],
+        height,
+        now: Date.now(),
+        fallback: blockSeconds,
+    }), [stakes, delegations, rewards, rewardClaims, contractStakes, contractUnstakes, slashEvents, contract, height, blockSeconds]);
     const activeStakes = useMemo(() => effectiveStakingRows(stakes, height), [stakes, height]);
     const activeContractStakes = useMemo(
         () => effectiveStakingRows(contractStakes, height),
@@ -501,7 +510,7 @@ export function StakeDetail({
     const tiles = [...(isValidator
         ? validatorTiles({
             onStakeMore, onUnstake, onClaimRewards, onDelegate, onRevokeDelegation, onWithdraw, onStakeAgain,
-            primaryStake, lockedStakes, primaryDelegation, claimsKnown, pending, ended, height, blockSeconds,
+            primaryStake, lockedStakes, primaryDelegation, claimsKnown, pending, ended, height, paceSeconds,
         })
         : contractTiles({
             onStakeMore, onUnstake, onDelegate, onOpenContract, onStakeAgain, seed: contractPositionSeed,
@@ -728,6 +737,7 @@ export function StakeDetail({
                                 delegatedKey={delegatedKey}
                                 height={height}
                                 blockSeconds={blockSeconds}
+                                paceSeconds={paceSeconds}
                                 valueNow={stakedFiat}
                                 hidden={balanceHidden}
                             />
@@ -739,6 +749,7 @@ export function StakeDetail({
                                 pendingUnstakes={pendingContractUnstakes}
                                 height={height}
                                 blockSeconds={blockSeconds}
+                                paceSeconds={paceSeconds}
                                 valueNow={stakedFiat}
                                 hidden={balanceHidden}
                             />
@@ -798,7 +809,7 @@ const NOT_WIRED = t('screen.StakeDetail.notAvailableYet', undefined, 'not availa
 
 function validatorTiles({
     onStakeMore, onUnstake, onClaimRewards, onDelegate, onRevokeDelegation, onWithdraw, onStakeAgain,
-    primaryStake, lockedStakes, primaryDelegation, claimsKnown, pending, ended, height, blockSeconds,
+    primaryStake, lockedStakes, primaryDelegation, claimsKnown, pending, ended, height, paceSeconds,
 }) {
     // Leaving: an unstake (or an eviction) stamps the deactivation block, and
     // the stake still counts until then.
@@ -807,7 +818,7 @@ function validatorTiles({
     const cooldownReason = unstaking
         ? t(
             'screen.StakeDetail.lockedDuringCooldown',
-            { timeLeft: leftText(deactivation - height, blockSeconds) },
+            { timeLeft: leftText(deactivation - height, paceSeconds) },
             "locked while the stake's cooldown runs{timeLeft}.",
         )
         : null;
@@ -815,7 +826,7 @@ function validatorTiles({
     const activationReason = !primaryStake && lockedStakes.length > 0 && Number.isFinite(activation) && height != null
         ? t(
             'screen.StakeDetail.lockedUntilActivation',
-            { block: rawNumber(activation), timeLeft: leftText(activation - height, blockSeconds) },
+            { block: rawNumber(activation), timeLeft: leftText(activation - height, paceSeconds) },
             'the stake is locked until it activates at block {block}{timeLeft}.',
         )
         : null;
@@ -1000,7 +1011,7 @@ function DetailRow({ label, children }) {
     );
 }
 
-function ValidatorDetailRows({ shownStake, primaryStake, primaryDelegation, delegatedKey, height, blockSeconds, valueNow, hidden }) {
+function ValidatorDetailRows({ shownStake, primaryStake, primaryDelegation, delegatedKey, height, blockSeconds, paceSeconds, valueNow, hidden }) {
     const now = Date.now();
     const role = shownStake?.capability_label || shownStake?.capability || '';
     const stakedAt = rowDate(shownStake, height, blockSeconds, now);
@@ -1023,13 +1034,13 @@ function ValidatorDetailRows({ shownStake, primaryStake, primaryDelegation, dele
             {pendingActivation ? <DetailRow label={t('screen.StakeDetail.lockTerms', undefined, 'Lock terms')}>{t('screen.StakeDetail.lockedUntilBlock', { block: rawNumber(activation) }, 'Locked until block {block}')}</DetailRow> : null}
             {unstaking ? <DetailRow label={t('screen.StakeDetail.lockTerms', undefined, 'Lock terms')}>{t('screen.StakeDetail.cooldownUntilBlock', { block: rawNumber(deactivation) }, 'Cooldown until block {block}')}</DetailRow> : null}
             {unstaking ? (
-                <DetailRow label={t('screen.StakeDetail.cooldownLeft', undefined, 'Cooldown left')}>{cooldownLeft(deactivation - height, blockSeconds)}</DetailRow>
+                <DetailRow label={t('screen.StakeDetail.cooldownLeft', undefined, 'Cooldown left')}>{cooldownLeft(deactivation - height, paceSeconds)}</DetailRow>
             ) : null}
         </>
     );
 }
 
-function ContractDetailRows({ contractActionIndex, contract, firstStake, pendingUnstakes, height, blockSeconds, valueNow, hidden }) {
+function ContractDetailRows({ contractActionIndex, contract, firstStake, pendingUnstakes, height, blockSeconds, paceSeconds, valueNow, hidden }) {
     const now = Date.now();
     const stakedAt = rowDate(firstStake, height, blockSeconds, now);
     const cooldownBlocks = Number(contract?.cooldown_blocks);
@@ -1048,12 +1059,12 @@ function ContractDetailRows({ contractActionIndex, contract, firstStake, pending
                 <DetailRow label={t('screen.StakeDetail.lockTerms', undefined, 'Lock terms')}>
                     {t(
                         'screen.StakeDetail.blockCooldownToUnstake',
-                        { blocks: fmt(cooldownBlocks), duration: leftText(cooldownBlocks, blockSeconds, '') },
+                        { blocks: fmt(cooldownBlocks), duration: leftText(cooldownBlocks, paceSeconds, '') },
                         '{blocks} block cooldown to unstake{duration}',
                     )}
                 </DetailRow>
             ) : null}
-            {cooling ? <DetailRow label={t('screen.StakeDetail.cooldownLeft', undefined, 'Cooldown left')}>{cooldownLeft(releaseBlock - height, blockSeconds)}</DetailRow> : null}
+            {cooling ? <DetailRow label={t('screen.StakeDetail.cooldownLeft', undefined, 'Cooldown left')}>{cooldownLeft(releaseBlock - height, paceSeconds)}</DetailRow> : null}
             {contract?.slash_destination ? (
                 <DetailRow label={t('screen.StakeDetail.penaltyDestination', undefined, 'Penalty destination')}>
                     <AddressText address={String(contract.slash_destination)} truncate={false} />
@@ -1156,7 +1167,7 @@ function whenText(row, height, blockSeconds, now) {
         : '-';
 }
 
-// "about 1 day 6 hours" for a block count at the chain's target interval.
+// "about 1 day 6 hours" for a block count at the given seconds per block.
 function durationText(blocks, blockSeconds) {
     if (!blockSeconds || !Number.isFinite(blocks) || blocks <= 0) return null;
     const minutes = Math.max(1, Math.round((blocks * blockSeconds) / 60));

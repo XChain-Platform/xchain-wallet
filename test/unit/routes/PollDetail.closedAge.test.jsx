@@ -138,7 +138,8 @@ describe('PollDetail closed age', () => {
         await mount({
             ...CLOSED_POLL, poll_status: 'open', end_block: String(HEIGHT + 1440), finalized_action_index: null,
         }, read);
-        await waitFor(() => expect(hero()).toMatch(/1 day/));
+        // Expect 1,440 blocks at the pace since the poll opened, about 27 seconds each.
+        await waitFor(() => expect(hero()).toContain('Closes in 11 h'));
         expect(read).not.toHaveBeenCalled();
     });
 });
