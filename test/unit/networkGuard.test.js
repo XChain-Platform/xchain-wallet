@@ -82,8 +82,8 @@ describe('unit test network guard', () => {
             change24hPct: 2.5,
         });
         expect(recorded.calls).toEqual([
-            'https://explorer.fixture/BTC/api/price_snapshots/FINALIZED/status?limit=25',
-            'https://explorer.fixture/BTC/api/price_snapshots/FINALIZED/status?limit=25',
+            'https://explorer.fixture/BTC/api/price_snapshots/FINALIZED/status?limit=100',
+            'https://explorer.fixture/BTC/api/price_snapshots/FINALIZED/status?limit=100',
             'https://explorer.fixture/BTC/api/market/XCHAIN/BTC',
         ]);
     });

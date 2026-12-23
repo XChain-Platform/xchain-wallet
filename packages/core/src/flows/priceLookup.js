@@ -439,6 +439,10 @@ function runBoundedSnapshotRead(host, signal, run) {
     });
 }
 
+// Read the explorer's page ceiling: the feed filters by at most one pair, and
+// one round lists every pair, so a full page holds a whole round of up to 100.
+const SNAPSHOT_READ_LIMIT = 100;
+
 /**
  * The coin explorer's latest finalized snapshot rows, or null when the coin
  * has no explorer. Throws on transport errors.
@@ -446,7 +450,7 @@ function runBoundedSnapshotRead(host, signal, run) {
 async function fetchOracleSnapshotRows(fetchImpl, chainCoin, signal) {
     const base = explorerUrlForCoin(chainCoin);
     if (!base) return null;
-    const url = `${base}/api/price_snapshots/FINALIZED/status?limit=25`;
+    const url = `${base}/api/price_snapshots/FINALIZED/status?limit=${SNAPSHOT_READ_LIMIT}`;
     let entry = snapshotReads.get(url);
     if (!entry) {
         entry = startSharedRefresh((sharedSignal) => (

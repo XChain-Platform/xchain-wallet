@@ -18,7 +18,7 @@ import { createBackgroundHost } from '../../../packages/extension/src/background
 import { isFiatRateSourceUrl } from '../../../packages/core/src/flows/priceLookup.js';
 import { chainRegistry, memCollection } from './_addressesByChainFixture.js';
 
-const ORACLE = 'https://explorer.xchain.io/BTC/api/price_snapshots/FINALIZED/status?limit=25';
+const ORACLE = 'https://explorer.xchain.io/BTC/api/price_snapshots/FINALIZED/status?limit=100';
 const MARKET = 'https://explorer.xchain.io/LTC/api/market/PEPECASH/LTC';
 const GECKO = 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd';
 const PRICE_HISTORY = 'https://explorer.xchain.io/BTC/api/price_history?assets=BTC%2CPEPE&interval=hour&from=1&to=2&fiat=USD';
@@ -33,7 +33,7 @@ describe('isFiatRateSourceUrl', () => {
 
     it('refuses everything else', () => {
         for (const url of [
-            'http://explorer.xchain.io/BTC/api/price_snapshots/FINALIZED/status?limit=25',
+            'http://explorer.xchain.io/BTC/api/price_snapshots/FINALIZED/status?limit=100',
             'https://explorer.xchain.io/BTC/api/address/bc1qxyz',
             'https://explorer.xchain.io/BTC/api/market/A/B/extra',
             'https://explorer.xchain.io/BTC/api/price_history/extra',

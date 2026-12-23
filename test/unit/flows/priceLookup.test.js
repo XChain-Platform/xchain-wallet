@@ -136,6 +136,36 @@ describe('flows/priceLookup', () => {
         expect(getFiatRate({ chainCoin: 'bitcoin' })).toBe(rate);
     });
 
+    it('finds BTC/USD when a round carries more pairs than a short page holds', async () => {
+        // Mirror the live feed: newest id first, 37 pairs per round, BTC/USD 26th.
+        const round = [snapshotRow('XCHAIN/USD', '0.02'), snapshotRow('LTC/USD', '80')];
+        for (let i = 0; i < 11; i += 1) round.push(snapshotRow(`LTC/F${i}`, '1'));
+        round.push(snapshotRow('DOGE/USD', '0.2'));
+        for (let i = 0; i < 11; i += 1) round.push(snapshotRow(`DOGE/F${i}`, '1'));
+        round.push(snapshotRow('BTC/USD', '67612.45'));
+        for (let i = 0; i < 11; i += 1) round.push(snapshotRow(`BTC/F${i}`, '1'));
+        const feed = [...round, ...round, ...round];
+        const urls = [];
+        configureFiatRateSource({
+            now: () => NOW,
+            explorerUrlByCoin: { bitcoin: 'https://explorer.test' },
+            fetch: async (url) => {
+                urls.push(url);
+                if (url.includes('/api/price_snapshots/')) {
+                    // Answer as the explorer does: default and ceiling are both 100 rows.
+                    const asked = Number(new URL(url).searchParams.get('limit') || 100);
+                    return snapshotResponse(feed.slice(0, Math.min(asked, 100)));
+                }
+                return { ok: true, json: async () => ({ bitcoin: { usd: 50000 } }) };
+            },
+        });
+
+        await refreshFiatRates({ chainCoins: ['bitcoin'] });
+        expect(getFiatRate({ chainCoin: 'bitcoin' })).toMatchObject({ rate: 67612.45, source: 'oracle' });
+        expect(urls.filter((u) => u.includes('/api/price_snapshots/'))).toHaveLength(1);
+        expect(urls.some((u) => u.startsWith('https://api.coingecko.com/'))).toBe(false);
+    });
+
     it('throttles refreshes inside the TTL and honors force', async () => {
         const fetchImpl = vi.fn(async () => snapshotResponse([snapshotRow('BTC/USD', '50000')]));
         configureFiatRateSource({

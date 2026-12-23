@@ -637,7 +637,7 @@ describe('recent background host routes across extension, web, and desktop shell
     });
 
     it('prices.fiatFetch returns an allowed response and refuses an untrusted URL', async () => {
-        const allowed = 'https://explorer.xchain.io/BTC/api/price_snapshots/FINALIZED/status?limit=25';
+        const allowed = 'https://explorer.xchain.io/BTC/api/price_snapshots/FINALIZED/status?limit=100';
         const fetchSpy = vi.fn(async () => ({
             ok: true,
             status: 200,
