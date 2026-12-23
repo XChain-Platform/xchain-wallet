@@ -49,13 +49,10 @@ function venue() {
         fetch: async (url) => {
             calls.push(url);
             await gate;
-            const m = /explorer\.test\/(BTC|LTC|DOGE)\/api\/price_snapshots\/FINALIZED\/status/.exec(url);
-            if (!m) return { ok: false, status: 404, json: async () => ({}) };
-            const t = m[1];
-            return {
-                ok: true,
-                json: async () => ({ data: [{ coin_pair: `${t}/USD`, price: PRICE_BY_TICKER[t], block_timestamp: FRESH_TS }] }),
-            };
+            if (!/explorer\.test\/(BTC|LTC|DOGE)\/api\/price_snapshots\/FINALIZED\/status/.test(url)) return { ok: false, status: 404, json: async () => ({}) };
+            const data = Object.entries(PRICE_BY_TICKER)
+                .map(([t, price]) => ({ coin_pair: `${t}/USD`, price, block_timestamp: FRESH_TS }));
+            return { ok: true, json: async () => ({ data }) };
         },
     });
     return { calls, release: () => release() };

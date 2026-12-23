@@ -35,7 +35,11 @@ import {
     divideDecimalStrings,
     multiplyDecimalStrings,
 } from '../shared/utils/amountFormat.js';
-import { fetchWithRetry } from '../shared/utils/fetchWithRetry.js';
+import {
+    DEFAULT_FETCH_RETRIES,
+    DEFAULT_FETCH_TIMEOUT_MS,
+    fetchWithRetry,
+} from '../shared/utils/fetchWithRetry.js';
 import { fetchCoingeckoSpot, resetCoingecko } from './price/coingeckoClient.js';
 import { EXPLORER_RATE_LIMIT_DEFAULTS } from '../sdk/explorerRateLimit.js';
 import {
@@ -317,7 +321,7 @@ function stripTrailingSlashes(s) {
 }
 
 // The oracle prices real (mainnet) coins; every coin family's rate
-// comes from its mainnet explorer regardless of which network the
+// comes from a mainnet explorer regardless of which network the
 // user is currently on (a regtest BTC balance is still priced as BTC,
 // matching priceOracle.js's chain-id mapping).
 function explorerUrlForCoin(chainCoin) {
@@ -332,17 +336,18 @@ function explorerUrlForCoin(chainCoin) {
     return stripTrailingSlashes(raw) + '/' + tickerForCoin(chainCoin);
 }
 
-async function fetchJson(fetchImpl, url, signal) {
+async function fetchJson(fetchImpl, url, signal, onAnswer) {
     const resp = await fetchWithRetry(fetchImpl, url, { signal });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    onAnswer?.();
     return resp.json();
 }
 
 /**
  * Primary source: latest finalized oracle snapshot for `pair` from the
- * coin's mainnet explorer (hub-mirrored `price_snapshots`). Returns a
- * positive rate number, or null when the pair has no fresh finalized
- * snapshot. Throws on transport errors (caller falls back).
+ * hub-mirrored `price_snapshots` feed. Returns a positive rate number, or
+ * null when the pair has no fresh finalized snapshot. Throws on transport
+ * errors (caller falls back).
  *
  * Queried via the status filter (FINALIZED) rather than the pair
  * filter because the pair contains a '/', which doesn't survive the
@@ -353,13 +358,12 @@ async function fetchJson(fetchImpl, url, signal) {
  * hub's derived price source) beside the coin ones.
  */
 async function fetchOracleSnapshotRate(fetchImpl, chainCoin, pair, nowMs, signal) {
-    const rows = await fetchOracleSnapshotRows(fetchImpl, chainCoin, signal);
+    const rows = await fetchOracleSnapshotRows(fetchImpl, [chainCoin], { nowMs, signal });
     return rows ? oracleRateFromRows(rows, pair, nowMs) : null;
 }
 
-// The snapshot feed is one URL per coin whatever pair is wanted, so callers
-// that ask at once (the coin refresh and a token batch on the same Home
-// render) share one in-flight read of it.
+// Share one in-flight read among callers that ask at once, whichever launch
+// coins they price: those coins' explorers all mirror the same feed.
 /** @type {Map<string, SharedRefresh>} */
 const snapshotReads = new Map();
 
@@ -443,27 +447,144 @@ function runBoundedSnapshotRead(host, signal, run) {
 // one round lists every pair, so a full page holds a whole round of up to 100.
 const SNAPSHOT_READ_LIMIT = 100;
 
-/**
- * The coin explorer's latest finalized snapshot rows, or null when the coin
- * has no explorer. Throws on transport errors.
- */
-async function fetchOracleSnapshotRows(fetchImpl, chainCoin, signal) {
-    const base = explorerUrlForCoin(chainCoin);
-    if (!base) return null;
-    const url = `${base}/api/price_snapshots/FINALIZED/status?limit=${SNAPSHOT_READ_LIMIT}`;
-    let entry = snapshotReads.get(url);
-    if (!entry) {
-        entry = startSharedRefresh((sharedSignal) => (
-            runBoundedSnapshotRead(new URL(url).host, sharedSignal, () => (
-                fetchJson(fetchImpl, url, sharedSignal)
-            )).finally(() => {
-                if (snapshotReads.get(url) === entry) snapshotReads.delete(url);
-            })
-        ));
-        snapshotReads.set(url, entry);
-    }
-    const json = await joinSharedRefresh(entry, signal);
+/** True for a launch coin; a user-added chain's explorer may serve another feed. */
+function sharesOracleFeed(chainCoin) {
+    return Object.hasOwn(COINGECKO_ID_BY_COIN, chainCoin);
+}
+
+// Start the next explorer's read when the current one has not answered by then.
+const SNAPSHOT_HEDGE_MS = 2_000;
+
+// Cap the whole failover at the two timed attempts one read was allowed before
+// the reads were shared, so a hung host never delays the fallback longer.
+const SNAPSHOT_FAILOVER_BUDGET_MS = DEFAULT_FETCH_TIMEOUT_MS * (DEFAULT_FETCH_RETRIES + 1);
+
+/** List snapshot URLs in try order: the wanted coins' explorers, then the other
+ *  launch coins' as spares; a user-added chain has no spares. */
+function oracleSnapshotUrls(chainCoins) {
+    const urlsOf = (coins) => coins.map(explorerUrlForCoin).filter(Boolean)
+        .map((base) => `${base}/api/price_snapshots/FINALIZED/status?limit=${SNAPSHOT_READ_LIMIT}`);
+    const own = urlsOf(chainCoins);
+    if (own.length === 0 || !chainCoins.every(sharesOracleFeed)) return own;
+    // Keep a configured venue's spares inside that venue.
+    const spares = Object.keys(deps.explorerUrlByCoin || COINGECKO_ID_BY_COIN).filter(sharesOracleFeed);
+    return [...new Set([...own, ...urlsOf(spares)])];
+}
+
+function snapshotRowsOf(json) {
     return Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
+}
+
+/** Merge answered feeds in try order: each pair keeps the rows of the first feed
+ *  that prices it freshly, and a pair no feed prices is dropped. */
+function mergeSnapshotFeeds(feeds, nowMs) {
+    const taken = new Set();
+    const merged = [];
+    for (const rows of feeds) {
+        const fresh = new Set();
+        for (const row of rows) {
+            const pair = row?.coin_pair;
+            if (typeof pair !== 'string' || taken.has(pair) || fresh.has(pair)) continue;
+            if (oracleRateFromRows(rows, pair, nowMs) != null) fresh.add(pair);
+        }
+        for (const row of rows) if (fresh.has(row?.coin_pair)) merged.push(row);
+        for (const pair of fresh) taken.add(pair);
+    }
+    return merged;
+}
+
+/** Read feeds until the merged rows price every wanted pair freshly, within the
+ *  failover budget; reject only when no explorer answered. */
+function readSnapshotFeeds(fetchImpl, urls, wantedPairs, nowMs, signal) {
+    return new Promise((resolve, reject) => {
+        // Cancel losing and leftover reads apart from the callers' signal.
+        const reads = new AbortController();
+        const feeds = new Array(urls.length);
+        const refusedHosts = new Set();
+        let next = 0;
+        let pending = 0;
+        let failure;
+        let hedge = null;
+        let done = false;
+
+        const merged = () => mergeSnapshotFeeds(feeds.filter(Boolean), nowMs);
+        const finish = (settle, value) => {
+            if (done) return;
+            done = true;
+            clearTimeout(hedge);
+            clearTimeout(budget);
+            signal.removeEventListener('abort', onAbort);
+            reads.abort();
+            settle(value);
+        };
+        const settleWithAnswers = () => {
+            if (feeds.some(Boolean)) finish(resolve, merged());
+            else finish(reject, failure || Object.assign(new Error('Price feed timed out.'), { name: 'NetworkTimeoutError' }));
+        };
+        const satisfied = () => {
+            const rows = merged();
+            return rows.length > 0 && [...wantedPairs].every((pair) => oracleRateFromRows(rows, pair, nowMs) != null);
+        };
+        const launch = () => {
+            clearTimeout(hedge);
+            while (next < urls.length && refusedHosts.has(new URL(urls[next]).host)) next += 1;
+            if (next >= urls.length) {
+                if (pending === 0) settleWithAnswers();
+                return;
+            }
+            const index = next;
+            next += 1;
+            const url = urls[index];
+            const { host } = new URL(url);
+            pending += 1;
+            // Hold the next read while this host is sending its answer.
+            const answering = () => clearTimeout(hedge);
+            runBoundedSnapshotRead(host, reads.signal, () => fetchJson(fetchImpl, url, reads.signal, answering)).then(
+                (json) => { feeds[index] = snapshotRowsOf(json); },
+                (err) => {
+                    failure = err;
+                    // Skip a refusing host's other coins: they share its rate limit.
+                    if (err?.status === 429) refusedHosts.add(host);
+                },
+            ).then(() => {
+                pending -= 1;
+                if (done) return;
+                if (satisfied()) finish(resolve, merged());
+                else launch();
+            });
+            if (next < urls.length) hedge = setTimeout(launch, SNAPSHOT_HEDGE_MS);
+        };
+        const onAbort = () => finish(reject, abortError());
+        const budget = setTimeout(settleWithAnswers, SNAPSHOT_FAILOVER_BUDGET_MS);
+
+        if (signal.aborted) {
+            onAbort();
+            return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+        launch();
+    });
+}
+
+/** Read snapshot rows once for launch coins or one user-added chain, each caller
+ *  adding the `pairs` it needs; null when no coin has an explorer. */
+async function fetchOracleSnapshotRows(fetchImpl, chainCoins, { nowMs, signal, pairs = [] }) {
+    const urls = oracleSnapshotUrls(chainCoins);
+    if (urls.length === 0) return null;
+    const key = [...urls].sort().join(' ');
+    let entry = snapshotReads.get(key);
+    // Start over when every earlier caller has already cancelled the read.
+    if (!entry || entry.controller.signal.aborted) {
+        const wantedPairs = new Set();
+        entry = Object.assign(startSharedRefresh((sharedSignal) => (
+            readSnapshotFeeds(fetchImpl, urls, wantedPairs, nowMs, sharedSignal).finally(() => {
+                if (snapshotReads.get(key) === entry) snapshotReads.delete(key);
+            })
+        )), { wantedPairs });
+        snapshotReads.set(key, entry);
+    }
+    for (const pair of pairs) entry.wantedPairs.add(pair);
+    return joinSharedRefresh(entry, signal);
 }
 
 /** The fresh positive rate for `pair` in snapshot rows, else null. */
@@ -485,11 +606,6 @@ function oracleRateFromRows(rows, pair, nowMs) {
     const ageMs = nowMs - tsMs;
     if (ageMs > ORACLE_STALE_MS || ageMs < -PRICE_TIMESTAMP_FUTURE_SKEW_MS) return null;
     return rate;
-}
-
-/** The coin's own `SYM/USD` oracle rate. */
-function fetchOracleRate(fetchImpl, chainCoin, nowMs, signal) {
-    return fetchOracleSnapshotRate(fetchImpl, chainCoin, `${tickerForCoin(chainCoin)}/USD`, nowMs, signal);
 }
 
 /** Return `{ rates: { coin: rate }, fetchedAt }` for the coins the shared CoinGecko fallback
@@ -727,34 +843,27 @@ async function refreshFiatRateBatch({
         updated.push(coin);
     };
 
-    // Oracle pass. The on-chain feed publishes USD pairs only; any
-    // other fiat currency goes straight to the fallback. Preserve wanted order
-    // while sending independent coin reads through a bounded worker set.
+    // Read one feed for all launch coins, and each user-added chain's own. The
+    // on-chain feed is USD only; any other currency goes to the fallback.
     const unresolved = [];
-    const oracleResults = new Array(wanted.length);
-    let nextOracleIndex = 0;
-    const readOracle = async () => {
-        while (nextOracleIndex < wanted.length) {
-            const index = nextOracleIndex;
-            nextOracleIndex += 1;
-            const coin = wanted[index];
-            if (fiatCurrency !== 'USD') {
-                oracleResults[index] = { coin, rate: null };
-                continue;
-            }
+    const rowsByCoin = new Map();
+    if (fiatCurrency === 'USD') {
+        const launchCoins = wanted.filter(sharesOracleFeed);
+        const groups = wanted.filter((coin) => !sharesOracleFeed(coin)).map((coin) => [coin]);
+        if (launchCoins.length > 0) groups.unshift(launchCoins);
+        await Promise.all(groups.map(async (coins) => {
             try {
-                oracleResults[index] = { coin, rate: await fetchOracleRate(fetchImpl, coin, nowMs, signal) };
+                const pairs = coins.map((coin) => `${tickerForCoin(coin)}/USD`);
+                const rows = await fetchOracleSnapshotRows(fetchImpl, coins, { nowMs, signal, pairs });
+                for (const coin of coins) rowsByCoin.set(coin, rows);
             } catch (err) {
                 if (signal?.aborted) throw err;
-                oracleResults[index] = { coin, rate: null };
             }
-        }
-    };
-    await Promise.all(Array.from(
-        { length: Math.min(wanted.length, EXPLORER_RATE_LIMIT_DEFAULTS.maxConcurrency) },
-        () => readOracle(),
-    ));
-    for (const { coin, rate } of oracleResults) {
+        }));
+    }
+    for (const coin of wanted) {
+        const rows = rowsByCoin.get(coin);
+        const rate = rows ? oracleRateFromRows(rows, `${tickerForCoin(coin)}/USD`, nowMs) : null;
         if (rate != null && isPlausibleNativeRate(coin, fiatCurrency, rate)) {
             put(coin, rate, 'oracle');
         } else {
@@ -1006,13 +1115,14 @@ function writeTokenRate(key, { chainCoin, tick, fiatCurrency, nowMs }, rate, sou
 
 /**
  * Refresh the cached fiat rates of many tokens at once (Home's Balances
- * list). The reads follow the chains, never the tokens: per coin family one
- * oracle snapshot read (shared with the coin's own refresh when both run at
- * once), the coin's rate (TTL-cached), and one read of the 100 newest markets
- * against the coin. Each token then takes its oracle pair, else its market
- * price converted through the coin rate, else stays unpriced (§45.4). The
- * same TTL, miss throttle and in-flight sharing as `refreshTokenFiatRate`
- * apply per token, and only the asked-for ticks are written.
+ * list). The reads follow the chains, never the tokens: one oracle snapshot
+ * read for the launch coins (shared with the coins' own refresh when both run
+ * at once), then per coin family the coin's rate (TTL-cached) and one read of the
+ * 100 newest markets against the coin. Each token then takes its oracle
+ * pair, else its market price converted through the coin rate, else stays
+ * unpriced (§45.4). The same TTL, miss throttle and in-flight sharing as
+ * `refreshTokenFiatRate` apply per token, and only the asked-for ticks are
+ * written.
  *
  * @param {object} opts
  * @param {Array<{ chainCoin: string, tick: string, nativeTicker: string }>} opts.tokens
@@ -1107,16 +1217,16 @@ async function refreshChainTokenRates({
 
     // The coin's rate converts market prices. Its refresh starts first so
     // its snapshot read is in flight before the token pairs ask for the same
-    // URL, and the two share one read. It always settles (an error comes back
+    // feed, and the two share one read. It always settles (an error comes back
     // as the value), so an unawaited refresh never rejects unhandled.
     const coinRefresh = refreshFiatRates({ chainCoins: [chainCoin], fiatCurrency, allowCoingeckoFallback, signal })
         .then(() => null, (err) => err);
 
-    // 1. Each token's own oracle pair, from the coin's one snapshot read.
+    // 1. Each token's own oracle pair, from the one shared snapshot read.
     //    The feed publishes USD pairs only.
     if (fiatCurrency === 'USD') {
         try {
-            const rows = (await fetchOracleSnapshotRows(fetchImpl, chainCoin, signal)) || [];
+            const rows = (await fetchOracleSnapshotRows(fetchImpl, [chainCoin], { nowMs, signal })) || [];
             remaining = remaining.filter((t) => {
                 const rate = oracleRateFromRows(rows, `${t}/USD`, nowMs);
                 if (rate == null) return true;
