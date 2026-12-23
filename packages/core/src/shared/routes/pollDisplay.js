@@ -253,7 +253,15 @@ export function headerVoterCount({ finalVoters, liveVoters, tally }) {
  */
 export function blocksDurationText(blocks, blockSeconds) {
     if (!Number.isFinite(blocks) || !Number.isFinite(blockSeconds) || blockSeconds <= 0) return null;
-    const secs = Math.max(0, blocks) * blockSeconds;
+    return secondsDurationText(Math.max(0, blocks) * blockSeconds);
+}
+
+/**
+ * Say "3 days", "4 h" or "20 min" for a span in seconds; null if unknown or over a year.
+ * @param {number | null} secs
+ */
+export function secondsDurationText(secs) {
+    if (!Number.isFinite(secs) || secs < 0) return null;
     if (secs < 3600) return `${Math.max(1, Math.round(secs / 60))} min`;
     if (secs < 86400) return `${Math.round(secs / 3600)} h`;
     const days = Math.round(secs / 86400);

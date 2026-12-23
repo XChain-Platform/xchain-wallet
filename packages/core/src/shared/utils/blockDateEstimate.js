@@ -78,6 +78,46 @@ export function estimateBlockDate({ coin, currentHeight, targetBlock }) {
 }
 
 /**
+ * Read an explorer block time (UNIX seconds or milliseconds, or a date string) as ms.
+ *
+ * @param {number | string | null | undefined} value
+ * @returns {number | null}   null when the value is missing or not a time
+ */
+export function blockTimestampMs(value) {
+    if (value == null || value === '') return null;
+    const n = Number(value);
+    if (Number.isFinite(n)) return n > 0 ? (n > 1e12 ? n : n * 1000) : null;
+    const parsed = Date.parse(String(value));
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Estimate when a past block was mined from the chain's measured pace since an
+ * earlier block with a known time, else from the target block interval.
+ *
+ * @param {object} args
+ * @param {number | string | null | undefined} args.block
+ * @param {number | string | null | undefined} args.height        current indexed height
+ * @param {number | null | undefined} args.blockSeconds           target block interval
+ * @param {number} args.now                                       ms
+ * @param {number | string | null | undefined} [args.knownBlock]
+ * @param {number | string | null | undefined} [args.knownTimestamp]
+ * @returns {number | null}   ms, or null when either height is unknown
+ */
+export function estimatePastBlockMs({ block, height, blockSeconds, now, knownBlock, knownTimestamp }) {
+    if (block == null || block === '' || height == null || height === '') return null;
+    const target = Number(block);
+    const tip = Number(height);
+    if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(tip)) return null;
+    const known = knownBlock == null || knownBlock === '' ? Number.NaN : Number(knownBlock);
+    const knownMs = blockTimestampMs(knownTimestamp);
+    if (knownMs !== null && knownMs < now && known <= target && target <= tip && known < tip) {
+        return knownMs + ((target - known) / (tip - known)) * (now - knownMs);
+    }
+    return blockSeconds ? now + (target - tip) * blockSeconds * 1000 : null;
+}
+
+/**
  * Human-readable label for a target block height: an approximate
  * calendar date plus a relative "in about N days" / "about N days ago"
  * qualifier. Returns null when `estimateBlockDate` can't produce a date

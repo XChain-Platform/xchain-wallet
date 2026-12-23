@@ -17,6 +17,8 @@ import {
     targetBlockSecondsForCoin,
     estimateBlockDate,
     blockDateEstimateText,
+    blockTimestampMs,
+    estimatePastBlockMs,
 } from '../../../../packages/core/src/shared/utils/blockDateEstimate.js';
 
 describe('targetBlockSecondsForCoin', () => {
@@ -72,6 +74,45 @@ describe('estimateBlockDate', () => {
     it('accepts numeric strings for currentHeight / targetBlock', () => {
         const date = estimateBlockDate({ coin: 'litecoin', currentHeight: '3000000', targetBlock: '3000010' });
         expect(date).toBeInstanceOf(Date);
+    });
+});
+
+describe('blockTimestampMs', () => {
+    it('reads seconds, milliseconds and date strings as ms', () => {
+        expect(blockTimestampMs('1793141347')).toBe(1793141347000);
+        expect(blockTimestampMs(1793141347000)).toBe(1793141347000);
+        expect(blockTimestampMs('2026-10-27T00:00:00Z')).toBe(Date.parse('2026-10-27T00:00:00Z'));
+    });
+
+    it('returns null for a missing or unusable time', () => {
+        for (const value of [null, undefined, '', 0, '0', -5, 'soon']) expect(blockTimestampMs(value)).toBeNull();
+    });
+});
+
+describe('estimatePastBlockMs', () => {
+    const now = 1_800_000_000_000;
+    const tenDays = 10 * 86_400_000;
+
+    it('uses the measured pace since a block with a known time', () => {
+        // 1,000 blocks in 10 days, so a block 100 after the known one is 1 day later.
+        expect(estimatePastBlockMs({
+            block: '1100', height: 2000, blockSeconds: 60, now, knownBlock: '1000', knownTimestamp: (now - tenDays) / 1000,
+        })).toBe(now - tenDays + 86_400_000);
+    });
+
+    it('uses the target interval when no usable known block is given', () => {
+        const target = now - 900 * 60_000;
+        const base = { block: 1100, height: 2000, blockSeconds: 60, now };
+        expect(estimatePastBlockMs(base)).toBe(target);
+        expect(estimatePastBlockMs({ ...base, knownBlock: 1000, knownTimestamp: null })).toBe(target);
+        expect(estimatePastBlockMs({ ...base, knownBlock: 1200, knownTimestamp: 1_700_000_000 })).toBe(target);
+        expect(estimatePastBlockMs({ ...base, knownBlock: 1000, knownTimestamp: now / 1000 + 60 })).toBe(target);
+    });
+
+    it('returns null when a height or every pace is unknown', () => {
+        expect(estimatePastBlockMs({ block: null, height: 2000, blockSeconds: 60, now })).toBeNull();
+        expect(estimatePastBlockMs({ block: 1100, height: null, blockSeconds: 60, now })).toBeNull();
+        expect(estimatePastBlockMs({ block: 1100, height: 2000, blockSeconds: null, now })).toBeNull();
     });
 });
 

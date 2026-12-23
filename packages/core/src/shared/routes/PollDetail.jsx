@@ -54,7 +54,7 @@ import { RANGES as CHART_RANGES, defaultRangeId } from '../components/PortfolioC
 // like the Bet tab (operator ruling 2026-11-13).
 import { OutcomeList, OutcomeMark, outcomeMarkOf } from './OutcomeList.jsx';
 import { WarningCard, WarningLine } from '../components/WarningCard.jsx';
-import { targetBlockSecondsForCoin } from '../utils/blockDateEstimate.js';
+import { blockTimestampMs, estimatePastBlockMs, targetBlockSecondsForCoin } from '../utils/blockDateEstimate.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/governance.js';
 import '../../i18n/locales/en/send.js';
@@ -105,6 +105,7 @@ import {
     pollRowForDisplay,
     pollStatusLabel,
     samePollIndex,
+    secondsDurationText,
 } from './pollDisplay.js';
 
 const chainRegistry = registryLib.defaultRegistry();
@@ -199,6 +200,8 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     const [poll, setPoll] = useState(/** @type {any | null} */ (null));
     const [results, setResults] = useState(/** @type {any[] | null} */ (null));
     const [currentHeight, setCurrentHeight] = useState(/** @type {number | null} */ (null));
+    // Hold the closing block's own time, keyed by the action it was read from.
+    const [closeTime, setCloseTime] = useState(/** @type {{ key: string, ms: number | null } | null} */ (null));
     const [loadError, setLoadError] = useState(/** @type {string | null} */ (null));
 
     const [addressesByChain, setAddressesByChain] = useState(/** @type {Record<string, any[]> | null} */ (null));
@@ -310,6 +313,27 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         const stopRefresh = startVisibleInterval(refreshPoll, POLL_REFRESH_MS);
         return () => { cancelled = true; stopRefresh(); };
     }, [chainId, pollIndex, messaging, validPollIndex]);
+
+    // Read the closing block's time from the action that finalized the poll.
+    const finalizeIndex = poll && poll.poll_status !== 'open' && poll.finalized_action_index
+        ? String(poll.finalized_action_index)
+        : null;
+    const closeTimeKey = finalizeIndex && typeof messaging.getActionByIndex === 'function'
+        ? `${chainId}:${finalizeIndex}`
+        : null;
+    useEffect(() => {
+        if (!closeTimeKey) return undefined;
+        let cancelled = false;
+        Promise.resolve()
+            .then(() => messaging.getActionByIndex({ chainId, actionIndex: finalizeIndex }))
+            .then((response) => {
+                const action = extractPoll(response);
+                return samePollIndex(action?.poll_ref, pollIndex) ? blockTimestampMs(action.timestamp) : null;
+            })
+            .catch(() => null)
+            .then((ms) => { if (!cancelled) setCloseTime({ key: closeTimeKey, ms }); });
+        return () => { cancelled = true; };
+    }, [chainId, closeTimeKey, finalizeIndex, messaging, pollIndex]);
 
     useEffect(() => {
         let cancelled = false;
@@ -829,11 +853,21 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     const optionText = (index) => `${index}: ${options[index] ?? ''}`;
     const blockSeconds = targetBlockSecondsForCoin(descriptor?.coin);
     const timeLeft = blocksDurationText(blocksRemaining, blockSeconds);
-    // "Closed 2 days ago" from the blocks since the close, at the chain's
-    // target block time; plain "Voting closed" when the height is unknown.
-    const closedAgo = !isOpen && blocksRemaining !== null && blocksRemaining < 0
-        ? blocksDurationText(-blocksRemaining, blockSeconds)
-        : null;
+    // Count "Closed 2 days ago" from the closing block's time, or an estimate until
+    // it is known; keep "Voting closed" when the height is unknown.
+    let closedAgo = null;
+    if (!isOpen && blocksRemaining !== null && blocksRemaining < 0) {
+        const now = Date.now();
+        const closedMs = (closeTimeKey && closeTime?.key === closeTimeKey ? closeTime.ms : null) ?? estimatePastBlockMs({
+            block: poll.effective_close_block || endBlock,
+            height: currentHeight,
+            blockSeconds,
+            now,
+            knownBlock: poll.block_index,
+            knownTimestamp: poll.timestamp,
+        });
+        closedAgo = closedMs === null ? null : secondsDurationText(Math.max(0, now - closedMs) / 1000);
+    }
     let whenText = closedAgo ? t('screen.pollDetail.closedAgo', { time: closedAgo }, 'Closed {time} ago') : t('governance.detail.votingClosed');
     if (isOpen && blocksRemaining === 0) whenText = t('governance.detail.finalBlock');
     else if (isOpen && timeLeft) whenText = t('governance.detail.closesIn', { time: timeLeft });

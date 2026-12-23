@@ -26,7 +26,7 @@ import {
     multiplyDecimalStrings,
 } from '../utils/amountFormat.js';
 import { formatFiatAmount } from '../utils/fiatAmountFormat.js';
-import { targetBlockSecondsForCoin } from '../utils/blockDateEstimate.js';
+import { blockTimestampMs, estimatePastBlockMs, targetBlockSecondsForCoin } from '../utils/blockDateEstimate.js';
 import { explorerPageUrl } from '../utils/explorerLinks.js';
 import {
     unclaimedRewards,
@@ -1003,8 +1003,8 @@ function DetailRow({ label, children }) {
 function ValidatorDetailRows({ shownStake, primaryStake, primaryDelegation, delegatedKey, height, blockSeconds, valueNow, hidden }) {
     const now = Date.now();
     const role = shownStake?.capability_label || shownStake?.capability || '';
-    const stakedAt = blockDate(shownStake?.block_index, height, blockSeconds, now);
-    const delegatedAt = delegatedKey ? blockDate(primaryDelegation?.block_index, height, blockSeconds, now) : null;
+    const stakedAt = rowDate(shownStake, height, blockSeconds, now);
+    const delegatedAt = delegatedKey ? rowDate(primaryDelegation, height, blockSeconds, now) : null;
     const activeDays = primaryStake && stakedAt ? Math.max(0, Math.floor((now - stakedAt.getTime()) / DAY_MS)) : null;
     const activation = Number(shownStake?.activation_block ?? shownStake?.ACTIVATION_BLOCK);
     const deactivation = Number(shownStake?.deactivation_block ?? shownStake?.DEACTIVATION_BLOCK);
@@ -1031,7 +1031,7 @@ function ValidatorDetailRows({ shownStake, primaryStake, primaryDelegation, dele
 
 function ContractDetailRows({ contractActionIndex, contract, firstStake, pendingUnstakes, height, blockSeconds, valueNow, hidden }) {
     const now = Date.now();
-    const stakedAt = blockDate(firstStake?.block_index, height, blockSeconds, now);
+    const stakedAt = rowDate(firstStake, height, blockSeconds, now);
     const cooldownBlocks = Number(contract?.cooldown_blocks);
     const releaseBlock = pendingUnstakes.reduce((max, u) => {
         const end = Number(u?.cooldown_end_block);
@@ -1121,17 +1121,19 @@ function blockOf(row) {
     return Number.isFinite(n) ? n : -Infinity;
 }
 
-// Wall-clock time of a block, projected from the indexed tip at the chain's
-// target block interval; null when either height is unknown.
-function blockTimeMs(block, height, blockSeconds, now) {
-    const b = Number(block);
-    if (!blockSeconds || block == null || block === '' || !Number.isFinite(b) || b <= 0) return null;
-    if (height == null || !Number.isFinite(Number(height))) return null;
-    return now + (b - Number(height)) * blockSeconds * 1000;
+// Read the row's own block time; null when it carries none.
+function rowStampMs(row) {
+    return blockTimestampMs(row?.timestamp ?? row?.block_time);
 }
 
-function blockDate(block, height, blockSeconds, now) {
-    const ms = blockTimeMs(block, height, blockSeconds, now);
+// Read the row's own block time, else project its block from the indexed tip;
+// null when neither is known.
+function rowTimeMs(row, height, blockSeconds, now) {
+    return rowStampMs(row) ?? estimatePastBlockMs({ block: row?.block_index, height, blockSeconds, now });
+}
+
+function rowDate(row, height, blockSeconds, now) {
+    const ms = rowTimeMs(row, height, blockSeconds, now);
     return ms == null ? null : new Date(ms);
 }
 
@@ -1143,15 +1145,11 @@ function approxDate(date) {
 // Line 2 of a reward row: the row's own time when it has one, else its
 // block's projected date, else the block.
 function whenText(row, height, blockSeconds, now) {
-    const stamp = row?.timestamp ?? row?.block_time;
-    if (stamp != null && stamp !== '') {
-        const n = Number(stamp);
-        const ms = Number.isFinite(n) && n > 0 ? (n > 1e12 ? n : n * 1000) : Date.parse(String(stamp));
-        if (Number.isFinite(ms)) {
-            return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-        }
+    const stamp = rowStampMs(row);
+    if (stamp !== null) {
+        return new Date(stamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
     }
-    const date = blockDate(row?.block_index, height, blockSeconds, now);
+    const date = rowDate(row, height, blockSeconds, now);
     if (date) return approxDate(date);
     return row?.block_index
         ? t('history.row.block', { block: rawNumber(row.block_index) }, 'Block {block}')
@@ -1201,15 +1199,14 @@ function cooldownLeft(blocks, blockSeconds) {
 }
 
 /**
- * Principal-changing events for the position at each block's projected time:
+ * Principal-changing events for the position at each block's time:
  * stakes in and deactivated stakes out for validators; stakes in, unstakes and
  * penalties out for contracts. Rewards never change stake principal.
  */
 function positionEvents({ kind, stakes, contractStakes, contractUnstakes, slashEvents, height, blockSeconds }) {
     const now = Date.now();
     const out = [];
-    const add = (block, amount, sign) => {
-        const ms = blockTimeMs(block, height, blockSeconds, now);
+    const add = (ms, amount, sign) => {
         const value = Number(amount);
         if (ms == null || !Number.isFinite(value) || value <= 0) return;
         out.push({ ms, delta: sign * value });
@@ -1219,14 +1216,19 @@ function positionEvents({ kind, stakes, contractStakes, contractUnstakes, slashE
         for (const s of stakes) {
             if (refused(s)) continue;
             const amount = s.amount ?? s.AMOUNT ?? s.quantity;
-            add(s.block_index, amount, 1);
+            add(rowTimeMs(s, height, blockSeconds, now), amount, 1);
             const end = Number(s.deactivation_block ?? s.DEACTIVATION_BLOCK);
-            if (Number.isFinite(end) && end > 0 && height != null && end <= height) add(end, amount, -1);
+            if (Number.isFinite(end) && end > 0 && height != null && end <= height) {
+                // Place the end after its own stake, since only the start has a time.
+                add(estimatePastBlockMs({
+                    block: end, height, blockSeconds, now, knownBlock: s.block_index, knownTimestamp: s.timestamp ?? s.block_time,
+                }), amount, -1);
+            }
         }
     } else {
-        for (const s of contractStakes) if (!refused(s)) add(s.block_index, s.amount, 1);
-        for (const u of contractUnstakes) if (!refused(u)) add(u.block_index, u.amount, -1);
-        for (const ev of slashEvents) add(ev.block_index, ev.amount, -1);
+        for (const s of contractStakes) if (!refused(s)) add(rowTimeMs(s, height, blockSeconds, now), s.amount, 1);
+        for (const u of contractUnstakes) if (!refused(u)) add(rowTimeMs(u, height, blockSeconds, now), u.amount, -1);
+        for (const ev of slashEvents) add(rowTimeMs(ev, height, blockSeconds, now), ev.amount, -1);
     }
     return out.sort((a, b) => a.ms - b.ms);
 }
@@ -1236,7 +1238,7 @@ function pendingRewardEvents({ rewards, claims, height, blockSeconds }) {
     const now = Date.now();
     const out = [];
     const add = (row, sign) => {
-        const ms = blockTimeMs(row?.block_index, height, blockSeconds, now);
+        const ms = rowTimeMs(row, height, blockSeconds, now);
         const value = Number(row?.amount ?? row?.reward);
         if (ms == null || !Number.isFinite(value) || value <= 0) return;
         out.push({ ms, delta: sign * value });
