@@ -22,6 +22,13 @@ import { reviewSendList, sendListPage } from '../../flows/largeMultiSend/reviewS
 import { jobConfirmSummary } from '../../flows/largeMultiSend/jobConfirmSummary.js';
 import { jobProgressView, resumeBannerJob } from '../../flows/largeMultiSend/jobProgressView.js';
 import { sendListBalances } from '../../flows/largeMultiSend/sendListBalances.js';
+import {
+    displayRateToPerByte,
+    fetchNativeSendFeeTiers,
+    resolveFeeUnit,
+    settingsCustomToDisplayRate,
+} from '../../flows/feeEstimate.js';
+import { resolveFeeConfig } from '../../schemas/settings.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/screens/largeMultiSend.js';
 import '../../i18n/locales/en/addressPreferences.js';
@@ -45,6 +52,7 @@ import dataStyles from '../components/DataTable.module.css';
 import styles from './LargeMultiSend.module.css';
 
 const PAGE_SIZE = 100;
+const DEFAULT_FEE_RATE = 1;
 const registry = defaultRegistry();
 const requestedJobByWallet = new Map();
 
@@ -70,6 +78,29 @@ function optionsFromBalances(balances, divisibilityByTick, nativeTick) {
             : 8,
         isCoin: tick === nativeTick,
     }));
+}
+
+// Read the rate Send would use for the chain, as the whole per-byte number the
+// field takes, or null when only the built-in placeholder rates are known.
+async function quotedFeeRate(messaging, chainId) {
+    const [settings, tiers] = await Promise.all([
+        Promise.resolve().then(() => messaging.getSettings?.()).catch(() => null),
+        fetchNativeSendFeeTiers({ messaging, chainId, chainRegistry: registry }),
+    ]);
+    const descriptor = registry.get(chainId);
+    const unit = resolveFeeUnit(descriptor);
+    const saved = resolveFeeConfig(settings?.fees?.[chainId], descriptor);
+    let shown;
+    if (saved.strategy === 'custom' && Number.isFinite(saved.customSatsPerKb)) {
+        shown = settingsCustomToDisplayRate(unit, saved.customSatsPerKb);
+    } else {
+        const tier = tiers?.[saved.strategy] ?? tiers?.normal;
+        if (tier?.source !== 'sdk') return null;
+        shown = tier.rateValue;
+    }
+    // Drop float noise from the unit conversion before rounding up.
+    const rate = Math.ceil(Number(displayRateToPerByte(unit, shown).toFixed(6)));
+    return rate >= 1 ? rate : null;
 }
 
 function errorStatus(error) {
@@ -309,7 +340,7 @@ export function LargeMultiSend({
     divisibilityByTick: divisibilityProp = null,
     nativeTick: nativeTickProp = '',
     tokenOptions: tokenOptionsProp = null,
-    initialFeeRate = 1,
+    initialFeeRate = null,
 }) {
     const { messaging, shell } = useMessaging();
     const variant = screenVariantFor(shell);
@@ -324,10 +355,11 @@ export function LargeMultiSend({
     const [selectedTick, setSelectedTick] = useState('');
     const [parsed, setParsed] = useState(null);
     const [page, setPage] = useState(1);
-    const [feeRate, setFeeRate] = useState(String(initialFeeRate));
+    const [feeRate, setFeeRate] = useState(String(initialFeeRate ?? DEFAULT_FEE_RATE));
     const [estimate, setEstimate] = useState(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const startRef = useRef(false);
+    const feeRateSettledRef = useRef(initialFeeRate !== null);
     const feeRateValid = /^[0-9]+$/.test(feeRate) && Number(feeRate) >= 1;
 
     useEffect(() => {
@@ -374,6 +406,16 @@ export function LargeMultiSend({
             });
         return () => { cancelled = true; };
     }, [accountId, balancesProp, chainIdProp, divisibilityProp, fromProp, initialFromAddress, messaging, nativeTickProp, tokenOptionsProp, walletId]);
+
+    const sourceChainId = configuration?.chainId;
+    useEffect(() => {
+        if (!sourceChainId || feeRateSettledRef.current) return undefined;
+        let cancelled = false;
+        quotedFeeRate(messaging, sourceChainId).then((rate) => {
+            if (!cancelled && rate !== null && !feeRateSettledRef.current) setFeeRate(String(rate));
+        }).catch(() => { /* keep the default rate */ });
+        return () => { cancelled = true; };
+    }, [messaging, sourceChainId]);
 
     const parseFile = useCallback(({ file, content }) => {
         if (!configuration) return;
@@ -549,7 +591,10 @@ export function LargeMultiSend({
                                 type="button"
                                 icon={<Icon.ArrowRightIcon />}
                                 disabled={!estimate || !review.canContinue || !feeRateValid}
-                                onClick={() => setConfirmOpen(true)}
+                                onClick={() => {
+                                    feeRateSettledRef.current = true;
+                                    setConfirmOpen(true);
+                                }}
                             >
                                     {t('adsNotice.continue')}
                             </Button>
@@ -606,7 +651,10 @@ export function LargeMultiSend({
                         label={t('screen.LargeMultiSend.feeRate')}
                         help={t('screen.LargeMultiSend.feeRateHelp')}
                         value={feeRate}
-                        onChange={(event) => setFeeRate(event.target.value)}
+                        onChange={(event) => {
+                            feeRateSettledRef.current = true;
+                            setFeeRate(event.target.value);
+                        }}
                     />
                 </FormPage>
             ) : null}
