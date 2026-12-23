@@ -63,6 +63,10 @@ overrides:
   'xcode>uuid': ^11.1.1
   # Keep the resident 6.x line at the patched range-parser floor.
   'semver@6': ^6.3.2
+  # GHSA-rfgr-cjwv-66j6: range parsing in semver 7 below 7.8.6 takes quadratic
+  # time. electron-updater and app-builder-lib ask for ~7.7.3 and the Ledger
+  # libraries pin exact older 7.x releases, so only an override reaches them all.
+  'semver@7': ^7.8.6
   # tar 8 is a promise/web-stream rewrite with no Node streams; node-gyp 12.4.0
   # (via @electron/rebuild) pipes the headers download into tar.extract(), which
   # tar 8 rejects. Stay on 7.x at the floor that closes GHSA node-tar path-reservation DoS.
@@ -112,7 +116,9 @@ overrides:
   # output across requests). Floor at the first patched version.
   # 4.13.11 closes GHSA-5r4p-p66f-jhc7 (serveStatic decoding the path twice,
   # bypassing middleware on static paths).
-  hono: ^4.13.16
+  # 4.13.26 closes GHSA-fchq-xxfc-3c5m (the AWS Lambda adapters build the request
+  # URL from an unchecked Host header).
+  hono: ^4.13.26
   # @xmldom/xmldom arrives under plist, which app-builder-lib, native-run and
   # simple-plist all use to read and write Apple property lists while the
   # desktop and mobile apps are packaged. <=0.8.14 serialises an invalid

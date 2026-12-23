@@ -78,7 +78,13 @@ const ADVISORY_FLOORS = {
     // CVE-2026-71848 (languageDetector quadratic blowup), -71849 (proxy helper
     // forwards Connection-scoped response headers), -71850 (memo() retains SSR
     // output across requests). All three patched in one release.
-    hono: { floor: '4.12.34', advisories: ['GHSA-54fx-42gc-7vw4', 'GHSA-79qm-7rj5-m7r9', 'GHSA-f23p-vx2j-j53r'] },
+    // GHSA-fchq-xxfc-3c5m (unchecked Host header in the AWS Lambda adapters) is
+    // patched in 4.13.26, the highest of these.
+    hono: { floor: '4.13.26', advisories: ['GHSA-fchq-xxfc-3c5m', 'GHSA-54fx-42gc-7vw4', 'GHSA-79qm-7rj5-m7r9', 'GHSA-f23p-vx2j-j53r'] },
+    // GHSA-rfgr-cjwv-66j6: quadratic time in range parsing, patched separately
+    // on each major line.
+    'semver@6': { floor: '6.3.2', advisories: ['GHSA-rfgr-cjwv-66j6'] },
+    'semver@7': { floor: '7.8.6', advisories: ['GHSA-rfgr-cjwv-66j6'] },
     // GHSA-7p8r-x3mc-p8w7 plus the four published 2026-09-02: host confusion
     // between fast-uri and the WHATWG parser, and SSRF through skipped IDN
     // canonicalization.
