@@ -29,8 +29,9 @@
 // timestamps rather than block counts). A poll's END_BLOCK is a bare BLOCK
 // HEIGHT with no wall-clock component. So a tick reads both the chain's tip
 // height and its tip block time, compares each deadline against the matching
-// clock, and converts the one warning window into blocks per coin using the
-// coin's target block interval. Comparing timestamps against the LOCAL clock
+// clock, and converts the one warning window into blocks at the chain's
+// measured pace, or the coin's target block interval when no loaded row can
+// measure it. Comparing timestamps against the LOCAL clock
 // would drift from the chain the indexer actually settles against, so the
 // chain's own block time is the reference here as it is in PC-42.
 //
@@ -43,14 +44,20 @@
 // rather than a wall of notifications.
 //
 // Notify-once semantics: keyed `chainId:kind:actionIndex`, pruned when an item
-// stops being open, so a re-listed deadline can announce again.
+// stops being open, so a re-listed deadline can announce again. A poll's key is
+// kept instead: a poll is never re-listed, and a pace change can move an open one
+// out of the window and back.
 //
 // Privacy (§46.4): every notification names only the user's own actions, which
 // are public on-chain data. What it reveals to the local OS notification
 // centre is that this wallet controls them, the same exposure as the existing
 // order-fill notifications.
 
-import { targetBlockSecondsForCoin } from '../shared/utils/blockDateEstimate.js';
+import {
+    blockTimestampMs,
+    recentBlockSeconds,
+    targetBlockSecondsForCoin,
+} from '../shared/utils/blockDateEstimate.js';
 import {
     EXPLORER_BACKGROUND_REQUEST,
     explorerReadOnce,
@@ -270,19 +277,19 @@ export class DeadlineWatcher {
         // Both clocks, from ONE status read. Without a usable block time no
         // timestamp deadline can be judged, and without a height no poll
         // deadline can be; each half degrades independently.
-        const { blockTime, height } = await this._readClocks(sdk);
+        const clocks = await this._readClocks(sdk);
 
-        const due = [];
-        due.push(...await this._collectMarketDeadlines(sdk, addrs, blockTime));
-        due.push(...await this._collectPollDeadlines(sdk, chainId, addrs, height));
+        const market = await this._collectMarketDeadlines(sdk, addrs, clocks.blockTime);
+        const polls = await this._collectPollDeadlines(sdk, chainId, addrs, clocks, market.rows);
+        const due = [...market.due, ...polls.due];
 
         const seen = this._seen.get(chainId) || new Set();
         // Prune: a key whose item is no longer open (or no longer near) may
-        // announce again if the user re-lists it.
+        // announce again if the user re-lists it. A poll warns only once.
         const liveKeys = new Set(due.map((d) => d.key));
         let changed = false;
         for (const key of seen) {
-            if (!liveKeys.has(key)) { seen.delete(key); changed = true; }
+            if (!liveKeys.has(key) && !key.startsWith('poll:')) { seen.delete(key); changed = true; }
         }
 
         // Keep the soonest deadlines when the seen set is nearly full, and
@@ -290,10 +297,19 @@ export class DeadlineWatcher {
         // would look fresh and notify again every cycle. An entry is marked
         // seen only once its notification is delivered, so a failed delivery
         // retries on the next tick.
-        const fresh = due
+        const unseen = due
             .filter((d) => !seen.has(d.key))
-            .sort((a, b) => a.remaining - b.remaining)
-            .slice(0, Math.max(0, SEEN_CAP_PER_CHAIN - seen.size));
+            .sort((a, b) => a.remaining - b.remaining);
+        // Drop the oldest closed polls only when new deadlines need their room.
+        let excess = seen.size + unseen.length - SEEN_CAP_PER_CHAIN;
+        for (const key of polls.openKeys ? seen : []) {
+            if (excess <= 0) break;
+            if (!key.startsWith('poll:') || polls.openKeys.has(key)) continue;
+            seen.delete(key);
+            excess -= 1;
+            changed = true;
+        }
+        const fresh = unseen.slice(0, Math.max(0, SEEN_CAP_PER_CHAIN - seen.size));
         this._seen.set(chainId, seen);
         if (fresh.length === 0) return changed;
 
@@ -359,16 +375,19 @@ export class DeadlineWatcher {
         const blockTime = pickNumber(status.last_block_time, coin);
         // chain_tip is the node's height; last_block is what the indexer has
         // processed. A poll closes on CHAIN height, so prefer chain_tip.
-        const height = pickNumber(status.chain_tip, coin) ?? pickNumber(status.last_block, coin);
-        return { blockTime, height };
+        const indexedHeight = pickNumber(status.last_block, coin);
+        const height = pickNumber(status.chain_tip, coin) ?? indexedHeight;
+        // Pair the block time with its own height: an indexer can trail chain_tip.
+        return { blockTime, height, blockTimeHeight: indexedHeight ?? height };
     }
 
     /**
      * Orders, swaps and dispensers: EXPIRATION is a Unix timestamp, compared
-     * against the chain's tip block time.
+     * against the chain's tip block time. Returns the listed rows as well, so
+     * the poll lane can measure the chain's pace without another read.
      */
     async _collectMarketDeadlines(sdk, addrs, blockTime) {
-        if (!Number.isFinite(blockTime)) return [];
+        if (!Number.isFinite(blockTime)) return { due: [], rows: [] };
         const lanes = [
             { kind: 'order', method: 'getOrders', type: 'address' },
             { kind: 'swap', method: 'getSwaps', type: 'address' },
@@ -420,22 +439,21 @@ export class DeadlineWatcher {
                     `Your ${LABEL_BY_KIND[lane.kind]} #${actionIndex} on ${chainLabel} expires ${remainingText}.`,
             });
         }
-        return dedupeByKey(out);
+        return { due: dedupeByKey(out), rows: listedRows.map(({ row }) => row) };
     }
 
     /**
      * Polls the user created or voted in: END_BLOCK is a block height, so the
-     * warning window is converted to blocks at the coin's target interval.
+     * warning window is converted to blocks at the chain's measured pace.
      * One global open-poll query per chain (as GovernancePollWatcher does),
      * intersected locally with the user's own creations and ballots - the
      * wallet never tells the explorer which polls it cares about.
+     * `openKeys` names every poll listed as open, or is null when none was read.
      */
-    async _collectPollDeadlines(sdk, chainId, addrs, height) {
-        if (!Number.isFinite(height)) return [];
-        if (typeof sdk.getPolls !== 'function') return [];
-        const blockSeconds = targetBlockSecondsForCoin(this._coinForChain(chainId));
-        if (!blockSeconds) return [];
-        const windowBlocks = Math.max(1, Math.round(this._windowSeconds / blockSeconds));
+    async _collectPollDeadlines(sdk, chainId, addrs, { blockTime, height, blockTimeHeight }, marketRows) {
+        const none = { due: [], openKeys: null };
+        if (!Number.isFinite(height)) return none;
+        if (typeof sdk.getPolls !== 'function') return none;
 
         let openRaw;
         try {
@@ -445,10 +463,20 @@ export class DeadlineWatcher {
             });
         } catch (e) {
             this._log.warn('DeadlineWatcher: getPolls failed', e);
-            return [];
+            return none;
         }
         const open = normalizeRows(openRaw);
-        if (open.length === 0) return [];
+        const openKeys = new Set(open.map((p) => `poll:${p.action_index ?? ''}`));
+        if (open.length === 0) return { due: [], openKeys };
+
+        // Measure on the chain's own clock from every row this tick already loaded.
+        const targetSeconds = targetBlockSecondsForCoin(this._coinForChain(chainId));
+        const tipMs = blockTimestampMs(blockTime);
+        const blockSeconds = tipMs === null ? targetSeconds : recentBlockSeconds({
+            rows: [...open, ...marketRows], height: blockTimeHeight, now: tipMs, fallback: targetSeconds,
+        });
+        if (!blockSeconds) return { due: [], openKeys };
+        const windowBlocks = Math.max(1, Math.round(this._windowSeconds / blockSeconds));
 
         const mine = new Set(addrs.map(String));
         // Ballots cast: the poll index the vote points at.
@@ -499,7 +527,7 @@ export class DeadlineWatcher {
                     `The ${p.tick || ''} poll ${role} on ${chainLabel} closes ${remainingText} (block ${endBlock}).`.replace(/\s+/g, ' '),
             });
         }
-        return dedupeByKey(out);
+        return { due: dedupeByKey(out), openKeys };
     }
 
     async _safeNotify(n) {
