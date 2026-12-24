@@ -422,6 +422,8 @@ test('every card in the confirm stack is the same width at every size', async ({
             probe.remove();
             const body = root.querySelector('[data-testid="confirm-modal"] > div:nth-child(2)') || root;
             return [...body.children]
+                // The review's round 64px icon has the same border but is not a card.
+                .filter((el) => el.dataset.testid !== 'confirm-icon')
                 .filter((el) => {
                     const cs = getComputedStyle(el);
                     return cs.borderTopStyle === 'solid' && cs.borderTopWidth === '1px' && cs.borderTopColor === borderColor

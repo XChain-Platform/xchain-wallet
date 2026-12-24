@@ -443,11 +443,12 @@ export default defineConfig({
     // start-up. Served raw their named exports are missing and the session
     // read fails into the Wallet Unavailable screen.
     // Pre-bundle the envelope decoder's three deep entries too, so its named imports resolve.
+    // decoder/describe.js is the dev mock's: it describes a mock action with the SDK's own words.
     // The real-SDK venue also pre-bundles the pre-flight amount validators that
     // hostBridge loads by path; off the flag that load fails and reports pass through.
     optimizeDeps: process.env.VITE_XCHAIN_REAL_SDK === '1'
-        ? { include: ['xchain-sdk', 'xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js', 'xchain-sdk/src/protocol/formats.js', 'xchain-sdk/src/decoder/parse.js', 'xchain-sdk/src/cosigner/envelope.js', 'xchain-sdk/src/preflight/numeric.js', 'xchain-sdk/src/preflight/checks/amount_format.js'] }
-        : { include: ['xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js', 'xchain-sdk/src/protocol/formats.js', 'xchain-sdk/src/decoder/parse.js', 'xchain-sdk/src/cosigner/envelope.js'], exclude: ['xchain-sdk'] },
+        ? { include: ['xchain-sdk', 'xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js', 'xchain-sdk/src/protocol/formats.js', 'xchain-sdk/src/decoder/parse.js', 'xchain-sdk/src/decoder/describe.js', 'xchain-sdk/src/cosigner/envelope.js', 'xchain-sdk/src/preflight/numeric.js', 'xchain-sdk/src/preflight/checks/amount_format.js'] }
+        : { include: ['xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js', 'xchain-sdk/src/protocol/formats.js', 'xchain-sdk/src/decoder/parse.js', 'xchain-sdk/src/decoder/describe.js', 'xchain-sdk/src/cosigner/envelope.js'], exclude: ['xchain-sdk'] },
     // Old-but-capable WebViews (below the soft floor in
     // src/platform/webviewFloor.js) drop any declaration that uses
     // `color-mix()`; this appends an `@supports not (...)` copy of each

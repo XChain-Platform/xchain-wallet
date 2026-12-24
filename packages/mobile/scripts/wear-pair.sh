@@ -75,10 +75,12 @@ if [ "${1:-}" = --device ]; then
     [[ "$model" == *K500* ]] || die "attached device is not the LG K500: ${model:-unknown}"
 else
     export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}"
-    printf 'y\n' | "$sdkmanager" --install "$image" >/dev/null
+    # Here-strings, not pipes: a tool that exits without reading its answer
+    # would fail a pipe with SIGPIPE under pipefail.
+    "$sdkmanager" --install "$image" >/dev/null <<< y
     avd_list="$("$avdmanager" list avd 2>/dev/null)" || avd_list=
     if ! grep "Name: $phone_avd\$" <<< "$avd_list" >/dev/null; then
-        printf 'no\n' | "$avdmanager" create avd -n "$phone_avd" -k "$image" -d pixel_6 >/dev/null
+        "$avdmanager" create avd -n "$phone_avd" -k "$image" -d pixel_6 >/dev/null <<< no
     fi
     boot_avd "$phone_avd" "$phone_serial" 5560
 fi
@@ -93,16 +95,18 @@ for package in com.google.android.apps.wear.companion com.google.android.wearabl
 done
 [ -n "$companion_package" ] \
     || die 'missing companion app: com.google.android.apps.wear.companion or com.google.android.wearable.app'
+# Reads to the end of the dump: leaving early would fail adb with SIGPIPE.
 adb_for "$phone_serial" shell dumpsys account 2>/dev/null | awk '
+    closed { next }
     /^[[:space:]]*Accounts: [0-9]+/ { accounts = 1; next }
     accounts && /^[[:space:]]+/ {
         entry = $0
         sub(/^[[:space:]]+/, "", entry)
-        if (index(entry, "Account {") != 1) exit !found
+        if (index(entry, "Account {") != 1) { closed = 1; next }
         if ($0 ~ /type=com[.]google[},]/) found = 1
         next
     }
-    accounts { exit !found }
+    accounts { closed = 1 }
     END { exit !found }
 ' || die "missing Google sign-in on $phone_serial"
 adb_for "$phone_serial" shell monkey -p "$companion_package" --pct-syskeys 0 -c android.intent.category.LAUNCHER 1 >/dev/null

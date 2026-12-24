@@ -132,7 +132,7 @@ import {
     installDevMockConsole,
 } from './devMockEvents.js';
 import { buildDevMockActionString } from './devMockActionString.js';
-import { createDevMockDecoder, encodeDevMockRawData } from './devMockDecoder.js';
+import { createDevMockDecoder, encodeDevMockRawData, loadDevMockActionReader } from './devMockDecoder.js';
 
 // The page holds the open vault itself and caches no session key or signing
 // password, so a password change only needs the meta slot kdfParams the vault
@@ -673,6 +673,8 @@ const createDevMockSdk = import.meta.env?.PROD ? null : (constructorOpts) => {
         },
         encoder: {
             async createTx({ data, rawData, pubkey, customOutputs, change }) {
+                // The host reads the action back as soon as it is built.
+                await loadDevMockActionReader();
                 const changeAddr = change
                     || mockDeriveAddress(chainId, undefined, pubkey);
                 const outputs = [

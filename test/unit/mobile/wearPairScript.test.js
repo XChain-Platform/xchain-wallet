@@ -143,6 +143,18 @@ describe('wear-pair.sh', () => {
         expect(result.stderr).toContain(message);
     });
 
+    it('finds the sign-in when far more than a pipe buffer follows the Accounts section', () => {
+        const fixture = makeFixture({ accountDumpLines: 20_000 });
+        const result = run(fixture, ['--device']);
+
+        expect(result.stderr).not.toContain('missing Google sign-in');
+        expect(result.status).toBe(0);
+    });
+
+    it('never answers a tool through a pipe it may not read', () => {
+        expect(scriptSource).not.toMatch(/printf '(?:y|no)\\n' \|/);
+    });
+
     it('rejects Google authenticator services when the Accounts section is empty', () => {
         const fixture = makeFixture({ signIn: false });
         const result = run(fixture, ['--device']);
@@ -303,6 +315,7 @@ function makeFixture(options = {}) {
             ? ''
             : options.companionPackage ?? 'com.google.android.apps.wear.companion',
         signIn: options.signIn ?? true,
+        accountDumpLines: options.accountDumpLines ?? 0,
         model: options.model ?? 'LG K500',
     };
     fixtures.push(fixture);
@@ -359,6 +372,7 @@ case "$*" in
   *' shell dumpsys account')
     if [ "$HAS_SIGN_IN" = 1 ]; then
       printf '%s\\n' 'Accounts: 1' '  Account {name=signed-in@example.test, type=com.google}'
+      [ "$ACCOUNT_DUMP_LINES" = 0 ] || seq -f 'ServiceInfo: %g' "$ACCOUNT_DUMP_LINES"
     else
       printf '%s\\n' 'Accounts: 0' 'AuthenticatorDescription {type=com.google}' 'ServiceInfo: type=com.google'
     fi
@@ -387,6 +401,7 @@ function run(fixture, args = []) {
             DEVICE_MODEL: fixture.model,
             COMPANION_PACKAGE: fixture.companionPackage,
             HAS_SIGN_IN: fixture.signIn ? '1' : '0',
+            ACCOUNT_DUMP_LINES: String(fixture.accountDumpLines),
             FIXTURE_ROOT: fixture.root,
             PATH: `${fixture.bin}:${process.env.PATH}`,
             XCHAIN_ANDROID_SDK: fixture.sdk,
