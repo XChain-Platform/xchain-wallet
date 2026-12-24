@@ -1,6 +1,7 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { addressBelongsToWallet, importedAddressIdsFor } from '../_importedAddressIds.js';
 import { sendBatchCapacity } from '../sendBatchCapacity.js';
 import { signerSupportsEnvelopeReveal } from '../signerCapability.js';
 import { assertSignerCanRunJob } from './signerLane.js';
@@ -68,14 +69,31 @@ function runnableJob(job) {
     return runnable;
 }
 
+// Check that a stored address is this wallet's own: linked to one of its
+// accounts, or a private key imported into it, which has no account.
+async function walletOwns(vault, walletId, address) {
+    if (address.accountId == null) {
+        return addressBelongsToWallet(address, new Set(), await importedAddressIdsFor(vault, walletId));
+    }
+    const account = await vault.accounts?.get?.(address.accountId);
+    return account?.walletId === walletId;
+}
+
+// Write a public key in the 33-byte form the encoder takes. An older private
+// key is stored with its 65-byte form, and signing still uses the key itself.
+function compressedPublicKey(publicKey) {
+    const parts = /^04([0-9a-f]{64})[0-9a-f]{63}([0-9a-f])$/i.exec(publicKey ?? '');
+    if (!parts) return publicKey;
+    return `${parseInt(parts[2], 16) % 2 === 0 ? '02' : '03'}${parts[1]}`;
+}
+
 async function executionSource({ vault }, walletId, from) {
     const candidates = await vault?.addresses?.findBy?.('address', from) ?? [];
     for (const address of candidates) {
-        const account = await vault.accounts?.get?.(address.accountId);
-        if (account?.walletId !== walletId) continue;
+        if (!await walletOwns(vault, walletId, address)) continue;
         return {
             address: from,
-            publicKey: address.publicKey,
+            publicKey: compressedPublicKey(address.publicKey),
             addressId: address.id,
             derivationPath: address.derivationPath,
             addressType: address.addressType,
@@ -94,9 +112,19 @@ export async function largeMultiSendSigningSource(type, req, { vault }) {
     const { walletId, jobId } = requestIdentity(req, 'largeMultiSend.resume');
     const job = await storeFor(vault, walletId).get(jobId);
     if (!job) throw new Error(`largeMultiSend.resume: no job "${jobId}"`);
+    return executionSource({ vault }, walletId, storedSourceAddress(job));
+}
+
+function storedSourceAddress(job) {
     const storedFrom = job.executionSource?.address ?? job.from ?? job.approvedPlan?.from;
-    const from = typeof storedFrom === 'string' ? storedFrom : storedFrom?.address;
-    return executionSource({ vault }, walletId, from);
+    return typeof storedFrom === 'string' ? storedFrom : storedFrom?.address;
+}
+
+// Look up a source that signs by address id again before a resume: removing a
+// key and importing it again gives the same address a new id.
+async function resumeSource(job, deps, walletId) {
+    if (job.executionSource?.derivationPath) return null;
+    return executionSource(deps, walletId, storedSourceAddress(job));
 }
 
 async function pendingRecordFor(store, jobId) {
@@ -107,11 +135,14 @@ async function pendingRecordFor(store, jobId) {
     )) ?? null;
 }
 
-async function runnerStore(store, jobId, signal) {
+async function runnerStore(store, jobId, signal, source) {
     const record = await pendingRecordFor(store, jobId);
     if (!record) throw new Error(`largeMultiSend routes: no job "${jobId}"`);
     return {
-        get: async () => runnableJob(await store.get(jobId)),
+        get: async () => {
+            const job = await store.get(jobId);
+            return runnableJob(job && source ? { ...job, executionSource: source } : job);
+        },
         put: async (job) => {
             const current = await store.collection.get(record.id);
             if (!current) throw new Error(`largeMultiSend routes: no job "${jobId}"`);
@@ -159,21 +190,21 @@ function sessionEnded(run, { vault, signer }) {
     return run.vault !== vault || (run.signer?.kind === 'software' && run.signer !== signer);
 }
 
-function execute(job, store, deps, requestedFeeRate) {
+function execute(job, store, deps, { feeRate, source } = {}) {
     const jobId = job?.jobId;
     const running = runningJobs.get(jobId);
     if (running && !sessionEnded(running, deps)) return running.promise;
     running?.controller.abort();
     const controller = new AbortController();
     const run = { vault: deps.vault, signer: deps.signer, controller };
-    run.promise = executeOnce(job, store, { ...deps, signal: controller.signal }, requestedFeeRate)
+    run.promise = executeOnce(job, store, { ...deps, signal: controller.signal, source }, feeRate)
         .finally(() => { if (runningJobs.get(jobId) === run) runningJobs.delete(jobId); });
     runningJobs.set(jobId, run);
     return run.promise;
 }
 
 async function executeOnce(job, store, {
-    sdkRegistry, signer, onProgress, vault, chainRegistry, signal,
+    sdkRegistry, signer, onProgress, vault, chainRegistry, signal, source,
 }, requestedFeeRate) {
     const runnable = runnableJob(job);
     const feeRate = Number(requestedFeeRate ?? runnable.feeRate);
@@ -191,7 +222,7 @@ async function executeOnce(job, store, {
     } catch { /* ADS cannot block a send */ }
     return runJob({
         job: runnable,
-        store: await runnerStore(store, runnable.jobId, signal),
+        store: await runnerStore(store, runnable.jobId, signal, source),
         reconcile: reconcileJob,
         estimateFee: (plan) => estimateJobFee(plan, feeRate),
         signer,
@@ -262,7 +293,7 @@ export async function handleLargeMultiSendStart(req, deps) {
     let job = await store.create(plan);
     job = { ...runnableJob(job), feeRate, executionSource: source };
     await (await runnerStore(store, plan.jobId)).put(job);
-    await execute(job, store, deps, feeRate);
+    await execute(job, store, deps, { feeRate });
     return { jobId: plan.jobId };
 }
 
@@ -278,7 +309,7 @@ export async function handleLargeMultiSendResume(req, deps) {
     const store = storeFor(deps?.vault, walletId);
     const job = await store.get(jobId);
     if (!job) throw new Error(`largeMultiSend.resume: no job "${jobId}"`);
-    await execute(job, store, deps);
+    await execute(job, store, deps, { source: await resumeSource(job, deps, walletId) });
     return { jobId };
 }
 
