@@ -87,10 +87,20 @@ function compressedPublicKey(publicKey) {
     return `${parseInt(parts[2], 16) % 2 === 0 ? '02' : '03'}${parts[1]}`;
 }
 
-async function executionSource({ vault }, walletId, from) {
+const UNCOMPRESSED_PUBLIC_KEY = /^04[0-9a-f]{128}$/i;
+
+// Refuse a Taproot envelope job from a key stored in its 65-byte form: the
+// indexer credits an envelope only to a funder whose address hashes a 33-byte key.
+function assertCarrierCredits(carrier, address, caller) {
+    if (carrier !== 'envelope' || !UNCOMPRESSED_PUBLIC_KEY.test(address.publicKey ?? '')) return;
+    throw new Error(`${caller}: an uncompressed public key cannot fund a Taproot envelope job`);
+}
+
+async function executionSource({ vault }, walletId, from, { carrier, caller = 'largeMultiSend.start' } = {}) {
     const candidates = await vault?.addresses?.findBy?.('address', from) ?? [];
     for (const address of candidates) {
         if (!await walletOwns(vault, walletId, address)) continue;
+        assertCarrierCredits(carrier, address, caller);
         return {
             address: from,
             publicKey: compressedPublicKey(address.publicKey),
@@ -124,7 +134,10 @@ function storedSourceAddress(job) {
 // key and importing it again gives the same address a new id.
 async function resumeSource(job, deps, walletId) {
     if (job.executionSource?.derivationPath) return null;
-    return executionSource(deps, walletId, storedSourceAddress(job));
+    return executionSource(deps, walletId, storedSourceAddress(job), {
+        carrier: runnableJob(job).carrier,
+        caller: 'largeMultiSend.resume',
+    });
 }
 
 async function pendingRecordFor(store, jobId) {
@@ -288,7 +301,7 @@ export function handleLargeMultiSendEstimate(req, deps) {
 export async function handleLargeMultiSendStart(req, deps) {
     const { walletId, from, feeRate, plan } = planForRequest(req, deps, 'largeMultiSend.start');
     assertSignerCanRunJob(deps?.signer, plan);
-    const source = await executionSource(deps, walletId, from);
+    const source = await executionSource(deps, walletId, from, { carrier: plan.carrier });
     const store = storeFor(deps?.vault, walletId);
     let job = await store.create(plan);
     job = { ...runnableJob(job), feeRate, executionSource: source };

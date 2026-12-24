@@ -15,6 +15,12 @@ import { describe, expect, it } from 'vitest';
 import { encode as encodeWif } from 'wif';
 import { importSingleWif } from '../../../packages/core/src/flows/importSingleWif.js';
 import { importWif } from '../../../packages/core/src/flows/importWif.js';
+import {
+    createJobStore,
+    LARGE_MULTI_SEND_JOB_KIND,
+} from '../../../packages/core/src/flows/largeMultiSend/jobStore.js';
+import { planBatches } from '../../../packages/core/src/flows/largeMultiSend/planBatches.js';
+import { sendBatchCapacity } from '../../../packages/core/src/flows/sendBatchCapacity.js';
 import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
 import { adaptXChainSDK } from '../../../packages/core/src/sdk/defaultFactory.js';
 import { SDKRegistry } from '../../../packages/core/src/sdk/SDKRegistry.js';
@@ -119,11 +125,37 @@ function expectSignedOnlyBy(chain, publicKey) {
     for (const key of chain.signers) expect(key.length === 64 ? key : key.slice(2, 66)).toBe(x);
 }
 
-const CHAINS = ['bitcoin-regtest', 'dogecoin-regtest'];
-const KEY_FORMS = CHAINS.flatMap((chainId) => [
-    [chainId, 'compressed', true],
-    [chainId, 'uncompressed', false],
-]);
+const CHAINS = ['bitcoin-regtest', 'litecoin-regtest', 'dogecoin-regtest'];
+// Name the key forms the indexer credits: a Taproot envelope binds only a
+// 33-byte key, while a Dogecoin data carrier binds the address itself.
+const KEY_FORMS = [
+    ...CHAINS.map((chainId) => [chainId, 'compressed', true]),
+    ['dogecoin-regtest', 'uncompressed', false],
+];
+const ENVELOPE_CHAINS = ['bitcoin-regtest', 'litecoin-regtest'];
+const UNCOMPRESSED_REFUSED = /uncompressed public key cannot fund a Taproot envelope job/;
+
+// Store a priced envelope job planned for this key.
+async function storeEnvelopeJob(h, chainId) {
+    const plan = planBatches({
+        rows: h.request.rows,
+        chain: chainId,
+        from: h.address.address,
+        capacity: sendBatchCapacity({ chain: chainRegistry.get(chainId), signerSupportsEnvelope: true }),
+    });
+    expect(plan.carrier).toBe('envelope');
+    const store = createJobStore({ vault: h.vault, walletId: h.wallet.id });
+    const job = await store.create(plan);
+    const [record] = await store.collection.list();
+    await store.collection.put({
+        ...record,
+        params: {
+            ...record.params,
+            [LARGE_MULTI_SEND_JOB_KIND]: { ...job, feeRate: h.request.feeRate },
+        },
+    });
+    return plan.jobId;
+}
 
 describe('Large Send from an imported private key', () => {
     it.each(KEY_FORMS)('starts, signs and finishes a job on %s with a %s key', async (chainId, _form, compressed) => {
@@ -200,4 +232,52 @@ describe('Large Send from an imported private key', () => {
         expect(h.chain.broadcastCount()).toBe(0);
         await expect(send('list', {})).resolves.toEqual({ ok: true, result: { jobs: [] } });
     });
+
+    it.each(ENVELOPE_CHAINS)('refuses to start from an uncompressed key on %s, storing and signing nothing', async (chainId) => {
+        const h = await setup(chainId, { compressed: false });
+        const send = await h.unlock();
+        const refused = await send('start', h.request);
+        expect(refused.ok).toBe(false);
+        expect(refused.error.message).toMatch(UNCOMPRESSED_REFUSED);
+        expect(h.chain.requests).toEqual([]);
+        expect(h.chain.signers).toEqual([]);
+        expect(h.chain.broadcastCount()).toBe(0);
+        await expect(send('list', {})).resolves.toEqual({ ok: true, result: { jobs: [] } });
+    });
+
+    it.each(ENVELOPE_CHAINS)('refuses to resume an envelope job from an uncompressed key on %s', async (chainId) => {
+        const h = await setup(chainId, { compressed: false });
+        const jobId = await storeEnvelopeJob(h, chainId);
+        const send = await h.unlock();
+        const before = await send('status', { jobId });
+        const refused = await send('resume', { jobId });
+        expect(refused.ok).toBe(false);
+        expect(refused.error.message).toMatch(UNCOMPRESSED_REFUSED);
+        expect(h.chain.requests).toEqual([]);
+        expect(h.chain.signers).toEqual([]);
+        expect(h.chain.broadcastCount()).toBe(0);
+        await expect(send('status', { jobId })).resolves.toEqual(before);
+    });
+
+    it.each(ENVELOPE_CHAINS)('refuses an uncompressed key removed and imported again on %s', async (chainId) => {
+        const h = await setup(chainId, { compressed: false });
+        await h.vault.addresses.delete(h.address.id);
+        const again = await importWif({
+            vault: h.vault,
+            walletId: h.wallet.id,
+            password: PASSWORD,
+            chainRegistry,
+            sdkRegistry: realSdks,
+            chainId,
+            wif: h.wif,
+            addressType: 'p2pkh',
+        });
+        expect(again.address.address).toBe(h.address.address);
+        const send = await h.unlock();
+        const refused = await send('start', h.request);
+        expect(refused.error?.message).toMatch(UNCOMPRESSED_REFUSED);
+        expect(h.chain.requests).toEqual([]);
+        expect(h.chain.broadcastCount()).toBe(0);
+    });
 });
+
