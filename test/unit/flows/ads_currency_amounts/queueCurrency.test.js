@@ -124,6 +124,34 @@ describe('currency patches', () => {
         expect(updated.ads).toMatchObject({ currency: 'JPY', perTransaction: '0', sendAt: '500' });
     });
 
+    it('treats a null reservation as empty when changing currency', async () => {
+        const vault = await vaultHolding({ ads: { reserved: null } });
+        const updated = await updateSettings(vault, { ads: { currency: 'JPY' } });
+
+        expect(updated.ads).toMatchObject({ currency: 'JPY', perTransaction: '5', sendAt: '500' });
+    });
+
+    it('rejects a currency with no donation amounts without applying other settings', async () => {
+        const vault = await vaultHolding({ theme: 'system' });
+
+        await expect(updateSettings(vault, { theme: 'dark', ads: { currency: 'XYZ' } }))
+            .rejects.toThrow(/no automatic donation amounts/i);
+        expect(await vault.settings.get()).toMatchObject({ theme: 'system', ads: { currency: 'USD' } });
+    });
+
+    it('detects a relabel from the merged settings even when the ads patch is not plain', async () => {
+        class AdsPatch {
+            constructor() {
+                Object.assign(this, createDefaultSettings().ads, { currency: 'GBP', queued: '500' });
+            }
+        }
+        const vault = await vaultHolding({ ads: { currency: 'JPY', queued: '500' } });
+
+        await expect(updateSettings(vault, { ads: new AdsPatch() }))
+            .rejects.toThrow(/cannot change ads currency/i);
+        expect((await vault.settings.get()).ads).toMatchObject({ currency: 'JPY', queued: '500' });
+    });
+
     it('rejects an amount outside the new currency bounds without applying other settings', async () => {
         const vault = await vaultHolding({ theme: 'system' });
 

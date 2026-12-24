@@ -35,6 +35,7 @@ import {
     resolveFeeConfig,
     validateSettings,
 } from '../schemas/settings.js';
+import { ADS_AMOUNTS } from '../schemas/adsAmounts.js';
 import { defaultRegistry } from '../registry/index.js';
 import { compareDecimalStrings } from '../shared/utils/amountFormat.js';
 import { DEFAULT_COLOR_THEME_ID } from '../theme/applyTheme.js';
@@ -125,28 +126,30 @@ async function applyPatch(vault, patch) {
 }
 
 function normalizeAdsCurrencyPatch(current, patch, merged) {
-    const patchAds = isPlainObject(patch.ads) ? patch.ads : null;
-    if (!patchAds || patchAds.currency === undefined) return merged;
     const storedAds = isPlainObject(current.ads) ? current.ads : {};
     const currentAds = { ...createDefaultAdsSettings(storedAds.currency), ...storedAds };
-    const nextCurrency = patchAds.currency;
+    const nextCurrency = merged?.ads?.currency;
     if (typeof nextCurrency !== 'string' || nextCurrency === currentAds.currency) return merged;
+    if (!Object.hasOwn(ADS_AMOUNTS, nextCurrency)) {
+        throw new Error(`updateSettings: no automatic donation amounts for ${nextCurrency}`);
+    }
 
     const hasMoney = compareDecimalStrings(currentAds.queued, '0') !== 0
         || compareDecimalStrings(currentAds.donated, '0') !== 0
         || currentAds.donationCount > 0;
-    if (hasMoney || currentAds.reserved !== undefined) {
+    if (hasMoney || currentAds.reserved != null) {
         throw new Error('updateSettings: cannot change ads currency while its queue has money or a reservation');
     }
 
+    const patchAds = patch.ads;
     const defaults = createDefaultAdsSettings(nextCurrency);
     let perTransaction = merged.ads?.perTransaction;
-    if (patchAds.perTransaction === undefined) {
+    if (patchAds?.perTransaction === undefined) {
         perTransaction = compareDecimalStrings(currentAds.perTransaction, '0') === 0
             ? '0'
             : defaults.perTransaction;
     }
-    const sendAt = patchAds.sendAt !== undefined ? merged.ads?.sendAt : defaults.sendAt;
+    const sendAt = patchAds?.sendAt !== undefined ? merged.ads?.sendAt : defaults.sendAt;
     return { ...merged, ads: { ...merged.ads, perTransaction, sendAt } };
 }
 

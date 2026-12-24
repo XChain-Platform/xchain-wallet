@@ -72,10 +72,10 @@ describe('the page on the default amounts', () => {
 });
 
 describe('what the page saves', () => {
-    it('sends both amounts when the pick moves the queue to yen, and yen alone afterwards', async () => {
+    it('sends only the edited amount when the pick moves the queue to yen', async () => {
         show('JPY');
         selectOption(trigger('ads-send-at'), '1500');
-        expect(update).toHaveBeenCalledWith({ ads: { perTransaction: '5', sendAt: '1500', currency: 'JPY' } });
+        expect(update).toHaveBeenCalledWith({ ads: { sendAt: '1500', currency: 'JPY' } });
         let stored = deflateSettings(settings);
         const vault = { settings: { get: async () => inflateSettings(stored), put: async (s) => { stored = deflateSettings(s); } } };
         await updateSettings(vault, update.mock.calls[0][0]);
@@ -93,7 +93,7 @@ describe('what the page saves', () => {
         expect(update).not.toHaveBeenCalled();
         expect(row('ads-per-transaction')).toHaveTextContent('Enter an amount from 0 to ¥1,500.00');
         type('perTransaction', '1500');
-        expect(update).toHaveBeenCalledWith({ ads: { perTransaction: '1500', sendAt: '500', currency: 'JPY' } });
+        expect(update).toHaveBeenCalledWith({ ads: { perTransaction: '1500', currency: 'JPY' } });
         selectOption(trigger('ads-send-at'), 'custom');
         type('sendAt', '99');
         expect(row('ads-send-at')).toHaveTextContent('Enter an amount from ¥100.00 to ¥1,500,000.00');

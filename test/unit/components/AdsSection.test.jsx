@@ -115,13 +115,13 @@ describe('Donation group', () => {
         selectOption(trigger('ads-donate-to'), 'explorer');
         expect(update).toHaveBeenNthCalledWith(1, { ads: { perTransaction: '0.1', currency: 'USD' } });
         expect(update).toHaveBeenNthCalledWith(2, { ads: { sendAt: '50', currency: 'USD' } });
-        expect(update).toHaveBeenNthCalledWith(3, { ads: { recipient: 'explorer', currency: 'USD' } });
+        expect(update).toHaveBeenNthCalledWith(3, { ads: { recipient: 'explorer' } });
     });
 
     it('None turns donations off', () => {
         render(<AdsSection />);
         selectOption(trigger('ads-per-transaction'), '0');
-        expect(update).toHaveBeenCalledWith({ ads: { perTransaction: '0', currency: 'USD' } });
+        expect(update).toHaveBeenCalledWith({ ads: { perTransaction: '0' } });
     });
 
     it('Custom opens an amount field in place and saves a valid amount', () => {

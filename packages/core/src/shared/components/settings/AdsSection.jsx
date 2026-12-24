@@ -16,7 +16,7 @@
 // there is no switch, and Custom opens an amount field in place); the Totals
 // group shows what is queued and what has been donated.
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Icon, Input, Notice, Select } from '@xchain-wallet/core/ui';
 import { useSettings } from '../../hooks/useSettings.js';
 import { formatFiatAmount } from '../../utils/fiatAmountFormat.js';
@@ -85,18 +85,13 @@ export function normalizeAdsAmount(raw) {
 }
 
 /**
- * The patch that saves one donation field, carrying the currency it is in. When
- * that differs from the stored currency, the other amount goes along if it
- * differs too, so it is never left as another currency's number.
+ * The patch that saves one amount and nothing else, so an edit never restores
+ * another setting from an old read. An amount carries the currency it was
+ * picked in. '0' is Off in every currency, so it carries none and no queue can
+ * refuse it.
  */
-function adsPatch(settings, fields) {
-    const stored = adsSettingsOf(settings);
-    const shown = adsSettingsInForce(settings);
-    const amounts = {};
-    for (const key of ['perTransaction', 'sendAt']) {
-        if (shown[key] !== stored[key]) amounts[key] = shown[key];
-    }
-    return { ads: { ...amounts, ...fields, currency: shown.currency } };
+function amountPatch(field, value, currency) {
+    return { ads: value === '0' ? { [field]: value } : { [field]: value, currency } };
 }
 
 /**
@@ -104,10 +99,15 @@ function adsPatch(settings, fields) {
  * choice that opens an amount field in place under it.
  */
 function AmountRow({ row, leading, settings, update }) {
-    const { field, presets, isValid, errorText, presetText } = row.amount;
+    const { field, presets, isValid, errorText, presetText, refresh } = row.amount;
     const ads = adsSettingsInForce(settings);
     const { currency } = ads;
-    const stored = ads[field];
+    // The pick being saved shows until the settings answer it, so picking the
+    // old value again is a change and is saved too.
+    const [picked, setPicked] = useState(/** @type {string | null} */ (null));
+    const saving = useRef(0);
+    const settled = ads[field];
+    const stored = picked ?? settled;
     const storedIsPreset = presets.includes(stored);
     const [customOpen, setCustomOpen] = useState(!storedIsPreset);
     const [draft, setDraft] = useState(storedIsPreset ? '' : stored);
@@ -120,17 +120,31 @@ function AmountRow({ row, leading, settings, update }) {
             setDraft(stored);
         }
     }, [stored, presets]);
+    useEffect(() => {
+        if (saving.current === 0 || settled === picked) setPicked(null);
+    }, [settings, settled, picked]);
+    // An amount typed in one currency is never kept as another's.
+    const draftCurrency = useRef(currency);
+    useEffect(() => {
+        if (draftCurrency.current === currency) return;
+        draftCurrency.current = currency;
+        setDraft(settled);
+    }, [currency, settled]);
 
     const save = async (value) => {
         setError(null);
+        setPicked(value);
+        saving.current += 1;
         try {
-            await update(adsPatch(settings, { [field]: value }));
-            return true;
+            await update(amountPatch(field, value, currency));
         } catch (err) {
+            setPicked((current) => (current === value ? null : current));
             setError(t('settings.ads.saveFailed'));
             // eslint-disable-next-line no-console
             console.error(`settings ads.${field} update failed:`, err);
-            return false;
+            await refresh();
+        } finally {
+            saving.current -= 1;
         }
     };
     const commitDraft = async () => {
@@ -237,9 +251,10 @@ function AdsGroup({ label, rows, settings, update }) {
 }
 
 export function AdsSection() {
-    const { settings, loading, error, update } = useSettings();
-    if (loading) return <Status text={t('common.loading')} />;
-    if (error) return <SettingsLoadError error={error} />;
+    const { settings, loading, error, update, refresh } = useSettings();
+    // A re-read after a refused save keeps the page, and the row's message, up.
+    if (loading && !settings) return <Status text={t('common.loading')} />;
+    if (error && !settings) return <SettingsLoadError error={error} />;
     if (!settings) return <Status text={t('common.settingsUnavailable')} tone="error" />;
 
     const ads = adsSettingsInForce(settings);
@@ -261,6 +276,7 @@ export function AdsSection() {
                 isValid: isAdsPerTransaction,
                 errorText: t('settings.ads.customPerTransactionError', { max: money(amounts.perTransactionMax, currency) }),
                 presetText: (value, cur) => (value === '0' ? noneLabel() : presetLabel(value, cur)),
+                refresh,
             },
             control: { kind: 'custom', Component: AmountRow },
         },
@@ -278,6 +294,7 @@ export function AdsSection() {
                     min: money(amounts.sendAtMin, currency), max: money(amounts.sendAtMax, currency),
                 }),
                 presetText: presetLabel,
+                refresh,
             },
             control: { kind: 'custom', Component: AmountRow },
         },
@@ -294,7 +311,7 @@ export function AdsSection() {
                     const RecipientIcon = RECIPIENT_ICONS[value];
                     return { value, label: adsRecipientLabel(value), icon: <RecipientIcon /> };
                 }),
-                patch: (value, st) => adsPatch(st, { recipient: value }),
+                patch: (value) => ({ ads: { recipient: value } }),
             },
         },
     ];
