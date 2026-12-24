@@ -95,7 +95,7 @@ overrides:
   protobufjs: ^7.5.8
   form-data: ^4.0.6
   '@tootallnate/once': ^2.0.1
-  axios: ^1.21.0
+  axios: ^1.22.0
   follow-redirects: ^1.16.2
   # electron-updater parses the channel pointer it fetches from the feed with
   # js-yaml, so GHSA-52cp-r559-cp3m (quadratic CPU on merge-key chains) is
@@ -140,7 +140,6 @@ overrides:
   '@modelcontextprotocol/sdk': ^1.31.0
   # GHSA-ghv9-86vm-4v8m: command injection in cross-spawn, patched in 7.1.0.
   cross-spawn: ^7.1.0
-  'undici@6': ^6.29.1
   'undici@7': ^7.29.1
   # GHSA-xjj6-f33q-929c and siblings: high undici advisories in the desktop
   # shell's fetch, patched in 8.12.2.
