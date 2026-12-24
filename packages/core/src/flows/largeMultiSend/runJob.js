@@ -249,9 +249,10 @@ async function minedTx(ctx, txid) {
 // spent ("missing or spent"), so on a re-send a refusal for a txid a block
 // already carries is delivery, not failure. Any other refusal surfaces with the
 // bytes kept, and a first send never takes this path.
-async function relay(ctx, txHex, txid, { resend = false } = {}) {
+async function relay(ctx, txHex, txid, { resend = false, reveal = false } = {}) {
     try {
-        await ctx.sdk.encoder.broadcastTx(txHex);
+        if (reveal) await sendReveal(ctx, txHex, txid);
+        else await ctx.sdk.encoder.broadcastTx(txHex);
     } catch (error) {
         if (!isAlreadyOnNetworkRejection(error)) {
             if (ctx.signal?.aborted) throw abortError(ctx.signal);
@@ -259,6 +260,40 @@ async function relay(ctx, txHex, txid, { resend = false } = {}) {
         }
     }
     await bookTx(ctx, txid);
+}
+
+// Read where the node holds a reveal, asking again while the answer is unreadable.
+async function revealPresence(ctx, txid) {
+    const read = txStatusReader({ encoder: ctx.pollEncoder });
+    for (let attempt = 1; read && attempt <= RATE_LIMIT_MAX_ATTEMPTS; attempt += 1) {
+        const presence = await txPresence(ctx, txid, read);
+        if (presence !== null) return presence;
+        if (attempt < RATE_LIMIT_MAX_ATTEMPTS) await wait(ctx.policy.pollMs, ctx.signal);
+    }
+    return await minedTx(ctx, txid) ? 'chain' : null;
+}
+
+// Check every 429 against the node, which may have taken the reveal before it: held
+// means sent, absent sends the same bytes again, and unreadable throws.
+async function sendReveal(ctx, txHex, txid) {
+    for (let attempt = 1; ; attempt += 1) {
+        try {
+            await ctx.pollEncoder.broadcastTx(txHex);
+            return;
+        } catch (error) {
+            const seconds = rateLimitWaitSeconds(error);
+            if (seconds === null) throw error;
+            const last = attempt >= RATE_LIMIT_MAX_ATTEMPTS;
+            if (!last) {
+                await report(ctx.onProgress, 'rate-limited', {
+                    method: 'broadcast_tx', retryAfterSeconds: seconds, attempt,
+                });
+            }
+            const presence = await revealPresence(ctx, txid);
+            if (presence === 'mempool' || presence === 'chain') return;
+            if (presence !== 'absent' || last) throw error;
+        }
+    }
 }
 
 function cloneJob(job) {
@@ -612,14 +647,17 @@ function storedHex(batch) {
 async function broadcastStored(ctx, batch, phase = 'rebroadcast') {
     const resend = phase === 'rebroadcast';
     if (batch.commitTxHex && !batch.commitConfirmed) {
-        await relay(ctx, batch.commitTxHex, batch.commitTxid, { resend });
+        // Skip a commit the node still holds when resending its reveal.
+        const held = resend ? await txPresence(ctx, batch.commitTxid) : null;
+        if (held === 'mempool' || held === 'chain') await bookTx(ctx, batch.commitTxid);
+        else await relay(ctx, batch.commitTxHex, batch.commitTxid, { resend });
     }
     const txHex = storedHex(batch);
     if (typeof txHex !== 'string' || txHex.length === 0) {
         throw new Error(`runJob: batch ${batch.index} has no stored signed transaction`);
     }
     const txid = batch.txid ?? batch.txids?.at(-1);
-    await relay(ctx, txHex, txid, { resend });
+    await relay(ctx, txHex, txid, { resend, reveal: spendsCommit(batch, txid) });
     const updated = await patchBatch(ctx, batch.index, { state: 'broadcast', txid });
     await report(ctx.onProgress, phase, { batchIndex: batch.index, txid });
     assertNotAborted(ctx.signal);
@@ -632,17 +670,24 @@ function holdsSignedBytes(batch) {
         && typeof txHex === 'string' && txHex.length > 0;
 }
 
-// A batch whose signed bytes are stored is re-sent from those bytes whenever the
-// reconciler cannot show its carrier landed, and is never stopped on a reading.
-// The chain reads see no mempool and the UTXO tracker hides an output spent in
-// the mempool, so a carrier waiting for its block reads "absent, funding spent"
-// exactly like a slice whose funding went elsewhere, and stopping on that would
-// strand a slice whose carrier may still land. The bytes are fixed
-// and spend only this batch's funding, so a re-send cannot pay twice: the node
-// answers already-known, or refuses a conflict, and that refusal surfaces. A
-// broadcast batch the reconciler cannot read simply waits for its block.
+// A single-transaction batch whose signed bytes are stored is re-sent from
+// those bytes whenever the reconciler cannot show its carrier landed, and is
+// never stopped on a reading. The chain reads see no mempool and the UTXO
+// tracker hides an output spent in the mempool, so a carrier waiting for its
+// block reads "absent, funding spent" exactly like a slice whose funding went
+// elsewhere, and stopping on that would strand a slice whose carrier may still
+// land. The bytes are fixed and spend only this batch's funding, so a re-send
+// cannot pay twice: the node answers already-known, or refuses a conflict, and
+// that refusal surfaces. A broadcast batch the reconciler cannot read simply
+// waits for its block.
 function resendVerdict(batch, verdict) {
     if (!holdsSignedBytes(batch)) return verdict;
+    // Resend a stored reveal only on the reconciler's node proof, and leave one
+    // already relayed to the eviction wait.
+    if (spendsCommit(batch, batch.txid ?? batch.txids?.at(-1))) {
+        const proven = verdict === 'rebroadcast' && batch.state === 'signed';
+        return verdict === 'done' || proven ? verdict : 'unknown';
+    }
     if (batch.state === 'signed') return verdict === 'done' ? verdict : 'rebroadcast';
     return verdict === 'stop' ? 'rebroadcast' : verdict;
 }
@@ -662,13 +707,6 @@ async function applyReconciliation(ctx) {
     const verdicts = verdictMap(result, ctx.job.batches);
     for (const batch of ctx.job.batches) {
         const verdict = verdicts.get(batch.index);
-        if (verdict === 'done'
-            && batch.state === 'signed'
-            && isChunkEncoding(batch.encoding)
-            && batch.revealTxHex) {
-            verdicts.set(batch.index, 'rebroadcast');
-            continue;
-        }
         const resolved = resendVerdict(batch, verdict);
         if (resolved !== verdict) verdicts.set(batch.index, resolved);
     }
@@ -904,12 +942,12 @@ async function composeAndSign(ctx, batch) {
 // 'mempool', 'chain', 'absent' (the encoder proved the node holds it in
 // neither), or null when the read tells nothing: an error, a 429, an encoder
 // without the method, or a view it could not prove.
-async function txPresence(ctx, txid) {
-    if (!ctx.readTxStatus || typeof txid !== 'string' || txid.length === 0) return null;
+async function txPresence(ctx, txid, read = ctx.readTxStatus) {
+    if (!read || typeof txid !== 'string' || txid.length === 0) return null;
     assertNotAborted(ctx.signal);
     let value;
     try {
-        value = await abortable(ctx.readTxStatus(txid), ctx.signal);
+        value = await abortable(read(txid), ctx.signal);
     } catch {
         if (ctx.signal?.aborted) throw abortError(ctx.signal);
         return null;
@@ -1008,7 +1046,7 @@ async function resendEvicted(ctx, batch, txid) {
             resends: { ...resends }, absentSince: null, absentTxid: null,
         });
         try {
-            await relay(ctx, txHex, id, { resend: true });
+            await relay(ctx, txHex, id, { resend: true, reveal: spendsCommit(batch, id) });
         } catch (error) {
             if (ctx.signal?.aborted) throw abortError(ctx.signal);
             if (isSpendConflictRejection(error)) return stopEvicted(ctx, current, STOP_EVICTED_INPUT_SPENT);

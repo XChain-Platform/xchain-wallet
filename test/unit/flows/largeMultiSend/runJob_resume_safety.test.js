@@ -204,36 +204,33 @@ describe('large multi-send resume after a stop at any step', () => {
         expect(run.w.chain.explorerCalls.every(({ type }) => type === 'tx_hash')).toBe(true);
     });
 
-    it('resends a carrier still waiting in the mempool after a stop and takes already-known as sent', async () => {
+    it('sends nothing again for a carrier the node mempool holds after a stop', async () => {
         const w = world({
             autoMine: false,
             crashWhen: (method, [hex]) => method === 'broadcast_tx'
                 && w.chain.roleOfPsbt(String(hex).replace('signed:', '')) === 'carrier',
         });
-        const refusals = [];
+        const relayed = [];
         const relay = w.chain.encoder.broadcastTx;
         w.chain.encoder.broadcastTx = async (hex) => {
-            try {
-                return await relay(hex);
-            } catch (error) {
-                refusals.push(error.message);
-                throw error;
-            }
+            relayed.push(hex);
+            return relay(hex);
         };
         expect(await w.runOnce()).toBe('crashed');
         expect(w.journal().batches[0].state).toBe('signed');
         const carrier = w.chain.accepted.find((tx) => tx.role === 'carrier');
         expect(w.chain.txs.get(carrier.txid).block).toBeNull();
-        refusals.length = 0;
 
-        // The node mines the waiting carrier only after the resend has been answered.
+        // Mine the waiting carrier only after its status has been read.
+        let statusRead = false;
         w.chain.hooks.beforeRequest = async (method) => {
-            if (method === 'get_tx_block' && refusals.length > 0) w.chain.mineAll();
+            if (method === 'get_tx_status') statusRead = true;
+            if (method === 'get_tx_block' && statusRead) w.chain.mineAll();
         };
         const outcomes = [await w.runOnce()];
         if (outcomes[0] !== 'complete') outcomes.push(await w.runOnce());
 
-        expect(refusals[0]).toBe('Encoder RPC error: txn-already-in-mempool');
+        expect(new Set(relayed).size).toBe(relayed.length);
         expect(settledCorrectly({ w, outcomes })).toEqual(EXPECTED);
     });
 });

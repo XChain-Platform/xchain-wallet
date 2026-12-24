@@ -74,6 +74,22 @@ function mempoolReader(chainRead) {
     return null;
 }
 
+// Read the encoder's get_tx_status, where "unknown" is the node's own not-found.
+async function nodeStatusOf(chainRead, txid) {
+    const encoder = chainRead.encoder;
+    const read = typeof encoder?.getTxStatus === 'function'
+        ? () => encoder.getTxStatus(txid)
+        : () => encoder.rpc('get_tx_status', { txid });
+    try {
+        const value = await readWithTimeout(read, [], timeoutMs(chainRead));
+        const status = String(value?.status ?? '').toLowerCase();
+        if (status === 'mempool' || status === 'chain') return 'done';
+        return status === 'unknown' ? 'absent' : 'unknown';
+    } catch {
+        return 'unknown';
+    }
+}
+
 function reportsMempool(value, txid) {
     if (Array.isArray(value)) {
         const wanted = String(txid).toLowerCase();
@@ -136,6 +152,31 @@ function carrierTxid(job, batch) {
     return carrier === 'envelope' ? txids.at(-1) : txids[0];
 }
 
+function carriesReveal(batch, carrier) {
+    return typeof batch.commitTxid === 'string' && batch.commitTxid !== carrier;
+}
+
+// Settle a signed batch no block read could place. A reveal is resent only on the
+// node's not-found, with its commit found or, if never confirmed, absent as well.
+async function signedInclusion(batch, carrier, chainRead, readTransaction) {
+    const node = await nodeStatusOf(chainRead, carrier);
+    if (node !== 'absent') return node;
+    if (!carriesReveal(batch, carrier)) return 'unknown';
+    const commitStatus = await nodeStatusOf(chainRead, batch.commitTxid);
+    if (commitStatus === 'done') return 'resend';
+    if (commitStatus === 'absent') return batch.commitConfirmed ? 'unknown' : 'resend';
+    try {
+        const commit = await readWithTimeout(
+            readTransaction,
+            [batch.commitTxid, batch],
+            timeoutMs(chainRead),
+        );
+        return observationOf(commit, batch.commitTxid) === 'done' ? 'resend' : 'unknown';
+    } catch {
+        return 'unknown';
+    }
+}
+
 async function inclusionState(job, batch, chainRead) {
     const readTransaction = transactionReader(chainRead);
     const readMempool = mempoolReader(chainRead);
@@ -173,7 +214,10 @@ async function inclusionState(job, batch, chainRead) {
         }
         observations.set(txid, observation);
     }
-    return observations.get(carrier) ?? 'unknown';
+    const observed = observations.get(carrier) ?? 'unknown';
+    if (observed === 'done' || batch.state !== 'signed') return observed;
+    if (observed === 'absent' && !carriesReveal(batch, carrier)) return observed;
+    return signedInclusion(batch, carrier, chainRead, readTransaction);
 }
 
 async function livenessOf(batch, chainRead) {
@@ -225,6 +269,10 @@ export async function reconcileJob(job, chainRead) {
         }
         if (inclusion === 'unknown') {
             verdicts.push({ index: batch.index, verdict: 'unknown' });
+            continue;
+        }
+        if (inclusion === 'resend') {
+            verdicts.push({ index: batch.index, verdict: 'rebroadcast' });
             continue;
         }
         const liveness = await livenessOf(batch, chainRead);

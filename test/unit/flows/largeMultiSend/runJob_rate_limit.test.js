@@ -18,6 +18,7 @@ vi.mock('xchain-sdk/src/carrier/bind_action_carrier.js', () => ({
 vi.mock('xchain-sdk/src/carrier/bind_reveal_inputs.js', () => ({ assertRevealInputsBound }));
 
 import { runJob } from '../../../../packages/core/src/flows/largeMultiSend/runJob.js';
+import { reconcileJob } from '../../../../packages/core/src/flows/largeMultiSend/reconcileJob.js';
 
 const SOURCE = Object.freeze({
     address: 'nZdogeSourceAddress',
@@ -76,6 +77,10 @@ function harness(initial = job()) {
         broadcastTx: vi.fn(async (hex) => { broadcasts.push(hex); }),
         getTxBlock: vi.fn(async () => ({ block_height: 100 })),
         getFeeTiers: vi.fn(async () => ({ high: { rate: 2 } })),
+        // Answer get_tx_status from what a broadcast handed the node.
+        rpc: vi.fn(async (_method, { txid }) => ({
+            status: broadcasts.includes(txid.replace('-txid', '-hex')) ? 'mempool' : 'unknown',
+        })),
     };
     const signer = {
         kind: 'software',
@@ -115,6 +120,14 @@ function harness(initial = job()) {
         job: initial, store, reconcile, estimateFee: vi.fn(), signer, sdk,
     };
     return { broadcasts, encoder, options, sdk, signer, store };
+}
+
+function explorerKnowsOnlyBroadcasts(h) {
+    const read = h.sdk.getTransaction.getMockImplementation();
+    h.sdk.getTransaction.mockImplementation(async (txid) => {
+        if (h.broadcasts.includes(txid.replace('-txid', '-hex'))) return read(txid);
+        throw Object.assign(new Error('Explorer returned HTTP 404'), { code: 'EXPLORER_HTTP_404' });
+    });
 }
 
 describe('runJob under the encoder rate limit', () => {
@@ -209,9 +222,14 @@ describe('runJob under the encoder rate limit', () => {
         h.encoder.getTxBlock.mockImplementation(async (txid) => (
             txid === 'commit-txid' || h.broadcasts.includes('reveal-hex') ? { block_height: 100 } : null
         ));
-        // The reconciler reads the reveal as absent and the funding output as spent
-        // (by this batch's own commit), which is its "stop" verdict.
-        h.options.reconcile = vi.fn(async () => ['stop']);
+        h.encoder.rpc.mockImplementation(async (_method, { txid }) => ({
+            status: txid === 'commit-txid' ? 'chain' : 'unknown',
+        }));
+        // Show the funding output spent by this batch's own commit, so only the
+        // node's answers for the reveal and the commit can clear the resend.
+        h.encoder.getUTXOs = vi.fn(async () => []);
+        explorerKnowsOnlyBroadcasts(h);
+        h.options.reconcile = reconcileJob;
 
         const result = await runJob(h.options);
 
@@ -222,7 +240,7 @@ describe('runJob under the encoder rate limit', () => {
         expect(h.store.value().batches[0]).toMatchObject({ state: 'confirmed', commitConfirmed: true });
     });
 
-    it('re-sends the stored commit and reveal, never stopping, when the commit is not yet in a block', async () => {
+    it('re-sends the stored commit and reveal, never stopping, when the node holds neither', async () => {
         const initial = job({
             state: 'signed',
             signedHex: 'reveal-hex',
@@ -237,7 +255,8 @@ describe('runJob under the encoder rate limit', () => {
         h.encoder.getTxBlock.mockImplementation(async () => (
             h.broadcasts.includes('reveal-hex') ? { block_height: 101 } : null
         ));
-        h.options.reconcile = vi.fn(async () => ['stop']);
+        explorerKnowsOnlyBroadcasts(h);
+        h.options.reconcile = reconcileJob;
 
         const result = await runJob(h.options);
 
@@ -246,9 +265,7 @@ describe('runJob under the encoder rate limit', () => {
         expect(h.signer.signPsbt).not.toHaveBeenCalled();
     });
 
-    it('re-sends a stored reveal when the reconciler cannot read the batch at all', async () => {
-        // With the real SDK the reconciler asks the explorer, which has no record of a
-        // bare commit, so a signed batch reconciles unknown on every resume.
+    it.each(['unknown', 'stop'])('keeps a stored reveal waiting on a "%s" verdict, which proves no absence', async (verdict) => {
         const initial = job({
             state: 'signed',
             signedHex: 'reveal-hex',
@@ -264,12 +281,13 @@ describe('runJob under the encoder rate limit', () => {
             revealTxid: 'reveal-txid',
         });
         const h = harness(initial);
-        h.options.reconcile = vi.fn(async () => ['unknown']);
+        h.options.reconcile = vi.fn(async () => [verdict]);
 
         const result = await runJob(h.options);
 
-        expect(result.status).toBe('complete');
-        expect(h.broadcasts).toEqual(['reveal-hex']);
+        expect(result.status).toBe('waiting');
+        expect(h.broadcasts).toEqual([]);
+        expect(h.store.value()).toEqual(initial);
         expect(h.encoder.spendP2sh).not.toHaveBeenCalled();
         expect(h.signer.signPsbt).not.toHaveBeenCalled();
     });

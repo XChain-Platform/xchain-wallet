@@ -36,7 +36,7 @@ const key = (txid, vout) => `${txid}:${vout}`;
  * @param {object} options
  * @param {{ address: string }} options.source
  * @param {number} [options.sourceValue]
- * @param {(action: string) => 'P2SH'|'OP_RETURN'} [options.laneOf]
+ * @param {(action: string) => 'P2SH'|'OP_RETURN'|'ENVELOPE'} [options.laneOf]
  * @param {number} [options.encoderLimit]  requests the encoder admits per window
  * @param {number} [options.encoderWindowMs]
  * @param {boolean} [options.autoMine]  mine the mempool whenever inclusion is asked
@@ -191,6 +191,22 @@ export function createFakeUtxoChain({
                 ],
             });
             return { psbt: id, encoding: 'P2SH', carrierScripts: [`carrier-${id}`] };
+        }
+        // Answer an envelope build with its commit and its reveal together.
+        if (lane === 'ENVELOPE') {
+            const id = addPsbt({
+                role: 'commit',
+                action: params.data,
+                inputs: [{ txid: funding.txid, vout: funding.vout }],
+                outputs: [{ address: null, value: 546, scriptType: 'p2tr' }, change],
+            });
+            const revealPsbt = addPsbt({
+                role: 'reveal',
+                action: params.data,
+                inputs: [{ txid: `tx-${id}`, vout: 0 }],
+                outputs: [{ address: source.address, value: 300, scriptType: 'p2pkh' }],
+            });
+            return { psbt: id, revealPsbt, encoding: 'TAPROOT', envelope: { commitVout: 0 } };
         }
         const id = addPsbt({
             role: 'carrier',

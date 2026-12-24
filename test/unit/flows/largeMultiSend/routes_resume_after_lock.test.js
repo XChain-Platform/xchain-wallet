@@ -220,6 +220,8 @@ describe('large multi-send Resume after a lock', () => {
         const jobId = 'job-late-write';
         const chain = fakeChain();
         const disk = await storedJob(jobId, 'signed');
+        // Report the stored carrier unknown, since it has never been relayed.
+        chain.sdk.encoder.getTxStatus.mockResolvedValue({ status: 'unknown' });
         let release;
         chain.sdk.encoder.broadcastTx.mockImplementationOnce(
             () => new Promise((resolve) => { release = resolve; }),

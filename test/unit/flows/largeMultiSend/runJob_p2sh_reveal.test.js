@@ -184,7 +184,10 @@ describe('runJob P2SH reveal lifecycle', () => {
         expect(h.store.value().batches[0].txids).toEqual(['commit-txid', 'reveal-txid']);
     });
 
-    it('rebroadcasts a persisted reveal when reconciliation only sees its commit', async () => {
+    it.each([
+        ['rebroadcasts a persisted reveal once reconciliation proves it absent', 'rebroadcast', ['reveal-hex']],
+        ['never changes a landed reveal back to a rebroadcast', 'done', []],
+    ])('%s', async (_name, verdict, sent) => {
         const initial = job({
             state: 'signed',
             signedHex: 'reveal-hex',
@@ -200,13 +203,13 @@ describe('runJob P2SH reveal lifecycle', () => {
             revealTxid: 'reveal-txid',
         });
         const h = harness(initial);
-        h.options.reconcile = vi.fn(async () => ['done']);
+        h.options.reconcile = vi.fn(async () => [verdict]);
 
-        await runJob(h.options);
+        await expect(runJob(h.options)).resolves.toMatchObject({ status: 'complete' });
 
         expect(h.encoder.createTx).not.toHaveBeenCalled();
         expect(h.encoder.spendP2sh).not.toHaveBeenCalled();
-        expect(h.broadcasts).toEqual(['reveal-hex']);
+        expect(h.broadcasts).toEqual(sent);
     });
 
     it('checks data carriers through the SDK export with both source identities', async () => {

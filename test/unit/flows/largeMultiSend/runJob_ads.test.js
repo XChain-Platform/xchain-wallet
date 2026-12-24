@@ -233,6 +233,21 @@ describe('large multi-send ADS accrual', () => {
         expect(h.broadcastTx).not.toHaveBeenCalled();
     });
 
+    it('books a commit the node still holds without relaying it beside its reveal', async () => {
+        const h = harness();
+        const commitTxid = 'ef'.repeat(32);
+        const [stored] = h.options.job.batches;
+        Object.assign(stored, { txids: [commitTxid, TXID], commitTxid, commitTxHex: 'signed-commit' });
+        h.options.sdk.encoder.getTxBlock.mockImplementation(async (txid) => (
+            txid === TXID ? { block_height: 10 } : null
+        ));
+        h.options.sdk.encoder.getTxStatus = vi.fn(async () => ({ status: 'mempool' }));
+        await expect(runJob(h.options)).resolves.toMatchObject({ status: 'complete' });
+
+        expect(h.ads().queued).toBe('0.10');
+        expect(h.broadcastTx.mock.calls).toEqual([['signed-carrier']]);
+    });
+
     it('reports a booking failure without stopping the send', async () => {
         const h = harness({ putSettings: async () => { throw new Error('settings unavailable'); } });
         await expect(runJob(h.options)).resolves.toMatchObject({ status: 'complete' });
