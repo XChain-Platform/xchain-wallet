@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.344.3] - 2026-12-24
+
+### Fixed
+- Large Send shows its batch progress while a job is sending.
+- Large Send quotes no less than a job spends and enables Continue only when the coin it needs is there.
+
 ## [0.344.2] - 2026-12-17
 
 ### Changed
