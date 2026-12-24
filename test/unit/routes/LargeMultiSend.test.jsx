@@ -142,6 +142,158 @@ describe('LargeMultiSend upload and review', () => {
     });
 });
 
+describe('LargeMultiSend network picker', () => {
+    const DOGE_FROM = launchAddress('dogecoin-mainnet', 30_000);
+    const REGTEST_FROM = bitcoin.address.toBech32(
+        createHash('sha256').update('regtest-source').digest().subarray(0, 20), 0, 'bcrt',
+    );
+    const DOGE_ALICE = launchAddress('dogecoin-mainnet', 1);
+
+    function walletHost(settings) {
+        const messaging = host();
+        messaging.getAddressesByChain = vi.fn().mockResolvedValue({
+            'bitcoin-regtest': [{ address: REGTEST_FROM }],
+            'bitcoin-mainnet': [{ address: FROM }],
+            'dogecoin-mainnet': [{ address: DOGE_FROM }],
+        });
+        messaging.getSettings = vi.fn().mockResolvedValue(settings);
+        messaging.getAddressBalances = vi.fn().mockImplementation((chainId) => Promise.resolve({
+            native: {
+                tick: chainId.startsWith('dogecoin') ? 'DOGE' : 'BTC',
+                divisibility: 8,
+                quantity: '1000000000',
+            },
+            tokens: [],
+            unavailable: [],
+        }));
+        render(
+            <MessagingProvider shell="web" messaging={messaging}>
+                <LargeMultiSend walletId="wallet-a" onBack={() => {}} />
+            </MessagingProvider>,
+        );
+        return messaging;
+    }
+
+    async function pickNetwork(name) {
+        const trigger = await screen.findByRole('button', { name: /^Network: / });
+        await waitFor(() => expect(trigger).toBeEnabled());
+        fireEvent.click(trigger);
+        const list = screen.getByRole('dialog', { name: 'Network' });
+        fireEvent.click(within(list).getByRole('button', { name: `Select ${name}` }));
+    }
+
+    async function confirmStart() {
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Send' }));
+    }
+
+    it('defaults to a chain on the active network, not the first chain listed', async () => {
+        const messaging = walletHost({ activeNetwork: 'mainnet' });
+
+        await waitFor(() => expect(messaging.getAddressBalances)
+            .toHaveBeenCalledWith('bitcoin-mainnet', FROM));
+        expect(messaging.getAddressBalances).not.toHaveBeenCalledWith('bitcoin-regtest', REGTEST_FROM);
+        expect(await screen.findByText('Available: 10 BTC')).toBeInTheDocument();
+    });
+
+    it('opens on the last-used chain of the active network', async () => {
+        const messaging = walletHost({
+            activeNetwork: 'mainnet',
+            lastUsedChain: { mainnet: 'dogecoin-mainnet' },
+        });
+
+        await waitFor(() => expect(messaging.getAddressBalances)
+            .toHaveBeenCalledWith('dogecoin-mainnet', DOGE_FROM));
+        expect(await screen.findByText('Available: 10 DOGE')).toBeInTheDocument();
+    });
+
+    it('sends from the DOGE address when Dogecoin is chosen', async () => {
+        const messaging = walletHost({ activeNetwork: 'mainnet' });
+        await screen.findByText('Available: 10 BTC');
+
+        await pickNetwork('Dogecoin');
+        expect(await screen.findByText('Available: 10 DOGE')).toBeInTheDocument();
+        await uploadCsv(`${DOGE_ALICE},1`);
+
+        await waitFor(() => expect(messaging.largeMultiSendEstimate).toHaveBeenCalled());
+        expect(messaging.largeMultiSendEstimate).toHaveBeenLastCalledWith(expect.objectContaining({
+            chainId: 'dogecoin-mainnet',
+            from: DOGE_FROM,
+            rows: [{ address: DOGE_ALICE, tick: 'DOGE', amount: '1' }],
+        }));
+        await confirmStart();
+        await waitFor(() => expect(messaging.largeMultiSendStart).toHaveBeenCalledOnce());
+        expect(messaging.largeMultiSendStart).toHaveBeenCalledWith(expect.objectContaining({
+            chainId: 'dogecoin-mainnet',
+            from: DOGE_FROM,
+        }));
+    });
+
+    it('sends from the BTC address when Bitcoin is chosen', async () => {
+        const messaging = walletHost({
+            activeNetwork: 'mainnet',
+            lastUsedChain: { mainnet: 'dogecoin-mainnet' },
+        });
+        await screen.findByText('Available: 10 DOGE');
+
+        await pickNetwork('Bitcoin');
+        expect(await screen.findByText('Available: 10 BTC')).toBeInTheDocument();
+        await uploadCsv(`${ALICE},1`);
+
+        await waitFor(() => expect(messaging.largeMultiSendEstimate).toHaveBeenCalled());
+        expect(messaging.largeMultiSendEstimate).toHaveBeenLastCalledWith(expect.objectContaining({
+            chainId: 'bitcoin-mainnet',
+            from: FROM,
+            rows: [{ address: ALICE, tick: 'BTC', amount: '1' }],
+        }));
+        await confirmStart();
+        await waitFor(() => expect(messaging.largeMultiSendStart).toHaveBeenCalledOnce());
+        expect(messaging.largeMultiSendStart).toHaveBeenCalledWith(expect.objectContaining({
+            chainId: 'bitcoin-mainnet',
+            from: FROM,
+        }));
+    });
+
+    it.each([
+        ['the new chain has no live quote', null, '1'],
+        ['the new chain quotes its own rate', { normal: { rate: 7 } }, '7'],
+    ])('drops the Dogecoin fee rate after switching to Bitcoin when %s', async (_name, btcQuote, shown) => {
+        const messaging = walletHost({
+            activeNetwork: 'mainnet',
+            lastUsedChain: { mainnet: 'dogecoin-mainnet' },
+        });
+        messaging.estimateFee = vi.fn().mockImplementation(async ({ chainId }) => (
+            chainId === 'dogecoin-mainnet' ? { normal: { rate: 1_230 } } : btcQuote
+        ));
+        await screen.findByText('Available: 10 DOGE');
+        await waitFor(() => expect(messaging.estimateFee)
+            .toHaveBeenCalledWith({ chainId: 'dogecoin-mainnet' }));
+
+        await pickNetwork('Bitcoin');
+        await screen.findByText('Available: 10 BTC');
+        await waitFor(() => expect(messaging.estimateFee)
+            .toHaveBeenCalledWith({ chainId: 'bitcoin-mainnet' }));
+        await uploadCsv(`${ALICE},1`);
+
+        await waitFor(() => expect(screen.getByLabelText('Fee rate')).toHaveValue(shown));
+        await waitFor(() => expect(messaging.largeMultiSendEstimate).toHaveBeenLastCalledWith(
+            expect.objectContaining({ chainId: 'bitcoin-mainnet', feeRate: Number(shown) }),
+        ));
+    });
+
+    it('accepts a Large Send CSV larger than the 2 MB default drop limit', async () => {
+        walletHost({ activeNetwork: 'mainnet' });
+        await screen.findByText('Available: 10 BTC');
+        const text = `${ALICE},1\n${' '.repeat(3 * 1024 * 1024)}\n${BOB},2\n`;
+
+        await uploadCsv(text);
+
+        expect(screen.queryByText(/File is too large/)).not.toBeInTheDocument();
+        expect(screen.getByText('Valid rows').parentElement).toHaveTextContent('2');
+    });
+});
+
 describe('LargeMultiSend confirmation and progress', () => {
     it.each([
         ['bitcoin-mainnet', 'BTC', '100', 5, '0.00242448'],

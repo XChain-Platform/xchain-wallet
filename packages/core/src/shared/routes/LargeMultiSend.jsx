@@ -8,6 +8,7 @@ import {
     Button,
     Icon,
     Input,
+    NetworkField,
     PageHeader,
     Screen,
     SectionHeader,
@@ -22,6 +23,7 @@ import { reviewSendList, sendListPage } from '../../flows/largeMultiSend/reviewS
 import { jobConfirmSummary } from '../../flows/largeMultiSend/jobConfirmSummary.js';
 import { jobProgressView, resumeBannerJob } from '../../flows/largeMultiSend/jobProgressView.js';
 import { sendListBalances } from '../../flows/largeMultiSend/sendListBalances.js';
+import { filterChainIdsByActiveNetwork } from '../../flows/effectiveNetwork.js';
 import {
     displayRateToPerByte,
     fetchNativeSendFeeTiers,
@@ -29,6 +31,7 @@ import {
     settingsCustomToDisplayRate,
 } from '../../flows/feeEstimate.js';
 import { resolveFeeConfig } from '../../schemas/settings.js';
+import { pickDefaultChainId } from '../chainSelection.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/screens/largeMultiSend.js';
 import '../../i18n/locales/en/addressPreferences.js';
@@ -53,7 +56,28 @@ import styles from './LargeMultiSend.module.css';
 
 const PAGE_SIZE = 100;
 const DEFAULT_FEE_RATE = 1;
+// Fit a 200k-row airdrop list; other drop zones keep the 2 MB default.
+const LARGE_SEND_MAX_BYTES = 16 * 1024 * 1024;
 const registry = defaultRegistry();
+
+// Map each chain with an address to its first address, the Large Send source.
+function sourcesByChain(byChain) {
+    const sources = {};
+    for (const [chainId, addresses] of Object.entries(byChain || {})) {
+        const address = Array.isArray(addresses) ? addresses[0]?.address : '';
+        if (address) sources[chainId] = address;
+    }
+    return sources;
+}
+
+// Open on the last-used chain of the active network, else that network's first chain.
+function defaultSourceChain(sources, settings) {
+    const chainIds = Object.keys(sources);
+    const onNetwork = filterChainIdsByActiveNetwork(chainIds, settings, registry);
+    const candidates = Object.fromEntries((onNetwork.length ? onNetwork : chainIds).map((id) => [id, [sources[id]]]));
+    return pickDefaultChainId(candidates, { settings }) || chainIds[0] || '';
+}
+
 const requestedJobByWallet = new Map();
 
 const countFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -349,6 +373,8 @@ export function LargeMultiSend({
     const jobs = useLargeMultiSend(walletId);
     const [stage, setStage] = useState('upload');
     const [configuration, setConfiguration] = useState(null);
+    const [sources, setSources] = useState(null);
+    const [sourceChainId, setSourceChainId] = useState('');
     const [loadError, setLoadError] = useState(null);
     const [fileError, setFileError] = useState(null);
     const [fileName, setFileName] = useState('');
@@ -362,9 +388,45 @@ export function LargeMultiSend({
     const feeRateSettledRef = useRef(initialFeeRate !== null);
     const feeRateValid = /^[0-9]+$/.test(feeRate) && Number(feeRate) >= 1;
 
+    // Load every chain the wallet holds an address on, and pick the opening chain.
     useEffect(() => {
         let cancelled = false;
-        const useConfiguration = async (chainId, from) => {
+        setLoadError(null);
+        const fixedFrom = fromProp || initialFromAddress;
+        if (chainIdProp && fixedFrom) {
+            setSources({ [chainIdProp]: fixedFrom });
+            setSourceChainId(chainIdProp);
+            return () => { cancelled = true; };
+        }
+        Promise.all([
+            Promise.resolve().then(() => messaging.getAddressesByChain(walletId, accountId)),
+            typeof messaging.getSettings === 'function'
+                ? Promise.resolve().then(() => messaging.getSettings()).catch(() => null)
+                : null,
+        ])
+            .then(([byChain, settings]) => {
+                const found = sourcesByChain(byChain);
+                const next = chainIdProp
+                    ? (found[chainIdProp] || fixedFrom ? { [chainIdProp]: fixedFrom || found[chainIdProp] } : {})
+                    : found;
+                const chainId = chainIdProp || defaultSourceChain(next, settings);
+                if (!chainId || !next[chainId]) throw new Error('missing source'); // i18n-ignore: internal error the catch below replaces
+                if (cancelled) return;
+                setSources(next);
+                setSourceChainId(chainId);
+            })
+            .catch(() => {
+                if (!cancelled) setLoadError(t('screen.LargeMultiSend.error.load'));
+            });
+        return () => { cancelled = true; };
+    }, [accountId, chainIdProp, fromProp, initialFromAddress, messaging, walletId]);
+
+    // Load the chosen chain's balances and token choices from its own address.
+    useEffect(() => {
+        let cancelled = false;
+        const from = sources?.[sourceChainId];
+        if (!sourceChainId || !from) return undefined;
+        const useConfiguration = async (chainId) => {
             let balanceInfo;
             if (balancesProp) {
                 const nativeTick = nativeTickProp || tickerForDescriptor(registry.get(chainId));
@@ -383,31 +445,32 @@ export function LargeMultiSend({
             if (cancelled) return;
             const tokenOptions = tokenOptionsProp || balanceInfo.tokenOptions;
             setConfiguration({ chainId, from, ...balanceInfo, tokenOptions });
-            setSelectedTick((current) => current || tokenOptions[0]?.tick || '');
+            setSelectedTick((current) => (tokenOptions.some((option) => option.tick === current)
+                ? current
+                : tokenOptions[0]?.tick || ''));
         };
 
         setLoadError(null);
-        const fixedFrom = fromProp || initialFromAddress;
-        if (chainIdProp && fixedFrom) {
-            useConfiguration(chainIdProp, fixedFrom).catch(() => {
-                if (!cancelled) setLoadError(t('screen.LargeMultiSend.error.load'));
-            });
-            return () => { cancelled = true; };
-        }
-        Promise.resolve(messaging.getAddressesByChain(walletId, accountId))
-            .then((byChain) => {
-                const chainId = chainIdProp || Object.keys(byChain || {})[0];
-                const from = fixedFrom || byChain?.[chainId]?.[0]?.address;
-                if (!chainId || !from) throw new Error('missing source'); // i18n-ignore: internal error the catch below replaces
-                return useConfiguration(chainId, from);
-            })
-            .catch(() => {
-                if (!cancelled) setLoadError(t('screen.LargeMultiSend.error.load'));
-            });
+        setConfiguration(null);
+        useConfiguration(sourceChainId).catch(() => {
+            if (!cancelled) setLoadError(t('screen.LargeMultiSend.error.load'));
+        });
         return () => { cancelled = true; };
-    }, [accountId, balancesProp, chainIdProp, divisibilityProp, fromProp, initialFromAddress, messaging, nativeTickProp, tokenOptionsProp, walletId]);
+    }, [balancesProp, divisibilityProp, messaging, nativeTickProp, sourceChainId, sources, tokenOptionsProp]);
 
-    const sourceChainId = configuration?.chainId;
+    // Switch the sending chain and drop any list, estimate, tick or fee rate from the old one.
+    const chooseChain = (chainId) => {
+        if (!chainId || chainId === sourceChainId) return;
+        setSourceChainId(chainId);
+        setFeeRate(String(initialFeeRate ?? DEFAULT_FEE_RATE));
+        feeRateSettledRef.current = initialFeeRate !== null;
+        setSelectedTick('');
+        setParsed(null);
+        setEstimate(null);
+        setFileName('');
+        setFileError(null);
+    };
+
     useEffect(() => {
         if (!sourceChainId || feeRateSettledRef.current) return undefined;
         let cancelled = false;
@@ -435,6 +498,7 @@ export function LargeMultiSend({
         accept: ['.csv', 'text/csv', 'text/plain'],
         onFile: parseFile,
         onError: setFileError,
+        maxBytes: LARGE_SEND_MAX_BYTES,
         disabled: !configuration || !selectedTick,
     });
 
@@ -535,6 +599,18 @@ export function LargeMultiSend({
                     intro={t('screen.LargeMultiSend.uploadIntro')}
                 >
                     <ResumeBanner job={unfinished} busy={jobs.busy} onOpen={openUnfinished} />
+                    {!chainIdProp && sourceChainId ? (
+                        <NetworkField
+                            id="large-send-network"
+                            size="md"
+                            value={sourceChainId}
+                            onChange={chooseChain}
+                            chainIds={Object.keys(sources || {})}
+                            chainRegistry={registry}
+                            disabled={!configuration && !loadError}
+                            help={t('send.networkHelp')}
+                        />
+                    ) : null}
                     <Select
                         id="large-send-token"
                         label={t('screen.LargeMultiSend.tokenForFile')}
