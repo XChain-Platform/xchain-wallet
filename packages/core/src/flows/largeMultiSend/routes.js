@@ -203,11 +203,17 @@ function sessionEnded(run, { vault, signer }) {
     return run.vault !== vault || (run.signer?.kind === 'software' && run.signer !== signer);
 }
 
+// Find the run this session already has going for a job.
+function liveRun(jobId, deps) {
+    const running = runningJobs.get(jobId);
+    return running && !sessionEnded(running, deps) ? running : null;
+}
+
 function execute(job, store, deps, { feeRate, source } = {}) {
     const jobId = job?.jobId;
-    const running = runningJobs.get(jobId);
-    if (running && !sessionEnded(running, deps)) return running.promise;
-    running?.controller.abort();
+    const live = liveRun(jobId, deps);
+    if (live) return live.promise;
+    runningJobs.get(jobId)?.controller.abort();
     const controller = new AbortController();
     const run = { vault: deps.vault, signer: deps.signer, controller };
     run.promise = executeOnce(job, store, { ...deps, signal: controller.signal, source }, feeRate)
@@ -295,7 +301,7 @@ function publicStatus(job) {
 
 export function handleLargeMultiSendEstimate(req, deps) {
     const { feeRate, plan } = planForRequest(req, deps, 'largeMultiSend.estimate');
-    return estimateJobFee(plan, feeRate);
+    return { ...estimateJobFee(plan, feeRate), jobId: plan.jobId };
 }
 
 export async function handleLargeMultiSendStart(req, deps) {
@@ -304,8 +310,11 @@ export async function handleLargeMultiSendStart(req, deps) {
     const source = await executionSource(deps, walletId, from, { carrier: plan.carrier });
     const store = storeFor(deps?.vault, walletId);
     let job = await store.create(plan);
-    job = { ...runnableJob(job), feeRate, executionSource: source };
-    await (await runnerStore(store, plan.jobId)).put(job);
+    // Leave the stored record to a run already going, which saves its own progress.
+    if (!liveRun(plan.jobId, deps)) {
+        job = { ...runnableJob(job), feeRate, executionSource: source };
+        await (await runnerStore(store, plan.jobId)).put(job);
+    }
     await execute(job, store, deps, { feeRate });
     return { jobId: plan.jobId };
 }

@@ -549,6 +549,13 @@ export function LargeMultiSend({
         });
     }, [jobs, stage, unfinished, walletId]);
 
+    // Show the progress view as soon as the job being started is running.
+    useEffect(() => {
+        if (!startRef.current || !confirmOpen || !jobs.job) return;
+        setConfirmOpen(false);
+        setStage('job');
+    }, [confirmOpen, jobs.job]);
+
     const openUnfinished = async () => {
         const listed = jobs.unfinished.find((entry) => entry.jobId === unfinished?.jobId);
         await jobs.open(unfinished.jobId, listed?.chainId);
@@ -563,12 +570,18 @@ export function LargeMultiSend({
             from: configuration.from,
             rows: parsed.rows.map(({ address, tick, amount }) => ({ address, tick, amount })),
             feeRate: Number(feeRate),
+            jobId: estimate?.jobId,
         });
+        // Stay put when Done in the progress view already left this send.
+        if (!startRef.current) return;
         if (jobId) {
             setConfirmOpen(false);
             setStage('job');
         } else {
+            // Show a failed start in the dialog it was confirmed from.
             startRef.current = false;
+            setStage('review');
+            setConfirmOpen(true);
         }
     };
 
