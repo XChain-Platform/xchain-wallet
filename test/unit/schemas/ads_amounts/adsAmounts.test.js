@@ -52,7 +52,7 @@ describe('the donation amounts table', () => {
         expect(row.sendAtOptions).toContain(row.sendAt);
     });
 
-    it.each(SMALL_UNIT)('no %s amount is worth more than 1.3 times its USD one', (code) => {
+    it.each(SMALL_UNIT)('no %s amount is worth more than 1.25 times its USD one', (code) => {
         const row = ADS_AMOUNTS[code];
         const pairs = [
             ...row.perTransactionOptions.map((v, i) => [v, USD.perTransactionOptions[i]]),
@@ -61,7 +61,7 @@ describe('the donation amounts table', () => {
         ];
         expect(pairs).toHaveLength(13);
         for (const [amount, usd] of pairs) {
-            expect(inUsd(amount, code), `${code} ${amount}`).toBeLessThanOrEqual(Number(usd) * 1.3);
+            expect(inUsd(amount, code), `${code} ${amount}`).toBeLessThanOrEqual(Number(usd) * 1.25);
             expect(inUsd(amount, code), `${code} ${amount}`).toBeGreaterThanOrEqual(Number(usd) * 0.5);
         }
     });

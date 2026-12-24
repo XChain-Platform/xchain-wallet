@@ -77,6 +77,64 @@ describe('USD storage', () => {
     });
 });
 
+describe('currency patches', () => {
+    it.each([
+        ['queued money', { queued: '500' }],
+        ['donated money', { donated: '500' }],
+        ['a reservation', {
+            reserved: {
+                id: 'ads-held',
+                fiat: '500',
+                currency: 'JPY',
+                chainId: 'bitcoin-mainnet',
+                pendingTxId: null,
+                at: 1,
+            },
+        }],
+    ])('reject a relabel when the queue has %s, including unrelated settings', async (_state, held) => {
+        const vault = await vaultHolding({
+            fiatCurrency: 'JPY',
+            theme: 'system',
+            ads: { currency: 'JPY', ...held },
+        });
+
+        await expect(updateSettings(vault, { theme: 'dark', ads: { currency: 'GBP' } }))
+            .rejects.toThrow(/cannot change ads currency/i);
+        expect(await vault.settings.get()).toMatchObject({
+            theme: 'system',
+            ads: { currency: 'JPY', ...held },
+        });
+    });
+
+    it.each([
+        ['defaults', {}, { perTransaction: '5', sendAt: '500' }],
+        ['supplied amounts', { perTransaction: '7', sendAt: '700' }, { perTransaction: '7', sendAt: '700' }],
+        ['one supplied amount', { perTransaction: '7' }, { perTransaction: '7', sendAt: '500' }],
+    ])('changes an empty queue with %s for the new currency', async (_case, amounts, expected) => {
+        const vault = await vaultHolding({ theme: 'system' });
+        const updated = await updateSettings(vault, { theme: 'dark', ads: { currency: 'JPY', ...amounts } });
+
+        expect(updated).toMatchObject({ theme: 'dark', ads: { currency: 'JPY', ...expected } });
+    });
+
+    it('keeps donations off while taking the new currency send-at default', async () => {
+        const vault = await vaultHolding({ ads: { perTransaction: '0' } });
+        const updated = await updateSettings(vault, { ads: { currency: 'JPY' } });
+
+        expect(updated.ads).toMatchObject({ currency: 'JPY', perTransaction: '0', sendAt: '500' });
+    });
+
+    it('rejects an amount outside the new currency bounds without applying other settings', async () => {
+        const vault = await vaultHolding({ theme: 'system' });
+
+        await expect(updateSettings(vault, {
+            theme: 'dark',
+            ads: { currency: 'JPY', perTransaction: '1501' },
+        })).rejects.toThrow(/invalid settings/i);
+        expect(await vault.settings.get()).toMatchObject({ theme: 'system', ads: { currency: 'USD' } });
+    });
+});
+
 describe("a user's own amounts", () => {
     it.each(['EUR', 'JPY', 'KRW', 'INR'])('stay in USD when the display currency becomes %s', async (code) => {
         const { vault, ads } = await sendOnce({ fiatCurrency: code, ads: { perTransaction: '0.1' } });

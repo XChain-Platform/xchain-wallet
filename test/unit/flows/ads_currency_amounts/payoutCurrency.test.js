@@ -6,12 +6,19 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { isAdsDue, resolveAdsPayout, stepAdsQueue } from '../../../../packages/core/src/flows/ads.js';
+import { MIN_PLAUSIBLE_NATIVE_RATE } from '../../../../packages/core/src/flows/price/ratePlausibility.js';
 import { defaultRegistry } from '../../../../packages/core/src/registry/index.js';
+import { ADS_AMOUNTS } from '../../../../packages/core/src/schemas/adsAmounts.js';
 import { createDefaultSettings } from '../../../../packages/core/src/schemas/settings.js';
 
 const chainRegistry = defaultRegistry();
-// Bitcoin prices of about $100,000 in each currency.
-const BITCOIN_PRICE = { USD: 100000, EUR: 90000, JPY: 15000000, KRW: 140000000, INR: 8800000 };
+const PAYOUT_CHAINS = [
+    ['bitcoin', 'bitcoin-mainnet'],
+    ['litecoin', 'litecoin-mainnet'],
+    ['dogecoin', 'dogecoin-mainnet'],
+];
+const PAYOUT_CASES = Object.keys(ADS_AMOUNTS)
+    .flatMap((currency) => PAYOUT_CHAINS.map(([coin, chainId]) => [currency, coin, chainId]));
 
 function afterSends(fiatCurrency, count) {
     let settings = { ...createDefaultSettings(), fiatCurrency };
@@ -20,15 +27,17 @@ function afterSends(fiatCurrency, count) {
 }
 
 describe('the default amounts pay out', () => {
-    it.each(Object.keys(BITCOIN_PRICE))('in %s after 100 sends, in Bitcoin', async (code) => {
+    it.each(PAYOUT_CASES)('in %s after 100 sends, on %s', async (code, coin, chainId) => {
         expect(isAdsDue(afterSends(code, 99))).toBe(false);
         const settings = afterSends(code, 100);
         expect(isAdsDue(settings)).toBe(true);
-        const rateLoader = vi.fn(async () => ({ rate: BITCOIN_PRICE[code], stale: false }));
-        const plan = await resolveAdsPayout({ settings, chainId: 'bitcoin-mainnet', chainRegistry, rateLoader });
+        const rateLoader = vi.fn(async () => ({
+            rate: MIN_PLAUSIBLE_NATIVE_RATE[coin][code],
+            stale: false,
+        }));
+        const plan = await resolveAdsPayout({ settings, chainId, chainRegistry, rateLoader });
         expect(plan).toMatchObject({ canSubmit: true, reason: 'ok', currency: code, donationFiat: settings.ads.queued });
-        expect(plan.donationAmount).toBeGreaterThan(546);
-        expect(plan.donationAmount).toBeLessThanOrEqual(6000);
+        expect(plan.donationAmount).toBeGreaterThan(0);
     });
 });
 

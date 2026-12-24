@@ -30,11 +30,13 @@
 // patch throws and the on-disk record stays untouched.
 
 import {
+    createDefaultAdsSettings,
     createDefaultSettings,
     resolveFeeConfig,
     validateSettings,
 } from '../schemas/settings.js';
 import { defaultRegistry } from '../registry/index.js';
+import { compareDecimalStrings } from '../shared/utils/amountFormat.js';
 import { DEFAULT_COLOR_THEME_ID } from '../theme/applyTheme.js';
 
 export { DEFAULT_COLOR_THEME_ID };
@@ -109,7 +111,8 @@ export function serializeSettingsWrites(vault, task) {
 
 async function applyPatch(vault, patch) {
     const current = await getSettings(vault);
-    const merged = normalizeChainScopedDefaults(deepMerge(current, patch));
+    const patched = normalizeAdsCurrencyPatch(current, patch, deepMerge(current, patch));
+    const merged = normalizeChainScopedDefaults(patched);
     const validation = validateSettings(merged);
     if (!validation.ok) {
         const detail = (validation.errors ?? [])
@@ -119,6 +122,32 @@ async function applyPatch(vault, patch) {
     }
     await vault.settings.put(merged);
     return merged;
+}
+
+function normalizeAdsCurrencyPatch(current, patch, merged) {
+    const patchAds = isPlainObject(patch.ads) ? patch.ads : null;
+    if (!patchAds || patchAds.currency === undefined) return merged;
+    const storedAds = isPlainObject(current.ads) ? current.ads : {};
+    const currentAds = { ...createDefaultAdsSettings(storedAds.currency), ...storedAds };
+    const nextCurrency = patchAds.currency;
+    if (typeof nextCurrency !== 'string' || nextCurrency === currentAds.currency) return merged;
+
+    const hasMoney = compareDecimalStrings(currentAds.queued, '0') !== 0
+        || compareDecimalStrings(currentAds.donated, '0') !== 0
+        || currentAds.donationCount > 0;
+    if (hasMoney || currentAds.reserved !== undefined) {
+        throw new Error('updateSettings: cannot change ads currency while its queue has money or a reservation');
+    }
+
+    const defaults = createDefaultAdsSettings(nextCurrency);
+    let perTransaction = merged.ads?.perTransaction;
+    if (patchAds.perTransaction === undefined) {
+        perTransaction = compareDecimalStrings(currentAds.perTransaction, '0') === 0
+            ? '0'
+            : defaults.perTransaction;
+    }
+    const sendAt = patchAds.sendAt !== undefined ? merged.ads?.sendAt : defaults.sendAt;
+    return { ...merged, ads: { ...merged.ads, perTransaction, sendAt } };
 }
 
 function isPlainObject(v) {

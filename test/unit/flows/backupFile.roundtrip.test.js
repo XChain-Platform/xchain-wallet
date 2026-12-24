@@ -292,6 +292,31 @@ describe('wallet backup file round trips', () => {
         }
     });
 
+    it('restores a funded donation queue with its currency as one full record', async () => {
+        const fixture = await sourceFixture('seed');
+        fixture.settings = {
+            ...fixture.settings,
+            ads: {
+                ...fixture.settings.ads,
+                currency: 'JPY',
+                perTransaction: '5',
+                sendAt: '500',
+                queued: '500',
+            },
+        };
+        const exported = await exportBackupFile({
+            vault: vault(fixture),
+            walletId: fixture.wallet.id,
+            password: BACKUP_PASSWORD,
+            kdfParams: KDF_PARAMS,
+        });
+        const { target } = await restore(exported.fileContent);
+
+        expect((await target.settings.get()).ads).toMatchObject({
+            currency: 'JPY', perTransaction: '5', sendAt: '500', queued: '500',
+        });
+    });
+
     it('waits for queued settings writes before deciding and writing restore settings', async () => {
         const { fileContent } = await exportFixture('seed');
         const target = vault();
