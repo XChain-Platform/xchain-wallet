@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
@@ -17,6 +17,9 @@ function deferred() {
     const promise = new Promise((done) => { resolve = done; });
     return { promise, resolve };
 }
+
+/** Let every promise and render already due finish. */
+const settle = () => act(async () => { await new Promise((done) => { setTimeout(done, 0); }); });
 
 function addressRecords(count) {
     return Array.from({ length: count }, (_, index) => ({
@@ -146,14 +149,13 @@ describe('History batch rendering parity', () => {
             timestamp: String(NOW_S - index),
         }));
         const firstPage = deferred();
-        const staleSecondPage = deferred();
-        const currentSecondPage = deferred();
+        const secondPage = deferred();
         const thirdPage = deferred();
-        const olderPages = [staleSecondPage, currentSecondPage, thirdPage];
+        const olderPages = { 150: secondPage, 50: thirdPage };
         const messaging = messagingFor(records);
         messaging.getWalletHistoryBatch.mockImplementation((request) => {
             if (!request.before) return firstPage.promise;
-            return olderPages.shift().promise;
+            return olderPages[request.before].promise;
         });
         messaging.getAddressHistory.mockResolvedValue({ data: rows.slice(0, 100), total: 250 });
         const view = mount(messaging, 'batch-on-demand');
@@ -184,29 +186,23 @@ describe('History batch rendering parity', () => {
         expect(messaging.getWalletHistoryBatch.mock.calls[1][0].before).toBe('150');
         expect(view.container.querySelectorAll('[data-history-key]')).toHaveLength(100);
 
+        // The second click asks for the same cursor, so it shares the read in flight.
         fireEvent.click(screen.getByRole('button', { name: 'Show More History' }));
+        await settle();
+        expect(messaging.getWalletHistoryBatch).toHaveBeenCalledTimes(2);
+
+        secondPage.resolve({
+            amount_unit: 'base',
+            actions: rows.slice(100, 200),
+            next_cursor: '50',
+        });
+        // No third click: the click made during the read is what asks for this page.
         await waitFor(() => {
             expect(messaging.getWalletHistoryBatch).toHaveBeenCalledTimes(3);
         });
-        expect(messaging.getWalletHistoryBatch.mock.calls[2][0].before).toBe('150');
-
-        staleSecondPage.resolve({
-            amount_unit: 'base',
-            actions: rows.slice(100, 200),
-            next_cursor: '50',
-        });
-        await Promise.resolve();
-        expect(view.container.querySelectorAll('[data-history-key]')).toHaveLength(100);
-
-        currentSecondPage.resolve({
-            amount_unit: 'base',
-            actions: rows.slice(100, 200),
-            next_cursor: '50',
-        });
-        await waitFor(() => {
-            expect(messaging.getWalletHistoryBatch).toHaveBeenCalledTimes(4);
-        });
-        expect(messaging.getWalletHistoryBatch.mock.calls[3][0].before).toBe('50');
+        expect(messaging.getWalletHistoryBatch.mock.calls[2][0].before).toBe('50');
+        // The first click's load has finished too, and the newer one replaced it.
+        await settle();
         expect(view.container.querySelectorAll('[data-history-key]')).toHaveLength(100);
 
         thirdPage.resolve({
