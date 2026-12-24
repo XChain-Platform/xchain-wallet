@@ -48,7 +48,7 @@ async function confirmHeldStart() {
     let settle;
     const messaging = {
         largeMultiSendList: vi.fn().mockResolvedValue({ jobs: [] }),
-        largeMultiSendEstimate: vi.fn().mockResolvedValue({ jobId: 'job-new', transactions: 5, fee: 1_000 }),
+        largeMultiSendEstimate: vi.fn().mockResolvedValue({ jobId: 'job-new', transactions: 5, fee: 1_000, coinNeeded: 2_000 }),
         largeMultiSendStart: vi.fn(() => new Promise((resolve, reject) => { settle = { resolve, reject }; })),
         largeMultiSendStatus: vi.fn().mockResolvedValue(status(0)),
         largeMultiSendResume: vi.fn(),
