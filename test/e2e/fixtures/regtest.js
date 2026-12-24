@@ -107,6 +107,7 @@ import {
  * only the per-chain services are keyed here; the explorer is addressed by coin
  * code in the path instead.
  */
+const STACK_PREFIX = process.env.XC_REGTEST_STACK_PREFIX || 'xchain-node';
 const VENUES = {
     RBTC: {
         encoderPort: 3023, minerPort: 3025,
@@ -125,7 +126,7 @@ const VENUES = {
         // the coin's full name where the wallet's chain id does too, but there is
         // no rule saying it always will - a rename should break on a missing key,
         // not on a string that silently builds the wrong container name.
-        indexerContainer: 'xchain-node-bitcoin-regtest-xchain-indexer',
+        indexerContainer: `${STACK_PREFIX}-bitcoin-regtest-xchain-indexer`,
         // Bech32 HRP plus the legacy P2PKH/P2SH version bytes each chain's
         // regtest params use. Asserted on wherever a spec reads an address out
         // of the wallet, so a form that hands back a MAINNET address (or another
@@ -141,14 +142,14 @@ const VENUES = {
     RLTC: {
         encoderPort: 3223, minerPort: 3225,
         chainId: 'litecoin-regtest', chainLabel: 'Litecoin', ticker: 'LTC',
-        indexerContainer: 'xchain-node-litecoin-regtest-xchain-indexer',
+        indexerContainer: `${STACK_PREFIX}-litecoin-regtest-xchain-indexer`,
         addressRe: /^(rltc1|[mn2])/,
         destination: 'rltc1qmr46t4ca5wh35k6mczdzrkepqw2d8ne92hnush',
     },
     RDOGE: {
         encoderPort: 3123, minerPort: 3125,
         chainId: 'dogecoin-regtest', chainLabel: 'Dogecoin', ticker: 'DOGE',
-        indexerContainer: 'xchain-node-dogecoin-regtest-xchain-indexer',
+        indexerContainer: `${STACK_PREFIX}-dogecoin-regtest-xchain-indexer`,
         addressRe: /^[mn2]/,
         // Dogecoin has no segwit, so this one is the P2PKH encoding of that
         // same program under the regtest version byte (0x6f), not a bech32
