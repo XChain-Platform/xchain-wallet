@@ -358,8 +358,8 @@ export async function composeActionForConfirm({
         }
     } catch {
         // Leave it null: the confirm screen takes no caller-supplied `decoded`,
-        // so an undescribable action shows no intent line, a visible absence
-        // rather than intent rebuilt from form params (which §1.1 forbids).
+        // so an undescribable action cannot be approved there, rather than
+        // showing intent rebuilt from form params (which §1.1 forbids).
         decoded = null;
     }
 

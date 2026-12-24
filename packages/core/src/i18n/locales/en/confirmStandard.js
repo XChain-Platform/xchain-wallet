@@ -101,6 +101,7 @@ const messages = {
     'confirmStandard.blocked.wallet': 'Choose a wallet to approve with.',
     'confirmStandard.blocked.signInAddress': 'Choose the address to sign in with.',
     'confirmStandard.blocked.confirmStep': 'Finish the step above Approve, then approve.',
+    'confirmStandard.unreadable': "We couldn't read this action from the composed transaction. It can't be approved. Go back and try again.",
 };
 
 addEnglish(messages);

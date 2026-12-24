@@ -36,5 +36,4 @@ const messages = {
 
 addEnglish(messages);
 
-export const alertsAutopayCannotSign = messages['alerts.paymentDue.autoPayCannotSign'];
 export default messages;

@@ -11,6 +11,7 @@
 import { AddressList } from '../routes/AddressList.jsx';
 import { InPageScreen } from '../../ui/navHistory.js';
 import { coinFromChainId } from './BalanceList.jsx';
+import { isUnlinkedDeviceAddress } from '../../schemas/constants.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/routes.js';
 
@@ -32,6 +33,10 @@ import '../../i18n/locales/en/routes.js';
  * `onChainChange` cannot follow a pick to another chain, so it is locked the
  * same way rather than handed an address its Network does not match.
  *
+ * The picked address normally signs, so a hardware address with no linked
+ * device is disabled with the reason on its row. A field that only receives
+ * passes `forReceiving` and keeps every address available.
+ *
  * @param {object} props
  * @param {string} props.walletId
  * @param {string} [props.accountId]
@@ -41,6 +46,7 @@ import '../../i18n/locales/en/routes.js';
  * @param {(chainId: string) => void} [props.onChainChange]
  * @param {boolean} [props.lockNetwork]       hides the network switch and keeps the list on `chainId`
  * @param {(address: any, chainId: string) => string | null} [props.unavailableReason]   a non-empty reason disables that address row and shows why
+ * @param {boolean} [props.forReceiving]      the picked address receives and never signs
  * @param {() => void} props.onBack
  * @param {Array<{ key: string, label: string, sublabel?: string, onSelect: () => void }>} [props.pickerActions]   extra rows above the list (see AddressList)
  * @param {Record<string, boolean>} [props.addressUsageByKey] chain-and-address keyed receive usage
@@ -57,11 +63,14 @@ export function OwnAddressPickerScreen({
     onChainChange,
     lockNetwork = false,
     unavailableReason,
+    forReceiving = false,
     onBack,
     pickerActions,
     addressUsageByKey,
     selectedAddress,
 }) {
+    const signingReason = (address, addressChainId) => unavailableReason?.(address, addressChainId)
+        || (isUnlinkedDeviceAddress(address) ? t('routes.addressList.cannotSign') : null);
     // The picker opens over its form in place, so its Back (to the form)
     // shows even when the form is a root page.
     return (
@@ -81,7 +90,7 @@ export function OwnAddressPickerScreen({
                 pickerSelectedAddress={selectedAddress}
                 networkFilter={chainId ? coinFromChainId(chainId) : 'all'}
                 networkLocked={Boolean((lockNetwork || typeof onChainChange !== 'function') && chainId)}
-                pickerUnavailableReason={unavailableReason}
+                pickerUnavailableReason={forReceiving ? unavailableReason : signingReason}
             />
         </InPageScreen>
     );

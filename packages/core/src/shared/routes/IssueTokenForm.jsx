@@ -113,7 +113,7 @@ import {
     hasAnyAddress,
     preferredSourceId,
     signingAddressesByChain,
-    WATCH_ONLY_SIGNING_MESSAGE,
+    noSigningAddressMessage,
 } from '../addressSelection.js';
 import { pickDefaultChainId } from '../chainSelection.js';
 import { DraftNotice } from '../components/DraftNotice.jsx';
@@ -530,7 +530,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                 setActiveByChain(active || {});
                 if (Object.keys(signingByChain).length === 0) {
                     setLoadError(hasAnyAddress(byChain)
-                        ? WATCH_ONLY_SIGNING_MESSAGE
+                        ? noSigningAddressMessage(byChain)
                         : t(
                             'screen.issueTokenForm.noAddressesYet',
                             undefined,

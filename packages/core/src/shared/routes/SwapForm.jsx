@@ -72,7 +72,7 @@ import {
     hasAnyAddress,
     preferredSourceId,
     signingAddressesByChain,
-    WATCH_ONLY_SIGNING_MESSAGE,
+    noSigningAddressMessage,
 } from '../addressSelection.js';
 import { pickDefaultChainId, recordLastUsedChain } from '../chainSelection.js';
 import { formatLocalDateTime } from '../utils/dateTime.js';
@@ -257,7 +257,7 @@ export function SwapForm({ walletId, onBack, initialChainId, initialGiveTick, in
                 setActiveByChain(active || {});
                 if (!Object.keys(signingByChain)[0]) {
                     setLoadError(hasAnyAddress(byChain)
-                        ? WATCH_ONLY_SIGNING_MESSAGE
+                        ? noSigningAddressMessage(byChain)
                         : t('screen.SwapForm.noAddressesBeforeSwap', {}, 'No addresses on any network yet. Use Receive to generate one before creating a swap.'));
                     return;
                 }

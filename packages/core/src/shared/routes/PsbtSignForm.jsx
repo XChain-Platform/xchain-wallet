@@ -118,7 +118,7 @@ import {
     hasAnyAddress,
     preferredSourceId,
     signingAddressesByChain,
-    WATCH_ONLY_SIGNING_MESSAGE,
+    noSigningAddressMessage,
 } from '../addressSelection.js';
 import { pickDefaultChainId } from '../chainSelection.js';
 import { psbtActionSummary } from '../utils/actionDisplayLabel.js';
@@ -889,7 +889,7 @@ export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt,
                 setActiveByChain(active || {});
                 if (Object.keys(signingByChain).length === 0) {
                     setLoadError(hasAnyAddress(byChain)
-                        ? WATCH_ONLY_SIGNING_MESSAGE
+                        ? noSigningAddressMessage(byChain)
                         : t('screen.SignMessageForm.noAddressesOnAnyNetworkYetUseReceiveToGenerateOneBefore', undefined, 'No addresses on any network yet. Use Receive to generate one before signing.'));
                     return;
                 }

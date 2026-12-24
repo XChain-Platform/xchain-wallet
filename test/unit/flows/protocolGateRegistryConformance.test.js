@@ -19,6 +19,7 @@ import {
     CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
     CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
     LIST_EDIT_REMOVE_ACTIVATION_TIMES,
+    LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION_HEIGHTS,
     VOTE_BINDING_MINIMUMS_TIMES,
     VOTE_CALLBACK_TIMELOCK_TIMES,
     WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
@@ -50,6 +51,7 @@ function expandedGate(source, gateName) {
     )));
 }
 
+const REMOVE_BY_ID_GATE = 'list_remove_by_address_id_activation.LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION';
 const SIGNED_POLICY_GATES = [
     ['wallet_cpfp_descriptor_parity.CPFP_DESCRIPTOR_PARITY_ACTIVATION', CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS],
     ['wallet_chunk_reveal_policy.CHUNK_REVEAL_POLICY_ACTIVATION', CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS],
@@ -88,6 +90,19 @@ describe('wallet protocol gates conform to the indexer registry', () => {
         expect(LIST_EDIT_REMOVE_ACTIVATION_TIMES).toEqual(
             registry['list_edit_remove_activation.LIST_EDIT_REMOVE_ACTIVATION'],
         );
+    });
+
+    it('matches the pinned per-chain heights for removing list members by address id', () => {
+        expect(walletSignedPolicyByChain(LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION_HEIGHTS)).toEqual(registry[REMOVE_BY_ID_GATE]);
+    });
+
+    it('keeps the pinned address id removal heights aligned with a sibling that has them', (ctx) => {
+        const root = resolve('..', 'xchain-indexer', 'src', 'protocol_changes');
+        const sibling = siblingCheckout(process.cwd(), root);
+        if (!skipOrFail(ctx, sibling, 'the pinned address id removal gate guard')) return;
+        const source = readFileSync(join(sibling.path, 'gates_8.js'), 'utf8');
+        ctx.skip(!source.includes(REMOVE_BY_ID_GATE), 'the indexer sibling predates this gate');
+        expect(registry[REMOVE_BY_ID_GATE]).toEqual(expandedGate(source, REMOVE_BY_ID_GATE));
     });
 
     it.each([

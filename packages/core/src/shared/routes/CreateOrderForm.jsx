@@ -882,6 +882,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
             <OwnAddressPickerScreen
                 variant={variant}
                 title={t('screen.CreateOrderForm.receiveAtTitle', {}, 'Receive At')}
+                forReceiving
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork

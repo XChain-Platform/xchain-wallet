@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'preflightCopy.error.fallback': '检查发现此操作存在问题。',
     'preflightCopy.error.tooLong': '{field}对于网络而言过长。',
@@ -99,5 +98,4 @@ const messages = {
     'preflightCopy.nativeFee.batchContractCall': "此批处理无法在此网络上提交：网络无法为批处理中的合约调用定价，而 {coin} 是此处支付协议费的唯一方式。没有签名或发送任何内容。请将合约调用作为单独的交易发送。",
     'preflightCopy.nativeFee.batchStepUnpriced': "此批处理无法在此网络上提交：网络无法为其中一个步骤定价，而 {coin} 是此处支付协议费的唯一方式。没有签名或发送任何内容。请将每个步骤作为单独的交易发送。",
 };
-addEnglish(messages);
 export default messages;

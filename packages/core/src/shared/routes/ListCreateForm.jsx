@@ -72,6 +72,7 @@ import { classifyTickItems } from '../utils/listTickItems.js';
 import { qualifyTickItem } from '../utils/listTickCoin.js';
 import { ADDRESS_REFERENCE_ITEM_MESSAGE, addressReferenceNote } from '../utils/addressReferenceCopy.js';
 import { listTickCoinSupport } from '../../flows/listTickCoinSupport.js';
+import { isValidAddressForAnyCoin } from '../utils/addressValidation.js';
 import { listFormatSupport, listMetaSupported } from '../../flows/listFormatSupport.js';
 import { currentListItems, currentListMemberCount, findListOwner, recheckListOwner } from '../../flows/listMembership.js';
 import { unionPickState } from '../../flows/unionListPicks.js';
@@ -2464,6 +2465,8 @@ function ListMembersBody({
     const variant = screenVariantFor(shell);
     const isTick = String(listType) === '1';
     const isUnion = String(listType) === '3';
+    const isAddressList = !isTick && !isUnion;
+    const [removeByIdActive, setRemoveByIdActive] = useState(false);
 
     const [addressesByChain, setAddressesByChain] = useState(
         /** @type {Record<string, any[]> | null} */ (null),
@@ -2732,6 +2735,20 @@ function ListMembersBody({
         return () => { cancelled = true; };
     }, [chainId, isTick, descriptor?.coin, descriptor?.networkKind, messaging]);
 
+    // Whether this network can remove a member stored in a form it no longer accepts.
+    useEffect(() => {
+        let cancelled = false;
+        setRemoveByIdActive(false);
+        if (!isAddressList || !chainId) return () => { cancelled = true; };
+        Promise.resolve()
+            .then(() => (typeof messaging.isListRemoveByAddressIdActive === 'function'
+                ? messaging.isListRemoveByAddressIdActive({ chainId })
+                : false))
+            .then((active) => { if (!cancelled) setRemoveByIdActive(active === true); })
+            .catch(() => { if (!cancelled) setRemoveByIdActive(false); });
+        return () => { cancelled = true; };
+    }, [chainId, isAddressList, messaging]);
+
     const fromAddress = useMemo(() => {
         if (!fromAddressId || !addressesByChain) return null;
         return (addressesByChain[chainId] || []).find((a) => a.id === fromAddressId) || null;
@@ -2899,8 +2916,18 @@ function ListMembersBody({
                 'Also entered under Add: {items}. Enter each only once.',
             );
         }
+        // A copy publishes the kept members as a new list and removes nothing.
+        if (isAddressList && !forkCopy && !removeByIdActive
+            && toRemove.some((item) => !isValidAddressForAnyCoin(item, descriptor?.networkKind))) {
+            return t(
+                'screen.pinned03.removalUnsupported',
+                undefined,
+                "This list stores that address in a form the current network rules can't remove. Signing now would pay a fee without changing the list.",
+            );
+        }
         return null;
-    }, [removals, currentItemKeys, additions.valid, itemIdentity, isUnion, isTick, oldIndex]);
+    }, [removals, currentItemKeys, additions.valid, itemIdentity, isUnion, isTick, oldIndex,
+        isAddressList, forkCopy, removeByIdActive, toRemove, descriptor?.networkKind]);
 
     const needsAdd = toAdd.length > 0;
     const needsRemove = toRemove.length > 0;

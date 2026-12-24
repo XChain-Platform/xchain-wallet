@@ -14,6 +14,7 @@ const messages = {
     'screen.pinned03.notSelectedNetwork': '不属于所选网络。',
     'screen.pinned03.publishEdit': '发布编辑',
     'screen.pinned03.reconcileBlocked': '已发布列表中包含 {count, plural, one {1 个地址} other {# 个地址}}是你未提交的：{addresses}。此空投会向{count, plural, one {该地址} other {这些地址}}付款，因此已阻止签名。请开始新的空投以发布更正后的列表，或在“现有列表”下选择你已核对的列表。',
+    'screen.pinned03.removalUnsupported': '此列表以当前网络规则无法移除的格式存储该地址。现在签名会支付手续费，但列表不会改变。',
     'screen.pinned03.repointInactiveWarning': '列表 #{oldIndex} 会在所有引用它的位置保持有效，直到你手动重新指向每个使用方。钱包无法确认是否已完成，因此无论你接下来执行什么操作，此警告都会显示。',
     'screen.pinned03.repointUnknownWarning': '除非此网络已启用列表编辑解析，否则列表 #{oldIndex} 会在所有引用它的位置保持有效，直到你手动重新指向每个使用方。',
     'screen.pinned03.reviewListEdit': '检查列表编辑',

@@ -60,6 +60,7 @@ const messages = {
     'confirmStandard.blocked.wallet': '请选择用于批准的钱包。',
     'confirmStandard.blocked.signInAddress': '请选择用于登录签名的地址。',
     'confirmStandard.blocked.confirmStep': '请完成“批准”上方的步骤，然后批准。',
+    'confirmStandard.unreadable': '无法从已生成的交易中读取此操作。因此无法批准。请返回并重试。',
 };
 
 export default messages;

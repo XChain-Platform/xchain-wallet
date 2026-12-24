@@ -125,6 +125,7 @@ const messages = {
     'routes.listTransfer.networkHelp': 'このリストがあるネットワークです。所有権はここで移り、手数料もここで支払われます。',
     'routes.psbtSign.fileHelp': 'このウォレットで署名する、ほかのウォレットやアプリからの一部署名済みトランザクションファイルです。',
     'routes.psbtSign.passwordHelp': 'ウォレットのパスワードです。このトランザクションに署名する鍵のロックを解除します。',
+    'routes.addressList.cannotSign': 'ここでは署名できません',
 };
 
 export default messages;

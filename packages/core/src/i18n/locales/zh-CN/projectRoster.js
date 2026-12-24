@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'projectRoster.listSection': '官方代币',
     'projectRoster.detailsSection': '列表详情',
@@ -45,5 +44,4 @@ const messages = {
     'projectRoster.updatedHint': '确认后，区块浏览器和钱包会将更新后的列表显示为 {tick} 的项目代币。',
     'projectRoster.networkHelp': '您发布官方列表的代币所在网络，也是支付费用的网络。',
 };
-addEnglish(messages);
 export default messages;

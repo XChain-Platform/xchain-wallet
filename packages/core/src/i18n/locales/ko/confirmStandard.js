@@ -76,6 +76,7 @@ const messages = {
     'confirmStandard.blocked.wallet': "승인할 지갑을 선택하세요.",
     'confirmStandard.blocked.signInAddress': "로그인할 주소를 선택하세요.",
     'confirmStandard.blocked.confirmStep': "승인 위의 단계를 완료한 후 승인하세요.",
+    'confirmStandard.unreadable': '작성된 트랜잭션에서 이 작업을 읽을 수 없습니다. 승인할 수 없습니다. 뒤로 돌아가 다시 시도하세요.',
 };
 
 export default messages;

@@ -160,9 +160,9 @@ describe('a software route signs only with the signer the stored address calls f
         }, 'auth.signMessage');
 
         expect(action.ok).toBe(false);
-        expect(action.error.message).toMatch(/no signerId/);
+        expect(action.error.message).toMatch(/predates hardware-device linking/);
         expect(message.ok).toBe(false);
-        expect(message.error.message).toMatch(/no signerId/);
+        expect(message.error.message).toMatch(/predates hardware-device linking/);
         expect(sendTokenMock).not.toHaveBeenCalled();
     });
 

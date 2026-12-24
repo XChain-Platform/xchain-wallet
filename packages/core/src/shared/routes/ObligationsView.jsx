@@ -13,8 +13,8 @@ import {
     ChainBadge, EmptyState, ListPage, ListRow, PageHeader, Screen, Skeleton, StatusMessage,
 } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
-import { alertsAutopayCannotSign } from '../../i18n/locales/en/alerts.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/alerts.js';
 import '../../i18n/locales/en/hardwareConnect.js';
 import '../../i18n/locales/en/market.js';
 import '../../i18n/locales/en/walletMenu.js';
@@ -405,7 +405,7 @@ function DueRow({ row, side, onPay }) {
     if (side) leading = <PairIcons chainId={row.chainId} first={side.tick} second={coinTick} />;
     else if (descriptor) leading = <ChainBadge descriptor={descriptor} size="sm" showName={false} />;
     const cannotSign = row.attention === 'autopay-cannot-sign';
-    const attentionCopy = cannotSign ? alertsAutopayCannotSign : null;
+    const attentionCopy = cannotSign ? t('alerts.paymentDue.autoPayCannotSign') : null;
     const named = [
         typeof title === 'string' ? title : t('market.trade.buying', undefined, 'Buying'),
         pay,

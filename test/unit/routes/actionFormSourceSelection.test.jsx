@@ -157,6 +157,19 @@ describe('useActionForm source default (D-57)', () => {
         expect(await fromValue()).toBe(ADDR_NEWEST.address);
     });
 
+    it('says why when every address belongs to a device that was never linked', async () => {
+        mountWith({
+            Form: MintForm,
+            overrides: {
+                getAddressesByChain: vi.fn().mockResolvedValue({
+                    [CHAIN]: [{ ...ADDR_ACTIVE, source: 'trezor', signerId: null }],
+                }),
+            },
+        });
+        expect(await screen.findByText(/predates hardware-device linking/)).toBeTruthy();
+        expect(screen.queryByLabelText(/^From( address)?$/)).toBeNull();
+    });
+
     it('an explicit initialFromAddress still wins over the active address', async () => {
         // Owner-gated contexts (ManageToken's per-token actions) resolve the
         // source themselves; the active-address preference must not clobber it.

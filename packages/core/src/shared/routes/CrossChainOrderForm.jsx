@@ -770,6 +770,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
             <OwnAddressPickerScreen
                 variant={variant}
                 title={t('screen.CreateOrderForm.receiveAtTitle', {}, "Receive At")}
+                forReceiving
                 walletId={walletId}
                 chainId={getChainId}
                 lockNetwork

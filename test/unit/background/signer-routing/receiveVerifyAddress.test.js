@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createBackgroundHost } from '../../../../packages/extension/src/background/createBackgroundHost.js';
+import { UNLINKED_DEVICE_ADDRESS_MESSAGE } from '../../../../packages/core/src/schemas/constants.js';
 import * as signerBridge from '../../../../packages/extension/src/background/signerBridge.js';
 
 const PATH = "m/84'/1'/0'/0/2";
@@ -57,7 +58,7 @@ describe('receive.verifyAddress signer routing', () => {
         const { host, pooledGetAddresses } = makeHost({ address: { signerId: null } });
         const res = await verify(host, { signerId: null });
         expect(res.ok).toBe(false);
-        expect(res.error.message).toMatch(/not linked to a paired hardware wallet/);
+        expect(res.error.message).toBe(UNLINKED_DEVICE_ADDRESS_MESSAGE);
         expect(pooledGetAddresses).not.toHaveBeenCalled();
     });
 

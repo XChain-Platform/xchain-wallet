@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'migration.defaultWalletName': 'XChain 恢复钱包',
     'migration.backupRestore': '这 12 个单词是您的新助记词。请抄写在纸上并妥善保管。您可使用此助记词在其他设备上恢复新钱包。',
@@ -33,5 +32,4 @@ const messages = {
     'migration.passwordHelp': '在此设备上加密新钱包。请使用至少 {min} 个字符。',
     'migration.confirmPasswordHelp': '再次输入相同密码以确认新钱包密码。',
 };
-addEnglish(messages);
 export default messages;

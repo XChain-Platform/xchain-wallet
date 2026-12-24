@@ -58,9 +58,22 @@ describe('wallet menu catalogue', () => {
     });
 
     it('shows every row to a full wallet', () => {
-        const rows = visibleWalletMenu({ hasVmAddress: true, hasBtcAddress: true, hasGovernanceAddress: true })
+        const rows = visibleWalletMenu({ hasVmAddress: true, hasStakeAddress: true, hasBtcAddress: true, hasGovernanceAddress: true })
             .flatMap((group) => group.rows);
         expect(rows).toHaveLength(WALLET_MENU_GROUPS.flatMap((group) => group.rows).length);
+    });
+
+    it('shows Staking to a wallet with a staking address and no Bitcoin address', () => {
+        const ids = visibleWalletMenu({ hasStakeAddress: true, hasBtcAddress: false })
+            .flatMap((group) => group.rows.map((row) => row.id));
+        expect(ids).toContain('staking-dashboard');
+        for (const bitcoinOnly of ['multisig-create', 'multisig-sign', 'cosigner-accounts']) {
+            expect(ids).not.toContain(bitcoinOnly);
+        }
+        const without = visibleWalletMenu({ hasStakeAddress: false, hasBtcAddress: true })
+            .flatMap((group) => group.rows.map((row) => row.id));
+        expect(without).not.toContain('staking-dashboard');
+        expect(without).toContain('multisig-create');
     });
 
     it('drops Send and Receive in signer mode and gated rows the wallet cannot use', () => {

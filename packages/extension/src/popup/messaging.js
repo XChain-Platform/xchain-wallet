@@ -2838,6 +2838,16 @@ export function listAnyCoinItems(req) {
 }
 
 /**
+ * Whether the chain can remove an address-list member stored in a form it no
+ * longer accepts. Answers false before the activation and on any failure.
+ *
+ * @param {{ chainId: string }} req
+ */
+export function isListRemoveByAddressIdActive(req) {
+    return /** @type {any} */ (sendMessage('sdk.isListRemoveByAddressIdActive', req));
+}
+
+/**
  * Whether the chain has reached the list tick-coin activation, so the create
  * form may offer coin-qualified ticker items. Answers false on any failure.
  *

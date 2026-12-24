@@ -16,11 +16,10 @@ import { useChainIdsWithAction } from './useSupportedChains.js';
 // whose descriptor advertises DEPLOY), so a synced or user-added descriptor
 // reaches the nav gate without a restart.
 //
-// This exists as a SEPARATE hook from useBtcAddressesPresent, which the nav
-// shares between Contracts and Staking, because the two lanes no longer
-// agree: contracts opened to LTC/DOGE when the native-fee lane closed, and
-// VALIDATOR staking (and multisig, and co-signer accounts) is still Bitcoin-
-// exclusive. Widening the shared hook would have opened all of them.
+// This exists as a SEPARATE hook from useBtcAddressesPresent because
+// contracts opened to LTC/DOGE when the native-fee lane closed, while
+// multisig and co-signer accounts are still Bitcoin-exclusive. Widening the
+// shared hook would have opened all of them.
 //
 // Asked of the descriptors rather than pinned to a coin, so it moves with
 // registry/actions.js the way ContractsList and DeployContractForm do.

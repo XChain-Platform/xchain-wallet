@@ -122,6 +122,7 @@ const messages = {
     "routes.listTransfer.networkHelp": "A rede em que esta lista existe, onde a propriedade dela é movida e a taxa é paga.",
     "routes.psbtSign.fileHelp": "Um arquivo de transação parcialmente assinada de outra carteira ou aplicativo que esta carteira deve assinar.",
     "routes.psbtSign.passwordHelp": "A senha da sua carteira, que desbloqueia a chave que assina esta transação.",
+    "routes.addressList.cannotSign": "Não pode assinar aqui",
 };
 
 export default messages;

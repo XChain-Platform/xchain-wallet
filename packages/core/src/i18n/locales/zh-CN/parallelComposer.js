@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'parallelComposer.title': '操作队列',
     'parallelComposer.summary': '{actions, plural, one {# 项操作} other {# 项操作}}，涉及 {networks, plural, one {# 个网络} other {# 个网络}}',
@@ -20,5 +19,4 @@ const messages = {
     'parallelComposer.fileUnreadable': '钱包无法读取所选文件。请重新选择或使用其他文件。',
     'parallelComposer.fileReading': '请等待所选文件加载完成。',
 };
-addEnglish(messages);
 export default messages;

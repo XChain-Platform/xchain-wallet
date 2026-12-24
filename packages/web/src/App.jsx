@@ -104,6 +104,7 @@ import { onDemandComponent, useIdlePreload } from '@xchain-wallet/core/shared/ut
 import { useFocusTrap } from '@xchain-wallet/core/shared/utils/focusTrap.js';
 import { useBtcAddressesPresent } from '@xchain-wallet/core/shared/hooks/useBtcAddressesPresent.js';
 import { useVmAddressesPresent } from '@xchain-wallet/core/shared/hooks/useVmAddressesPresent.js';
+import { useStakeAddressesPresent } from '@xchain-wallet/core/shared/hooks/useStakeAddressesPresent.js';
 import { useAccountList } from '@xchain-wallet/core/shared/hooks/useAccountList.js';
 import { useGovernanceAddressesPresent } from '@xchain-wallet/core/shared/hooks/useGovernanceAddressesPresent.js';
 import {
@@ -1282,12 +1283,13 @@ function AppInner({ pwaInstall }) {
         else clearActiveAccount(activeWalletId);
     };
 
-    // Two gates, because the lanes stopped agreeing. Staking,
-    // multisig and co-signer accounts are still Bitcoin-exclusive; the §42.2
-    // Contracts nav follows the registry, which now advertises DEPLOY on
+    // Separate gates, because the lanes stopped agreeing. Multisig and
+    // co-signer accounts are still Bitcoin-exclusive; the §42.2 Contracts nav
+    // and Staking follow the registry, which advertises DEPLOY and STAKE on
     // LTC/DOGE as well. One shared hook would have opened all of them.
     const hasBtcAddress = useBtcAddressesPresent(activeWalletId);
     const hasVmAddress = useVmAddressesPresent(activeWalletId);
+    const hasStakeAddress = useStakeAddressesPresent(activeWalletId);
     const hasGovernanceAddress = useGovernanceAddressesPresent(activeWalletId);
     // The wallet-mode gate on the spend surfaces. An air-gapped signer
     // wallet hides Send / Receive, so the nav rails and the command palette
@@ -3542,6 +3544,7 @@ function AppInner({ pwaInstall }) {
                 openHelp: () => setShortcutHelpOpen(true),
                 hasBtcAddress,
                 hasVmAddress,
+                hasStakeAddress,
                 hasGovernanceAddress,
                 // Compile-time, not a preference: false only in a build that
                 // dropped the DEX surface entirely, where a palette
@@ -3640,6 +3643,7 @@ function AppInner({ pwaInstall }) {
                             onLock={handleNavLock}
                             onOpenSettings={handleOpenSettings}
                             hasVmAddress={hasVmAddress}
+                            hasStakeAddress={hasStakeAddress}
                             hasBtcAddress={hasBtcAddress}
                             hasGovernanceAddress={hasGovernanceAddress}
                             hasDexSurface={DEX_SURFACE_ENABLED}
@@ -3807,6 +3811,7 @@ function AppInner({ pwaInstall }) {
                                         isSignerMode,
                                         hasDexSurface: DEX_SURFACE_ENABLED,
                                         hasVmAddress,
+                                        hasStakeAddress,
                                         hasBtcAddress,
                                         hasGovernanceAddress,
                                     },

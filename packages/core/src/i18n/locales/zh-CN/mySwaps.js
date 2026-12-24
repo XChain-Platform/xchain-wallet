@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'mySwaps.row.open': '打开兑换 #{index}：付出 {give}，获得 {get}，{status}',
     'mySwaps.row.index': '#{index}',
@@ -29,5 +28,4 @@ const messages = {
     'mySwaps.detail.copyTransaction': '复制交易 ID',
     'mySwaps.detail.listIndex': '列表 #{index}',
 };
-addEnglish(messages);
 export default messages;

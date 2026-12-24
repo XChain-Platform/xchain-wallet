@@ -159,7 +159,8 @@ export function isNavItemActive(itemId, currentView) {
  * @param {() => void} [props.onLock]
  * @param {() => void} [props.onOpenSettings]
  * @param {boolean} [props.hasVmAddress] gates the Contracts row (the registry carries DEPLOY in COMMON_ACTIONS, so LTC and DOGE qualify too)
- * @param {boolean} [props.hasBtcAddress] gates the Staking row
+ * @param {boolean} [props.hasStakeAddress] gates the Staking row
+ * @param {boolean} [props.hasBtcAddress] stands in for hasStakeAddress when that is not passed
  * @param {boolean} [props.hasGovernanceAddress] gates the Governance row
  * @param {boolean} [props.hasDexSurface] false only in a build that compiled the DEX surface out; the tab is then absent, not disabled
  * @param {boolean} [props.isSignerMode] §20 air-gapped signer mode; drops Send + Receive from the nav
@@ -171,6 +172,7 @@ export function LeftNav({
     onLock,
     onOpenSettings,
     hasVmAddress = false,
+    hasStakeAddress,
     hasBtcAddress = false,
     hasGovernanceAddress = false,
     hasDexSurface = true,
@@ -193,6 +195,7 @@ export function LeftNav({
         isSignerMode,
         hasDexSurface,
         hasVmAddress,
+        hasStakeAddress,
         hasBtcAddress,
         hasGovernanceAddress,
     };

@@ -64,6 +64,7 @@ const messages = {
     'confirmStandard.blocked.wallet': '承認に使用するウォレットを選択してください。',
     'confirmStandard.blocked.signInAddress': 'ログインに使用するアドレスを選択してください。',
     'confirmStandard.blocked.confirmStep': '「承認」の上にある手順を完了してから承認してください。',
+    'confirmStandard.unreadable': '作成されたトランザクションからこのアクションを読み取れませんでした。承認することはできません。戻ってもう一度お試しください。',
 };
 
 export default messages;

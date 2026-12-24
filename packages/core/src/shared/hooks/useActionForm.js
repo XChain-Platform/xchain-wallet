@@ -47,7 +47,7 @@ import {
     hasAnyAddress,
     preferredSourceId,
     signingAddressesByChain,
-    WATCH_ONLY_SIGNING_MESSAGE,
+    noSigningAddressMessage,
 } from '../addressSelection.js';
 import { pickDefaultChainId, recordLastUsedChain } from '../chainSelection.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
@@ -138,7 +138,7 @@ export function useActionForm({
                 setActiveByChain(active || {});
                 if (!Object.keys(signingByChain)[0]) {
                     setLoadError(hasAnyAddress(byChain)
-                        ? WATCH_ONLY_SIGNING_MESSAGE
+                        ? noSigningAddressMessage(byChain)
                         : noAddressMessage);
                     return;
                 }

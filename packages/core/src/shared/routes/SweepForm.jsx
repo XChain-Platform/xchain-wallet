@@ -961,6 +961,7 @@ export function SweepForm({
             <OwnAddressPickerScreen
                 variant={variant}
                 title={t("screen.SweepForm.destinationAddress", {}, "Destination Address")}
+                forReceiving
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={setChainId}

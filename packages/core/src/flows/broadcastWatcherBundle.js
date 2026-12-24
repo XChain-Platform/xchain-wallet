@@ -58,8 +58,7 @@ async function broadcastReveal({ signed, broadcastTx, patchPending, recovery, co
     }
     const acceptedRevealTxid = revealResult?.txid || signed.reveal.txid;
     if (acceptedRevealTxid !== signed.reveal.txid) {
-        // The pages already have a sentence for a broadcast that did not return a usable txid.
-        const error = new Error('broadcastWatcherBundle: the reveal did not return a txid that matches the signed transaction');
+        const error = new Error('The network accepted a reveal id that does not match the signed transaction.');
         await patchPending({
             ...recovery,
             phase: 'reveal-mismatch',

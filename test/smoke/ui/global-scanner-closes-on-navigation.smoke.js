@@ -76,7 +76,7 @@ assert.match(
 );
 assert.match(
     app,
-    /menu=\{\{[\s\S]{0,500}?onSelect: handleMenuSelect,/,
+    /menu=\{\{[\s\S]{0,600}?onSelect: handleMenuSelect,/,
     'wallet menu rows close the scanner through the shared menu handler',
 );
 

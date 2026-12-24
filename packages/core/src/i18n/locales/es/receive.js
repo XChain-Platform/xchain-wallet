@@ -38,6 +38,7 @@ const messages = {
     'receive.copyMultisignatureReceiveAddress': 'Copiar dirección de recepción multifirma',
     'receive.peopleWhoCanSignCosigners': 'Personas que pueden firmar (cofirmantes):',
     'receive.receivePayment': 'Recibir pago',
+    'receive.unlinkedDevice': 'Esta dirección es anterior a la vinculación de dispositivos de hardware, por lo que no puede firmar en esta cartera. Usa la cartera del fabricante del dispositivo para mover estos fondos.',
 };
 
 export default messages;

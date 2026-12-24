@@ -43,7 +43,7 @@ import {
     hasAnyAddress,
     preferredSourceId,
     signingAddressesByChain,
-    WATCH_ONLY_SIGNING_MESSAGE,
+    noSigningAddressMessage,
 } from '../addressSelection.js';
 import { pickDefaultChainId } from '../chainSelection.js';
 import { readFailureMessage } from '../utils/readFailureMessage.js';
@@ -196,7 +196,7 @@ export function SignMessageForm({ walletId, onBack }) {
                     setLoadError(hardwareOnly
                         ? t("screen.SignMessageForm.trezorAndLedgerAddressesCanTSignMessagesHereYetUseASoft", {}, "Trezor and Ledger addresses can't sign messages here yet. Use a software address to sign a message.")
                         : hasAnyAddress(byChain)
-                        ? WATCH_ONLY_SIGNING_MESSAGE
+                        ? noSigningAddressMessage(byChain)
                         : t("screen.SignMessageForm.noAddressesOnAnyNetworkYetUseReceiveToGenerateOneBefore", {}, "No addresses on any network yet. Use Receive to generate one before signing."));
                     return;
                 }

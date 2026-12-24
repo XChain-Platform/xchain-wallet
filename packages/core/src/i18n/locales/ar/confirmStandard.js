@@ -66,6 +66,7 @@ const messages = {
     'confirmStandard.blocked.wallet': 'اختر محفظة لاستخدامها في الموافقة.',
     'confirmStandard.blocked.signInAddress': 'اختر العنوان الذي تريد تسجيل الدخول به.',
     'confirmStandard.blocked.confirmStep': 'أكمل الخطوة أعلاه "الموافقة"، ثم "الموافقة".',
+    'confirmStandard.unreadable': 'تعذرت قراءة هذا الإجراء من المعاملة المُعدّة. لا يمكن الموافقة عليه. ارجع وحاول مرة أخرى.',
 };
 
 export default messages;

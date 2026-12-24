@@ -190,16 +190,16 @@ for (const [shell, msgPath] of [
     }
 }
 
-// 9. Home + App.jsx wiring + BTC gate. The view id stays
+// 9. Home + App.jsx wiring + staking gate. The view id stays
 // 'staking-dashboard' so nav groups, the command palette, and view
 // resume all keep working.
-// Home has no bottom action row; Staking is a wallet menu row gated on a
-// BTC address.
+// Home has no bottom action row; Staking is a wallet menu row gated on an
+// address on a chain that stakes.
 const homeSrc = readFileSync(join(sharedRoutes, 'Home.jsx'), 'utf8');
 assert.ok(!/\bonStaking\b/.test(homeSrc), 'Home carries no Staking button of its own');
-assert.ok(/id: 'staking-dashboard', labelKey: 'walletMenu\.row\.staking', icon: 'StakeIcon', gate: 'btc'/.test(
+assert.ok(/id: 'staking-dashboard', labelKey: 'walletMenu\.row\.staking', icon: 'StakeIcon', gate: 'stake'/.test(
     readFileSync(join(sharedRoutes, '..', 'walletMenu.js'), 'utf8'),
-), 'the wallet menu Staking row is gated on a BTC address');
+), 'the wallet menu Staking row is gated on a staking address');
 
 for (const [shell, appPath] of [
     ['popup', join(ext, 'src', 'popup', 'App.jsx')],

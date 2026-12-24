@@ -65,6 +65,18 @@ export function isDeviceAddressSource(source) {
     return typeof source === 'string' && DEVICE_ADDRESS_SOURCES.includes(source);
 }
 
+/**
+ * A hardware address saved before the wallet recorded which device made it.
+ * No signer can be found for it, so it can receive but never sign here.
+ * @param {{ source?: unknown, signerId?: unknown } | null | undefined} address
+ */
+export function isUnlinkedDeviceAddress(address) {
+    return isDeviceAddressSource(address?.source) && !address.signerId;
+}
+
+export const UNLINKED_DEVICE_ADDRESS_MESSAGE = "This address predates hardware-device linking, so it can't sign in this wallet. "
+    + "Use the device vendor's wallet to move these funds.";
+
 // Derivation role of an HD address (§16). 'receive' and 'change' mirror
 // the BIP44 external/internal branches (change 0/1). 'dispenser' is a
 // metadata tag on a normal external (change=0) address that hosts a

@@ -132,6 +132,7 @@ const messages = {
     'routes.listTransfer.networkHelp': "이 목록이 존재하는 네트워크이며 소유권이 이전되고 수수료가 지불되는 곳입니다.",
     'routes.psbtSign.fileHelp': "이 지갑에서 서명해야 하는 다른 지갑 또는 앱의 부분 서명 거래 파일입니다.",
     'routes.psbtSign.passwordHelp': "이 거래에 서명하는 키를 잠금 해제하는 지갑 비밀번호입니다.",
+    'routes.addressList.cannotSign': '여기서 서명할 수 없음',
 };
 
 export default messages;

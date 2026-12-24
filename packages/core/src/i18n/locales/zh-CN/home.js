@@ -1,8 +1,6 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { addEnglish } from '../../store.js';
-
 const messages = {
     'home.receive': '接收',
     'home.title': '首页',
@@ -135,5 +133,4 @@ const messages = {
         '{error} 正在显示上次成功同步时保存的余额。',
 };
 
-addEnglish(messages);
 export default messages;

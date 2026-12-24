@@ -19,5 +19,4 @@ const messages = {
     'alerts.type.security': 'Безопасность',
 };
 
-export const alertsAutopayCannotSign = messages['alerts.paymentDue.autoPayCannotSign'];
 export default messages;

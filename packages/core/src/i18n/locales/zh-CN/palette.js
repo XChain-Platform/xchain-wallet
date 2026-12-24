@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'palette.navHome.subtitle': '余额和资产组合',
     'palette.navHistory.subtitle': '交易时间线',
@@ -116,5 +115,4 @@ const messages = {
     'palette.helpKeys.title': '有哪些键盘快捷键？',
     'palette.helpKeys.subtitle': '打开快捷键速查表',
 };
-addEnglish(messages);
 export default messages;

@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'market.reversePair': '将交易对反转为 {pair}',
     'market.reverseTitle': '反转为 {pair}',
@@ -59,5 +58,4 @@ const messages = {
     'market.trade.balance': '余额 {amount}',
     'market.trade.priceEach': '每单位 {price}',
 };
-addEnglish(messages);
 export default messages;

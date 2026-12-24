@@ -1,8 +1,6 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { addEnglish } from '../../store.js';
-
 const messages = {
     'hardwareManage.actionsList': '硬件钱包操作',
     'hardwareManage.setActive': '设为当前钱包',
@@ -35,5 +33,4 @@ const messages = {
     'hardwareManage.unlinkUnavailable': '此应用不支持取消关联。',
 };
 
-addEnglish(messages);
 export default messages;

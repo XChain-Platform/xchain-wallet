@@ -1,8 +1,6 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { addEnglish } from '../../store.js';
-
 const messages = {
     'importWallet.lane': '钱包导入选项',
     'importWallet.recoveryPhrase': '助记词',
@@ -98,5 +96,4 @@ const messages = {
     'importWallet.unlockExisting': '解锁',
 };
 
-addEnglish(messages);
 export default messages;

@@ -285,7 +285,7 @@ await assert.rejects(
         vault,
         address: { id: 'addr-hw-bad', address: 'bc1qbad', publicKey: '02b', source: 'trezor' },
     }),
-    /no signerId/,
+    /predates hardware-device linking/,
 );
 
 // 1f. HW source pointing at missing SignerRecord → refusal.

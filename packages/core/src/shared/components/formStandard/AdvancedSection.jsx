@@ -510,6 +510,7 @@ function ChangeAddress({ entry, entryKey, chainId, address, walletId, disabled }
                 <PickerPage anchorRef={anchorRef} onBack={close}>
                     <OwnAddressPickerScreen
                         title={t('send.advanced.changeAddressTitle')}
+                        forReceiving
                         walletId={walletId}
                         chainId={chainId}
                         lockNetwork

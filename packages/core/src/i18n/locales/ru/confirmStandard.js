@@ -59,6 +59,7 @@ const messages = {
     'confirmStandard.blocked.wallet': 'Выберите кошелёк для одобрения.',
     'confirmStandard.blocked.signInAddress': 'Выберите адрес для входа с подписью.',
     'confirmStandard.blocked.confirmStep': 'Завершите шаг над кнопкой «Одобрить», затем одобрите действие.',
+    'confirmStandard.unreadable': 'Не удалось прочитать это действие из подготовленной транзакции. Подтвердить его нельзя. Вернитесь назад и попробуйте ещё раз.',
 };
 
 export default messages;

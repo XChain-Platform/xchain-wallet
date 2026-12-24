@@ -98,7 +98,7 @@ function orderMenuSearchResults(results, commands, query = '') {
  *        "send 100 MYTOKEN"). Their results are prepended above the fuzzy
  *        matches, so a recognized intent is the pre-selected top result.
  * @param {{
- *   gates: { isSignerMode?: boolean, hasDexSurface?: boolean, hasVmAddress?: boolean, hasBtcAddress?: boolean },
+ *   gates: { isSignerMode?: boolean, hasDexSurface?: boolean, hasVmAddress?: boolean, hasStakeAddress?: boolean, hasBtcAddress?: boolean },
  *   currentView?: string,
  *   onSelect: (viewId: string) => void,
  *   onOpenSettings: () => void,

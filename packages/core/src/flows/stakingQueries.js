@@ -14,9 +14,9 @@
 // getValidatorRewards). Back the §42.7.4 Staking dashboard and the
 // §42.7.5 Operator dashboard.
 //
-// Staking is BTC-only at launch per §10.3; callers should already
-// have resolved a BTC chain via useBtcAddressesPresent before
-// invoking these. Each flow delegates to an sdkRegistry-scoped SDK.
+// Callers should already have resolved a chain that advertises STAKE
+// (useStakeAddressesPresent) before invoking these. Each flow delegates
+// to an sdkRegistry-scoped SDK.
 
 // The explorer answers a list with one page of at most 100 rows plus the
 // `total` it found. Every sum the staking screens show (staked, accrued,

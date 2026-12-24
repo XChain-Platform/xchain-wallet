@@ -80,5 +80,16 @@
     "dogecoin-mainnet": null,
     "dogecoin-testnet": null,
     "dogecoin-regtest": 0
+  },
+  "list_remove_by_address_id_activation.LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION": {
+    "bitcoin-mainnet": null,
+    "bitcoin-testnet": null,
+    "bitcoin-regtest": 0,
+    "litecoin-mainnet": null,
+    "litecoin-testnet": null,
+    "litecoin-regtest": 0,
+    "dogecoin-mainnet": null,
+    "dogecoin-testnet": null,
+    "dogecoin-regtest": 0
   }
 }

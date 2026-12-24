@@ -19,11 +19,12 @@ import '../i18n/locales/en/walletMenu.js';
 import { BETTING_WALLET_MENU_ROWS } from './bettingSurface.js';
 
 /**
- * @typedef {'spendable' | 'dex' | 'vm' | 'btc' | 'governance'} WalletMenuGate
+ * @typedef {'spendable' | 'dex' | 'vm' | 'stake' | 'btc' | 'governance'} WalletMenuGate
  *   spendable: hidden in signer mode, where the wallet holds no spending key.
  *   dex: hidden when the build compiles the DEX surface out.
  *   vm: hidden until the wallet has an address on a chain that deploys contracts.
- *   btc: hidden until the wallet has a BTC address (staking, multisig).
+ *   stake: hidden until the wallet has an address on a chain that stakes.
+ *   btc: hidden until the wallet has a BTC address (multisig, agent accounts).
  *   governance: hidden until the wallet has an address on a chain that votes.
  */
 
@@ -106,7 +107,7 @@ export const WALLET_MENU_GROUPS = Object.freeze([
             { id: 'oracle', labelKey: 'walletMenu.row.myOracle', icon: 'LineChartIcon', gate: 'spendable' },
             { id: 'contracts-list', labelKey: 'walletMenu.row.contracts', icon: 'ContractIcon', gate: 'vm' },
             { id: 'contract-deploy', labelKey: 'walletMenu.row.publishContract', icon: 'FileTypeIcon', gate: ['vm', 'spendable'] },
-            { id: 'staking-dashboard', labelKey: 'walletMenu.row.staking', icon: 'StakeIcon', gate: 'btc' },
+            { id: 'staking-dashboard', labelKey: 'walletMenu.row.staking', icon: 'StakeIcon', gate: 'stake' },
         ],
     },
     {
@@ -182,7 +183,7 @@ export const WALLET_TAB_BAR_IDS = Object.freeze(['home', 'send', 'receive', 'his
 
 /**
  * @param {WalletMenuRow} row
- * @param {{ isSignerMode?: boolean, hasDexSurface?: boolean, hasVmAddress?: boolean, hasBtcAddress?: boolean, hasGovernanceAddress?: boolean }} gates
+ * @param {{ isSignerMode?: boolean, hasDexSurface?: boolean, hasVmAddress?: boolean, hasStakeAddress?: boolean, hasBtcAddress?: boolean, hasGovernanceAddress?: boolean }} gates
  */
 export function walletMenuRowVisible(row, gates = {}) {
     const passes = (gate) => {
@@ -190,6 +191,8 @@ export function walletMenuRowVisible(row, gates = {}) {
             case 'spendable': return !gates.isSignerMode;
             case 'dex': return gates.hasDexSurface !== false;
             case 'vm': return Boolean(gates.hasVmAddress);
+            // Bitcoin stakes, so a caller that never asked still shows the row there.
+            case 'stake': return Boolean(gates.hasStakeAddress ?? gates.hasBtcAddress);
             case 'btc': return Boolean(gates.hasBtcAddress);
             case 'governance': return Boolean(gates.hasGovernanceAddress);
             default: return true;
@@ -201,7 +204,7 @@ export function walletMenuRowVisible(row, gates = {}) {
 /**
  * The groups this wallet can use, with each label resolved. A group whose
  * rows are all gated away is dropped.
- * @param {{ isSignerMode?: boolean, hasDexSurface?: boolean, hasVmAddress?: boolean, hasBtcAddress?: boolean, hasGovernanceAddress?: boolean }} [gates]
+ * @param {{ isSignerMode?: boolean, hasDexSurface?: boolean, hasVmAddress?: boolean, hasStakeAddress?: boolean, hasBtcAddress?: boolean, hasGovernanceAddress?: boolean }} [gates]
  * @returns {{ id: string, label: string, rows: (WalletMenuRow & { label: string })[] }[]}
  */
 export function visibleWalletMenu(gates = {}) {

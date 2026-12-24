@@ -6,12 +6,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
+const listProps = vi.hoisted(() => ({ current: null }));
+
 vi.mock('../../../packages/core/src/shared/routes/AddressList.jsx', () => ({
     AddressList: ({
         walletId, accountId, title, pickerMode, networkFilter, networkLocked, pickerUnavailableReason,
         pickerActions, pickerSelectedAddress, onPick, onBack,
     }) => (
         <section
+            ref={() => { listProps.current = { pickerUnavailableReason }; }}
             data-testid="address-list"
             data-wallet-id={walletId}
             data-account-id={accountId}
@@ -95,6 +98,21 @@ describe('OwnAddressPickerScreen', () => {
         expect(screen.getByTestId('address-list')).toHaveAttribute('data-network-locked', 'true');
         expect(screen.getByTestId('address-list')).toHaveAttribute('data-network-filter', 'bitcoin');
         expect(screen.getByTestId('address-list')).toHaveAttribute('data-unavailable', 'Watch-only');
+    });
+
+    it.each([
+        ['a signing form', {}, "Can't sign here"],
+        ['a receiving field', { forReceiving: true }, ''],
+    ])('marks a device address with no linked device for %s', (_name, props, expected) => {
+        render(
+            <OwnAddressPickerScreen
+                walletId="wallet-1" chainId="bitcoin-mainnet" onPick={vi.fn()} onBack={vi.fn()} pickerActions={[]} {...props}
+            />,
+        );
+        const reason = (...args) => listProps.current.pickerUnavailableReason?.(...args);
+        expect(reason({ source: 'trezor', signerId: null }, 'bitcoin-mainnet') || '').toBe(expected);
+        expect(reason({ source: 'trezor', signerId: 'signer-1' }, 'bitcoin-mainnet') || '').toBe('');
+        expect(reason({ source: 'hd', signerId: null }, 'bitcoin-mainnet') || '').toBe('');
     });
 
     it('keeps a form that cannot follow a chain switch on its own chain', () => {

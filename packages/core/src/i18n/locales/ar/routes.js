@@ -132,6 +132,7 @@ const messages = {
     'routes.listTransfer.networkHelp': 'الشبكة التي تعيش عليها هذه القائمة، حيث تنتقل ملكيتها ويتم دفع الرسوم.',
     'routes.psbtSign.fileHelp': 'ملف معاملة موقع جزئيًا من محفظة أو تطبيق آخر يجب أن توقعه هذه المحفظة.',
     'routes.psbtSign.passwordHelp': 'كلمة مرور محفظتك، والتي تفتح المفتاح الذي يوقع هذه المعاملة.',
+    'routes.addressList.cannotSign': 'لا يمكنه التوقيع هنا',
 };
 
 export default messages;

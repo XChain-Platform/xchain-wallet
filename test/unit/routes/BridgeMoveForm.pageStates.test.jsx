@@ -47,7 +47,7 @@ const DOGE_ADDRESS = Object.freeze({
 const BY_CHAIN = Object.freeze({ [BTC]: [BTC_ADDRESS], [DOGE]: [DOGE_ADDRESS] });
 const WAIT = { timeout: 4000 };
 
-function mountBridge({ getAddressesByChain, walletMode = 'full' } = {}) {
+function mountBridge({ getAddressesByChain, active = {}, walletMode = 'full' } = {}) {
     // The wallet's mode is read from the wallet list, not from settings.
     publishWalletModes({ wallets: [{ id: 'w', walletMode }], activeWalletId: 'w' });
     const walletBalances = {};
@@ -59,7 +59,7 @@ function mountBridge({ getAddressesByChain, walletMode = 'full' } = {}) {
     }
     const target = {
         getAddressesByChain: getAddressesByChain || vi.fn().mockResolvedValue(BY_CHAIN),
-        getActiveAddresses: vi.fn().mockResolvedValue({}),
+        getActiveAddresses: vi.fn().mockResolvedValue(active),
         getNewestAddress: vi.fn().mockImplementation((_w, chainId) => Promise.resolve((BY_CHAIN[chainId] || [])[0] || null)),
         getWalletBalances: vi.fn().mockResolvedValue(walletBalances),
         getTokenInfo: vi.fn().mockResolvedValue(null),
@@ -209,5 +209,19 @@ describe('BridgeMoveForm lays out every page state through FormPage', () => {
         await submitMove(container);
         await waitFor(() => expect(container.querySelector('[data-testid="result-screen-notice"]')).not.toBeNull(), WAIT);
         expect(container.querySelector('[data-testid="result-screen-notice"]').closest('form')).not.toBeNull();
+    });
+});
+
+describe('BridgeMoveForm source default', () => {
+    it('does not start on a device address with no linked device, even the active one', async () => {
+        const unlinked = { ...BTC_ADDRESS, id: 'a-old', address: 'bc1qoldtrezor', source: 'trezor', signerId: null };
+        const container = mountBridge({
+            getAddressesByChain: vi.fn().mockResolvedValue({ [BTC]: [unlinked, BTC_ADDRESS], [DOGE]: [DOGE_ADDRESS] }),
+            active: { [BTC]: { id: unlinked.id } },
+        });
+        await waitFor(() => expect(inputByLabel(container, /^Receive at/)?.value).toBe(DOGE_ADDRESS.address), WAIT);
+        const values = Array.from(container.querySelectorAll('input')).map((input) => input.value);
+        expect(values).toContain(BTC_ADDRESS.address);
+        expect(values).not.toContain(unlinked.address);
     });
 });

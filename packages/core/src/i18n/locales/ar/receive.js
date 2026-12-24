@@ -48,6 +48,7 @@ const messages = {
     'receive.copyMultisignatureReceiveAddress': 'انسخ عنوان استلام التوقيع المتعدد',
     'receive.peopleWhoCanSignCosigners': 'الأشخاص الذين يمكنهم التوقيع (المشاركون في التوقيع):',
     'receive.receivePayment': 'استلام دفعة',
+    'receive.unlinkedDevice': 'أُنشئ هذا العنوان قبل ميزة ربط الأجهزة، لذلك لا يمكنه التوقيع في هذه المحفظة. استخدم محفظة الشركة المصنّعة للجهاز لنقل هذه الأموال.',
 };
 
 export default messages;

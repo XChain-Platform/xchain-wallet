@@ -122,6 +122,7 @@ const messages = {
     'routes.listTransfer.networkHelp': 'La red en la que existe esta lista, donde se transfiere su propiedad y se paga la comisión.',
     'routes.psbtSign.fileHelp': 'Un archivo de transacción parcialmente firmada de otra cartera o aplicación que esta cartera debe firmar.',
     'routes.psbtSign.passwordHelp': 'La contraseña de tu cartera, que desbloquea la clave que firma esta transacción.',
+    'routes.addressList.cannotSign': 'No puede firmar aquí',
 };
 
 export default messages;

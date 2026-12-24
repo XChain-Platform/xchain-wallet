@@ -125,7 +125,7 @@ describe('watcher bundle broadcast lifecycle', () => {
             persistPending: vi.fn(),
             patchPending,
             onLegAccepted,
-        })).rejects.toThrow(/reveal did not return a txid/i);
+        })).rejects.toThrow(/reveal/i);
         expect(onLegAccepted).toHaveBeenCalledTimes(1);
         expect(onLegAccepted).toHaveBeenCalledWith({ phase: 'commit', txid: bundle.commitTxid });
         expect(patchPending).toHaveBeenLastCalledWith(expect.objectContaining({

@@ -124,6 +124,7 @@ import { WALLET_VERSION } from '@xchain-wallet/core/buildInfo.js';
 import { sharedListDirectory } from '@xchain-wallet/core/flows/sharedLists.js';
 import { listTickCoinSupport } from '@xchain-wallet/core/flows/listTickCoinSupport.js';
 import { listAnyCoinItemsSupport } from '@xchain-wallet/core/flows/listAnyCoinItemsSupport.js';
+import { listRemoveByAddressIdSupport } from '@xchain-wallet/core/flows/listRemoveByAddressIdSupport.js';
 import { sdkSupportedAddressTypes } from '@xchain-wallet/core/flows/sdkAddressTypes.js';
 import { supplyHistoryFor } from '@xchain-wallet/core/flows/supplyHistory.js';
 import { walletHistoryBatch, walletNativeHistoryBatch } from '@xchain-wallet/core/flows/walletValueReads.js';
@@ -990,7 +991,7 @@ async function linkedDeviceSignerForVerify(req, vault) {
         throw new Error('receive.verifyAddress: on-device verification is only for hardware addresses');
     }
     if (!address.signerId) {
-        throw new Error('receive.verifyAddress: this address is not linked to a paired hardware wallet; re-pair it');
+        throw new Error(schemas.UNLINKED_DEVICE_ADDRESS_MESSAGE);
     }
     const descriptor = await resolveSigner({ vault, address });
     if (!schemas.isDeviceSignerKind(descriptor.kind)) {
@@ -1197,6 +1198,7 @@ async function checkSignerAgainstStoredAddress(req, vault, leaveToFlow) {
     }
     if (isDeviceSource(record.source)) {
         if (signerId === null && leaveToFlow) return true;
+        if (!record.signerId) throw new Error(schemas.UNLINKED_DEVICE_ADDRESS_MESSAGE);
         if (signerId !== record.signerId) {
             throw new Error(`address "${named}" is a ${record.source} address; sign it with its own device`);
         }
@@ -8280,6 +8282,12 @@ export function createBackgroundHost(deps) {
         return listAnyCoinItemsSupport({
             sdkRegistry, chainId: req?.chainId, coin: req?.coin, networkKind: req?.networkKind,
         });
+    });
+
+    // Whether the chain can remove an address-list member stored in a form it no
+    // longer accepts. The edit form stops that removal until this says true.
+    host.register('sdk.isListRemoveByAddressIdActive', async (req, { sdkRegistry }) => {
+        return listRemoveByAddressIdSupport({ sdkRegistry, chainId: req?.chainId });
     });
 
     host.register('sdk.getActionFields', async (req, { sdkRegistry }) => {

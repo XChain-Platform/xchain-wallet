@@ -59,6 +59,7 @@ const messages = {
     'confirmStandard.blocked.wallet': 'Escolha uma carteira para usar na aprovação.',
     'confirmStandard.blocked.signInAddress': 'Escolha o endereço que será usado para assinar.',
     'confirmStandard.blocked.confirmStep': 'Conclua a etapa acima de Aprovar e depois aprove.',
+    'confirmStandard.unreadable': 'Não foi possível ler esta ação na transação preparada. Ela não pode ser aprovada. Volte e tente novamente.',
 };
 
 export default messages;

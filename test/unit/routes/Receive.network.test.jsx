@@ -26,6 +26,7 @@ vi.mock('qrcode', () => ({
     default: { toDataURL: vi.fn(async () => 'data:image/png;base64,iVBORw0KGgo=') },
 }));
 
+const { UNLINKED_DEVICE_ADDRESS_MESSAGE } = await import('../../../packages/core/src/schemas/constants.js');
 const { Receive } = await import('../../../packages/core/src/shared/routes/Receive.jsx');
 
 const REGTEST_SETTINGS = {
@@ -119,6 +120,23 @@ describe('Receive address history that cannot be read', () => {
         });
 
         await waitFor(() => expect(screen.getByDisplayValue(OLDER.address)).toBeInTheDocument());
+    });
+});
+
+describe('Receive with a device address no device is linked to', () => {
+    it('offers no device check and says why the address cannot sign', async () => {
+        const unlinked = { ...HW_ADDRESS, signerId: null };
+        const verifyReceiveAddress = vi.fn();
+        renderReceive({
+            getAddressesByChain: async () => ({ 'bitcoin-regtest': [unlinked] }),
+            getNewestAddress: async () => unlinked,
+            verifyReceiveAddress,
+        });
+
+        expect(await screen.findByText(UNLINKED_DEVICE_ADDRESS_MESSAGE)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^Verify on Your/ })).toBeNull();
+        expect(screen.queryByText(/before sharing it/)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Copy Receive Address' })).toBeInTheDocument();
     });
 });
 

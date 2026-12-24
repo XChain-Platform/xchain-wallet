@@ -121,6 +121,18 @@ function matchesParams(address, params) {
 }
 
 /**
+ * True when `address` is well formed for any supported coin on one network,
+ * the widest rule an address LIST item is ever held to on chain.
+ *
+ * @param {string} address
+ * @param {string} network    'mainnet' | 'testnet' | 'regtest'
+ * @returns {boolean}
+ */
+export function isValidAddressForAnyCoin(address, network) {
+    return Object.keys(ADDRESS_PARAMS).some((coin) => isValidAddressForChain(address, coin, network));
+}
+
+/**
  * Best-effort detection of which coin a recipient address belongs to, so a
  * message's COIN field (the destination's network) can be set from the address
  * rather than the chain it's broadcast on. Returns 'bitcoin' | 'litecoin' |

@@ -39,10 +39,10 @@ const BTC = 'bitcoin-mainnet';
 const DOGE_ADDRESS = { id: 'addr-doge-0', address: 'DExampleDogeAddressxxxxxxxxxxxxxxxx', publicKey: '02aabbcc', derivationPath: "m/44'/3'/0'/0/0", source: 'hd' };
 const BTC_ADDRESS = { id: 'addr-btc-0', address: 'bc1qexampleexampleexampleexampleexampleex', publicKey: '02ddeeff', derivationPath: "m/84'/0'/0'/0/0", source: 'hd' };
 
-function mount() {
+function mount({ doge = [DOGE_ADDRESS], active = {} } = {}) {
     const base = {
-        getAddressesByChain: vi.fn().mockResolvedValue({ [DOGE]: [DOGE_ADDRESS], [BTC]: [BTC_ADDRESS] }),
-        getActiveAddresses: vi.fn().mockResolvedValue({}),
+        getAddressesByChain: vi.fn().mockResolvedValue({ [DOGE]: doge, [BTC]: [BTC_ADDRESS] }),
+        getActiveAddresses: vi.fn().mockResolvedValue(active),
         getNewestAddress: vi.fn().mockResolvedValue(BTC_ADDRESS),
         signerReady: vi.fn().mockResolvedValue({ ready: true }),
         getSettings: vi.fn().mockResolvedValue({ walletMode: 'full' }),
@@ -73,6 +73,13 @@ const pickerButton = () => screen.getByRole('button', { name: 'Choose source add
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('CrossChainSwapForm: source address picker', () => {
+    it('does not start on a device address with no linked device, even the active one', async () => {
+        const unlinked = { ...DOGE_ADDRESS, id: 'addr-old', address: 'DOldTrezorAddressxxxxxxxxxxxxxxxxx', source: 'trezor', signerId: null };
+        mount({ doge: [unlinked, DOGE_ADDRESS], active: { [DOGE]: { id: unlinked.id } } });
+        await waitFor(() => expect(screen.getAllByDisplayValue(DOGE_ADDRESS.address).length).toBeGreaterThan(0));
+        expect(screen.queryByDisplayValue(unlinked.address)).toBeNull();
+    });
+
     it('opens on the give chain, not the get chain', async () => {
         mount();
         // From is a closed standard section; open it to reach the address picker.

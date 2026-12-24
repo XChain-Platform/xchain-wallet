@@ -187,6 +187,13 @@ describe('background message host (all three shells)', () => {
         expect(inactive).toEqual({ ok: true, result: false });
     });
 
+    it('answers whether a list can drop a member by address id, per chain', async () => {
+        const host = makeHost({ sdkRegistry: { get: () => ({}) } });
+        const ask = (chainId) => host.handle({ type: 'sdk.isListRemoveByAddressIdActive', request: { chainId } });
+        expect(await ask('bitcoin-regtest')).toEqual({ ok: true, result: true });
+        expect(await ask('bitcoin-mainnet')).toEqual({ ok: true, result: false });
+    });
+
     it('applies the per-chain gate to actions nested in a composed batch', async () => {
         // The host must hand its chain registry to the batch builder, or the
         // nested gate is skipped and a fee-burning batch reaches signing.

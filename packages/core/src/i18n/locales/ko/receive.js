@@ -48,6 +48,7 @@ const messages = {
     'receive.copyMultisignatureReceiveAddress': "다중 서명 받기 주소 복사",
     'receive.peopleWhoCanSignCosigners': "서명할 수 있는 사람(공동 서명자):",
     'receive.receivePayment': "결제 받기",
+    'receive.unlinkedDevice': '이 주소는 하드웨어 기기 연결 기능 이전에 만들어져 이 지갑에서 서명할 수 없습니다. 자금을 옮기려면 기기 제조사의 지갑을 사용하세요.',
 };
 
 export default messages;

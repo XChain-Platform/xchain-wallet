@@ -16,6 +16,7 @@ const messages = {
     'screen.pinned03.notSelectedNetwork': "Doesn't belong to the selected network.",
     'screen.pinned03.publishEdit': 'Publish Edit',
     'screen.pinned03.reconcileBlocked': 'The published list holds {count, plural, one {1 address} other {# addresses}} you did not submit: {addresses}. This airdrop would pay {count, plural, one {it} other {them}}, so signing is blocked. Start a new airdrop to publish a corrected list, or pick a list you checked under Existing list.',
+    'screen.pinned03.removalUnsupported': "This list stores that address in a form the current network rules can't remove. Signing now would pay a fee without changing the list.",
     'screen.pinned03.repointInactiveWarning': "List #{oldIndex} stays live everywhere it's referenced until you repoint each consumer by hand. The wallet has no way to confirm whether that has happened, so this warning shows regardless of what you do next.",
     'screen.pinned03.repointUnknownWarning': "Unless list-edit resolution is active on this network, list #{oldIndex} stays live everywhere it's referenced until you repoint each consumer by hand.",
     'screen.pinned03.reviewListEdit': 'Review List Edit',

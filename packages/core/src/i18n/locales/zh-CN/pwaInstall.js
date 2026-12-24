@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'pwaInstall.installApp': '安装应用',
     'pwaInstall.addToHomeScreen': '添加到主屏幕',
@@ -12,5 +11,4 @@ const messages = {
     'pwaInstall.otherBrowserSteps': '打开浏览器菜单，然后选择“安装应用”或“添加到主屏幕”。',
     'pwaInstall.dismissIosHint': '关闭安装说明。',
 };
-addEnglish(messages);
 export default messages;

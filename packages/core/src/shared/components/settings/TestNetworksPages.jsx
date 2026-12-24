@@ -259,9 +259,15 @@ export function TestNetworksPage({ onOpen = () => {} }) {
     // judge by, so nothing reads as off or inactive.
     if (!settings) return <Status text={t('common.loading')} />;
     const devOn = settings?.developerMode === true;
-    const customIds = new Set(custom.chains.map((d) => d?.id));
+    // A saved row can share its id with a network the wallet now ships. The
+    // built-in one is what runs, so only it is listed.
+    const customChains = custom.chains.filter((d) => {
+        const known = chainRegistry().get(d?.id);
+        return !known || known.isUserAdded === true;
+    });
+    const customIds = new Set(customChains.map((d) => d?.id));
     const activeBuiltIns = builtInRegtests().filter((d) => isActiveOn(settings, d.id) && !customIds.has(d.id));
-    const customRows = custom.chains
+    const customRows = customChains
         .filter((d) => typeof d?.id === 'string')
         .map((d) => chainRegistry().get(d.id) || d);
     const activeRegtest = chainRegistry().supportedChains()

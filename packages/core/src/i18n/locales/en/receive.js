@@ -62,6 +62,7 @@ const messages = {
     'receive.copyMultisignatureReceiveAddress': 'Copy Multisignature Receive Address',
     'receive.peopleWhoCanSignCosigners': 'People who can sign (cosigners):',
     'receive.receivePayment': 'Receive payment',
+    'receive.unlinkedDevice': "This address predates hardware-device linking, so it can't sign in this wallet. Use the device vendor's wallet to move these funds.",
 };
 
 addEnglish(messages);

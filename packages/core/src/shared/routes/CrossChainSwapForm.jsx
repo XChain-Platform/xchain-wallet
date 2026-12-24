@@ -65,6 +65,7 @@ import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useNetworkOffline } from '../hooks/useNetworkOffline.js';
 import { useHideReachabilityNotice } from '../components/hideReachabilityNotice.js';
 import { activeSourceId, externalIndexOf } from '../addressSelection.js';
+import { isUnlinkedDeviceAddress } from '../../schemas/constants.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
@@ -253,7 +254,8 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             setFromAddressId(null);
             return;
         }
-        const addrs = addressesByChain[giveChainId] || [];
+        const addrs = (addressesByChain[giveChainId] || [])
+            .filter((address) => !isUnlinkedDeviceAddress(address));
         // A pick already on the give chain stays: a From picked on another
         // chain switches the give chain first, and this run must not replace
         // that pick with the new chain's default.
@@ -896,6 +898,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             <OwnAddressPickerScreen
                 variant={variant}
                 title={t('screen.CreateOrderForm.receiveAtTitle', {}, "Receive At")}
+                forReceiving
                 walletId={walletId}
                 chainId={getChainId}
                 lockNetwork

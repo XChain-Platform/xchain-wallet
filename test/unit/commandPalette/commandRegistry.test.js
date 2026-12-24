@@ -206,19 +206,22 @@ describe('buildCommands', () => {
     });
 
     // Contracts and staking stopped sharing a gate when the registry moved
-    // DEPLOY into COMMON_ACTIONS: Home gates Contracts on hasVmAddress (any
-    // chain advertising DEPLOY) while staking stays Bitcoin-only. The palette
-    // must pin the two lanes apart, or an LTC/DOGE-only wallet reaches
-    // Contracts from Home and not from the palette.
-    it('gates Contracts on hasVmAddress and Staking on hasBtcAddress, as separate lanes', () => {
-        const ltcOnly = buildCommands({ navigate() {}, hasVmAddress: true, hasBtcAddress: false });
+    // DEPLOY into COMMON_ACTIONS: Contracts asks for a chain advertising
+    // DEPLOY and Staking for one advertising STAKE. The palette must pin the
+    // two lanes apart, and an LTC/DOGE-only wallet reaches both.
+    it('gates Contracts on hasVmAddress and Staking on hasStakeAddress, as separate lanes', () => {
+        const ltcOnly = buildCommands({ navigate() {}, hasVmAddress: true, hasStakeAddress: true, hasBtcAddress: false });
         expect(findById(ltcOnly, 'nav-contracts')).toBeDefined();
-        expect(findById(ltcOnly, 'nav-staking')).toBeUndefined();
+        expect(findById(ltcOnly, 'nav-staking')).toBeDefined();
+        expect(findById(ltcOnly, 'nav-multisig-create')).toBeUndefined();
+        expect(findById(ltcOnly, 'nav-cosigner-accounts')).toBeUndefined();
+        const noStake = buildCommands({ navigate() {}, hasVmAddress: true, hasStakeAddress: false, hasBtcAddress: true });
+        expect(findById(noStake, 'nav-staking')).toBeUndefined();
 
         // A shell that wired hasVmAddress and found no VM chain hides Contracts
         // even when BTC is present (the VM set is a superset of BTC today, so
         // this is the only honest reading of an explicit false).
-        const explicitNoVm = buildCommands({ navigate() {}, hasVmAddress: false, hasBtcAddress: true });
+        const explicitNoVm = buildCommands({ navigate() {}, hasVmAddress: false, hasStakeAddress: true, hasBtcAddress: true });
         expect(findById(explicitNoVm, 'nav-contracts')).toBeUndefined();
         expect(findById(explicitNoVm, 'nav-staking')).toBeDefined();
     });

@@ -1,8 +1,6 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { addEnglish } from '../../store.js';
-
 const messages = {
     'issue.reviewTitle': '检查发行信息',
     'issue.title': '发行代币',
@@ -90,5 +88,4 @@ const messages = {
     'issue.divisibleHelp': '开启后，持有人可以持有和发送代币的分数数量；关闭后，每笔数量必须为整数。',
 };
 
-addEnglish(messages);
 export default messages;

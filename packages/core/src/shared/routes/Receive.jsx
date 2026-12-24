@@ -8,7 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { isDeviceAddressSource } from '../../schemas/constants.js';
+import { isDeviceAddressSource, isUnlinkedDeviceAddress } from '../../schemas/constants.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { AddressField, AddressText, Button, CopyButton, EmptyState, FormNotice, FormPage, Icon, ListPage, MultisigBadge, PageHeader, Screen, StatusMessage } from '@xchain-wallet/core/ui';
@@ -1028,6 +1028,7 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
             <OwnAddressPickerScreen
                 variant={variant}
                 title={t('receive.chooseAReceiveAddress')}
+                forReceiving
                 walletId={walletId}
                 accountId={accountId}
                 chainId={activeChainId}
@@ -1271,7 +1272,9 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
                                 <AddressText address={address.address} truncate={false} size="sm" />
                                 <CopyButton value={address.address} label={t('receive.copyReceiveAddress')} />
                             </div>
-                            {hwVerify.status === 'confirmed' ? (
+                            {isUnlinkedDeviceAddress(address) ? (
+                                <p className={styles.hint}>{t('receive.unlinkedDevice')}</p>
+                            ) : hwVerify.status === 'confirmed' ? (
                                 <p className={styles.hint} role="status">
                                     {t('receive.addressVerifiedOnDevice', { hwDeviceLabel })}
                                 </p>
@@ -1280,15 +1283,17 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
                                     {t('receive.verifyAddressOnDeviceHint', { hwDeviceLabel })}
                                 </p>
                             )}
-                            <Button
-                                variant="secondary"
-                                onClick={verifyOnDevice}
-                                disabled={hwVerify.status === 'checking'}
-                            >
-                                {hwVerify.status === 'checking'
-                                    ? t('receive.checkYour', { hwDeviceLabel })
-                                    : t('receive.verifyOnYour', { hwDeviceLabel })}
-                            </Button>
+                            {isUnlinkedDeviceAddress(address) ? null : (
+                                <Button
+                                    variant="secondary"
+                                    onClick={verifyOnDevice}
+                                    disabled={hwVerify.status === 'checking'}
+                                >
+                                    {hwVerify.status === 'checking'
+                                        ? t('receive.checkYour', { hwDeviceLabel })
+                                        : t('receive.verifyOnYour', { hwDeviceLabel })}
+                                </Button>
+                            )}
                         </section>
                     ) : null}
                 </>

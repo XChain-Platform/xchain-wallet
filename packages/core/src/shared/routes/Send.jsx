@@ -341,7 +341,7 @@ import {
     hasAnyAddress,
     newestDerivedExternalId,
     signingAddressesByChain,
-    WATCH_ONLY_SIGNING_MESSAGE,
+    noSigningAddressMessage,
 } from '../addressSelection.js';
 import { pickDefaultChainId, recordLastUsedChain } from '../chainSelection.js';
 import { MAX_MEMO_LENGTH, memoCharacterError, memoLengthError } from '../utils/memoLimit.js';
@@ -1047,7 +1047,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 setAddressesByChain(byChain);
                 if (!Object.keys(byChain)[0]) {
                     setLoadError(hasAnyAddress(loadedByChain)
-                        ? WATCH_ONLY_SIGNING_MESSAGE
+                        ? noSigningAddressMessage(loadedByChain)
                         : t('screen.send.noAddresses', undefined, 'This wallet has no addresses yet. Open Receive to create one.'));
                     return;
                 }

@@ -129,6 +129,14 @@ export const ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS = Object.freeze({
     regtest: 0,
 });
 
+// Address-list removals matched by address id. Until a network reaches its
+// height it refuses to remove a member stored in a form it no longer accepts.
+export const LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION_HEIGHTS = Object.freeze({
+    mainnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    testnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    regtest: 0,
+});
+
 /** The scheduled height for one chain: a full chain id key (`bitcoin-mainnet`)
  * wins over the bare network key, matching the registry's `<COIN>:<network>`
  * row with its bare-network fallback, so one coin can arm without a code change. */

@@ -49,6 +49,10 @@ const namespaceSources = import.meta.glob(
     ],
     { query: '?raw', import: 'default', eager: true },
 );
+const otherLocaleSources = import.meta.glob(
+    ['../../../packages/core/src/i18n/locales/**/*.js', '!../../../packages/core/src/i18n/locales/en/**'],
+    { query: '?raw', import: 'default', eager: true },
+);
 const namespaceModules = import.meta.glob(
     [
         '../../../packages/core/src/i18n/locales/en/*.js',
@@ -186,6 +190,14 @@ if (!isProbeImport) describe('English namespace files', () => {
         }
     });
 
+    it('are the only locale files that write to the English store', () => {
+        const writers = Object.entries(otherLocaleSources)
+            .filter(([, source]) => /store\.js|addEnglish/.test(source))
+            .map(([path]) => short(path));
+        expect(Object.keys(otherLocaleSources).length).toBeGreaterThan(200);
+        expect(writers).toEqual([]);
+    });
+
     it('load at startup only for the startup namespaces', () => {
         const [indexSource] = Object.values(i18nIndexSource);
         expect([...importedNamespaces(indexSource)].sort()).toEqual(STARTUP_FILES);
@@ -193,6 +205,21 @@ if (!isProbeImport) describe('English namespace files', () => {
 });
 
 if (!isProbeImport) describe('modules that render English keys', () => {
+    // A named import from a locale file is fixed English: it never goes
+    // through t(), so it stays English in every language.
+    it('take no text straight from a locale file', () => {
+        const valueImports = [];
+        for (const [path, source] of Object.entries(sources)) {
+            if (!source.includes('i18n/locales/')) continue;
+            const { program } = parse(source, { sourceType: 'module', plugins: ['jsx'] });
+            for (const node of program.body) {
+                if (node.type === 'ImportDeclaration' && node.specifiers.length > 0
+                    && /i18n\/locales\//.test(node.source.value)) valueImports.push(short(path));
+            }
+        }
+        expect(valueImports).toEqual([]);
+    });
+
     // i18n/index.js is the loader: it imports the startup files on purpose.
     // web/src/surfaces/registry.js is a build-time table: it names the key
     // prefixes the locale strip removes from an apple-store bundle and renders

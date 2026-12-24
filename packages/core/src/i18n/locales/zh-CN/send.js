@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'send.demo.createRealWallet': '创建真实钱包',
     'send.empty.title': '暂无可发送的资产',
@@ -159,5 +158,4 @@ const messages = {
     'send.fromSection.pickerLockedReason': '此操作只能由此地址签名',
     'send.networkHelp': '发送此付款所在的链。发送方地址、代币和网络费用均位于此网络上。',
 };
-addEnglish(messages);
 export default messages;

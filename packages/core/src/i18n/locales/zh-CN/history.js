@@ -1,8 +1,6 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { addEnglish } from '../../store.js';
-
 const messages = {
     'history.refresh': '刷新历史记录',
     'history.refreshing': '正在刷新历史记录',
@@ -124,5 +122,4 @@ const messages = {
     'history.filters.typeCrossChainLink': '跨链关联',
 };
 
-addEnglish(messages);
 export default messages;
