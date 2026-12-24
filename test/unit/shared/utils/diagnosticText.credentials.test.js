@@ -30,4 +30,31 @@ describe('redactDiagnosticText credentials', () => {
     it('keeps ordinary sentences readable', () => {
         expect(redactDiagnosticText('token: XCHAIN sent 5')).toBe('token: XCHAIN sent 5');
     });
+
+    it.each([
+        [
+            'legacy Counterwallet phrase',
+            'like just love know never want time out there make look eye',
+        ],
+        [
+            'newline-separated BIP39 phrase',
+            'abandon\nabandon\nabandon\nabandon\nabandon\nabandon\nabandon\nabandon\nabandon\nabandon\nabandon\nabout',
+        ],
+        [
+            'mixed-whitespace BIP39 phrase',
+            'abandon  abandon\tabandon abandon abandon abandon abandon abandon abandon abandon abandon about',
+        ],
+        [
+            'checksum-invalid BIP39 words',
+            'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon',
+        ],
+        [
+            '24-word BIP39 phrase',
+            `${'abandon '.repeat(23)}art`,
+        ],
+    ])('redacts an unlabelled %s', (_name, phrase) => {
+        const out = redactDiagnosticText(`restore failed for ${phrase}`);
+        expect(out).not.toContain(phrase);
+        expect(out).toContain('[REDACTED]');
+    });
 });

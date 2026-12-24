@@ -347,6 +347,7 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
     // included. Watcher mode keeps the legacy review stage: it
     // encodes, it never signs.
     const confirmAction = useConfirmAction();
+    const mintConfirmSnapshotRef = useRef(null);
     const CONFIRM_MODAL_PHASES = ['preflighting', 'ready', 'signing', 'rechecking'];
     const confirmModalOpen = CONFIRM_MODAL_PHASES.includes(confirmAction.phase);
     // The modal's password field writes `password` state; the approve
@@ -395,30 +396,63 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
     async function openConfirmModal() {
         const from = buildFrom();
         if (!chainId || !from) return;
+        const mintAmount = String(amount).trim();
+        const supplyBefore = tokenInfo?.totalSupply != null && compareDecimal(tokenInfo.totalSupply, '0') !== null
+            ? String(tokenInfo.totalSupply)
+            : null;
+        const snapshot = {
+            chainId,
+            from,
+            params: { ...actionParams },
+            summary: {
+                verb: t('routes.manageToken.mint'),
+                amount: mintAmount,
+                ticker: ticker.trim().toUpperCase(),
+                chainId,
+                direction: 'in',
+                address: from.address,
+                recipient: destination.trim() || undefined,
+                changes: supplyBefore ? [{
+                    label: t('components.confirmSummary.totalSupply'),
+                    before: formatDisplayAmount(supplyBefore),
+                    after: formatDisplayAmount(sumDecimalStrings([supplyBefore, mintAmount])),
+                }] : [],
+                networkFee: feeEstimate?.coinAmount
+                    ? { amount: String(feeEstimate.coinAmount), ticker: coinTicker }
+                    : undefined,
+            },
+            feeEstimate,
+            feeFiat,
+            coinTicker,
+            feePerKb,
+            source: fromAddress,
+            isHwSource,
+        };
+        mintConfirmSnapshotRef.current = snapshot;
         setSubmitError(null);
         // The record the user reviewed the mint against.
         const reviewedRecord = tokenInfo;
         const reviewedTick = ticker.trim();
         try {
             const res = await confirmAction.confirm({
-                chainId,
+                chainId: snapshot.chainId,
                 source: from.address,
                 preflightOpts: {
                     mode: resolvePreflightPrivacy(settings) === 'local' ? 'local' : 'report',
                 },
                 compose: () => messaging.composeForConfirm(withAdvancedOptions({
                     walletId,
-                    chainId,
-                    from,
-                    actionData: { action: 'MINT', params: actionParams },
+                    chainId: snapshot.chainId,
+                    from: snapshot.from,
+                    actionData: { action: 'MINT', params: snapshot.params },
                     encoderOpts: {
-                        ...(feePerKb != null ? { feePerKb } : {}),
+                        ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
                     },
                 })),
-                preflight: (o) => messaging.preflight({ chainId, ...o }),
+                preflight: (o) => messaging.preflight({ chainId: snapshot.chainId, ...o }),
                 // §4.6: the input-liveness half of the Approve-time re-check,
                 // the same one useActionConfirmFlow.run gives every migrated form.
-                checkInputs: (psbtHex) => messaging.checkInputLiveness({ chainId, psbtHex }),
+                checkInputs: (psbtHex) => messaging.checkInputLiveness({ chainId: snapshot.chainId, psbtHex }),
                 releaseEncoderInputs: (token) => messaging.releaseEncoderInputs({ token }),
                 // §4.7: reserve the debited balance on the host-shared ledger,
                 // so two windows cannot both approve against the same balance.
@@ -437,7 +471,7 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
                     let fresh = null;
                     try {
                         fresh = await messaging.getTokenInfo({
-                            chainId, tick: reviewedTick, demo: false, fresh: true,
+                            chainId: snapshot.chainId, tick: reviewedTick, demo: false, fresh: true,
                         });
                     } catch {
                         return null;
@@ -446,14 +480,14 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
                     if (!tokenRecordsDiffer(reviewedRecord, fresh, [...TOKEN_RECORD_GATE_KEYS, 'totalSupply'])) {
                         return null;
                     }
-                    invalidateTokenInfo(chainId, reviewedTick);
+                    invalidateTokenInfo(snapshot.chainId, reviewedTick);
                     return tokenRecordChangedMessage(reviewedTick);
                 },
                 onApprove: (_creds, composed) => submit({
-                    params: actionParams,
+                    params: snapshot.params,
                     password: passwordValueRef.current,
                     extraBase: {
-                        ...(feePerKb != null ? { feePerKb } : {}),
+                        ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
                         // The shared mapping, envelope and deferred outputs included.
                         prebuiltPsbt: prebuiltPsbtFromComposed(composed),
                     },
@@ -789,26 +823,8 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
         // K6 hero and before and after, from what this form already holds:
         // the amount and token being minted, and the token's supply as read
         // for the headroom check. Balances come from the host's projection.
-        const mintAmount = String(amount).trim();
-        const mintTick = ticker.trim().toUpperCase();
-        const supplyBefore = tokenInfo?.totalSupply != null && compareDecimal(tokenInfo.totalSupply, '0') !== null
-            ? String(tokenInfo.totalSupply)
-            : null;
-        const mintSummary = {
-            verb: t('routes.manageToken.mint'),
-            amount: mintAmount,
-            ticker: mintTick,
-            chainId,
-            direction: 'in',
-            address: fromAddress?.address,
-            recipient: destination.trim() || undefined,
-            changes: supplyBefore ? [{
-                label: t('components.confirmSummary.totalSupply'),
-                before: formatDisplayAmount(supplyBefore),
-                after: formatDisplayAmount(sumDecimalStrings([supplyBefore, mintAmount])),
-            }] : [],
-            networkFee: feeEstimate?.coinAmount ? { amount: String(feeEstimate.coinAmount), ticker: coinTicker } : undefined,
-        };
+        const snapshot = mintConfirmSnapshotRef.current;
+        const mintSummary = { ...snapshot.summary, verb: snapshot.summary.verb };
         return (
             <ActionConfirmScreen
                 confirmAction={confirmAction}
@@ -816,11 +832,11 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
                 screenVariant={variant}
                 chainLabel={null}
                 // Fallback only: the composed PSBT's exact fee wins (§5.2.5).
-                feeText={feeEstimate?.coinAmount
+                feeText={snapshot.feeEstimate?.coinAmount
                     ? t('screen.MintForm.networkFee', {
-                        amount: feeEstimate.coinAmount,
-                        ticker: coinTicker,
-                        fiat: feeFiat ? t('screen.MintForm.parenthesizedValue', { value: feeFiat }, ' ({value})') : '',
+                        amount: snapshot.feeEstimate.coinAmount,
+                        ticker: snapshot.coinTicker,
+                        fiat: snapshot.feeFiat ? t('screen.MintForm.parenthesizedValue', { value: snapshot.feeFiat }, ' ({value})') : '',
                     }, 'Network fee: {amount} {ticker}{fiat}').trim()
                     : t('common.networkFeeUnavailable', {}, 'Network fee estimate unavailable.')}
                 signerReady={signerReady}
@@ -830,10 +846,10 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
                 hintClassName={styles.hint}
                 // Hardware swaps the password field for the device block
                 // and gates Approve on the device being available (§5.1).
-                hwSource={isHwSource ? fromAddress : null}
+                hwSource={snapshot.isHwSource ? snapshot.source : null}
                 hwStatus={hwStatus}
                 onHwStatusChange={onHwStatusChange}
-                chainId={chainId}
+                chainId={snapshot.chainId}
                 getSignerStatus={messaging.getSignerStatus}
             />
         );

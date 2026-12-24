@@ -15,10 +15,14 @@
 import { probeTxInclusion } from '@xchain-wallet/core/flows/txInclusionProbe.js';
 import { rawTxid } from '@xchain-wallet/core/signers/verifySignedTx.js';
 import {
+    byteFreeSettlement,
     capOwedSettlementRecords,
     foldOwedSettlement,
+    hasSignedByteField,
+    isFinalOwedPatch,
     owedRecordKey,
     sealBroadcastQueueStore,
+    withoutSignedByteFields,
 } from './broadcastQueueStore.js';
 import { toStoredQueueSnapshot } from './broadcast_queue_snapshot.js';
 import { soldNames } from './ownSpends.js';
@@ -464,14 +468,17 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
     }
     function recordOneOwedSettlement(walletId, pendingTxId, op, payload, options) {
         if (!pendingTxId) return;
-        const record = {
+        if (hasSignedByteField(payload)) {
+            console.warn('broadcast.queue: removed signed bytes from a settlement record');
+        }
+        const record = byteFreeSettlement({
             id: `s-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
             ...(typeof walletId === 'string' && walletId ? { walletId } : {}),
             pendingTxId,
             op,
-            ...(payload ? (op === 'reveal' ? { reveal: payload } : { patch: payload }) : {}),
+            ...(payload ? (op === 'reveal' ? { reveal: withoutSignedByteFields(payload) } : { patch: payload }) : {}),
             recordedAt: Date.now(),
-        };
+        });
         // One record per PendingTx, folding this write onto the one already owed.
         const prior = queueStore.owed.find((s) => s.pendingTxId === pendingTxId);
         const folded = foldOwedSettlement(prior, record);
@@ -501,6 +508,9 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
                 let verdict;
                 if (owed.op === 'reveal') {
                     verdict = await applyRevealPromotion(vault, owed.pendingTxId, owed.reveal);
+                    // Without the reveal bytes nothing can be sent again, but a
+                    // final status needs none and still settles the record.
+                    if (verdict === 'no-reveal') verdict = isFinalOwedPatch(owed.patch) ? 'settled' : 'closed';
                     if (verdict === 'settled' && owed.patch) {
                         verdict = await applyPendingTxPatch(vault, owed.pendingTxId, owed.patch);
                     }
@@ -1245,7 +1255,10 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
                     ? existing.revealTxid
                     : null;
                 const expectedTxid = typeof reveal?.txid === 'string' && reveal.txid ? reveal.txid : null;
-                if (typeof existing.revealTxHex !== 'string' || !existing.revealTxHex) return null;
+                if (typeof existing.revealTxHex !== 'string' || !existing.revealTxHex) {
+                    verdict = 'no-reveal';
+                    return null;
+                }
                 if (expectedTxid && revealTxid && expectedTxid !== revealTxid) return null;
                 verdict = 'settled';
                 return {

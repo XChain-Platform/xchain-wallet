@@ -192,6 +192,18 @@ describe('resolveAdsPayout', () => {
         expect(unknownFloor).toMatchObject({ canSubmit: false, reason: 'implausible-price' });
     });
 
+    it('skips the price request when no plausible rate can clear dust', async () => {
+        const rateLoader = rateOf(2_000_000);
+        const plan = await resolveAdsPayout({
+            settings: due({ queued: '5', sendAt: '5', currency: 'JPY' }),
+            chainId: 'bitcoin-mainnet',
+            chainRegistry: registry,
+            rateLoader,
+        });
+        expect(plan).toMatchObject({ canSubmit: false, reason: 'dust' });
+        expect(rateLoader).not.toHaveBeenCalled();
+    });
+
     it('never pays a placeholder or unknown address', async () => {
         const descriptor = { ...registry.get('bitcoin-mainnet'), adsDonationAddresses: undefined, adsDonationAddress: 'PLACEHOLDER_REPLACE_BEFORE_MAINNET' };
         const plan = await resolveAdsPayout({

@@ -357,8 +357,26 @@ export async function composeForConfirm({
             releaseInputs: releaseEncodedInputs,
         }));
     } catch (err) {
-        await releaseAdsClaim();
-        throw annotateEncoderFeeRequirement(err, feePreflight.quote);
+        const aborting = signal?.aborted || err?.name === 'AbortError';
+        if (!aborting && adsPlan?.canSubmit) {
+            await releaseAdsClaim();
+            adsPlan = withoutAdsPayout(adsPlan, 'unaffordable');
+            try {
+                encoded = await buildEncoded(quotedEncoderOpts);
+                finalEncoderOpts = quotedEncoderOpts;
+                ({ encoded, encoderOpts: finalEncoderOpts, transactionVsizes } = await buildAtChosenFeeRate({
+                    encoded,
+                    encoderOpts: finalEncoderOpts,
+                    build: buildEncoded,
+                    releaseInputs: releaseEncodedInputs,
+                }));
+            } catch (fallbackErr) {
+                throw annotateEncoderFeeRequirement(fallbackErr, feePreflight.quote);
+            }
+        } else {
+            await releaseAdsClaim();
+            throw annotateEncoderFeeRequirement(err, feePreflight.quote);
+        }
     }
     const builtEncoderOpts = withSourceDefaults(finalEncoderOpts);
 

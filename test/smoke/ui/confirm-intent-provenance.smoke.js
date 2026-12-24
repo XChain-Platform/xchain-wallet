@@ -136,6 +136,24 @@ assert.match(sweepConfirmBlock, /const snapshot = sweepConfirmSnapshotRef\.curre
 assert.ok(!/recipient: actionParams\.DESTINATION/.test(sweepConfirmBlock),
     'Sweep confirmation does not read the live destination');
 
+for (const [route, snapshotName] of [
+    ['DestroyForm.jsx', 'destroyConfirmSnapshotRef'],
+    ['MintForm.jsx', 'mintConfirmSnapshotRef'],
+]) {
+    const routeSrc = read('packages', 'core', 'src', 'shared', 'routes', route);
+    const snapshotIdx = routeSrc.indexOf(`${snapshotName}.current =`);
+    const composeIdx = routeSrc.indexOf('await confirmAction.confirm({', snapshotIdx);
+    assert.ok(snapshotIdx > -1 && composeIdx > snapshotIdx,
+        `${route} freezes its compose and confirmation fields before composing`);
+    const confirmStart = routeSrc.indexOf('if (confirmModalOpen) {');
+    const confirmEnd = routeSrc.indexOf('if (sourcePickerOpen) {', confirmStart);
+    const confirmBlock = routeSrc.slice(confirmStart, confirmEnd);
+    assert.ok(confirmBlock.includes(`const snapshot = ${snapshotName}.current;`),
+        `${route} reads its frozen snapshot in the confirmation block`);
+    assert.ok(!/actionParams\.|String\(amount\)|ticker\.trim\(\)|destination\.trim\(\)/.test(confirmBlock),
+        `${route} confirmation does not rebuild signed intent from live form state`);
+}
+
 const messageSrc = read('packages', 'core', 'src', 'shared', 'routes', 'ComposeMessage.jsx');
 assert.match(messageSrc, /messageConfirmSnapshotRef\.current = \{ destination: base\.destination \};[\s\S]*?actionConfirm\.run/,
     'Message freezes the composed destination before opening confirmation');

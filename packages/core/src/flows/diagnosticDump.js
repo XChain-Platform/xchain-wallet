@@ -41,8 +41,7 @@
 
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex } from '@noble/hashes/utils';
-import { wordlist as englishWordlist } from '@scure/bip39/wordlists/english';
-import { COUNTERWALLET_WORDLIST } from '../crypto/counterwallet-wordlist.js';
+import { redactRecoveryPhrases } from '../shared/utils/recovery_phrase_redaction.js';
 import { RECENT_ERRORS_LIMIT } from './shellErrorCapture.js';
 
 export {
@@ -52,9 +51,6 @@ export {
 
 const REDACTED_HASH_PREFIX_LEN = 8;
 const REDACTED = '[REDACTED]';
-const BIP39_WORDS = new Set(englishWordlist);
-const COUNTERWALLET_WORDS = new Set(COUNTERWALLET_WORDLIST);
-const MNEMONIC_LENGTHS = [24, 21, 18, 15, 12];
 
 /**
  * @typedef {Object} DiagnosticDumpEnv
@@ -406,7 +402,7 @@ export function redactDiagnosticText(value) {
         .replace(/\b0x[0-9a-f]{40}\b/gi, REDACTED)
         .replace(/(\b(?:txid|tx[_\s-]*hash|transaction[_\s-]*id)\b\s*["']?\s*[:=]\s*["']?)(?:0x)?[0-9a-f]{64}\b/gi, `$1${REDACTED}`)
         .replace(/\b\d+(?:,\d{3})*(?:\.\d+)?\s*(?:BTC|TBTC|LTC|TLTC|DOGE|XCP|sats?|litoshis?|koinu)\b/gi, REDACTED);
-    return redactBip39Phrases(text);
+    return redactRecoveryPhrases(text, REDACTED);
 }
 
 function redactLabeledValues(text, labelSource) {
@@ -450,33 +446,6 @@ export function sanitizeDiagnosticValue(value, key = '') {
         ]));
     }
     return value;
-}
-
-function redactBip39Phrases(text) {
-    const words = [...text.matchAll(/\b[a-z]{3,12}\b/gi)];
-    const ranges = [];
-    for (let start = 0; start < words.length; start += 1) {
-        for (const length of MNEMONIC_LENGTHS) {
-            const end = start + length;
-            if (end > words.length) continue;
-            const slice = words.slice(start, end);
-            const contiguous = slice.every((word, index) => index === 0
-                || /^\s+$/.test(text.slice(slice[index - 1].index + slice[index - 1][0].length, word.index)));
-            const phraseWords = slice.map((word) => word[0].toLowerCase());
-            const isRecoveryPhrase = phraseWords.every((word) => BIP39_WORDS.has(word))
-                || (length === 12 && phraseWords.every((word) => COUNTERWALLET_WORDS.has(word)));
-            if (contiguous && isRecoveryPhrase) {
-                ranges.push([slice[0].index, slice[length - 1].index + slice[length - 1][0].length]);
-                start = end - 1;
-                break;
-            }
-        }
-    }
-    for (let index = ranges.length - 1; index >= 0; index -= 1) {
-        const [start, end] = ranges[index];
-        text = `${text.slice(0, start)}${REDACTED}${text.slice(end)}`;
-    }
-    return text;
 }
 
 async function safeCount(collection) {

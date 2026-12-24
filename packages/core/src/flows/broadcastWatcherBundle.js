@@ -19,30 +19,11 @@ function recoveryFields(bundle) {
     };
 }
 
-export async function broadcastWatcherBundle({
-    bundle,
-    signed,
-    broadcastTx,
-    waitForCommit,
-    persistPending,
-    patchPending,
-}) {
-    if (!bundle || !signed?.commit?.txHex || !signed?.reveal?.txHex) {
-        throw new Error('Watcher bundle broadcast is incomplete.');
-    }
-    if (signed.commit.txid !== bundle.commitTxid) {
-        throw new Error('The signed commit does not match the exported watcher bundle.');
-    }
-    const recovery = recoveryFields(bundle);
-    await persistPending({
-        ...recovery,
-        phase: 'ready',
-        status: 'broadcasting',
-        txHex: signed.commit.txHex,
-        revealTxHex: signed.reveal.txHex,
-        revealTxid: signed.reveal.txid || null,
-    });
+async function bookAccepted(onLegAccepted, phase, txid) {
+    try { await onLegAccepted?.({ phase, txid }); } catch { /* accounting does not change broadcast outcome */ }
+}
 
+async function broadcastCommit({ bundle, signed, broadcastTx, patchPending, recovery }) {
     let commitResult;
     try {
         commitResult = await broadcastTx(signed.commit.txHex);
@@ -57,29 +38,67 @@ export async function broadcastWatcherBundle({
         throw error;
     }
     await patchPending({ ...recovery, phase: 'commit-accepted', status: 'broadcast', txid: acceptedCommitTxid, commitLanded: true });
-    await waitForCommit(acceptedCommitTxid);
+    return acceptedCommitTxid;
+}
 
+async function broadcastReveal({ signed, broadcastTx, patchPending, recovery, commitTxid }) {
+    let revealResult;
     try {
-        const revealResult = await broadcastTx(signed.reveal.txHex);
-        const revealTxid = revealResult?.txid || signed.reveal.txid;
-        await patchPending({
-            ...recovery,
-            phase: 'reveal-accepted',
-            status: 'broadcast',
-            txid: revealTxid,
-            commitLanded: true,
-            revealTxid,
-        });
-        return { txid: revealTxid, commitTxid: acceptedCommitTxid };
+        revealResult = await broadcastTx(signed.reveal.txHex);
     } catch (error) {
         await patchPending({
             ...recovery,
             phase: 'reveal-failed',
             status: 'broadcast',
-            txid: acceptedCommitTxid,
+            txid: commitTxid,
             commitLanded: true,
             error: error?.message || String(error),
         });
         throw error;
     }
+    const acceptedRevealTxid = revealResult?.txid || signed.reveal.txid;
+    if (acceptedRevealTxid !== signed.reveal.txid) {
+        // The pages already have a sentence for a broadcast that did not return a usable txid.
+        const error = new Error('broadcastWatcherBundle: the reveal did not return a txid that matches the signed transaction');
+        await patchPending({
+            ...recovery,
+            phase: 'reveal-mismatch',
+            status: 'broadcast',
+            txid: commitTxid,
+            commitLanded: true,
+            error: error.message,
+        });
+        throw error;
+    }
+    await patchPending({
+        ...recovery,
+        phase: 'reveal-accepted',
+        status: 'broadcast',
+        txid: signed.reveal.txid,
+        commitLanded: true,
+        revealTxid: signed.reveal.txid,
+    });
+    return signed.reveal.txid;
+}
+
+export async function broadcastWatcherBundle({
+    bundle, signed, broadcastTx, waitForCommit, persistPending, patchPending, onLegAccepted,
+}) {
+    if (!bundle || !signed?.commit?.txHex || !signed?.reveal?.txHex) {
+        throw new Error('Watcher bundle broadcast is incomplete.');
+    }
+    if (signed.commit.txid !== bundle.commitTxid) {
+        throw new Error('The signed commit does not match the exported watcher bundle.');
+    }
+    const recovery = recoveryFields(bundle);
+    await persistPending({
+        ...recovery, phase: 'ready', status: 'broadcasting', txHex: signed.commit.txHex,
+        revealTxHex: signed.reveal.txHex, revealTxid: signed.reveal.txid || null,
+    });
+    const commitTxid = await broadcastCommit({ bundle, signed, broadcastTx, patchPending, recovery });
+    await bookAccepted(onLegAccepted, 'commit', commitTxid);
+    await waitForCommit(commitTxid);
+    const revealTxid = await broadcastReveal({ signed, broadcastTx, patchPending, recovery, commitTxid });
+    await bookAccepted(onLegAccepted, 'reveal', revealTxid);
+    return { txid: revealTxid, commitTxid };
 }

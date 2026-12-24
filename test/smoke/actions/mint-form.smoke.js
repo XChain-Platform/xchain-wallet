@@ -120,16 +120,16 @@ assert.ok(
     'the confirm page covers hardware too; only watcher branches',
 );
 assert.ok(
-    /hwSource=\{isHwSource \? fromAddress : null\}/.test(src),
+    /hwSource=\{snapshot\.isHwSource \? snapshot\.source : null\}/.test(src),
     'a HW source hands the confirm page its device block (§5.1)',
 );
 assert.ok(
     // G98: the Advanced section's choices wrap the compose request.
-    /messaging\.composeForConfirm\(withAdvancedOptions\(\{/.test(src) && /action: 'MINT', params: actionParams/.test(src),
+    /messaging\.composeForConfirm\(withAdvancedOptions\(\{/.test(src) && /action: 'MINT', params: snapshot\.params/.test(src),
     'compose runs host-side via composeForConfirm with the MINT actionData',
 );
 assert.ok(
-    /messaging\.preflight\(\{ chainId, \.\.\.o \}\)/.test(src),
+    /messaging\.preflight\(\{ chainId: snapshot\.chainId, \.\.\.o \}\)/.test(src),
     'sdk.preflight runs host-side via messaging.preflight',
 );
 assert.ok(

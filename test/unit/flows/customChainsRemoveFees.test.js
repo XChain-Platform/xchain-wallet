@@ -12,7 +12,7 @@
 // renders in the Fees panel with no descriptor to give it a unit or an RBF
 // capability, and a re-added chain of the same id inherits its custom rate.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { ChainRegistry } from '../../../packages/core/src/registry/index.js';
 import { addCustomChain, removeCustomChain } from '../../../packages/core/src/flows/customChains.js';
 
@@ -46,12 +46,14 @@ const ADS_STATE = Object.freeze({ perTxAmountSats: null, triggerAmountSats: null
 
 function createVaultStub(initial) {
     let settings = { schemaVersion: 2, ...initial };
+    let writes = 0;
     return {
         settings: {
             async get() { return settings; },
-            async put(next) { settings = { ...next }; },
+            async put(next) { writes += 1; settings = { ...next }; },
         },
         read: () => settings,
+        writes: () => writes,
     };
 }
 
@@ -79,16 +81,22 @@ describe('removeCustomChain drops the chain\'s fee entry', () => {
         expect(after.ads.perChain[DESCRIPTOR.id]).toEqual(ADS_STATE);
     });
 
-    it('keeps the entry of a bundled chain whose id a stale custom row shares', async () => {
+    it('removes only a stale row shadowed by a bundled chain', async () => {
         const vault = createVaultStub({
             customChains: [{ ...DESCRIPTOR, id: 'bitcoin-mainnet' }],
             fees: { 'bitcoin-mainnet': { ...BTC_FEES } },
+            sdkEndpoints: { 'bitcoin-mainnet': { explorer: 'https://example.invalid' } },
         });
         const chainRegistry = new ChainRegistry();
+        const removeCustom = vi.spyOn(chainRegistry, 'removeCustom');
 
         await expect(removeCustomChain({ vault, chainRegistry, chainId: 'bitcoin-mainnet' }))
-            .rejects.toThrow(/bundled chain and cannot be removed/);
+            .resolves.toEqual({ removed: true });
+        expect(vault.read().customChains).toEqual([]);
         expect(vault.read().fees['bitcoin-mainnet']).toEqual(BTC_FEES);
+        expect(vault.read().sdkEndpoints['bitcoin-mainnet']).toEqual({ explorer: 'https://example.invalid' });
+        expect(removeCustom).not.toHaveBeenCalled();
+        expect(vault.writes()).toBe(1);
     });
 });
 

@@ -4,6 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { crypto, networks, Psbt, Transaction } from 'bitcoinjs-lib';
 import { ctr } from '@noble/ciphers/aes';
 import { signedTxFor, trackerFor } from '../../helpers/signedTx.js';
@@ -29,6 +31,11 @@ const INPUT = '11'.repeat(32);
 const SIGNED = signedTxFor({ inputs: [{ type: 'p2wpkh' }] });
 const SIGNED_TX = SIGNED.txHex;
 const REPLACEMENT = Transaction.fromHex(SIGNED_TX).getId();
+
+const HOST_SOURCE = readFileSync(
+    resolve(import.meta.dirname, '../../../packages/extension/src/background/createBackgroundHost.js'),
+    'utf8',
+);
 
 const decomposition = (outputs) => ({
     inputs: [{
@@ -174,6 +181,21 @@ const call = (host, request) => host.handle({ type: 'tx.replace', request: {
 const queueOf = async (host) => (await host.handle({ type: 'broadcast.queue.list', request: { walletId: WALLET } })).result;
 
 describe('tx.replace background route', () => {
+    it('journals reveal identity before enqueueing and never journals reveal bytes', () => {
+        const routeStart = HOST_SOURCE.indexOf("host.register('tx.replace'");
+        const revealStart = HOST_SOURCE.indexOf('if (revealSigned) {', routeStart);
+        const landedStart = HOST_SOURCE.indexOf('const broadcastedAt', revealStart);
+        const revealFailures = HOST_SOURCE.slice(revealStart, landedStart);
+        const landedEnd = HOST_SOURCE.indexOf('await settleReplacedOriginal', landedStart);
+        const landed = HOST_SOURCE.slice(landedStart, landedEnd);
+
+        expect(revealFailures).not.toContain('vault.pendingTxs.put');
+        expect(revealFailures.match(/settleRevealLegOrJournal/g)).toHaveLength(2);
+        expect(revealFailures.match(/queueReplacementBytes/g)).toHaveLength(2);
+        expect(landed).toContain('settleRevealLegOrJournal');
+        expect(landed).not.toContain('txHex: revealSigned.txHex');
+    });
+
     it('uses the pooled signer when a software address stores the wallet id', async () => {
         const h = harness(undefined, { signerId: WALLET });
         const response = await call(h.host, {});

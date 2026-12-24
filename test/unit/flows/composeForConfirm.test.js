@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { resolve } from 'node:path';
 import bitcoin from 'bitcoinjs-lib';
 import { composeForConfirm } from '../../../packages/core/src/flows/composeForConfirm.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
@@ -422,7 +422,7 @@ describe('composeForConfirm native-fee placement on the chunk lane', () => {
 });
 
 const MULTISIGN_PSBT = readFileSync(
-    join(process.cwd(), 'test', 'fixtures', 'multisign-send.psbt.txt'), 'utf8').trim();
+    resolve(import.meta.dirname, '../../fixtures/multisign-send.psbt.txt'), 'utf8').trim();
 
 function multisignPsbtWithFee(feeSats) {
     const psbt = bitcoin.Psbt.fromBase64(MULTISIGN_PSBT);
@@ -457,6 +457,37 @@ function opReturnPsbtWithFee(feeSats = 700) {
 }
 
 describe('composeForConfirm sigop-adjusted carrier fees', () => {
+    it('drops an unaffordable donation when the scaled MULTISIGN rebuild fails', async () => {
+        const h = makeHarness({ adsEnabled: true, adsCanSubmit: true });
+        const releaseInputs = vi.fn(async () => {});
+        h.sdk.encoder.releaseInputs = releaseInputs;
+        h.createTx
+            .mockResolvedValueOnce({
+                psbt: multisignPsbtWithFee(2_300),
+                encoding: 'MULTISIGN',
+                reservation: { id: 'donation-first' },
+            })
+            .mockRejectedValueOnce(new Error('Insufficient funds'))
+            .mockResolvedValueOnce({
+                psbt: multisignPsbtWithFee(5_246),
+                encoding: 'MULTISIGN',
+                reservation: { id: 'without-donation' },
+            });
+
+        const composed = await composeForConfirm({
+            ...BASE_ARGS(h),
+            encoderOpts: { ...BASE_ARGS(h).encoderOpts, feePerKb: 4_300 },
+        });
+
+        expect(h.createTx).toHaveBeenCalledTimes(3);
+        expect(h.createTx.mock.calls[1][0].customOutputs).toContainEqual({ address: 'donateHere', value: 5000 });
+        expect(h.createTx.mock.calls[2][0].customOutputs ?? []).toEqual([]);
+        expect(releaseInputs).toHaveBeenCalledWith('donation-first');
+        expect(composed.adsPlan).toMatchObject({ canSubmit: false, reason: 'unaffordable' });
+        expect(composed.encoderOpts.customOutputs ?? []).toEqual([]);
+        expect(h.stored().ads.reserved).toBeUndefined();
+    });
+
     it('recomposes a MULTISIGN carrier at a scaled rate and accepts the funded result', async () => {
         const h = makeHarness();
         const releaseInputs = vi.fn(async () => {});
@@ -589,7 +620,7 @@ describe('composeForConfirm sigop-adjusted carrier fees', () => {
 // returns, so the next field to be added has to be documented or go red.
 describe('composeForConfirm result shape', () => {
     const SRC = readFileSync(
-        join(process.cwd(), 'packages', 'core', 'src', 'flows', 'composeForConfirm.js'), 'utf8');
+        resolve(import.meta.dirname, '../../../packages/core/src/flows/composeForConfirm.js'), 'utf8');
 
     it('the ComposedAction typedef names exactly the keys the result carries', async () => {
         const start = SRC.indexOf('@typedef {Object} ComposedAction');

@@ -15,7 +15,11 @@
 // ledger keeps its meaning, so the no-getKeys cases are the control.
 
 import { describe, it, expect, afterEach } from 'vitest';
-import { createBroadcastQueueStore, sealBroadcastQueueStore } from '../../../packages/extension/src/background/broadcastQueueStore.js';
+import {
+    createBroadcastQueueStore,
+    hasSignedByteField,
+    sealBroadcastQueueStore,
+} from '../../../packages/extension/src/background/broadcastQueueStore.js';
 
 const LEDGER = 'xchain.broadcastQueue.pruned.';
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -58,6 +62,13 @@ function memStorage() {
 }
 
 afterEach(() => { delete globalThis.chrome; });
+
+describe('settlement journal byte detection', () => {
+    it('finds signed bytes at any nested patch field without treating txids as bytes', () => {
+        expect(hasSignedByteField({ status: 'queued', reveal: { revealTxHex: 'abcd' } })).toBe(true);
+        expect(hasSignedByteField({ txid: 'abcd', commitTxid: 'ef01' })).toBe(false);
+    });
+});
 
 describe('broadcastQueueStore pruned-wallet ledger listing', () => {
     it.each([

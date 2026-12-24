@@ -42,8 +42,15 @@ function harness({ tracks, bundles = [], uploadCodes = ['500', '501'], wearFract
     const io = {
         fetch,
         readKey: async () => KEY,
-        check: async () => ({ code: 0, lines: ['upload xchain-wallet-android-v0.344.0.aab 5 sha256:a', 'upload xchain-wallet-wear-v0.344.0.aab 5 sha256:b'] }),
-        readFile: async () => Buffer.from('aab'),
+        check: async () => ({
+            code: 0,
+            lines: [],
+            tag: 'v0.344.0',
+            uploads: [
+                { name: 'xchain-wallet-android-v0.344.0.aab', bytes: Buffer.from('phone-aab') },
+                { name: 'xchain-wallet-wear-v0.344.0.aab', bytes: Buffer.from('wear-aab') },
+            ],
+        }),
         stdout: { write: (s) => out.push(s) },
         stderr: { write: (s) => err.push(s) },
     };
@@ -58,7 +65,10 @@ const rolling = () => [
     { track: 'production', releases: [{ name: '0.344.0', status: 'inProgress', userFraction: 0.2, versionCodes: ['500'] }] },
     { track: 'wear:production', releases: [{ name: '0.344.0', status: 'inProgress', userFraction: 0.2, versionCodes: ['501'] }] },
 ];
-const rel = (extra = []) => ['release', '--dir', '/x', '--name', '0.344.0', '--fraction', '0.2', ...extra];
+const rel = (extra = []) => [
+    'release', '--dir', '/x', '--name', '0.344.0', '--tag', 'v0.344.0',
+    '--manifest', '/release/RELEASE_HASHES.txt', '--fraction', '0.2', ...extra,
+];
 const puts = (calls) => calls.filter((c) => c.method === 'PUT');
 const has = (calls, suffix) => calls.some((c) => c.url.endsWith(suffix));
 
@@ -87,6 +97,19 @@ test('release commits both tracks with staged payloads', async () => {
     assert.deepEqual(wear.body, { track: 'wear:production', releases: [{ name: '0.344.0', status: 'inProgress', userFraction: 0.2, versionCodes: ['501'] }] });
     assert.ok(has(h.calls, ':commit'));
     assert.ok(!h.calls.some((c) => c.method === 'DELETE'));
+    const uploads = h.calls.filter((c) => c.method === 'POST' && c.url.startsWith(`${U}/edits/E1/bundles`));
+    assert.deepEqual(uploads.map((call) => call.body), [Buffer.from('phone-aab'), Buffer.from('wear-aab')]);
+});
+
+test('release passes the external tag and manifest to the staged gate', async () => {
+    const h = harness({ tracks: existing() });
+    let received;
+    const original = h.io.check;
+    h.io.check = async (dir, options) => { received = { dir, options }; return original(); };
+    assert.equal(await main(rel(['--dry-run']), h.io), 0);
+    assert.deepEqual(received, {
+        dir: '/x', options: { tag: 'v0.344.0', manifestPath: '/release/RELEASE_HASHES.txt' },
+    });
 });
 
 test('release falls back to completed on wear when the fraction is rejected', async () => {
@@ -113,6 +136,14 @@ test('release refuses when staged validation fails', async () => {
     assert.equal(await main(rel(), h.io), 1);
     assert.match(h.err.join(''), /failed play-upload-check/);
     assert.ok(!h.calls.some((c) => c.url === `${P}/edits`));
+});
+
+test('release refuses a verified set for another tag before opening an edit', async () => {
+    const h = harness({ tracks: existing() });
+    h.io.check = async () => ({ code: 0, lines: [], tag: 'v0.343.1', uploads: [] });
+    assert.equal(await main(rel(), h.io), 1);
+    assert.match(h.err.join(''), /does not match v0\.344\.0/);
+    assert.ok(!h.calls.some((call) => call.url === `${P}/edits`));
 });
 
 test('raise changes the fraction on both tracks', async () => {
@@ -147,6 +178,7 @@ test('bad usage exits 2', async () => {
     const h = harness({ tracks: [] });
     assert.equal(await main(['release', '--name', '0.344.0'], h.io), 2);
     assert.equal(await main(['raise', '--name', '0.344.0', '--fraction', '1.5'], h.io), 2);
+    assert.equal(await main(['release', '--dir', '/x', '--name', '0.344.0', '--tag', 'v0.343.0', '--manifest', '/m', '--fraction', '0.2'], h.io), 2);
 });
 
 for (const [label, wearTracks] of [

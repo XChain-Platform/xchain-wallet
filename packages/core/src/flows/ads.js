@@ -283,6 +283,21 @@ export async function resolveAdsPayout({ settings, chainId, chainRegistry, sdk =
     const role = ADS_RECIPIENT_ROLE[ads.recipient];
     if (!isDonationAddressConfigured(descriptor, role)) return skip(ads, 'address-not-configured');
 
+    const decimals = nativeDecimalsFor(descriptor);
+    const dust = resolveDustThreshold(sdk) ?? dustThresholdForCoin(descriptor.coin);
+    const minimumRate = adsMinPlausibleRate(descriptor.coin, ads.currency);
+    if (minimumRate !== null && dust !== null) {
+        const largestCoinAmount = fiatToCoin(ads.queued, {
+            rate: minimumRate,
+            chainCoin: descriptor.coin,
+            fiatCurrency: ads.currency,
+        }, decimals);
+        const largestUnits = largestCoinAmount === null
+            ? null
+            : decimalToBaseUnits(largestCoinAmount, decimals);
+        if (largestUnits !== null && largestUnits < BigInt(dust)) return skip(ads, 'dust');
+    }
+
     let rate = null;
     try {
         rate = await rateLoader({ descriptor, currency: ads.currency, settings, signal });
@@ -290,12 +305,10 @@ export async function resolveAdsPayout({ settings, chainId, chainRegistry, sdk =
         rate = null;
     }
     if (!rate) return skip(ads, 'no-price');
-    const minimumRate = adsMinPlausibleRate(descriptor.coin, ads.currency);
     if (minimumRate === null || !(Number(rate.rate) >= minimumRate)) {
         return skip(ads, 'implausible-price');
     }
 
-    const decimals = nativeDecimalsFor(descriptor);
     const coinAmount = fiatToCoin(ads.queued, {
         ...rate,
         chainCoin: descriptor.coin,
@@ -303,7 +316,6 @@ export async function resolveAdsPayout({ settings, chainId, chainRegistry, sdk =
     }, decimals);
     const units = coinAmount === null ? null : decimalToBaseUnits(coinAmount, decimals);
     if (units === null || units <= 0n) return skip(ads, 'no-price');
-    const dust = resolveDustThreshold(sdk) ?? dustThresholdForCoin(descriptor.coin);
     // Null means the floor is unknown; an output that cannot be judged is not sent.
     if (dust === null || units < BigInt(dust)) return skip(ads, 'dust');
 

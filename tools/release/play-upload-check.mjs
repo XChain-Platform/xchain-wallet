@@ -8,14 +8,13 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
+import { checkProvenance } from './cws-upload.mjs';
 import { isInvokedDirectly } from './is-invoked-directly.mjs';
 
-const USAGE = 'Usage: node tools/release/play-upload-check.mjs <staged dir>\n';
+const USAGE = 'Usage: node tools/release/play-upload-check.mjs <staged dir> --tag <vX.Y.Z> --manifest <path>\n';
 const HELP = `${USAGE}
 Checks a staged Android release directory before the Play Console upload.
 It reads records/PROVENANCE.txt (a real tag, rehearsal: no) and expects exactly
@@ -26,19 +25,16 @@ Exits 0 when the set is ready, 1 with one "problem:" line each, 2 on bad usage.
 `;
 const DRAG_LIMIT = 10_000_000;
 
-async function streamedSha256(path) {
-    const hash = createHash('sha256');
-    for await (const chunk of createReadStream(path)) hash.update(chunk);
-    return hash.digest('hex');
-}
-
-export function judgeStaged({ provenance, files }) {
+export function judgeStaged({ provenance, files, tag: expectedTag = '' }) {
     const problems = [];
     if (provenance === null) return { ok: false, uploads: [], problems: ['records/PROVENANCE.txt is missing'] };
 
     const tag = /^tag:\s*(\S+)\s*$/m.exec(provenance)?.[1];
     const rehearsal = /^rehearsal:\s*(\S+)\s*$/m.exec(provenance)?.[1];
     if (!tag) problems.push('records/PROVENANCE.txt has no tag: line');
+    if (tag && expectedTag && tag !== expectedTag) {
+        problems.push(`records/PROVENANCE.txt describes ${tag}, not ${expectedTag}`);
+    }
     if (rehearsal !== 'no') problems.push('records/PROVENANCE.txt rehearsal: value is not no');
     if (!tag) return { ok: false, uploads: [], problems };
 
@@ -63,11 +59,47 @@ export function judgeStaged({ provenance, files }) {
     return { ok: problems.length === 0, uploads, problems };
 }
 
+export async function inspectStagedRelease(staged, {
+    tag,
+    manifestPath,
+    readDir = readdir,
+    readFile: read = readFile,
+    verifyArtifact = checkProvenance,
+} = {}) {
+    const names = await readDir(staged);
+    let provenance = null;
+    try {
+        provenance = await read(join(staged, 'records', 'PROVENANCE.txt'), 'utf8');
+    } catch {
+        provenance = null;
+    }
+    if (!tag) throw Object.assign(new Error('a caller-supplied tag is required'), { code: 2 });
+    if (!manifestPath) throw Object.assign(new Error('a caller-supplied manifest is required'), { code: 2 });
+    const result = judgeStaged({
+        provenance,
+        tag,
+        files: names.filter((name) => name.endsWith('.aab')).sort().map((name) => ({ name })),
+    });
+    if (!result.ok) return result;
+    const uploads = await Promise.all(result.uploads.map(async ({ name }) => {
+        const verified = await verifyArtifact({
+            zipPath: join(staged, name), manifestPath, tag, allowUnsigned: false,
+        });
+        return {
+            name,
+            bytes: verified.bytes,
+            byteLength: verified.bytes.length,
+            sha256: verified.sha256,
+            drag: verified.bytes.length > DRAG_LIMIT,
+        };
+    }));
+    return { ...result, tag, uploads };
+}
+
 export async function main(argv, {
     readDir = readdir,
     readFile: read = readFile,
-    stat: getStat = stat,
-    hashFile = streamedSha256,
+    verifyArtifact = checkProvenance,
     stdout = process.stdout,
     stderr = process.stderr,
 } = {}) {
@@ -75,35 +107,33 @@ export async function main(argv, {
         stdout.write(HELP);
         return 0;
     }
-    if (argv.length !== 1 || argv[0].startsWith('-')) {
+    if (argv.length !== 5 || argv[0].startsWith('-')
+        || argv[1] !== '--tag' || !argv[2] || argv[2].startsWith('-')
+        || argv[3] !== '--manifest' || !argv[4] || argv[4].startsWith('-')) {
         stderr.write(USAGE);
         return 2;
     }
 
     const staged = resolve(argv[0]);
+    const tag = argv[2];
+    const manifestPath = resolve(argv[4]);
     try {
-        const names = await readDir(staged);
-        let provenance = null;
-        try {
-            provenance = await read(join(staged, 'records', 'PROVENANCE.txt'), 'utf8');
-        } catch {
-            provenance = null;
-        }
-        const files = await Promise.all(names.filter((name) => name.endsWith('.aab')).sort().map(async (name) => {
-            const path = join(staged, name);
-            const [{ size: bytes }, sha256] = await Promise.all([getStat(path), hashFile(path)]);
-            return { name, bytes, sha256 };
-        }));
-        const result = judgeStaged({ provenance, files });
+        const result = await inspectStagedRelease(staged, {
+            tag, manifestPath, readDir, readFile: read, verifyArtifact,
+        });
         if (!result.ok) {
             for (const problem of result.problems) stdout.write(`problem: ${problem}\n`);
             return 1;
         }
         for (const upload of result.uploads) {
-            stdout.write(`${upload.drag ? 'drag' : 'upload'} ${upload.name} ${upload.bytes} sha256:${upload.sha256}\n`);
+            stdout.write(`${upload.drag ? 'drag' : 'upload'} ${upload.name} ${upload.byteLength} sha256:${upload.sha256}\n`);
         }
         return 0;
     } catch (error) {
+        if (error?.code === 1) {
+            stdout.write(`problem: ${error.message}\n`);
+            return 1;
+        }
         stderr.write(`error: ${error.message}\n`);
         return 2;
     }

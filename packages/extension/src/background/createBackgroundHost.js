@@ -1953,15 +1953,18 @@ export function createBackgroundHost(deps) {
             if (nameClaim) await ownSpends.release(nameClaim);
             throw err;
         }
-        const claimDeps = deps?.sdkRegistry
-            ? {
-                ...deps,
+        const claimDeps = {
+            ...deps,
+            claimSpend: (builtChain, builtSdk, psbtHex) => (
+                route.claim(builtChain, psbtOutpoints(builtSdk, psbtHex))
+            ),
+            ...(deps?.sdkRegistry ? {
                 sdkRegistry: claimingSdkRegistry(deps.sdkRegistry, {
                     onBuilt: (builtChain, builtSdk, psbtHex) => route.claim(builtChain, psbtOutpoints(builtSdk, psbtHex)),
                     onSent: (sentChain, txHex) => route.sent(sentChain, rawTxOutpoints(txHex), txidOfRaw(txHex)),
                 }),
-            }
-            : deps;
+            } : {}),
+        };
         let wentOut = false;
         try {
             const result = await run(claimDeps);
@@ -4785,7 +4788,7 @@ export function createBackgroundHost(deps) {
     });
 
     async function cpfpTx(req, {
-        vault, chainRegistry, sdkRegistry, signerPool,
+        vault, chainRegistry, sdkRegistry, signerPool, claimSpend,
     }) {
         const chainId = req?.chainId;
         const walletId = req?.walletId;
@@ -4935,12 +4938,16 @@ export function createBackgroundHost(deps) {
             if (typeof psbtHex !== 'string' || !psbtHex) return null;
             try { return sdk.wallet.decomposePsbt(psbtHex); } catch { return null; }
         };
-        const excludeOutpoints = pendingSpentOutpoints({
+        const heldOutpoints = [
+            ...await ownSpends.heldOutpoints(chainId),
+            ...await queuedOutpoints(chainId),
+        ].map(({ txid, vout }) => `${String(txid).toLowerCase()}:${Number(vout)}`);
+        const excludeOutpoints = [...new Set([...pendingSpentOutpoints({
             txHexes: livePending.flatMap((candidate) => [candidate.txHex, candidate.revealTxHex]),
             decomposed: livePending.flatMap((candidate) => [...new Set([
                 candidate.psbtHex, candidate.commitPsbtHex, candidate.revealPsbtHex,
             ])].map(decomposedOrNull)),
-        });
+        }), ...heldOutpoints])];
         const ancestors = [];
         if (pairCarrier && !commitIsParent && typeof record.commitTxid === 'string' && record.commitTxid) {
             const commit = decomposedOrNull(record.commitPsbtHex);
@@ -5036,6 +5043,8 @@ export function createBackgroundHost(deps) {
         });
         const child = sdk.wallet.decomposePsbt(childPsbtHex);
         assertCoreCpfpChildPsbt(child, plan);
+        if (typeof claimSpend !== 'function') throw new Error('tx.cpfp: spend claim is unavailable');
+        await claimSpend(chainId, sdk, childPsbtHex);
         const signingSource = typeof childSource.derivationPath === 'string' && childSource.derivationPath
             ? { path: childSource.derivationPath }
             : { addressId: childSource.id };
@@ -5053,6 +5062,7 @@ export function createBackgroundHost(deps) {
             || typeof signed?.txid !== 'string' || !signed.txid) {
             throw new Error('tx.cpfp: signer did not return a complete transaction');
         }
+        const adsCommit = await accrueOnlyAdsCommit(vault, chainRegistry, chainId, signed.txid);
         flows.assertSigningAllowed();
         await assertActiveSendNetwork({ chainId, vault, chainRegistry }, REVIEW_ACTION_AGAIN);
 
@@ -5072,6 +5082,7 @@ export function createBackgroundHost(deps) {
             txid: signed.txid,
             txHex: signed.txHex,
             parentTxid,
+            adsCommit,
         };
         await vault.pendingTxs.put(pending);
 
@@ -5098,6 +5109,7 @@ export function createBackgroundHost(deps) {
                     summary: 'Fee-paying child waiting to broadcast',
                     txid: signed.txid,
                     pendingTxId: pending.id,
+                    adsCommit,
                 });
                 if (err && typeof err === 'object') {
                     try { err.name = flows.BROADCAST_FAILED_TRANSIENT_NAME; } catch { /* keep immutable error */ }
@@ -5120,12 +5132,16 @@ export function createBackgroundHost(deps) {
                 txid: signed.txid,
                 pendingTxId: pending.id,
                 resumedClaim: true,
+                adsCommit,
             });
             const uncertain = new Error(`tx.cpfp: ${reason}`);
             uncertain.name = flows.BROADCAST_FAILED_TRANSIENT_NAME;
             throw uncertain;
         }
         const broadcastedAt = new Date().toISOString();
+        const deliveryEntry = { chainId, pendingTxId: pending.id, adsCommit };
+        const bookFirst = await flows.canBookQueuedDeliveryBeforeTerminal({ chainRegistry, adsCommit });
+        if (bookFirst) await bookLandedAds(vault, chainRegistry, deliveryEntry, { accrue: true });
         await settleOrJournalPatch(vault, walletId, pending.id, {
             status: 'broadcast',
             txid: childTxHash,
@@ -5133,6 +5149,7 @@ export function createBackgroundHost(deps) {
             error: null,
         });
         await flushOwedSettlements(vault);
+        if (!bookFirst) await bookLandedAds(vault, chainRegistry, deliveryEntry, { accrue: true });
         return {
             ...feeQuote,
             txid: childTxHash,
@@ -5614,7 +5631,9 @@ export function createBackgroundHost(deps) {
             } catch (err) {
                 if (!flows.isAlreadyOnNetworkRejection(err)) {
                     const failure = err?.message ? String(err.message) : String(err);
-                    await vault.pendingTxs.put({ ...revealPending, status: 'queued', error: failure });
+                    await settleRevealLegOrJournal(vault, walletId, pending.id, revealPending, {
+                        status: 'queued', error: failure,
+                    });
                     await queueReplacementBytes(vault, walletId, {
                         chainId,
                         signed: revealSigned,
@@ -5634,7 +5653,9 @@ export function createBackgroundHost(deps) {
                 : (revealBroadcast?.txid ?? revealBroadcast?.tx_hash ?? null);
             if (lowerHash(revealHash) !== lowerHash(revealSigned.txid)) {
                 const reason = 'rebuilt reveal broadcast txid did not match signed transaction';
-                await vault.pendingTxs.put({ ...revealPending, status: 'queued', error: reason });
+                await settleRevealLegOrJournal(vault, walletId, pending.id, revealPending, {
+                    status: 'queued', error: reason,
+                });
                 await queueReplacementBytes(vault, walletId, {
                     chainId,
                     signed: revealSigned,
@@ -5653,17 +5674,14 @@ export function createBackgroundHost(deps) {
         const broadcastedAt = new Date().toISOString();
         // The bytes are on the network: a refused vault write is journaled, never thrown,
         // so the replacement does not stay 'broadcasting' with nothing naming it.
-        await settleOrJournalPatch(vault, walletId, pending.id, {
-            status: 'broadcast',
-            txid: replacementTxHash,
-            ...(revealSigned ? {
-                txHex: revealSigned.txHex,
-                commitLanded: true,
-                commitTxid: signed.txid,
-            } : {}),
-            broadcastAt: broadcastedAt,
-            error: null,
-        });
+        const landedPatch = {
+            status: 'broadcast', txid: replacementTxHash, broadcastAt: broadcastedAt, error: null,
+        };
+        if (revealSigned) {
+            await settleRevealLegOrJournal(vault, walletId, pending.id, pending, landedPatch);
+        } else {
+            await settleOrJournalPatch(vault, walletId, pending.id, landedPatch);
+        }
         await settleReplacedOriginal(
             vault,
             { pendingTxId: pending.id, rbfReplacesPendingTxId: conflictRecord.id },
@@ -5725,11 +5743,46 @@ export function createBackgroundHost(deps) {
             mainnet: counted, reservationId: null, bookingKey: txid,
         };
     }
+    async function accrueOnlyAdsCommit(vault, chainRegistry, chainId, txid) {
+        let counted = false;
+        try {
+            counted = await flows.isAdsCountedSend({
+                settings: await vault.settings.get(), descriptor: chainRegistry?.get?.(chainId),
+            });
+        } catch { /* unreadable settings count nothing */ }
+        return {
+            chainId, donationIncluded: false, donatedFiat: null, currency: null,
+            mainnet: counted, reservationId: null, bookingKey: String(txid).toLowerCase(),
+        };
+    }
     // Write a patch to a PendingTx this route stamped, owing it through the journal when the vault refuses.
     async function settleOrJournalPatch(vault, walletId, pendingTxId, patch) {
         if (await settleQueuedPendingTx(vault, { pendingTxId }, patch) === 'unreachable') {
             recordOwedSettlement(walletId, pendingTxId, 'patch', patch);
         }
+    }
+    // Promote a replacement reveal from bytes already held by its PendingTx.
+    // An unreachable vault gets only identity and status in the journal.
+    async function settleRevealLegOrJournal(vault, walletId, pendingTxId, revealPending, patch) {
+        const reveal = {
+            txid: revealPending.txid,
+            commitTxid: revealPending.commitTxid,
+        };
+        const fullPatch = {
+            ...patch,
+            txHex: revealPending.txHex,
+            txid: reveal.txid,
+            commitLanded: true,
+            commitTxid: reveal.commitTxid,
+        };
+        if (await settleQueuedPendingTx(vault, { pendingTxId }, fullPatch) !== 'unreachable') return;
+        recordOwedSettlement(walletId, pendingTxId, 'reveal', reveal, { persist: false });
+        recordOwedSettlement(walletId, pendingTxId, 'patch', {
+            ...patch,
+            txid: reveal.txid,
+            commitLanded: true,
+            commitTxid: reveal.commitTxid,
+        });
     }
     // Keep a fee-bump replacement whose broadcast ended uncertain live as 'queued' and queue its
     // signed bytes. The entry names the original, which stays 'broadcast' until a later delivery
@@ -6630,6 +6683,13 @@ export function createBackgroundHost(deps) {
             waitForCommit: async () => {},
             persistPending,
             patchPending,
+            onLegAccepted: async ({ phase }) => {
+                const txid = phase === 'commit' ? commitTxid : revealTxid;
+                const adsCommit = await accrueOnlyAdsCommit(
+                    vault, chainRegistry, bundle.chainId, txid,
+                );
+                await bookLandedAds(vault, chainRegistry, { adsCommit }, { accrue: true });
+            },
         });
     });
 

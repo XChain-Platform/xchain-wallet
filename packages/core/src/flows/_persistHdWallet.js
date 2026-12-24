@@ -73,7 +73,7 @@ async function existingWalletNameFor(vault, derived, seedKeys) {
     return (account ? await vault.wallets.get(account.walletId) : null)?.name || 'another wallet';
 }
 
-function sameHdAddress(existing, candidate) {
+export function sameHdAddress(existing, candidate) {
     return existing.source === 'hd'
         && existing.address === candidate.address
         && existing.chain === candidate.chain

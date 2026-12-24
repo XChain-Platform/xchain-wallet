@@ -366,6 +366,15 @@ async function removeCustomChainNow({ vault, chainRegistry, chainId, sdkRegistry
             `removeCustomChain: "${chainId}" still holds addresses in a wallet account, so it can't be removed. Its funds stay reachable while the network is installed.`,
         );
     }
+    // A stale saved row can share the id of a bundled chain. Remove only the
+    // unreachable row because the bundled descriptor and its settings remain live.
+    if (persistedRemoved && live && !live.isUserAdded) {
+        const persisted = { ...settings, customChains: next };
+        await writeSettings(vault, persisted);
+        dropCachedSdk(sdkRegistry, chainId);
+        refreshEndpointOverrides(sdkRegistry, persisted);
+        return { removed: true };
+    }
     let persisted = settings;
     if (persistedRemoved) {
         persisted = withoutEndpointOverride({ ...settings, customChains: next }, chainId);
