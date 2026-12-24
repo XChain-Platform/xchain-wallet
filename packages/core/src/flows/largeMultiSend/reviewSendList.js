@@ -15,7 +15,7 @@ function readableBalance(value) {
 export function reviewSendList(parsed, {
     balances = {},
     nativeTick = '',
-    fee = null,
+    coinNeeded = null,
 } = {}) {
     const rows = Array.isArray(parsed?.rows) ? parsed.rows : [];
     const invalid = Array.isArray(parsed?.invalid) ? parsed.invalid : [];
@@ -31,9 +31,9 @@ export function reviewSendList(parsed, {
             over: compareDecimalStrings(total, balance) === 1,
         };
     });
-    const feeLine = fee === null ? null : (() => {
+    const feeLine = coinNeeded === null ? null : (() => {
         const balance = readableBalance(balances?.[nativeTick]);
-        const required = sumDecimalStrings([fee, totals[nativeTick]]);
+        const required = sumDecimalStrings([coinNeeded, totals[nativeTick]]);
         return {
             tick: nativeTick,
             required,

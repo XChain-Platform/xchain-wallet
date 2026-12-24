@@ -163,8 +163,11 @@ describe('large multi-send batch planning', () => {
             totalParts: payloadSizes.length,
         }, rate, lane, multipartPairSizes(BTC));
         const expectedOutputs = multipart.outputs.slice(1);
-        const expectedBatchFees = expectedOutputs.map((output) => output - 2 * lane.outputFloor);
-        const expectedFundingFee = Math.ceil(1.25 * rate * (192 + 34 * expectedOutputs.length));
+        // Count only the reveal's change output as sure to come back from a batch.
+        const expectedBatchFees = expectedOutputs.map((output) => output - lane.outputFloor);
+        const expectedFundingFee = Math.ceil(
+            1.25 * rate * (10 + 5 * 69 + 43 * expectedOutputs.length + 43),
+        );
 
         expect(quote.outputs).toEqual(expectedOutputs);
         expect(quote.batchFees).toEqual(expectedBatchFees);
@@ -189,14 +192,21 @@ describe('large multi-send batch planning', () => {
             compiledPayloadByteLen(batch.actionString, null, null)
         ));
         const pairVsizes = compiled.map((bytes) => sizes.standardPairBytes(bytes));
-        const expectedBatchFees = pairVsizes.map((vsize) => (
+        const expectedPairFees = pairVsizes.map((vsize) => (
             Math.max(Math.ceil(1.25 * rate * vsize), lane.outputFloor)
         ));
-        const expectedOutputs = expectedBatchFees.map((fee, index) => (
+        const expectedOutputs = expectedPairFees.map((fee, index) => (
             fee + (Math.ceil(compiled[index] / 476) + 1) * lane.outputFloor
         ));
-        const fundingVsize = 192 + 34 * expectedOutputs.length;
-        const fundingFee = Math.ceil(1.25 * rate * fundingVsize);
+        // Price a 180-byte input and 43-byte change slots, 50 bytes over the signed pair,
+        // and floor the commit fee and the reveal fee one by one, as the encoder does.
+        const expectedBatchFees = pairVsizes.map((vsize, index) => {
+            const commit = 10 + 180 + 32 * Math.ceil((compiled[index] + 4) / 476) + 43;
+            return Math.max(Math.ceil(1.25 * rate * commit), 100_000)
+                + Math.max(Math.ceil(1.25 * rate * (vsize + 50 - commit)), 100_000);
+        });
+        const fundingVsize = 10 + 5 * 180 + 43 * expectedOutputs.length + 43;
+        const fundingFee = Math.max(Math.ceil(1.25 * rate * fundingVsize), 100_000);
 
         expect(quote.batchFees).toEqual(expectedBatchFees);
         expect(quote.outputs).toEqual(expectedOutputs);

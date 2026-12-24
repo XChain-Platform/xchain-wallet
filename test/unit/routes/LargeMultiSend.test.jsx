@@ -57,7 +57,7 @@ function host({
     jobs = [],
     statuses = {},
     startStatus = null,
-    estimate = { transactions: 3, fee: 1_000 },
+    estimate = { transactions: 3, fee: 1_000, coinNeeded: 2_000 },
 } = {}) {
     const messaging = {
         largeMultiSendList: vi.fn().mockResolvedValue({ jobs }),
@@ -138,6 +138,30 @@ describe('LargeMultiSend upload and review', () => {
         await uploadCsv(`${ALICE},2`);
 
         expect(screen.getByText('2 of 1 available')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    });
+
+    it.each([
+        ['covers the fee but not the coin the job locks up', '0.00001999', false],
+        ['covers all the coin the job needs', '0.00002', true],
+    ])('shows the fee and gates Continue when the balance %s', async (_name, balance, enabled) => {
+        const messaging = host();
+        mount(messaging, { balances: { XCHAIN: '10', BTC: balance } });
+        await uploadCsv(`${ALICE},2`);
+
+        expect(await screen.findByText('0.00001 BTC')).toBeInTheDocument();
+        const button = screen.getByRole('button', { name: 'Continue' });
+        if (enabled) expect(button).toBeEnabled();
+        else expect(button).toBeDisabled();
+    });
+
+    it('keeps Continue disabled when the estimate does not say how much coin is needed', async () => {
+        mount(host({ estimate: { transactions: 3, fee: 1_000 } }), {
+            balances: { XCHAIN: '10', BTC: '10' },
+        });
+        await uploadCsv(`${ALICE},2`);
+
+        expect(await screen.findByText('0.00001 BTC')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
     });
 });
@@ -305,7 +329,8 @@ describe('LargeMultiSend confirmation and progress', () => {
         transactions,
         fee,
     ) => {
-        const messaging = host({ estimate: { transactions, fee: Number(fee) * 100_000_000 } });
+        const feeUnits = Math.round(Number(fee) * 100_000_000);
+        const messaging = host({ estimate: { transactions, fee: feeUnits, coinNeeded: 2 * feeUnits } });
         mount(messaging, {
             chainId,
             from: launchAddress(chainId, 20_000),

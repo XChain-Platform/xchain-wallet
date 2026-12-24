@@ -58,11 +58,11 @@ describe('reviewSendList', () => {
         ]);
     });
 
-    it('blocks when the fee exceeds the native balance', () => {
+    it('blocks when the coin needed exceeds the native balance', () => {
         const review = reviewSendList(parsed({ totals: { TOKEN: '4' } }), {
             balances: { TOKEN: '4', XCH: '0.99' },
             nativeTick: 'XCH',
-            fee: '1',
+            coinNeeded: '1',
         });
 
         expect(review.feeLine).toEqual({
@@ -74,22 +74,22 @@ describe('reviewSendList', () => {
         expect(review.canContinue).toBe(false);
     });
 
-    it('leaves the fee line null when no fee is available', () => {
+    it('leaves the fee line null when no coin figure is available', () => {
         const review = reviewSendList(parsed(), {
             balances: { XCH: '1' },
             nativeTick: 'XCH',
-            fee: null,
+            coinNeeded: null,
         });
 
         expect(review.feeLine).toBeNull();
         expect(review.canContinue).toBe(true);
     });
 
-    it('adds a native-coin send to the fee requirement exactly', () => {
+    it('adds a native-coin send to the coin requirement exactly', () => {
         const review = reviewSendList(parsed({ totals: { XCH: '9007199254740993.01' } }), {
             balances: { XCH: '9007199254740993.01000002' },
             nativeTick: 'XCH',
-            fee: '0.00000002',
+            coinNeeded: '0.00000002',
         });
 
         expect(review.feeLine).toEqual({

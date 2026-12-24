@@ -22,6 +22,7 @@ import { assertSelfFundingBuild, assertSpendBound } from '../buildGuards/ownSpen
 import { resolveDustThreshold } from '../../sdk/nativeFeePreflight.js';
 import { assertSignerCanRunJob, assertSignerCanSignCommit } from './signerLane.js';
 import { commitAdsStep, releaseAdsBookingScopes } from '../ads.js';
+import { MAX_FUNDING_OUTPUTS } from './jobCost.js';
 import {
     abortError,
     assertNotAborted,
@@ -32,7 +33,6 @@ import {
     withPacedEncoder,
 } from './encoderPacing.js';
 
-const MAX_FUNDING_OUTPUTS = 24;
 const TXID = /^[0-9a-f]{64}$/i;
 const CONFIRMATION_POLL_MS = 15_000;
 // Allow one 8,000-leg block four times the measured 45-minute 2,000-leg bound,

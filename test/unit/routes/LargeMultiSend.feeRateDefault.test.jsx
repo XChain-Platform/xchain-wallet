@@ -24,7 +24,7 @@ const DOGE = Object.freeze({
 function host({ quote = null, fees = undefined } = {}) {
     return {
         largeMultiSendList: vi.fn().mockResolvedValue({ jobs: [] }),
-        largeMultiSendEstimate: vi.fn().mockResolvedValue({ transactions: 3, fee: 1_000 }),
+        largeMultiSendEstimate: vi.fn().mockResolvedValue({ transactions: 3, fee: 1_000, coinNeeded: 2_000 }),
         largeMultiSendStart: vi.fn().mockResolvedValue({ jobId: 'job-new' }),
         largeMultiSendStatus: vi.fn().mockResolvedValue({
             state: 'running',

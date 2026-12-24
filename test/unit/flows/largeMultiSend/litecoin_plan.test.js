@@ -14,6 +14,7 @@ import {
     planBatches,
 } from '../../../../packages/core/src/flows/largeMultiSend/planBatches.js';
 import { sendBatchCapacity } from '../../../../packages/core/src/flows/sendBatchCapacity.js';
+import { multipartPairSizes } from '../../../../packages/core/src/flows/uploadMethod.js';
 
 const require = createRequire(import.meta.url);
 const { XChainSDK } = require('xchain-sdk');
@@ -96,13 +97,23 @@ describe('large multi-send planning on litecoin', () => {
     });
 });
 
+// Price the carrier fees one batch is funded with, before its dust floors.
+function fundedFee(plan, index, dust) {
+    const sizes = multipartPairSizes(registry.get(plan.chain));
+    const bytes = compiledPayloadByteLen(plan.batches[index].actionString, null, null);
+    return plan.carrier === 'envelope'
+        ? Math.max(Math.ceil(1.25 * FEE_RATE * sizes.envelopePairVbytes(bytes)), 2 * dust)
+        : Math.max(Math.ceil(1.25 * FEE_RATE * sizes.standardPairBytes(bytes)), dust);
+}
+
 describe('large multi-send fee quote on litecoin', () => {
     it.each(LITECOIN)('funds each %s envelope batch with three dust floors of 5,460', (chainId) => {
         const plan = envelopePlan(chainId, recipients(300, chainId));
         const quote = estimateJobFee(plan, FEE_RATE);
 
         expect(plan.batches).toHaveLength(1);
-        expect(quote.outputs[0] - quote.batchFees[0]).toBe(3 * LTC_DUST);
+        expect(quote.outputs[0] - fundedFee(plan, 0, LTC_DUST)).toBe(3 * LTC_DUST);
+        expect(quote.outputs[0] - quote.batchFees[0]).toBe(2 * LTC_DUST);
         expect(quote.outputs[0]).toBeGreaterThanOrEqual(21_840);
         expect(quote.transactions).toBe(3);
     });
@@ -114,7 +125,7 @@ describe('large multi-send fee quote on litecoin', () => {
         const onBitcoin = estimateJobFee(bitcoinPlan, FEE_RATE);
         const onLitecoin = estimateJobFee(litecoinPlan, FEE_RATE);
 
-        expect(onBitcoin.outputs[0] - onBitcoin.batchFees[0]).toBe(2 * BTC_DUST);
+        expect(onBitcoin.outputs[0] - fundedFee(bitcoinPlan, 0, BTC_DUST)).toBe(2 * BTC_DUST);
         expect(onLitecoin.outputs[0]).toBeGreaterThan(onBitcoin.outputs[0]);
     });
 
@@ -127,7 +138,7 @@ describe('large multi-send fee quote on litecoin', () => {
 
         plan.batches.forEach((batch, index) => {
             const chunks = Math.ceil(compiledPayloadByteLen(batch.actionString, null, null) / 476);
-            expect(quote.outputs[index] - quote.batchFees[index]).toBe((chunks + 1) * LTC_DUST);
+            expect(quote.outputs[index] - fundedFee(plan, index, LTC_DUST)).toBe((chunks + 1) * LTC_DUST);
         });
     });
 });

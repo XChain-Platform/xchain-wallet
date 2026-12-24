@@ -703,7 +703,7 @@ export async function liveRuntime({ network, storedJob = null }, dependencies = 
                 });
             } else {
                 const quote = estimateJobFee(plan, 2);
-                const required = BigInt(quote.fundingTotal + quote.fee);
+                const required = BigInt(quote.coinNeeded);
                 const available = (await sdk.getUTXOs(address)).reduce((sum, utxo) => (
                     sum + BigInt(utxo.value ?? utxo.satoshis ?? 0)
                 ), 0n);

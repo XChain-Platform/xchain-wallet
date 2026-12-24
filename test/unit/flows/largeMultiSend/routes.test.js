@@ -180,11 +180,11 @@ describe('large multi-send host routes', () => {
     });
 
     it.each([
-        ['bitcoin-mainnet', '1', 'software', 'bc1q'.padEnd(42, 'q'), 5, 232_176],
-        ['bitcoin-mainnet', '100', 'software', 'bc1q'.padEnd(42, 'q'), 5, 242_448],
-        ['bitcoin-mainnet', '100', 'ledger', 'bc1q'.padEnd(42, 'q'), 191, 1_458_425],
-        ['dogecoin-mainnet', '1', 'software', 'D'.padEnd(34, 'o'), 151, 75_003_428],
-        ['dogecoin-mainnet', '100', 'software', 'D'.padEnd(34, 'o'), 159, 79_003_598],
+        ['bitcoin-mainnet', '1', 'software', 'bc1q'.padEnd(42, 'q'), 5, 233_548],
+        ['bitcoin-mainnet', '100', 'software', 'bc1q'.padEnd(42, 'q'), 5, 243_820],
+        ['bitcoin-mainnet', '100', 'ledger', 'bc1q'.padEnd(42, 'q'), 194, 1_463_187],
+        ['dogecoin-mainnet', '1', 'software', 'D'.padEnd(34, 'o'), 154, 82_900_000],
+        ['dogecoin-mainnet', '100', 'software', 'D'.padEnd(34, 'o'), 162, 87_300_000],
     ])('quotes the %s launch plan at amount %s for a %s signer', (
         chainId,
         amount,

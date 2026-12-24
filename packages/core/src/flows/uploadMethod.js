@@ -204,8 +204,8 @@ function opReturnTxBytes(compiledBytes, shape) {
     return shape.overhead + shape.input + (8 + compactSizeLen(script) + script) + shape.change;
 }
 
-/** Commit plus reveal of the P2SH chunk lane (Standard above 80 bytes). */
-function standardPairBytes(compiledBytes, shape) {
+/** Size the commit and the reveal of the P2SH chunk lane (Standard above 80 bytes). */
+export function standardPairParts(compiledBytes, shape) {
     const chunks = pieces(compiledBytes + MAGIC_BYTES, CHUNK_DATA_BYTES);
     const commit = shape.overhead + shape.input + chunks.length * P2SH_OUTPUT_BYTES + shape.change;
     let revealInputs = 0;
@@ -216,6 +216,11 @@ function standardPairBytes(compiledBytes, shape) {
         revealInputs += 40 + (scriptSig < 253 ? 1 : 3) + scriptSig + 8;
     }
     const reveal = 10 + revealInputs + MARKER_OUTPUT_BYTES + shape.change;
+    return { commit, reveal };
+}
+
+function standardPairBytes(compiledBytes, shape) {
+    const { commit, reveal } = standardPairParts(compiledBytes, shape);
     return commit + reveal;
 }
 

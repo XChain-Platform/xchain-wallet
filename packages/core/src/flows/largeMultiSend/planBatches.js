@@ -11,16 +11,23 @@ import { legsThatFit } from '../sendBatchCapacity.js';
 import { buildSendParams } from '../sendLegs.js';
 import { multipartPairSizes } from '../uploadMethod.js';
 import { variadicActionString } from '../variadicActionSize.js';
+import { dustThresholdForCoin } from '../../sdk/nativeFeePreflight.js';
+import {
+    batchCost,
+    fundingWaveFees,
+    isSingleTransaction,
+    legacySourceVbytes,
+} from './jobCost.js';
 
 const textEncoder = new TextEncoder();
-const FUNDING_TX_BASE_VBYTES = 192;
-const FUNDING_OUTPUT_VBYTES = 34;
-const STANDARD_CHUNK_BYTES = 476;
-const FEE_MARGIN = 1.25;
 
 function chainIdOf(chain) {
     if (typeof chain === 'string') return chain.trim();
     return typeof chain?.id === 'string' ? chain.id.trim() : '';
+}
+
+function sumOf(values) {
+    return values.reduce((sum, value) => sum + value, 0);
 }
 
 function rowLeg(row, index) {
@@ -90,36 +97,30 @@ export function planBatches({ rows, chain, from, capacity } = {}) {
     };
 }
 
-function floorCount(compiledBytes, lane) {
-    if (lane.type === 'standard') return Math.ceil(compiledBytes / STANDARD_CHUNK_BYTES) + 1;
-    return 2 + (lane.revealPad ? 1 : 0);
-}
-
-function quoteBatches(plan, rate, descriptor) {
-    const sizes = multipartPairSizes(descriptor);
+function quoteBatches(plan, compiledBytes, rate, descriptor) {
+    const pair = multipartPairSizes(descriptor);
+    const legacyVbytes = legacySourceVbytes(plan.from, descriptor);
+    const sizes = {
+        envelopePairVbytes: (bytes) => pair.envelopePairVbytes(bytes) + legacyVbytes,
+        standardPairBytes: (bytes) => pair.standardPairBytes(bytes) + legacyVbytes,
+    };
     const lanes = multipartQuoteLanes({ descriptor });
     const lane = plan.carrier === 'envelope' ? lanes.envelope : lanes.standard;
-    const compiledBytes = plan.batches.map(({ actionString }) => (
-        compiledPayloadByteLen(actionString, null, null)
-    ));
     const multipart = quoteMultipartFile({
         parts: compiledBytes.map((byteLength) => ({ byteLength })),
         totalParts: compiledBytes.length,
     }, rate, lane, sizes);
-    const outputs = multipart.outputs.slice(1);
-    const batchFees = outputs.map((output, index) => (
-        output - floorCount(compiledBytes[index], lane) * lane.outputFloor
-    ));
-    return { outputs, batchFees };
+    return { outputs: multipart.outputs.slice(1), lane };
 }
 
 /**
- * Estimate carrier fees and the fan-out funding transaction for a plan.
+ * Bound what a plan spends across its funding, commits and reveals. `coinNeeded`
+ * adds the carrier value a reveal later returns, since funding comes first.
  *
  * @param {ReturnType<typeof planBatches>} plan
  * @param {number} feeRate smallest units per vbyte, or per raw byte on Dogecoin
  * @returns {{parts: number, transactions: number, outputs: number[], fundingTotal: number,
- *   fee: number, fundingFee: number, batchFees: number[]}}
+ *   fee: number, fundingFee: number, batchFees: number[], coinNeeded: number}}
  */
 export function estimateJobFee(plan, feeRate) {
     if (!plan || !Array.isArray(plan.batches) || plan.batches.length === 0) {
@@ -135,17 +136,34 @@ export function estimateJobFee(plan, feeRate) {
     const descriptor = defaultRegistry().get(chainIdOf(plan.chain));
     if (!descriptor) throw new TypeError('estimateJobFee: plan.chain is not registered');
 
-    const { outputs, batchFees } = quoteBatches(plan, rate, descriptor);
-    const fundingTotal = outputs.reduce((sum, value) => sum + value, 0);
-    const fundingVbytes = FUNDING_TX_BASE_VBYTES + FUNDING_OUTPUT_VBYTES * outputs.length;
-    const fundingFee = Math.ceil(FEE_MARGIN * rate * fundingVbytes);
+    const { carrier, from } = plan;
+    const compiledBytes = plan.batches.map(({ actionString }) => (
+        compiledPayloadByteLen(actionString, null, null)
+    ));
+    const { outputs, lane } = quoteBatches(plan, compiledBytes, rate, descriptor);
+    const { outputFloor } = lane;
+    const priced = { from, descriptor, rate, feeFloor: dustThresholdForCoin(descriptor.coin) };
+    const batchFees = compiledBytes.map((bytes, index) => batchCost({
+        ...priced,
+        carrier,
+        compiledBytes: bytes,
+        output: outputs[index],
+        outputFloor,
+        returned: outputFloor * (lane.revealPad ? 2 : 1),
+    }));
+    const waveFees = fundingWaveFees({ ...priced, batchCount: outputs.length });
+    const fundingTotal = sumOf(outputs);
+    const fundingFee = sumOf(waveFees);
+    const carriers = compiledBytes.map((bytes) => (isSingleTransaction(carrier, bytes) ? 1 : 2));
     return {
         parts: outputs.length,
-        transactions: 1 + 2 * outputs.length,
+        transactions: waveFees.length + sumOf(carriers),
         outputs,
         fundingTotal,
-        fee: batchFees.reduce((sum, value) => sum + value, fundingFee),
+        fee: fundingFee + sumOf(batchFees),
         fundingFee,
         batchFees,
+        // Keep one output floor over, so the last funding change is never lost to the fee.
+        coinNeeded: fundingTotal + fundingFee + outputFloor,
     };
 }

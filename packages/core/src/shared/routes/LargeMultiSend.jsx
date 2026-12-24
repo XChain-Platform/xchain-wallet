@@ -526,11 +526,15 @@ export function LargeMultiSend({
     const estimatedFee = configuration && estimate
         ? formatNativeBaseUnits(BigInt(estimate.fee), configuration.chainId)
         : '0';
+    // Gate on all the coin the job locks up, which is more than the fee it spends.
+    const coinNeeded = configuration && estimate
+        ? formatNativeBaseUnits(estimate.coinNeeded, configuration.chainId)
+        : null;
     const review = useMemo(() => (parsed && configuration ? reviewSendList(parsed, {
         balances: configuration.balances,
         nativeTick: configuration.nativeTick,
-        fee: estimatedFee,
-    }) : null), [configuration, estimatedFee, parsed]);
+        coinNeeded,
+    }) : null), [coinNeeded, configuration, parsed]);
     const summary = useMemo(() => (parsed && configuration ? jobConfirmSummary({
         rows: parsed.rows,
         from: configuration.from,
@@ -679,7 +683,7 @@ export function LargeMultiSend({
                             <Button
                                 type="button"
                                 icon={<Icon.ArrowRightIcon />}
-                                disabled={!estimate || !review.canContinue || !feeRateValid}
+                                disabled={coinNeeded === null || !review.canContinue || !feeRateValid}
                                 onClick={() => {
                                     feeRateSettledRef.current = true;
                                     setConfirmOpen(true);
