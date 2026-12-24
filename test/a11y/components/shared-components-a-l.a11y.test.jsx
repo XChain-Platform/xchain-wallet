@@ -234,7 +234,7 @@ const fixtures = [
             <AddressDiscoveryNotice />
         </MessagingContext.Provider>
     ), () => screen.findByTestId('address-discovery-status')],
-    ['AdsNotice', () => <AdsNotice onContinue={noop} />],
+    ['AdsNotice', () => withMessaging(<AdsNotice onContinue={noop} />)],
     // Wide Home's allocation donut and legend (G115).
     ['AllocationCard', () => (
         <AllocationCard

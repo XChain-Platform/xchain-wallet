@@ -20,18 +20,9 @@ import { useEffect, useId, useState } from 'react';
 import { Icon, Input, Notice, Select } from '@xchain-wallet/core/ui';
 import { useSettings } from '../../hooks/useSettings.js';
 import { formatFiatAmount } from '../../utils/fiatAmountFormat.js';
-import {
-    ADS_PER_TRANSACTION_MAX,
-    ADS_PER_TRANSACTION_OPTIONS,
-    ADS_RECIPIENTS,
-    ADS_DEFAULT_SEND_AT,
-    ADS_SEND_AT_MAX,
-    ADS_SEND_AT_MIN,
-    ADS_SEND_AT_OPTIONS,
-    isAdsPerTransaction,
-    isAdsSendAt,
-} from '../../../schemas/settings.js';
-import { adsSettingsOf } from '../../../flows/ads.js';
+import { ADS_RECIPIENTS } from '../../../schemas/settings.js';
+import { adsAmountsFor, isAdsPerTransaction, isAdsSendAt } from '../../../schemas/adsAmounts.js';
+import { adsSettingsInForce, adsSettingsOf } from '../../../flows/ads.js';
 import { compareDecimalStrings } from '../../utils/amountFormat.js';
 import { donationRecipientLabel } from '../../utils/adsDonationLine.js';
 import { t } from '../../../i18n/index.js';
@@ -56,15 +47,6 @@ const adsRecipientLabel = (recipient) => donationRecipientLabel(recipient) || do
 // "None" and "Custom" read as everywhere else in the wallet.
 const noneLabel = () => t('send.advanced.none');
 const customLabel = () => t('ui.feeSelector.custom');
-
-// The currency the page shows and writes: the queue's own, except while
-// nothing is queued or donated, when it follows the display currency (the
-// engine adopts it on the next send for the same reason).
-function pageCurrency(settings) {
-    const ads = adsSettingsOf(settings);
-    const empty = compareDecimalStrings(ads.queued, '0') === 0 && compareDecimalStrings(ads.donated, '0') === 0;
-    return empty && settings?.fiatCurrency ? settings.fiatCurrency : ads.currency;
-}
 
 /** An amount in the page's currency, always two decimals ("$5.00"). */
 function money(value, currency) {
@@ -102,9 +84,19 @@ export function normalizeAdsAmount(raw) {
     return frac ? `${whole}.${frac}` : whole;
 }
 
-/** The patch that saves one donation field, carrying the currency it is in. */
+/**
+ * The patch that saves one donation field, carrying the currency it is in. When
+ * that differs from the stored currency, the other amount goes along if it
+ * differs too, so it is never left as another currency's number.
+ */
 function adsPatch(settings, fields) {
-    return { ads: { ...fields, currency: pageCurrency(settings) } };
+    const stored = adsSettingsOf(settings);
+    const shown = adsSettingsInForce(settings);
+    const amounts = {};
+    for (const key of ['perTransaction', 'sendAt']) {
+        if (shown[key] !== stored[key]) amounts[key] = shown[key];
+    }
+    return { ads: { ...amounts, ...fields, currency: shown.currency } };
 }
 
 /**
@@ -113,8 +105,8 @@ function adsPatch(settings, fields) {
  */
 function AmountRow({ row, leading, settings, update }) {
     const { field, presets, isValid, errorText, presetText } = row.amount;
-    const ads = adsSettingsOf(settings);
-    const currency = pageCurrency(settings);
+    const ads = adsSettingsInForce(settings);
+    const { currency } = ads;
     const stored = ads[field];
     const storedIsPreset = presets.includes(stored);
     const [customOpen, setCustomOpen] = useState(!storedIsPreset);
@@ -143,11 +135,11 @@ function AmountRow({ row, leading, settings, update }) {
     };
     const commitDraft = async () => {
         const value = normalizeAdsAmount(draft);
-        if (value === null || !isValid(value)) {
+        if (value === stored) { setError(null); return; }
+        if (value === null || !isValid(value, currency)) {
             setError(errorText);
             return;
         }
-        if (value === stored) { setError(null); return; }
         await save(value);
     };
 
@@ -250,8 +242,9 @@ export function AdsSection() {
     if (error) return <SettingsLoadError error={error} />;
     if (!settings) return <Status text={t('common.settingsUnavailable')} tone="error" />;
 
-    const ads = adsSettingsOf(settings);
-    const currency = pageCurrency(settings);
+    const ads = adsSettingsInForce(settings);
+    const { currency } = ads;
+    const amounts = adsAmountsFor(currency);
     const on = compareDecimalStrings(ads.perTransaction, '0') === 1;
     const recipient = adsRecipientLabel(ads.recipient);
 
@@ -264,9 +257,9 @@ export function AdsSection() {
             icon: Icon.CoinsIcon,
             amount: {
                 field: 'perTransaction',
-                presets: ADS_PER_TRANSACTION_OPTIONS,
+                presets: amounts.perTransactionOptions,
                 isValid: isAdsPerTransaction,
-                errorText: t('settings.ads.customPerTransactionError', { max: money(ADS_PER_TRANSACTION_MAX, currency) }),
+                errorText: t('settings.ads.customPerTransactionError', { max: money(amounts.perTransactionMax, currency) }),
                 presetText: (value, cur) => (value === '0' ? noneLabel() : presetLabel(value, cur)),
             },
             control: { kind: 'custom', Component: AmountRow },
@@ -275,15 +268,14 @@ export function AdsSection() {
             id: 'ads-send-at',
             title: t('settings.ads.sendAt'),
             line: t('settings.ads.sendAtLine'),
-            help: t('settings.help.ads.sendAt', { sendAt: money(ADS_DEFAULT_SEND_AT, currency) }),
+            help: t('settings.help.ads.sendAt', { sendAt: money(amounts.sendAt, currency) }),
             icon: Icon.TargetIcon,
             amount: {
                 field: 'sendAt',
-                presets: ADS_SEND_AT_OPTIONS,
+                presets: amounts.sendAtOptions,
                 isValid: isAdsSendAt,
                 errorText: t('settings.ads.customSendAtError', {
-                    min: money(ADS_SEND_AT_MIN, currency),
-                    max: money(ADS_SEND_AT_MAX, currency),
+                    min: money(amounts.sendAtMin, currency), max: money(amounts.sendAtMax, currency),
                 }),
                 presetText: presetLabel,
             },
@@ -312,14 +304,14 @@ export function AdsSection() {
             title: t('settings.ads.queued'),
             line: t('settings.ads.queuedLine', { sendAt: money(ads.sendAt, currency) }),
             icon: Icon.InboxIcon,
-            control: { kind: 'static', value: (st) => money(adsSettingsOf(st).queued, pageCurrency(st)) },
+            control: { kind: 'static', value: () => money(ads.queued, currency) },
         },
         {
             id: 'ads-donated',
             title: t('settings.ads.donatedSoFar'),
             line: t('settings.ads.donationCount', { count: ads.donationCount }),
             icon: Icon.HeartIcon,
-            control: { kind: 'static', value: (st) => money(adsSettingsOf(st).donated, pageCurrency(st)) },
+            control: { kind: 'static', value: () => money(ads.donated, currency) },
         },
     ];
 

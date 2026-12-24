@@ -620,6 +620,7 @@ export {
 export { signMessageFlow, signSignInChallengeFlow, signPsbtFlow } from './signFlows.js';
 export { createDemoWallet } from './createDemoWallet.js';
 export {
+    adsSettingsInForce,
     adsSettingsOf,
     isAdsOn,
     isAdsDue,

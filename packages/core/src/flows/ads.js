@@ -50,6 +50,7 @@
 //              and ADS never blocks or fails a send.
 
 import { ADS_RECIPIENTS, createDefaultAdsSettings } from '../schemas/settings.js';
+import { adsAmountsFor } from '../schemas/adsAmounts.js';
 import { donationAddressForDescriptor, isDonationAddressConfigured } from '../registry/validate.js';
 import { nativeDecimalsFor, tickerForDescriptor } from '../registry/coinTicker.js';
 import { dustThresholdForCoin, resolveDustThreshold } from '../sdk/nativeFeePreflight.js';
@@ -153,19 +154,20 @@ export function adsReservationOf(settings) {
 
 /**
  * The record's donation settings, every field present. A missing or partial
- * block (an old fixture, a half-written record) reads as the defaults. A
- * reservation is present only while one is held.
+ * block (an old fixture, a half-written record) reads as the defaults of its
+ * currency. A reservation is present only while one is held.
  *
  * @param {any} settings
  * @returns {import('../schemas/settings.js').AdsSettings}
  */
 export function adsSettingsOf(settings) {
     const stored = settings?.ads && typeof settings.ads === 'object' ? settings.ads : {};
-    const merged = { ...createDefaultAdsSettings(settings?.fiatCurrency || 'USD'), ...stored };
+    const defaults = createDefaultAdsSettings(stored.currency || settings?.fiatCurrency || 'USD');
+    const merged = { ...defaults, ...stored };
     if (!ADS_RECIPIENTS.includes(merged.recipient)) merged.recipient = 'protocol';
     for (const key of ['perTransaction', 'sendAt', 'queued', 'donated']) {
         if (typeof merged[key] !== 'string' || !DECIMAL_RE.test(merged[key])) {
-            merged[key] = createDefaultAdsSettings()[key];
+            merged[key] = defaults[key];
         }
     }
     if ('bookedKeys' in merged) {
@@ -178,6 +180,40 @@ export function adsSettingsOf(settings) {
     }
     if ('reserved' in merged && !isAdsReservation(merged.reserved)) delete merged.reserved;
     return merged;
+}
+
+/** True while nothing is queued, donated or claimed, so no amount is tied to the currency. */
+function isUntouchedQueue(ads) {
+    return !ads.reserved
+        && compareDecimalStrings(ads.queued, '0') === 0
+        && compareDecimalStrings(ads.donated, '0') === 0;
+}
+
+/** True when either amount is the user's own pick: not None and not its currency's default. */
+function hasOwnAdsAmount(ads) {
+    const defaults = adsAmountsFor(ads.currency);
+    return (compareDecimalStrings(ads.perTransaction, '0') !== 0
+            && compareDecimalStrings(ads.perTransaction, defaults.perTransaction) !== 0)
+        || compareDecimalStrings(ads.sendAt, defaults.sendAt) !== 0;
+}
+
+/**
+ * The donation settings the next send goes by, and the ones the pages show. An
+ * untouched queue on the default amounts follows the display currency and takes
+ * that currency's defaults. A queue that holds money, or an amount the user
+ * picked, keeps the currency it is stored in, so no amount is ever relabelled.
+ *
+ * @param {any} settings
+ * @returns {import('../schemas/settings.js').AdsSettings}
+ */
+export function adsSettingsInForce(settings) {
+    const ads = adsSettingsOf(settings);
+    const display = settings?.fiatCurrency;
+    if (typeof display !== 'string' || !display || display === ads.currency) return ads;
+    if (!isUntouchedQueue(ads) || hasOwnAdsAmount(ads)) return ads;
+    const { perTransaction, sendAt } = adsAmountsFor(display);
+    const on = compareDecimalStrings(ads.perTransaction, '0') === 1;
+    return { ...ads, currency: display, perTransaction: on ? perTransaction : ads.perTransaction, sendAt };
 }
 
 // Same fields, same values (a held reservation compared by reference, since
@@ -486,8 +522,8 @@ export function adsVerdictOf(plan) {
  *   queue (never below zero) and adds it to the donated total and count. A
  *   carried donation with no amount (an entry written by an older build) only
  *   accrues, so nothing is subtracted that the bytes may not have paid.
- * - While nothing is queued or donated yet, the queue follows the display
- *   currency; afterwards its currency is fixed, so no amount is relabelled.
+ * - An untouched queue on the default amounts follows the display currency
+ *   (adsSettingsInForce); otherwise its currency is fixed.
  * - `mainnet: false` (a testnet or regtest send) adds nothing and takes
  *   nothing off; only a held claim it names is still settled or cleared.
  * - `reservationId` names the claim these bytes took. When it is the claim
@@ -506,11 +542,6 @@ export function stepAdsQueue(settings, {
     const ads = adsSettingsOf(settings);
     const counts = accrue && mainnet !== false;
     let { queued, donated, donationCount } = ads;
-    let nextCurrency = ads.currency;
-    const empty = compareDecimalStrings(queued, '0') === 0 && compareDecimalStrings(donated, '0') === 0;
-    if (counts && empty && typeof settings.fiatCurrency === 'string' && settings.fiatCurrency && settings.fiatCurrency !== ads.currency) {
-        nextCurrency = settings.fiatCurrency;
-    }
     const held = ads.reserved ?? null;
     const settlesHeld = typeof reservationId === 'string' && reservationId !== '' && held?.id === reservationId;
     let paidFiat = null;
@@ -530,8 +561,10 @@ export function stepAdsQueue(settings, {
         donated = sumDecimalStrings([donated, paidFiat]);
         donationCount += 1;
     }
-    if (counts && isAdsOn(settings)) queued = sumDecimalStrings([queued, ads.perTransaction]);
-    const nextAds = { ...ads, queued, donated, donationCount, currency: nextCurrency };
+    // A payout booked here is in the stored currency, so the queue stays in it.
+    const inForce = counts && paidFiat === null ? adsSettingsInForce(settings) : ads;
+    if (counts && isAdsOn(settings)) queued = sumDecimalStrings([queued, inForce.perTransaction]);
+    const nextAds = { ...inForce, queued, donated, donationCount };
     if (settlesHeld) delete nextAds.reserved;
     const stored = settings.ads && typeof settings.ads === 'object' ? settings.ads : {};
     if (sameAds(stored, nextAds)) return settings;

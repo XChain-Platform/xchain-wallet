@@ -39,7 +39,6 @@ import { randomUUID } from '../util/uuid.js';
 import { tickerForCoin } from '../registry/coinTicker.js';
 import { multipartPartCapacity } from '../flows/fileSizeLimits.js';
 import {
-    ADS_DEFAULT_PER_TRANSACTION,
     ADS_DEFAULT_RECIPIENT,
     TEST_SEND_FIAT_DEFAULT,
     TEST_SEND_FIAT_MAX,
@@ -109,9 +108,10 @@ export function migrateLegacyAds(r, ctx) {
         if (!price) continue;
         queuedCents += legacySatsToFiatCents(s.accumulatedSats, price.decimals, price.rate);
     }
+    const defaults = createDefaultAdsSettings(currency);
     return {
-        ...createDefaultAdsSettings(currency),
-        perTransaction: switchOn && addsSomewhere ? ADS_DEFAULT_PER_TRANSACTION : '0',
+        ...defaults,
+        perTransaction: switchOn && addsSomewhere ? defaults.perTransaction : '0',
         recipient: pickedRole ? LEGACY_ADS_ROLE_RECIPIENT[pickedRole] : ADS_DEFAULT_RECIPIENT,
         queued: centsToDecimal(queuedCents),
     };
