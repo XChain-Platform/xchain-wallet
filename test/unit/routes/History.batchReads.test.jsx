@@ -12,6 +12,12 @@ import { resetHistoryBatchCapabilitiesForTests } from '../../../packages/core/sr
 const CHAIN = 'litecoin-regtest';
 const NOW_S = Math.floor(Date.now() / 1000);
 
+function deferred() {
+    let resolve;
+    const promise = new Promise((done) => { resolve = done; });
+    return { promise, resolve };
+}
+
 function addressRecords(count) {
     return Array.from({ length: count }, (_, index) => ({
         address: `mtkx2FQ7QhPPZmVyLKVWMkfmYmvQRUX${String(index).padStart(3, '0')}`,
@@ -132,45 +138,101 @@ describe('History batch rendering parity', () => {
         }).toEqual(batchRender);
     });
 
-    it('requests the older cursor page only after Show More History', async () => {
+    it('keeps Show More History clicks while an older cursor page is loading', async () => {
         const records = addressRecords(1);
         const address = records[0].address;
-        const rows = Array.from({ length: 150 }, (_, index) => ({
-            ...action(address, String(150 - index)),
+        const rows = Array.from({ length: 250 }, (_, index) => ({
+            ...action(address, String(250 - index)),
             timestamp: String(NOW_S - index),
         }));
+        const firstPage = deferred();
+        const staleSecondPage = deferred();
+        const currentSecondPage = deferred();
+        const thirdPage = deferred();
+        const olderPages = [staleSecondPage, currentSecondPage, thirdPage];
         const messaging = messagingFor(records);
-        messaging.getWalletHistoryBatch.mockImplementation(async (request) => ({
-            amount_unit: 'base',
-            actions: request.before ? rows.slice(100) : rows.slice(0, 100),
-            next_cursor: request.before ? null : '50',
-        }));
-        messaging.getAddressHistory.mockResolvedValue({ data: rows.slice(0, 100), total: 150 });
+        messaging.getWalletHistoryBatch.mockImplementation((request) => {
+            if (!request.before) return firstPage.promise;
+            return olderPages.shift().promise;
+        });
+        messaging.getAddressHistory.mockResolvedValue({ data: rows.slice(0, 100), total: 250 });
         const view = mount(messaging, 'batch-on-demand');
 
+        await waitFor(() => {
+            expect(messaging.getWalletHistoryBatch).toHaveBeenCalledTimes(1);
+        });
+        expect(screen.queryByRole('button', { name: 'Show More History' })).not.toBeInTheDocument();
+        expect(view.container.querySelectorAll('[data-history-key]')).toHaveLength(0);
+
+        firstPage.resolve({
+            amount_unit: 'base',
+            actions: rows.slice(0, 100),
+            next_cursor: '150',
+        });
         await waitFor(() => {
             expect(view.container.querySelectorAll('[data-history-key]')).toHaveLength(100);
         });
         expect(messaging.getWalletHistoryBatch).toHaveBeenCalledTimes(1);
         expect(messaging.getAddressHistory).toHaveBeenCalledTimes(1);
-        expect(screen.getByText('100 of 150 history items shown')).toBeInTheDocument();
+        expect(screen.getByText('100 of 250 history items shown')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Show More History' })).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'Show More History' }));
         await waitFor(() => {
             expect(messaging.getWalletHistoryBatch).toHaveBeenCalledTimes(2);
-            expect(view.container.querySelectorAll('[data-history-key]')).toHaveLength(150);
         });
-        expect(messaging.getWalletHistoryBatch.mock.calls[1][0].before).toBe('50');
+        expect(messaging.getWalletHistoryBatch.mock.calls[1][0].before).toBe('150');
+        expect(view.container.querySelectorAll('[data-history-key]')).toHaveLength(100);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Show More History' }));
+        await waitFor(() => {
+            expect(messaging.getWalletHistoryBatch).toHaveBeenCalledTimes(3);
+        });
+        expect(messaging.getWalletHistoryBatch.mock.calls[2][0].before).toBe('150');
+
+        staleSecondPage.resolve({
+            amount_unit: 'base',
+            actions: rows.slice(100, 200),
+            next_cursor: '50',
+        });
+        await Promise.resolve();
+        expect(view.container.querySelectorAll('[data-history-key]')).toHaveLength(100);
+
+        currentSecondPage.resolve({
+            amount_unit: 'base',
+            actions: rows.slice(100, 200),
+            next_cursor: '50',
+        });
+        await waitFor(() => {
+            expect(messaging.getWalletHistoryBatch).toHaveBeenCalledTimes(4);
+        });
+        expect(messaging.getWalletHistoryBatch.mock.calls[3][0].before).toBe('50');
+        expect(view.container.querySelectorAll('[data-history-key]')).toHaveLength(100);
+
+        thirdPage.resolve({
+            amount_unit: 'base',
+            actions: rows.slice(200),
+            next_cursor: null,
+        });
+        await waitFor(() => {
+            expect(view.container.querySelectorAll('[data-history-key]')).toHaveLength(250);
+        });
         expect(messaging.getAddressMempool).toHaveBeenCalledTimes(1);
         expect(messaging.getPendingTxsForAddress).toHaveBeenCalledTimes(1);
 
+        // A refresh reads the first pages again, so answer it without holding.
+        messaging.getWalletHistoryBatch.mockImplementation(async (request) => ({
+            amount_unit: 'base',
+            actions: request.before ? rows.slice(100) : rows.slice(0, 100),
+            next_cursor: request.before ? null : '150',
+        }));
         fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
         fireEvent.click(screen.getByRole('menuitem', { name: 'Refresh history' }));
         await waitFor(() => {
             expect(messaging.getAddressMempool).toHaveBeenCalledTimes(2);
             expect(messaging.getPendingTxsForAddress).toHaveBeenCalledTimes(2);
         });
+        expect(screen.queryByRole('button', { name: 'Show More History' })).not.toBeInTheDocument();
     });
 
     it('applies the newest unfinished watermark across chains', async () => {
