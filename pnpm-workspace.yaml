@@ -67,10 +67,13 @@ overrides:
   # time. electron-updater and app-builder-lib ask for ~7.7.3 and the Ledger
   # libraries pin exact older 7.x releases, so only an override reaches them all.
   'semver@7': ^7.8.6
-  # tar 8 is a promise/web-stream rewrite with no Node streams; node-gyp 12.4.0
-  # (via @electron/rebuild) pipes the headers download into tar.extract(), which
-  # tar 8 rejects. Stay on 7.x at the floor that closes GHSA node-tar path-reservation DoS.
-  tar: ^7.5.24
+  # GHSA-7c32-79xj-j3jp and siblings: tar below 8.0.2 lets a small archive
+  # exhaust memory, and no 7.x release is patched. app-builder-lib and
+  # @capacitor/cli pass tar file paths, which tar 8 still accepts. node-gyp 12
+  # (via @electron/rebuild) pipes a stream into tar.extract(), which tar 8
+  # rejects, so node-gyp moves to 13.2, its first release on tar 8.
+  tar: ^8.0.2
+  node-gyp: ^13.2.0
   # GHSA-8vv3-6qpc-gpw6 (merkle node duplication validates a forged transaction list):
   # the Ledger libraries resolve the 5.x line, patched in 5.2.1; the shells pin 6.1.8.
   bitcoinjs-lib@5: ^5.2.1
