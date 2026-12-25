@@ -6222,6 +6222,8 @@ export function createBackgroundHost(deps) {
             // Spent coins may have been spent by this very transaction, so only an entry
             // whose every attempt was refused may be retired over them.
             const refusedBefore = everyAttemptRefused(entry);
+            // Carry an earlier lost answer onto the record when a freeze puts it back in the queue.
+            const unansweredMark = refusedBefore ? {} : { broadcastUnanswered: true };
             if (spentVerdict === 'conflict' && !refusedBefore) spentVerdict = 'unknown';
             // Claim the durable half before the bytes go out, the same write
             // core's drain makes at the same point. A record reading 'queued'
@@ -6259,7 +6261,7 @@ export function createBackgroundHost(deps) {
             try {
                 flows.assertSigningAllowed();
             } catch (freezeErr) {
-                const unclaimPatch = { status: 'queued', error: null };
+                const unclaimPatch = { status: 'queued', error: null, ...unansweredMark };
                 if (await settleQueuedPendingTx(vault, entry, unclaimPatch) === 'unreachable') {
                     recordOwedSettlement(walletId, entry, 'patch', unclaimPatch);
                 }
@@ -6317,7 +6319,7 @@ export function createBackgroundHost(deps) {
                         flows.assertSigningAllowed();
                     } catch (freezeErr) {
                         revealFrozen = freezeErr;
-                        const unclaimPatch = { status: 'queued', error: null };
+                        const unclaimPatch = { status: 'queued', error: null, ...unansweredMark };
                         if (await settleQueuedPendingTx(vault, entry, unclaimPatch) === 'unreachable') {
                             recordOwedSettlement(walletId, entry, 'patch', unclaimPatch);
                         }

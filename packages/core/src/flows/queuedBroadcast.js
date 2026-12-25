@@ -365,7 +365,14 @@ export async function drainQueuedBroadcast({
             try {
                 assertSigningAllowed();
             } catch (err) {
-                try { await vault.pendingTxs.put({ ...current, status: 'queued', error: null }); } catch { /* retry resumes the pair */ }
+                const held = {
+                    ...current,
+                    status: 'queued',
+                    error: null,
+                    // Carry an earlier lost answer onto the record, so no later refusal retires it.
+                    ...(everyAttemptRefused ? {} : { broadcastUnanswered: true }),
+                };
+                try { await vault.pendingTxs.put(held); } catch { /* retry resumes the pair */ }
                 throw err;
             }
             // A commit that was out before this drain may have its reveal out too.
