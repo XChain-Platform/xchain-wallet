@@ -6074,7 +6074,12 @@ export function createBackgroundHost(deps) {
     }
     // Close one entry when the network shows it. A pair is judged by its reveal
     // alone, since a landed commit still owes the reveal.
-    async function closeEntryIfLanded(walletId, listed, { vault, chainRegistry, sdkRegistry }) {
+    async function closeEntryIfLanded(walletId, live, { vault, chainRegistry, sdkRegistry }) {
+        // Skip an entry whose record cannot be read: that record may hold a second half the entry lost.
+        const synced = await syncEntryToDurableRecord(vault, live);
+        if (synced === null) return;
+        if (synced) await persistQueue();
+        const listed = { ...live };
         const reveal = schemas.pendingTx.queuedRevealOf(listed);
         const txid = txidOfRaw(reveal ? reveal.txHex : listed.signedTxHex);
         const sdk = sdkRegistry.get(listed.chainId);
@@ -6107,7 +6112,7 @@ export function createBackgroundHost(deps) {
             && !inFlightQueueBroadcasts.has(`${walletId}:${entry.id}`)
             && lookupDue(walletId, entry.id));
         if (due.length === 0) return;
-        const lookups = Promise.all(due.map((entry) => closeEntryIfLanded(walletId, { ...entry }, deps).catch(() => {})));
+        const lookups = Promise.all(due.map((entry) => closeEntryIfLanded(walletId, entry, deps).catch(() => {})));
         let timer;
         const limit = new Promise((resolve) => { timer = setTimeout(resolve, QUEUE_LIST_LOOKUP_WAIT_MS); });
         await Promise.race([lookups, limit]);

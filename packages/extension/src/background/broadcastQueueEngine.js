@@ -1249,7 +1249,7 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
      *
      * @param {any} vault
      * @param {any} entry
-     * @returns {Promise<boolean>} whether the entry changed
+     * @returns {Promise<boolean | null>} whether the entry changed, or null when the record could not be read
      */
     async function syncEntryToDurableRecord(vault, entry) {
         if (typeof entry?.pendingTxId !== 'string' || !entry.pendingTxId) return false;
@@ -1258,7 +1258,7 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
         try {
             record = await vault.pendingTxs.get(entry.pendingTxId);
         } catch (_e) {
-            return false;
+            return null;
         }
         const advanced = syncEntryToCommitLandedRecord(entry, record);
         const restored = syncEntryToQueuedRevealRecord(entry, record);
