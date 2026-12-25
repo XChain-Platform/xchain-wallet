@@ -44,7 +44,8 @@ export function awaitedRevealOf(record) {
 
 /** List the other transactions in these records that spend a commit coin this record's reveal needs. */
 export function rivalsOfReveal(record, records) {
-    const reveal = awaitedRevealOf(record);
+    // Read the reveal from `txHex` when the queue stored it there and named only its txid.
+    const own = awaitedRevealOf(record)?.txHex ?? record.txHex;
     const coinsOf = (txHex) => {
         try {
             return parseRawTx(txHex).inputs.map((i) => `${lower(i.prevTxHash)}:${i.prevTxIndex}`);
@@ -52,10 +53,11 @@ export function rivalsOfReveal(record, records) {
             return [];
         }
     };
-    const needed = coinsOf(reveal?.txHex).filter((coin) => coin.startsWith(`${lower(record.txid)}:`));
+    const needed = coinsOf(own).filter((coin) => coin.startsWith(`${lower(record.txid)}:`));
+    if (needed.length === 0) return [];
     return records.flatMap((r) => [r?.txHex, r?.revealTxHex])
         .filter((txHex) => coinsOf(txHex).some((coin) => needed.includes(coin)))
-        .map(rawTxid).filter((txid) => txid !== rawTxid(reveal.txHex));
+        .map(rawTxid).filter((txid) => txid !== rawTxid(own));
 }
 
 /**
