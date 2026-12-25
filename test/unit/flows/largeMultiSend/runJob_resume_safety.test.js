@@ -338,21 +338,42 @@ describe('large multi-send named crash boundaries', () => {
             .toHaveLength(1);
     });
 
-    it('never signs another funding wave when a saved broadcast drops from the node', async () => {
+    it('rebroadcasts the same saved funding transaction after it drops without signing again', async () => {
+        let stoppedAfterFundingBroadcast = false;
         currentWorld = world({
             actions: single,
-            crashOnWrite: (journal) => journal.batches[0].fundingState === 'broadcast'
-                && journal.batches[0].state === 'planned',
+            crashOnWrite: (journal) => {
+                const shouldStop = !stoppedAfterFundingBroadcast
+                    && journal.batches[0].fundingState === 'broadcast'
+                    && journal.batches[0].state === 'planned';
+                if (shouldStop) stoppedAfterFundingBroadcast = true;
+                return shouldStop;
+            },
         });
 
         expect(await currentWorld.runOnce()).toBe('crashed');
         const stopped = currentWorld.journal().batches[0];
+        const fundingBuildsBeforeResume = [...currentWorld.chain.psbts.values()]
+            .filter(({ role }) => role === 'funding');
+        const fundingSignaturesBeforeResume = currentWorld.chain.signer.signed
+            .filter((psbt) => roleOfHex(currentWorld, psbt) === 'funding');
+        expect(fundingBuildsBeforeResume).toHaveLength(1);
+        expect(fundingSignaturesBeforeResume).toHaveLength(1);
         expect(currentWorld.chain.evict(stopped.fundingTxid)).toBe(true);
-        await expect(currentWorld.runOnce()).rejects.toThrow(/bad-txns-inputs-missingorspent/);
+        expect(await currentWorld.runOnce()).toBe('complete');
 
-        expect(currentWorld.chain.accepted.filter(({ role }) => role === 'funding')).toHaveLength(1);
-        expect(currentWorld.chain.signer.signed.filter((psbt) => roleOfHex(currentWorld, psbt) === 'funding'))
-            .toHaveLength(1);
+        const fundingRelays = currentWorld.chain.accepted.filter(({ role }) => role === 'funding');
+        expect(fundingRelays.map(({ txid }) => txid)).toEqual([
+            stopped.fundingTxid,
+            stopped.fundingTxid,
+        ]);
+        const fundingBuildsAfterResume = [...currentWorld.chain.psbts.values()]
+            .filter(({ role }) => role === 'funding');
+        expect(fundingBuildsAfterResume).toEqual(fundingBuildsBeforeResume);
+        expect(currentWorld.chain.signer.signed
+            .filter((psbt) => roleOfHex(currentWorld, psbt) === 'funding'))
+            .toEqual(fundingSignaturesBeforeResume);
+        expect(currentWorld.violations).toEqual([]);
     });
 
     it('does not relay or sign a second carrier when the first relay is still in the mempool', async () => {
