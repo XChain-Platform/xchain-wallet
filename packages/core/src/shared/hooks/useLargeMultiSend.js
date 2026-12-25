@@ -12,6 +12,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMessaging } from '../useMessaging.js';
 import { withAutoLockHold } from './autoLockGuard.js';
 import { startVisibleInterval } from '../utils/visibleInterval.js';
+import { checkActivityFirst } from '../alertCopy.js';
+import { jobProgressView } from '../../flows/largeMultiSend/jobProgressView.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/largeMultiSend.js';
 
 export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
     const { messaging } = useMessaging();
@@ -93,9 +97,13 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
             setJob({ jobId, ...status, chainId });
             return jobId;
         } catch (cause) {
+            // Point to the unfinished job once any of its batch transactions may be out.
+            const jobs = await messaging.largeMultiSendList({ walletId }).then((response) => response?.jobs, () => [jobRef.current]);
+            const sent = jobs?.find((entry) => entry?.jobId === plannedJobId && entry?.batches?.some((batch) => batch.txids?.length > 0));
+            const { batchNumber, batchCount } = jobProgressView(sent ?? {});
             if (current(operation)) {
                 setJob(null);
-                setError(cause);
+                setError(sent ? `${checkActivityFirst()} ${t('screen.LargeMultiSend.resumeMessage', { batch: batchNumber.toLocaleString(), count: batchCount.toLocaleString() })}` : cause);
             }
             return null;
         } finally {

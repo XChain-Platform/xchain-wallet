@@ -134,6 +134,38 @@ describe('LargeMultiSend progress while the start request is open', () => {
         expect(document.body).not.toHaveTextContent(/try again/i);
     });
 
+    // Batch 1 signed with its first transaction out keeps the signed state.
+    const signedFirst = { ...status(0), batches: [{ index: 0, state: 'signed', txids: ['tx-1'] }, { index: 1, state: 'planned', txids: [] }] };
+    it.each([
+        ['the encoder refuses batch 2', status(1), 2, Object.assign(new Error('Encoder RPC error: dust'), { name: 'SDKEncoderError' })],
+        ['the encoder is offline', status(1), 2, new Error('encoder offline')],
+        ['the second half of batch 1 fails', signedFirst, 1, new Error('encoder offline')],
+    ])('says to check first and names the unfinished batch when %s', async (_name, reached, batch, failure) => {
+        const { messaging, settle } = await confirmHeldStart();
+        await poll();
+        messaging.largeMultiSendList.mockResolvedValue({ jobs: [{ jobId: 'job-new', chainId: CHAIN, ...reached }] });
+        await act(async () => { settle.reject(failure); });
+
+        const text = `Check your activity first: it may already have gone through. An unfinished large send is at batch ${batch} of 2.`;
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByRole('alert')).toHaveTextContent(text);
+        expect(screen.getAllByText(text)).toHaveLength(2);
+        expect(document.body).not.toHaveTextContent(/try again|dust|encoder/i);
+        expect(messaging.largeMultiSendStart).toHaveBeenCalledOnce();
+        expect(messaging.largeMultiSendResume).not.toHaveBeenCalled();
+    });
+
+    it('keeps its own error when only another large send has sent a batch', async () => {
+        const { messaging, settle } = await confirmHeldStart();
+        messaging.largeMultiSendList.mockResolvedValue({
+            jobs: [{ jobId: 'job-old', chainId: CHAIN, ...status(1) }, { jobId: 'job-new', chainId: CHAIN, ...status(0) }],
+        });
+        await act(async () => { settle.reject(new Error('encoder offline')); });
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByRole('alert')).toHaveTextContent('encoder offline');
+        expect(document.body).not.toHaveTextContent(/Check your activity first/);
+    });
+
     it('stays on the start screen when Done is pressed before the start answers', async () => {
         const { messaging, settle } = await confirmHeldStart();
         await poll();

@@ -117,6 +117,22 @@ describe('useLargeMultiSend while a start is open', () => {
         expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledTimes(reads);
     });
 
+    it('uses the last followed reading when the list cannot be read after a failed start', async () => {
+        const reached = { ...running(1), batches: [{ index: 0, state: 'confirmed', txids: ['tx-1'] }] };
+        mocked.messaging.largeMultiSendStatus.mockResolvedValue(reached);
+        const { result, started } = await startHeld();
+        mocked.messaging.largeMultiSendList.mockResolvedValue({ jobs: [{ jobId: 'job-a', ...reached }] });
+        await tick();
+        mocked.messaging.largeMultiSendList.mockRejectedValue(new Error('busy host'));
+        await act(async () => {
+            settleStart.reject(new Error('encoder offline'));
+            await expect(started).resolves.toBeNull();
+        });
+        expect(result.current.job).toBeNull();
+        expect(result.current.busy).toBe(false);
+        expect(result.current.error).toBe('Check your activity first: it may already have gone through. An unfinished large send is at batch 2 of 3.');
+    });
+
     it('keeps waiting through failed and stopped readings of the list', async () => {
         const { result } = await startHeld();
         mocked.messaging.largeMultiSendList.mockRejectedValueOnce(new Error('busy host'));
