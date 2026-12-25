@@ -178,7 +178,7 @@ export function requoteNativeFee(opts) {
  * exists in the SDK repo and reaches here on the next release the pin moves to;
  * until then read it as intent, not as a checked binding.
  *
- * @param {{ chainId: string, actionString: string, source?: string, feeMode?: string, mode?: string }} opts
+ * @param {{ chainId: string, actionString?: string, actionData?: { action: string, params: object }, source?: string, feeMode?: string, mode?: string }} opts
  * @returns {Promise<import('xchain-sdk').PreflightReport>}
  */
 export function preflight(opts) {

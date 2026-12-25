@@ -4398,12 +4398,22 @@ export function createBackgroundHost(deps) {
         if (typeof chainId !== 'string' || !chainId) {
             throw new Error('action.preflight: chainId is required');
         }
-        if (typeof req?.actionString !== 'string' || !req.actionString) {
-            throw new Error('action.preflight: actionString is required');
-        }
         const sdk = sdkRegistry.get(chainId);
         if (typeof sdk?.preflight !== 'function') {
             throw new Error(`action.preflight: SDK for "${chainId}" lacks preflight`);
+        }
+        let actionString = req?.actionString;
+        if (typeof actionString !== 'string' || !actionString) {
+            const actionData = req?.actionData;
+            if (!actionData || typeof actionData !== 'object' || Array.isArray(actionData)
+                || typeof actionData.action !== 'string' || !actionData.action
+                || !actionData.params || typeof actionData.params !== 'object' || Array.isArray(actionData.params)) {
+                throw new Error('action.preflight: actionString or actionData is required');
+            }
+            if (typeof sdk?.actions?.createAction !== 'function') {
+                throw new Error(`action.preflight: SDK for "${chainId}" lacks actions.createAction`);
+            }
+            actionString = sdk.actions.createAction(actionData).actionString;
         }
         // §4.7: net the host-shared reservations for this chain into localDeltas
         // so a second approval window sees the first's approved-but-unbroadcast
@@ -4429,7 +4439,7 @@ export function createBackgroundHost(deps) {
             }
         } catch { /* best-effort; a pending-read hiccup must not fail the pre-flight */ }
         const localDeltas = [...callerDeltas, ...reserved, ...pendingDeltas];
-        const run = (attempt) => sdk.preflight(req.actionString, {
+        const run = (attempt) => sdk.preflight(actionString, {
             source: req.source,
             chain: chainId,
             localDeltas: localDeltas.length ? localDeltas : undefined,
@@ -4452,7 +4462,7 @@ export function createBackgroundHost(deps) {
         const report = await flows.retryRateLimitedPreflight(sdk, (attempt) => (
             flows.explorerFreshScope(sdk, () => run(attempt))
         ));
-        const settled = await settleAmountRule(sdk, req.actionString, report);
+        const settled = await settleAmountRule(sdk, actionString, report);
         return settled;
     });
 

@@ -96,6 +96,8 @@ const messages = {
     'preflightCopy.nativeFee.batchContractCall': "Este lote no se puede enviar en esta red: la red no puede calcular el precio de una llamada al contrato dentro de un lote, y {coin} es la única forma de pagar una comisión de protocolo aquí. No se firmó ni se envió nada. Envía la llamada al contrato como una transacción aparte.",
     'preflightCopy.nativeFee.batchStepUnpriced': "Este lote no se puede enviar en esta red: la red no puede calcular el precio de uno de sus pasos, y {coin} es la única forma de pagar una comisión de protocolo aquí. No se firmó ni se envió nada. Envía cada paso como una transacción aparte.",
     'preflightCopy.nativeFee.batchCallGas': "Este lote no se puede firmar: una llamada al contrato dentro de un lote que paga la comisión de protocolo en la moneda propia de la red recibe muy poco gas, así que podría fallar y perder la comisión. No se firmó ni se envió nada. Envía la llamada al contrato como una transacción aparte.",
+    'preflightCopy.attestationBitcoinOnly.headline': "Esta llamada al contrato solicita una atestación, que solo se responde en Bitcoin.",
+    'preflightCopy.attestationBitcoinOnly.body': "En esta red la llamada fallaría y se perdería su comisión. Envíala en Bitcoin o llama a un método que no solicite una atestación.",
 };
 
 export default messages;

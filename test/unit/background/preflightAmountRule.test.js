@@ -41,6 +41,11 @@ describe.skipIf(!installed)('action.preflight settles the amount rule', () => {
                 getToken: async (tick) => (tick === 'XCP' ? XCP : null),
                 getPreflight: async () => ({ supported: true, valid: true, status: 'valid' }),
             },
+            actions: {
+                createAction: ({ action, params }) => ({
+                    actionString: [action, ...Object.values(params)].join('|'),
+                }),
+            },
             preflight: (actionString, opts) => engine.runPreflight(sdk, actionString, opts),
         };
         return sdk;
@@ -81,6 +86,20 @@ describe.skipIf(!installed)('action.preflight settles the amount rule', () => {
     it('keeps the item for an amount the newer rule refuses', async () => {
         const host = hostWith({ loadAmountRules });
         expect(await checksOf(host, 'SEND|0|XCP|1e2|bc1qdest')).toContain('AMOUNT_REPRESENTABILITY');
+    });
+
+    it('serializes action data before running preflight', async () => {
+        const host = hostWith({ loadAmountRules });
+        const res = await host.handle({
+            type: 'action.preflight',
+            request: {
+                chainId: 'bitcoin-mainnet',
+                actionData: { action: 'MINT', params: { VERSION: '0', TICK: 'XCP', AMOUNT: '1' } },
+                source: 'bc1qfixture',
+            },
+        });
+        expect(res.ok, JSON.stringify(res.error ?? {})).toBe(true);
+        expect(res.result.unverified.map((item) => item.check)).toEqual(['MINT_ADDRESS_HEADROOM']);
     });
 
     it('passes the report through when the shell hands no validators or they fail to load', async () => {

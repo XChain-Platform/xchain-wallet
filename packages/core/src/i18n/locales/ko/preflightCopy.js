@@ -106,6 +106,8 @@ const messages = {
     'preflightCopy.nativeFee.batchContractCall': "이 배치는 이 네트워크에서 제출할 수 없습니다. 네트워크가 배치 안의 컨트랙트 호출 가격을 정할 수 없고, 여기서는 프로토콜 수수료를 {coin}(으)로만 낼 수 있습니다. 아무것도 서명하거나 보내지 않았습니다. 컨트랙트 호출은 별도의 트랜잭션으로 보내세요.",
     'preflightCopy.nativeFee.batchStepUnpriced': "이 배치는 이 네트워크에서 제출할 수 없습니다. 네트워크가 배치 단계 중 하나의 가격을 정할 수 없고, 여기서는 프로토콜 수수료를 {coin}(으)로만 낼 수 있습니다. 아무것도 서명하거나 보내지 않았습니다. 각 단계를 별도의 트랜잭션으로 보내세요.",
     'preflightCopy.nativeFee.batchCallGas': "이 배치는 서명할 수 없습니다. 프로토콜 수수료를 네트워크 자체 코인으로 내는 배치에서는 컨트랙트 호출이 받는 가스가 매우 적어, 호출이 실패하고 수수료를 잃을 수 있습니다. 아무것도 서명하거나 보내지 않았습니다. 컨트랙트 호출은 별도의 트랜잭션으로 보내세요.",
+    'preflightCopy.attestationBitcoinOnly.headline': "이 계약 호출은 증명을 요청하지만, 증명 요청은 Bitcoin에서만 응답됩니다.",
+    'preflightCopy.attestationBitcoinOnly.body': "이 네트워크에서는 호출이 실패하고 수수료를 잃게 됩니다. Bitcoin에서 보내거나 증명을 요청하지 않는 메서드를 호출하세요.",
 };
 
 export default messages;

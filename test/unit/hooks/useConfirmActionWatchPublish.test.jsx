@@ -96,6 +96,31 @@ describe('useConfirmAction watch request publication', () => {
         );
     });
 
+    it('publishes nothing for a call refused before compose', async () => {
+        const hook = renderHook(() => useConfirmAction());
+        const compose = vi.fn(async () => COMPOSED);
+        let settled;
+        act(() => {
+            settled = hook.result.current.confirm({
+                chainId: 'litecoin-mainnet',
+                compose,
+                onApprove: vi.fn(),
+                preflightBeforeCompose: async () => ({
+                    verdict: 'fail',
+                    findings: [{ code: 'ATTESTATION_BITCOIN_ONLY', severity: 'error', message: 'refused' }],
+                    unverified: [],
+                }),
+            }).catch((error) => error);
+        });
+        await waitFor(() => expect(hook.result.current.phase).toBe('ready'));
+
+        expect(compose).not.toHaveBeenCalled();
+        const requests = watchBridge.sendSnapshot.mock.calls.map(([snapshot]) => snapshot?.request?.id).filter(Boolean);
+        expect(requests).toEqual([]);
+        await act(async () => { await hook.result.current.reject(); });
+        await expect(settled).resolves.toMatchObject({ reason: 'user-rejected' });
+    });
+
     it.each(['rejected', 'navigated'])('withdraws the request when the confirmation is %s', async (ending) => {
         const { hook, confirmation } = await readyConfirmation();
         const settled = confirmation.catch((error) => error);

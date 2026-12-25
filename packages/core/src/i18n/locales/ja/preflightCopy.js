@@ -99,6 +99,8 @@ const messages = {
     'preflightCopy.nativeFee.batchContractCall': "このバッチはこのネットワークでは送信できません。ネットワークはバッチ内のコントラクト呼び出しの価格を算出できず、ここでプロトコル手数料を支払う方法は{coin}だけです。署名も送信も行われていません。コントラクト呼び出しは単独のトランザクションとして送信してください。",
     'preflightCopy.nativeFee.batchStepUnpriced': "このバッチはこのネットワークでは送信できません。ネットワークはその手順の一つの価格を算出できず、ここでプロトコル手数料を支払う方法は{coin}だけです。署名も送信も行われていません。各手順を個別のトランザクションとして送信してください。",
     'preflightCopy.nativeFee.batchCallGas': "このバッチには署名できません。プロトコル手数料をネットワーク自体のコインで支払うバッチでは、コントラクト呼び出しに割り当てられるガスがごくわずかなため、呼び出しが失敗して手数料が失われる可能性があります。署名も送信も行われていません。コントラクト呼び出しは単独のトランザクションとして送信してください。",
+    'preflightCopy.attestationBitcoinOnly.headline': "このコントラクト呼び出しは証明を要求しますが、証明の要求に応答があるのはBitcoinだけです。",
+    'preflightCopy.attestationBitcoinOnly.body': "このネットワークでは呼び出しが失敗し、手数料が失われます。Bitcoinで送信するか、証明を要求しないメソッドを呼び出してください。",
 };
 
 export default messages;

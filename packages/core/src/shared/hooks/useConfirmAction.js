@@ -232,6 +232,8 @@ export function useConfirmAction() {
         const transition = watchRequestTransition(previousPhaseRef.current, phase);
         previousPhaseRef.current = phase;
         if (transition === 'publish') {
+            // Publish nothing for a call refused before compose: the phone has nothing to confirm.
+            if (!composedRef.current) return;
             const request = watchRequestRef.current || requestFromComposed(composedRef.current);
             watchRequestRef.current = request;
             if (request) setPendingRequest(request);
@@ -309,6 +311,8 @@ export function useConfirmAction() {
      * @param {() => Promise<import('../../flows/composeActionForConfirm.js').HostComposeWireEnvelope>} args.compose   host compose + tamper (messaging.composeForConfirm)
      * @param {(credentials: object, composed: object, approval: { acknowledgedRefusals: Array<{ code: string, message: string }> }) => Promise<any>} args.onApprove
      * @param {string} args.chainId
+     * @param {(reqOpts: { source?: string, localDeltas?: Array<{tick:string,amount:string}>, mode?: string }) => Promise<object>} [args.preflightBeforeCompose]
+     * host preflight run before compose; an error in its report stops the flow with nothing built
      * @param {(reqOpts: { actionString: string, source?: string, localDeltas?: Array<{tick:string,amount:string}>, bypassCache?: boolean, mode?: string }) => Promise<object>} [args.preflight]   host preflight (messaging.preflight); omit to skip pre-flight
      * @param {string} [args.source]
      * @param {object} [args.preflightOpts]         { mode?, localDeltas? } forwarded to preflight
@@ -363,6 +367,32 @@ export function useConfirmAction() {
                 // on `composing`). Failures reject unwrapped, modal never opens.
                 setComposing(true);
                 setPhase(/* i18n-ignore: workflow state token */ 'composing');
+                // Stop on an early error, so a refused call is never built or signed.
+                if (typeof args.preflightBeforeCompose === 'function') {
+                    try {
+                        const earlyReport = await args.preflightBeforeCompose({
+                            source: args.source,
+                            localDeltas: await gatherLocalDeltas(args),
+                            mode: args.preflightOpts?.mode || 'report',
+                        });
+                        if (controller.signal.aborted) return;
+                        if ((earlyReport?.findings || []).some((finding) => finding?.severity === 'error')) {
+                            // Offer no Sign anyway: there is no transaction behind this page to sign.
+                            setReport({
+                                ...earlyReport,
+                                findings: earlyReport.findings.map((finding) => (
+                                    finding?.severity === 'error' ? { ...finding, overridable: false } : finding
+                                )),
+                            });
+                            setComposing(false);
+                            setPhase(/* i18n-ignore: workflow state token */ 'ready');
+                            return;
+                        }
+                    } catch {
+                        if (controller.signal.aborted) return;
+                        // Keep preflight best-effort when the early check is unavailable.
+                    }
+                }
                 let built;
                 try {
                     built = await args.compose();

@@ -98,5 +98,7 @@ const messages = {
     'preflightCopy.nativeFee.batchContractCall': "此批处理无法在此网络上提交：网络无法为批处理中的合约调用定价，而 {coin} 是此处支付协议费的唯一方式。没有签名或发送任何内容。请将合约调用作为单独的交易发送。",
     'preflightCopy.nativeFee.batchStepUnpriced': "此批处理无法在此网络上提交：网络无法为其中一个步骤定价，而 {coin} 是此处支付协议费的唯一方式。没有签名或发送任何内容。请将每个步骤作为单独的交易发送。",
     'preflightCopy.nativeFee.batchCallGas': "无法签署此批处理：如果批处理使用网络自身的币支付协议费，其中的合约调用只能获得极少的燃料，因此可能失败并损失该费用。没有签名或发送任何内容。请将合约调用作为单独的交易发送。",
+    'preflightCopy.attestationBitcoinOnly.headline': "此合约调用请求证明，而证明请求只有在 Bitcoin 上才会得到响应。",
+    'preflightCopy.attestationBitcoinOnly.body': "在此网络上，该调用会失败，其手续费也会损失。请在 Bitcoin 上发送，或调用不请求证明的方法。",
 };
 export default messages;
