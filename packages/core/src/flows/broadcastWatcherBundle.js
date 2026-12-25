@@ -66,7 +66,7 @@ async function broadcastReveal({ signed, broadcastTx, patchPending, recovery, co
             commitLanded: true,
             error: error?.message || String(error),
         });
-        throw error;
+        return writeAfterSend(() => { throw error; });
     }
     const acceptedRevealTxid = revealResult?.txid || signed.reveal.txid;
     if (acceptedRevealTxid !== signed.reveal.txid) {

@@ -134,6 +134,17 @@ describe('a watcher bundle whose record could not be saved after a transaction w
         expect(shown(err)).toBe(`Couldn't broadcast this transaction. ${CHECK_FIRST}`);
     });
 
+    it.each(['dust', 'min relay fee not met'])('says to check activity first when the reveal is refused: %s', async (reason) => {
+        const err = await failureOf(send({
+            broadcastTx: async (hex) => {
+                if (hex === '0300') throw new Error(reason);
+                return { txid: COMMIT };
+            },
+        }));
+
+        expect(shown(err)).toBe(`Couldn't broadcast this transaction. ${CHECK_FIRST}`);
+    });
+
     it('leaves a refused commit as it was', async () => {
         const err = await failureOf(send({ broadcastTx: async () => { throw new Error('dust'); } }));
 

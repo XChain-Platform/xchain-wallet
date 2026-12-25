@@ -203,6 +203,70 @@ describe('DeployContractForm discarding an unfinished publish', () => {
     });
 });
 
+describe('DeployContractForm after a chunked publish fails', () => {
+    const CHECK_FIRST = 'Check your activity first: it may already have gone through.';
+    const chunks = (...txids) => txids.map((txid, index) => ({ index, txid, actionIndex: null }));
+    const SHORTFALL = Object.assign(new Error('insufficient funds: selected inputs total 1 < 2'), { name: 'SDKEncoderError', code: 'ENCODER_RPC_ERROR' });
+    const REFUSED = Object.assign(new Error('broadcast failed (phase1): dust'), { name: 'BroadcastFailedPermanentError' });
+
+    async function failWith(error, records) {
+        let listed = [];
+        let utils;
+        await domAct(async () => {
+            utils = mount([], {
+                signerReady: () => Promise.resolve({ ready: true }),
+                listPendingDeploys: () => Promise.resolve(listed),
+                deployChunked: () => { listed = records; return Promise.reject(error); },
+            });
+            await drain();
+        });
+        await domAct(async () => {
+            fireEvent.change(utils.getByLabelText('Code source'), { target: { value: SOURCE } });
+            fireEvent.change(utils.getByLabelText('Gas limit'), { target: { value: '200000' } });
+            await drain();
+        });
+        await domAct(async () => { fireEvent.click(utils.getByRole('button', { name: 'Publish Contract' })); await drain(); });
+        await domAct(async () => { fireEvent.click(utils.getByRole('button', { name: /^Approve/ })); await drain(60); });
+        return utils;
+    }
+    const run = (...txids) => pendingRecord({ codeHash: 'ab', chunks: chunks(...txids) });
+
+    it.each([
+        ['a shortfall after the first chunk', SHORTFALL, ['t0', null], 1],
+        ['a lost wait after the first chunk', new Error('deployChunkedRun: chunk 1 of 2 did not index'), ['t0', null], 1],
+        ['a second chunk refused', REFUSED, ['t0', 't1'], 2],
+    ])('says to check first and to finish the run: %s', async (_name, error, txids, sent) => {
+        const utils = await failWith(error, [run(...txids)]);
+
+        const shown = utils.getByTestId('confirm-error');
+        expect(shown).toHaveTextContent(`${CHECK_FIRST} Unfinished publish: ${sent} of 2 chunk transactions have already been sent. Finishing costs only the remaining ones; starting over pays for all of them again.`);
+        expect(shown).not.toHaveTextContent(/nothing was|try again|publish failed/i);
+    });
+
+    it.each([
+        ['nothing was sent', SHORTFALL, [run(null, null)]],
+        ['only another contract has chunks out', SHORTFALL, [{ ...run('t0', null), codeHash: 'cd' }]],
+        ['the network refused the first chunk', REFUSED, [run('t0', null)]],
+    ])('keeps the plain reason when %s', async (_name, error, records) => {
+        const utils = await failWith(error, records);
+
+        expect(utils.getByTestId('confirm-error')).not.toHaveTextContent(CHECK_FIRST);
+    });
+
+    it('keeps the freeze reason so the way forward is not hidden', async () => {
+        const utils = await failWith(Object.assign(new Error('frozen'), { name: 'PanicModeActiveError' }), [run('t0', null)]);
+
+        expect(utils.getByTestId('confirm-error')).not.toHaveTextContent(CHECK_FIRST);
+    });
+
+    it('keeps the password error over an older unfinished run', async () => {
+        const utils = await failWith(Object.assign(new Error('bad'), { name: 'InvalidPasswordError' }), [run('t0', null)]);
+
+        expect(document.body).toHaveTextContent('Incorrect password.');
+        expect(utils.container).not.toHaveTextContent(CHECK_FIRST);
+    });
+});
+
 describe('DeployContractForm review of a chunked publish', () => {
     async function review(plan) {
         let utils;

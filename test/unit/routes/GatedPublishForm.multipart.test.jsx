@@ -61,8 +61,10 @@ describe('GatedPublishForm multipart review', () => {
     it.each([
         ['FILE_RAW_DATA_TOO_LARGE', 'This file is too large to send in one transaction.'],
         ['UNKNOWN_MULTIPART_FAILURE', "Couldn't continue the multipart upload."],
+        ['CHECK_ACTIVITY_FIRST', 'Check your activity first: it may already have gone through. Your upload is saved under Unfinished uploads. Choose Continue to finish it without paying again.'],
     ])('shows safe upload copy when the route catches %s', async (code, message) => {
-        const failure = Object.assign(new Error('private route detail'), { code });
+        const detail = code === 'CHECK_ACTIVITY_FIRST' ? 'Check your activity first: it may already have gone through.' : 'private route detail';
+        const failure = Object.assign(new Error(detail), { code });
         const shell = messaging({ fileMultipart: vi.fn().mockRejectedValue(failure) });
         vi.spyOn(console, 'error').mockImplementation(() => {});
         mount(shell);
@@ -78,6 +80,7 @@ describe('GatedPublishForm multipart review', () => {
 
         expect(await screen.findByText(message)).toBeInTheDocument();
         expect(screen.queryByText('private route detail')).toBeNull();
+        if (code === 'CHECK_ACTIVITY_FIRST') expect(document.body).not.toHaveTextContent(/try again|nothing was|publish failed/i);
     });
 
     it('shows and clears each reserved-character field error before blocking review', async () => {

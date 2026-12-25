@@ -13,6 +13,8 @@ import { gatedMultipartRequest } from './fileMultipartGateKey.js';
 import { maxPublicFileBytes } from './fileSizeLimits.js';
 import { releaseUploadBlob, releasesUploadBlob } from './uploadBlobRelease.js';
 import { releaseAdsBookingScopes } from './ads.js';
+import { writeAfterSend } from './broadcastPermanence.js';
+import { multipartFailureMessage } from '../shared/utils/multipartFailureMessage.js';
 
 function requireText(value, field, caller) {
     if (typeof value !== 'string' || value.trim().length === 0) {
@@ -209,6 +211,7 @@ export async function handleFileMultipart(req, deps) {
     delete request.outputFloor;
     delete request.sizes;
     const sizes = multipartSizes(req, deps);
+    let paid = Boolean(req.resumeId);
     try {
         const result = await publishMultipartFile({
             ...request,
@@ -220,11 +223,14 @@ export async function handleFileMultipart(req, deps) {
             sdkRegistry,
             onBroadcastFailure,
             waitForTxid: (txid, options) => sdk.waitForAction(txid, options),
+            onProgress: (phase) => { if (phase === 'funding-broadcast') paid = true; },
         });
         if (releasesUploadBlob(result?.record?.stage)) await releaseRequestBlob(req, deps);
         return multipartReply(result);
     } catch (error) {
         if (error?.code === 'FILE_MULTIPART_MISMATCH') await releaseRequestBlob(req, deps);
+        // Keep a reason that names its own next step.
+        if (paid && error?.name !== 'PanicModeActiveError' && multipartFailureMessage(error)?.resumable !== false) return writeAfterSend(() => { throw error; });
         throw error;
     }
 }

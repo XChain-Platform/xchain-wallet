@@ -46,6 +46,7 @@ import {
     NATIVE_FEE_UNVERIFIED_NOTICE,
 } from '../../sdk/nativeFeePreflight.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
+import { checkActivityFirst } from '../alertCopy.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { humanizeDeployDiagnostic, humanizeGasRationale } from '../utils/deployDiagnostic.js';
 import { SignCredentials } from '../components/SignCredentials.jsx';
@@ -1153,7 +1154,7 @@ export function DeployContractForm({ walletId, onBack }) {
             // list below is still refreshed.
             const signBack = isHwSignBack(err);
             const isBadPassword = err?.name === 'InvalidPasswordError';
-            const failure = isBadPassword
+            let failure = isBadPassword
                 ? t('composeMessage.incorrectPassword', {}, "Incorrect password.")
                 : submitFailureMessage(err, {
                     chainId,
@@ -1161,16 +1162,22 @@ export function DeployContractForm({ walletId, onBack }) {
                     mandatory: nativeFee.mandatory,
                     fallback: userFacingMessage(err, t('publishFile.failed', {}, "Publish failed.")),
                 });
-            setSubmitError(signBack ? null : failure);
             setChunkProgress(null);
             // PC-38: a failed chunked run leaves its record behind on purpose -
             // the chunks already on chain are paid for, so re-list so the resume
             // banner can offer to finish rather than restart.
             if (typeof messaging.listPendingDeploys === 'function') {
-                messaging.listPendingDeploys({ walletId })
-                    .then((rows) => setResumable((rows || []).filter((r) => r.stage !== 'done' && r.chainId === chainId)))
+                await messaging.listPendingDeploys({ walletId })
+                    .then((rows) => {
+                        setResumable((rows || []).filter((r) => r.stage !== 'done' && r.chainId === chainId));
+                        const run = plan?.single === false && rows.find((r) => r.stage !== 'done' && r.chainId === chainId && (resumeId ? r.id === resumeId : r.codeHash === planHash));
+                        const done = run ? sentChunkCount(run) : 0;
+                        // Skip a lone chunk the network refused: it is counted before it is sent.
+                        if (done > (/^BroadcastFailed/.test(err?.name) ? 1 : 0) && !isBadPassword && err?.name !== 'PanicModeActiveError') failure = `${checkActivityFirst()} ${t('screen.DeployContractForm.unfinishedPublishProgress', { done, totalChunks: run.totalChunks })}`;
+                    })
                     .catch(() => {});
             }
+            setSubmitError(signBack ? null : failure);
             setStage('review'); // i18n-ignore: internal state identifier
             if (!isWatcherMode && !isHwSource) {
                 passwordRef.current?.focus();
