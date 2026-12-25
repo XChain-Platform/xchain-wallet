@@ -31,6 +31,7 @@
 import { createPendingTx, holdsUnsentReveal, queuedRevealOf } from '../schemas/pendingTx.js';
 import { rawTxid } from '../signers/verifySignedTx.js';
 import { assertSigningAllowed } from './panicMode.js';
+import { updatePendingTx } from './pendingTxFeed.js';
 import {
     classifyBroadcastFailure, isBroadcastUnanswered, isSpendConflictRejection, spendsOnlyCommit,
 } from './broadcastPermanence.js';
@@ -485,7 +486,12 @@ export async function discardQueuedBroadcast({ vault, pendingTxId }) {
         if (existing.status !== 'queued' && existing.status !== 'broadcasting') return false;
         // Keep a discarded reveal whose commit landed, so the commit's spend stays netted.
         if (existing.commitLanded === true) {
-            await vault.pendingTxs.put(commitLandedRecord(existing, 'reveal discarded; its commit is already on the network'));
+            // Leave a record confirmed while Remove ran as it is: a block holds its reveal.
+            await updatePendingTx(vault, pendingTxId, (current) => (
+                current.status === 'indexed'
+                    ? null
+                    : commitLandedRecord(current, 'reveal discarded; its commit is already on the network')
+            ));
             if (retiredRevealReleasesDonation(existing.adsCommit)) {
                 await releaseAdsClaim(vault, pendingTxId);
             } else {
@@ -507,8 +513,9 @@ export async function discardQueuedBroadcast({ vault, pendingTxId }) {
 
 /** Take a removed record out of every list while its signed bytes stay in the vault. */
 async function keepRemovedReveal(vault, existing) {
-    await vault.pendingTxs.put({ ...existing, status: 'failed', revealKept: true });
-    return true;
+    return updatePendingTx(vault, existing.id, (current) => ({
+        ...current, status: current.status === 'indexed' ? 'indexed' : 'failed', revealKept: true,
+    }));
 }
 
 /**

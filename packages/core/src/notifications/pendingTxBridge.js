@@ -15,6 +15,7 @@
 // keeping the tx-status timeline in sync with the live WS event.
 
 import { reverseAdsBookingInVault } from '../flows/ads.js';
+import { updatePendingTx } from '../flows/pendingTxFeed.js';
 import { awaitedRevealOf, confirmingTxidOf } from '../flows/twoPartConfirmation.js';
 
 const ledgerWriteChains = new WeakMap();
@@ -83,50 +84,55 @@ export async function markPendingTxIndexed(vault, txid, opts = {}) {
     const stamp = typeof opts.now === 'function' ? opts.now : () => new Date().toISOString();
     const inclusion = opts.inclusion && typeof opts.inclusion === 'object' ? opts.inclusion : null;
     const block = Number(inclusion?.blockIndex);
+    const wanted = String(txid).trim().toLowerCase();
     const result = await serializeLedgerWrite(vault, async () => {
         const matches = await recordsNamedBy(vault, txid);
         let changed = false;
         const reversals = new Map();
         for (const rec of matches) {
             if (rec.status === 'indexed') continue;
-            const reveal = awaitedRevealOf(rec);
-            if (reveal && reveal.txid !== String(txid).trim().toLowerCase()) {
-                if (rec.commitConfirmed === true) continue;
-                // Bring back an original whose commit won the race with its replacement.
-                await vault.pendingTxs.put({
-                    ...rec,
-                    commitConfirmed: true,
-                    ...(rec.status === 'rbf-replaced' ? { status: 'broadcast' } : {}),
-                });
-                changed = true;
-                await failSupersededReplacements(vault, rec);
-                continue;
-            }
-            await vault.pendingTxs.put({
-                ...rec,
-                ...(reveal ? revealIdentity(rec, reveal) : {}),
-                status: 'indexed',
-                confirmedAt: rec.confirmedAt || stamp(),
-                ...(inclusion ? {
-                    chainConfirmed: true,
-                    confirmedBlockIndex: Number.isInteger(block) && block > 0 ? block : null,
-                } : {}),
-            });
-            changed = true;
-            if (rec.adsBooking?.paid === false && typeof rec.adsBooking.id === 'string') {
-                const original = typeof vault.pendingTxs.get === 'function'
-                    ? await vault.pendingTxs.get(rec.adsBooking.id)
-                    : null;
-                const booking = original?.adsBooking;
-                if (booking?.booked === true && booking.reversed !== true) {
-                    await vault.pendingTxs.put({
-                        ...original,
-                        adsBooking: { ...booking, reversed: true },
-                    });
-                    reversals.set(booking.id, booking);
+            let settled = rec;
+            let commitOnly = false;
+            const stamped = await updatePendingTx(vault, rec.id, (current) => {
+                if (current.status === 'indexed') return null;
+                settled = current;
+                // Read the hash that proves the send now, since a drain can rename the record to its reveal.
+                const reveal = awaitedRevealOf(current);
+                commitOnly = String(confirmingTxidOf(current) || '').trim().toLowerCase() !== wanted;
+                if (commitOnly) {
+                    if (current.commitConfirmed === true) return null;
+                    // Bring back an original whose commit won the race with its replacement.
+                    return {
+                        ...current,
+                        commitConfirmed: true,
+                        ...(current.status === 'rbf-replaced' ? { status: 'broadcast' } : {}),
+                    };
                 }
+                return {
+                    ...current,
+                    ...(reveal ? revealIdentity(current, reveal) : {}),
+                    status: 'indexed',
+                    confirmedAt: current.confirmedAt || stamp(),
+                    ...(inclusion ? {
+                        chainConfirmed: true,
+                        confirmedBlockIndex: Number.isInteger(block) && block > 0 ? block : null,
+                    } : {}),
+                };
+            }, rec);
+            if (!stamped) continue;
+            changed = true;
+            const unpaid = commitOnly ? null : settled.adsBooking;
+            if (unpaid?.paid === false && typeof unpaid.id === 'string') {
+                let booking = null;
+                const reversed = typeof vault.pendingTxs.get === 'function'
+                    && await updatePendingTx(vault, unpaid.id, (original) => {
+                        booking = original.adsBooking;
+                        if (booking?.booked !== true || booking.reversed === true) return null;
+                        return { ...original, adsBooking: { ...booking, reversed: true } };
+                    });
+                if (reversed) reversals.set(booking.id, booking);
             }
-            await failSupersededReplacements(vault, rec);
+            await failSupersededReplacements(vault, settled);
         }
         return { changed, reversals: [...reversals.values()] };
     });
@@ -216,7 +222,11 @@ async function failSupersededReplacements(vault, confirmed) {
         ));
         next = '';
         for (const r of dead) {
-            await vault.pendingTxs.put({ ...r, status: 'failed', error: REPLACEMENT_LOST_ERROR });
+            await updatePendingTx(vault, r.id, (current) => (
+                current.status === 'indexed' || current.status === 'failed'
+                    ? null
+                    : { ...current, status: 'failed', error: REPLACEMENT_LOST_ERROR }
+            ), r);
             if (!next) next = lower(r.rbfReplacement);
         }
     }
@@ -247,8 +257,10 @@ export async function markPendingTxMempoolSeen(vault, txid, opts = {}) {
         for (const rec of matches) {
             if (rec.status === 'indexed') continue;
             if (rec.mempoolSeenAt) continue;
-            await vault.pendingTxs.put({ ...rec, mempoolSeenAt: stamp() });
-            changed = true;
+            const stamped = await updatePendingTx(vault, rec.id, (current) => (
+                current.status === 'indexed' || current.mempoolSeenAt ? null : { ...current, mempoolSeenAt: stamp() }
+            ), rec);
+            if (stamped) changed = true;
         }
         return changed;
     });

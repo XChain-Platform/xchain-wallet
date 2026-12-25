@@ -6205,8 +6205,7 @@ export function createBackgroundHost(deps) {
                 if (verifyErr?.reason !== PREVOUT_NOT_UNSPENT) throw verifyErr;
                 spentVerdict = await spentInputsVerdict({ sdk, txid: queuedSpendTxid, address: verifyErr.address });
                 // Keep a reveal whose own commit output the tracker has not listed yet.
-                if (spentVerdict === 'conflict'
-                    && await spendsOwnCommit(vault, entry, [queuedSpend[verifyErr.inputIndex]])) {
+                if (spentVerdict === 'conflict' && await spendsOwnCommit(vault, entry, queuedSpend)) {
                     spentVerdict = 'unseen';
                 }
                 // Send a pair's reveal once the tracker lists its commit's output.

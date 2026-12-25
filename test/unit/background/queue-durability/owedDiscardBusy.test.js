@@ -42,7 +42,7 @@ function deferred() {
     return { promise, resolve, reject };
 }
 
-/** A vault whose next PendingTx delete or put waits on `gate` and then settles as it says. */
+/** A vault whose next PendingTx write waits on `gate` and then settles as it says. */
 function gatedVault() {
     const records = new Map([[P, { id: P, status: 'queued', txHex: 'hex', txid: 'txid', walletId: W }]]);
     const copy = (v) => JSON.parse(JSON.stringify(v));
@@ -63,6 +63,7 @@ function gatedVault() {
                 records.set(rec.id, copy(rec));
             },
             update: async (id, decide) => {
+                await pass();
                 const next = decide(records.has(id) ? copy(records.get(id)) : null);
                 if (next == null) return false;
                 records.set(id, copy(next));

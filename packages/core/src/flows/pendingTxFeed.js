@@ -233,6 +233,25 @@ function replacedByConfirmed(records) {
 }
 
 /**
+ * Rewrite one record from what the vault holds at write time, so a writer keeps
+ * the fields another writer changed meanwhile.
+ *
+ * @param {import('../storage/Vault.js').Vault} vault
+ * @param {string} pendingTxId
+ * @param {(current: object) => object | null} decide   return null to write nothing
+ * @param {object} [copy]   the caller's read, used by a store with no `update` or `get`
+ * @returns {Promise<boolean>}   false when the record is gone or `decide` declined
+ */
+export async function updatePendingTx(vault, pendingTxId, decide, copy = null) {
+    const next = (current) => (current ? decide(current) : null);
+    if (typeof vault.pendingTxs.update === 'function') return vault.pendingTxs.update(pendingTxId, next);
+    const record = next(typeof vault.pendingTxs.get === 'function' ? await vault.pendingTxs.get(pendingTxId) : copy);
+    if (!record) return false;
+    await vault.pendingTxs.put(record);
+    return true;
+}
+
+/**
  * Remove one FAILED record from the vault (the "Remove from history" action
  * on a failed row). Refuses anything else: a live or queued record has its
  * own lanes, and deleting one here would make a send that is on the network
@@ -250,8 +269,12 @@ export async function dismissFailedPendingTx({ vault, pendingTxId }) {
     const existing = await vault.pendingTxs.get(pendingTxId);
     if (!existing || !isFailedPendingStatus(existing.status) || existing.revealKept === true) return false;
     if (holdsUnsentReveal(existing)) {
-        await vault.pendingTxs.put({ ...existing, revealKept: true });
-        return true;
+        // Hide a record that confirmed meanwhile too, and keep its stamp.
+        return updatePendingTx(vault, pendingTxId, (current) => (
+            isFailedPendingStatus(current.status) || current.status === 'indexed'
+                ? { ...current, revealKept: true }
+                : null
+        ));
     }
     return await vault.pendingTxs.delete(pendingTxId);
 }
