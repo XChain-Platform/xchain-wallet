@@ -31,6 +31,7 @@ import {
 import { awaitsRevealOfMinedCommit } from './twoPartConfirmation.js';
 import {
     holdsUnsentReveal,
+    keptWhenRemoved,
     isExpiredConfirmedPendingTx,
     isPrunableConfirmedPendingTx,
 } from '../schemas/pendingTx.js';
@@ -256,7 +257,8 @@ export async function updatePendingTx(vault, pendingTxId, decide, copy = null) {
  * on a failed row). Refuses anything else: a live or queued record has its
  * own lanes, and deleting one here would make a send that is on the network
  * vanish from the list. A record holding a signed reveal leaves the list but
- * stays in the vault, since its commit may still be on the network.
+ * stays in the vault, since its commit may still be on the network, and so does
+ * a signed match payment, so auto pay never makes it again.
  *
  * @param {{ vault: import('../storage/Vault.js').Vault, pendingTxId: string }} opts
  * @returns {Promise<boolean>}   true when a record was removed
@@ -268,7 +270,7 @@ export async function dismissFailedPendingTx({ vault, pendingTxId }) {
     }
     const existing = await vault.pendingTxs.get(pendingTxId);
     if (!existing || !isFailedPendingStatus(existing.status) || existing.revealKept === true) return false;
-    if (holdsUnsentReveal(existing)) {
+    if (keptWhenRemoved(existing)) {
         // Hide a record that confirmed meanwhile too, and keep its stamp.
         return updatePendingTx(vault, pendingTxId, (current) => (
             isFailedPendingStatus(current.status) || current.status === 'indexed'

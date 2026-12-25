@@ -108,7 +108,7 @@ const CARRIERS = /** @type {const} */ (['OP_RETURN', 'P2SH', 'P2WSH', 'MULTISIGN
  * @property {boolean} [revealRetired]  a commit-landed reveal that will not be
  *          retried, so reconciliation can end its donation claim by encoding
  * @property {boolean} [revealKept]  a record the user removed that still holds a signed
- *          reveal: it stays in the vault, and no list, queue or fee bump reads it
+ *          reveal or match payment: it stays in the vault, and no list, queue or fee bump reads it
  * @property {boolean} [revealLost]  another confirmed transaction took the commit coin the reveal needs
  * @property {boolean} [commitConfirmed]  a block holds the commit of a pair whose reveal
  *          is still awaited: its coins are settled, but the send is not confirmed
@@ -449,6 +449,17 @@ export function holdsUnsentReveal(record) {
     if (!carriesReveal) return false;
     if (commitTxid && txid === commitTxid) return true;
     return record.commitLanded !== true && Boolean(record.revealTxid) && txid !== lower(record.revealTxid);
+}
+
+/**
+ * Tell whether a record the user removes must stay in the vault, out of every list:
+ * it holds an unsent reveal, or a signed match payment auto pay must not make again.
+ *
+ * @param {object | null | undefined} record
+ * @returns {boolean}
+ */
+export function keptWhenRemoved(record) {
+    return holdsUnsentReveal(record) || (record?.action === 'COINPAY' && isNonEmptyString(record.txHex));
 }
 
 /**

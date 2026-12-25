@@ -51,6 +51,7 @@ const landedReveal = (encoding) => record(encoding, {
     txHex: REVEAL.txHex, txid: REVEAL.txid, revealTxHex: REVEAL.txHex, revealTxid: REVEAL.txid, commitLanded: true, commitTxid: COMMIT_TXID,
 });
 const single = () => record('OP_RETURN', { txHex: SINGLE, txid: SINGLE_TXID });
+const matchPayment = () => ({ ...single(), action: 'COINPAY' });
 
 async function wallet(stored) {
     const vault = new Vault({ backend: new InMemoryBackend(), masterKey: new Uint8Array(32).fill(7) });
@@ -113,6 +114,7 @@ describe('a donation whose send a block takes while Remove runs', () => {
         ['a pair whose paying commit confirms', () => pair('TAPROOT'), COMMIT_TXID],
         ['a sent commit whose paying reveal confirms', () => landedReveal('P2WSH'), REVEAL.txid],
         ['a single transaction that confirms', single, SINGLE_TXID],
+        ['a match payment that confirms', matchPayment, SINGLE_TXID],
     ])('is not due again: %s', async (_name, stored, txid) => {
         const w = await wallet(stored());
         w.confirmDuringRemove(txid);
@@ -143,6 +145,7 @@ describe('a donation no transaction paid', () => {
         ['a chunked pair whose commit confirms, since its reveal pays', () => pair('P2WSH'), COMMIT_TXID],
         ['a chunked reveal nothing confirmed', () => landedReveal('P2WSH'), null],
         ['a single transaction nothing confirmed', single, null],
+        ['a match payment nothing confirmed', matchPayment, null],
     ])('is due again after Remove: %s', async (_name, stored, txid) => {
         const w = await wallet(stored());
         if (txid) w.confirmDuringRemove(txid);

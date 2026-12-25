@@ -17,6 +17,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { networks } from 'bitcoinjs-lib';
 import { CoinpayAutopayWatcher } from '../../../packages/core/src/notifications/CoinpayAutopayWatcher.js';
 import { coinpayAction } from '../../../packages/core/src/flows/coinpayAction.js';
+import { dismissFailedPendingTx, livePendingTxs } from '../../../packages/core/src/flows/pendingTxFeed.js';
 import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
 import { rawTxid } from '../../../packages/core/src/signers/verifySignedTx.js';
 import { signedTxFor, trackerFor } from '../../helpers/signedTx.js';
@@ -312,5 +313,34 @@ describe('a list of saved payments that cannot be read', () => {
         w.vault.pendingTxs.list = list;
         await watcher.pollOnce();
         onlyOnePayment(w);
+    });
+});
+
+describe('a payment the person removed', () => {
+    it('is not paid again after a restart when it was removed from the queue', async () => {
+        const w = world();
+        await w.start().pollOnce();
+        const queue = await w.openQueue();
+        const [entry] = await queue.list();
+        expect((await queue.call('broadcast.queue.discard', { id: entry.id })).ok).toBe(true);
+        expect(await queue.list()).toEqual([]);
+
+        await w.start().pollOnce();
+
+        onlyOnePayment(w);
+        expect(await livePendingTxs({ vault: w.vault, chainRegistry, chainId: CHAIN })).toEqual([]);
+        expect(await (await w.openQueue()).list()).toEqual([]);
+    });
+
+    it('is not paid again after a restart when its failed record was removed from history', async () => {
+        const w = world({ answers: [missingInputs] });
+        await w.start().pollOnce();
+        const { id } = await w.record();
+        expect(await dismissFailedPendingTx({ vault: w.vault, pendingTxId: id })).toBe(true);
+
+        await w.start().pollOnce();
+
+        onlyOnePayment(w);
+        expect(await livePendingTxs({ vault: w.vault, chainRegistry, chainId: CHAIN })).toEqual([]);
     });
 });

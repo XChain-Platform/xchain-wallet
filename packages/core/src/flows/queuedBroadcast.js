@@ -20,7 +20,7 @@
 //                                   record; transition state on result
 //   - `discardQueuedBroadcast`    : delete a queued or interrupted record
 //                                   ("Discard" button), or keep it unlisted
-//                                   when it holds a signed reveal
+//                                   when it holds a signed reveal or match payment
 //
 // `submitAction` remains the normal path; this module is the offline
 // fallback. Callers wrap `submitAction` calls with try/catch; on a
@@ -28,7 +28,7 @@
 // unreachable), they can call `enqueueSignedTx` with the pending-tx
 // record to preserve the work.
 
-import { createPendingTx, holdsUnsentReveal, queuedRevealOf } from '../schemas/pendingTx.js';
+import { createPendingTx, keptWhenRemoved, queuedRevealOf } from '../schemas/pendingTx.js';
 import { rawTxid } from '../signers/verifySignedTx.js';
 import { assertSigningAllowed } from './panicMode.js';
 import { updatePendingTx } from './pendingTxFeed.js';
@@ -472,7 +472,7 @@ async function settleDrainFailure(vault, pendingTxId, record, err, everyAttemptR
  * keeps or journals its discard on that rejection, as on any other.
  *
  * @param {{ vault: import('../storage/Vault.js').Vault, pendingTxId: string }} opts
- * @returns {Promise<boolean>}   true if a record left the queue (removed, or kept for its reveal);
+ * @returns {Promise<boolean>}   true if a record left the queue (removed, or kept out of every list);
  *   false when nothing is left to discard (missing or already terminal)
  */
 export async function discardQueuedBroadcast({ vault, pendingTxId }) {
@@ -506,9 +506,9 @@ export async function discardQueuedBroadcast({ vault, pendingTxId }) {
             await finishPermanentAdsClaim(vault, pendingTxId, last);
             return true;
         }
-        // Keep a signed reveal whose commit may be out; 'failed' stops it netting any spend.
-        const keep = holdsUnsentReveal(existing);
-        const kept = await update((current) => (keep ? removedReveal(current) : null));
+        // Keep signed bytes the network may already have; 'failed' stops them netting any spend.
+        const keep = keptWhenRemoved(existing);
+        const kept = await update((current) => (keep ? removedRecord(current) : null));
         const removed = keep ? kept : await vault.pendingTxs.delete(pendingTxId);
         // Let the next send carry the donation unless a block holds the transaction that paid it.
         await finishPermanentAdsClaim(vault, pendingTxId, last);
@@ -519,7 +519,7 @@ export async function discardQueuedBroadcast({ vault, pendingTxId }) {
 }
 
 /** Take a removed record out of every list while its signed bytes stay in the vault. */
-function removedReveal(current) {
+function removedRecord(current) {
     return { ...current, status: current.status === 'indexed' ? 'indexed' : 'failed', revealKept: true };
 }
 
