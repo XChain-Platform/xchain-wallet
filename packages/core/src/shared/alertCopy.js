@@ -53,8 +53,9 @@ function firstSentence(text) {
     return (match ? match[0] : value).replace(/[.!?]+$/, '');
 }
 
-function afterFirstSentence(text) {
-    return text.replace(/^.*?[.。]\s*(?=\S)/, '');
+/** The sentence of the refusal text that says to check activity first. */
+export function checkActivityFirst() {
+    return t('shell.queuedBroadcastBanner.permanentFailureRemoved').replace(/^.*?[.。]\s*(?=\S)/, '');
 }
 
 /** A `{tick}` title inside the title budget, shortening only the ticker so the rest reads whole. */
@@ -94,13 +95,12 @@ const MANUAL_COPY = {
     'balance-short': (_amount, title) => ({ title, message: t("screen.alertCopy.fundItsAddressOrOpenPayments", {}, "Fund its address or open Payments") }),
     'pay-failed': () => ({ title: t("screen.alertCopy.autoPayFailed", {}, "Auto pay failed"), message: t("screen.alertCopy.openPaymentsDueBeforeDeadline", {}, "Open Payments due before deadline") }),
     // Keep the sentence that says what to do; the first one alone fills the line.
-    'maybe-sent': () => ({ title: t("screen.alertCopy.autoPayFailed", {}, "Auto pay failed"), message: afterFirstSentence(t('shell.queuedBroadcastBanner.permanentFailureRemoved')) }),
+    'maybe-sent': () => ({ title: t("screen.alertCopy.autoPayFailed", {}, "Auto pay failed"), message: checkActivityFirst() }),
     'past-arming-cutoff': (amount) => ({ title: amount
         ? t('screen.alertCopy.payAmount', { amount }, 'Pay {amount}')
         : t('screen.alertCopy.paymentIsDue', {}, 'Payment is due'), message: t("screen.alertCopy.autoPayIsOffPayByHand", {}, "Auto pay is off, pay by hand") }),
-    'past-retry-cutoff': (amount) => ({ title: amount
-        ? t('screen.alertCopy.payAmount', { amount }, 'Pay {amount}')
-        : t('screen.alertCopy.paymentIsDue', {}, 'Payment is due'), message: t("screen.alertCopy.autoPayIsOffPayByHand", {}, "Auto pay is off, pay by hand") }),
+    // Ask for no payment here: one was already signed for this match.
+    'past-retry-cutoff': () => ({ title: t("screen.alertCopy.paymentNeedsAttention", {}, "Payment needs attention"), message: checkActivityFirst() }),
 };
 
 /**

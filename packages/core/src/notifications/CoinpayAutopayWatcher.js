@@ -76,6 +76,7 @@ import { tickerForCoin } from '../registry/coinTicker.js';
 import { randomUUID } from '../util/uuid.js';
 import { taggedLogger } from './taggedLogger.js';
 import { withAlertInbox } from './notificationInbox.js';
+import { checkActivityFirst } from '../shared/alertCopy.js';
 import { announceNotificationsChanged, getDefaultAlertInbox } from '../shared/alertInbox.js';
 import { resolveAutopaySource } from './autopaySource.js';
 import { EXPLORER_BACKGROUND_REQUEST } from '../sdk/explorerRateLimit.js';
@@ -814,8 +815,9 @@ export class CoinpayAutopayWatcher {
         const payment = this._paymentText(row, chainId);
         const orderRef = consent.orderActionIndex ? `order #${consent.orderActionIndex}` : 'your order';
         switch (reason) {
-            case 'past-arming-cutoff':
             case 'past-retry-cutoff':
+                return checkActivityFirst();
+            case 'past-arming-cutoff':
                 return `${payment ? `Pay ${payment}` : 'Payment is due'} for ${orderRef} before the deadline. Auto pay is off; open Payments due.`;
             case 'amounts-unavailable':
             case 'match-unavailable':

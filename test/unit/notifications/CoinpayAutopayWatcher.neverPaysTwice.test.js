@@ -151,7 +151,7 @@ function world({ answers = [timedOut], found = () => false, signs = () => true }
         sent,
         notices: [],
         alerts: [],
-        start() {
+        start(now) {
             const watcher = new CoinpayAutopayWatcher({
                 vault,
                 sdkRegistry,
@@ -162,6 +162,7 @@ function world({ answers = [timedOut], found = () => false, signs = () => true }
                 recordAlert: async (alert) => { this.alerts.push(alert); },
                 shellKind: 'web',
                 instanceId: 'shell-1',
+                now,
                 logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() },
             });
             return watcher;
@@ -371,5 +372,38 @@ describe('what the notice says about an automatic payment that may have gone thr
         expect(w.notices).toEqual([expect.objectContaining({
             body: expect.stringMatching(/^Could not pay 0\.005 BTC .*Open Payments due before the deadline\.$/),
         })]);
+    });
+});
+
+describe('what the notice says when the deadline is near and the match is still open', () => {
+    const nearDeadline = () => (DEADLINE - 29 * 60) * 1000;
+
+    it.each([
+        ['got no answer', timedOut],
+        ['was refused for used-up coins', missingInputs],
+        ['was accepted', null],
+    ])('says to check activity first when a payment by hand was signed and %s', async (_name, answer) => {
+        const w = world({ answers: [answer] });
+        await w.payByHand().catch(() => {});
+
+        await w.start(nearDeadline).pollOnce();
+
+        onlyOnePayment(w);
+        expect(w.notices).toEqual([expect.objectContaining({
+            title: 'Payment needs attention',
+            body: 'Check your activity first: it may already have gone through.',
+        })]);
+        expect(w.alerts).toEqual([expect.objectContaining({
+            title: 'Payment needs attention', message: expect.stringMatching(/^Check your activity first/),
+        })]);
+    });
+
+    it('still says to pay by hand when nothing was signed', async () => {
+        const w = world();
+        await w.start(nearDeadline).pollOnce();
+
+        expect(w.built).toHaveLength(0);
+        expect(w.notices).toEqual([expect.objectContaining({ body: expect.stringMatching(/^Pay 0\.005 BTC .*Auto pay is off/) })]);
+        expect(w.alerts).toEqual([expect.objectContaining({ message: 'Auto pay is off, pay by hand' })]);
     });
 });
