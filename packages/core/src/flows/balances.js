@@ -36,8 +36,10 @@ import {
     explorerReadFresh,
     explorerReadOnce,
 } from '../sdk/explorerRateLimit.js';
-import { probeTxInclusion } from './txInclusionProbe.js';
-import { confirmingTxidOf } from './twoPartConfirmation.js';
+import { REPLACEMENT_LOST_ERROR } from './broadcastPermanence.js';
+import { updatePendingTx } from './pendingTxFeed.js';
+import { inclusionOf, probeTxInclusion } from './txInclusionProbe.js';
+import { confirmingTxidOf, rivalsOfReveal } from './twoPartConfirmation.js';
 import { markPendingTxIndexed } from '../notifications/pendingTxBridge.js';
 import { BALANCE_MAX_AGE_MS, BALANCE_CHECK_INTERVAL_MS } from '../shared/utils/walletDataFreshness.js';
 
@@ -373,6 +375,29 @@ function negativeInclusionCache(sdk) {
     return cache;
 }
 
+/** Fail a pair whose commit coin a block says another transaction took, and bring it back if that spend drops out. */
+async function settleLostReveals({ vault, pendingTxs, byChain, chainRegistry, sdkRegistry }) {
+    for (const record of Array.isArray(pendingTxs) ? pendingTxs : []) {
+        const lost = record?.revealLost === true;
+        if (record?.status !== (lost ? 'failed' : 'broadcast')) continue;
+        const rivals = rivalsOfReveal(record, pendingTxs);
+        const chainId = rivals.length > 0 && chainRegistry.chainIdFor(record.chain, record.network);
+        if (!chainId || !byChain[chainId]) continue;
+        try {
+            const { encoder } = sdkRegistry.get(chainId);
+            const blocks = await Promise.all(rivals.map((txid) => (
+                encoder.getTxBlock(txid).then((res) => inclusionOf(res) !== null, () => null))));
+            const mined = blocks.includes(true);
+            // Change nothing on a failed lookup, which answers null.
+            if (mined === lost || (!mined && blocks.includes(null))) continue;
+            await updatePendingTx(vault, record.id, (current) => (current.status !== record.status ? null : {
+                ...current, revealLost: mined, revealKept: false,
+                ...(mined ? { status: 'failed', error: REPLACEMENT_LOST_ERROR } : { status: 'broadcast', error: null }),
+            }));
+        } catch { /* keep the record as it is; a later read asks again */ }
+    }
+}
+
 /**
  * Prove which live balance debits have reached a block before reading balances.
  *
@@ -388,6 +413,7 @@ function negativeInclusionCache(sdk) {
 async function reconcileIndexedPendingBalanceTxs({
     vault, pendingTxs, byChain, chainRegistry, sdkRegistry,
 }) {
+    await settleLostReveals({ vault, pendingTxs, byChain, chainRegistry, sdkRegistry });
     const indexed = new Set();
     const txidsByChain = new Map();
     const originalsByKey = new Map();

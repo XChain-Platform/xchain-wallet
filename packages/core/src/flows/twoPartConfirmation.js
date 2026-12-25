@@ -11,7 +11,7 @@
 // A two-part send pays through its reveal. Its record can name the commit
 // while the reveal waits, so these helpers say which hash proves the send.
 
-import { rawTxid } from '../signers/verifySignedTx.js';
+import { parseRawTx, rawTxid } from '../signers/verifySignedTx.js';
 import { spendsOnlyCommit } from './broadcastPermanence.js';
 
 const lower = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
@@ -40,6 +40,22 @@ export function awaitedRevealOf(record) {
         return null;
     }
     return txid && txid !== own ? { txid, txHex } : null;
+}
+
+/** List the other transactions in these records that spend a commit coin this record's reveal needs. */
+export function rivalsOfReveal(record, records) {
+    const reveal = awaitedRevealOf(record);
+    const coinsOf = (txHex) => {
+        try {
+            return parseRawTx(txHex).inputs.map((i) => `${lower(i.prevTxHash)}:${i.prevTxIndex}`);
+        } catch {
+            return [];
+        }
+    };
+    const needed = coinsOf(reveal?.txHex).filter((coin) => coin.startsWith(`${lower(record.txid)}:`));
+    return records.flatMap((r) => [r?.txHex, r?.revealTxHex])
+        .filter((txHex) => coinsOf(txHex).some((coin) => needed.includes(coin)))
+        .map(rawTxid).filter((txid) => txid !== rawTxid(reveal.txHex));
 }
 
 /**

@@ -886,8 +886,10 @@ export async function reconcileAdsReservation({ vault, now = Date.now() }) {
             } catch {
                 return settings;
             }
-            if (!record || record.status === 'failed') verdict = 'release';
-            else if (SETTLED_STATUSES.has(record.status)) {
+            // Read a pair whose reveal was lost as sent: its commit is still in a block.
+            const lost = record?.revealLost === true;
+            if (!record || (record.status === 'failed' && !lost)) verdict = 'release';
+            else if (lost || SETTLED_STATUSES.has(record.status)) {
                 verdict = record.commitLanded === true
                     && record.revealRetired === true
                     && retiredRevealReleasesDonation(record.adsCommit)
