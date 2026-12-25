@@ -629,6 +629,13 @@ const config = {
     // mount carries them into the container. Normalized here, before
     // anything reads the icons; scripts/deterministic-modes.cjs has the rule.
     beforePack: async (context) => {
+        // Fail the build on the warning that means dependencies were left out of the package.
+        const { log } = require(require.resolve('builder-util', { paths: [require.resolve('electron-builder')] }));
+        const warn = log.warn.bind(log);
+        log.warn = (fields, message) => {
+            warn(fields, message);
+            if (message === 'unresolved duplicate dependency references') throw new Error(message);
+        };
         // The Mac App Store package carries the `apple-store` renderer, which
         // has the betting surface compiled out (operator ruling 2026-12-09,
         // App Review 2.5.19). The renderer build stamps its profile; a mas

@@ -34,12 +34,10 @@
 // and reached the feed.
 //
 // WHAT THIS CHECKS, AND WHAT IT DELIBERATELY DOES NOT. It launches the
-// packaged app, waits a few seconds, and asks two questions: is the
-// process still alive, and did it print anything crash-shaped. That is
-// all. It is not a functional test, it does not click anything, and it
-// cannot tell a working wallet from a blank window. It is the cheapest
-// question nobody was asking, and it is the exact question v0.338.0
-// would have failed.
+// packaged app and requires its own page to load and draw text, the
+// process to stay up after that, and no crash-shaped output. Staying alive
+// is not enough: an app that throws at start sits behind an error dialog
+// with no window. It is not a functional test and it does not click.
 //
 // WHERE IT RUNS. From `sign.sh`, immediately after verify-signatures.mjs
 // and BEFORE `xr_write_manifest`, for the same reason the signature gate
@@ -169,6 +167,7 @@ export const FATAL_PATTERNS = [
     { rx: /Fatal process out of memory/i, what: 'V8 could not reserve memory (the v0.338.0 allow-jit defect)' },
     { rx: /----- Native stack trace -----/, what: 'V8 printed a native crash dump' },
     { rx: /FATAL ERROR:/, what: 'a V8 or Node fatal error' },
+    { rx: /Cannot find (module|package) [^\n]*/, what: 'the package lacks a module the app needs' },
     { rx: /A JavaScript error occurred in the main process/, what: 'the Electron main process threw before it could run' },
     { rx: /(Trace\/BPT trap|Abort trap|Segmentation fault|Bus error)/, what: 'the process trapped' },
     { rx: /EXC_(BAD_ACCESS|CRASH|GUARD|BAD_INSTRUCTION)/, what: 'a Mach exception' },
@@ -239,7 +238,7 @@ export function findHostLimitation(output) {
  * @returns {{state: 'ok'|'failed'|'recorded', reason: string}}
  */
 export function evaluate(observation, { expect = [] } = {}) {
-    const { exited, exitCode, signal, output = '', waitedMs = 0 } = observation;
+    const { exited, exitCode, signal, output = '', waitedMs = 0, windowLoaded } = observation;
     const secs = (waitedMs / 1000).toFixed(1);
 
     // Crash output first, before anything can excuse it, and before the
@@ -272,6 +271,11 @@ export function evaluate(observation, { expect = [] } = {}) {
         };
     }
 
+    // Alive with no window is the error-dialog case, so it is never a pass.
+    if (windowLoaded === false) {
+        return { state: 'failed', reason: `NO WINDOW: still running after ${secs}s but no app window loaded` };
+    }
+
     // Alive. An expected pattern is the caller's extra requirement on top
     // of that, never a substitute for it.
     const missing = expect.filter((rx) => !rx.test(output));
@@ -282,7 +286,8 @@ export function evaluate(observation, { expect = [] } = {}) {
         };
     }
     const also = expect.length ? `, printed ${expect.length} expected pattern(s)` : '';
-    return { state: 'ok', reason: `launched and still running after ${secs}s${also}` };
+    const how = windowLoaded ? 'window loaded' : 'launched';
+    return { state: 'ok', reason: `${how} and still running after ${secs}s${also}` };
 }
 
 /** Sleep that can be cancelled by clearing the returned timer. */
@@ -291,6 +296,40 @@ function delay(ms) {
     const p = new Promise((resolve) => { t = setTimeout(resolve, ms); });
     p.cancel = () => clearTimeout(t);
     return p;
+}
+
+/** Ask the app's debugging port whether its own page has loaded and drawn text. */
+async function pageHasText(output) {
+    const port = output.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)?.[1];
+    if (!port) return false;
+    const targets = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2000) }).then((r) => r.json());
+    const page = targets.find((t) => t.type === 'page' && /^(file|app):.*\/index\.html([?#]|$)/.test(t.url));
+    if (!page) return false;
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    try {
+        return await new Promise((resolve, reject) => {
+            setTimeout(() => reject(new Error('the page did not answer')), 3000).unref();
+            ws.onerror = () => reject(new Error('the debugging socket failed'));
+            ws.onmessage = (m) => resolve(JSON.parse(m.data).result?.result?.value === true);
+            ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: {
+                expression: 'document.readyState === "complete" && document.body.innerText.trim().length > 0', returnByValue: true,
+            } }));
+        });
+    } finally {
+        ws.close();
+    }
+}
+
+/** Resolve true once the page has loaded and is still there 5s later; false on a crash or when stopped. */
+async function watchForWindow(readOutput, stopped) {
+    while (!stopped() && !findFatal(readOutput())) {
+        if (await pageHasText(readOutput()).catch(() => false)) {
+            await delay(5000);
+            if (await pageHasText(readOutput()).catch(() => false)) return true;
+        }
+        await delay(500);
+    }
+    return false;
 }
 
 async function stopProcessGroup(child, closed, streamsClosed) {
@@ -319,7 +358,7 @@ async function stopProcessGroup(child, closed, streamsClosed) {
  * @returns {Promise<{exited: boolean, exitCode: number|null, signal: string|null,
  *                    output: string, waitedMs: number, spawnError: string|null}>}
  */
-export async function launchAndWatch(cmd, args, { timeoutMs = 8000, env = process.env, cwd } = {}) {
+export async function launchAndWatch(cmd, args, { timeoutMs = 8000, env = process.env, cwd, requireWindow = false } = {}) {
     const started = Date.now();
     let output = '';
     let exited = false;
@@ -328,7 +367,9 @@ export async function launchAndWatch(cmd, args, { timeoutMs = 8000, env = proces
     let spawnError = null;
     let streamsClosed = false;
 
-    const child = spawn(cmd, args, { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env, cwd });
+    const child = spawn(cmd, args, {
+        detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, ELECTRON_ENABLE_LOGGING: '1' }, cwd,
+    });
     const capture = (chunk) => {
         output += chunk.toString('utf8');
         // A crashing Electron can emit a long native stack; keep the tail,
@@ -360,9 +401,13 @@ export async function launchAndWatch(cmd, args, { timeoutMs = 8000, env = proces
     // verdict. What is answered here is the question at the deadline.
     const window = delay(timeoutMs);
     let observed;
+    let windowLoaded = requireWindow ? false : undefined;
+    const ready = requireWindow
+        ? watchForWindow(() => output, () => exited || observed).then((loaded) => { windowLoaded = loaded; })
+        : gone;
     try {
-        await Promise.race([gone, window]);
-        observed = { exited, exitCode, signal, waitedMs: Date.now() - started };
+        await Promise.race([gone, window, ready]);
+        observed = { exited, exitCode, signal, waitedMs: Date.now() - started, windowLoaded };
     } finally {
         window.cancel();
         if (!exited || !streamsClosed) {
@@ -602,7 +647,7 @@ async function probeMacZip(path, ctx) {
             };
         }
     }
-    const obs = await launchAndWatch(cmd, [...args, ...ctx.appArgs], { timeoutMs: ctx.timeoutMs });
+    const obs = await launchAndWatch(cmd, [...args, ...ctx.appArgs], { timeoutMs: ctx.timeoutMs, requireWindow: ctx.requireWindow });
     if (obs.spawnError) return { state: 'failed', reason: `could not execute the bundle: ${obs.spawnError}` };
     const res = evaluate(obs, { expect: ctx.expect });
     // A TRANSLATED PASS IS WEAKER EVIDENCE THAN A NATIVE ONE, and this is
@@ -676,7 +721,7 @@ async function probeAppImage(path, ctx) {
         cmd = 'xvfb-run';
         args = ['-a', copy, ...appArgs];
     }
-    const obs = await launchAndWatch(cmd, args, { timeoutMs: ctx.timeoutMs, env });
+    const obs = await launchAndWatch(cmd, args, { timeoutMs: ctx.timeoutMs, env, requireWindow: ctx.requireWindow });
     if (obs.spawnError) return { state: 'failed', reason: `could not execute the AppImage: ${obs.spawnError}` };
     return evaluate(obs, { expect: ctx.expect });
 }
@@ -694,6 +739,7 @@ export async function probeArtifact(path, {
     timeoutMs = 8000,
     expect = [],
     session,
+    requireWindow = false,
 } = {}) {
     const file = basename(path);
     const cls = classifyArtifact(file);
@@ -731,11 +777,12 @@ export async function probeArtifact(path, {
         arch,
         timeoutMs,
         expect,
+        requireWindow,
         needsXvfb: Boolean(sess.note),
         // THE ISOLATION. Electron reads this before the app's own code runs,
         // so the wallet's vault, settings and single-instance lock all land
         // in a directory that is deleted below and never in the operator's.
-        appArgs: [`--user-data-dir=${userData}`],
+        appArgs: [`--user-data-dir=${userData}`, ...(requireWindow ? ['--remote-debugging-port=0'] : [])],
     };
     try {
         const res = cls === 'mac-app-zip' ? await probeMacZip(path, ctx) : await probeAppImage(path, ctx);
@@ -798,7 +845,7 @@ export function summarise(results) {
  * banner covers wrong-platform skips, and the blocked-facility refusal
  * covers a host that could not run what it should have (no Aqua session).
  */
-export async function run(dir, { releaseSet = 'release', timeoutMs = 8000, expect = [], requireProbed = 0 } = {}) {
+export async function run(dir, { releaseSet = 'release', timeoutMs = 45000, expect = [], requireProbed = 0 } = {}) {
     let names;
     try {
         names = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => d.name);
@@ -811,7 +858,7 @@ export async function run(dir, { releaseSet = 'release', timeoutMs = 8000, expec
 
     const results = [];
     for (const name of names.sort()) {
-        results.push(await probeArtifact(join(dir, name), { timeoutMs, expect }));
+        results.push(await probeArtifact(join(dir, name), { timeoutMs, expect, requireWindow: true }));
     }
 
     // Everything that is not a plain pass is printed, failures and skips
@@ -890,8 +937,8 @@ const invokedDirectly = isInvokedDirectly(import.meta.url);
 const USAGE = `launch-probe.mjs - does the packaged app actually START? (row 144.)
 
 Every other release gate reads an artifact. This one runs it: it launches the
-packaged app for the CURRENT HOST platform in a throwaway profile, waits, and
-requires the process to still be alive with no crash output.
+packaged app for the CURRENT HOST platform in a throwaway profile and requires
+its window to load and stay up with no crash output.
 
 Usage:
   node tools/release/launch-probe.mjs <artifact-dir> [release-set] [options]
@@ -901,7 +948,7 @@ Arguments:
   [release-set]         release (default) or staging; reported, not gated on
 
 Options:
-  --timeout <seconds>   how long the app must stay up (default 8)
+  --timeout <seconds>   how long to wait for a loaded window (default 45)
   --expect-log <regex>  require this pattern in the app's combined output.
                         REPEATABLE, and NOT comma-split: a regex may contain
                         a comma. Nothing is required by default.
@@ -922,7 +969,7 @@ standing banner saying so. "We did not look" must never read as "we looked
 and it was fine".
 
 Exit codes:
-  0  every artifact this host could launch stayed up
+  0  every artifact this host could launch loaded its window
   1  an artifact died, crashed, or lacked a required pattern; this host is
      missing a facility it needed; or --require-probed was not met
   2  the arguments are unusable
@@ -937,7 +984,7 @@ if (invokedDirectly) {
     const argv = process.argv.slice(2);
     const positional = [];
     const expect = [];
-    let timeoutMs = 8000;
+    let timeoutMs = 45000;
     let requireProbed = 0;
     for (let i = 0; i < argv.length; i += 1) {
         const a = argv[i];

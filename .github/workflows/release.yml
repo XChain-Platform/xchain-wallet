@@ -556,7 +556,7 @@ jobs:
       # it in the log and this step fails rather than passing quietly, which
       # is the whole point of the flag.
       - name: Launch probe - the packaged app must actually start (§7, row 144)
-        run: node tools/release/launch-probe.mjs packages/desktop/dist --require-probed 1 --timeout 12
+        run: node tools/release/launch-probe.mjs packages/desktop/dist --require-probed 1 --timeout 45
 
       # ---- §7.5 rehearsal variant -------------------------------------
       #
@@ -841,7 +841,7 @@ jobs:
       # naming exactly that and this step fails, rather than reporting a
       # release it never ran as fine.
       - name: Launch probe - the packaged app must actually start (§7, row 144)
-        run: node tools/release/launch-probe.mjs packages/desktop/dist --require-probed 1 --timeout 12
+        run: node tools/release/launch-probe.mjs packages/desktop/dist --require-probed 1 --timeout 45
 
       # ---- §7.5 rehearsal variant -------------------------------------
       #
