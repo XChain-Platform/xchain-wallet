@@ -185,7 +185,7 @@ describe('large multi-send host routes', () => {
         ['bitcoin-mainnet', '100', 'ledger', 'bc1q'.padEnd(42, 'q'), 194, 1_463_187],
         ['dogecoin-mainnet', '1', 'software', 'D'.padEnd(34, 'o'), 154, 82_900_000],
         ['dogecoin-mainnet', '100', 'software', 'D'.padEnd(34, 'o'), 162, 87_300_000],
-    ])('quotes the %s launch plan at amount %s for a %s signer', (
+    ])('quotes the %s launch plan at amount %s for a %s signer', async (
         chainId,
         amount,
         signerKind,
@@ -197,7 +197,7 @@ describe('large multi-send host routes', () => {
             address, tick: 'XCHAIN', amount,
         }));
 
-        expect(handleLargeMultiSendEstimate({
+        await expect(handleLargeMultiSendEstimate({
             walletId: 'wallet-1',
             chainId,
             from: SOURCE.address,
@@ -206,7 +206,7 @@ describe('large multi-send host routes', () => {
         }, {
             chainRegistry: defaultRegistry(),
             signer: { kind: signerKind },
-        })).toMatchObject({ transactions, fee });
+        })).resolves.toMatchObject({ transactions, fee });
     });
 
     it('plans, stores, signs and broadcasts a start through the real flow modules', async () => {

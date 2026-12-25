@@ -10,6 +10,7 @@ import {
     LARGE_MULTI_SEND_JOB_KIND,
 } from './jobStore.js';
 import { estimateJobFee, planBatches } from './planBatches.js';
+import { findPriorPayments } from './priorPayments.js';
 import { assertNotAborted, createEncoderPacer } from './encoderPacing.js';
 import { reconcileJob } from './reconcileJob.js';
 import { runJob } from './runJob.js';
@@ -299,9 +300,18 @@ function publicStatus(job) {
     };
 }
 
-export function handleLargeMultiSendEstimate(req, deps) {
-    const { feeRate, plan } = planForRequest(req, deps, 'largeMultiSend.estimate');
-    return { ...estimateJobFee(plan, feeRate), jobId: plan.jobId };
+export async function handleLargeMultiSendEstimate(req, deps) {
+    const { walletId, feeRate, plan } = planForRequest(req, deps, 'largeMultiSend.estimate');
+    const priorPayments = deps?.vault ? findPriorPayments(
+        await storeFor(deps.vault, walletId).listAll(),
+        {
+            network: plan.chain,
+            sourceAddress: plan.from,
+            token: req.rows[0]?.tick,
+            rows: req.rows,
+        },
+    ) : { overlapCount: 0, priorJobIds: [], alreadyPaidCount: 0 };
+    return { ...estimateJobFee(plan, feeRate), jobId: plan.jobId, ...priorPayments };
 }
 
 export async function handleLargeMultiSendStart(req, deps) {

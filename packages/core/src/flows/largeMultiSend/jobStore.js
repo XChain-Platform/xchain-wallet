@@ -196,6 +196,14 @@ export class LargeMultiSendJobStore {
             .map(clone);
     }
 
+    async listAll() {
+        const records = await this.collection.list();
+        return records
+            .map((record) => record?.params?.[LARGE_MULTI_SEND_JOB_KIND])
+            .filter((job) => job && typeof job === 'object')
+            .map(clone);
+    }
+
     async transition(jobId, batchIndex, state, patch = {}) {
         requireString(jobId, 'jobId');
         const id = storageKey(this.walletId, jobId);
