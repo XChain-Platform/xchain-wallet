@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.344.5] - 2026-12-25
+
+### Fixed
+- A send that gets no answer is looked up on the network before it is called unsent.
+- A two-part send shows as confirmed only after its second transaction is in a block.
+- A queued two-part send keeps its signed second half until it can be sent, including after a fee bump.
+- Tokens held for a two-part send that can no longer finish return to your balance.
+- A send refused because it may already have gone through asks you to check your activity first.
+- Auto pay does not pay a match again once a payment for it was signed, even if you remove that payment.
+- Auto pay waits when it cannot read your earlier payments.
+- Auto pay keeps matches on different chains separate.
+- Payment deadline notices ask you to check your activity first when a payment may already have gone through.
+- A donation is not paid twice when its payment confirms while you remove a queued entry.
+- A queued two-part send is not marked sent while its saved record cannot be read.
+- History no longer says nothing was sent when a send that failed while the wallet was locked may have gone out.
+- A confirmed coin send stays in History.
+- A queued speed up or cancel leaves the queue once the original transaction confirms.
+- Closing a queued speed up keeps the unsent second half of the original send.
+- A queued speed up of a second transaction stays ready until that transaction confirms.
+- The extension asks you to check your activity first when it loses the reply to a request that may have sent.
+- The desktop app does the same when it loses a reply.
+- A send that fails after its first transaction went out asks you to check your activity first.
+- A publish or upload that stops partway says how to finish without paying again.
+- A large send that stops partway names the batch it is at.
+
 ## [0.344.3] - 2026-12-24
 
 ### Fixed
