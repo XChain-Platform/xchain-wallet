@@ -9,7 +9,7 @@
 // contact legal@dankest.llc.
 
 import { registry as registryLib } from '@xchain-wallet/core';
-import { refusalMayMeanSent } from '../../flows/broadcastPermanence.js';
+import { REPLACEMENT_LOST_ERROR, isBroadcastUnanswered, refusalMayMeanSent } from '../../flows/broadcastPermanence.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/history.js';
 import '../../i18n/locales/en/pending.js';
@@ -150,8 +150,22 @@ export function isNativeCoinMovement(entry) {
  */
 export function pendingCopyFor(state, entry) {
     if (state === 'confirmed' && !isNativeCoinMovement(entry)) return CONFIRMED_NO_EFFECT_COPY;
-    if (state === 'failed' && refusalMayMeanSent(entry?.pending?.error)) return FAILED_MAYBE_SENT_COPY;
-    return PENDING_COPY[state];
+    return state === 'failed' ? failedCopyFor(entry) : PENDING_COPY[state];
+}
+
+function failedCopyFor(entry) {
+    const error = entry?.pending?.error;
+    if (error === REPLACEMENT_LOST_ERROR) return PENDING_COPY['replaced-elsewhere'];
+    if (refusalMayMeanSent(error)) return FAILED_MAYBE_SENT_COPY;
+    // Claim nothing for a watcher bundle: its record fails only after its commit was broadcast.
+    if (entry?.action === 'BROADCAST_WATCHER_BUNDLE' && isBroadcastUnanswered(error)) return PENDING_COPY['not-seen'];
+    return PENDING_COPY.failed;
+}
+
+/** The sentence for a failed entry that may have reached the network, or null when nothing was sent. */
+export function maybeSentHelpFor(entry) {
+    const copy = failedCopyFor(entry);
+    return copy === PENDING_COPY.failed ? null : t(copy.help);
 }
 
 /**

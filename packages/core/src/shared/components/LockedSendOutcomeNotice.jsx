@@ -22,6 +22,7 @@ import { StatusMessageGroup } from '@xchain-wallet/core/ui';
 import { useMessaging } from '../useMessaging.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/pending.js';
+import '../../i18n/locales/en/shell.js';
 
 const LEAD = {
     sent: 'pending.lockedOutcome.sentLead',
@@ -43,6 +44,19 @@ function summaryOf(outcome) {
         return t('pending.lockedOutcome.amountSummary', { amount: outcome.amount, tick: outcome.tick });
     }
     return t('pending.lockedOutcome.plainSummary');
+}
+
+// Say to check activity first when the payment itself may explain the refusal.
+function copyOf(outcome) {
+    const { kind, mayHaveSent, txid } = outcome;
+    const summary = summaryOf(outcome);
+    return mayHaveSent ? {
+        title: t('pending.detail.failedSectionLabel'),
+        children: `${summary}. ${t('shell.queuedBroadcastBanner.permanentFailureRemoved')}`,
+    } : {
+        title: t(LEAD[kind] ?? LEAD.unsent),
+        children: t(BODY[kind] ?? BODY.unsent, { summary, transactionId: shortTxid(txid) }),
+    };
 }
 
 // How long an outcome shows before an unmount counts as the person moving on.
@@ -118,8 +132,7 @@ export function LockedSendOutcomeNotice({ walletId, routeKey }) {
             entries={outcomes.map((o) => ({
                 key: o.id,
                 variant: anyNotSent ? 'warning' : 'success',
-                title: t(LEAD[o.kind] ?? LEAD.unsent),
-                children: t(BODY[o.kind] ?? BODY.unsent, { summary: summaryOf(o), transactionId: shortTxid(o.txid) }),
+                ...copyOf(o),
             }))}
         />
     );

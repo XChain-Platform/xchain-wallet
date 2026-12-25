@@ -67,6 +67,7 @@ import { panicRefusalMessage } from '../safety/panicNotice.js';
 import { SIGNATURE_MISMATCH_MESSAGE } from '../../signers/verifyInputSignatures.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/flows.js';
+import '../../i18n/locales/en/shell.js';
 import '../../i18n/locales/en/screens/g16.js';
 import '../../i18n/locales/en/screens/pinned21.js';
 
@@ -519,11 +520,9 @@ export function submitFailureMessage(
         return userFacingMessage(`${String(/** @type {any} */ (err).message || '').trim()} ${nothingSigned}`, generic);
     }
     const broadcastKind = broadcastFailureKindFromError(err);
-    // The node refused the signed transaction because a coin it spends is spent
-    // or held by another transaction. Nothing left the wallet, and the bytes can
-    // never go out, so the sentence says that rather than quoting the node. A
-    // refused second phase follows a commit that did go out, so it keeps its own copy.
-    if (isNodeSpendConflict(err)) return t('flows.submit.spendConflict');
+    // Say to check activity first: an earlier copy of this payment may have used the coins.
+    // A refused second phase follows a commit that did go out, so it keeps its own copy.
+    if (isNodeSpendConflict(err)) return t('shell.queuedBroadcastBanner.permanentFailureRemoved');
     if (isCommitFeeTooLowBroadcast(err)) return NETWORK_FEE_TOO_LOW_MESSAGE;
     if (broadcastKind === 'transient') return SIGNED_NOT_BROADCAST_MESSAGE;
     // Encoder codes are checked only once the error is known NOT to be a

@@ -92,8 +92,6 @@ const messages = {
     'flows.pasteIntegrity.changed': 'Clipboard contents changed between paste and re-read.',
 
     'flows.submit.nothingSigned': 'Nothing was signed.',
-    'flows.submit.spendConflict':
-        'One of the coins this transaction spends was already used by another transaction. Nothing was sent.',
     'flows.coinpay.paymentInFlight':
         'A payment for this match is already on its way. Nothing was sent: paying again sends the coin a second time. Check History for the earlier payment.',
 };

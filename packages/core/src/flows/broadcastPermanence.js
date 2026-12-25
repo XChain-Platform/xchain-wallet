@@ -228,6 +228,9 @@ export function isSpendConflictRejection(err) {
     return SPEND_CONFLICT_PATTERNS.some((re) => re.test(reason));
 }
 
+/** The reason a replacement keeps once its original confirmed: it was broadcast, and lost. */
+export const REPLACEMENT_LOST_ERROR = 'The original transaction confirmed before this replacement did.';
+
 /**
  * Report whether a stored refusal may come from this very payment having used its
  * coins: it names spent coins, or gives no reason that rules them out.

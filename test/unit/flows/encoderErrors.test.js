@@ -434,13 +434,13 @@ describe('submitFailureMessage adopts the encoder mapper', () => {
     });
 
     it('does not relabel a permanent broadcast failure that quotes an encoder message', () => {
-        // The signed transaction is dead because its coins are spent: the sentence
-        // says so and that nothing was sent, never that nothing was signed, and the
-        // encoder mapper does not reword it as a build failure.
+        // The coins are spent, perhaps by an earlier copy of this payment: the sentence
+        // says to check activity first, and the encoder mapper does not reword it as a
+        // build failure.
         const dead = new Error('broadcast failed: Encoder RPC error: bad-txns-inputs-missingorspent');
         dead.name = BROADCAST_FAILED_PERMANENT_NAME;
         const copy = submitFailureMessage(dead, { coinTicker: 'BTC', fallback: 'Send failed.' });
-        expect(copy).toBe('One of the coins this transaction spends was already used by another transaction. Nothing was sent.');
+        expect(copy).toBe('The network refused this transaction for good, so it was removed from the queue. Check your activity first: it may already have gone through.');
         expect(copy).not.toMatch(/signed/i);
 
         const dust = new Error('broadcast failed: Encoder RPC error: dust');

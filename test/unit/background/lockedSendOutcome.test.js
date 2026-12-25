@@ -31,6 +31,7 @@ const { createLockedSendOutcomeStore, finishPatchFor } = await import(
     '../../../packages/extension/src/background/lockedSendOutcomes.js'
 );
 const { flows } = await import('@xchain-wallet/core');
+const { refusalMayMeanSent } = await import('../../../packages/core/src/flows/broadcastPermanence.js');
 
 const CHAIN = 'bitcoin-regtest';
 const W = 'w1';
@@ -235,6 +236,27 @@ describe('a send that settles after another surface locks the wallet', () => {
         await makeHost(vaultOver(rows), area)('send.lockedOutcomes.list', { walletId: W });
 
         expect(rows.get(RECORD.id)).toMatchObject({ status: 'failed' });
+    });
+
+    it.each([
+        ['Missing inputs', true],
+        ['txn-mempool-conflict', true],
+        ['dust', false],
+    ])('tells a refusal the payment itself may explain from one it cannot: %s', async (reason, mayHaveSent) => {
+        const message = `broadcast failed (phase1): ${reason}`;
+        const failure = Object.assign(new Error(message), {
+            name: flows.BROADCAST_FAILED_PERMANENT_NAME,
+            txid: RECORD.txid,
+            pendingTxId: RECORD.id,
+            pendingTxWriteError: 'Vault is closed (masterKey cleared)',
+        });
+        const { rows, area } = await sendAcrossLock({ settle: () => { throw failure; } });
+        const listed = await makeHost(vaultOver(rows), area)('send.lockedOutcomes.list', { walletId: W });
+
+        expect(listed.result[0]).toMatchObject({ kind: 'failed', mayHaveSent });
+        // History reads the record, so it needs the reason to say the same thing.
+        expect(rows.get(RECORD.id).status).toBe('failed');
+        expect(refusalMayMeanSent(rows.get(RECORD.id).error)).toBe(mayHaveSent);
     });
 
     it('keeps a commit-landed permanent failure broadcast after unlock', async () => {

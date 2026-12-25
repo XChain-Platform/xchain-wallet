@@ -80,8 +80,6 @@ const messages = {
     'flows.pasteIntegrity.changed': 'El contenido del portapapeles cambió entre el pegado y la nueva lectura.',
 
     'flows.submit.nothingSigned': 'No se firmó nada.',
-    'flows.submit.spendConflict':
-        'Otra transacción ya usó una de las monedas que gasta esta transacción. No se envió nada.',
     'flows.coinpay.paymentInFlight':
         'Ya hay un pago en camino para esta coincidencia. No se envió nada: pagar de nuevo enviaría la moneda por segunda vez. Revisa el Historial para ver el pago anterior.',
 };

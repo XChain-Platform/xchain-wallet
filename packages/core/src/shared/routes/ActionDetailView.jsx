@@ -57,6 +57,7 @@ import {
     OFFLINE_ACTION_REASON,
     coinOfChainId,
     describePendingAction,
+    maybeSentHelpFor,
     peerAddressOfEntry,
 } from './HistoryShared.jsx';
 import {
@@ -686,7 +687,7 @@ function ActionDetailBody({
                         </div>
                     ) : null}
 
-                    {failure ? <StatusMessage variant="error">{failure.reason}</StatusMessage> : null}
+                    {failure ? <StatusMessage variant="error">{maybeSentHelpFor(entry) ?? failure.reason}</StatusMessage> : null}
                     {rbf.error ? (
                         <StatusMessage variant="error" className={historyStyles.rbfError}>{rbf.error}</StatusMessage>
                     ) : null}

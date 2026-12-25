@@ -81,8 +81,6 @@ const messages = {
     'flows.pasteIntegrity.changed': '貼り付けてから再読み込みするまでに、クリップボードの内容が変わりました。',
 
     'flows.submit.nothingSigned': '何も署名されていません。',
-    'flows.submit.spendConflict':
-        'このトランザクションが使用するコインの1つは、別のトランザクションですでに使用されています。何も送信されていません。',
     'flows.coinpay.paymentInFlight':
         'この約定への支払いはすでに送信中です。何も送信されませんでした。もう一度支払うと、コインが二重に送信されます。以前の支払いは履歴で確認してください。',
 };

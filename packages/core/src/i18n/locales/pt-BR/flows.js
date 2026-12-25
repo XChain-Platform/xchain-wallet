@@ -52,7 +52,6 @@ const messages = {
     'flows.signRisk.largeAmount': 'Valor alto ({amount} sats). Confirme o caminho e o endereço no dispositivo.',
     'flows.pasteIntegrity.changed': 'O conteúdo da área de transferência mudou entre a colagem e a nova leitura.',
     'flows.submit.nothingSigned': 'Nada foi assinado.',
-    'flows.submit.spendConflict': 'Uma das moedas gastas por esta transação já foi usada por outra transação. Nada foi enviado.',
     'flows.coinpay.paymentInFlight': 'Um pagamento para esta correspondência já está a caminho. Nada foi enviado: pagar novamente envia a moeda uma segunda vez. Consulte o Histórico para ver o pagamento anterior.',
 };
 

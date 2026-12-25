@@ -51,6 +51,7 @@ import {
     isAlreadyOnNetworkRejection,
     isBroadcastUnanswered,
     isSpendConflictRejection,
+    refusalMayMeanSent,
 } from '@xchain-wallet/core/flows/broadcastPermanence.js';
 import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
@@ -1842,6 +1843,8 @@ export function createBackgroundHost(deps) {
                 kind,
                 at: Date.now(),
                 finished: false,
+                // Keep a used-up coins refusal, so neither the notice nor History says nothing was sent.
+                ...(kind === 'failed' && refusalMayMeanSent(err) ? { error: String(err.message) } : {}),
                 ...commitMark,
             });
         } catch (noteErr) {
@@ -4740,6 +4743,7 @@ export function createBackgroundHost(deps) {
             .map((e) => ({
                 id: e.id,
                 kind: e.kind,
+                mayHaveSent: typeof e.error === 'string',
                 chainId: e.chainId,
                 txid: e.txid,
                 amount: e.amount,

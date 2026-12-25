@@ -15,6 +15,7 @@
 // keeping the tx-status timeline in sync with the live WS event.
 
 import { reverseAdsBookingInVault } from '../flows/ads.js';
+import { REPLACEMENT_LOST_ERROR } from '../flows/broadcastPermanence.js';
 import { updatePendingTx } from '../flows/pendingTxFeed.js';
 import { awaitedRevealOf, confirmingTxidOf } from '../flows/twoPartConfirmation.js';
 
@@ -194,8 +195,6 @@ export async function stampPendingTxAdsBooking(vault, pendingTxId, booking) {
         return true;
     });
 }
-
-const REPLACEMENT_LOST_ERROR = 'The original transaction confirmed before this replacement did.';
 
 /**
  * A confirmed record that was fee-bumped or cancelled settles the race the

@@ -53,7 +53,6 @@ const messages = {
     'flows.signRisk.largeAmount': '大额交易（{amount} 聪）。请在设备上确认路径和地址。',
     'flows.pasteIntegrity.changed': '从粘贴到重新读取期间，剪贴板内容发生了变化。',
     'flows.submit.nothingSigned': '没有签署任何内容。',
-    'flows.submit.spendConflict': '此交易要花费的币中，有一枚已被另一笔交易使用。没有发送任何内容。',
     'flows.coinpay.paymentInFlight': '此成交已有一笔付款正在发送。没有再次发送：重复付款会再次发送这些币。请在历史记录中查看之前的付款。',
 };
 

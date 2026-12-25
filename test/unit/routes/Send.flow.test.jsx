@@ -1269,7 +1269,7 @@ describe('Send flow with mocked messaging', () => {
 
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent(
-            'One of the coins this transaction spends was already used by another transaction. Nothing was sent.',
+            'The network refused this transaction for good, so it was removed from the queue. Check your activity first: it may already have gone through.',
         );
         expect(alert).not.toHaveTextContent('bad-txns-inputs-missingorspent');
         expect(sdk.signPsbt).toHaveBeenCalledTimes(1);

@@ -225,15 +225,15 @@ test.describe(`contacts restore on import and failed sends in History, on ${REGT
             // Expect no "never sent" claim: the payment itself may have used those coins.
             await expect(failedRow).toContainText(/Failed$/);
 
-            // Open it: the action detail states the reason in plain words as
+            // Open it: the action detail says to check activity first in
             // its error notice, keeps the node's own text in the Details
             // view's Failure details row, and offers the way out as the
             // Actions view's "Remove from history" row (G101 rows are
             // sentence case).
             await failedRow.locator('xpath=ancestor::button[1]').click();
             const failedPanel = page.getByRole('region', { name: 'Transaction details' });
-            await expect(failedPanel.getByRole('alert').filter({ hasText: /The network rejected this transaction\./ }),
-                'the failed detail shows no reason')
+            await expect(failedPanel.getByRole('alert').filter({ hasText: /Check your activity first: it may already have gone through\./ }),
+                'the failed detail does not say to check activity first')
                 .toBeVisible({ timeout: 30_000 });
             await expect(failedPanel.getByText(/^Reason: /), 'the raw reason is still in the prose')
                 .toHaveCount(0);
