@@ -12,6 +12,7 @@
 
 // Closing a queued speed up of a two-part send keeps the original's unsent
 // second half, sends it exactly once, and never sends the speed up's own.
+// A speed up of that second half stays queued until the second half confirms.
 
 import { describe, expect, it, vi } from 'vitest';
 import { networks } from 'bitcoinjs-lib';
@@ -119,6 +120,7 @@ function boot({ records, entries, listed }) {
         },
         list: async () => (await ask('broadcast.queue.list')).result,
         sendNow: (id) => ask('broadcast.queue.broadcast', { id }),
+        failNext: (err) => { broadcastTx.mockRejectedValueOnce(err); },
         sent: () => broadcastTx.mock.calls.map(([txHex]) => txHex),
     };
 }
@@ -201,5 +203,71 @@ describe('a queued speed up holding its own second half', () => {
 
         expect(res.ok, JSON.stringify(res.error)).toBe(true);
         expect(h.sent()).toEqual([SPED.commit.txHex, SPED.reveal.txHex]);
+    });
+});
+
+describe('a queued speed up of the original second half', () => {
+    // Spend the original's commit coin, naming that commit on the record alone, as tx.replace writes it.
+    const BUMP = signedTxFor({
+        inputs: [{ type: 'p2wpkh', txid: ORIGINAL.commitTxid, vout: 0, value: 90_000 }], outputs: [{ script: OWN, value: 80_000 }],
+    });
+    const bumpTxid = rawTxid(BUMP.txHex);
+    const original = {
+        ...base, ...secondHalfFields(ORIGINAL), id: 'old', status: 'broadcast', txHex: ORIGINAL.reveal.txHex, commitConfirmed: true,
+    };
+    const record = {
+        ...base, id: 'new', status: 'queued', broadcastUnanswered: true, txid: bumpTxid, txHex: BUMP.txHex,
+        commitTxid: ORIGINAL.commitTxid, rbfReplacesPendingTxId: 'old',
+    };
+    const entry = {
+        id: 'q-new', chainId: CHAIN, signedTxHex: BUMP.txHex, txid: bumpTxid, summary: 'Speed up Deploy',
+        signedAt: 2, pendingTxId: 'new', broadcastUnanswered: true, rbfReplacesPendingTxId: 'old',
+    };
+    const bootBump = () => boot({ records: [original, record], entries: [entry], listed: BUMP.prevouts });
+
+    it('stays queued while only the original first half is confirmed', async () => {
+        const h = bootBump();
+
+        expect(await h.list()).toEqual([expect.objectContaining(entry)]);
+
+        expect(h.row('new')).toEqual(record);
+        expect(h.row('old')).toEqual(original);
+        expect(h.sent()).toEqual([]);
+    });
+
+    it.each([['first', false], ['after opening the queue', true]])('goes out once by Send Now %s', async (_when, open) => {
+        const h = bootBump();
+        if (open) await h.list();
+
+        const res = await h.sendNow('q-new');
+
+        expect(res.ok, JSON.stringify(res.error)).toBe(true);
+        expect(h.sent()).toEqual([BUMP.txHex]);
+        expect(h.row('new')).toMatchObject({ status: 'broadcast', txid: bumpTxid });
+        expect(h.row('old')).toMatchObject({ status: 'rbf-replaced', rbfReplacement: bumpTxid });
+        expect(await h.list()).toEqual([]);
+    });
+
+    it('stays queued when Send Now gets no answer', async () => {
+        const h = bootBump();
+        h.failNext(new Error('connect ETIMEDOUT'));
+
+        expect((await h.sendNow('q-new')).ok).toBe(false);
+
+        expect(await h.list()).toHaveLength(1);
+        expect(h.row('new').status).toBe('queued');
+        expect(h.row('old')).toEqual(original);
+    });
+
+    it.each(CLOSE)('closes once the original second half is confirmed, by %s', async (_route, close) => {
+        const h = bootBump();
+        await h.confirm(ORIGINAL.revealTxid);
+
+        await close(h);
+
+        expect(await h.list()).toEqual([]);
+        expect(h.row('new')).toMatchObject({ status: 'failed', error: REPLACEMENT_LOST_ERROR });
+        expect(h.row('old').status).toBe('indexed');
+        expect(h.sent()).toEqual([]);
     });
 });

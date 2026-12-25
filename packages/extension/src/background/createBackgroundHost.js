@@ -6116,7 +6116,10 @@ export function createBackgroundHost(deps) {
         if (!originalId) return false;
         let original;
         try { original = await vault.pendingTxs.get(originalId); } catch { return false; }
-        if (original?.status !== 'indexed' && original?.commitConfirmed !== true) return false;
+        // Let a confirmed first half close only a bump of that half, never one that spends its output.
+        const commitTxid = String(original?.commitTxid ?? '').toLowerCase();
+        const bumpsReveal = rawTxOutpoints(entry.signedTxHex).some(({ txid }) => txid.toLowerCase() === commitTxid);
+        if (original?.status !== 'indexed' && (original?.commitConfirmed !== true || bumpsReveal)) return false;
         const lostPatch = { status: 'failed', error: REPLACEMENT_LOST_ERROR };
         if (await settleQueuedPendingTx(vault, entry, lostPatch) === 'unreachable') {
             recordOwedSettlement(walletId, entry, 'patch', lostPatch);
