@@ -44,7 +44,6 @@ import {
     CHAIN_GATED_ACTIONS,
     assertActionAllowedOnChain,
 } from '../../../core/src/registry/actions.js';
-import { isNativeFeeMandatory } from '../../../core/src/registry/nativeFee.js';
 import { createSignPasswordCache } from './signPasswordCache.js';
 import { LOGIN_PROOF_LIMIT, selectLoginAddresses } from './loginAddressSet.js';
 import { buildLoginResult } from './loginResult.js';
@@ -89,8 +88,6 @@ const {
     filterChainIdsByActiveNetwork,
     unsafeNumericAmount,
     assertNativeAmountPrecision,
-    assertBatchExecuteGasSafe,
-    assertPsbtBatchExecuteGasSafe,
 } = flows;
 
 // §43.2 parallel(): cap the batch so a single call can't ask the user to
@@ -725,11 +722,6 @@ export function registerBridgeHandlers(host, opts = {}) {
         // Signing is held to the active network; the refusals above keep
         // their codes because none of them can sign.
         await assertChainOnActiveNetwork(deps, req.chainId);
-        await refuseStarvedBatchCall(() => assertPsbtBatchExecuteGasSafe({
-            sdkRegistry: deps.sdkRegistry,
-            chainId: req.chainId,
-            psbtHex: req.psbtHex,
-        }));
         const decision = await approvals.signPsbt({
             origin: req.origin,
             kind: 'signPsbt',
@@ -1348,13 +1340,9 @@ async function executeSignAction(req, deps, ctx) {
     const onBroadcastFailure = typeof enqueueOnBroadcastFailure === 'function'
         ? enqueueOnBroadcastFailure(walletId)
         : undefined;
-    const nativeFeeOpts = isNativeFeeMandatory(req.chainId)
-        ? { payFeeInNativeCoin: true }
-        : {};
     if (legacyTransfer && actionName === 'SEND') {
         const submitted = await sendToken({
             ...pickFlowParams(actionName, params),
-            ...nativeFeeOpts,
             from: fromSource,
             to: prepared.toAddress,
             tick: prepared.sendTick,
@@ -1379,7 +1367,6 @@ async function executeSignAction(req, deps, ctx) {
         // the source by category flags, so forwarding one would widen intent.
         const submitted = await sweepToken({
             ...pickFlowParams(actionName, params),
-            ...nativeFeeOpts,
             from: fromSource,
             to: prepared.toAddress,
             vault: deps.vault,
@@ -1398,7 +1385,6 @@ async function executeSignAction(req, deps, ctx) {
         return finish(submitted);
     }
     const advancedOptions = {
-        ...nativeFeeOpts,
         from: fromSource,
         action: actionName,
         params: prepared.params,
@@ -1434,16 +1420,6 @@ async function prepareLegacyTransfer(req, deps, params, spendFromAddress) {
             spendFromAddress,
         }),
     };
-}
-
-// Run a batched-call gas check, answering the site in its own error vocabulary.
-async function refuseStarvedBatchCall(check) {
-    try {
-        await check();
-    } catch (err) {
-        if (err?.name !== 'BatchExecuteGasError') throw err;
-        throw bridgeError('INVALID_PARAMS', err.message);
-    }
 }
 
 async function prepareGenericAction(req, deps, params, spendFromAddress) {
@@ -1493,12 +1469,6 @@ async function prepareGenericAction(req, deps, params, spendFromAddress) {
             'UNSUPPORTED_ACTION',
             `this wallet does not sign ${refusedComposedLeg} inside BATCH`,
         );
-    }
-    // A site action on Bitcoin pays from an XCHAIN balance, which runs a batched call with full gas.
-    if (isNativeFeeMandatory(req.chainId)) {
-        await refuseStarvedBatchCall(() => assertBatchExecuteGasSafe({
-            sdk, actionString: composed?.actionString, source: spendFromAddress,
-        }));
     }
 
     if (CHAIN_GATED_ACTIONS.includes(actionName)) {

@@ -618,8 +618,6 @@ export {
     LABEL_SYNC_AUTO_MAX_WAIT_MS,
 } from './labelSync.js';
 export { signMessageFlow, signSignInChallengeFlow, signPsbtFlow } from './signFlows.js';
-export { assertBatchExecuteGasSafe } from './batchExecuteGas.js';
-export { assertPsbtBatchExecuteGasSafe } from './psbtBatchExecuteGas.js';
 export { createDemoWallet } from './createDemoWallet.js';
 export {
     adsSettingsInForce,
