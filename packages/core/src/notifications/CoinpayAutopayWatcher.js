@@ -61,7 +61,7 @@ import {
 } from '../flows/autopayConsent.js';
 import { coinpayAction as defaultCoinpayAction } from '../flows/coinpayAction.js';
 import { indexerWatermark } from '../flows/balances.js';
-import { ATTEMPTED_STATUSES, pendingTxReferencesMatch } from '../market/coinpayPending.js';
+import { hasSignedCoinpay, pendingTxReferencesMatch } from '../market/coinpayPending.js';
 import { readBlockOrderMatches } from '../market/obligationPaging.js';
 import {
     extractCoinpayRows,
@@ -507,8 +507,7 @@ export class CoinpayAutopayWatcher {
         }
 
         const alreadyAttempted = this._attempted.has(matchIndex) ||
-            pendingTxs.some((tx) => ATTEMPTED_STATUSES.has(tx.status) &&
-                pendingTxReferencesMatch(tx, matchIndex));
+            hasSignedCoinpay(pendingTxs, matchIndex);
 
         const decision = evaluateObligation({
             obligation: row,
