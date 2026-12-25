@@ -20,8 +20,8 @@ import { psbtCarrying, sdkWithQuote } from '../../helpers/batchExecutePsbt.js';
 const CALL = 'BATCH|0|EXECUTE|0|6441|spin';
 const DEPOSIT_AND_CALL = 'BATCH|0|DEPOSIT|0|6441|XCHAIN|1;EXECUTE|0|6441|fund';
 
-async function sign({ chainId, action, native, carrier, gas = 50_000 }) {
-    const quoteNativeFee = vi.fn(async () => ({
+async function sign({ chainId, action, native, carrier, gas = 50_000, quote }) {
+    const quoteNativeFee = vi.fn(async () => quote ?? ({
         supported: true, valid: true, validated: true, estimatedGasCost: gas,
     }));
     const sdk = sdkWithQuote(chainId, quoteNativeFee);
@@ -67,6 +67,23 @@ describe('signPsbtFlow on a batched contract call', () => {
         });
         expect(signer.signPsbt).toHaveBeenCalledOnce();
         expect(quoteNativeFee).toHaveBeenCalledWith('EXECUTE|0|6441|spin', expect.objectContaining({ source }));
+    });
+
+    it('signs a later call accepted by a complete whole-batch quote', async () => {
+        const quote = {
+            supported: true,
+            valid: true,
+            validated: true,
+            subCommands: [
+                { action: 'DEPOSIT', position: 0, status: 'valid', refused: null },
+                { action: 'EXECUTE', position: 1, status: 'valid', refused: null },
+            ],
+        };
+        const { quoteNativeFee, signer, source } = await sign({
+            chainId: 'litecoin-mainnet', action: DEPOSIT_AND_CALL, native: true, quote,
+        });
+        expect(signer.signPsbt).toHaveBeenCalledOnce();
+        expect(quoteNativeFee).toHaveBeenCalledWith(DEPOSIT_AND_CALL, expect.objectContaining({ source }));
     });
 
     it.each(['P2SH', 'TAPROOT'])('refuses a call revealed from a %s script, whose sender the PSBT does not name', async (carrier) => {

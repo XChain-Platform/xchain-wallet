@@ -141,6 +141,35 @@ describe('sdk/SDKRegistry', () => {
             );
         });
 
+        it('retries a BATCH refusal through the exact explorer route', async () => {
+            const actionString = 'BATCH|0|DEPOSIT|0|asset|1;EXECUTE|0|contract|method';
+            const exact = {
+                supported: true,
+                valid: true,
+                validated: true,
+                subCommands: [
+                    { action: 'DEPOSIT', position: 0, status: 'valid', refused: null },
+                    { action: 'EXECUTE', position: 1, status: 'valid', refused: null },
+                ],
+            };
+            const get = vi.fn(async () => exact);
+            const quoteNativeFee = vi.fn(async () => ({
+                supported: false,
+                denied: true,
+                valid: false,
+                error: 'use /feequoteexact for an exact quote',
+                actionString,
+            }));
+            const factory = vi.fn((opts) => ({ explorer: { get }, quoteNativeFee, options: opts }));
+            const reg = new SDKRegistry({ chainRegistry, sdkFactory: factory, rateLimiter: null });
+
+            await expect(reg.get('litecoin-regtest').quoteNativeFee(actionString, { source: 'source' }))
+                .resolves.toEqual({ ...exact, actionString });
+            expect(get).toHaveBeenCalledWith(
+                '/feequoteexact?action=BATCH&params=0%7CDEPOSIT%7C0%7Casset%7C1%3BEXECUTE%7C0%7Ccontract%7Cmethod&source=source',
+            );
+        });
+
         it('leaves ordinary and unrelated refused quotes on the public route', async () => {
             const get = vi.fn();
             const ordinary = { supported: true, valid: true, requiredFeeSats: 20 };

@@ -34,6 +34,26 @@ function measuredGas(quote) {
     return /^\d+$/.test(gas) ? Number(gas) : null;
 }
 
+function commandName(command) {
+    return String(command || '').split('|')[0].trim().toUpperCase();
+}
+
+function batchQuoteAllowsCalls(quote, commands) {
+    if (quote?.supported !== true || quote.valid !== true || quote.validated !== true) return false;
+    if (quote.busy === true || quote.retryable === true) return false;
+    if (!Array.isArray(quote.subCommands) || quote.subCommands.length !== commands.length) return false;
+
+    return quote.subCommands.every((entry, position) => {
+        if (!entry || typeof entry !== 'object' || entry.position !== position) return false;
+        if (String(entry.action || '').trim().toUpperCase() !== commandName(commands[position])) return false;
+        if (entry.status !== 'valid' || entry.refused != null) return false;
+        if (!isCall(commands[position])) return true;
+        if (!Object.hasOwn(entry, 'estimatedGasCost')) return true;
+        const gas = String(entry.estimatedGasCost ?? '');
+        return /^\d+$/.test(gas) && Number(gas) <= BATCH_EXECUTE_BASE_FEE_GAS;
+    });
+}
+
 /**
  * Refuse a natively paid BATCH whose EXECUTE needs more gas than its base-fee
  * share buys, or whose need cannot be measured. The caller establishes that the
@@ -44,13 +64,22 @@ function measuredGas(quote) {
 export async function assertBatchExecuteGasSafe({ sdk, actionString, source, signal }) {
     const fields = String(actionString || '').split('|');
     if (fields[0].trim().toUpperCase() !== 'BATCH') return;
-    const [first, ...later] = fields.slice(2).join('|').split(';');
+    const commands = fields.slice(2).join('|').split(';');
+    const [first] = commands;
+    if (!commands.some(isCall)) return;
 
-    // Treat a call behind another step as unmeasurable: a dry run cannot see that step's effect.
-    if (later.some(isCall)) throw new BatchExecuteGasError();
-    if (!isCall(first)) return;
     // Refuse without a sender: a dry run for the wrong caller measures the wrong call.
     if (!source) throw new BatchExecuteGasError();
+
+    try {
+        const quote = await sdk.quoteNativeFee(actionString, { source, signal });
+        if (batchQuoteAllowsCalls(quote, commands)) return;
+    } catch (err) {
+        if (signal?.aborted) throw err;
+    }
+
+    // Preserve the standalone estimate for a first-position call when a batch verdict is unavailable.
+    if (!isCall(first)) throw new BatchExecuteGasError();
 
     let gas = null;
     try {

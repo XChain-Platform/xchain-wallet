@@ -60,10 +60,11 @@ function exactQuotePath(actionString, opts) {
     return `/feequoteexact?${query.toString()}`;
 }
 
-function exactExecuteRefusal(quote) {
+function exactActionRefusal(quote) {
     if (!quote || quote.supported !== false || quote.denied !== true || quote.valid !== false) return false;
     if (!/feequoteexact/i.test(String(quote.error || ''))) return false;
-    return String(quote.actionString || '').split('|')[0].toUpperCase() === 'EXECUTE';
+    const action = String(quote.actionString || '').split('|')[0].toUpperCase();
+    return action === 'EXECUTE' || action === 'BATCH';
 }
 
 export function installExactNativeFeeQuoteFallback(sdk, exactQuoteUrl) {
@@ -73,7 +74,7 @@ export function installExactNativeFeeQuoteFallback(sdk, exactQuoteUrl) {
     const quotePublic = sdk.quoteNativeFee.bind(sdk);
     sdk.quoteNativeFee = async function quoteNativeFeeWithExactFallback(actionData, opts = {}) {
         const quote = await quotePublic(actionData, opts);
-        if (!exactExecuteRefusal(quote)) return quote;
+        if (!exactActionRefusal(quote)) return quote;
         const exact = await sdk.explorer.get(exactQuotePath(quote.actionString, opts));
         if (!exact || typeof exact !== 'object' || Array.isArray(exact)) return exact;
         return { ...exact, actionString: quote.actionString };
