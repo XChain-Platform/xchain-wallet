@@ -127,7 +127,7 @@ function harness() {
     return { speedUp, broadcastTx, signed, rows };
 }
 
-/** Name the two transactions release 0.344.4 broadcasts for this same pair. */
+/** Name the two transactions the earlier release broadcasts for this same pair. */
 const OLD_RELEASE_TXIDS = [
     '07b02934e90842321fb741437eae5bb740720cc502dc74634f33d5a62d911a47',
     'e6a4f0a7140c0ec8b61bfcc835665a66cac821214dfd640ef6c5eec5605d4531',

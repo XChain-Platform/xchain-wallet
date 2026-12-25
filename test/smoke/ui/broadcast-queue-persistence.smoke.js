@@ -155,14 +155,15 @@ assert.ok(
 // verdict the core drain applies. A signed transaction whose inputs are gone
 // can never confirm; leaving it listed invites the user to press "Broadcast
 // now" forever on dead bytes, and the recovery is a fresh compose. Transient
-// failures must still stay queued, which is the whole point of the surface.
+// failures must still stay queued, which is the whole point of the surface. So
+// must a reveal whose only inputs are its own commit's outputs, not yet seen.
 assert.ok(
-    broadcastBlock && /flows\.classifyBroadcastFailure\(err\) === 'permanent'/.test(broadcastBlock),
+    broadcastBlock && /flows\.classifyBroadcastFailure\(err, \{/.test(broadcastBlock),
     'broadcast.queue.broadcast classifies a failed retry',
 );
 assert.ok(
     broadcastBlock
-        && /const permanent = flows\.classifyBroadcastFailure\(err\) === 'permanent';/.test(broadcastBlock)
+        && /const permanent = flows\.classifyBroadcastFailure\(err, \{\s*\n\s*spendsOwnCommit: await spendsOwnCommit\(vault, entry, rawTxOutpoints\(entry\.signedTxHex\)\),\s*\n\s*\}\) === 'permanent';/.test(broadcastBlock)
         && /if \(permanent\)\s*\{\s*\n\s*const cur = q\.findIndex\(\(e\) => e\.id === id\);\s*\n\s*if \(cur >= 0\) q\.splice\(cur, 1\);\s*\n\s*await persistQueue\(\);/.test(broadcastBlock),
     'a PERMANENT failure drops the entry from the queue and persists that',
 );assert.ok(
@@ -192,7 +193,7 @@ assert.ok(
         'the second removal is guarded on the node already holding these bytes, for every entry',
     );
     assert.ok(
-        catchBlock.indexOf('saysAlreadyOnNetwork(err)') < catchBlock.indexOf('classifyBroadcastFailure(err)'),
+        catchBlock.indexOf('saysAlreadyOnNetwork(err)') < catchBlock.indexOf('classifyBroadcastFailure(err, {'),
         'the already-on-network check runs before the permanence verdict can retire the entry',
     );
     // A delivered entry settles as broadcast, never as failed: recording a landed

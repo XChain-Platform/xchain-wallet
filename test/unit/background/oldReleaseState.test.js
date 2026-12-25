@@ -10,7 +10,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// Read what release 0.344.4 left behind: its queued reveals and its open commit
+// Read what an earlier release left behind: its queued reveals and its open commit
 // records. The fixture holds the bytes that release's own writers stored.
 
 import { readFileSync } from 'node:fs';
