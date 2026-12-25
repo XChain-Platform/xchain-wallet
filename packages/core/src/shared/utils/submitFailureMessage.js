@@ -443,7 +443,7 @@ export function submitFailureMessage(
     if (/** @type {any} */ (err)?.name === 'PanicModeActiveError') return generic;
     // The extension's service worker restarted while the request was in
     // flight. The error already carries the wallet's own sentence, which says
-    // to review and try again; the generic line would hide that.
+    // to check activity first when it may have sent; the generic line would hide that.
     if (isBackgroundInterrupted(err)) return String(/** @type {any} */ (err).message).trim();
     // The host refused a send whose network is no longer the active one, at
     // Approve or after an Undo hold. Its sentence names the remedy.

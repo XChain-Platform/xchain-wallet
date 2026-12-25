@@ -239,6 +239,8 @@ export function isDeveloperMessage(err) {
         if (/^SDK[A-Za-z]*Error$/.test(String(e.name || ''))) return true;
         if (RUNTIME_ERROR_NAMES.has(String(e.name || ''))) return true;
         if (isPlatformException(e)) return true;
+        // A lost reply that may follow a send says to check first; never swap that for a retry.
+        if (e.name === 'RuntimeConnectionError' && e.userFacing === true) return false;
         if (typeof e.code === 'string' && !USER_COPY_CODES.has(e.code) && !USER_COPY_ERROR_NAMES.has(String(e.name || '')) && /^[A-Z][A-Z0-9_]+$/.test(e.code)) return true;
     }
     return DEV_PREFIX.test(text) || INTERNALS.test(text)

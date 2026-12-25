@@ -129,7 +129,8 @@ async function quotedFeeRate(messaging, chainId) {
 
 function errorStatus(error) {
     if (!error) return null;
-    const text = typeof error === 'string' ? error : t('screen.LargeMultiSend.error.request');
+    const text = typeof error === 'string' ? error
+        : error.name === 'RuntimeConnectionError' ? error.message : t('screen.LargeMultiSend.error.request');
     return <StatusMessage variant="error">{text}</StatusMessage>;
 }
 

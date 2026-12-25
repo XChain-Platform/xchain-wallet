@@ -122,6 +122,18 @@ describe('LargeMultiSend progress while the start request is open', () => {
         expect(screen.queryByText(/Sending batch/)).not.toBeInTheDocument();
     });
 
+    it('asks for a check first, and never to try again, when the start loses its reply', async () => {
+        const CHECK_FIRST = 'Check your activity first: it may already have gone through.';
+        const { settle } = await confirmHeldStart();
+        await act(async () => {
+            settle.reject(Object.assign(new Error(CHECK_FIRST), { name: 'RuntimeConnectionError', code: 'RUNTIME_DISCONNECTED', userFacing: true }));
+        });
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByRole('alert')).toHaveTextContent(CHECK_FIRST);
+        expect(document.body).toHaveTextContent(CHECK_FIRST);
+        expect(document.body).not.toHaveTextContent(/try again/i);
+    });
+
     it('stays on the start screen when Done is pressed before the start answers', async () => {
         const { messaging, settle } = await confirmHeldStart();
         await poll();

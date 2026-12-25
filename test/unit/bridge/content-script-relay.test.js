@@ -129,6 +129,22 @@ describe('content-script relay always answers the page', () => {
         expect(reply.error.message).not.toMatch(/channel|listener|port|RUNTIME_/i);
     });
 
+    it.each([
+        ['bridge.signAction', 'The message port closed before a response was received.'],
+        ['bridge.parallel', 'The message port closed before a response was received.'],
+        ['bridge.signAction', 'Extension context invalidated.'],
+    ])('never asks to repeat a %s that may have been sent: %s', async (type, message) => {
+        sendMessageImpl = (_msg, cb) => {
+            globalThis.chrome.runtime.lastError = { message };
+            try { cb(undefined); } finally { delete globalThis.chrome.runtime.lastError; }
+        };
+        const [reply] = await relay({ source: 'xchain-inject', id: 'req-sent', type, request: {} });
+        expect(reply.error).toMatchObject({
+            code: 'INTERNAL_ERROR',
+            message: 'Check your activity first: it may already have gone through.',
+        });
+    });
+
     it('answers a privileged type with the FORBIDDEN refusal, never a relay', async () => {
         let relayed = false;
         sendMessageImpl = () => { relayed = true; };
