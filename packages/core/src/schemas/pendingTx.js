@@ -101,6 +101,10 @@ const CARRIERS = /** @type {const} */ (['OP_RETURN', 'P2SH', 'P2WSH', 'MULTISIGN
  * @property {boolean} [commitLanded]  a queued reveal or phase-2 spend whose
  *          commit is already on the network, so no retry or discard may retire
  *          it as 'failed' or delete it. Additive and undefined-tolerant
+ * @property {boolean} [broadcastUnanswered]  true once an attempt to send these
+ *          bytes ended without the node's answer, so the network may hold them.
+ *          Only an explicit false says every attempt was refused; a record
+ *          written before the field carries none and counts as unanswered
  * @property {boolean} [revealRetired]  a commit-landed reveal that will not be
  *          retried, so reconciliation can end its donation claim by encoding
  * @property {boolean} [revealKept]  a record the user removed that still holds a signed
@@ -310,6 +314,12 @@ export function validatePendingTx(record) {
         errors,
         'commitLanded',
         r.commitLanded === undefined || typeof r.commitLanded === 'boolean',
+        'must be a boolean',
+    );
+    check(
+        errors,
+        'broadcastUnanswered',
+        r.broadcastUnanswered === undefined || typeof r.broadcastUnanswered === 'boolean',
         'must be a boolean',
     );
     check(

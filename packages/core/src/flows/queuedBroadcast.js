@@ -31,7 +31,10 @@
 import { createPendingTx, holdsUnsentReveal, queuedRevealOf } from '../schemas/pendingTx.js';
 import { rawTxid } from '../signers/verifySignedTx.js';
 import { assertSigningAllowed } from './panicMode.js';
-import { classifyBroadcastFailure, isAlreadyOnNetworkRejection, spendsOnlyCommit } from './broadcastPermanence.js';
+import {
+    classifyBroadcastFailure, isBroadcastUnanswered, isSpendConflictRejection, spendsOnlyCommit,
+} from './broadcastPermanence.js';
+import { MAYBE_LANDED_MESSAGE, isOnNetwork, landedDespite } from './landedLookup.js';
 import { releaseAdsReservation, settleAdsReservation } from './ads.js';
 import {
     bookQueuedCommitLeg,
@@ -115,6 +118,10 @@ function deliveredTxid(txHex, result, fallback) {
         typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : null
     );
     return normalized(fromBytes) ?? normalized(response);
+}
+
+function txidOfBytes(txHex, fallback) {
+    try { return rawTxid(txHex); } catch { return fallback ?? null; }
 }
 
 /**
@@ -210,10 +217,12 @@ export async function listQueuedBroadcasts({ vault, chainId, chainRegistry }) {
 /**
  * Attempt to broadcast a single queued PendingTx. Transitions:
  *   success              → status='broadcast', broadcastAt and txid recorded
- *   already on network   → status='broadcast', bytes-derived txid recorded
+ *   already on network   → status='broadcast', bytes-derived txid recorded; the
+ *                          txid is looked up before the send and after a refusal
  *   transient failure    → stays 'queued', error recorded, retry allowed
  *   permanent failure    → status='failed' (§5.3: inputs gone; only a
- *                          re-compose can succeed, so it stops retrying)
+ *                          re-compose can succeed, so it stops retrying), unless
+ *                          an attempt ended without an answer: then stays 'queued'
  *
  * A record carrying a two-phase reveal (`revealTxHex`, commit not landed) sends
  * its commit and then its reveal. Once the commit is on the network the record
@@ -303,15 +312,23 @@ export async function drainQueuedBroadcast({
         // A two-phase record carries its signed reveal: the commit goes first and
         // the reveal follows in the same drain, so the commit is never sent alone.
         let current = existing;
+        // Send only bytes the network does not already show, and read a lookup
+        // that finds nothing as "not known", never as "not sent".
+        const isLanded = (record) => isOnNetwork({
+            sdk, txid: txidOfBytes(record.txHex, record.txid), address: record.fromAddress,
+        });
+        let landed = await isLanded(existing);
+        const everyAttemptRefused = existing.broadcastUnanswered === false && existing.status === 'queued';
         const reveal = queuedRevealOf(existing);
         if (reveal) {
             try {
-                await sdk.encoder.broadcastTx(existing.txHex);
+                if (!landed) await sdk.encoder.broadcastTx(existing.txHex);
             } catch (err) {
                 // "Already known" is the commit delivered, by an attempt that was
                 // interrupted before its reveal: the reveal still has to go out.
-                if (!isAlreadyOnNetworkRejection(err)) {
-                    return await settleDrainFailure(vault, pendingTxId, existing, err);
+                landed = await landedDespite(err, () => isLanded(existing));
+                if (!landed) {
+                    return await settleDrainFailure(vault, pendingTxId, existing, err, everyAttemptRefused);
                 }
             }
             // The commit is on the network, so the record becomes its reveal,
@@ -350,41 +367,20 @@ export async function drainQueuedBroadcast({
                 try { await vault.pendingTxs.put({ ...current, status: 'queued', error: null }); } catch { /* retry resumes the pair */ }
                 throw err;
             }
+            // A commit that was out before this drain may have its reveal out too.
+            landed = landed && await isLanded(current);
         }
 
         let broadcastResult;
         try {
-            broadcastResult = await sdk.encoder.broadcastTx(current.txHex);
+            if (!landed) broadcastResult = await sdk.encoder.broadcastTx(current.txHex);
         } catch (err) {
             // Settle "already known" as delivery: the node holds this txid, so
             // retiring it as 'failed' would invite a re-compose that pays twice.
-            if (isAlreadyOnNetworkRejection(err)) {
-                const bookFirst = canBookQueuedDeliveryBeforeTerminal({
-                    chainRegistry, adsCommit: current.adsCommit ?? null,
-                });
-                const adsBooking = bookFirst
-                    ? await bookDeliveryBeforeTerminal(vault, chainRegistry, pendingTxId, current)
-                    : current.adsBooking;
-                const delivered = {
-                    ...current,
-                    ...(adsBooking ? { adsBooking } : {}),
-                    txid: deliveredTxid(current.txHex, null, current.txid),
-                    status: 'broadcast',
-                    broadcastAt: new Date().toISOString(),
-                    error: null,
-                };
-                await vault.pendingTxs.put(delivered);
-                if (!bookFirst) {
-                    await bookQueuedDelivery({
-                        vault, chainRegistry, pendingTxId, adsCommit: delivered.adsCommit ?? null,
-                    });
-                }
-                if (onProgress) {
-                    try { onProgress('broadcast', { pendingTxId }); } catch { /* swallow */ }
-                }
-                return { pendingTx: delivered, broadcast: true, error: null, alreadyOnNetwork: true };
+            landed = await landedDespite(err, () => isLanded(current));
+            if (!landed) {
+                return await settleDrainFailure(vault, pendingTxId, current, err, everyAttemptRefused);
             }
-            return await settleDrainFailure(vault, pendingTxId, current, err);
         }
 
         const bookFirst = canBookQueuedDeliveryBeforeTerminal({
@@ -410,7 +406,7 @@ export async function drainQueuedBroadcast({
         if (onProgress) {
             try { onProgress('broadcast', { pendingTxId }); } catch { /* swallow */ }
         }
-        return { pendingTx: broadcast, broadcast: true, error: null };
+        return { pendingTx: broadcast, broadcast: true, error: null, ...(landed ? { alreadyOnNetwork: true } : {}) };
     } finally {
         inFlightDrains.delete(pendingTxId);
     }
@@ -429,21 +425,28 @@ export async function drainQueuedBroadcast({
  * a doomed transaction wastes a retry, whereas retiring a still-valid signed
  * one loses its fee.
  *
+ * Only a record whose every attempt was clearly refused is retired. After an
+ * attempt that ended without an answer, "inputs spent" may describe this very
+ * transaction, so the record stays 'queued' until the network shows its txid.
+ *
  * @param {import('../storage/Vault.js').Vault} vault
  * @param {string} pendingTxId
  * @param {object} record   the record as this drain last wrote it
  * @param {unknown} err
+ * @param {boolean} everyAttemptRefused  whether every earlier attempt was
  */
-async function settleDrainFailure(vault, pendingTxId, record, err) {
-    const msg = err && err.message ? String(err.message) : String(err);
-    const permanence = classifyBroadcastFailure(err, {
+async function settleDrainFailure(vault, pendingTxId, record, err, everyAttemptRefused) {
+    const broadcastUnanswered = !everyAttemptRefused || isBroadcastUnanswered(err);
+    const permanence = broadcastUnanswered ? 'transient' : classifyBroadcastFailure(err, {
         spendsOwnCommit: spendsOnlyCommit(record.txHex, record.commitTxid),
     });
+    const raw = err && err.message ? String(err.message) : String(err);
+    const msg = broadcastUnanswered && isSpendConflictRejection(err) ? MAYBE_LANDED_MESSAGE : raw;
     const status = permanence === 'permanent' ? 'failed' : 'queued';
     // A refused reveal whose commit landed stays 'broadcast', the rule submitAction applies.
     await vault.pendingTxs.put(status === 'failed' && record.commitLanded === true
         ? commitLandedRecord(record, msg)
-        : { ...record, status, error: msg });
+        : { ...record, status, error: msg, broadcastUnanswered });
     if (status === 'failed') await finishPermanentAdsClaim(vault, pendingTxId, record);
     const refreshed = await vault.pendingTxs.get(pendingTxId);
     return { pendingTx: refreshed, broadcast: false, error: msg, permanence };

@@ -47,6 +47,7 @@ import {
 } from './adsDelivery.js';
 import {
     classifyBroadcastFailure,
+    isBroadcastUnanswered,
     spendsOnlyCommit,
     BROADCAST_FAILED_PERMANENT_NAME,
     BROADCAST_FAILED_TRANSIENT_NAME,
@@ -812,12 +813,16 @@ export async function submitAction({
                     const queuedAdsCommit = await bookCommitLeg()
                         ? accrueOnlyVerdict(checkpointAdsCommit())
                         : checkpointAdsCommit();
+                    // Record whether the network may hold these bytes already, so a
+                    // later refusal cannot retire a payment that was delivered.
+                    const broadcastUnanswered = isBroadcastUnanswered(err);
                     const pendingSaved = await stampPending({
                         status: 'queued',
                         txid: err.txid,
                         txHex: err.signedTxHex,
                         error: err && err.message ? String(err.message) : String(err),
                         adsCommit: queuedAdsCommit,
+                        broadcastUnanswered,
                         ...commitMark,
                         ...revealMark,
                     });
@@ -828,6 +833,7 @@ export async function submitAction({
                             queueSaved = await onBroadcastFailure({
                                 ...commitMark,
                                 ...revealMark,
+                                broadcastUnanswered,
                                 signedTxHex: err.signedTxHex,
                                 txid: err.txid,
                                 chainId: err.chainId,

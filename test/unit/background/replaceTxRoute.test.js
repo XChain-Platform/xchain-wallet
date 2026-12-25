@@ -628,6 +628,35 @@ describe('tx.replace background route', () => {
         expect(await queueOf(h.host)).toEqual([]);
     });
 
+    it('settles a replacement that timed out as sent when the network has it', async () => {
+        const h = harness();
+        h.broadcastTx.mockRejectedValueOnce(new Error('ETIMEDOUT'));
+        h.rpc.mockImplementation(async (method, params) => (
+            method === 'get_tx_status' && params.txid === REPLACEMENT ? { status: 'mempool' } : { released: true }
+        ));
+
+        const res = await call(h.host, {});
+
+        expect(res.ok, JSON.stringify(res.error)).toBe(true);
+        expect([...h.rows.values()]).toEqual(expect.arrayContaining([
+            expect.objectContaining({ txid: REPLACEMENT, status: 'broadcast' }),
+            expect.objectContaining({ txid: ORIGINAL, status: 'rbf-replaced', rbfReplacement: REPLACEMENT }),
+        ]));
+        expect(await queueOf(h.host)).toEqual([]);
+    });
+
+    it.each([
+        ['a timeout', 'ETIMEDOUT', true],
+        ['a clear refusal', 'mempool min fee not met', false],
+    ])('stores on the queued replacement how %s ended', async (_name, message, expected) => {
+        const h = harness();
+        h.broadcastTx.mockRejectedValueOnce(new Error(message));
+        await call(h.host, {});
+
+        expect(await queueOf(h.host)).toEqual([expect.objectContaining({ broadcastUnanswered: expected })]);
+        expect([...h.rows.values()].find((row) => row.txid === REPLACEMENT)).toMatchObject({ broadcastUnanswered: expected });
+    });
+
     it('refuses to sign a second replacement while one is queued', async () => {
         const h = harness();
         h.broadcastTx.mockRejectedValueOnce(new Error('ETIMEDOUT'));

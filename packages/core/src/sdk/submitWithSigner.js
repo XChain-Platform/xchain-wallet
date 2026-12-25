@@ -48,7 +48,8 @@ import {
     isBareNativePayment, withNativePaymentOutput, hasNativePaymentOutput, nativePaymentOutput,
 } from '../flows/nativePayment.js';
 import { recordPendingCommit, clearPendingCommit } from '../shared/utils/envelopeRecoveryMemory.js';
-import { isAlreadyOnNetworkRejection } from '../flows/broadcastPermanence.js';
+import { isAlreadyOnNetworkRejection, isBroadcastUnanswered } from '../flows/broadcastPermanence.js';
+import { isOnNetwork } from '../flows/landedLookup.js';
 import { assertRevealSpendsCommitLegs } from './p2shRevealInputs.js';
 import { assertRevealPaysApprovedOutputs } from './p2shRevealOutputs.js';
 import { compiledPayloadByteLen, envelopeEncoderOpts } from '../flows/envelopeSelection.js';
@@ -72,11 +73,14 @@ function deviceSignerBuildOpts(signer) {
 
 // Broadcast signed bytes, treating "the node already holds this txid" as delivery: the
 // answer comes from a later re-send of the same signed bytes after a lost response.
-async function broadcastSigned(encoder, txHex) {
+// A send that ends without an answer is delivered too when the network has its txid.
+async function broadcastSigned(sdk, signedTx, address) {
     try {
-        await encoder.broadcastTx(txHex);
+        await sdk.encoder.broadcastTx(signedTx.txHex);
     } catch (err) {
-        if (!isAlreadyOnNetworkRejection(err)) throw err;
+        if (isAlreadyOnNetworkRejection(err)) return;
+        if (isBroadcastUnanswered(err) && await isOnNetwork({ sdk, txid: signedTx.txid, address })) return;
+        throw err;
     }
 }
 
@@ -893,7 +897,7 @@ export async function submitWithSigner({
     assertSigningAllowed();
     if (typeof assertBroadcastAllowed === 'function') await assertBroadcastAllowed();
     try {
-        await broadcastSigned(encoder, signed.txHex);
+        await broadcastSigned(sdk, signed, encoderOpts?.sourceAddress);
     } catch (err) {
         throw new BroadcastFailedError({
             cause: err,
@@ -916,7 +920,7 @@ export async function submitWithSigner({
     if (envelopePair && envelopeRevealSigned) {
         onProgress('envelope_revealing', { commitTxid: signed.txid });
         try {
-            await broadcastSigned(encoder, envelopeRevealSigned.txHex);
+            await broadcastSigned(sdk, envelopeRevealSigned, encoderOpts?.sourceAddress);
         } catch (err) {
             // The commit is on chain and the reveal is not: the one stranding path
             // signing-first cannot remove. Surface it as a broadcast failure carrying
@@ -948,7 +952,7 @@ export async function submitWithSigner({
     if (needsPhase2) {
         onProgress('p2sh_spending', { phase1Txid: signed.txid });
         try {
-            await broadcastSigned(encoder, phase2Signed.txHex);
+            await broadcastSigned(sdk, phase2Signed, encoderOpts?.sourceAddress);
         } catch (err) {
             throw new BroadcastFailedError({
                 cause: err,

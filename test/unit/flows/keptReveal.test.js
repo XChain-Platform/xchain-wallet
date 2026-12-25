@@ -22,6 +22,7 @@ import {
 } from '../../../packages/core/src/flows/pendingTxFeed.js';
 import { discardQueuedBroadcast, drainQueuedBroadcast } from '../../../packages/core/src/flows/queuedBroadcast.js';
 import { createPendingTx, validatePendingTx } from '../../../packages/core/src/schemas/pendingTx.js';
+import { rawTxid } from '../../../packages/core/src/signers/verifySignedTx.js';
 import { signedTxFor } from '../../helpers/signedTx.js';
 
 const CHAIN = 'litecoin-regtest';
@@ -152,11 +153,22 @@ describe('a node that does not see the commit yet', () => {
         inputs: txids.map((txid, vout) => ({ type: 'p2wpkh', txid, vout })),
     }).txHex;
     const REVEAL_HEX = spending(OWN, OWN);
-    const signedPair = (commitTxid) => pair({ txid: commitTxid, commitTxid, revealTxHex: REVEAL_HEX });
+    // Every earlier attempt was refused, so only the own-commit rule can keep the reveal queued.
+    const signedPair = (commitTxid) => pair({
+        txid: commitTxid, commitTxid, revealTxHex: REVEAL_HEX, broadcastUnanswered: false,
+    });
     const REFUSALS = ['missing inputs', 'bad-txns-inputs-missingorspent', 'Missing or spent inputs'];
-    const drain = async (record, refusal) => {
+    const drain = async (record, refusal, onNetwork = () => false) => {
         const vault = vaultOf(record);
-        const encoder = { broadcastTx: async (hex) => { if (hex === REVEAL_HEX) throw new Error(refusal); return {}; } };
+        let refused = false;
+        const encoder = {
+            broadcastTx: async (hex) => {
+                if (hex !== REVEAL_HEX) return {};
+                refused = true;
+                throw new Error(refusal);
+            },
+            rpc: async (_method, { txid }) => ({ status: refused && onNetwork(txid) ? 'chain' : 'unknown' }),
+        };
         const out = await drainQueuedBroadcast({
             vault, chainRegistry, sdkRegistry: { get: () => ({ encoder }) }, pendingTxId: 'p1',
         });
@@ -167,6 +179,12 @@ describe('a node that does not see the commit yet', () => {
         const { out, record } = await drain(signedPair(OWN), refusal);
         expect(out.permanence).toBe('transient');
         expect(record).toMatchObject({ status: 'queued', txHex: REVEAL_HEX, commitLanded: true });
+    });
+
+    it.each(REFUSALS)('records the reveal as sent on "%s" when the network shows it', async (refusal) => {
+        const { out, record } = await drain(signedPair(OWN), refusal, (txid) => txid === rawTxid(REVEAL_HEX));
+        expect(out).toMatchObject({ broadcast: true, alreadyOnNetwork: true });
+        expect(record).toMatchObject({ status: 'broadcast', txid: REVEAL, txHex: REVEAL_HEX });
     });
 
     it.each(REFUSALS)('still retires a reveal on "%s" when its coins are not its commit output', async (refusal) => {

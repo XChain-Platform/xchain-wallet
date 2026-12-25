@@ -53,6 +53,7 @@ export const SDK_DEEP_PATHS = {
     decoderDescribe: ['src/decoder/describe.js'],
     decoderParse: ['src/decoder/parse.js'],
     derivation: ['src/protocol/derivation.js', 'src/derivation.js'],
+    encoderClient: ['src/clients/encoder.js'],
     endpoints: ['src/utils/endpoints.js', 'src/endpoints.js'],
     formats: ['src/protocol/formats.js', 'src/formats.js'],
     formatSelector: ['src/protocol/format_selector.js', 'src/formatSelector.js'],

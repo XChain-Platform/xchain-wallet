@@ -51,7 +51,9 @@ const chainRegistry = {
 };
 
 /** Boot a host over one queued entry; `listed` holds the coins the tracker reports and can grow. */
-async function bootHost({ entry, record, listed = [], broadcastTx = async () => ({ txid: 'sent' }) }) {
+async function bootHost({
+    entry, record, listed = [], broadcastTx = async () => ({ txid: 'sent' }), getTxBlock = async () => ({}),
+}) {
     const pendingTxs = memCollection();
     await pendingTxs.put(record);
     const state = { listed };
@@ -59,7 +61,7 @@ async function bootHost({ entry, record, listed = [], broadcastTx = async () => 
         encoder: {
             broadcastTx: vi.fn(broadcastTx),
             getUTXOs: (address) => trackerFor(state.listed, networks.regtest).getUTXOs(address),
-            getTxBlock: async () => ({}),
+            getTxBlock,
         },
         getUnconfirmed: async () => [],
         wallet: { getBitcoinNetwork: () => networks.regtest },
@@ -93,14 +95,16 @@ async function bootHost({ entry, record, listed = [], broadcastTx = async () => 
     };
 }
 
+// Every earlier attempt was refused, so only the own-commit rule can keep an entry queued.
 const entryFor = (reveal, extra = {}) => ({
     id: 'R', chainId: CHAIN, signedTxHex: reveal.txHex, txid: reveal.txid, summary: 'Deploy',
-    signedAt: 1, pendingTxId: 'p1', commitLanded: true, commitTxid: reveal.prevouts[0].prevTxHash, ...extra,
+    signedAt: 1, pendingTxId: 'p1', commitLanded: true, commitTxid: reveal.prevouts[0].prevTxHash,
+    broadcastUnanswered: false, ...extra,
 });
 const recordFor = (reveal, extra = {}) => ({
     id: 'p1', chain: 'litecoin', network: 'regtest', fromAddress: ADDR, status: 'queued',
     txHex: reveal.txHex, txid: reveal.txid, commitLanded: true, commitTxid: reveal.prevouts[0].prevTxHash,
-    createdAt: '2026-01-01T00:00:00.000Z', ...extra,
+    createdAt: '2026-01-01T00:00:00.000Z', broadcastUnanswered: false, ...extra,
 });
 
 /** Run `step` past the retry pause a refused send leaves on the entry. */
@@ -174,6 +178,42 @@ describe.each(['P2SH', 'P2WSH'])('a queued %s reveal the node refuses because it
         expect(res.error.name).toBe(flows.BROADCAST_FAILED_TRANSIENT_NAME);
         expect(await h.list()).toEqual([expect.objectContaining({ signedTxHex: reveal.txHex })]);
         expect(await h.pendingTxs.get('p1')).toMatchObject({ status: 'queued', txHex: reveal.txHex });
+    });
+
+    it('closes as sent when the network shows the reveal itself', async () => {
+        const reveal = signedReveal({ encoding });
+        let refused = false;
+        const h = await bootHost({
+            entry: entryFor(reveal), record: recordFor(reveal), listed: reveal.prevouts,
+            broadcastTx: async () => { refused = true; throw new Error('missing inputs'); },
+            getTxBlock: async (txid) => (refused && txid === reveal.txid ? { block_height: 9 } : {}),
+        });
+
+        const res = await h.send();
+
+        expect(res.ok, JSON.stringify(res.error)).toBe(true);
+        expect(await h.list()).toEqual([]);
+        expect(await h.pendingTxs.get('p1')).toMatchObject({ status: 'broadcast', txid: reveal.txid });
+    });
+});
+
+describe('a queued pair whose earlier attempt ended without an answer', () => {
+    it('stays queued with both transactions when nothing it spends or makes is listed', async () => {
+        const reveal = signedReveal({ encoding: 'P2WSH' });
+        const unanswered = {
+            txid: reveal.prevouts[0].prevTxHash, commitLanded: undefined, commitTxid: undefined,
+            revealTxHex: reveal.txHex, revealTxid: reveal.txid, broadcastUnanswered: true,
+        };
+        const h = await bootHost({
+            entry: entryFor(reveal, { ...unanswered, signedTxHex: COMMIT.txHex }),
+            record: recordFor(reveal, { ...unanswered, txHex: COMMIT.txHex }),
+        });
+
+        expect((await h.send()).error.name).toBe(flows.BROADCAST_FAILED_TRANSIENT_NAME);
+        expect(await h.list()).toHaveLength(1);
+        expect(await h.pendingTxs.get('p1')).toMatchObject({
+            status: 'queued', txHex: COMMIT.txHex, revealTxHex: reveal.txHex, broadcastUnanswered: true,
+        });
     });
 });
 

@@ -186,10 +186,10 @@ describe('a queue entry one phase behind its commit-landed record', () => {
 
     it('keeps the record broadcast on the commit when the reveal is permanently refused', async () => {
         const pendingTxs = memCollection();
-        await pendingTxs.put(advancedRecord());
+        await pendingTxs.put(advancedRecord({ status: 'queued', broadcastUnanswered: false }));
         const h = bootHost({
             pendingTxs,
-            entries: [staleEntry],
+            entries: [{ ...staleEntry, broadcastUnanswered: false }],
             broadcastTx: async () => { throw new Error('bad-txns-inputs-missingorspent'); },
         });
 

@@ -166,6 +166,7 @@ describe('broadcast queue landed commit settlement', () => {
             pendingTxId: 'pending-1',
             summary: 'Issue',
             signedAt: 1,
+            broadcastUnanswered: false,
             adsCommit,
         };
         const rows = new Map();

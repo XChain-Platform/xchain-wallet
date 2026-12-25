@@ -86,12 +86,12 @@ function refusal(phase, txid, message) {
 }
 
 /** Queue a reveal that timed out after its commit landed; returns the queued record. */
-async function queueStrandedReveal(h, phase, progress, data) {
+async function queueStrandedReveal(h, phase, progress, data, reason = 'ETIMEDOUT') {
     const onBroadcastFailure = vi.fn();
     submitWithSignerMock.mockImplementation(async ({ onProgress }) => {
         await onProgress('broadcasting', { txid: 'commit-txid' });
         onProgress(progress, data);
-        throw refusal(phase, 'reveal-txid', 'ETIMEDOUT');
+        throw refusal(phase, 'reveal-txid', reason);
     });
     await submit(h, onBroadcastFailure).catch(() => {});
     const [row] = await h.pendingTxs.list();
@@ -128,7 +128,7 @@ describe('queued reveal after a landed commit', () => {
 
         it(`keeps a ${phase} retried into a permanent refusal 'broadcast' on the commit txid`, async () => {
             const h = harness();
-            const { row } = await queueStrandedReveal(h, phase, progress, data);
+            const { row } = await queueStrandedReveal(h, phase, progress, data, 'mempool min fee not met');
             const out = await drainQueuedBroadcast({
                 vault: h.vault,
                 sdkRegistry: sdkRefusing('missing inputs'),
@@ -160,7 +160,7 @@ describe('queued reveal after a landed commit', () => {
         const onBroadcastFailure = vi.fn();
         submitWithSignerMock.mockImplementation(async ({ onProgress }) => {
             await onProgress('broadcasting', { txid: 'only-txid' });
-            throw refusal('phase1', 'only-txid', 'ETIMEDOUT');
+            throw refusal('phase1', 'only-txid', 'mempool min fee not met');
         });
         await submit(h, onBroadcastFailure).catch(() => {});
         const [row] = await h.pendingTxs.list();

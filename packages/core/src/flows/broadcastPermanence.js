@@ -124,6 +124,35 @@ const TRANSIENT_PATTERNS = [
     /502|503|504/,
 ];
 
+// Refusals that are the node's policy of the moment: transient, but still its answer.
+const POLICY_REFUSAL_PATTERNS = [
+    /too-long-mempool-chain/i, orderedSubstringMatcher('mempool', 'full'), /mempool min fee/i,
+    /min relay fee/i, /insufficient priority/i, /rate.?limit/i, /maxfeerate/i, /warming up/i,
+];
+
+// The encoder's message when it recognised no reject text, and the text each
+// structured `node_reason` stands for, so both spellings reach the same patterns.
+const GENERIC_BROADCAST_MESSAGE = /transaction broadcast failed/i;
+const NODE_REASON_TEXT = {
+    INPUTS_MISSING_OR_SPENT: 'bad-txns-inputs-missingorspent',
+    SPEND_CONFLICT: 'txn-mempool-conflict',
+    REPLACEMENT_FEE: 'insufficient fee for replacement',
+    TX_ALREADY_IN_CHAIN: 'txn-already-known',
+    DUST: 'dust',
+    SCRIPT_VERIFY_FAILED: 'script-verify-flag-failed',
+    MEMPOOL_CHAIN_TOO_LONG: 'too-long-mempool-chain',
+    MEMPOOL_FULL: 'mempool full',
+    MEMPOOL_MIN_FEE: 'mempool min fee not met',
+    MIN_RELAY_FEE: 'min relay fee not met',
+    INSUFFICIENT_PRIORITY: 'insufficient priority',
+    RATE_LIMITED: 'rate limit exceeded',
+    MAX_FEE_RATE: 'fee exceeds maximum configured by maxfeerate',
+    NODE_WARMING_UP: 'node is warming up',
+};
+
+// JSON-RPC codes for a request the encoder turned away before its node saw it.
+const REQUEST_REFUSED_CODES = new Set([-32700, -32600, -32601, -32602]);
+
 // Permanence has to survive the messaging boundary, and that envelope
 // carries ONLY `{ name, message }` (MessageHost.serializeError) - a custom
 // field would be silently dropped. So the classification is encoded in the
@@ -213,6 +242,58 @@ export function isAlreadyOnNetworkRejection(err) {
         || ALREADY_ON_NETWORK_PATTERN.test(extractReason(err));
 }
 
+/**
+ * Report whether a broadcast ended without the node's answer: a timeout, an
+ * abort, a dropped connection, a gateway error, or the encoder losing its own
+ * node call. The transaction may be on the network, so its bytes stay live.
+ *
+ * Anything not recognised as a refusal counts as unanswered, because mistaking
+ * a delivered payment for a refused one invites paying twice.
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+export function isBroadcastUnanswered(err) {
+    for (const layer of errorLayers(err)) {
+        if (layer.code === 'ENCODER_TIMEOUT') return true;
+        const status = Number(layer.details?.status ?? layer.status);
+        if (status >= 400 && status < 500 && status !== 408) return false;
+        if (REQUEST_REFUSED_CODES.has(layer.details?.rpcError?.code)) return false;
+        if (nodePayloadsOf(layer).some((p) => Number.isInteger(p.node_code) || p.reason === 'NODE_REJECTED')) {
+            return false;
+        }
+    }
+    const reason = extractReason(err);
+    return ![...PERMANENT_PATTERNS, ...POLICY_REFUSAL_PATTERNS].some((re) => re.test(reason));
+}
+
+/** List an error and its nested causes, nearest first. */
+function errorLayers(err) {
+    const layers = [];
+    const pending = [err];
+    while (pending.length > 0 && layers.length < 16) {
+        const value = pending.shift();
+        if (value == null || typeof value !== 'object' || layers.includes(value)) continue;
+        layers.push(value);
+        pending.push(value.cause, value.response?.data?.error);
+    }
+    return layers;
+}
+
+/** List the structured node verdicts one error carries. */
+function nodePayloadsOf(value) {
+    return [value?.data, value?.details?.context, value?.details?.rpcError?.data]
+        .filter((p) => p != null && typeof p === 'object');
+}
+
+function nodeReasonText(value) {
+    if (!GENERIC_BROADCAST_MESSAGE.test(String(value?.message ?? ''))) return null;
+    for (const payload of nodePayloadsOf(value)) {
+        if (Object.hasOwn(NODE_REASON_TEXT, payload.node_reason)) return NODE_REASON_TEXT[payload.node_reason];
+    }
+    return null;
+}
+
 function hasAlreadyOnNetworkDetails(err) {
     if (err == null) return false;
     const pending = [err];
@@ -271,6 +352,11 @@ function extractReason(err) {
         for (const key of ['rejectReason', 'code', 'message']) {
             try { if (value[key] != null) parts.push(String(value[key])); } catch { /* ignore unreadable fields */ }
         }
+        // Read the node's own reason only where the encoder's message names none.
+        try {
+            const nodeReason = nodeReasonText(value);
+            if (nodeReason) parts.push(nodeReason);
+        } catch { /* ignore unreadable fields */ }
         try { if (value.cause != null) pending.push(value.cause); } catch { /* ignore unreadable causes */ }
         // Node RPC errors nest the reject string under response.data.error.
         try {

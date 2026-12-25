@@ -40,7 +40,7 @@ import { assertBroadcastSignaturesVerify, assertTxSignaturesVerify } from '../si
 import { rawTxid } from '../signers/verifySignedTx.js';
 import { assembleMultisigTx } from './multisigSpend.js';
 import { assertMultisigTransactionBinding, findMatchingMultisigConfig } from './multisigTransactionBinding.js';
-import { isAlreadyOnNetworkRejection } from './broadcastPermanence.js';
+import { isOnNetwork, landedDespite } from './landedLookup.js';
 import { commitAdsStepWithBooking, isAdsCountedSend } from './ads.js';
 import { ADS_DELIVERY_BOOKING_SCOPE } from './adsDelivery.js';
 import { t } from '../i18n/index.js';
@@ -618,8 +618,13 @@ async function finalizeMultisigSigningSessionLocked({
             // these same bytes. The node holding the session's own finalized
             // transaction is the broadcast having happened, so the session records
             // it instead of offering a retry that can never succeed.
-            if (isAlreadyOnNetworkRejection(err)) {
-                const delivered = await persist(vault, { ...session, status: 'broadcast' });
+            //
+            // Look up a lost answer or "missing inputs" by txid; only "found" counts.
+            const txidOfBytes = rawTxid(session.finalizedTxHex);
+            if (await landedDespite(err, () => isOnNetwork({ sdk, txid: txidOfBytes }))) {
+                const delivered = await persist(vault, {
+                    ...session, txid: session.txid || txidOfBytes, status: 'broadcast',
+                });
                 await bookMultisigBroadcastAds({ vault, chainRegistry, session: delivered });
                 return delivered;
             }

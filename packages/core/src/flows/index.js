@@ -776,6 +776,7 @@ export {
 export {
     classifyBroadcastFailure,
     isAlreadyOnNetworkRejection,
+    isBroadcastUnanswered,
     isSpendConflictRejection,
     BROADCAST_FAILED_PERMANENT_NAME,
     BROADCAST_FAILED_TRANSIENT_NAME,

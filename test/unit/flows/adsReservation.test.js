@@ -361,7 +361,7 @@ describe('the core queued-broadcast lane settles and releases the claim', () => 
     });
 
     it('a drained send refused for good releases it', async () => {
-        const w = wallet({ reserved: claim() }, [queued()]);
+        const w = wallet({ reserved: claim() }, [{ ...queued(), broadcastUnanswered: false }]);
         const out = await drainQueuedBroadcast({
             vault: w.vault,
             sdkRegistry: sdkWith(async () => { throw new Error('rejected: bad-txns-inputs-missingorspent'); }),

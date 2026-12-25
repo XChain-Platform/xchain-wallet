@@ -545,6 +545,33 @@ describe('tx.cpfp donation delivery branches', () => {
         expect(h.ads().bookedKeys.queuedDelivery).toEqual([listed.result[0].txid]);
     });
 
+    it('settles a child that timed out as sent when the network has it', async () => {
+        const h = harness({
+            broadcastBehavior: async (_hex, txid) => {
+                h.getUTXOs.mockResolvedValue({ utxos: [{ txid, vout: 0, value: 600, confirmations: 0 }] });
+                throw new Error('Encoder request timed out');
+            },
+        });
+
+        const res = await h.call();
+
+        expect(res.ok, JSON.stringify(res.error)).toBe(true);
+        expect([...h.rows.values()].find((row) => row.parentTxid)).toMatchObject({ status: 'broadcast' });
+        expect((await h.handle('broadcast.queue.list', { walletId: WALLET })).result).toEqual([]);
+    });
+
+    it.each([
+        ['a timeout', 'Encoder request timed out', true],
+        ['a clear refusal', 'mempool min fee not met', false],
+    ])('stores on the queued child how %s ended', async (_name, message, expected) => {
+        const h = harness({ broadcastBehavior: async () => { throw new Error(message); } });
+        expect((await h.call()).ok).toBe(false);
+
+        expect((await h.handle('broadcast.queue.list', { walletId: WALLET })).result)
+            .toEqual([expect.objectContaining({ broadcastUnanswered: expected })]);
+        expect([...h.rows.values()].find((row) => row.parentTxid)).toMatchObject({ broadcastUnanswered: expected });
+    });
+
     it('queues an uncertain txid without booking until the queue lands', async () => {
         const behavior = vi.fn()
             .mockResolvedValueOnce({ txid: 'ff'.repeat(32) })
