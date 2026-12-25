@@ -50,6 +50,7 @@ supportedArchitectures:
 # an uncapped `>=4.0.6` permits a future 5.x major to be pulled in
 # silently, which is the opposite of what a pin is for.
 overrides:
+  '@dankest-llc/xchain-connect': 'workspace:*'
   # @electron/asar 3.4.1 promisifies glob's callback API. Keep that subtree on
   # the final callback-compatible major while retaining the patched global
   # lines. minimatch 3.1.5 and brace-expansion 1.1.21 carry the fixes for the
