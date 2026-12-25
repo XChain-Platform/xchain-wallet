@@ -6673,7 +6673,9 @@ export function createBackgroundHost(deps) {
             result = await sdk.encoder.broadcastTx(txHex);
         } catch (err) {
             const msg = err && err.message ? String(err.message) : String(err);
-            if (saysAlreadyOnNetwork(err) || await landedUnanswered(sdk, err, txidOfRaw(txHex), pending.fromAddress)) {
+            // Spent coins may have been spent by an earlier send of these same bytes, so look them up first.
+            if (saysAlreadyOnNetwork(err) || ((isBroadcastUnanswered(err) || isSpendConflictRejection(err))
+                && await isOnNetwork({ sdk, txid: txidOfRaw(txHex), address: pending.fromAddress }))) {
                 const deliveredPatch = {
                     status: 'broadcast',
                     broadcastAt: new Date().toISOString(),
