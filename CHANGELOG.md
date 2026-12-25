@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.344.6] - 2026-12-25
 
 ### Fixed
-- The desktop app starts again on Mac, Windows and Linux.
+- The desktop app opens its window again instead of stopping on an error message.
 - A desktop release is held back unless its window opens on Mac and Linux.
 
 ## [0.344.5] - 2026-12-25
