@@ -34,6 +34,7 @@
 // a still-valid signed tx as `failed` loses money (the fee) - the
 // conservative default keeps the signed tx recoverable.
 
+import { checkActivityFirst } from '../shared/alertCopy.js';
 import { parseRawTx } from '../signers/verifySignedTx.js';
 
 // Stand-in for `/first.*second/i` that avoids js/polynomial-redos: an
@@ -399,6 +400,11 @@ function extractReason(err) {
         } catch { /* ignore unreadable responses */ }
     }
     return parts.join(' ');
+}
+
+/** Run a write that follows an accepted send; when it fails, say to check activity first, never to retry. */
+export async function writeAfterSend(write) {
+    try { return await write(); } catch (cause) { throw Object.assign(new Error(checkActivityFirst(), { cause }), { code: 'CHECK_ACTIVITY_FIRST' }); }
 }
 
 export { extractReason as _extractReason };

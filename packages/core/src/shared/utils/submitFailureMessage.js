@@ -61,6 +61,7 @@ import {
 import { APPROVE_REFUSAL_NAME } from './approveRefusal.js';
 import { humanizeError } from './humanizeError.js';
 import { actionDisplayLabel } from './actionDisplayLabel.js';
+import { checkActivityFirst } from '../alertCopy.js';
 import { CHUNK_LANE_OPENER_RE } from './chunkLaneCopy.js';
 import { USER_COPY_CODES, isShowableRefusal, protocolRefusalReason, userFacingMessage } from './userFacingMessage.js';
 import { panicRefusalMessage } from '../safety/panicNotice.js';
@@ -521,7 +522,8 @@ export function submitFailureMessage(
     }
     const broadcastKind = broadcastFailureKindFromError(err);
     // Say to check activity first: this payment, or an earlier copy of it, may be on the network.
-    // A refused second phase follows a commit that did go out, so it keeps its own copy.
+    // A refused second phase follows a commit that did go out, whatever the reason names.
+    if (broadcastKind === 'permanent' && isSecondPhaseBroadcast(err)) return checkActivityFirst();
     if (broadcastKind === 'permanent' && refusalNamesSentPayment(err) && !isSecondPhaseBroadcast(err)) return t('shell.queuedBroadcastBanner.permanentFailureRemoved');
     if (isCommitFeeTooLowBroadcast(err)) return NETWORK_FEE_TOO_LOW_MESSAGE;
     if (broadcastKind === 'transient') return SIGNED_NOT_BROADCAST_MESSAGE;

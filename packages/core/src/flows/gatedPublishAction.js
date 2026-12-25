@@ -30,6 +30,7 @@
 // reaches the vault only after its transaction broadcasts successfully.
 
 import { submitAction } from './submitAction.js';
+import { writeAfterSend } from './broadcastPermanence.js';
 import { normalizeSource } from './sendToken.js';
 import { buildActionPsbt } from './buildActionPsbt.js';
 import { composeActionForConfirm } from './composeActionForConfirm.js';
@@ -442,7 +443,7 @@ export async function gatedPublishAction(opts) {
         onProgress: opts.onProgress,
         onBroadcastFailure: opts.onBroadcastFailure,
     });
-    await persistGeneratedKey(opts.vault, prepared.generatedKey);
+    await writeAfterSend(async () => { await persistGeneratedKey(opts.vault, prepared.generatedKey); });
     return { ...result, keyHash };
 }
 
