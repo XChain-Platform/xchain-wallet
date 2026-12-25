@@ -37,6 +37,7 @@ import {
     explorerReadOnce,
 } from '../sdk/explorerRateLimit.js';
 import { probeTxInclusion } from './txInclusionProbe.js';
+import { confirmingTxidOf } from './twoPartConfirmation.js';
 import { markPendingTxIndexed } from '../notifications/pendingTxBridge.js';
 import { BALANCE_MAX_AGE_MS, BALANCE_CHECK_INTERVAL_MS } from '../shared/utils/walletDataFreshness.js';
 
@@ -380,6 +381,9 @@ function negativeInclusionCache(sdk) {
  * hashes and request failures leave the record live, so an unconfirmed send
  * keeps netting. The returned keys also protect this read when the durable
  * status write fails after the inclusion proof succeeds.
+ *
+ * A two-part send named by its commit is asked about under both hashes, since
+ * only the reveal's block confirms it.
  */
 async function reconcileIndexedPendingBalanceTxs({
     vault, pendingTxs, byChain, chainRegistry, sdkRegistry,
@@ -389,15 +393,20 @@ async function reconcileIndexedPendingBalanceTxs({
     const originalsByKey = new Map();
     for (const pending of Array.isArray(pendingTxs) ? pendingTxs : []) {
         if (!pending || !LIVE_PENDING_STATUSES.has(pending.status) || !hasPendingBalanceDebit(pending)) continue;
-        const txid = String(pending.txid || '').trim();
-        if (!/^[0-9a-f]{64}$/i.test(txid)) continue;
+        const own = String(pending.txid || '').trim();
+        const confirming = String(confirmingTxidOf(pending) || '').trim();
+        const txids = (confirming === own || pending.commitConfirmed === true ? [confirming] : [own, confirming])
+            .filter((txid) => /^[0-9a-f]{64}$/i.test(txid));
+        if (txids.length === 0) continue;
         const chainId = chainRegistry.chainIdFor(pending.chain, pending.network);
         const entries = chainId && Array.isArray(byChain[chainId]) ? byChain[chainId] : [];
         if (!entries.some((entry) => entry?.address === pending.fromAddress)) continue;
         if (!txidsByChain.has(chainId)) txidsByChain.set(chainId, new Set());
-        txidsByChain.get(chainId).add(txid);
-        const key = pendingBalanceTxKey(chainId, txid);
-        if (!originalsByKey.has(key)) originalsByKey.set(key, txid);
+        for (const txid of txids) {
+            txidsByChain.get(chainId).add(txid);
+            const key = pendingBalanceTxKey(chainId, txid);
+            if (!originalsByKey.has(key)) originalsByKey.set(key, txid);
+        }
     }
 
     await Promise.all([...txidsByChain].map(async ([chainId, txids]) => {
@@ -437,9 +446,9 @@ function withIndexedPendingStatuses(pendingTxs, indexed, chainRegistry) {
     if (!(indexed instanceof Set) || indexed.size === 0) return pendingTxs;
     return pendingTxs.map((pending) => {
         const chainId = pending && chainRegistry.chainIdFor(pending.chain, pending.network);
-        return chainId && indexed.has(pendingBalanceTxKey(chainId, pending.txid))
-            ? { ...pending, status: 'indexed' }
-            : pending;
+        if (!chainId) return pending;
+        if (indexed.has(pendingBalanceTxKey(chainId, confirmingTxidOf(pending)))) return { ...pending, status: 'indexed' };
+        return indexed.has(pendingBalanceTxKey(chainId, pending.txid)) ? { ...pending, commitConfirmed: true } : pending;
     });
 }
 
@@ -447,7 +456,8 @@ function withIndexedPendingStatuses(pendingTxs, indexed, chainRegistry) {
  * Project locally committed sends onto explorer balances that still describe
  * the pre-send chain state. Terminal and indexed records contribute nothing,
  * so a failed or dropped send restores the fetched balance and confirmation
- * cannot subtract the same spend twice.
+ * cannot subtract the same spend twice. A mined commit has already left the coin
+ * balance, so a pair still waiting on its reveal subtracts only its tokens.
  *
  * @param {Record<string, AddressBalancesEntry[]>} byChain
  * @param {Array<import('../schemas/pendingTx.js').PendingTx>} pendingTxs
@@ -473,8 +483,8 @@ export function applyPendingBalanceDeltas(byChain, pendingTxs, chainRegistry) {
             if (entry?.address !== pending.fromAddress || !entry.balances) continue;
             const native = entry.balances.native;
             const nativeTick = String(native?.tick || '').toUpperCase();
-            let appliedExactNativeDebit = false;
-            if (native && /^\d+$/.test(String(pending.nativeDebitSats ?? ''))) {
+            let appliedExactNativeDebit = pending.commitConfirmed === true;
+            if (native && !appliedExactNativeDebit && /^\d+$/.test(String(pending.nativeDebitSats ?? ''))) {
                 native.quantity = subtractAtomic(native.quantity, pending.nativeDebitSats);
                 appliedExactNativeDebit = true;
                 locallyNetted.add(native);

@@ -59,6 +59,7 @@ import {
     inputAddresses,
 } from '@xchain-wallet/core/flows/inputLiveness.js';
 import { unconfirmedPendingDeltas } from '@xchain-wallet/core/flows/pendingDeltas.js';
+import { awaitsRevealOfMinedCommit } from '@xchain-wallet/core/flows/twoPartConfirmation.js';
 import { assertSigningAllowed } from '@xchain-wallet/core/flows/panicMode.js';
 import { defaultAddressTypeForAccount } from '@xchain-wallet/core/flows/_addressIndexSpace.js';
 import { defaultAddressTypeForWallet } from '@xchain-wallet/core/flows/_defaultAddressType.js';
@@ -4881,7 +4882,8 @@ export function createBackgroundHost(deps) {
             ))
         ));
         if (!record) throw new Error('tx.cpfp: transaction is not a pending transaction in this wallet');
-        if (record.chainConfirmed === true || record.status === 'indexed') {
+        if (record.chainConfirmed === true || record.status === 'indexed'
+            || awaitsRevealOfMinedCommit(record)) {
             throw new Error('This transaction is already confirmed.');
         }
         if (!['broadcast', 'broadcasting'].includes(record.status)) {
@@ -5277,7 +5279,8 @@ export function createBackgroundHost(deps) {
         ));
         const conflictRecord = recordFor(originalTxHash);
         if (!conflictRecord) throw new Error('tx.replace: transaction is not a pending transaction in this wallet');
-        if (conflictRecord.chainConfirmed === true || conflictRecord.status === 'indexed') {
+        if (conflictRecord.chainConfirmed === true || conflictRecord.status === 'indexed'
+            || awaitsRevealOfMinedCommit(conflictRecord)) {
             throw new Error('This transaction is already confirmed.');
         }
         if (!['broadcast', 'broadcasting'].includes(conflictRecord.status)) {
@@ -5867,6 +5870,8 @@ export function createBackgroundHost(deps) {
             pendingTxId: pending.id,
             rbfReplacesPendingTxId: conflictRecord.id,
             ...replacementQueueCommitFields(pending),
+            // Queue a commit with its new reveal, so a re-send never sends the commit alone.
+            ...(pending.revealTxHex ? { revealTxHex: pending.revealTxHex, revealTxid: pending.revealTxid } : {}),
             ...(resumedClaim ? { resumedClaim: true } : {}),
         });
         await flushOwedSettlements(vault);
@@ -6137,7 +6142,7 @@ export function createBackgroundHost(deps) {
             const queuedSpend = rawTxOutpoints(entry.signedTxHex);
             const queuedSpendTxid = txidOfRaw(entry.signedTxHex);
             const replacementOriginalId = await replacedOriginalPendingTxId(vault, entry);
-            const replacementTxid = replacementOriginalId ? queuedSpendTxid : null;
+            let replacementTxid = replacementOriginalId ? queuedSpendTxid : null;
             // Fee-bump queue metadata may name the original, but it cannot name
             // the replacement: that identity comes from the signed bytes. Refuse
             // divergent persisted metadata before a claim or network call.
@@ -6304,6 +6309,8 @@ export function createBackgroundHost(deps) {
                         names: entry.soldNames,
                     });
                     entry = await advanceToReveal(vault, walletId, q, await bookCommitLegAds(vault, chainRegistry, entry), reveal);
+                    // Name a replacement pair by its reveal, the way a direct send does.
+                    if (replacementTxid) replacementTxid = txidOfRaw(entry.signedTxHex);
                     if (!await flows.retiredRevealReleasesDonation(entry.adsCommit)) {
                         await settleQueuedAds(vault, entry);
                     }

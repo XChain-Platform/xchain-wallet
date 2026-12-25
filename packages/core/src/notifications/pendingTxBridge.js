@@ -15,6 +15,7 @@
 // keeping the tx-status timeline in sync with the live WS event.
 
 import { reverseAdsBookingInVault } from '../flows/ads.js';
+import { awaitedRevealOf, confirmingTxidOf } from '../flows/twoPartConfirmation.js';
 
 const ledgerWriteChains = new WeakMap();
 
@@ -41,7 +42,7 @@ async function serializeLedgerWrite(vault, write) {
 
 /**
  * Set of txids the wallet broadcast and is still awaiting confirmation
- * (PendingTx.status === 'broadcast').
+ * (PendingTx.status === 'broadcast'). A two-part send is named by its reveal.
  *
  * @param {import('../storage/Vault.js').Vault} vault
  * @returns {Promise<Set<string>>}
@@ -51,7 +52,7 @@ export async function getBroadcastTxids(vault) {
     const rows = await vault.pendingTxs.list();
     const out = new Set();
     for (const r of rows) {
-        if (r && r.txid && r.status === 'broadcast') out.add(r.txid);
+        if (r && r.txid && r.status === 'broadcast') out.add(confirmingTxidOf(r));
     }
     return out;
 }
@@ -67,6 +68,10 @@ export async function getBroadcastTxids(vault) {
  * coin transfer or an action the service rejected. A feed-driven retire
  * leaves both fields alone, because the explorer's own row takes over.
  *
+ * A two-part send is confirmed only by its reveal. The commit's txid stamps
+ * `commitConfirmed` and leaves the record pending; the reveal's txid retires
+ * the record and becomes its txid.
+ *
  * @param {import('../storage/Vault.js').Vault} vault
  * @param {string} txid
  * @param {{ now?: () => string, inclusion?: { blockIndex?: number | null } }} [opts]
@@ -79,13 +84,27 @@ export async function markPendingTxIndexed(vault, txid, opts = {}) {
     const inclusion = opts.inclusion && typeof opts.inclusion === 'object' ? opts.inclusion : null;
     const block = Number(inclusion?.blockIndex);
     const result = await serializeLedgerWrite(vault, async () => {
-        const matches = await vault.pendingTxs.findBy('txid', txid);
+        const matches = await recordsNamedBy(vault, txid);
         let changed = false;
         const reversals = new Map();
         for (const rec of matches) {
             if (rec.status === 'indexed') continue;
+            const reveal = awaitedRevealOf(rec);
+            if (reveal && reveal.txid !== String(txid).trim().toLowerCase()) {
+                if (rec.commitConfirmed === true) continue;
+                // Bring back an original whose commit won the race with its replacement.
+                await vault.pendingTxs.put({
+                    ...rec,
+                    commitConfirmed: true,
+                    ...(rec.status === 'rbf-replaced' ? { status: 'broadcast' } : {}),
+                });
+                changed = true;
+                await failSupersededReplacements(vault, rec);
+                continue;
+            }
             await vault.pendingTxs.put({
                 ...rec,
+                ...(reveal ? revealIdentity(rec, reveal) : {}),
                 status: 'indexed',
                 confirmedAt: rec.confirmedAt || stamp(),
                 ...(inclusion ? {
@@ -120,6 +139,30 @@ export async function markPendingTxIndexed(vault, txid, opts = {}) {
         } catch { /* confirmation handling remains authoritative */ }
     }
     return result.changed;
+}
+
+/** Find the records a txid names, as their own txid or as the reveal they await. */
+async function recordsNamedBy(vault, txid) {
+    const matches = await vault.pendingTxs.findBy('txid', txid);
+    if (typeof vault.pendingTxs.list !== 'function') return matches;
+    const wanted = String(txid).trim().toLowerCase();
+    const all = await vault.pendingTxs.list();
+    return matches.concat((Array.isArray(all) ? all : []).filter((r) => (
+        r && r.revealKept !== true && awaitedRevealOf(r)?.txid === wanted
+    )));
+}
+
+/** Move a record named by its commit onto the reveal a block now holds. */
+function revealIdentity(rec, reveal) {
+    return {
+        txid: reveal.txid,
+        ...(reveal.txHex ? { txHex: reveal.txHex } : {}),
+        commitTxid: rec.txid,
+        commitLanded: true,
+        commitConfirmed: true,
+        ...(rec.revealRetired === true ? { revealRetired: false } : {}),
+        error: null,
+    };
 }
 
 /**

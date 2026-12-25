@@ -109,6 +109,8 @@ const CARRIERS = /** @type {const} */ (['OP_RETURN', 'P2SH', 'P2WSH', 'MULTISIGN
  *          retried, so reconciliation can end its donation claim by encoding
  * @property {boolean} [revealKept]  a record the user removed that still holds a signed
  *          reveal: it stays in the vault, and no list, queue or fee bump reads it
+ * @property {boolean} [commitConfirmed]  a block holds the commit of a pair whose reveal
+ *          is still awaited: its coins are settled, but the send is not confirmed
  * @property {string | null} [commitTxid]  that landed commit's txid, which
  *          the queued record's own txid (the reveal's) no longer names
  * @property {string | null} [revealTxHex]  the signed reveal or phase-2 spend of a
@@ -332,6 +334,12 @@ export function validatePendingTx(record) {
         errors,
         'revealKept',
         r.revealKept === undefined || typeof r.revealKept === 'boolean',
+        'must be a boolean',
+    );
+    check(
+        errors,
+        'commitConfirmed',
+        r.commitConfirmed === undefined || typeof r.commitConfirmed === 'boolean',
         'must be a boolean',
     );
     check(

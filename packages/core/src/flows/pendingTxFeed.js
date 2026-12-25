@@ -28,6 +28,7 @@ import {
     isFailedPendingStatus,
     isLivePendingStatus,
 } from '../shared/utils/pendingHistory.js';
+import { awaitsRevealOfMinedCommit } from './twoPartConfirmation.js';
 import {
     holdsUnsentReveal,
     isExpiredConfirmedPendingTx,
@@ -82,6 +83,8 @@ function summarize(record, networkSeenNow, replacedElsewhere, cpfpEligible) {
     const pairPlan = typeof record.commitPsbtHex === 'string' && record.commitPsbtHex
         && typeof record.revealPsbtHex === 'string' && record.revealPsbtHex
         && typeof record.commitTxid === 'string' && record.commitTxid;
+    // Offer no fee bump for a commit a block already holds.
+    const commitMined = awaitsRevealOfMinedCommit(record);
     return {
         id: String(record.id),
         chain: String(record.chain),
@@ -99,8 +102,8 @@ function summarize(record, networkSeenNow, replacedElsewhere, cpfpEligible) {
         mempoolSeenAt: record.mempoolSeenAt == null ? null : String(record.mempoolSeenAt),
         rbfReplacement: record.rbfReplacement == null ? null : String(record.rbfReplacement),
         rbf: typeof record.rbf === 'boolean' ? record.rbf : null,
-        hasStoredPlan: Boolean(record.psbtHex) && !unresolvedPair && (!pairCarrier || pairPlan),
-        hasWalletChange: cpfpEligible === true,
+        hasStoredPlan: !commitMined && Boolean(record.psbtHex) && !unresolvedPair && (!pairCarrier || pairPlan),
+        hasWalletChange: !commitMined && cpfpEligible === true,
         tick: record.tick == null ? null : String(record.tick),
         amount: record.amount == null ? null : String(record.amount),
         networkSeenNow: networkSeenNow === true,
