@@ -319,14 +319,14 @@ describe('what ends locked auto pay', () => {
         expect(controller.isActive()).toBe(false);
         expect(controller.holdsVault(s.vault)).toBe(false);
         expect(onEnded).toHaveBeenCalledWith('unlock');
-        expect(controller.takeHandoff()).toEqual(['900']);
+        expect(controller.takeHandoff()).toEqual(['bitcoin-regtest:900']);
         expect(controller.takeHandoff()).toEqual([]);
     });
 
     it('the lock hand-over keeps the payer lease and the attempted set', async () => {
         const s = makeSession();
         const controller = createLockedAutopay({ shellKind: 'web', instanceId: 'shell-1', notify: s.notify, intervalMs: 1e9, coinpayAction: s.coinpayAction, now: s.clock });
-        const outgoing = { stop: vi.fn(), whenIdle: vi.fn(async () => {}), attemptedMatches: vi.fn(() => ['900']) };
+        const outgoing = { stop: vi.fn(), whenIdle: vi.fn(async () => {}), attemptedMatches: vi.fn(() => ['bitcoin-regtest:900']) };
         await controller.lock({ vault: s.vault, signerPool: s.pool, chainRegistry, sdkRegistry: s.sdkPair.registry, watcher: outgoing });
         await vi.waitFor(() => expect(s.vault.autopayLeases.put).toHaveBeenCalled());
         expect(outgoing.stop).toHaveBeenCalled();

@@ -182,13 +182,13 @@ export class CoinpayAutopayWatcher {
         this._timer = null;
         this._ticking = false;
         this._unsubs = [];
-        /** @type {Set<string>} matches this instance attempted (broadcast reached or unknown) */
+        /** @type {Set<string>} `${chainId}:${matchIndex}` this instance attempted (broadcast reached or unknown) */
         this._attempted = new Set();
         /** @type {Set<string>} notification dedupe keys (`${chainId}:${matchIndex}:${reason}`) */
         this._notified = new Set();
         this._notifiedLoaded = false;
         this._notifiedDirty = false;
-        /** @type {Map<string, { reservationId: string, chainId: string }>} matchIndex -> hold */
+        /** @type {Map<string, { reservationId: string, chainId: string }>} `${chainId}:${matchIndex}` -> hold */
         this._holds = new Map();
         /** @type {{ payer: boolean, armed: number, unsignable: string[] } | null} */
         this._lastStatus = null;
@@ -463,14 +463,15 @@ export class CoinpayAutopayWatcher {
     async _handleObligation({ chainId, row, addrConsents, tipHeight, matchesByBlock, isPayer, pendingTxs }) {
         const matchIndex = String(row.action_index ?? row.actionIndex ?? '');
         if (!matchIndex || this._stopped) return;
+        const matchKey = `${chainId}:${matchIndex}`;
 
         // Any obligation leaving pending releases its hold in the
         // terminal sweep; skip early here for non-pending rows.
         if (!isPendingObligation(row)) {
             this._terminalMatches = this._terminalMatches || new Set();
-            this._terminalMatches.add(matchIndex);
+            this._terminalMatches.add(matchKey);
             for (const key of this._notified) {
-                if (key.includes(`:${matchIndex}:`)) {
+                if (key.startsWith(`${matchKey}:`)) {
                     this._notified.delete(key);
                     this._notifiedDirty = true;
                 }
@@ -515,8 +516,8 @@ export class CoinpayAutopayWatcher {
             return;
         }
 
-        const alreadyAttempted = this._attempted.has(matchIndex) ||
-            hasSignedCoinpay(pendingTxs, matchIndex);
+        const alreadyAttempted = this._attempted.has(matchKey) ||
+            hasSignedCoinpay(pendingTxs.filter((tx) => this._mayBeOnChain(tx, chainId)), matchIndex);
 
         const decision = evaluateObligation({
             obligation: row,
@@ -622,7 +623,8 @@ export class CoinpayAutopayWatcher {
 
         // Reservation hold: payee amount + estimated network fee, so a
         // user send cannot race the payment out of its funds.
-        const holdId = `autopay:${chainId}:${matchIndex}`;
+        const matchKey = `${chainId}:${matchIndex}`;
+        const holdId = `autopay:${matchKey}`;
         const coinTicker = tickerFor(this._chainRegistry, chainId);
         const feeTiers = estimateNativeSendFeeTiers({ chainId, chainRegistry: this._chainRegistry });
         const feeSats = Number(feeTiers?.fast?.sats) || 0;
@@ -638,7 +640,7 @@ export class CoinpayAutopayWatcher {
                     // force-closing this address's orders can release it.
                     address: consent.sourceAddress,
                 });
-                this._holds.set(matchIndex, { reservationId: holdId, chainId });
+                this._holds.set(matchKey, { reservationId: holdId, chainId });
             } catch (e) {
                 this._log.warn('CoinpayAutopayWatcher: reservation failed (continuing)', e);
             }
@@ -652,12 +654,12 @@ export class CoinpayAutopayWatcher {
             : undefined;
 
         if (this._stopped) {
-            await this._releaseHold(matchIndex);
+            await this._releaseHold(matchKey);
             return;
         }
         // Mark attempted BEFORE signing so a crash mid-broadcast can
         // never double-pay from this instance.
-        this._attempted.add(matchIndex);
+        this._attempted.add(matchKey);
         let phase = 'composing';
         try {
             const result = await this._coinpayAction({
@@ -706,8 +708,8 @@ export class CoinpayAutopayWatcher {
                 // Nothing left the wallet: free the attempt for a retry on a
                 // later cycle (the cutoffs bound how long we try) and drop
                 // the hold.
-                this._attempted.delete(matchIndex);
-                await this._releaseHold(matchIndex);
+                this._attempted.delete(matchKey);
+                await this._releaseHold(matchKey);
             }
             this._reportPayment({ ok: false, chainId, matchIndex, consentId: consent.id, amountBase });
             // Never ask for another payment when this one may already have gone through.
@@ -750,15 +752,22 @@ export class CoinpayAutopayWatcher {
         }
     }
 
+    /** Rule a payment out only when its record names another known chain: match numbers repeat across chains. */
+    _mayBeOnChain(tx, chainId) {
+        const recorded = tx?.chain && tx?.network && this._chainRegistry.chainIdFor(tx.chain, tx.network);
+        return !recorded || recorded === chainId;
+    }
+
     /** Release holds whose obligation left pending or whose payment indexed. */
     async _releaseTerminalHolds(pendingTxs) {
         const terminal = this._terminalMatches || new Set();
         this._terminalMatches = new Set();
-        for (const [matchIndex] of Array.from(this._holds.entries())) {
-            const paidAndIndexed = pendingTxs.some((tx) =>
-                tx.status === 'indexed' && pendingTxReferencesMatch(tx, matchIndex));
-            if (terminal.has(matchIndex) || paidAndIndexed) {
-                await this._releaseHold(matchIndex);
+        for (const [matchKey, { chainId }] of Array.from(this._holds.entries())) {
+            const matchIndex = matchKey.slice(chainId.length + 1);
+            const paidAndIndexed = pendingTxs.some((tx) => tx.status === 'indexed' &&
+                this._mayBeOnChain(tx, chainId) && pendingTxReferencesMatch(tx, matchIndex));
+            if (terminal.has(matchKey) || paidAndIndexed) {
+                await this._releaseHold(matchKey);
             }
         }
     }
@@ -778,15 +787,15 @@ export class CoinpayAutopayWatcher {
             if (!entry.id.startsWith(prefix)) continue;
             const matchIndex = entry.id.slice(prefix.length);
             if (matchIndex) {
-                this._holds.set(matchIndex, { reservationId: entry.id, chainId: entry.chainId });
+                this._holds.set(`${entry.chainId}:${matchIndex}`, { reservationId: entry.id, chainId: entry.chainId });
             }
         }
     }
 
-    async _releaseHold(matchIndex) {
-        const hold = this._holds.get(matchIndex);
+    async _releaseHold(matchKey) {
+        const hold = this._holds.get(matchKey);
         if (!hold) return;
-        this._holds.delete(matchIndex);
+        this._holds.delete(matchKey);
         if (!this._ledger) return;
         try {
             await this._ledger.release(hold.reservationId);
