@@ -241,6 +241,9 @@ describe('a send that settles after another surface locks the wallet', () => {
     it.each([
         ['Missing inputs', true],
         ['txn-mempool-conflict', true],
+        ['txn-already-known', true],
+        ['Transaction already in block chain', true],
+        ['conflicting transaction already confirmed', true],
         ['dust', false],
     ])('tells a refusal the payment itself may explain from one it cannot: %s', async (reason, mayHaveSent) => {
         const message = `broadcast failed (phase1): ${reason}`;

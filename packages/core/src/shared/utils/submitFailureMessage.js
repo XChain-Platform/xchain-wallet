@@ -50,7 +50,7 @@ import { encoderErrorMessage } from '../../sdk/encoderErrors.js';
 import { explorerErrorMessage } from '../../sdk/explorerErrors.js';
 import { knownSdkErrorMessage, unknownSdkErrorCode } from '../../sdk/sdkErrorMessages.js';
 import { validationErrorMessage } from '../../sdk/validationErrors.js';
-import { broadcastFailureKindFromError, isSpendConflictRejection } from '../../flows/broadcastPermanence.js';
+import { broadcastFailureKindFromError, isSpendConflictRejection, refusalNamesSentPayment } from '../../flows/broadcastPermanence.js';
 import { OFFER_LIFECYCLE_REFUSAL } from '../../flows/marketExpiry.js';
 import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
@@ -520,9 +520,9 @@ export function submitFailureMessage(
         return userFacingMessage(`${String(/** @type {any} */ (err).message || '').trim()} ${nothingSigned}`, generic);
     }
     const broadcastKind = broadcastFailureKindFromError(err);
-    // Say to check activity first: an earlier copy of this payment may have used the coins.
+    // Say to check activity first: this payment, or an earlier copy of it, may be on the network.
     // A refused second phase follows a commit that did go out, so it keeps its own copy.
-    if (isNodeSpendConflict(err)) return t('shell.queuedBroadcastBanner.permanentFailureRemoved');
+    if (broadcastKind === 'permanent' && refusalNamesSentPayment(err) && !isSecondPhaseBroadcast(err)) return t('shell.queuedBroadcastBanner.permanentFailureRemoved');
     if (isCommitFeeTooLowBroadcast(err)) return NETWORK_FEE_TOO_LOW_MESSAGE;
     if (broadcastKind === 'transient') return SIGNED_NOT_BROADCAST_MESSAGE;
     // Encoder codes are checked only once the error is known NOT to be a

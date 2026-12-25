@@ -8,6 +8,8 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
+import { isAlreadyOnNetworkRejection } from './broadcastPermanence.js';
+
 function recoveryFields(bundle) {
     return {
         carrier: bundle.carrier,
@@ -23,10 +25,20 @@ async function bookAccepted(onLegAccepted, phase, txid) {
     try { await onLegAccepted?.({ phase, txid }); } catch { /* accounting does not change broadcast outcome */ }
 }
 
+// Count "already known" as delivery: the node holds these exact bytes.
+async function sendOrAlreadySent(broadcastTx, leg) {
+    try {
+        return await broadcastTx(leg.txHex);
+    } catch (error) {
+        if (isAlreadyOnNetworkRejection(error)) return { txid: leg.txid };
+        throw error;
+    }
+}
+
 async function broadcastCommit({ bundle, signed, broadcastTx, patchPending, recovery }) {
     let commitResult;
     try {
-        commitResult = await broadcastTx(signed.commit.txHex);
+        commitResult = await sendOrAlreadySent(broadcastTx, signed.commit);
     } catch (error) {
         await patchPending({ ...recovery, phase: 'commit-failed', status: 'failed', error: error?.message || String(error) });
         throw error;
@@ -44,7 +56,7 @@ async function broadcastCommit({ bundle, signed, broadcastTx, patchPending, reco
 async function broadcastReveal({ signed, broadcastTx, patchPending, recovery, commitTxid }) {
     let revealResult;
     try {
-        revealResult = await broadcastTx(signed.reveal.txHex);
+        revealResult = await sendOrAlreadySent(broadcastTx, signed.reveal);
     } catch (error) {
         await patchPending({
             ...recovery,

@@ -92,6 +92,12 @@ const UNSEEN_INPUT_PATTERNS = SPEND_CONFLICT_PATTERNS.slice(0, 4);
 // "Transaction outputs already in utxo set" from v22 on (RPC code -27 for both).
 const ALREADY_ON_NETWORK_PATTERN = /txn-already-known|txn-already-in-mempool|already\s+in\s+(?:the\s+)?(?:block\s*chain|utxo\s+set)/i;
 
+// Other wordings for a transaction the node holds, read only to choose what a screen says.
+const ALREADY_KNOWN_WORDING = /already\s+known|already\s+in\s+(?:the\s+)?mempool|already\s+have\s+transaction/i;
+
+// A confirmed transaction spent the same coins; it may be an earlier copy of this payment.
+const CONFIRMED_RIVAL = orderedSubstringMatcher('conflict', 'confirmed', { secondStartsWord: true });
+
 // Inputs spent or missing, a conflict in the mempool, or a confirmed
 // conflicting tx: the signed tx is dead and only a re-compose (new inputs)
 // can succeed.
@@ -100,7 +106,7 @@ const PERMANENT_PATTERNS = [
     // This txid already reached a node, so these bytes never need sending again;
     // submitWithSigner and the queue lanes check isAlreadyOnNetworkRejection first.
     ALREADY_ON_NETWORK_PATTERN,
-    orderedSubstringMatcher('conflict', 'confirmed', { secondStartsWord: true }),
+    CONFIRMED_RIVAL,
     // A dust output is a property of the signed BYTES, not of the node's mood: every node
     // on every relay policy rejects the same transaction, so re-queuing it retries forever.
     // Seen live on a DIVIDEND whose 2-sat protocol-fee output was below Bitcoin's dust limit,
@@ -232,14 +238,27 @@ export function isSpendConflictRejection(err) {
 export const REPLACEMENT_LOST_ERROR = 'The original transaction confirmed before this replacement did.';
 
 /**
- * Report whether a stored refusal may come from this very payment having used its
- * coins: it names spent coins, or gives no reason that rules them out.
+ * Report whether a refusal names this payment, or one spending the same coins, as
+ * already on the network. Never say nothing was sent after one.
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+export function refusalNamesSentPayment(err) {
+    const reason = extractReason(err);
+    return isSpendConflictRejection(err) || isAlreadyOnNetworkRejection(err)
+        || ALREADY_KNOWN_WORDING.test(reason) || CONFIRMED_RIVAL.test(reason);
+}
+
+/**
+ * Report whether a stored refusal may come from this very payment having reached
+ * the network: it names that, or gives no reason that rules it out.
  *
  * @param {unknown} error   the text a failed record keeps
  * @returns {boolean}
  */
 export function refusalMayMeanSent(error) {
-    return isSpendConflictRejection(error)
+    return refusalNamesSentPayment(error)
         || (GENERIC_BROADCAST_MESSAGE.test(String(error ?? '')) && isBroadcastUnanswered(error));
 }
 
