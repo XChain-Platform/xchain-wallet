@@ -70,8 +70,8 @@ async function settleAdsClaim(vault, pendingTxId, record) {
 }
 
 async function finishPermanentAdsClaim(vault, pendingTxId, record) {
-    if (record.commitLanded !== true
-        || retiredRevealReleasesDonation(record.adsCommit)) {
+    const commitOut = record.commitLanded === true || record.commitConfirmed === true;
+    if (record.status !== 'indexed' && (!commitOut || retiredRevealReleasesDonation(record.adsCommit))) {
         await releaseAdsClaim(vault, pendingTxId);
         return;
     }
@@ -490,28 +490,28 @@ export async function discardQueuedBroadcast({ vault, pendingTxId }) {
     try {
         const existing = await vault.pendingTxs.get(pendingTxId);
         if (!existing) return false;
+        if (existing.status === 'indexed') await settleAdsClaim(vault, pendingTxId, existing);
         if (existing.status !== 'queued' && existing.status !== 'broadcasting') return false;
+        // Judge the donation on the record as each write finds it, so a block that came meanwhile counts.
+        let last = existing;
+        const update = (decide) => updatePendingTx(vault, pendingTxId, (current) => { last = current; return decide(current); });
         // Keep a discarded reveal whose commit landed, so the commit's spend stays netted.
         if (existing.commitLanded === true) {
             // Leave a record confirmed while Remove ran as it is: a block holds its reveal.
-            await updatePendingTx(vault, pendingTxId, (current) => (
+            await update((current) => (
                 current.status === 'indexed'
                     ? null
                     : commitLandedRecord(current, 'reveal discarded; its commit is already on the network')
             ));
-            if (retiredRevealReleasesDonation(existing.adsCommit)) {
-                await releaseAdsClaim(vault, pendingTxId);
-            } else {
-                await settleAdsClaim(vault, pendingTxId, existing);
-            }
+            await finishPermanentAdsClaim(vault, pendingTxId, last);
             return true;
         }
         // Keep a signed reveal whose commit may be out; 'failed' stops it netting any spend.
-        const removed = holdsUnsentReveal(existing)
-            ? await keepRemovedReveal(vault, existing)
-            : await vault.pendingTxs.delete(pendingTxId);
-        // Discarded bytes never pay the donation, so the next send may carry it.
-        await releaseAdsClaim(vault, pendingTxId);
+        const keep = holdsUnsentReveal(existing);
+        const kept = await update((current) => (keep ? removedReveal(current) : null));
+        const removed = keep ? kept : await vault.pendingTxs.delete(pendingTxId);
+        // Let the next send carry the donation unless a block holds the transaction that paid it.
+        await finishPermanentAdsClaim(vault, pendingTxId, last);
         return removed;
     } finally {
         inFlightDrains.delete(pendingTxId);
@@ -519,10 +519,8 @@ export async function discardQueuedBroadcast({ vault, pendingTxId }) {
 }
 
 /** Take a removed record out of every list while its signed bytes stay in the vault. */
-async function keepRemovedReveal(vault, existing) {
-    return updatePendingTx(vault, existing.id, (current) => ({
-        ...current, status: current.status === 'indexed' ? 'indexed' : 'failed', revealKept: true,
-    }));
+function removedReveal(current) {
+    return { ...current, status: current.status === 'indexed' ? 'indexed' : 'failed', revealKept: true };
 }
 
 /**
