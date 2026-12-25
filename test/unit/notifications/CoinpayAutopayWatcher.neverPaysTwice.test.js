@@ -284,3 +284,33 @@ describe('a payment whose record says failed', () => {
         expect(w.sent).toEqual([TXIDS[1]]);
     });
 });
+
+describe('a list of saved payments that cannot be read', () => {
+    it('is not taken as "nothing was paid" after a restart', async () => {
+        const w = world();
+        await w.start().pollOnce();
+        const { list } = w.vault.pendingTxs;
+        w.vault.pendingTxs.list = async () => { throw new Error('storage unavailable'); };
+
+        const watcher = w.start();
+        await watcher.pollOnce();
+        onlyOnePayment(w);
+
+        w.vault.pendingTxs.list = list;
+        await watcher.pollOnce();
+        onlyOnePayment(w);
+    });
+
+    it('delays a first payment only until it reads again', async () => {
+        const w = world({ answers: [] });
+        const { list } = w.vault.pendingTxs;
+        w.vault.pendingTxs.list = async () => { throw new Error('storage unavailable'); };
+        const watcher = w.start();
+        await watcher.pollOnce();
+        expect(w.built).toHaveLength(0);
+
+        w.vault.pendingTxs.list = list;
+        await watcher.pollOnce();
+        onlyOnePayment(w);
+    });
+});

@@ -330,10 +330,14 @@ export class CoinpayAutopayWatcher {
         this._lastStatus = { payer: isPayer, armed: consents.length, unsignable };
 
         // Own-vault pending payments (defense in depth beside the lease).
-        let pendingTxs = [];
+        let pendingTxs;
         try {
             pendingTxs = await this._vault.pendingTxs.list();
-        } catch { /* treated as none */ }
+        } catch (e) {
+            // Pay nothing this turn: an unreadable list may hide a payment already made.
+            this._log.warn('CoinpayAutopayWatcher: saved payments could not be read; paying nothing this turn', e);
+            return;
+        }
 
         const byChain = new Map();
         for (const c of consents) {
