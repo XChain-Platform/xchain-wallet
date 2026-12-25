@@ -32,6 +32,8 @@ const { createLockedSendOutcomeStore, finishPatchFor } = await import(
 );
 const { flows } = await import('@xchain-wallet/core');
 const { refusalMayMeanSent } = await import('../../../packages/core/src/flows/broadcastPermanence.js');
+const { maybeSentHelpFor, pendingCopyFor } = await import('../../../packages/core/src/shared/routes/HistoryShared.jsx');
+const { pendingTxToEntry } = await import('../../../packages/core/src/shared/utils/pendingHistory.js');
 
 const CHAIN = 'bitcoin-regtest';
 const W = 'w1';
@@ -111,6 +113,34 @@ const RECORD = {
     actionSummary: 'Send 0.0003 BTC to bcrt1qdest',
 };
 
+const NOTHING_SENT = 'pending.detail.failedHelp';
+const CHECK_FIRST = 'shell.queuedBroadcastBanner.permanentFailureRemoved';
+
+const entryOf = (pendingTx) => pendingTxToEntry({
+    chainId: CHAIN, address: RECORD.fromAddress, pendingTx, ownAddresses: new Set(), observedAtMs: 1,
+});
+/** The key of the sentence History shows for a failed record. */
+const historyHelp = (pendingTx) => pendingCopyFor('failed', entryOf(pendingTx)).help;
+
+describe('a failure an earlier build stored without its reason', () => {
+    it('says to check activity first', () => {
+        const stored = { ...RECORD, status: 'failed', error: null };
+        expect(historyHelp(stored)).toBe(CHECK_FIRST);
+        // The detail page shows its own sentence instead of the recorded reason.
+        expect(maybeSentHelpFor(entryOf(stored))).not.toBeNull();
+    });
+
+    it('says the same once this build finishes the record', () => {
+        const record = { ...RECORD, error: null };
+        expect(historyHelp({ ...record, ...finishPatchFor({ kind: 'failed', at: 1 }, record) })).toBe(CHECK_FIRST);
+    });
+
+    // The transaction ID is written just before the broadcast, and a refused write stops the send.
+    it('still says nothing was sent when the record never got a transaction ID', () => {
+        expect(historyHelp({ ...RECORD, txid: null, status: 'failed', error: null })).toBe(NOTHING_SENT);
+    });
+});
+
 describe('finishPatchFor', () => {
     const entry = { kind: 'failed', at: 1, commitLanded: true, commitTxid: 'commit-txid' };
 
@@ -159,13 +189,13 @@ describe('finishPatchFor', () => {
 });
 
 /** The first host's send: the record reaches its checkpoint, then the lock closes the vault mid-broadcast. */
-async function sendAcrossLock({ settle }) {
+async function sendAcrossLock({ settle, record = RECORD }) {
     const rows = pendingTable();
     const area = sessionArea();
     const first = vaultOver(rows);
     const call = makeHost(first, area);
     stubs.run = async () => {
-        rows.set(RECORD.id, { ...RECORD });
+        rows.set(RECORD.id, { ...record });
         first.close();
         return settle();
     };
@@ -260,6 +290,25 @@ describe('a send that settles after another surface locks the wallet', () => {
         // History reads the record, so it needs the reason to say the same thing.
         expect(rows.get(RECORD.id).status).toBe('failed');
         expect(refusalMayMeanSent(rows.get(RECORD.id).error)).toBe(mayHaveSent);
+        expect(historyHelp(rows.get(RECORD.id))).toBe(mayHaveSent ? CHECK_FIRST : NOTHING_SENT);
+    });
+
+    it.each([
+        ['a freeze before anything went out', RECORD, { name: 'PanicModeActiveError' }, false, NOTHING_SENT],
+        ['a freeze after the first half went out', RECORD, { name: 'PanicModeActiveError', commitLanded: true }, true, CHECK_FIRST],
+        ['a stop before the broadcast', { ...RECORD, status: 'signed', txid: null }, {}, false, NOTHING_SENT],
+    ])('says nothing was sent only when that is known: %s', async (_name, record, fields, mayHaveSent, help) => {
+        const failure = Object.assign(new Error('stopped'), {
+            pendingTxId: RECORD.id, pendingTxWriteError: 'Vault is closed (masterKey cleared)', ...fields,
+        });
+        const { rows, area } = await sendAcrossLock({
+            record: { ...record, error: null }, settle: () => { throw failure; },
+        });
+        const listed = await makeHost(vaultOver(rows), area)('send.lockedOutcomes.list', { walletId: W });
+
+        expect(listed.result[0]).toMatchObject({ mayHaveSent });
+        expect(rows.get(RECORD.id).status).toBe('failed');
+        expect(historyHelp(rows.get(RECORD.id))).toBe(help);
     });
 
     it('keeps a commit-landed permanent failure broadcast after unlock', async () => {

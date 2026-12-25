@@ -156,7 +156,8 @@ export function pendingCopyFor(state, entry) {
 function failedCopyFor(entry) {
     const error = entry?.pending?.error;
     if (error === REPLACEMENT_LOST_ERROR) return PENDING_COPY['replaced-elsewhere'];
-    if (refusalMayMeanSent(error)) return FAILED_MAYBE_SENT_COPY;
+    // Read a missing reason as maybe sent once the record names a transaction, which it does just before the broadcast.
+    if ((error == null && entry?.txHash) || refusalMayMeanSent(error)) return FAILED_MAYBE_SENT_COPY;
     // Claim nothing for a watcher bundle: its record fails only after its commit was broadcast.
     if (entry?.action === 'BROADCAST_WATCHER_BUNDLE' && isBroadcastUnanswered(error)) return PENDING_COPY['not-seen'];
     return PENDING_COPY.failed;

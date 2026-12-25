@@ -1844,7 +1844,8 @@ export function createBackgroundHost(deps) {
                 at: Date.now(),
                 finished: false,
                 // Keep a used-up coins refusal, so neither the notice nor History says nothing was sent.
-                ...(kind === 'failed' && refusalMayMeanSent(err) ? { error: String(err.message) } : {}),
+                // Keep '' for any other refusal, since a missing reason reads as maybe sent.
+                ...(kind === 'failed' && !err.commitLanded ? { error: refusalMayMeanSent(err) ? String(err.message) : '' } : {}),
                 ...commitMark,
             });
         } catch (noteErr) {
@@ -4743,7 +4744,7 @@ export function createBackgroundHost(deps) {
             .map((e) => ({
                 id: e.id,
                 kind: e.kind,
-                mayHaveSent: typeof e.error === 'string',
+                mayHaveSent: e.kind === 'failed' && e.error !== '',
                 chainId: e.chainId,
                 txid: e.txid,
                 amount: e.amount,
