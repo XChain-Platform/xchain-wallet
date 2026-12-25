@@ -191,6 +191,7 @@ const SENDS_NOTHING = new RegExp('^(?:(?:actions|address|addresses|alertInbox|ba
     + '|prices|projects|psbt|receive|rewardClaims|rewards|sdk|session|settings|sites|sleep|stakes|swaps|sweep|token|tokens|utxos|validators|watchlist|withdrawals)\\..+'
     + '|action\\.(?:(?:.+\\.)?(?:composeForConfirm|psbt)|describe|inputLiveness|preflight|quote.+|requoteNativeFee|release.+|reserve)|largeMultiSend\\.(?:estimate|list)'
     + '|auth\\.(?:signMessage|signPsbt(?:\\.hw)?|signWatcherBundle|verifyMessage)|wallet\\.(?:changePassword|create|import.*|lock|remove|rename|setActive|unlock))$');
+export const mayHaveSent = (type) => !REPEATABLE_READS.has(type) && !SENDS_NOTHING.test(type);
 
 export const READ_RETRY_DELAYS_MS = Object.freeze([150, 400, 900]);
 
@@ -213,7 +214,7 @@ async function sendWithRepeats(type, request, timeoutMs, delays) {
             return await sendMessageOnce(type, request, timeoutMs);
         } catch (error) {
             const dropped = INTERRUPTED_CODES.has(/** @type {any} */ (error)?.code);
-            if (dropped && !REPEATABLE_READS.has(type) && !SENDS_NOTHING.test(type)) Object.assign(error, { message: checkActivityFirst(), userFacing: true });
+            if (dropped && mayHaveSent(type)) Object.assign(error, { message: checkActivityFirst(), userFacing: true });
             if (!dropped || attempt >= delays.length) throw error;
             await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
         }
