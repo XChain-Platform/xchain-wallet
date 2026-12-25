@@ -15,6 +15,7 @@ function batchNumberFor(batch, fallback) {
 // OVER_SEND_CAP are only in jobs saved by older versions.
 const STOPPED_KINDS = new Map([
     ['evicted-input-spent', 'coinsSpent'],
+    ['funding-input-conflict', 'coinsSpent'],
     ['reconcile-stop', 'coinsSpent'],
     ['evicted-funding-missing', 'fundingMissing'],
     ['evicted-resend-limit', 'dropped'],

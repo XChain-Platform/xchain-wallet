@@ -242,6 +242,7 @@ describe('stopKindOf', () => {
             'error.code',
             'evicted-resend-limit',
             'evicted-input-spent',
+            'funding-input-conflict',
             'evicted-funding-missing',
             'evicted-input-unchecked',
             'refusalReason',
@@ -262,6 +263,7 @@ describe('stopKindOf', () => {
 
     it.each([
         ['stopped', 'evicted-input-spent', 'coinsSpent'],
+        ['stopped', 'funding-input-conflict', 'coinsSpent'],
         ['stopped', 'reconcile-stop', 'coinsSpent'],
         ['stopped', 'evicted-funding-missing', 'fundingMissing'],
         ['stopped', 'evicted-resend-limit', 'dropped'],

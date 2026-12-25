@@ -76,6 +76,7 @@ export const EVICTED_RESEND_LIMIT = 3;
 export const STOP_EVICTED_INPUT_SPENT = 'evicted-input-spent';
 export const STOP_EVICTED_FUNDING_MISSING = 'evicted-funding-missing';
 export const STOP_EVICTED_RESEND_LIMIT = 'evicted-resend-limit';
+export const STOP_FUNDING_INPUT_CONFLICT = 'funding-input-conflict';
 // The reads that clear a resend (the funding outpoint, the commit) stayed
 // unanswered for another full bound, so the job cannot tell a resend is safe.
 export const STOP_EVICTED_INPUT_UNCHECKED = 'evicted-input-unchecked';
@@ -464,23 +465,70 @@ async function persistFundingWave(ctx, batches, outputs, signed) {
     assertNotAborted(ctx.signal);
 }
 
-async function resumeFunding(ctx) {
+function fundingWaves(job) {
     const pending = new Map();
-    for (const batch of ctx.job.batches) {
-        if (batch.fundingState !== 'signed' || !batch.fundingTxHex) continue;
+    for (const batch of job.batches) {
+        if (!['signed', 'broadcast'].includes(batch.fundingState) || !batch.fundingTxHex) continue;
         const key = batch.fundingTxid ?? batch.fundingTxHex;
         if (!pending.has(key)) pending.set(key, []);
         pending.get(key).push(batch);
     }
-    for (const batches of pending.values()) {
-        assertNotAborted(ctx.signal);
-        await relay(ctx, batches[0].fundingTxHex, batches[0].fundingTxid, { resend: true });
-        const patches = new Map(batches.map((batch) => [batch.index, { fundingState: 'broadcast' }]));
-        await patchBatches(ctx, patches);
-        await report(ctx.onProgress, 'funding-rebroadcast', {
-            batchIndexes: batches.map((batch) => batch.index), txid: batches[0].fundingTxid,
+    return pending;
+}
+
+async function stopFundingConflict(ctx, batches) {
+    const patches = new Map(batches.map((batch) => [batch.index, {
+        state: 'stopped', stopReason: STOP_FUNDING_INPUT_CONFLICT,
+    }]));
+    await patchBatches(ctx, patches);
+    for (const batch of batches) {
+        await report(ctx.onProgress, 'stopped', {
+            batchIndex: batch.index, reason: STOP_FUNDING_INPUT_CONFLICT,
         });
     }
+    return 'stopped';
+}
+
+// Restore one funding wave only from bytes journaled before its first relay.
+async function recoverFundingWave(ctx, batches, { checkPresence = true } = {}) {
+    const { fundingTxHex: txHex, fundingTxid: txid } = batches[0];
+    if (checkPresence) {
+        const presence = await txPresence(ctx, txid);
+        if (presence === 'mempool' || presence === 'chain') return 'held';
+        if (presence !== 'absent' || await minedTx(ctx, txid)) return 'unknown';
+    }
+    try {
+        await relay(ctx, txHex, txid, { resend: true });
+    } catch (error) {
+        if (!isSpendConflictRejection(error)) throw error;
+        return stopFundingConflict(ctx, batches);
+    }
+    const patches = new Map(batches.map((batch) => [batch.index, { fundingState: 'broadcast' }]));
+    await patchBatches(ctx, patches);
+    await report(ctx.onProgress, 'funding-rebroadcast', {
+        batchIndexes: batches.map((batch) => batch.index), txid,
+    });
+    assertNotAborted(ctx.signal);
+    return 'relayed';
+}
+
+async function resumeFunding(ctx) {
+    const pending = fundingWaves(ctx.job);
+    let stopped = false;
+    for (const batch of ctx.job.batches) {
+        if (batch.fundingState !== 'signed') continue;
+        const key = batch.fundingTxid ?? batch.fundingTxHex;
+        const batches = pending.get(key);
+        if (!batches) continue;
+        const result = await recoverFundingWave(ctx, batches, { checkPresence: false });
+        if (result === 'stopped') stopped = true;
+        pending.delete(key);
+    }
+    for (const batches of pending.values()) {
+        assertNotAborted(ctx.signal);
+        if (await recoverFundingWave(ctx, batches) === 'stopped') stopped = true;
+    }
+    return stopped;
 }
 
 function previousFundingWave(job) {
@@ -569,7 +617,7 @@ async function waitForFundingChange(ctx, wave) {
 }
 
 async function ensureFunding(ctx) {
-    await resumeFunding(ctx);
+    if (await resumeFunding(ctx)) return;
     const unfunded = ctx.job.batches.filter((batch) => !batch.fundingOutpoint);
     if (unfunded.length === 0) {
         if (ctx.job.batches.some((batch) => (
@@ -657,7 +705,24 @@ async function broadcastStored(ctx, batch, phase = 'rebroadcast') {
         throw new Error(`runJob: batch ${batch.index} has no stored signed transaction`);
     }
     const txid = batch.txid ?? batch.txids?.at(-1);
-    await relay(ctx, txHex, txid, { resend, reveal: spendsCommit(batch, txid) });
+    const reveal = spendsCommit(batch, txid);
+    try {
+        await relay(ctx, txHex, txid, { resend, reveal });
+    } catch (error) {
+        if (!reveal && isSpendConflictRejection(error)) {
+            const waves = fundingWaves(ctx.job);
+            const funding = waves.get(batch.fundingTxid ?? batch.fundingTxHex);
+            const recovered = funding ? await recoverFundingWave(ctx, funding) : 'unknown';
+            if (recovered === 'stopped') return null;
+            if (recovered === 'relayed') {
+                await relay(ctx, txHex, txid, { resend: true });
+            } else {
+                throw error;
+            }
+        } else {
+            throw error;
+        }
+    }
     const updated = await patchBatch(ctx, batch.index, { state: 'broadcast', txid });
     await report(ctx.onProgress, phase, { batchIndex: batch.index, txid });
     assertNotAborted(ctx.signal);
@@ -1382,6 +1447,7 @@ export async function runJob({
 
         if (ctx.verdicts.get(batch.index) === 'rebroadcast') {
             batch = await broadcastStored(ctx, batch);
+            if (!batch) return { status: 'stopped', job: ctx.job };
         } else if (batch.state === 'signed') {
             await report(onProgress, 'waiting', { batchIndex: batch.index, reason: 'reconcile-required' });
             return { status: 'waiting', job: ctx.job };
@@ -1389,11 +1455,13 @@ export async function runJob({
             batch = await composeAndSign(ctx, batch);
             if (!batch) return { status: 'stopped', job: ctx.job };
             batch = await broadcastStored(ctx, batch, 'broadcast');
+            if (!batch) return { status: 'stopped', job: ctx.job };
         }
         if (needsChunkReveal(batch)) {
             batch = await composeAndSignChunkReveal(ctx, batch);
             if (!batch) return { status: 'stopped', job: ctx.job };
             batch = await broadcastStored(ctx, batch, 'broadcast');
+            if (!batch) return { status: 'stopped', job: ctx.job };
         }
         const settled = await waitForConfirmation(ctx, batch);
         if (!settled) return { status: 'stopped', job: ctx.job };

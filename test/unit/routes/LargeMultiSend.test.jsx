@@ -482,6 +482,7 @@ describe('LargeMultiSend confirmation and progress', () => {
 
     it.each([
         ['stopped', 'evicted-input-spent', /Another transaction used the coins/, MAY_ARRIVE],
+        ['stopped', 'funding-input-conflict', /Another transaction used the coins/, MAY_ARRIVE],
         ['stopped', 'reconcile-stop', /Another transaction used the coins/, MAY_ARRIVE],
         ['stopped', 'evicted-funding-missing', /no longer has the transaction/, MAY_ARRIVE],
         ['stopped', 'evicted-resend-limit', /kept dropping its transaction/, MAY_ARRIVE],

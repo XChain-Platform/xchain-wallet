@@ -236,6 +236,68 @@ describe('large multi-send resume after a stop at any step', () => {
         expect(new Set(relayed).size).toBe(relayed.length);
         expect(settledCorrectly({ w, outcomes })).toEqual(EXPECTED);
     });
+
+    it('relays the same stored funding transaction after it drops while the page is dead', async () => {
+        const w = world({ crashAfterWrite: 2 });
+        expect(await w.runOnce()).toBe('crashed');
+        const saved = w.journal().batches[0];
+        expect(saved).toMatchObject({ fundingState: 'broadcast' });
+        expect(w.chain.evict(saved.fundingTxid)).toBe(true);
+        const signedBeforeResume = [...w.chain.signer.signed];
+
+        expect(await w.runOnce()).toBe('complete');
+
+        const fundingRelays = w.chain.accepted.filter((tx) => tx.role === 'funding');
+        expect(fundingRelays.map((tx) => tx.txid)).toEqual([
+            saved.fundingTxid,
+            saved.fundingTxid,
+        ]);
+        expect(w.chain.signer.signed.filter((psbt) => w.chain.roleOfPsbt(psbt) === 'funding'))
+            .toHaveLength(1);
+        expect(w.chain.signer.signed.slice(0, signedBeforeResume.length)).toEqual(signedBeforeResume);
+        expect(w.violations).toEqual([]);
+    });
+
+    it('relays stored funding bytes when the funding drops before its carrier broadcast', async () => {
+        const w = world();
+        const broadcast = w.chain.encoder.broadcastTx;
+        let dropped = null;
+        w.chain.encoder.broadcastTx = async (hex) => {
+            const role = w.chain.roleOfPsbt(String(hex).replace('signed:', ''));
+            if (role === 'carrier' && dropped === null) {
+                dropped = w.journal().batches[0].fundingTxid;
+                expect(w.chain.evict(dropped)).toBe(true);
+            }
+            return broadcast(hex);
+        };
+
+        expect(await w.runOnce()).toBe('complete');
+
+        const fundingRelays = w.chain.accepted.filter((tx) => tx.role === 'funding');
+        expect(fundingRelays.map((tx) => tx.txid)).toEqual([dropped, dropped]);
+        expect(w.chain.signer.signed.filter((psbt) => w.chain.roleOfPsbt(psbt) === 'funding'))
+            .toHaveLength(1);
+        expect(w.violations).toEqual([]);
+    });
+
+    it('stops without signing when another transaction spent the stored funding inputs', async () => {
+        const w = world({ crashAfterWrite: 2 });
+        expect(await w.runOnce()).toBe('crashed');
+        const saved = w.journal().batches[0];
+        expect(w.chain.evict(saved.fundingTxid)).toBe(true);
+        const conflictTxid = w.chain.spendElsewhere({ txid: 'source-utxo', vout: 0 });
+        const signedBeforeResume = [...w.chain.signer.signed];
+
+        expect(await w.runOnce()).toBe('stopped');
+
+        expect(conflictTxid).toBe('tx-foreign-1');
+        expect(w.chain.signer.signed).toEqual(signedBeforeResume);
+        expect(w.journal().batches).toEqual(expect.arrayContaining([
+            expect.objectContaining({ state: 'stopped', stopReason: 'funding-input-conflict' }),
+        ]));
+        expect(w.chain.accepted.filter((tx) => tx.role === 'funding')).toHaveLength(1);
+        expect(w.violations).toEqual([]);
+    });
 });
 
 describe('large multi-send named crash boundaries', () => {
