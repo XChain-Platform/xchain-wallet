@@ -139,6 +139,34 @@ const advancedRecord = (extra = {}) => ({
     createdAt: '2026-01-01T00:00:00.000Z', ...extra,
 });
 
+const queuedPairRecord = (extra = {}) => ({
+    id: 'p1', chain: 'litecoin', network: 'regtest', fromAddress: ADDR, status: 'queued',
+    txHex: COMMIT.txHex, txid: 'txid-PHASE1', revealTxHex: REVEAL.txHex, revealTxid: 'txid-PHASE2',
+    createdAt: '2026-01-01T00:00:00.000Z', ...extra,
+});
+
+describe('a stored queue entry missing its durable reveal', () => {
+    it('restores and sends both legs before marking the action broadcast', async () => {
+        const pendingTxs = memCollection();
+        await pendingTxs.put(queuedPairRecord());
+        const { revealTxHex: _hex, revealTxid: _txid, ...commitOnly } = staleEntry;
+        const h = bootHost({
+            pendingTxs,
+            entries: [commitOnly],
+            broadcastTx: async (hex) => ({ txid: hex === COMMIT.txHex ? 'txid-PHASE1' : 'txid-PHASE2' }),
+        });
+
+        const res = await h.call('broadcast.queue.broadcast', { walletId: W, id: 'A' });
+
+        expect(res.ok).toBe(true);
+        expect(h.sent()).toEqual([COMMIT.txHex, REVEAL.txHex]);
+        expect(await pendingTxs.get('p1')).toMatchObject({
+            status: 'broadcast', txid: 'txid-PHASE2', commitLanded: true, commitTxid: 'txid-PHASE1',
+        });
+        expect(await h.list()).toEqual([]);
+    });
+});
+
 describe('a queue entry one phase behind its commit-landed record', () => {
     it('is rewritten to the reveal on the first list and the saved queue follows', async () => {
         const pendingTxs = memCollection();

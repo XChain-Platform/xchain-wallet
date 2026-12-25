@@ -107,6 +107,26 @@ function mergeUnanswered(entry, mark) {
 }
 
 /**
+ * Restore a signed reveal omitted from an older saved queue entry.
+ *
+ * @param {any} entry
+ * @param {any} record
+ * @returns {boolean} whether the entry changed
+ */
+function syncEntryToQueuedRevealRecord(entry, record) {
+    if (!entry || entry.commitLanded === true) return false;
+    if (record?.status !== 'queued' && record?.status !== 'broadcasting') return false;
+    if (typeof record.txHex !== 'string' || record.txHex !== entry.signedTxHex) return false;
+    const durableReveal = queuedRevealFields(record);
+    if (!durableReveal.revealTxHex) return false;
+    const queuedReveal = queuedRevealFields(entry);
+    if (queuedReveal.revealTxHex === durableReveal.revealTxHex
+        && queuedReveal.revealTxid === durableReveal.revealTxid) return false;
+    Object.assign(entry, durableReveal);
+    return true;
+}
+
+/**
  * The donation verdict a queued entry carries, reduced to its known fields, or
  * null when it is malformed. The fiat amount and currency are what the booking
  * takes off the donation queue; an entry from an older build has neither and
@@ -1240,9 +1260,10 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
             return false;
         }
         const advanced = syncEntryToCommitLandedRecord(entry, record);
+        const restored = syncEntryToQueuedRevealRecord(entry, record);
         // A record still claimed here belongs to a send that was cut off mid-call.
         const unanswered = record?.broadcastUnanswered === true || record?.status === 'broadcasting';
-        return (unanswered && mergeUnanswered(entry, true)) || advanced;
+        return (unanswered && mergeUnanswered(entry, true)) || advanced || restored;
     }
     /**
      * Apply one patch to a PendingTx the queue still owns, reporting which of
