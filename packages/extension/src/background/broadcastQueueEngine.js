@@ -1040,6 +1040,7 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
                 continue;
             }
             if (syncEntryToCommitLandedRecord(entry, record)) relabelled = true;
+            if (syncEntryToQueuedRevealRecord(entry, record)) relabelled = true;
             if (record.broadcastUnanswered === true && mergeUnanswered(entry, true)) relabelled = true;
             // Sampled after the read: a broadcast that took the claim during it holds the record legitimately.
             if (record.status === 'broadcasting' && entry.resumedClaim !== true
