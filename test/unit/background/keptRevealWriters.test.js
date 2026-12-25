@@ -312,22 +312,26 @@ describe('Remove beside Send now', () => {
 });
 
 describe('the limits of the wait', () => {
-    it('reports the verdict for a mixed transaction whose own commit output is missing', async () => {
+    it.each([
+        ['reports the verdict for', { broadcastUnanswered: false }, flows.BROADCAST_FAILED_PERMANENT_NAME, { status: 'broadcast', revealRetired: true }],
+        // Hold bytes an earlier attempt may have delivered, whatever this refusal says.
+        ['keeps, with no mark that every attempt was refused,', {}, flows.BROADCAST_FAILED_TRANSIENT_NAME, { status: 'queued' }],
+    ])('%s a mixed transaction whose own commit output is missing', async (_what, mark, name, left) => {
         const mixed = signedTxFor({ inputs: [
             { type: 'p2wpkh', txid: 'aa'.repeat(32), vout: 0 }, { type: 'p2wpkh', txid: 'ee'.repeat(32), vout: 1 },
         ] });
         const h = await bootHost({
             entry: {
                 id: 'R', chainId: CHAIN, signedTxHex: mixed.txHex, summary: 'Deploy', signedAt: 1, pendingTxId: 'p1',
-                commitLanded: true, commitTxid: 'aa'.repeat(32), broadcastUnanswered: false,
+                commitLanded: true, commitTxid: 'aa'.repeat(32), ...mark,
             },
             records: [recordOf({
-                status: 'queued', txHex: mixed.txHex, txid: 'dd'.repeat(32), commitLanded: true, commitTxid: 'aa'.repeat(32),
-                broadcastUnanswered: false,
+                status: 'queued', txHex: mixed.txHex, txid: 'dd'.repeat(32), commitLanded: true, commitTxid: 'aa'.repeat(32), ...mark,
             })],
         });
         const res = await h.send();
-        expect(res.error.name).toBe(flows.BROADCAST_FAILED_PERMANENT_NAME);
+        expect(res.error.name).toBe(name);
+        expect(await h.vault.pendingTxs.get('p1')).toMatchObject({ ...left, txHex: mixed.txHex });
     });
 
     it('lets Remove clear a sped up reveal whose original already confirmed', async () => {
