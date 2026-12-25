@@ -19,7 +19,8 @@
 //   - `drainQueuedBroadcast`      : attempt to broadcast a single queued
 //                                   record; transition state on result
 //   - `discardQueuedBroadcast`    : delete a queued or interrupted record
-//                                   ("Discard" button)
+//                                   ("Discard" button), or keep it unlisted
+//                                   when it holds a signed reveal
 //
 // `submitAction` remains the normal path; this module is the offline
 // fallback. Callers wrap `submitAction` calls with try/catch; on a
@@ -27,10 +28,10 @@
 // unreachable), they can call `enqueueSignedTx` with the pending-tx
 // record to preserve the work.
 
-import { createPendingTx, queuedRevealOf } from '../schemas/pendingTx.js';
+import { createPendingTx, holdsUnsentReveal, queuedRevealOf } from '../schemas/pendingTx.js';
 import { rawTxid } from '../signers/verifySignedTx.js';
 import { assertSigningAllowed } from './panicMode.js';
-import { classifyBroadcastFailure, isAlreadyOnNetworkRejection } from './broadcastPermanence.js';
+import { classifyBroadcastFailure, isAlreadyOnNetworkRejection, spendsOnlyCommit } from './broadcastPermanence.js';
 import { releaseAdsReservation, settleAdsReservation } from './ads.js';
 import {
     bookQueuedCommitLeg,
@@ -435,7 +436,9 @@ export async function drainQueuedBroadcast({
  */
 async function settleDrainFailure(vault, pendingTxId, record, err) {
     const msg = err && err.message ? String(err.message) : String(err);
-    const permanence = classifyBroadcastFailure(err);
+    const permanence = classifyBroadcastFailure(err, {
+        spendsOwnCommit: spendsOnlyCommit(record.txHex, record.commitTxid),
+    });
     const status = permanence === 'permanent' ? 'failed' : 'queued';
     // A refused reveal whose commit landed stays 'broadcast', the rule submitAction applies.
     await vault.pendingTxs.put(status === 'failed' && record.commitLanded === true
@@ -458,7 +461,7 @@ async function settleDrainFailure(vault, pendingTxId, record, err) {
  * keeps or journals its discard on that rejection, as on any other.
  *
  * @param {{ vault: import('../storage/Vault.js').Vault, pendingTxId: string }} opts
- * @returns {Promise<boolean>}   true if a record left the queue (removed, or kept as commit-landed);
+ * @returns {Promise<boolean>}   true if a record left the queue (removed, or kept for its reveal);
  *   false when nothing is left to discard (missing or already terminal)
  */
 export async function discardQueuedBroadcast({ vault, pendingTxId }) {
@@ -487,13 +490,22 @@ export async function discardQueuedBroadcast({ vault, pendingTxId }) {
             }
             return true;
         }
-        const removed = await vault.pendingTxs.delete(pendingTxId);
+        // Keep a signed reveal whose commit may be out; 'failed' stops it netting any spend.
+        const removed = holdsUnsentReveal(existing)
+            ? await keepRemovedReveal(vault, existing)
+            : await vault.pendingTxs.delete(pendingTxId);
         // Discarded bytes never pay the donation, so the next send may carry it.
         await releaseAdsClaim(vault, pendingTxId);
         return removed;
     } finally {
         inFlightDrains.delete(pendingTxId);
     }
+}
+
+/** Take a removed record out of every list while its signed bytes stay in the vault. */
+async function keepRemovedReveal(vault, existing) {
+    await vault.pendingTxs.put({ ...existing, status: 'failed', revealKept: true });
+    return true;
 }
 
 /**
@@ -511,6 +523,7 @@ function commitLandedRecord(existing, error) {
         broadcastAt: existing.broadcastAt ?? new Date().toISOString(),
         txid: existing.commitTxid ?? existing.txid,
         revealRetired: true,
+        revealTxHex: existing.revealTxHex ?? existing.txHex,
         error,
     };
 }

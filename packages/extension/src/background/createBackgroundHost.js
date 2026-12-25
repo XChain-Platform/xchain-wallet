@@ -1398,20 +1398,53 @@ export function replacementQueueCommitFields(pending) {
 }
 
 /**
- * The refusal a queued entry settles with when its inputs are spent and the chain,
- * not a node, said why. `conflict` retires the entry as permanent, `unknown` backs
- * it off as transient. The settlement reads the same text classifier it applies to
- * a node's refusal, so each wording is chosen to land on its side of that split
- * (spent-conflict wording is permanent; a network-read failure is transient), and
- * neither reads as "already on the network".
+ * Word the refusal a queued entry settles with when the chain says its inputs are spent.
+ * The failure classifier reads the text: `conflict` is permanent, the others transient.
  *
- * @param {'conflict'|'unknown'} verdict
+ * @param {'conflict'|'unknown'|'unseen'} verdict
  * @returns {Error}
  */
 function spentInputsError(verdict) {
+    if (verdict === 'unseen') {
+        return new Error('The commit this transaction spends is not visible on the network yet. Try again shortly.');
+    }
     return new Error(verdict === 'conflict'
         ? 'The coins this transaction spends were already spent by another transaction, so it can never confirm. Compose a fresh transaction.'
         : 'The coins this transaction spends appear spent, but the network could not confirm whether this transaction landed. Check your history before discarding it.');
+}
+
+/**
+ * Tell whether every one of these coins is an output of the queued reveal's own
+ * commit, named by the entry or by its vault record.
+ *
+ * @param {object} vault
+ * @param {{ commitTxid?: string, pendingTxId?: string }} entry
+ * @param {Array<{ txid?: string }|undefined>} outpoints
+ * @returns {Promise<boolean>}
+ */
+async function spendsOwnCommit(vault, entry, outpoints) {
+    const spent = String(outpoints[0]?.txid ?? '').toLowerCase();
+    if (!spent || outpoints.some((outpoint) => String(outpoint?.txid ?? '').toLowerCase() !== spent)) return false;
+    if (String(entry.commitTxid ?? '').toLowerCase() === spent) return true;
+    if (!entry.pendingTxId) return false;
+    try {
+        const record = await vault.pendingTxs.get(entry.pendingTxId);
+        return String(record?.commitTxid ?? '').toLowerCase() === spent;
+    } catch {
+        return false;
+    }
+}
+
+/** Tell whether a queued pair's reveal can be sent, which proves its commit landed. */
+async function pairCommitLanded(sdk, reveal) {
+    try {
+        await assertBroadcastSignaturesVerify({
+            sdk, txHex: reveal.txHex, signerId: 'broadcast.queue.broadcast',
+        });
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 const QUEUED_BROADCAST_RETRY_BASE_MS = 1_000;
@@ -4818,7 +4851,8 @@ export function createBackgroundHost(deps) {
         const records = await vault.pendingTxs.list();
         const lowerHash = (value) => String(value || '').toLowerCase();
         const record = records.find((candidate) => (
-            [candidate?.txid, candidate?.commitTxid, candidate?.revealTxid]
+            candidate?.revealKept !== true
+            && [candidate?.txid, candidate?.commitTxid, candidate?.revealTxid]
                 .some((value) => lowerHash(value) === lowerHash(requestedTxid))
             && candidate.chain === descriptor.coin
             && candidate.network === descriptor.networkKind
@@ -5209,7 +5243,8 @@ export function createBackgroundHost(deps) {
         const records = await vault.pendingTxs.list();
         const lowerHash = (value) => String(value || '').toLowerCase();
         const recordFor = (txid) => records.find((record) => (
-            (lowerHash(record?.txid) === lowerHash(txid)
+            record?.revealKept !== true
+            && (lowerHash(record?.txid) === lowerHash(txid)
                 || lowerHash(record?.commitTxid) === lowerHash(txid))
             && record.chain === descriptor.coin
             && record.network === descriptor.networkKind
@@ -6059,6 +6094,16 @@ export function createBackgroundHost(deps) {
             } catch (verifyErr) {
                 if (verifyErr?.reason !== PREVOUT_NOT_UNSPENT) throw verifyErr;
                 spentVerdict = await spentInputsVerdict({ sdk, txid: queuedSpendTxid, address: verifyErr.address });
+                // Keep a reveal whose own commit output the tracker has not listed yet.
+                if (spentVerdict === 'conflict'
+                    && await spendsOwnCommit(vault, entry, [queuedSpend[verifyErr.inputIndex]])) {
+                    spentVerdict = 'unseen';
+                }
+                // Send a pair's reveal once the tracker lists its commit's output.
+                const unsentReveal = schemas.pendingTx.queuedRevealOf(entry);
+                if (unsentReveal && spentVerdict !== 'landed' && await pairCommitLanded(sdk, unsentReveal)) {
+                    spentVerdict = 'landed';
+                }
             }
             // Claim the durable half before the bytes go out, the same write
             // core's drain makes at the same point. A record reading 'queued'
@@ -6117,7 +6162,7 @@ export function createBackgroundHost(deps) {
                 // Spent inputs that no transaction of this entry explains settle
                 // through the catch below like any other refused send, with the
                 // chain's answer standing in for the node's.
-                if (spentVerdict === 'conflict' || spentVerdict === 'unknown') {
+                if (['conflict', 'unknown', 'unseen'].includes(spentVerdict)) {
                     throw spentInputsError(spentVerdict);
                 }
                 // A two-phase entry carries its signed reveal: the commit goes
@@ -6201,7 +6246,10 @@ export function createBackgroundHost(deps) {
                 // Apply the two transitions core's drain records: a permanent
                 // rejection retires the record unless its commit landed, and a
                 // transient one returns it to 'queued' for another attempt.
-                const permanent = flows.classifyBroadcastFailure(err) === 'permanent';
+                // Wait when the only coins a node can miss are the reveal's own commit outputs.
+                const permanent = flows.classifyBroadcastFailure(err, {
+                    spendsOwnCommit: await spendsOwnCommit(vault, entry, rawTxOutpoints(entry.signedTxHex)),
+                }) === 'permanent';
                 const releasePatch = permanent
                     ? permanentReleasePatch(entry, failure)
                     : { status: 'queued', error: failure };

@@ -1,0 +1,123 @@
+{
+  "commit": {
+    "txHex": "0200000000010101000100010001000100010001000100010001000100010001000100010001000000000000fdffffff0250c30000000000002200200b600283aed213c3f12c9d52e675c7ad5a3af05e55efeb1496de8c0790420e9c409c00000000000016001444444444444444444444444444444444444444440247304402203283a6f9f7c7972b8b139d65f34cdeea7550617b6de9456910c2cd359451766302207cda5fbbf034952ebf8683b85064ce195848d90f41452e54625ba2815623cb97012103ad1d8e89212f0b92c74d23bb710c00662ad1470198ac48c43f7d6f93a2a2687300000000",
+    "txid": "0337e5abbbc4e3b5a328397ed1a8cdffdfc33effc5d7aa9805bd036023905a78",
+    "prevouts": [
+      {
+        "prevTxHash": "0001000100010001000100010001000100010001000100010001000100010001",
+        "prevTxIndex": 0,
+        "scriptPubKeyHex": "001479091972186c449eb1ded22b78e40d009bdf0089",
+        "value": 100000,
+        "sighashType": null
+      }
+    ]
+  },
+  "reveal": {
+    "txHex": "02000000000101785a90236003bd0598aad7c5ff3ec3dfffcda8d17e3928a3b5e3c4bbabe537030000000000ffffffff0168bf0000000000001600144444444444444444444444444444444444444444034830450221008879c7f2a67db3ba85d6e75a42b8988d48cc33ec6aba856ddae242fbae51b9960220706aae7b2bb01458195f1ba3fdb62348cf21da065350eaf630fd70d9c675d6ab012103ad1d8e89212f0b92c74d23bb710c00662ad1470198ac48c43f7d6f93a2a2687333186368756e6b2d7061796c6f61642d303132333435363738397576a91479091972186c449eb1ded22b78e40d009bdf008988ac00000000",
+    "txid": "4af2c0c242e3f77acd991b1aa2e31ce12b884150a1991ab50a3a3afbc88502f3",
+    "prevouts": [
+      {
+        "prevTxHash": "0337e5abbbc4e3b5a328397ed1a8cdffdfc33effc5d7aa9805bd036023905a78",
+        "prevTxIndex": 0,
+        "scriptPubKeyHex": "00200b600283aed213c3f12c9d52e675c7ad5a3af05e55efeb1496de8c0790420e9c",
+        "value": 50000,
+        "sighashType": null
+      }
+    ]
+  },
+  "landed": {
+    "record": {
+      "schemaVersion": 3,
+      "id": "e5fff5a5-4237-4aad-8fb6-8dbfef92f6a4",
+      "chain": "litecoin",
+      "network": "regtest",
+      "fromAddress": "rltc1qsrc",
+      "toAddress": null,
+      "action": "BROADCAST",
+      "actionSummary": "Broadcast",
+      "psbtHex": "",
+      "txHex": "02000000000101785a90236003bd0598aad7c5ff3ec3dfffcda8d17e3928a3b5e3c4bbabe537030000000000ffffffff0168bf0000000000001600144444444444444444444444444444444444444444034830450221008879c7f2a67db3ba85d6e75a42b8988d48cc33ec6aba856ddae242fbae51b9960220706aae7b2bb01458195f1ba3fdb62348cf21da065350eaf630fd70d9c675d6ab012103ad1d8e89212f0b92c74d23bb710c00662ad1470198ac48c43f7d6f93a2a2687333186368756e6b2d7061796c6f61642d303132333435363738397576a91479091972186c449eb1ded22b78e40d009bdf008988ac00000000",
+      "txid": "4af2c0c242e3f77acd991b1aa2e31ce12b884150a1991ab50a3a3afbc88502f3",
+      "status": "queued",
+      "createdAt": "2026-12-25T09:52:34.887Z",
+      "broadcastAt": null,
+      "confirmedAt": null,
+      "rbfReplacement": null,
+      "error": "broadcast failed (phase2): ETIMEDOUT",
+      "tick": null,
+      "amount": null,
+      "params": {
+        "MESSAGE": "hi"
+      },
+      "balanceDebits": [],
+      "nativeDebitSats": null,
+      "mempoolSeenAt": null,
+      "rbf": null,
+      "carrier": "P2WSH",
+      "adsCommit": {
+        "chainId": "litecoin-regtest",
+        "donationIncluded": false,
+        "donatedFiat": null,
+        "currency": null,
+        "mainnet": false,
+        "reservationId": null,
+        "bookingKey": "e5fff5a5-4237-4aad-8fb6-8dbfef92f6a4",
+        "encoding": "P2WSH"
+      },
+      "commitLanded": true,
+      "commitTxid": "0337e5abbbc4e3b5a328397ed1a8cdffdfc33effc5d7aa9805bd036023905a78"
+    },
+    "stored": {
+      "xchain.broadcastQueue": "{\"storageVersion\":1,\"queues\":{\"w1\":[{\"id\":\"q-1798192354889-pemlef\",\"chainId\":\"litecoin-regtest\",\"signedTxHex\":\"02000000000101785a90236003bd0598aad7c5ff3ec3dfffcda8d17e3928a3b5e3c4bbabe537030000000000ffffffff0168bf0000000000001600144444444444444444444444444444444444444444034830450221008879c7f2a67db3ba85d6e75a42b8988d48cc33ec6aba856ddae242fbae51b9960220706aae7b2bb01458195f1ba3fdb62348cf21da065350eaf630fd70d9c675d6ab012103ad1d8e89212f0b92c74d23bb710c00662ad1470198ac48c43f7d6f93a2a2687333186368756e6b2d7061796c6f61642d303132333435363738397576a91479091972186c449eb1ded22b78e40d009bdf008988ac00000000\",\"summary\":\"Broadcast\",\"signedAt\":1,\"txid\":\"4af2c0c242e3f77acd991b1aa2e31ce12b884150a1991ab50a3a3afbc88502f3\",\"pendingTxId\":\"e5fff5a5-4237-4aad-8fb6-8dbfef92f6a4\",\"commitLanded\":true,\"commitTxid\":\"0337e5abbbc4e3b5a328397ed1a8cdffdfc33effc5d7aa9805bd036023905a78\",\"adsCommit\":{\"chainId\":\"litecoin-regtest\",\"donationIncluded\":false,\"mainnet\":false,\"bookingKey\":\"e5fff5a5-4237-4aad-8fb6-8dbfef92f6a4\",\"encoding\":\"P2WSH\"}}]},\"settlements\":[]}"
+    }
+  },
+  "pair": {
+    "record": {
+      "schemaVersion": 3,
+      "id": "a7def899-72d8-493a-9397-6d14b9190800",
+      "chain": "litecoin",
+      "network": "regtest",
+      "fromAddress": "rltc1qsrc",
+      "toAddress": null,
+      "action": "BROADCAST",
+      "actionSummary": "Broadcast",
+      "psbtHex": "",
+      "txHex": "0200000000010101000100010001000100010001000100010001000100010001000100010001000000000000fdffffff0250c30000000000002200200b600283aed213c3f12c9d52e675c7ad5a3af05e55efeb1496de8c0790420e9c409c00000000000016001444444444444444444444444444444444444444440247304402203283a6f9f7c7972b8b139d65f34cdeea7550617b6de9456910c2cd359451766302207cda5fbbf034952ebf8683b85064ce195848d90f41452e54625ba2815623cb97012103ad1d8e89212f0b92c74d23bb710c00662ad1470198ac48c43f7d6f93a2a2687300000000",
+      "txid": "0337e5abbbc4e3b5a328397ed1a8cdffdfc33effc5d7aa9805bd036023905a78",
+      "status": "queued",
+      "createdAt": "2026-12-25T09:52:34.890Z",
+      "broadcastAt": null,
+      "confirmedAt": null,
+      "rbfReplacement": null,
+      "error": "broadcast failed (phase1): ETIMEDOUT",
+      "tick": null,
+      "amount": null,
+      "params": {
+        "MESSAGE": "hi"
+      },
+      "balanceDebits": [],
+      "nativeDebitSats": null,
+      "mempoolSeenAt": null,
+      "rbf": null,
+      "carrier": "P2WSH",
+      "adsCommit": {
+        "chainId": "litecoin-regtest",
+        "donationIncluded": false,
+        "donatedFiat": null,
+        "currency": null,
+        "mainnet": false,
+        "reservationId": null,
+        "bookingKey": "a7def899-72d8-493a-9397-6d14b9190800",
+        "encoding": "P2WSH"
+      },
+      "revealTxHex": "02000000000101785a90236003bd0598aad7c5ff3ec3dfffcda8d17e3928a3b5e3c4bbabe537030000000000ffffffff0168bf0000000000001600144444444444444444444444444444444444444444034830450221008879c7f2a67db3ba85d6e75a42b8988d48cc33ec6aba856ddae242fbae51b9960220706aae7b2bb01458195f1ba3fdb62348cf21da065350eaf630fd70d9c675d6ab012103ad1d8e89212f0b92c74d23bb710c00662ad1470198ac48c43f7d6f93a2a2687333186368756e6b2d7061796c6f61642d303132333435363738397576a91479091972186c449eb1ded22b78e40d009bdf008988ac00000000",
+      "revealTxid": "4af2c0c242e3f77acd991b1aa2e31ce12b884150a1991ab50a3a3afbc88502f3"
+    },
+    "stored": {
+      "xchain.broadcastQueue": "{\"storageVersion\":1,\"queues\":{\"w1\":[{\"id\":\"q-1798192354891-3vcnew\",\"chainId\":\"litecoin-regtest\",\"signedTxHex\":\"0200000000010101000100010001000100010001000100010001000100010001000100010001000000000000fdffffff0250c30000000000002200200b600283aed213c3f12c9d52e675c7ad5a3af05e55efeb1496de8c0790420e9c409c00000000000016001444444444444444444444444444444444444444440247304402203283a6f9f7c7972b8b139d65f34cdeea7550617b6de9456910c2cd359451766302207cda5fbbf034952ebf8683b85064ce195848d90f41452e54625ba2815623cb97012103ad1d8e89212f0b92c74d23bb710c00662ad1470198ac48c43f7d6f93a2a2687300000000\",\"summary\":\"Broadcast\",\"signedAt\":1,\"txid\":\"0337e5abbbc4e3b5a328397ed1a8cdffdfc33effc5d7aa9805bd036023905a78\",\"pendingTxId\":\"a7def899-72d8-493a-9397-6d14b9190800\",\"revealTxHex\":\"02000000000101785a90236003bd0598aad7c5ff3ec3dfffcda8d17e3928a3b5e3c4bbabe537030000000000ffffffff0168bf0000000000001600144444444444444444444444444444444444444444034830450221008879c7f2a67db3ba85d6e75a42b8988d48cc33ec6aba856ddae242fbae51b9960220706aae7b2bb01458195f1ba3fdb62348cf21da065350eaf630fd70d9c675d6ab012103ad1d8e89212f0b92c74d23bb710c00662ad1470198ac48c43f7d6f93a2a2687333186368756e6b2d7061796c6f61642d303132333435363738397576a91479091972186c449eb1ded22b78e40d009bdf008988ac00000000\",\"revealTxid\":\"4af2c0c242e3f77acd991b1aa2e31ce12b884150a1991ab50a3a3afbc88502f3\",\"adsCommit\":{\"chainId\":\"litecoin-regtest\",\"donationIncluded\":false,\"mainnet\":false,\"bookingKey\":\"a7def899-72d8-493a-9397-6d14b9190800\",\"encoding\":\"P2WSH\"}}]},\"settlements\":[]}"
+    }
+  },
+  "recovery": {
+    "xc:envelopeCommits": "[{\"commitTxid\":\"abababababababababababababababababababababababababababababababab\",\"commitVout\":0,\"commitValue\":100000,\"commitAddress\":\"bcrt1pcommit\",\"internalKeyPath\":\"m/86'/1'/0'/0/7\",\"tapleafHash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"coin\":\"bitcoin-regtest\",\"createdAt\":1798192354891}]"
+  }
+}

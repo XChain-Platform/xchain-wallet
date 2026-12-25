@@ -47,6 +47,7 @@ import {
 } from './adsDelivery.js';
 import {
     classifyBroadcastFailure,
+    spendsOnlyCommit,
     BROADCAST_FAILED_PERMANENT_NAME,
     BROADCAST_FAILED_TRANSIENT_NAME,
     BROADCAST_FAILED_TRANSIENT_UNSAVED_NAME,
@@ -765,7 +766,9 @@ export async function submitAction({
                 // fresh re-compose, unless phase 1 already landed (kept
                 // `broadcast` below). A TRANSIENT failure keeps the existing
                 // queued-rebroadcast path (the SAME signed tx can still land).
-                const permanence = classifyBroadcastFailure(err);
+                const permanence = classifyBroadcastFailure(err, {
+                    spendsOwnCommit: phase1Landed && spendsOnlyCommit(err.signedTxHex, commitTxid),
+                });
                 // Stamp the permanence into the error NAME so it survives the
                 // messaging boundary (that envelope carries only name+message).
                 // `instanceof BroadcastFailedError` still holds - only the name

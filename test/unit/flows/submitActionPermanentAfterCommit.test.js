@@ -21,9 +21,10 @@ vi.mock('../../../packages/core/src/sdk/submitWithSigner.js', async (importOrigi
     submitWithSigner: (...args) => submitWithSignerMock(...args),
 }));
 
+const { signedTxFor } = await import('../../helpers/signedTx.js');
 const { submitAction } = await import('../../../packages/core/src/flows/submitAction.js');
 const { BroadcastFailedError } = await import('../../../packages/core/src/sdk/submitWithSigner.js');
-const { BROADCAST_FAILED_PERMANENT_NAME } = await import('../../../packages/core/src/flows/broadcastPermanence.js');
+const { BROADCAST_FAILED_PERMANENT_NAME, BROADCAST_FAILED_TRANSIENT_NAME } = await import('../../../packages/core/src/flows/broadcastPermanence.js');
 
 function memCollection() {
     const m = new Map();
@@ -121,6 +122,39 @@ describe('submitAction: permanent refusal after the commit landed', () => {
             expect(onBroadcastFailure).not.toHaveBeenCalled();
         });
     }
+
+    /** Refuse, for a missing input, a reveal that spends `spent` after `COMMIT` landed. */
+    const COMMIT = 'aa'.repeat(32);
+    async function refuseReveal([phase, progress, data], spent) {
+        const h = harness();
+        const onBroadcastFailure = vi.fn();
+        const { txHex } = signedTxFor({ inputs: spent.map((txid, vout) => ({ type: 'p2wpkh', txid, vout })) });
+        submitWithSignerMock.mockImplementation(async ({ onProgress }) => {
+            await onProgress('broadcasting', { txid: COMMIT });
+            onProgress(progress, { [Object.keys(data)[0]]: COMMIT });
+            throw Object.assign(refusal(phase, 'reveal-txid', 'bad-txns-inputs-missingorspent'), { signedTxHex: txHex });
+        });
+        const err = await run(h, onBroadcastFailure).catch((e) => e);
+        return { err, txHex, onBroadcastFailure, row: await onlyPending(h) };
+    }
+
+    it.each(LANDED)('queues a %s the node refuses because it has not seen the commit', async (...leg) => {
+        const { err, txHex, onBroadcastFailure, row } = await refuseReveal(leg, [COMMIT, COMMIT]);
+        expect(err.name).toBe(BROADCAST_FAILED_TRANSIENT_NAME);
+        expect(row).toMatchObject({
+            status: 'queued', txid: 'reveal-txid', txHex, commitLanded: true, commitTxid: COMMIT,
+        });
+        expect(onBroadcastFailure).toHaveBeenCalledWith(expect.objectContaining({
+            signedTxHex: txHex, commitLanded: true,
+        }));
+    });
+
+    it.each(LANDED)('still retires a %s that also spends a coin outside its commit', async (...leg) => {
+        const { err, onBroadcastFailure, row } = await refuseReveal(leg, [COMMIT, 'ee'.repeat(32)]);
+        expect(err.name).toBe(BROADCAST_FAILED_PERMANENT_NAME);
+        expect(row).toMatchObject({ status: 'broadcast', txid: COMMIT });
+        expect(onBroadcastFailure).not.toHaveBeenCalled();
+    });
 
     it("still retires the PendingTx 'failed' when the commit itself was refused", async () => {
         const h = harness();

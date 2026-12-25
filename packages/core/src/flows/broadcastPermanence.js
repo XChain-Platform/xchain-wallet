@@ -34,6 +34,8 @@
 // a still-valid signed tx as `failed` loses money (the fee) - the
 // conservative default keeps the signed tx recoverable.
 
+import { parseRawTx } from '../signers/verifySignedTx.js';
+
 // Stand-in for `/first.*second/i` that avoids js/polynomial-redos: an
 // unanchored ".*" between two literals backtracks over every start
 // position in the string, which is O(n^2) on adversarial node-reject
@@ -70,9 +72,9 @@ const SPEND_CONFLICT_PATTERNS = [
     /missing\s*or\s*spent/i,
     /missingorspent/i,
     /bad-txns-inputs-missingorspent/i,
+    /missing\s+inputs/i,
     /bad-txns-inputs-spent/i,
     /bad-txns-spends-conflicting-tx/i,
-    /missing\s+inputs/i,
     /already\s+spent/i,
     /txn-mempool-conflict/i,
     /rejecting\s+replacement/i,
@@ -80,6 +82,10 @@ const SPEND_CONFLICT_PATTERNS = [
     /replacement-adds-unconfirmed/i,
     /too\s+many\s+potential\s+replacements/i,
 ];
+
+// The node cannot tell a coin it has not seen from one already spent, which is
+// what it answers for a reveal whose own commit has not reached it yet.
+const UNSEEN_INPUT_PATTERNS = SPEND_CONFLICT_PATTERNS.slice(0, 4);
 
 // The node already holds THIS txid: in its mempool, or confirmed. Bitcoin Core
 // names the confirmed case "Transaction already in block chain" before v22 and
@@ -146,11 +152,33 @@ export function broadcastFailureKindFromError(err) {
 }
 
 /**
+ * Tell whether every input of signed bytes spends an output of one commit, so the
+ * input a node misses can only be that commit's. Bytes it cannot read answer false.
+ *
+ * @param {unknown} txHex
+ * @param {unknown} commitTxid
+ * @returns {boolean}
+ */
+export function spendsOnlyCommit(txHex, commitTxid) {
+    if (typeof txHex !== 'string' || typeof commitTxid !== 'string' || !commitTxid) return false;
+    try {
+        const { inputs } = parseRawTx(txHex);
+        return inputs.length > 0
+            && inputs.every((input) => input.prevTxHash.toLowerCase() === commitTxid.toLowerCase());
+    } catch {
+        return false;
+    }
+}
+
+/**
  * @param {unknown} err   a BroadcastFailedError, an Error, or a raw reason string
+ * @param {{ spendsOwnCommit?: boolean }} [opts]   the answer `spendsOnlyCommit` gives for
+ *   the refused bytes: an input the node does not see then means "wait", never "spent"
  * @returns {'permanent' | 'transient'}
  */
-export function classifyBroadcastFailure(err) {
+export function classifyBroadcastFailure(err, { spendsOwnCommit = false } = {}) {
     const reason = extractReason(err);
+    if (spendsOwnCommit && UNSEEN_INPUT_PATTERNS.some((re) => re.test(reason))) return 'transient';
     for (const re of PERMANENT_PATTERNS) if (re.test(reason)) return 'permanent';
     for (const re of TRANSIENT_PATTERNS) if (re.test(reason)) return 'transient';
     // Ambiguous: keep the signed tx recoverable (see header rationale).

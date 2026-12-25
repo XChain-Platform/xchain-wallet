@@ -103,6 +103,8 @@ const CARRIERS = /** @type {const} */ (['OP_RETURN', 'P2SH', 'P2WSH', 'MULTISIGN
  *          it as 'failed' or delete it. Additive and undefined-tolerant
  * @property {boolean} [revealRetired]  a commit-landed reveal that will not be
  *          retried, so reconciliation can end its donation claim by encoding
+ * @property {boolean} [revealKept]  a record the user removed that still holds a signed
+ *          reveal: it stays in the vault, and no list, queue or fee bump reads it
  * @property {string | null} [commitTxid]  that landed commit's txid, which
  *          the queued record's own txid (the reveal's) no longer names
  * @property {string | null} [revealTxHex]  the signed reveal or phase-2 spend of a
@@ -318,6 +320,12 @@ export function validatePendingTx(record) {
     );
     check(
         errors,
+        'revealKept',
+        r.revealKept === undefined || typeof r.revealKept === 'boolean',
+        'must be a boolean',
+    );
+    check(
+        errors,
         'commitTxid',
         r.commitTxid === undefined || r.commitTxid === null || isNonEmptyString(r.commitTxid),
         'must be null or a non-empty string',
@@ -402,12 +410,46 @@ export function queuedRevealOf(record) {
 }
 
 /**
+ * Tell whether a record holds a signed reveal the network was never shown, so no
+ * path may delete it. A sent pair names its reveal in `txid`; an unsent one its commit.
+ *
+ * @param {object | null | undefined} record
+ * @returns {boolean}
+ */
+export function holdsUnsentReveal(record) {
+    if (!record) return false;
+    if (record.revealRetired === true) return true;
+    const lower = (value) => (typeof value === 'string' ? value.toLowerCase() : '');
+    const txid = lower(record.txid);
+    const commitTxid = lower(record.commitTxid);
+    const carriesReveal = record.commitLanded === true || isNonEmptyString(record.revealTxHex);
+    if (record.status !== 'broadcast' && record.status !== 'indexed') {
+        return carriesReveal || Boolean(commitTxid && txid && txid !== commitTxid);
+    }
+    if (!carriesReveal) return false;
+    if (commitTxid && txid === commitTxid) return true;
+    return record.commitLanded !== true && Boolean(record.revealTxid) && txid !== lower(record.revealTxid);
+}
+
+/**
  * @param {{ status?: string, confirmedAt?: string | null } | null | undefined} record
  * @param {number} nowMs
  * @param {number} [retentionMs]
  * @returns {boolean}
  */
 export function isPrunableConfirmedPendingTx(record, nowMs, retentionMs = CONFIRMED_RETENTION_MS) {
+    return isExpiredConfirmedPendingTx(record, nowMs, retentionMs) && !holdsUnsentReveal(record);
+}
+
+/**
+ * Tell whether a confirmed record is past the time it stays listed.
+ *
+ * @param {{ status?: string, confirmedAt?: string | null } | null | undefined} record
+ * @param {number} nowMs
+ * @param {number} [retentionMs]
+ * @returns {boolean}
+ */
+export function isExpiredConfirmedPendingTx(record, nowMs, retentionMs = CONFIRMED_RETENTION_MS) {
     if (!record || record.status !== 'indexed') return false;
     if (!isIsoTimestamp(record.confirmedAt)) return false;
     return nowMs - Date.parse(record.confirmedAt) >= retentionMs;

@@ -729,6 +729,15 @@ describe('tx.replace background route', () => {
     });
 });
 
+describe('tx.replace beside a record kept only for its reveal', () => {
+    it('reads the live record of the same transaction', async () => {
+        const kept = pending(ORIGINAL, 'cancel-psbt', { id: 'kept', status: 'failed', revealKept: true });
+        const h = harness([kept, pending(ORIGINAL, 'original-psbt')]);
+        const response = await call(h.host, {});
+        expect(response.ok, JSON.stringify(response.error)).toBe(true);
+    });
+});
+
 describe('tx.replace under a freeze armed while the signer waits', () => {
     it('signs nothing further and broadcasts nothing when panic mode arms during the sign', async () => {
         localStorage.clear();

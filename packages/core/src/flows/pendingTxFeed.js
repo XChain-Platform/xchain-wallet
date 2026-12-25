@@ -28,7 +28,11 @@ import {
     isFailedPendingStatus,
     isLivePendingStatus,
 } from '../shared/utils/pendingHistory.js';
-import { isPrunableConfirmedPendingTx } from '../schemas/pendingTx.js';
+import {
+    holdsUnsentReveal,
+    isExpiredConfirmedPendingTx,
+    isPrunableConfirmedPendingTx,
+} from '../schemas/pendingTx.js';
 
 /**
  * @typedef {Object} PendingTxSummary
@@ -162,9 +166,12 @@ export async function livePendingTxs({ vault, chainRegistry, chainId, address, s
     const descriptor = chainRegistry?.get?.(chainId) || null;
     const wanted = address ? String(address).toLowerCase() : null;
     const settledReplacements = replacedByConfirmed(Array.isArray(all) ? all : []);
+    const nowMs = Date.now();
     const out = [];
     for (const record of Array.isArray(all) ? all : []) {
-        if (!record || removedIds.has(record.id)) continue;
+        if (!record || removedIds.has(record.id) || record.revealKept === true) continue;
+        // Hide a commit kept past its retention only for the unsent reveal it holds.
+        if (holdsUnsentReveal(record) && isExpiredConfirmedPendingTx(record, nowMs)) continue;
         if (settledReplacements.has(record.id)) continue;
         const failed = isFailedPendingStatus(record.status);
         if (!record.txid && !failed) continue;
@@ -226,7 +233,8 @@ function replacedByConfirmed(records) {
  * Remove one FAILED record from the vault (the "Remove from history" action
  * on a failed row). Refuses anything else: a live or queued record has its
  * own lanes, and deleting one here would make a send that is on the network
- * vanish from the list.
+ * vanish from the list. A record holding a signed reveal leaves the list but
+ * stays in the vault, since its commit may still be on the network.
  *
  * @param {{ vault: import('../storage/Vault.js').Vault, pendingTxId: string }} opts
  * @returns {Promise<boolean>}   true when a record was removed
@@ -237,7 +245,11 @@ export async function dismissFailedPendingTx({ vault, pendingTxId }) {
         throw new Error('dismissFailedPendingTx: pendingTxId is required');
     }
     const existing = await vault.pendingTxs.get(pendingTxId);
-    if (!existing || !isFailedPendingStatus(existing.status)) return false;
+    if (!existing || !isFailedPendingStatus(existing.status) || existing.revealKept === true) return false;
+    if (holdsUnsentReveal(existing)) {
+        await vault.pendingTxs.put({ ...existing, revealKept: true });
+        return true;
+    }
     return await vault.pendingTxs.delete(pendingTxId);
 }
 
