@@ -34,7 +34,7 @@ const messages = {
     'execute.balanceAvailable': '{amount} {tick} disponíveis',
     'execute.removeDeposit': 'Remover depósito',
     'execute.depositStaysIfCallFails': "Se a chamada falhar, o depósito é feito mesmo assim e fica no contrato.",
-    'execute.depositWithCallUnavailable': "Nesta rede não é possível enviar um depósito junto com uma chamada ao contrato: {coin} é a única forma de pagar a taxa de protocolo, e a rede não consegue calcular o preço de uma chamada ao contrato dentro de um lote. Nada foi assinado nem enviado. Remova o depósito, use primeiro a ação Depósito deste contrato e depois chame o método sem depósito.",
+    'execute.depositWithCallUnavailable': "Nesta rede não é possível enviar um depósito junto com uma chamada ao contrato: {coin} é a única forma de pagar a taxa de protocolo aqui, e uma chamada paga assim só recebe todo o seu gás quando é enviada sozinha. Nada foi assinado nem enviado. Envie duas transações: remova o depósito, use primeiro a ação Depósito deste contrato e depois chame o método sem depósito.",
     'execute.networkHelp': 'A rede na qual o contrato é executado, definida pelo contrato que você está chamando.',
 };
 

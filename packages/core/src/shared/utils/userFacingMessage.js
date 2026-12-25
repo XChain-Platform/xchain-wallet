@@ -54,6 +54,7 @@ export const USER_COPY_CODES = new Set([
     'ADS_DONATION_STALE',
     'MULTISIG_SIGNATURE_INVALID',
     'MULTISIG_NONCE_INVALID',
+    'BATCH_EXECUTE_GAS_UNSAFE',
 ]);
 // A rejected private key carries the SDK's machine code beside a sentence the
 // flow already wrote for the user (wifFailureMessage), so the code must not

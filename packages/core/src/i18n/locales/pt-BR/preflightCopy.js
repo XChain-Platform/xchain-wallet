@@ -95,6 +95,7 @@ const messages = {
     "preflightCopy.nativeFee.validatorPriceMissing": "A taxa de uso do oráculo não pode ser calculada agora porque a rede não tem uma cotação atual de {coin} para compará-la. Nada foi assinado nem enviado; tente novamente em instantes.",
     'preflightCopy.nativeFee.batchContractCall': "Este lote não pode ser enviado nesta rede: a rede não consegue calcular o preço de uma chamada ao contrato dentro de um lote, e {coin} é a única forma de pagar uma taxa de protocolo aqui. Nada foi assinado nem enviado. Envie a chamada ao contrato como uma transação separada.",
     'preflightCopy.nativeFee.batchStepUnpriced': "Este lote não pode ser enviado nesta rede: a rede não consegue calcular o preço de uma de suas etapas, e {coin} é a única forma de pagar uma taxa de protocolo aqui. Nada foi assinado nem enviado. Envie cada etapa como uma transação separada.",
+    'preflightCopy.nativeFee.batchCallGas': "Este lote não pode ser assinado: uma chamada ao contrato dentro de um lote que paga a taxa de protocolo na moeda da própria rede recebe muito pouco gás, então ela pode falhar e perder a taxa. Nada foi assinado nem enviado. Envie a chamada ao contrato como uma transação separada.",
 };
 
 export default messages;

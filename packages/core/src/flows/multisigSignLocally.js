@@ -32,6 +32,7 @@ import { unlockWallet } from './unlockWallet.js';
 import { assertSigningAllowed } from './panicMode.js';
 import { fingerprintSessionRef } from '../uri/multisigPsbtEnvelope.js';
 import { assertMultisigTransactionBinding } from './multisigTransactionBinding.js';
+import { assertPsbtBatchExecuteGasSafe } from './psbtBatchExecuteGas.js';
 
 /**
  * @typedef {Object} SignMultisigLocallyOpts
@@ -114,6 +115,11 @@ export async function signMultisigLocally(opts) {
         vault: opts.vault,
         sdkRegistry: opts.sdkRegistry,
         session,
+    });
+    await assertPsbtBatchExecuteGasSafe({
+        sdkRegistry: opts.sdkRegistry,
+        chainId: session.chainId,
+        psbtHex: session.psbtHex,
     });
 
     // Round-appropriate duplicate check: don't unlock the wallet just

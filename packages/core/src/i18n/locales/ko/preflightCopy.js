@@ -105,6 +105,7 @@ const messages = {
     'preflightCopy.nativeFee.validatorPriceMissing': "네트워크에 비교하여 가치를 계산할 현재 {coin} 환율이 없어 오라클 사용 수수료의 가격을 정할 수 없습니다. 아무것도 서명하거나 보내지 않았습니다. 잠시 후 다시 시도하세요.",
     'preflightCopy.nativeFee.batchContractCall': "이 배치는 이 네트워크에서 제출할 수 없습니다. 네트워크가 배치 안의 컨트랙트 호출 가격을 정할 수 없고, 여기서는 프로토콜 수수료를 {coin}(으)로만 낼 수 있습니다. 아무것도 서명하거나 보내지 않았습니다. 컨트랙트 호출은 별도의 트랜잭션으로 보내세요.",
     'preflightCopy.nativeFee.batchStepUnpriced': "이 배치는 이 네트워크에서 제출할 수 없습니다. 네트워크가 배치 단계 중 하나의 가격을 정할 수 없고, 여기서는 프로토콜 수수료를 {coin}(으)로만 낼 수 있습니다. 아무것도 서명하거나 보내지 않았습니다. 각 단계를 별도의 트랜잭션으로 보내세요.",
+    'preflightCopy.nativeFee.batchCallGas': "이 배치는 서명할 수 없습니다. 프로토콜 수수료를 네트워크 자체 코인으로 내는 배치에서는 컨트랙트 호출이 받는 가스가 매우 적어, 호출이 실패하고 수수료를 잃을 수 있습니다. 아무것도 서명하거나 보내지 않았습니다. 컨트랙트 호출은 별도의 트랜잭션으로 보내세요.",
 };
 
 export default messages;

@@ -97,5 +97,6 @@ const messages = {
     'preflightCopy.nativeFee.validatorPriceMissing': '网络没有可用于换算的当前 {coin} 汇率，因此目前无法计算预言机使用费。没有签名或发送任何内容；请稍后重试。',
     'preflightCopy.nativeFee.batchContractCall': "此批处理无法在此网络上提交：网络无法为批处理中的合约调用定价，而 {coin} 是此处支付协议费的唯一方式。没有签名或发送任何内容。请将合约调用作为单独的交易发送。",
     'preflightCopy.nativeFee.batchStepUnpriced': "此批处理无法在此网络上提交：网络无法为其中一个步骤定价，而 {coin} 是此处支付协议费的唯一方式。没有签名或发送任何内容。请将每个步骤作为单独的交易发送。",
+    'preflightCopy.nativeFee.batchCallGas': "无法签署此批处理：如果批处理使用网络自身的币支付协议费，其中的合约调用只能获得极少的燃料，因此可能失败并损失该费用。没有签名或发送任何内容。请将合约调用作为单独的交易发送。",
 };
 export default messages;

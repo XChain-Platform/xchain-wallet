@@ -113,6 +113,7 @@ const messages = {
     'preflightCopy.nativeFee.validatorPriceMissing': "The oracle usage fee can't be priced right now because the network has no current {coin} rate to value it against. Nothing was signed or sent; try again in a moment.",
     'preflightCopy.nativeFee.batchContractCall': "This batch can't be submitted on this network: the network can't price a contract call inside a batch, and {coin} is the only way to pay a protocol fee here. Nothing was signed or sent. Send the contract call as its own transaction.",
     'preflightCopy.nativeFee.batchStepUnpriced': "This batch can't be submitted on this network: the network can't price one of its steps, and {coin} is the only way to pay a protocol fee here. Nothing was signed or sent. Send each step as its own transaction.",
+    'preflightCopy.nativeFee.batchCallGas': "This batch can't be signed: a contract call inside a batch that pays its protocol fee in the network's own coin gets very little gas, so it could fail and lose the fee. Nothing was signed or sent. Send the contract call as its own transaction.",
 };
 
 addEnglish(messages);
