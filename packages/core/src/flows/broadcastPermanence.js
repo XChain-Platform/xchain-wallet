@@ -229,6 +229,18 @@ export function isSpendConflictRejection(err) {
 }
 
 /**
+ * Report whether a stored refusal may come from this very payment having used its
+ * coins: it names spent coins, or gives no reason that rules them out.
+ *
+ * @param {unknown} error   the text a failed record keeps
+ * @returns {boolean}
+ */
+export function refusalMayMeanSent(error) {
+    return isSpendConflictRejection(error)
+        || (GENERIC_BROADCAST_MESSAGE.test(String(error ?? '')) && isBroadcastUnanswered(error));
+}
+
+/**
  * Report whether a re-send of the SAME signed bytes was refused because the node
  * already holds this txid, which means the transaction was delivered.
  *

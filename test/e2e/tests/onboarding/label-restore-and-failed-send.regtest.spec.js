@@ -222,7 +222,8 @@ test.describe(`contacts restore on import and failed sends in History, on ${REGT
             const failedRow = page.locator('[data-pending-state="failed"]').first();
             await expect(failedRow, 'History shows no failed row for the rejected send')
                 .toBeVisible({ timeout: 60_000 });
-            await expect(failedRow).toContainText(/failed, never sent/);
+            // Expect no "never sent" claim: the payment itself may have used those coins.
+            await expect(failedRow).toContainText(/Failed$/);
 
             // Open it: the action detail states the reason in plain words as
             // its error notice, keeps the node's own text in the Details

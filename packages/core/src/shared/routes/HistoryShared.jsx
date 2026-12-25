@@ -9,7 +9,9 @@
 // contact legal@dankest.llc.
 
 import { registry as registryLib } from '@xchain-wallet/core';
+import { refusalMayMeanSent } from '../../flows/broadcastPermanence.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/history.js';
 import '../../i18n/locales/en/pending.js';
 import '../../i18n/locales/en/screens/g08.js';
 import { tickerForDescriptor } from '../../registry/coinTicker.js';
@@ -94,6 +96,13 @@ export const CONFIRMED_NO_EFFECT_COPY = {
     help: 'pending.detail.confirmedNoEffectHelp',
 };
 
+/** The `failed` copy for a refusal that an earlier send of the same payment may explain. */
+const FAILED_MAYBE_SENT_COPY = {
+    row: 'history.status.failed',
+    headline: 'pending.detail.failedSectionLabel',
+    help: 'shell.queuedBroadcastBanner.permanentFailureRemoved',
+};
+
 /**
  * The states where something has gone wrong enough that the user should
  * pick the row out of a list without reading it (M2 acceptance test 3).
@@ -131,15 +140,17 @@ export function isNativeCoinMovement(entry) {
 }
 
 /**
- * The copy for a pending state, with the one state that has two voices
+ * The copy for a pending state, with the two states that have two voices
  * resolved: a confirmed entry speaks of a settled transfer or of an action
- * that had no effect.
+ * that had no effect, and a failed one claims nothing was sent only when its
+ * refusal cannot come from the payment itself.
  *
  * @param {string} state
  * @param {object} entry
  */
 export function pendingCopyFor(state, entry) {
     if (state === 'confirmed' && !isNativeCoinMovement(entry)) return CONFIRMED_NO_EFFECT_COPY;
+    if (state === 'failed' && refusalMayMeanSent(entry?.pending?.error)) return FAILED_MAYBE_SENT_COPY;
     return PENDING_COPY[state];
 }
 
