@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.344.4] - 2026-12-25
+
+### Added
+- Large Send detects recipients that an earlier Large Send already paid, with no screen change yet.
+- Large Send has crash-point tests for safe resume.
+
+### Fixed
+- Batched contract calls are refused before they run out of gas and allowed once the explorer validates the whole batch.
+- Contract calls are checked before being built, and refused attestation requests explain why.
+- Litecoin and Dogecoin site requests include the mandatory network fee.
+- Large Send recovers when its funding transaction drops from the network.
+
 ## [0.344.3] - 2026-12-24
 
 ### Fixed
