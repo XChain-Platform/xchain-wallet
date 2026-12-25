@@ -28,6 +28,7 @@ import {
     isFailedPendingStatus,
     isLivePendingStatus,
 } from '../shared/utils/pendingHistory.js';
+import { tickerForCoin } from '../registry/coinTicker.js';
 import { awaitsRevealOfMinedCommit } from './twoPartConfirmation.js';
 import {
     holdsUnsentReveal,
@@ -116,6 +117,15 @@ function summarize(record, networkSeenNow, replacedElsewhere, cpfpEligible) {
 }
 
 /**
+ * Tell whether a confirmed record is a plain coin send, which no explorer row ever
+ * replaces, whichever read confirmed it.
+ */
+function isConfirmedCoinSend(record, descriptor) {
+    return record.status === 'indexed' && Boolean(descriptor?.coin)
+        && String(record.tick || '').trim().toUpperCase() === tickerForCoin(descriptor.coin);
+}
+
+/**
  * @typedef {Object} LivePendingTxsOpts
  * @property {import('../storage/Vault.js').Vault} vault
  * @property {import('../registry/index.js').ChainRegistry} [chainRegistry]
@@ -134,8 +144,8 @@ function summarize(record, networkSeenNow, replacedElsewhere, cpfpEligible) {
  * network, not yet confirmed. `indexed` is excluded because by then the
  * explorer's confirmed entry is the better record of the same transaction,
  * except for a record the wallet itself proved into a block
- * (`chainConfirmed`): no explorer entry exists for that one, so it is listed
- * as the confirmed row it is.
+ * (`chainConfirmed`) and a plain coin send: no explorer entry exists for
+ * those, so each is listed as the confirmed row it is.
  *
  * `failed` is listed too, txid or not. It never reached the network, which
  * is exactly why the user needs to see it: no explorer row will ever say
@@ -179,7 +189,8 @@ export async function livePendingTxs({ vault, chainRegistry, chainId, address, s
         if (settledReplacements.has(record.id)) continue;
         const failed = isFailedPendingStatus(record.status);
         if (!record.txid && !failed) continue;
-        if (!failed && !isLivePendingStatus(record.status) && !isChainConfirmedRecord(record)) continue;
+        const coinSend = isConfirmedCoinSend(record, descriptor);
+        if (!failed && !isLivePendingStatus(record.status) && !isChainConfirmedRecord(record) && !coinSend) continue;
         if (descriptor) {
             if (record.chain !== descriptor.coin) continue;
             if (record.network !== descriptor.networkKind) continue;
@@ -199,7 +210,7 @@ export async function livePendingTxs({ vault, chainRegistry, chainId, address, s
             && replaced.has(String(record.txid).toLowerCase());
         const canCpfp = Boolean(record.txid) && cpfpEligible instanceof Set
             && cpfpEligible.has(String(record.txid).toLowerCase());
-        out.push(summarize(record, seen, spentAround, canCpfp));
+        out.push(summarize(coinSend ? { ...record, chainConfirmed: true } : record, seen, spentAround, canCpfp));
     }
     return out;
 }
