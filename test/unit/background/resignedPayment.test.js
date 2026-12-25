@@ -128,7 +128,11 @@ describe('the same payment signed again after its first send got no answer', () 
         expect((await h.records()).map((r) => r.status)).toEqual(['indexed', 'indexed']);
     });
 
-    it.each(COPIES)('keeps the original waiting, then confirmed, when the first lookup misses: %s', async (_name, sender) => {
+    it.each([
+        [...COPIES[0], 'awaiting-network'],
+        // Known gap: a pasted copy lists under every address, so its row wins until a block is proven.
+        [...COPIES[1], 'failed'],
+    ])('keeps the original waiting, then confirmed, when the first lookup misses: %s', async (_name, sender, meanwhile) => {
         const h = await boot();
 
         const res = await h.signAgain(TX, sender);
@@ -141,6 +145,7 @@ describe('the same payment signed again after its first send got no answer', () 
         vi.setSystemTime(Date.now() + 61_000);
         expect(await h.queue()).toEqual([]);
         expect((await h.records())[0]).toMatchObject({ id: 'original', status: 'broadcast', txid: TXID });
+        expect(await h.history()).toEqual([meanwhile]);
 
         vi.setSystemTime(Date.now() + 600_000);
         await h.history();
