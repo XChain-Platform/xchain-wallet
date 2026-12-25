@@ -52,6 +52,7 @@ import {
     isBroadcastUnanswered,
     isSpendConflictRejection,
     refusalMayMeanSent,
+    REPLACEMENT_LOST_ERROR,
 } from '@xchain-wallet/core/flows/broadcastPermanence.js';
 import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
@@ -4775,6 +4776,7 @@ export function createBackgroundHost(deps) {
             // the two statuses the reconcile keeps anyway.
             await reconcileRestoredEntries(vault, req.walletId, sdkRegistry);
             await restoreQueueFromVault(vault, chainRegistry, req.walletId);
+            await closeSupersededEntries(vault, req.walletId);
             await closeLandedEntries(req.walletId, { vault, chainRegistry, sdkRegistry });
         }
         return [...getQueue(req?.walletId)];
@@ -6106,6 +6108,42 @@ export function createBackgroundHost(deps) {
             inFlightQueueBroadcasts.delete(claim);
         }
     }
+    // Retire a queued fee bump whose original has confirmed: both spend the same coins, so it can
+    // never confirm. A landed first half still owes its second one, and an unread original proves nothing.
+    async function closeIfSuperseded(vault, walletId, q, entry) {
+        if (entry.commitLanded === true) return false;
+        const originalId = await replacedOriginalPendingTxId(vault, entry);
+        if (!originalId) return false;
+        let original;
+        try { original = await vault.pendingTxs.get(originalId); } catch { return false; }
+        if (original?.status !== 'indexed' && original?.commitConfirmed !== true) return false;
+        const lostPatch = { status: 'failed', error: REPLACEMENT_LOST_ERROR };
+        if (await settleQueuedPendingTx(vault, entry, lostPatch) === 'unreachable') {
+            recordOwedSettlement(walletId, entry, 'patch', lostPatch);
+        }
+        const cur = q.findIndex((e) => e.id === entry.id);
+        if (cur >= 0) q.splice(cur, 1);
+        await persistQueue();
+        await finishPermanentQueuedAds(vault, entry);
+        return true;
+    }
+    async function closeSupersededEntries(vault, walletId) {
+        const q = getQueue(walletId);
+        for (const entry of q.filter((e) => e?.rbfReplacesPendingTxId)) {
+            const claim = `${walletId}:${entry.id}`;
+            if (inFlightQueueBroadcasts.has(claim)) continue;
+            inFlightQueueBroadcasts.add(claim);
+            try {
+                // Skip an entry whose record cannot be read: it may hold a first half that landed.
+                const synced = await syncEntryToDurableRecord(vault, entry);
+                if (synced === null) continue;
+                if (synced) await persistQueue();
+                await closeIfSuperseded(vault, walletId, q, entry);
+            } finally {
+                inFlightQueueBroadcasts.delete(claim);
+            }
+        }
+    }
     // Look up every entry whose last attempt ended without an answer, once per tracker
     // refresh and again on every opening. "Not found" changes nothing.
     async function closeLandedEntries(walletId, deps) {
@@ -6147,10 +6185,12 @@ export function createBackgroundHost(deps) {
             }
             await flushOwedSettlements(vault);
             // A queue save a refused write left behind the vault must not resend the commit.
-            if (await syncEntryToDurableRecord(vault, entry)) await persistQueue();
+            const synced = await syncEntryToDurableRecord(vault, entry);
+            if (synced) await persistQueue();
             // The coins this entry spends, held once it goes out (see ownSpends.js).
             const queuedSpend = rawTxOutpoints(entry.signedTxHex);
             const queuedSpendTxid = txidOfRaw(entry.signedTxHex);
+            if (synced !== null && await closeIfSuperseded(vault, walletId, q, entry)) throw new Error(REPLACEMENT_LOST_ERROR);
             const replacementOriginalId = await replacedOriginalPendingTxId(vault, entry);
             let replacementTxid = replacementOriginalId ? queuedSpendTxid : null;
             // Fee-bump queue metadata may name the original, but it cannot name
