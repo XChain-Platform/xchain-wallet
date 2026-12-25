@@ -30,13 +30,13 @@ const ACTIONS = Object.freeze([
     'SEND|1|DANK|recipient-c|3|chunk',
 ]);
 
-function plan() {
+function plan(actions = ACTIONS) {
     return {
         jobId: 'doge-resume-job',
         chain: 'dogecoin-mainnet',
         from: SOURCE,
         carrier: 'data',
-        batches: ACTIONS.map((actionString, index) => ({
+        batches: actions.map((actionString, index) => ({
             index, firstRow: index, rowCount: 1, actionString,
         })),
     };
@@ -61,14 +61,15 @@ function holdsSignedRole(batch, role) {
 // One process lifetime per run: after the crash point every store write, signature
 // and encoder request throws, as a process that has died does nothing more.
 function world({
-    crashAfterWrite = Infinity, crashAfterRequest = Infinity, crashWhen = null, autoMine = true,
+    crashAfterWrite = Infinity, crashAfterRequest = Infinity, crashWhen = null,
+    crashOnWrite = null, autoMine = true, actions = ACTIONS,
 } = {}) {
     const chain = createFakeUtxoChain({
         source: SOURCE,
         autoMine,
         laneOf: (action) => (action.endsWith('|chunk') ? 'P2SH' : 'OP_RETURN'),
     });
-    let journal = structuredClone(plan());
+    let journal = structuredClone(plan(actions));
     let writes = 0;
     let requests = 0;
     let dead = false;
@@ -88,7 +89,9 @@ function world({
             if (dead) throw new Crash('process is down');
             journal = structuredClone(next);
             writes += 1;
-            if (writes === crashAfterWrite) throw die(`stopped after store write ${writes}`);
+            if (writes === crashAfterWrite || crashOnWrite?.(journal, writes)) {
+                throw die(`stopped after store write ${writes}`);
+            }
         },
     };
     chain.hooks.beforeRequest = async (method, args) => {
@@ -121,7 +124,7 @@ function world({
         controller = new AbortController();
         try {
             const result = await runJob({
-                job: plan(),
+                job: plan(actions),
                 store,
                 reconcile: reconcileJob,
                 estimateFee: async (current) => ({ batchValues: current.batches.map(() => 5_000) }),
@@ -232,5 +235,159 @@ describe('large multi-send resume after a stop at any step', () => {
 
         expect(new Set(relayed).size).toBe(relayed.length);
         expect(settledCorrectly({ w, outcomes })).toEqual(EXPECTED);
+    });
+});
+
+describe('large multi-send named crash boundaries', () => {
+    const single = [ACTIONS[0]];
+    const chunk = [ACTIONS[1]];
+
+    function roleOfHex(w, hex) {
+        return w.chain.roleOfPsbt(String(hex).replace('signed:', ''));
+    }
+
+    function crashAfterFirstRelay(role) {
+        let stopped = false;
+        return (method, [hex]) => {
+            if (stopped || method !== 'broadcast_tx' || roleOfHex(currentWorld, hex) !== role) return false;
+            stopped = true;
+            return true;
+        };
+    }
+
+    let currentWorld;
+
+    it('resumes a funding relay from the signed bytes saved before broadcast', async () => {
+        const crashWhen = crashAfterFirstRelay('funding');
+        currentWorld = world({ actions: single, crashWhen });
+
+        expect(await currentWorld.runOnce()).toBe('crashed');
+        const stopped = currentWorld.journal().batches[0];
+        expect(stopped).toMatchObject({
+            fundingState: 'signed',
+            fundingTxHex: expect.any(String),
+            fundingTxid: expect.any(String),
+        });
+
+        expect(await currentWorld.runOnce()).toBe('complete');
+        const funding = currentWorld.chain.accepted.filter(({ role }) => role === 'funding');
+        expect(funding.map(({ txid }) => txid)).toEqual([stopped.fundingTxid]);
+        expect(currentWorld.chain.signer.signed.filter((psbt) => roleOfHex(currentWorld, psbt) === 'funding'))
+            .toHaveLength(1);
+    });
+
+    it('never signs another funding wave when a saved broadcast drops from the node', async () => {
+        currentWorld = world({
+            actions: single,
+            crashOnWrite: (journal) => journal.batches[0].fundingState === 'broadcast'
+                && journal.batches[0].state === 'planned',
+        });
+
+        expect(await currentWorld.runOnce()).toBe('crashed');
+        const stopped = currentWorld.journal().batches[0];
+        expect(currentWorld.chain.evict(stopped.fundingTxid)).toBe(true);
+        await expect(currentWorld.runOnce()).rejects.toThrow(/bad-txns-inputs-missingorspent/);
+
+        expect(currentWorld.chain.accepted.filter(({ role }) => role === 'funding')).toHaveLength(1);
+        expect(currentWorld.chain.signer.signed.filter((psbt) => roleOfHex(currentWorld, psbt) === 'funding'))
+            .toHaveLength(1);
+    });
+
+    it('does not relay or sign a second carrier when the first relay is still in the mempool', async () => {
+        const crashWhen = crashAfterFirstRelay('carrier');
+        currentWorld = world({ actions: single, crashWhen });
+
+        expect(await currentWorld.runOnce()).toBe('crashed');
+        const stopped = currentWorld.journal().batches[0];
+        expect(stopped).toMatchObject({ state: 'signed', txHex: expect.any(String), txid: expect.any(String) });
+        expect(await currentWorld.runOnce()).toBe('complete');
+
+        expect(currentWorld.chain.accepted.filter(({ role }) => role === 'carrier')).toHaveLength(1);
+        expect(currentWorld.chain.signer.signed.filter((psbt) => roleOfHex(currentWorld, psbt) === 'carrier'))
+            .toHaveLength(1);
+    });
+
+    it('relays the same signed carrier after node not-found instead of signing different inputs', async () => {
+        const crashWhen = crashAfterFirstRelay('carrier');
+        currentWorld = world({ actions: single, crashWhen });
+
+        expect(await currentWorld.runOnce()).toBe('crashed');
+        const stopped = currentWorld.journal().batches[0];
+        expect(currentWorld.chain.evict(stopped.txid)).toBe(true);
+        expect(await currentWorld.runOnce()).toBe('complete');
+
+        const carriers = currentWorld.chain.accepted.filter(({ role }) => role === 'carrier');
+        expect(carriers.map(({ txid }) => txid)).toEqual([stopped.txid, stopped.txid]);
+        expect(currentWorld.chain.signer.signed.filter((psbt) => roleOfHex(currentWorld, psbt) === 'carrier'))
+            .toHaveLength(1);
+    });
+
+    it('resumes an unconfirmed commit and signs its reveal only after commit confirmation', async () => {
+        const crashWhen = crashAfterFirstRelay('commit');
+        currentWorld = world({ actions: chunk, crashWhen });
+
+        expect(await currentWorld.runOnce()).toBe('crashed');
+        expect(currentWorld.journal().batches[0]).toMatchObject({
+            state: 'signed', txHex: expect.any(String), txid: expect.any(String),
+        });
+        expect(currentWorld.journal().batches[0].revealTxHex).toBeUndefined();
+        expect(await currentWorld.runOnce()).toBe('complete');
+
+        const roles = currentWorld.chain.signer.signed.map((psbt) => roleOfHex(currentWorld, psbt));
+        expect(roles.filter((role) => role === 'commit')).toHaveLength(1);
+        expect(roles.filter((role) => role === 'reveal')).toHaveLength(1);
+    });
+
+    it('resumes after the commit-confirmed save and builds one reveal', async () => {
+        currentWorld = world({
+            actions: chunk,
+            crashOnWrite: (journal) => journal.batches[0].commitConfirmed === true
+                && journal.batches[0].revealTxHex === undefined,
+        });
+
+        expect(await currentWorld.runOnce()).toBe('crashed');
+        expect(currentWorld.journal().batches[0]).toMatchObject({
+            state: 'broadcast', commitConfirmed: true, commitTxHex: expect.any(String),
+        });
+        expect(await currentWorld.runOnce()).toBe('complete');
+
+        const accepted = currentWorld.chain.accepted.map(({ role }) => role);
+        expect(accepted.filter((role) => role === 'commit')).toHaveLength(1);
+        expect(accepted.filter((role) => role === 'reveal')).toHaveLength(1);
+    });
+
+    it('resumes a reveal relayed before its broadcast-state save without signing again', async () => {
+        const crashWhen = crashAfterFirstRelay('reveal');
+        currentWorld = world({ actions: chunk, crashWhen });
+
+        expect(await currentWorld.runOnce()).toBe('crashed');
+        expect(currentWorld.journal().batches[0]).toMatchObject({
+            state: 'signed', commitConfirmed: true,
+            revealTxHex: expect.any(String), revealTxid: expect.any(String),
+        });
+        expect(await currentWorld.runOnce()).toBe('complete');
+
+        const roles = currentWorld.chain.signer.signed.map((psbt) => roleOfHex(currentWorld, psbt));
+        expect(roles.filter((role) => role === 'reveal')).toHaveLength(1);
+        expect(currentWorld.chain.accepted.filter(({ role }) => role === 'reveal')).toHaveLength(1);
+    });
+
+    it('resumes a mined carrier whose indexer verdict was not read without another payment', async () => {
+        let stopped = false;
+        currentWorld = world({
+            actions: single,
+            crashWhen: (method) => {
+                if (stopped || method !== 'get_tx_block') return false;
+                stopped = true;
+                return true;
+            },
+        });
+
+        expect(await currentWorld.runOnce()).toBe('crashed');
+        expect(currentWorld.journal().batches[0].state).toBe('broadcast');
+        expect(await currentWorld.runOnce()).toBe('complete');
+
+        expect(currentWorld.chain.accepted.filter(({ role }) => role === 'carrier')).toHaveLength(1);
+        expect(currentWorld.chain.explorerCalls.some(({ type }) => type === 'tx_hash')).toBe(true);
     });
 });
