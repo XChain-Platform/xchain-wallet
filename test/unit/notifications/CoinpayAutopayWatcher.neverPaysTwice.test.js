@@ -150,6 +150,7 @@ function world({ answers = [timedOut], found = () => false, signs = () => true }
         built,
         sent,
         notices: [],
+        alerts: [],
         start() {
             const watcher = new CoinpayAutopayWatcher({
                 vault,
@@ -158,7 +159,7 @@ function world({ answers = [timedOut], found = () => false, signs = () => true }
                 getSigner: () => signer,
                 getSettings: async () => ({ notifications: { incomingReceipts: true } }),
                 notify: async (n) => { this.notices.push(n); },
-                recordAlert: async () => {},
+                recordAlert: async (alert) => { this.alerts.push(alert); },
                 shellKind: 'web',
                 instanceId: 'shell-1',
                 logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -342,5 +343,33 @@ describe('a payment the person removed', () => {
 
         onlyOnePayment(w);
         expect(await livePendingTxs({ vault: w.vault, chainRegistry, chainId: CHAIN })).toEqual([]);
+    });
+});
+
+describe('what the notice says about an automatic payment that may have gone through', () => {
+    const CHECK_FIRST = 'The network refused this transaction for good, so it was removed from the queue. '
+        + 'Check your activity first: it may already have gone through.';
+
+    it.each([
+        ['was refused for used-up coins', missingInputs],
+        ['was refused as a replacement with too low a fee', () => new Error('insufficient fee, rejecting replacement')],
+        ['got no answer', timedOut],
+    ])('says to check activity first when it %s', async (_name, answer) => {
+        const w = world({ answers: [answer] });
+        await w.start().pollOnce();
+
+        expect(w.notices).toEqual([expect.objectContaining({ title: 'Auto pay failed', body: CHECK_FIRST })]);
+        expect(w.alerts).toEqual([expect.objectContaining({
+            title: 'Auto pay failed', message: expect.stringMatching(/^Check your activity first/),
+        })]);
+    });
+
+    it('still says to pay before the deadline when nothing was signed', async () => {
+        const w = world({ answers: [], signs: () => false });
+        await w.start().pollOnce();
+
+        expect(w.notices).toEqual([expect.objectContaining({
+            body: expect.stringMatching(/^Could not pay 0\.005 BTC .*Open Payments due before the deadline\.$/),
+        })]);
     });
 });

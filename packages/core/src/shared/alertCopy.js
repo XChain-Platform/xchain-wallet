@@ -1,4 +1,5 @@
 import '../i18n/locales/en/screens/g16Boot.js';
+import '../i18n/locales/en/shell.js';
 import { t } from '../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
@@ -52,6 +53,10 @@ function firstSentence(text) {
     return (match ? match[0] : value).replace(/[.!?]+$/, '');
 }
 
+function afterFirstSentence(text) {
+    return text.replace(/^.*?[.。]\s*(?=\S)/, '');
+}
+
 /** A `{tick}` title inside the title budget, shortening only the ticker so the rest reads whole. */
 function tickTitle(tick, render) {
     const room = ALERT_TITLE_MAX - render('').length;
@@ -88,6 +93,8 @@ const MANUAL_COPY = {
     'match-unavailable': () => ({ title: t("screen.alertCopy.paymentNeedsAttention", {}, "Payment needs attention"), message: t("screen.alertCopy.paymentCouldNotBeVerified", {}, "Payment couldn't be verified") }),
     'balance-short': (_amount, title) => ({ title, message: t("screen.alertCopy.fundItsAddressOrOpenPayments", {}, "Fund its address or open Payments") }),
     'pay-failed': () => ({ title: t("screen.alertCopy.autoPayFailed", {}, "Auto pay failed"), message: t("screen.alertCopy.openPaymentsDueBeforeDeadline", {}, "Open Payments due before deadline") }),
+    // Keep the sentence that says what to do; the first one alone fills the line.
+    'maybe-sent': () => ({ title: t("screen.alertCopy.autoPayFailed", {}, "Auto pay failed"), message: afterFirstSentence(t('shell.queuedBroadcastBanner.permanentFailureRemoved')) }),
     'past-arming-cutoff': (amount) => ({ title: amount
         ? t('screen.alertCopy.payAmount', { amount }, 'Pay {amount}')
         : t('screen.alertCopy.paymentIsDue', {}, 'Payment is due'), message: t("screen.alertCopy.autoPayIsOffPayByHand", {}, "Auto pay is off, pay by hand") }),

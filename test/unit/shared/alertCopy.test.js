@@ -43,6 +43,7 @@ const NOTIFICATIONS = {
     'autopay amounts-unavailable': { kind: 'coinpay-autopay-manual', title: 'Payment needs attention', body: `Payment for order #${BIG} could not be verified. Open Payments due to review it.`, data: { reason: 'amounts-unavailable' } },
     'autopay balance-short': { kind: 'coinpay-autopay-manual', title: `Not enough ${'X'.repeat(12)} for auto pay`, body: `Order #${BIG} needs ${BIG} ${'X'.repeat(12)}. Fund its address or open Payments due.`, data: { reason: 'balance-short' } },
     'autopay pay-failed': { kind: 'coinpay-autopay-manual', title: 'Auto pay failed', body: `Could not pay ${BIG} BTC for order #${BIG}: ${LONG}. Open Payments due before the deadline.`, data: { reason: 'pay-failed' } },
+    'autopay maybe-sent': { kind: 'coinpay-autopay-manual', title: 'Auto pay failed', body: LONG, data: { reason: 'maybe-sent' } },
     'autopay past-cutoff': { kind: 'coinpay-autopay-manual', title: 'Payment needs attention', body: `Pay ${BIG} ${'X'.repeat(12)} for order #${BIG} before the deadline. Auto pay is off; open Payments due.`, data: { reason: 'past-arming-cutoff' } },
     'autopay other reason': { kind: 'coinpay-autopay-manual', title: 'Payment needs attention', body: `${BIG} BTC is due for order #${BIG}. Open Payments due to review it.`, data: { reason: 'something-new' } },
     'coinpay-autopaid': { kind: 'coinpay-autopaid', title: 'Auto pay complete', body: `Paid ${BIG} ${'X'.repeat(12)} for order #${BIG}.` },

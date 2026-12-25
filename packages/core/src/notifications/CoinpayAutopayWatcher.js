@@ -60,6 +60,9 @@ import {
     resolveOrderActionIndexes,
 } from '../flows/autopayConsent.js';
 import { coinpayAction as defaultCoinpayAction } from '../flows/coinpayAction.js';
+import {
+    broadcastFailureKindFromError, isBroadcastUnanswered, isSpendConflictRejection,
+} from '../flows/broadcastPermanence.js';
 import { indexerWatermark } from '../flows/balances.js';
 import { hasSignedCoinpay, pendingTxReferencesMatch } from '../market/coinpayPending.js';
 import { readBlockOrderMatches } from '../market/obligationPaging.js';
@@ -76,6 +79,8 @@ import { withAlertInbox } from './notificationInbox.js';
 import { announceNotificationsChanged, getDefaultAlertInbox } from '../shared/alertInbox.js';
 import { resolveAutopaySource } from './autopaySource.js';
 import { EXPLORER_BACKGROUND_REQUEST } from '../sdk/explorerRateLimit.js';
+import { t } from '../i18n/index.js';
+import '../i18n/locales/en/shell.js';
 
 // Two polls per 10-minute BTC block. The WS trigger below still runs a
 // cycle as soon as a match is announced, and the 2-block depth gate means
@@ -705,6 +710,17 @@ export class CoinpayAutopayWatcher {
                 await this._releaseHold(matchIndex);
             }
             this._reportPayment({ ok: false, chainId, matchIndex, consentId: consent.id, amountBase });
+            // Never ask for another payment when this one may already have gone through.
+            if (broadcastFailureKindFromError(e) && (isSpendConflictRejection(e) || isBroadcastUnanswered(e))) {
+                await this._notifyOnce(matchIndex, 'maybe-sent', {
+                    kind: 'coinpay-autopay-manual',
+                    title: 'Auto pay failed',
+                    body: t('shell.queuedBroadcastBanner.permanentFailureRemoved'),
+                    data: { chainId, orderMatchActionIndex: matchIndex, reason: 'maybe-sent', urgency: 'high' },
+                });
+                this._log.error('CoinpayAutopayWatcher: payment failed', e);
+                return;
+            }
             const short = /insufficient|fund|utxo/i.test(String(e?.message));
             const failureReason = (String(e?.message || '').trim()
                 || 'The wallet service returned no explanation').replace(/[.!?]+$/, '');
