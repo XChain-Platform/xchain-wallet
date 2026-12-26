@@ -10,6 +10,9 @@
 
 const messages = {
     'screen.LargeMultiSend.availableAmount': '사용 가능: {amount} {tick}',
+    'screen.LargeMultiSend.balanceRetrying': '잔액을 불러오지 못했습니다. 지갑에서 다시 시도하고 있습니다.',
+    'screen.LargeMultiSend.tokensPartlyUnavailable': '일부 토큰을 불러오지 못해 여기에서는 {nativeTick} 및 표시된 토큰만 보낼 수 있습니다. 뒤로 돌아가 대량 보내기를 열어 다시 시도하세요.',
+    'screen.LargeMultiSend.tokensUnavailable': '토큰을 불러오지 못해 여기에서는 {nativeTick}만 보낼 수 있습니다. 뒤로 돌아가 대량 보내기를 열어 다시 시도하세요.',
     'screen.LargeMultiSend.batchNumber': '배치 {batch}',
     'screen.LargeMultiSend.chooseCsv': 'CSV 파일 선택',
     'screen.LargeMultiSend.chooseCsvHelp': '행마다 수신자 한 명을 적은 주소,금액 형식의 2열 CSV를 사용하세요.',

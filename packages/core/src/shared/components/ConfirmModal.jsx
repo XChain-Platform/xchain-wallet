@@ -33,6 +33,7 @@ import { userFacingMessage } from '../utils/userFacingMessage.js';
  * @param {string} [props.cancelLabel]   defaults to "Cancel"
  * @param {boolean} [props.danger]       style the confirm button as destructive
  * @param {boolean} [props.busy]         keep the dialog open and disable dismissal while confirming
+ * @param {boolean} [props.confirmDisabled] disable confirmation while inputs are incomplete
  * @param {string | null} [props.error]  confirmation failure shown inside the dialog
  * @param {() => void} props.onConfirm
  * @param {() => void} props.onCancel
@@ -45,6 +46,7 @@ export function ConfirmModal({
     cancelLabel = t('common.cancel'),
     danger = false,
     busy = false,
+    confirmDisabled = false,
     error = null,
     onConfirm,
     onCancel,
@@ -56,7 +58,7 @@ export function ConfirmModal({
     const confirm = useCallback((event) => {
         event?.preventDefault();
         // Hold the first activation while the parent closes the dialog or exposes its busy state.
-        if (busy || confirmingRef.current) return;
+        if (busy || confirmDisabled || confirmingRef.current) return;
         confirmingRef.current = true;
         const confirmationId = ++confirmationIdRef.current;
         const release = () => {
@@ -76,7 +78,7 @@ export function ConfirmModal({
             release();
             throw error;
         }
-    }, [busy, onConfirm]);
+    }, [busy, confirmDisabled, onConfirm]);
     const rootRef = useRef(null);
     const panelRef = useRef(null);
     const titleId = useId();
@@ -123,7 +125,7 @@ export function ConfirmModal({
                         icon={confirmIcon}
                         onClick={confirm}
                         loading={busy}
-                        disabled={busy}
+                        disabled={busy || confirmDisabled}
                     >
                         {confirmLabel}
                     </Button>

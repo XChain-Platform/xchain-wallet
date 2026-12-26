@@ -14,6 +14,7 @@ const EMPTY = {
     balances: {},
     divisibilityByTick: {},
     tokenOptions: [],
+    unavailable: [],
 };
 
 function deepFreeze(value) {
@@ -63,6 +64,7 @@ describe('sendListBalances', () => {
                     isCoin: false,
                 },
             ],
+            unavailable: [],
         });
     });
 
@@ -100,6 +102,7 @@ describe('sendListBalances', () => {
                 balance: '2',
                 isCoin: false,
             }],
+            unavailable: ['native'],
         });
         expect(sendListBalances(tokensUnavailable)).toEqual({
             nativeTick: 'BTC',
@@ -112,6 +115,7 @@ describe('sendListBalances', () => {
                 balance: '1',
                 isCoin: true,
             }],
+            unavailable: ['tokens'],
         });
     });
 
@@ -134,6 +138,7 @@ describe('sendListBalances', () => {
                 balance: '1.25',
                 isCoin: false,
             }],
+            unavailable: [],
         });
     });
 

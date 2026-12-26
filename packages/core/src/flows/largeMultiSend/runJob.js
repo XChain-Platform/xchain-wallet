@@ -55,6 +55,13 @@ const INDEXER_VERDICT_READ_ERROR = Symbol('indexer-verdict-read-error');
 export const INPUTS_RESERVED_WAIT_MS = 6 * 60_000;
 const INPUTS_RESERVED_POLL_MS = Object.freeze([15_000, 30_000, 60_000]);
 const INPUTS_RESERVED_REFUSAL = /reserved by a transaction built in the last \d+ minutes|refusing to rebuild a transaction identical to one built in the last \d+ minutes/i;
+// The tracker refresh observed in production lasts up to 19 seconds. Seven
+// spaced retries over 60 seconds wait through that window without making an
+// unbounded job out of a refusal that needs operator attention.
+export const MEMPOOL_RECONVERGENCE_WAIT_MS = 60_000;
+const MEMPOOL_RECONVERGENCE_POLL_MS = Object.freeze([5_000, 5_000, 10_000, 10_000]);
+const MEMPOOL_RECONVERGENCE_CODE = 'UTXO_TRACKER_NOT_READY';
+const MEMPOOL_RECONVERGENCE_PREFIX = 'utxo-tracker has not reconverged its mempool yet';
 
 // A relayed carrier the node later drops from its mempool never reaches a block,
 // so the wait for it resends its stored bytes. The encoder answers "unknown" only
@@ -212,19 +219,53 @@ function isInputsReservedRefusal(error) {
     return INPUTS_RESERVED_REFUSAL.test(String(error?.message ?? ''));
 }
 
-// Runs an encoder build, waiting out a refusal that names inputs an earlier
-// build still holds. Builds run only while the journal holds no signed bytes
-// for them, so the held build was never signed or relayed and a rebuild cannot
-// pay twice.
+export function isMempoolReconvergenceRefusal(error) {
+    const code = String(
+        error?.details?.context?.reason
+        ?? error?.details?.rpcError?.data?.reason
+        ?? error?.data?.reason
+        ?? error?.code
+        ?? '',
+    );
+    if (code === MEMPOOL_RECONVERGENCE_CODE) return true;
+    const message = String(error?.message ?? '').replace(/^Encoder RPC error:\s*/, '');
+    return message.startsWith(MEMPOOL_RECONVERGENCE_PREFIX);
+}
+
+// Runs an encoder build, waiting out transient tracker refreshes and a refusal
+// that names inputs an earlier build still holds. Each retry remains inside the
+// build call, before its answer can be checked, signed, journaled, or relayed.
 async function buildPastHeldInputs(ctx, method, build) {
-    const deadline = Date.now() + INPUTS_RESERVED_WAIT_MS;
+    let heldDeadline = null;
+    let reconvergenceDeadline = null;
+    let reconvergenceAttempt = 0;
     for (let attempt = 1; ; attempt += 1) {
         try {
             return await build();
         } catch (error) {
             if (ctx.signal?.aborted) throw abortError(ctx.signal);
-            const remaining = deadline - Date.now();
-            if (!isInputsReservedRefusal(error) || remaining <= 0) throw error;
+            const now = Date.now();
+            if (isMempoolReconvergenceRefusal(error)) {
+                reconvergenceDeadline ??= now + MEMPOOL_RECONVERGENCE_WAIT_MS;
+                const remaining = reconvergenceDeadline - now;
+                if (remaining <= 0) throw error;
+                reconvergenceAttempt += 1;
+                const step = MEMPOOL_RECONVERGENCE_POLL_MS[
+                    Math.min(reconvergenceAttempt, MEMPOOL_RECONVERGENCE_POLL_MS.length) - 1
+                ];
+                const pause = Math.min(step, remaining);
+                await report(ctx.onProgress, 'mempool-reconverging', {
+                    method, attempt: reconvergenceAttempt, retryInSeconds: Math.ceil(pause / 1000),
+                });
+                await wait(pause, ctx.signal);
+                continue;
+            }
+            reconvergenceDeadline = null;
+            reconvergenceAttempt = 0;
+            if (!isInputsReservedRefusal(error)) throw error;
+            heldDeadline ??= now + INPUTS_RESERVED_WAIT_MS;
+            const remaining = heldDeadline - now;
+            if (remaining <= 0) throw error;
             const step = INPUTS_RESERVED_POLL_MS[Math.min(attempt, INPUTS_RESERVED_POLL_MS.length) - 1];
             const pause = Math.min(step, remaining);
             await report(ctx.onProgress, 'inputs-reserved', {

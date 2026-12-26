@@ -5,6 +5,9 @@ import { addEnglish } from '../../../store.js';
 
 const messages = {
     'screen.LargeMultiSend.availableAmount': 'Available: {amount} {tick}',
+    'screen.LargeMultiSend.balanceRetrying': 'Your balance did not load. The wallet is trying again.',
+    'screen.LargeMultiSend.tokensPartlyUnavailable': 'Some tokens did not load, so only {nativeTick} and the tokens shown can be sent from here. Go back and open Large Send to try again.',
+    'screen.LargeMultiSend.tokensUnavailable': 'Your tokens did not load, so only {nativeTick} can be sent from here. Go back and open Large Send to try again.',
     'screen.LargeMultiSend.batchNumber': 'Batch {batch}',
     'screen.LargeMultiSend.chooseCsv': 'Choose a CSV File',
     'screen.LargeMultiSend.chooseCsvHelp': 'Use a two-column address,amount CSV with one recipient per row.',

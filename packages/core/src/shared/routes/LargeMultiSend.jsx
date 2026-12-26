@@ -57,6 +57,8 @@ import styles from './LargeMultiSend.module.css';
 
 const PAGE_SIZE = 100;
 const DEFAULT_FEE_RATE = 1;
+export const BALANCE_RETRY_DELAYS_MS = Object.freeze([5_000, 10_000, 20_000, 30_000]);
+export const BALANCE_RETRY_INTERVAL_MS = 60_000;
 // Fit a 200k-row airdrop list; other drop zones keep the 2 MB default.
 const LARGE_SEND_MAX_BYTES = 16 * 1024 * 1024;
 const registry = defaultRegistry();
@@ -380,6 +382,7 @@ export function LargeMultiSend({
     const [sources, setSources] = useState(null);
     const [sourceChainId, setSourceChainId] = useState('');
     const [loadError, setLoadError] = useState(null);
+    const [balanceLoadState, setBalanceLoadState] = useState('idle');
     const [fileError, setFileError] = useState(null);
     const [fileName, setFileName] = useState('');
     const [selectedTick, setSelectedTick] = useState('');
@@ -389,6 +392,7 @@ export function LargeMultiSend({
     const [estimate, setEstimate] = useState(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const startRef = useRef(false);
+    const balanceSourceRef = useRef('');
     const feeRateSettledRef = useRef(initialFeeRate !== null);
     const feeRateValid = /^[0-9]+$/.test(feeRate) && Number(feeRate) >= 1;
 
@@ -432,38 +436,100 @@ export function LargeMultiSend({
     // Load the chosen chain's balances and token choices from its own address.
     useEffect(() => {
         let cancelled = false;
+        let retryTimer = null;
+        let finishRetry = null;
         const from = sources?.[sourceChainId];
         if (!sourceChainId || !from) return undefined;
+        const sourceKey = `${sourceChainId}\n${from}`;
+        if (balanceSourceRef.current && balanceSourceRef.current !== sourceKey) {
+            startRef.current = false;
+            setStage('upload');
+            setSelectedTick('');
+            setParsed(null);
+            setEstimate(null);
+            setConfirmOpen(false);
+            setFileName('');
+            setFileError(null);
+        }
+        balanceSourceRef.current = sourceKey;
+        const waitToRetry = (delay) => new Promise((resolve) => {
+            finishRetry = () => {
+                retryTimer = null;
+                finishRetry = null;
+                resolve();
+            };
+            retryTimer = setTimeout(finishRetry, delay);
+        });
+        const publishConfiguration = (chainId, balanceInfo, state = 'ready') => {
+            const tokenOptions = tokenOptionsProp || balanceInfo.tokenOptions;
+            setConfiguration({ chainId, from, ...balanceInfo, tokenOptions });
+            setSelectedTick((current) => (tokenOptions.some(
+                (option) => option.tick === current,
+            ) ? current : tokenOptions[0]?.tick || ''));
+            setBalanceLoadState(state);
+            setLoadError(null);
+        };
         const useConfiguration = async (chainId) => {
-            let balanceInfo;
             if (balancesProp) {
                 const nativeTick = nativeTickProp || tickerForDescriptor(registry.get(chainId));
                 const divisibilityByTick = divisibilityProp || {};
-                balanceInfo = {
+                const balanceInfo = {
                     balances: balancesProp,
                     divisibilityByTick,
                     nativeTick,
                     tokenOptions: tokenOptionsProp
                         || optionsFromBalances(balancesProp, divisibilityByTick, nativeTick),
                 };
-            } else {
-                const sdkBalances = await messaging.getAddressBalances(chainId, from);
-                balanceInfo = sendListBalances(sdkBalances);
+                if (cancelled) return;
+                publishConfiguration(chainId, balanceInfo);
+                return;
             }
-            if (cancelled) return;
-            const tokenOptions = tokenOptionsProp || balanceInfo.tokenOptions;
-            setConfiguration({ chainId, from, ...balanceInfo, tokenOptions });
-            setSelectedTick((current) => (tokenOptions.some((option) => option.tick === current)
-                ? current
-                : tokenOptions[0]?.tick || ''));
+
+            for (let attempt = 0; ; attempt += 1) {
+                if (cancelled) return;
+                let balanceInfo = null;
+                let sdkBalances = null;
+                try {
+                    sdkBalances = await messaging.getAddressBalances(chainId, from);
+                    balanceInfo = sendListBalances(sdkBalances);
+                } catch {
+                    // The same bounded schedule handles a rejected read and an
+                    // SDK answer that marks one half unavailable.
+                }
+                if (cancelled) return;
+                if (balanceInfo?.unavailable.length === 0) {
+                    publishConfiguration(chainId, balanceInfo);
+                    return;
+                }
+                const retryScheduleUsed = attempt >= BALANCE_RETRY_DELAYS_MS.length;
+                const onlyTokensUnavailable = balanceInfo?.unavailable.length === 1
+                    && balanceInfo.unavailable[0] === 'tokens';
+                if (retryScheduleUsed && onlyTokensUnavailable) {
+                    const usableAnswer = sendListBalances({
+                        ...sdkBalances,
+                        unavailable: sdkBalances.unavailable.filter((part) => part !== 'tokens'),
+                    });
+                    publishConfiguration(chainId, usableAnswer, 'tokens-unavailable');
+                    return;
+                }
+                setBalanceLoadState('retrying');
+                await waitToRetry(
+                    BALANCE_RETRY_DELAYS_MS[attempt] ?? BALANCE_RETRY_INTERVAL_MS,
+                );
+            }
         };
 
         setLoadError(null);
+        setBalanceLoadState('idle');
         setConfiguration(null);
         useConfiguration(sourceChainId).catch(() => {
             if (!cancelled) setLoadError(t('screen.LargeMultiSend.error.load'));
         });
-        return () => { cancelled = true; };
+        return () => {
+            cancelled = true;
+            if (retryTimer !== null) clearTimeout(retryTimer);
+            finishRetry?.();
+        };
     }, [balancesProp, divisibilityProp, messaging, nativeTickProp, sourceChainId, sources, tokenOptionsProp]);
 
     // Switch the sending chain and drop any list, estimate, tick or fee rate from the old one.
@@ -475,6 +541,7 @@ export function LargeMultiSend({
         setSelectedTick('');
         setParsed(null);
         setEstimate(null);
+        setConfirmOpen(false);
         setFileName('');
         setFileError(null);
     };
@@ -575,7 +642,8 @@ export function LargeMultiSend({
     };
 
     const confirmStart = async () => {
-        if (startRef.current || !parsed || !configuration || !feeRateValid) return;
+        if (startRef.current || !parsed || !configuration || !feeRateValid
+            || !estimate || !review?.canContinue) return;
         startRef.current = true;
         const jobId = await jobs.start({
             chainId: configuration.chainId,
@@ -607,7 +675,23 @@ export function LargeMultiSend({
     };
 
     const offline = !online || reachabilityOverall === 'offline';
-    const pageStatus = errorStatus(offline ? fileError : (loadError || fileError || jobs.error));
+    const pageError = errorStatus(offline ? fileError : (loadError || fileError || jobs.error));
+    const tokensUnavailable = balanceLoadState === 'tokens-unavailable';
+    const hasLoadedTokens = tokensUnavailable && configuration?.tokenOptions.some(
+        ({ tick }) => tick !== configuration.nativeTick,
+    );
+    const balanceNotice = balanceLoadState === 'retrying'
+        ? t('screen.LargeMultiSend.balanceRetrying')
+        : tokensUnavailable && t(hasLoadedTokens
+            ? 'screen.LargeMultiSend.tokensPartlyUnavailable'
+            : 'screen.LargeMultiSend.tokensUnavailable', {
+            nativeTick: configuration.nativeTick,
+        });
+    const pageStatus = pageError || (balanceNotice ? (
+        <StatusMessage variant="warning">
+            {balanceNotice}
+        </StatusMessage>
+    ) : null);
     const title = t('screen.LargeMultiSend.title');
 
     return (
@@ -632,7 +716,6 @@ export function LargeMultiSend({
                             onChange={chooseChain}
                             chainIds={Object.keys(sources || {})}
                             chainRegistry={registry}
-                            disabled={!configuration && !loadError}
                             help={t('send.networkHelp')}
                         />
                     ) : null}
@@ -771,6 +854,7 @@ export function LargeMultiSend({
                     confirmLabel={t('screen.LargeMultiSend.confirmSend')}
                     confirmIcon={<Icon.SendIcon />}
                     busy={jobs.busy}
+                    confirmDisabled={!estimate || !review?.canContinue}
                     error={jobs.error}
                     onCancel={() => setConfirmOpen(false)}
                     onConfirm={confirmStart}

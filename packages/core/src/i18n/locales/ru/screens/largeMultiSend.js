@@ -10,6 +10,9 @@
 
 const messages = {
     'screen.LargeMultiSend.availableAmount': 'Доступно: {amount} {tick}',
+    'screen.LargeMultiSend.balanceRetrying': 'Не удалось загрузить баланс. Кошелёк повторяет попытку.',
+    'screen.LargeMultiSend.tokensPartlyUnavailable': 'Некоторые токены не загрузились, поэтому отсюда можно отправить только {nativeTick} и показанные токены. Вернитесь назад и снова откройте массовую отправку, чтобы повторить попытку.',
+    'screen.LargeMultiSend.tokensUnavailable': 'Ваши токены не загрузились, поэтому отсюда можно отправить только {nativeTick}. Вернитесь назад и снова откройте массовую отправку, чтобы повторить попытку.',
     'screen.LargeMultiSend.batchNumber': 'Пакет {batch}',
     'screen.LargeMultiSend.chooseCsv': 'Выберите CSV-файл',
     'screen.LargeMultiSend.chooseCsvHelp': 'Используйте CSV-файл с двумя столбцами «адрес,сумма» и одним получателем в каждой строке.',

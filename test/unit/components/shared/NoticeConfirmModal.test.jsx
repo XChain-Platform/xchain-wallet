@@ -135,6 +135,15 @@ describe('ConfirmModal', () => {
         expect(onCancel).not.toHaveBeenCalled();
     });
 
+    it('can disable confirmation without changing cancellation', () => {
+        const { onConfirm, onCancel } = setup({ confirmDisabled: true });
+        expect(screen.getByText('Confirm')).toBeDisabled();
+        fireEvent.click(screen.getByText('Confirm'));
+        expect(onConfirm).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText('Cancel'));
+        expect(onCancel).toHaveBeenCalledOnce();
+    });
+
     it('clears a pending confirmation release timer on unmount', () => {
         vi.useFakeTimers();
         const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');

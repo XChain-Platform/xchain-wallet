@@ -28,6 +28,7 @@ function emptyAnswer() {
         balances: {},
         divisibilityByTick: {},
         tokenOptions: [],
+        unavailable: [],
     };
 }
 
@@ -69,6 +70,7 @@ export function sendListBalances(sdkBalances) {
 
     const answer = emptyAnswer();
     answer.nativeTick = nativeTick;
+    answer.unavailable = [...unavailable].filter((name) => name === 'native' || name === 'tokens');
     const seen = new Set();
     for (const entry of entries) {
         if (seen.has(entry.tick)) continue;

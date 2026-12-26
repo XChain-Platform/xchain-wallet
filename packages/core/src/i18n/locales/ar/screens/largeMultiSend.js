@@ -10,6 +10,9 @@
 
 const messages = {
     'screen.LargeMultiSend.availableAmount': 'المتاح: {amount} {tick}',
+    'screen.LargeMultiSend.balanceRetrying': 'لم يتم تحميل رصيدك. تحاول المحفظة مرة أخرى.',
+    'screen.LargeMultiSend.tokensPartlyUnavailable': 'لم يتم تحميل بعض الرموز، لذلك لا يمكن إرسال سوى {nativeTick} والرموز المعروضة من هنا. ارجع وافتح الإرسال الكبير للمحاولة مرة أخرى.',
+    'screen.LargeMultiSend.tokensUnavailable': 'لم يتم تحميل رموزك، لذلك لا يمكن إرسال سوى {nativeTick} من هنا. ارجع وافتح الإرسال الكبير للمحاولة مرة أخرى.',
     'screen.LargeMultiSend.batchNumber': 'الدفعة {batch}',
     'screen.LargeMultiSend.chooseCsv': 'اختر ملف CSV',
     'screen.LargeMultiSend.chooseCsvHelp': 'استخدم ملف CSV بعمودين، العنوان والمبلغ، مع مستلم واحد في كل صف.',

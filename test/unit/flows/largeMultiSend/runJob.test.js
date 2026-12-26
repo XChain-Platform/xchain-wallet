@@ -23,7 +23,11 @@ vi.mock('xchain-sdk/src/carrier/bind_reveal_inputs.js', () => ({
     assertRevealInputsBound: vi.fn(),
 }));
 
-import { runJob } from '../../../../packages/core/src/flows/largeMultiSend/runJob.js';
+import {
+    isMempoolReconvergenceRefusal,
+    MEMPOOL_RECONVERGENCE_WAIT_MS,
+    runJob,
+} from '../../../../packages/core/src/flows/largeMultiSend/runJob.js';
 
 const THIRTY_MINUTES_MS = 30 * 60_000;
 const INDEXER_STALL_WINDOW_MS = 4 * 60 * 60_000;
@@ -794,5 +798,180 @@ describe('runJob', () => {
             .filter((request) => request.customOutputs);
         expect(funding.map((request) => request.customOutputs.length)).toEqual([24, 1]);
         expect(actionBroadcasts(h)).toHaveLength(25);
+    });
+
+    it('recognizes only the tracker code or exact leading reconvergence text', () => {
+        expect(isMempoolReconvergenceRefusal(Object.assign(new Error('different'), {
+            code: 'UTXO_TRACKER_NOT_READY',
+        }))).toBe(true);
+        expect(isMempoolReconvergenceRefusal(new Error(
+            'Encoder RPC error: utxo-tracker has not reconverged its mempool yet, refreshing',
+        ))).toBe(true);
+        expect(isMempoolReconvergenceRefusal(new Error(
+            'temporary: utxo-tracker has not reconverged its mempool yet',
+        ))).toBe(false);
+        expect(isMempoolReconvergenceRefusal(Object.assign(new Error('different'), {
+            code: 'UTXO_TRACKER_HALTED',
+        }))).toBe(false);
+    });
+
+    it('waits through reconvergence at the initial unsigned funding build', async () => {
+        vi.useFakeTimers();
+        try {
+            const h = harness();
+            const build = h.encoder.createTx;
+            let remainingRefusals = 2;
+            h.encoder.createTx = vi.fn(async (request) => {
+                if (request.customOutputs && remainingRefusals > 0) {
+                    remainingRefusals -= 1;
+                    throw Object.assign(new Error('tracker refreshing'), { code: 'UTXO_TRACKER_NOT_READY' });
+                }
+                return build(request);
+            });
+
+            const running = runJob({ ...h.options, encoderPacer: unbudgeted });
+            await vi.advanceTimersByTimeAsync(10_000);
+            await expect(running).resolves.toMatchObject({ status: 'complete' });
+
+            expect(h.encoder.createTx.mock.calls.filter(([request]) => request.customOutputs)).toHaveLength(3);
+            expect(h.signer.signPsbt).toHaveBeenCalledTimes(4);
+            expect(h.broadcasts).toEqual(['signed-funding', 'signed-0', 'signed-1', 'signed-2']);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('waits between batches without signing, sending, skipping, or reusing one', async () => {
+        vi.useFakeTimers();
+        try {
+            const h = harness();
+            const build = h.encoder.createTx;
+            let remainingRefusals = 2;
+            h.encoder.createTx = vi.fn(async (request) => {
+                if (request.data === plan().batches[1].actionString && remainingRefusals > 0) {
+                    remainingRefusals -= 1;
+                    throw new Error(
+                        'utxo-tracker has not reconverged its mempool yet, refreshing',
+                    );
+                }
+                return build(request);
+            });
+
+            const running = runJob({ ...h.options, encoderPacer: unbudgeted });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(h.store.value().batches.map((batch) => batch.state))
+                .toEqual(['confirmed', 'planned', 'planned']);
+            expect(h.broadcasts).toEqual(['signed-funding', 'signed-0']);
+
+            await vi.advanceTimersByTimeAsync(10_000);
+            await expect(running).resolves.toMatchObject({ status: 'complete' });
+            expect(h.broadcasts).toEqual(['signed-funding', 'signed-0', 'signed-1', 'signed-2']);
+            expect(new Set(actionBroadcasts(h)).size).toBe(3);
+            const batchInputs = h.encoder.createTx.mock.calls
+                .map(([request]) => request)
+                .filter((request) => request.data && !request.customOutputs)
+                .filter((request) => remainingRefusals === 0 && request.utxos)
+                .map((request) => `${request.utxos[0].txid}:${request.utxos[0].vout}`);
+            expect(new Set(batchInputs)).toEqual(new Set([
+                'txid-funding:0', 'txid-funding:1', 'txid-funding:2',
+            ]));
+            expect(new Set(h.encoder.createTx.mock.calls
+                .map(([request]) => request.feePerKb)
+                .filter(Boolean))).toEqual(new Set([2_000]));
+            expect(h.encoder.createTx.mock.calls
+                .filter(([request]) => request.data === plan().batches[1].actionString)).toHaveLength(3);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('bounds reconvergence waits and leaves every other refusal unchanged', async () => {
+        vi.useFakeTimers();
+        try {
+            const h = harness();
+            const refusal = Object.assign(new Error('still refreshing'), {
+                code: 'UTXO_TRACKER_NOT_READY',
+            });
+            h.encoder.createTx = vi.fn(async () => { throw refusal; });
+            const running = runJob({ ...h.options, encoderPacer: unbudgeted });
+            const rejected = expect(running).rejects.toBe(refusal);
+            await vi.advanceTimersByTimeAsync(MEMPOOL_RECONVERGENCE_WAIT_MS);
+            await rejected;
+            expect(h.encoder.createTx).toHaveBeenCalledTimes(8);
+            expect(h.signer.signPsbt).not.toHaveBeenCalled();
+            expect(h.broadcasts).toEqual([]);
+
+            const other = harness();
+            const permanent = new Error('insufficient funds in the funding set');
+            other.encoder.createTx = vi.fn(async () => { throw permanent; });
+            await expect(runJob({ ...other.options, encoderPacer: unbudgeted })).rejects.toBe(permanent);
+            expect(other.encoder.createTx).toHaveBeenCalledOnce();
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('restarts the full reconvergence clock after a different retry answer', async () => {
+        vi.useFakeTimers();
+        try {
+            const h = harness();
+            const refreshing = Object.assign(new Error('tracker refreshing'), {
+                code: 'UTXO_TRACKER_NOT_READY',
+            });
+            const held = new Error(
+                'options.exactInputs names 1 outpoint reserved by a transaction built in the last 5 minutes',
+            );
+            let calls = 0;
+            h.encoder.createTx = vi.fn(async () => {
+                calls += 1;
+                if (calls === 2) throw held;
+                throw refreshing;
+            });
+            const running = runJob({ ...h.options, encoderPacer: unbudgeted });
+            const rejected = expect(running).rejects.toBe(refreshing);
+
+            await vi.advanceTimersByTimeAsync(MEMPOOL_RECONVERGENCE_WAIT_MS);
+            expect(h.encoder.createTx).toHaveBeenCalledTimes(6);
+            expect(h.signer.signPsbt).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(35_000);
+            await rejected;
+            expect(h.encoder.createTx).toHaveBeenCalledTimes(10);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('cancels a reconvergence wait unsigned and resumes the stored plan once', async () => {
+        vi.useFakeTimers();
+        try {
+            const h = harness();
+            const build = h.encoder.createTx;
+            const controller = new AbortController();
+            h.encoder.createTx = vi.fn(async (request) => {
+                if (request.customOutputs) {
+                    throw Object.assign(new Error('tracker refreshing'), {
+                        code: 'UTXO_TRACKER_NOT_READY',
+                    });
+                }
+                return build(request);
+            });
+            const running = runJob({
+                ...h.options, signal: controller.signal, encoderPacer: unbudgeted,
+            });
+            await vi.advanceTimersByTimeAsync(0);
+            controller.abort(new Error('wallet locked'));
+            await expect(running).rejects.toThrow('wallet locked');
+            expect(h.signer.signPsbt).not.toHaveBeenCalled();
+            expect(h.broadcasts).toEqual([]);
+            expect(h.store.value().batches.every((batch) => batch.state === undefined)).toBe(true);
+
+            h.encoder.createTx = build;
+            await expect(runJob({ ...h.options, encoderPacer: unbudgeted }))
+                .resolves.toMatchObject({ status: 'complete' });
+            expect(h.broadcasts).toEqual(['signed-funding', 'signed-0', 'signed-1', 'signed-2']);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

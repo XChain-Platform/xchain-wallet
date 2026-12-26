@@ -10,6 +10,9 @@
 
 const messages = {
     'screen.LargeMultiSend.availableAmount': '可用：{amount} {tick}',
+    'screen.LargeMultiSend.balanceRetrying': '未能加载您的余额。钱包正在重试。',
+    'screen.LargeMultiSend.tokensPartlyUnavailable': '部分代币未能加载，因此在此只能发送 {nativeTick} 和已显示的代币。请返回并打开批量发送以重试。',
+    'screen.LargeMultiSend.tokensUnavailable': '您的代币未能加载，因此在此只能发送 {nativeTick}。请返回并打开批量发送以重试。',
     'screen.LargeMultiSend.batchNumber': '第 {batch} 批',
     'screen.LargeMultiSend.chooseCsv': '选择 CSV 文件',
     'screen.LargeMultiSend.chooseCsvHelp': '使用两列的“地址,金额”CSV 文件，每行一个接收方。',

@@ -3,6 +3,9 @@
 
 const messages = {
     'screen.LargeMultiSend.availableAmount': '利用可能：{amount} {tick}',
+    'screen.LargeMultiSend.balanceRetrying': '残高を読み込めませんでした。ウォレットが再試行しています。',
+    'screen.LargeMultiSend.tokensPartlyUnavailable': '一部のトークンを読み込めなかったため、ここから送信できるのは{nativeTick}と表示されているトークンのみです。戻って一括送信を開き、もう一度お試しください。',
+    'screen.LargeMultiSend.tokensUnavailable': 'トークンを読み込めなかったため、ここから送信できるのは{nativeTick}のみです。戻って一括送信を開き、もう一度お試しください。',
     'screen.LargeMultiSend.batchNumber': 'バッチ {batch}',
     'screen.LargeMultiSend.chooseCsv': 'CSVファイルを選択',
     'screen.LargeMultiSend.chooseCsvHelp': '1行に受取先1件を記載した2列の「アドレス,数量」形式のCSVを使用してください。',

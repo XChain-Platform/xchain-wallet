@@ -3,6 +3,9 @@
 
 const messages = {
     'screen.LargeMultiSend.availableAmount': 'Disponível: {amount} {tick}',
+    'screen.LargeMultiSend.balanceRetrying': 'Seu saldo não foi carregado. A carteira está tentando novamente.',
+    'screen.LargeMultiSend.tokensPartlyUnavailable': 'Alguns tokens não foram carregados, então apenas {nativeTick} e os tokens mostrados podem ser enviados daqui. Volte e abra o Envio em massa para tentar novamente.',
+    'screen.LargeMultiSend.tokensUnavailable': 'Seus tokens não foram carregados, então apenas {nativeTick} pode ser enviado daqui. Volte e abra o Envio em massa para tentar novamente.',
     'screen.LargeMultiSend.batchNumber': 'Lote {batch}',
     'screen.LargeMultiSend.chooseCsv': 'Escolher um arquivo CSV',
     'screen.LargeMultiSend.chooseCsvHelp': 'Use um CSV de duas colunas, address,amount, com um destinatário por linha.',

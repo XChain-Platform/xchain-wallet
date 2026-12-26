@@ -13,6 +13,8 @@ import {
 } from '@testing-library/react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import {
+    BALANCE_RETRY_DELAYS_MS,
+    BALANCE_RETRY_INTERVAL_MS,
     LargeMultiSend,
     LargeMultiSendResumeBanner,
 } from '../../../packages/core/src/shared/routes/LargeMultiSend.jsx';
@@ -38,6 +40,7 @@ vi.mock('../../../packages/core/src/shared/utils/visibleInterval.js', () => ({
 function launchAddress(chainId, index) {
     const hash = createHash('sha256').update(`airdrop-recipient-${index}`).digest().subarray(0, 20);
     if (chainId === 'bitcoin-mainnet') return bitcoin.address.toBech32(hash, 0, 'bc');
+    if (chainId === 'litecoin-mainnet') return bitcoin.address.toBech32(hash, 0, 'ltc');
     return base58.encode(new Uint8Array([30, ...hash]));
 }
 
@@ -361,6 +364,440 @@ describe('LargeMultiSend network picker', () => {
 
         expect(screen.queryByText(/File is too large/)).not.toBeInTheDocument();
         expect(screen.getByText('Valid rows').parentElement).toHaveTextContent('2');
+    });
+});
+
+describe('LargeMultiSend unavailable balances', () => {
+    function mountSdkBalances(getAddressBalances, {
+        chainId = CHAIN,
+        from = FROM,
+        tokenOptions = null,
+    } = {}) {
+        const messaging = host();
+        messaging.getAddressBalances = getAddressBalances;
+        render(
+            <MessagingProvider shell="web" messaging={messaging}>
+                <LargeMultiSend
+                    walletId="wallet-a"
+                    chainId={chainId}
+                    from={from}
+                    tokenOptions={tokenOptions}
+                    onBack={() => {}}
+                />
+            </MessagingProvider>,
+        );
+        return messaging;
+    }
+
+    async function uploadWithFakeTimers(text) {
+        const reader = vi.spyOn(FileReader.prototype, 'readAsText').mockImplementation(function readImmediately() {
+            Object.defineProperty(this, 'result', { configurable: true, value: text });
+            this.onload?.({ target: this });
+        });
+        const input = screen.getByLabelText('Large send CSV file');
+        expect(input).toBeEnabled();
+        await act(async () => {
+            fireEvent.change(input, {
+                target: { files: [new File([text], 'recipients.csv', { type: 'text/csv' })] },
+            });
+            await Promise.resolve();
+        });
+        expect(screen.getByText('Recipients in this file')).toBeInTheDocument();
+        return reader;
+    }
+
+    function sdkAnswer(nativeTick, kind = 'both') {
+        return {
+            native: { tick: nativeTick, divisibility: 8, quantity: '1000000000' },
+            tokens: kind === 'coin' || kind === 'neither' ? []
+                : [{ tick: 'XCHAIN', divisibility: 8, quantity: '1000000000' }],
+            unavailable: kind === 'coin' || kind === 'coin-with-token' ? ['tokens']
+                : kind === 'tokens' ? ['native']
+                    : kind === 'neither' ? ['native', 'tokens']
+                        : [],
+        };
+    }
+
+    async function advance(milliseconds) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(milliseconds); });
+    }
+
+    it('does not show a retry notice while the opening balance read is pending', async () => {
+        const openingRead = deferred();
+        const getAddressBalances = vi.fn().mockReturnValue(openingRead.promise);
+
+        mountSdkBalances(getAddressBalances);
+
+        expect(getAddressBalances).toHaveBeenCalledOnce();
+        expect(screen.queryByText('Your balance did not load. The wallet is trying again.'))
+            .not.toBeInTheDocument();
+
+        openingRead.resolve(sdkAnswer('BTC'));
+        expect(await screen.findByText('Available: 10 BTC')).toBeInTheDocument();
+    });
+
+    it.each([
+        ['a rejected read', () => Promise.reject(new Error('unavailable'))],
+        ['a read with one half missing', () => Promise.resolve(sdkAnswer('BTC', 'coin'))],
+    ])('shows the retry notice after %s and removes it after a complete read', async (
+        _name,
+        firstRead,
+    ) => {
+        vi.useFakeTimers();
+        try {
+            const getAddressBalances = vi.fn()
+                .mockImplementationOnce(firstRead)
+                .mockResolvedValueOnce(sdkAnswer('BTC'));
+            mountSdkBalances(getAddressBalances);
+            await advance(0);
+
+            expect(screen.getByText('Your balance did not load. The wallet is trying again.'))
+                .toBeInTheDocument();
+
+            await advance(BALANCE_RETRY_DELAYS_MS[0]);
+
+            expect(screen.queryByText('Your balance did not load. The wallet is trying again.'))
+                .not.toBeInTheDocument();
+            expect(screen.getByText('Available: 10 BTC')).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('starts without a retry notice again after the sending address changes', async () => {
+        const nextRead = deferred();
+        const getAddressBalances = vi.fn()
+            .mockResolvedValueOnce(sdkAnswer('BTC', 'coin'))
+            .mockReturnValueOnce(nextRead.promise);
+        const messaging = host();
+        messaging.getAddressBalances = getAddressBalances;
+        const view = render(
+            <MessagingProvider shell="web" messaging={messaging}>
+                <LargeMultiSend walletId="wallet-a" chainId={CHAIN} from={FROM} onBack={() => {}} />
+            </MessagingProvider>,
+        );
+        expect(await screen.findByText('Your balance did not load. The wallet is trying again.'))
+            .toBeInTheDocument();
+
+        view.rerender(
+            <MessagingProvider shell="web" messaging={messaging}>
+                <LargeMultiSend walletId="wallet-a" chainId={CHAIN} from={BOB} onBack={() => {}} />
+            </MessagingProvider>,
+        );
+        await waitFor(() => expect(getAddressBalances).toHaveBeenLastCalledWith(CHAIN, BOB));
+
+        expect(screen.queryByText('Your balance did not load. The wallet is trying again.'))
+            .not.toBeInTheDocument();
+
+        nextRead.resolve(sdkAnswer('BTC', 'tokens'));
+        expect(await screen.findByText('Your balance did not load. The wallet is trying again.'))
+            .toBeInTheDocument();
+    });
+
+    it.each([
+        ['the coin half', 'tokens'],
+        ['both halves', 'neither'],
+    ])('keeps both inputs disabled and keeps retrying when %s never loads', async (
+        _name,
+        kind,
+    ) => {
+        vi.useFakeTimers();
+        try {
+            const getAddressBalances = vi.fn().mockResolvedValue(sdkAnswer('BTC', kind));
+            mountSdkBalances(getAddressBalances);
+            await advance(0);
+
+            expect(screen.getByText('Your balance did not load. The wallet is trying again.'))
+                .toBeInTheDocument();
+            expect(screen.getByLabelText('Token for a two-column file')).toBeDisabled();
+            expect(screen.getByLabelText('Large send CSV file')).toBeDisabled();
+            expect(BALANCE_RETRY_DELAYS_MS.reduce((sum, delay) => sum + delay, 0)).toBeGreaterThan(60_000);
+
+            await advance(64_999);
+            expect(getAddressBalances).toHaveBeenCalledTimes(4);
+            await advance(1);
+            expect(getAddressBalances).toHaveBeenCalledTimes(5);
+            await advance(BALANCE_RETRY_INTERVAL_MS);
+            expect(getAddressBalances).toHaveBeenCalledTimes(6);
+            cleanup();
+            await advance(2 * BALANCE_RETRY_INTERVAL_MS);
+            expect(getAddressBalances).toHaveBeenCalledTimes(6);
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('accepts the fifth coin-only answer at 65 seconds and never reads again', async () => {
+        vi.useFakeTimers();
+        try {
+            const getAddressBalances = vi.fn().mockResolvedValue(sdkAnswer('BTC', 'coin'));
+            mountSdkBalances(getAddressBalances);
+            await advance(65_000);
+
+            const notice = 'Your tokens did not load, so only BTC can be sent from here. '
+                + 'Go back and open Large Send to try again.';
+            expect(getAddressBalances).toHaveBeenCalledTimes(5);
+            expect(screen.getByText(notice)).toBeInTheDocument();
+            expect(screen.getByLabelText('Token for a two-column file')).toHaveValue('BTC');
+            expect(screen.getByLabelText('Large send CSV file')).toBeEnabled();
+
+            await advance(10 * BALANCE_RETRY_INTERVAL_MS);
+            expect(getAddressBalances).toHaveBeenCalledTimes(5);
+
+            await uploadWithFakeTimers(`${ALICE},1`);
+            expect(screen.getByText(notice)).toBeInTheDocument();
+            expect(getAddressBalances).toHaveBeenCalledTimes(5);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('marks an unloaded token invalid in a mixed file under a coin-only snapshot', async () => {
+        vi.useFakeTimers();
+        try {
+            const messaging = mountSdkBalances(
+                vi.fn().mockResolvedValue(sdkAnswer('BTC', 'coin')),
+            );
+            await advance(65_000);
+
+            await uploadWithFakeTimers(`${ALICE},BTC,1\n${BOB},XCHAIN,1`);
+
+            expect(screen.getByText('Valid rows').parentElement).toHaveTextContent('1');
+            expect(screen.getByText('Invalid rows').parentElement).toHaveTextContent('1');
+            expect(screen.getByText('No divisibility is available for XCHAIN.')).toBeInTheDocument();
+            expect(messaging.largeMultiSendEstimate).toHaveBeenCalledWith(expect.objectContaining({
+                rows: [{ address: ALICE, tick: 'BTC', amount: '1' }],
+            }));
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps usable tokens from the fifth answer and describes the partial token list', async () => {
+        vi.useFakeTimers();
+        try {
+            const getAddressBalances = vi.fn()
+                .mockResolvedValue(sdkAnswer('BTC', 'coin-with-token'));
+            mountSdkBalances(getAddressBalances);
+            await advance(65_000);
+
+            expect(screen.getByText(
+                'Some tokens did not load, so only BTC and the tokens shown can be sent from here. '
+                + 'Go back and open Large Send to try again.',
+            )).toBeInTheDocument();
+            fireEvent.click(screen.getByLabelText('Token for a two-column file'));
+            expect(screen.getByRole('option', { name: /XCHAIN.*Available: 10 XCHAIN/ }))
+                .toBeInTheDocument();
+            expect(getAddressBalances).toHaveBeenCalledTimes(5);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('accepts a complete token answer on the third read without waiting 65 seconds', async () => {
+        vi.useFakeTimers();
+        try {
+            const getAddressBalances = vi.fn()
+                .mockResolvedValueOnce(sdkAnswer('BTC', 'coin'))
+                .mockResolvedValueOnce(sdkAnswer('BTC', 'coin'))
+                .mockResolvedValueOnce(sdkAnswer('BTC'));
+            mountSdkBalances(getAddressBalances);
+            await advance(15_000);
+
+            expect(getAddressBalances).toHaveBeenCalledTimes(3);
+            fireEvent.click(screen.getByLabelText('Token for a two-column file'));
+            expect(screen.getByRole('option', { name: /XCHAIN.*Available: 10 XCHAIN/ }))
+                .toBeInTheDocument();
+            expect(screen.queryByText(/Go back and open Large Send/)).not.toBeInTheDocument();
+            await advance(10 * BALANCE_RETRY_INTERVAL_MS);
+            expect(getAddressBalances).toHaveBeenCalledTimes(3);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    const PARTIAL_KINDS = ['coin', 'tokens', 'neither', 'rejected'];
+    const PARTIAL_ORDERS = Array.from({ length: 64 }, (_, value) => [
+        PARTIAL_KINDS[Math.floor(value / 16) % 4],
+        PARTIAL_KINDS[Math.floor(value / 4) % 4],
+        PARTIAL_KINDS[value % 4],
+    ]);
+    const CHAINS = [
+        ['bitcoin-mainnet', 'BTC'],
+        ['litecoin-mainnet', 'LTC'],
+        ['dogecoin-mainnet', 'DOGE'],
+    ];
+
+    it.each(CHAINS.flatMap(([chainId, nativeTick]) => PARTIAL_ORDERS.map((order) => [
+        chainId, nativeTick, order,
+    ])))('publishes one fixed %s (%s) snapshot after partial order %j', async (
+        chainId,
+        nativeTick,
+        order,
+    ) => {
+        vi.useFakeTimers();
+        try {
+            const getAddressBalances = vi.fn();
+            for (const kind of order) {
+                if (kind === 'rejected') getAddressBalances.mockRejectedValueOnce(new Error('unavailable'));
+                else getAddressBalances.mockResolvedValueOnce(sdkAnswer(nativeTick, kind));
+            }
+            getAddressBalances.mockResolvedValueOnce(sdkAnswer(nativeTick));
+            const from = launchAddress(chainId, 30_000);
+            const recipient = launchAddress(chainId, 1);
+            const messaging = mountSdkBalances(getAddressBalances, { chainId, from });
+            await advance(0);
+            const tokenPicker = screen.getByLabelText('Token for a two-column file');
+            const fileInput = screen.getByLabelText('Large send CSV file');
+            for (let replyIndex = 0; replyIndex < order.length; replyIndex += 1) {
+                expect(tokenPicker).toBeDisabled();
+                expect(fileInput).toBeDisabled();
+                expect(tokenPicker).toHaveValue('');
+                await advance(BALANCE_RETRY_DELAYS_MS[replyIndex]);
+            }
+            expect(tokenPicker).toBeEnabled();
+            expect(fileInput).toBeEnabled();
+            expect(tokenPicker).toHaveValue(nativeTick);
+            await uploadWithFakeTimers(`${recipient},2`);
+            await act(async () => {
+                await Promise.resolve();
+                await Promise.resolve();
+            });
+            const continueButton = screen.getByRole('button', { name: 'Continue' });
+            expect(continueButton).toBeEnabled();
+            fireEvent.click(continueButton);
+            const dialog = screen.getByRole('dialog');
+            fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Send' }));
+            await act(async () => { await Promise.resolve(); });
+
+            expect(messaging.largeMultiSendStart).toHaveBeenCalledWith(expect.objectContaining({
+                chainId,
+                from,
+                rows: [{ address: recipient, tick: nativeTick, amount: '2' }],
+            }));
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('reads once after loading, parses once, preserves a merge, and keeps every recipient', async () => {
+        vi.useFakeTimers();
+        try {
+            const getAddressBalances = vi.fn()
+                .mockResolvedValueOnce(sdkAnswer('BTC'))
+                .mockResolvedValue(sdkAnswer('BTC', 'tokens'));
+            mountSdkBalances(getAddressBalances);
+            await advance(0);
+            const reader = await uploadWithFakeTimers([
+                `${ALICE},BTC,1`,
+                `${ALICE},BTC,2`,
+                `${BOB},XCHAIN,1`,
+            ].join('\n'));
+            fireEvent.click(screen.getByRole('button', { name: 'Merge Duplicates' }));
+            expect(screen.getByText('Valid rows').parentElement).toHaveTextContent('2');
+
+            await advance(10 * BALANCE_RETRY_INTERVAL_MS);
+
+            expect(getAddressBalances).toHaveBeenCalledOnce();
+            expect(reader).toHaveBeenCalledOnce();
+            expect(screen.getByText('Valid rows').parentElement).toHaveTextContent('2');
+            expect(screen.getByText(ALICE)).toBeInTheDocument();
+            expect(screen.getByText(BOB)).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps the network picker usable and drops a late answer from the old network', async () => {
+        const bitcoinAnswer = deferred();
+        const dogeFrom = launchAddress('dogecoin-mainnet', 30_000);
+        const messaging = host();
+        messaging.getAddressesByChain = vi.fn().mockResolvedValue({
+            'bitcoin-mainnet': [{ address: FROM }],
+            'dogecoin-mainnet': [{ address: dogeFrom }],
+        });
+        messaging.getSettings = vi.fn().mockResolvedValue({ activeNetwork: 'mainnet' });
+        messaging.getAddressBalances = vi.fn().mockImplementation((chainId) => (
+            chainId === CHAIN ? bitcoinAnswer.promise : Promise.resolve(sdkAnswer('DOGE'))
+        ));
+        render(
+            <MessagingProvider shell="web" messaging={messaging}>
+                <LargeMultiSend walletId="wallet-a" onBack={() => {}} />
+            </MessagingProvider>,
+        );
+
+        const network = await screen.findByRole('button', { name: /^Network: / });
+        expect(network).toBeEnabled();
+        expect(screen.queryByText('Your balance did not load. The wallet is trying again.'))
+            .not.toBeInTheDocument();
+        fireEvent.click(network);
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Network' }))
+            .getByRole('button', { name: 'Select Dogecoin' }));
+        expect(await screen.findByText('Available: 10 DOGE')).toBeInTheDocument();
+
+        bitcoinAnswer.resolve(sdkAnswer('BTC'));
+        await act(async () => { await Promise.resolve(); });
+        expect(screen.getByText('Available: 10 DOGE')).toBeInTheDocument();
+        expect(screen.queryByText('Available: 10 BTC')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^Network: / })).toBeEnabled();
+    });
+
+    it('clears a chosen file when the sending address changes', async () => {
+        const messaging = host();
+        messaging.getAddressBalances = vi.fn().mockResolvedValue(sdkAnswer('BTC'));
+        const view = render(
+            <MessagingProvider shell="web" messaging={messaging}>
+                <LargeMultiSend walletId="wallet-a" chainId={CHAIN} from={FROM} onBack={() => {}} />
+            </MessagingProvider>,
+        );
+        await uploadCsv(`${ALICE},1`);
+        expect(screen.getByText('Recipients in this file')).toBeInTheDocument();
+
+        view.rerender(
+            <MessagingProvider shell="web" messaging={messaging}>
+                <LargeMultiSend walletId="wallet-a" chainId={CHAIN} from={BOB} onBack={() => {}} />
+            </MessagingProvider>,
+        );
+
+        expect(await screen.findByText('Choose a CSV File')).toBeInTheDocument();
+        await waitFor(() => expect(messaging.getAddressBalances).toHaveBeenLastCalledWith(CHAIN, BOB));
+        expect(screen.getByLabelText('Large send CSV file')).toBeEnabled();
+        expect(screen.queryByText('recipients.csv')).not.toBeInTheDocument();
+    });
+
+    it('disables Confirm Send without an estimate and when the refreshed review is over balance', async () => {
+        vi.useFakeTimers();
+        try {
+            const changedEstimate = deferred();
+            const messaging = host();
+            messaging.largeMultiSendEstimate
+                .mockResolvedValueOnce({ transactions: 3, fee: 1_000, coinNeeded: 2_000 })
+                .mockReturnValueOnce(changedEstimate.promise);
+            mount(messaging, { balances: { BTC: '1' } });
+            await advance(0);
+            await uploadWithFakeTimers(`${ALICE},0.1`);
+            await act(async () => { await Promise.resolve(); });
+            fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+            const dialog = screen.getByRole('dialog');
+            const confirm = within(dialog).getByRole('button', { name: 'Confirm Send' });
+            expect(confirm).toBeEnabled();
+
+            fireEvent.change(screen.getByLabelText('Fee rate'), { target: { value: '2' } });
+            await act(async () => { await Promise.resolve(); });
+            expect(messaging.largeMultiSendEstimate).toHaveBeenCalledTimes(2);
+            expect(confirm).toBeDisabled();
+            fireEvent.click(confirm);
+            expect(messaging.largeMultiSendStart).not.toHaveBeenCalled();
+
+            changedEstimate.resolve({ transactions: 4, fee: 2_000, coinNeeded: 200_000_000 });
+            await act(async () => { await Promise.resolve(); });
+            expect(confirm).toBeDisabled();
+            fireEvent.click(confirm);
+            expect(messaging.largeMultiSendStart).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 
