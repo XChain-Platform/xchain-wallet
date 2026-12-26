@@ -320,14 +320,26 @@ async function pageHasText(output) {
     }
 }
 
-/** Resolve true once the page has loaded and is still there 5s later; false on a crash or when stopped. */
-async function watchForWindow(readOutput, stopped) {
+/**
+ * Resolve true once the page has loaded and is still there 5s later.
+ *
+ * The checks and waits are injectable so the window decision can be driven
+ * without launching an application. Production callers use the debugging
+ * port reader and real timers.
+ */
+export async function watchForWindow(readOutput, stopped, {
+    hasText = pageHasText,
+    wait = delay,
+    settleMs = 5000,
+    pollMs = 500,
+} = {}) {
+    const check = () => Promise.resolve().then(() => hasText(readOutput())).catch(() => false);
     while (!stopped() && !findFatal(readOutput())) {
-        if (await pageHasText(readOutput()).catch(() => false)) {
-            await delay(5000);
-            if (await pageHasText(readOutput()).catch(() => false)) return true;
+        if (await check()) {
+            await wait(settleMs);
+            if (await check()) return true;
         }
-        await delay(500);
+        await wait(pollMs);
     }
     return false;
 }
@@ -565,6 +577,21 @@ function haveRosetta() {
 }
 
 /**
+ * Minimum observation window for an x64 app translated on an arm64 Mac.
+ *
+ * Three healthy translated launches missed the native 45s deadline, while a
+ * 110s observation saw the loaded window at 83.8s. Native launches keep the
+ * caller's requested deadline; a larger caller deadline is never shortened.
+ */
+export const TRANSLATED_MAC_MIN_TIMEOUT_MS = 120000;
+
+export function macWindowTimeoutMs({ built, hostArch, requestedMs }) {
+    return built === 'x64' && hostArch === 'arm64'
+        ? Math.max(requestedMs, TRANSLATED_MAC_MIN_TIMEOUT_MS)
+        : requestedMs;
+}
+
+/**
  * The executable inside a .app bundle.
  *
  * Contents/MacOS usually holds exactly one file, and when it does that is
@@ -647,7 +674,8 @@ async function probeMacZip(path, ctx) {
             };
         }
     }
-    const obs = await launchAndWatch(cmd, [...args, ...ctx.appArgs], { timeoutMs: ctx.timeoutMs, requireWindow: ctx.requireWindow });
+    const timeoutMs = macWindowTimeoutMs({ built, hostArch, requestedMs: ctx.timeoutMs });
+    const obs = await launchAndWatch(cmd, [...args, ...ctx.appArgs], { timeoutMs, requireWindow: ctx.requireWindow });
     if (obs.spawnError) return { state: 'failed', reason: `could not execute the bundle: ${obs.spawnError}` };
     const res = evaluate(obs, { expect: ctx.expect });
     // A TRANSLATED PASS IS WEAKER EVIDENCE THAN A NATIVE ONE, and this is
@@ -854,7 +882,8 @@ export async function run(dir, { releaseSet = 'release', timeoutMs = 45000, expe
         return 1;
     }
     process.stdout.write(`launch probe: ${names.length} file(s) in the ${releaseSet} set,`
-        + ` host ${process.platform}/${process.arch}, ${timeoutMs / 1000}s window\n`);
+        + ` host ${process.platform}/${process.arch}, ${timeoutMs / 1000}s native window`
+        + ` (${TRANSLATED_MAC_MIN_TIMEOUT_MS / 1000}s minimum for x64 on arm64)\n`);
 
     const results = [];
     for (const name of names.sort()) {
@@ -948,7 +977,8 @@ Arguments:
   [release-set]         release (default) or staging; reported, not gated on
 
 Options:
-  --timeout <seconds>   how long to wait for a loaded window (default 45)
+  --timeout <seconds>   how long to wait for a loaded window (default 45).
+                        An x64 app on an arm64 Mac gets at least 120 seconds.
   --expect-log <regex>  require this pattern in the app's combined output.
                         REPEATABLE, and NOT comma-split: a regex may contain
                         a comma. Nothing is required by default.
