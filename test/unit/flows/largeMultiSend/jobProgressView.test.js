@@ -106,9 +106,20 @@ describe('jobProgressView', () => {
             state: 'running',
             batchNumber: 2,
             batchCount: 3,
+            hasGroupNumbers: true,
+            people: null,
             done: false,
             stopped: null,
-            txids: [],
+            transactions: [{
+                key: 'send:1:pending',
+                kind: 'send',
+                batchNumber: 1,
+                people: null,
+                transactionNumber: 1,
+                transactionCount: 1,
+                txid: null,
+                state: 'notSent',
+            }],
         });
     });
 
@@ -189,7 +200,7 @@ describe('jobProgressView', () => {
         expect(view.batchNumber).toBe(3);
     });
 
-    it('reads zero batches as batch 0 of 0 with no txids', () => {
+    it('reads zero batches as batch 0 of 0 with no transactions', () => {
         const view = jobProgressView(status({
             batchIndex: 4,
             batchCount: 0,
@@ -198,10 +209,10 @@ describe('jobProgressView', () => {
 
         expect(view.batchNumber).toBe(0);
         expect(view.batchCount).toBe(0);
-        expect(view.txids).toEqual([]);
+        expect(view.transactions).toEqual([]);
     });
 
-    it('numbers txids by batch and drops empty and repeated txids', () => {
+    it('numbers transactions by batch and drops empty and repeated txids', () => {
         const view = jobProgressView(status({
             batchCount: 2,
             batches: [
@@ -210,11 +221,102 @@ describe('jobProgressView', () => {
             ],
         }));
 
-        expect(view.txids).toEqual([
-            { batchNumber: 1, txid: 'tx-a' },
-            { batchNumber: 1, txid: 'tx-b' },
-            { batchNumber: 2, txid: 'tx-c' },
+        expect(view.transactions).toEqual([
+            expect.objectContaining({ batchNumber: 1, txid: 'tx-a', transactionNumber: 1, transactionCount: 2 }),
+            expect.objectContaining({ batchNumber: 1, txid: 'tx-b', transactionNumber: 2, transactionCount: 2 }),
+            expect.objectContaining({ batchNumber: 2, txid: 'tx-c', transactionNumber: 1, transactionCount: 1 }),
         ]);
+    });
+
+    it('lists the coin preparation and every send transaction in send order with saved states', () => {
+        const view = jobProgressView(status({
+            batchCount: 2,
+            batches: [
+                {
+                    index: 0,
+                    state: 'confirmed',
+                    fundingTxid: 'funding-a',
+                    rowCount: 200,
+                    mined: true,
+                    txids: ['send-a-1', 'send-a-2'],
+                },
+                {
+                    index: 1,
+                    state: 'planned',
+                    fundingTxid: 'funding-b',
+                    rowCount: 1,
+                    mined: false,
+                    txids: [],
+                },
+            ],
+        }));
+
+        expect(view.people).toBe(201);
+        expect(view.transactions).toEqual([
+            expect.objectContaining({ kind: 'prepare', txid: 'funding-a', state: 'confirmed', transactionNumber: 1, transactionCount: 2 }),
+            expect.objectContaining({ kind: 'send', batchNumber: 1, people: 200, txid: 'send-a-1', state: 'confirmed', transactionNumber: 1, transactionCount: 2 }),
+            expect.objectContaining({ kind: 'send', batchNumber: 1, people: 200, txid: 'send-a-2', state: 'confirmed', transactionNumber: 2, transactionCount: 2 }),
+            expect.objectContaining({ kind: 'prepare', txid: 'funding-b', state: 'sent', transactionNumber: 2, transactionCount: 2 }),
+            expect.objectContaining({ kind: 'send', batchNumber: 2, people: 1, txid: null, state: 'notSent' }),
+        ]);
+    });
+
+    it('uses the first unconfirmed group even when the saved cursor moved ahead', () => {
+        const view = jobProgressView(status({
+            batchIndex: 12,
+            batchCount: 30,
+            batches: Array.from({ length: 30 }, (_, index) => ({
+                index,
+                state: index < 11 ? 'confirmed' : index === 11 ? 'broadcast' : 'planned',
+                mined: index < 11,
+                txids: index <= 11 ? [`send-${index + 1}`] : [],
+            })),
+        }));
+
+        expect(view.batchNumber).toBe(12);
+        expect(view.transactions.find(({ batchNumber }) => batchNumber === 12))
+            .toMatchObject({ state: 'sent' });
+    });
+
+    it('marks signed funding and send transactions as not sent yet', () => {
+        const view = jobProgressView(status({
+            batches: [{
+                index: 0,
+                state: 'signed',
+                fundingState: 'signed',
+                fundingTxid: 'funding',
+                txids: ['send'],
+            }],
+        }));
+
+        expect(view.transactions).toEqual([
+            expect.objectContaining({ kind: 'prepare', txid: 'funding', state: 'notSent' }),
+            expect.objectContaining({ kind: 'send', txid: 'send', state: 'notSent' }),
+        ]);
+    });
+
+    it('lets an explicit current unmined state override an older confirmed state', () => {
+        const view = jobProgressView(status({
+            batches: [{ index: 0, state: 'confirmed', mined: false, txids: ['send'] }],
+        }));
+
+        expect(view.batchNumber).toBe(1);
+        expect(view.transactions[0]).toMatchObject({ txid: 'send', state: 'sent' });
+    });
+
+    it('marks the refused transaction and keeps an old numberless job readable', () => {
+        const failed = jobProgressView(status({
+            state: 'failed',
+            failedReason: 'invalid: refused',
+            batches: [{ index: 0, state: 'failed', txids: ['commit', 'reveal'] }],
+        }));
+
+        expect(failed.people).toBeNull();
+        expect(failed.transactions).toEqual([
+            expect.objectContaining({ txid: 'commit', state: 'sent' }),
+            expect.objectContaining({ txid: 'reveal', state: 'refused' }),
+        ]);
+        expect(failed.stopped).toMatchObject({ batchNumber: 1, kind: 'refused' });
     });
 
     it('reads an unknown state as running', () => {
@@ -290,13 +392,14 @@ describe('resumeBannerJob', () => {
         const jobs = deepFreeze([
             { jobId: 'complete-job', state: 'complete', batchIndex: 0, batchCount: 1 },
             { state: 'running', batchIndex: 0, batchCount: 1 },
-            { jobId: 'resume-job', state: 'stopped', batchIndex: 1, batchCount: 3 },
+            { jobId: 'resume-job', state: 'stopped', running: true, batchIndex: 1, batchCount: 3 },
             { jobId: 'later-job', state: 'running', batchIndex: 0, batchCount: 2 },
         ]);
 
         expect(resumeBannerJob(jobs)).toMatchObject({
             jobId: 'resume-job',
             state: 'stopped',
+            running: true,
             batchNumber: 2,
             batchCount: 3,
         });

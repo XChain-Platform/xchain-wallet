@@ -25,6 +25,7 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
     const [resuming, setResuming] = useState(false);
     const [starting, setStarting] = useState(null);
     const [error, setError] = useState(null);
+    const [statusError, setStatusError] = useState(null);
     const aliveRef = useRef(false);
     const busyRef = useRef(false);
     const operationRef = useRef(0);
@@ -46,6 +47,7 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
         viewRef.current += 1;
         setBusy(true);
         setError(null);
+        setStatusError(null);
         return operation;
     }, []);
 
@@ -210,9 +212,15 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
                 if (!cancelled && aliveRef.current && viewRef.current === view) {
                     const chainId = jobRef.current?.chainId;
                     setJob({ jobId, ...status, ...(chainId ? { chainId } : {}) });
+                    setUnfinished((jobs) => jobs.map((entry) => (
+                        entry?.jobId === jobId ? { ...entry, ...status } : entry
+                    )));
+                    setStatusError(null);
                 }
             } catch (cause) {
-                if (!cancelled && aliveRef.current && viewRef.current === view) setError(cause);
+                if (!cancelled && aliveRef.current && viewRef.current === view) {
+                    setStatusError(cause);
+                }
             } finally {
                 pending = false;
             }
@@ -224,5 +232,5 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
         };
     }, [busy, following, intervalMs, job, messaging, setJob, walletId]);
 
-    return { unfinished, job, busy, error, start, open, resume, reload };
+    return { unfinished, job, busy, error: error || statusError, start, open, resume, reload };
 }

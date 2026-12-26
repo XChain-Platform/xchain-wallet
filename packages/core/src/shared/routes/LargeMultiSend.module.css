@@ -87,40 +87,60 @@
     font-variant-numeric: tabular-nums;
 }
 
-.txids {
+.jobActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--xc-space-2);
+}
+
+.jobActions > * {
+    flex: 1 1 10rem;
+}
+
+.transactions {
     composes: flush from '../../ui/Card.module.css';
-    display: grid;
     margin: 0;
     padding: 0;
+    overflow: hidden;
     list-style: none;
 }
 
-.txids li {
-    display: grid;
-    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
-    gap: var(--xc-space-2);
-    padding: var(--xc-table-cell-padding-block) var(--xc-table-cell-padding-inline);
+.transactions li {
     border-bottom: var(--xc-table-row-divider);
 }
 
-.txids li:last-child {
+.transactions li:last-child {
     border-bottom: 0;
 }
 
-.txid {
-    display: inline-flex;
-    gap: var(--xc-space-1);
-    align-items: center;
-    justify-content: flex-end;
-    min-width: 0;
-    overflow-wrap: anywhere;
-    font-family: var(--xc-font-mono, monospace);
-    text-align: end;
+.transactionRow {
+    border-radius: 0;
 }
 
-.txid svg {
-    flex: 0 0 auto;
+.transactionName {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
+
+.transactionState {
+    display: inline-flex;
+    align-items: center;
+    padding: calc(var(--xc-space-1) / 4) var(--xc-space-2);
+    border: 1px solid currentColor;
+    border-radius: var(--xc-radius-pill);
+    font-size: var(--xc-text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.transactionState_confirmed { color: var(--xc-success); }
+.transactionState_sent { color: var(--xc-accent-text); }
+.transactionState_notSent { color: var(--xc-text-muted); }
+.transactionState_refused,
+.transactionState_stopped { color: var(--xc-danger-fg); }
 
 @media not all and (min-width: 600px) {
     .summaryGrid {
@@ -131,12 +151,4 @@
         flex-wrap: wrap;
     }
 
-    .txids li {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .txid {
-        justify-content: flex-start;
-        text-align: start;
-    }
 }

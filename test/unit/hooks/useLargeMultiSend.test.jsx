@@ -225,6 +225,72 @@ describe('useLargeMultiSend operations', () => {
 });
 
 describe('useLargeMultiSend polling', () => {
+    it('keeps the last status through one failed read and clears only that read error on recovery', async () => {
+        vi.useFakeTimers();
+        const readFailure = new Error('status read failed');
+        mocked.messaging.largeMultiSendStatus
+            .mockResolvedValueOnce({ state: 'running', batchIndex: 1 })
+            .mockRejectedValueOnce(readFailure)
+            .mockResolvedValueOnce({ state: 'running', batchIndex: 2 })
+            .mockResolvedValueOnce({ state: 'running', batchIndex: 3 });
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a', { intervalMs: 1000 }));
+        await act(async () => {});
+        await act(async () => {
+            await result.current.open('job-a');
+        });
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1000);
+        });
+        expect(result.current.job).toEqual({ jobId: 'job-a', state: 'running', batchIndex: 1 });
+        expect(result.current.error).toBe(readFailure);
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1000);
+        });
+        expect(result.current.job).toEqual({ jobId: 'job-a', state: 'running', batchIndex: 2 });
+        expect(result.current.error).toBeNull();
+        expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledTimes(3);
+
+        const resumeFailure = new Error('resume failed');
+        mocked.messaging.largeMultiSendResume.mockRejectedValue(resumeFailure);
+        await act(async () => {
+            await result.current.resume();
+        });
+        expect(result.current.error).toBe(resumeFailure);
+        await act(async () => {
+            await vi.runOnlyPendingTimersAsync();
+        });
+        expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledTimes(4);
+        expect(result.current.job).toEqual({ jobId: 'job-a', state: 'running', batchIndex: 2 });
+        expect(result.current.error).toBe(resumeFailure);
+    });
+
+    it('updates the unfinished list when the status refresh reaches the end of a run', async () => {
+        vi.useFakeTimers();
+        mocked.messaging.largeMultiSendList.mockResolvedValue({
+            jobs: [{ jobId: 'job-a', state: 'running', batchIndex: 0 }],
+        });
+        mocked.messaging.largeMultiSendStatus
+            .mockResolvedValueOnce({ state: 'running', batchIndex: 0 })
+            .mockResolvedValueOnce({ state: 'complete', batchIndex: 0 });
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a', { intervalMs: 1000 }));
+        await act(async () => {});
+        expect(result.current.unfinished).toHaveLength(1);
+        await act(async () => {
+            await result.current.open('job-a');
+        });
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1000);
+        });
+
+        expect(result.current.job).toEqual({ jobId: 'job-a', state: 'complete', batchIndex: 0 });
+        expect(result.current.unfinished).toEqual([
+            { jobId: 'job-a', state: 'complete', batchIndex: 0 },
+        ]);
+    });
+
     it.each(['stopped', 'complete'])('stops polling when status becomes %s', async (state) => {
         vi.useFakeTimers();
         mocked.messaging.largeMultiSendStatus

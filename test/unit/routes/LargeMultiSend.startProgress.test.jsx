@@ -94,18 +94,18 @@ describe('LargeMultiSend progress while the start request is open', () => {
         const { messaging, settle } = await confirmHeldStart();
 
         await poll();
-        expect(screen.getByText('Sending batch 1 of 2.')).toBeInTheDocument();
+        expect(screen.getByText('Sending to group 1 of 2. Keep the wallet open.')).toBeInTheDocument();
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Resume' })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
 
         messaging.largeMultiSendStatus.mockResolvedValue(status(1));
         await poll();
-        expect(screen.getByText('Sending batch 2 of 2.')).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /tx-1/ })).toBeInTheDocument();
+        expect(screen.getByText('Sending to group 2 of 2. Keep the wallet open.')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Open Send to group 1.*Confirmed/ })).toBeInTheDocument();
 
         messaging.largeMultiSendStatus.mockResolvedValue(status(1, 'complete'));
         await act(async () => { settle.resolve({ jobId: 'job-new' }); });
-        expect(await screen.findByText('Every batch is done.')).toBeInTheDocument();
+        expect(await screen.findByText('All payments are recorded.')).toBeInTheDocument();
         expect(messaging.largeMultiSendStart).toHaveBeenCalledOnce();
         expect(messaging.largeMultiSendResume).not.toHaveBeenCalled();
     });
@@ -113,13 +113,13 @@ describe('LargeMultiSend progress while the start request is open', () => {
     it('goes back to the dialog with the error when the start fails part way', async () => {
         const { settle } = await confirmHeldStart();
         await poll();
-        expect(screen.getByText('Sending batch 1 of 2.')).toBeInTheDocument();
+        expect(screen.getByText('Sending to group 1 of 2. Keep the wallet open.')).toBeInTheDocument();
 
         await act(async () => { settle.reject(new Error('encoder offline')); });
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).getByRole('alert')).toBeInTheDocument();
         expect(within(dialog).getByRole('button', { name: 'Confirm Send' })).toBeEnabled();
-        expect(screen.queryByText(/Sending batch/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Sending to group/)).not.toBeInTheDocument();
     });
 
     it('asks for a check first, and never to try again, when the start loses its reply', async () => {
@@ -175,7 +175,7 @@ describe('LargeMultiSend progress while the start request is open', () => {
         expect(await screen.findByLabelText('Large send CSV file')).toBeInTheDocument();
 
         await act(async () => { settle.resolve({ jobId: 'job-new' }); });
-        expect(screen.queryByText('Every batch is done.')).not.toBeInTheDocument();
+        expect(screen.queryByText('All payments are recorded.')).not.toBeInTheDocument();
         expect(screen.getByLabelText('Large send CSV file')).toBeInTheDocument();
     });
 });

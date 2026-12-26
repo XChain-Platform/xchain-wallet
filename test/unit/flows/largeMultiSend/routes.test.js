@@ -1,8 +1,9 @@
-// @vitest-environment node
+// @vitest-environment jsdom
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 vi.mock('../../../../packages/core/src/flows/buildGuards/ownSpend.js',
     async () => (await import('../buildGuards/guardStubs.js')).ownSpendStub());
@@ -31,6 +32,13 @@ import {
     handleLargeMultiSendStatus,
 } from '../../../../packages/core/src/flows/largeMultiSend/routes.js';
 import { createBackgroundHost } from '../../../../packages/extension/src/background/createBackgroundHost.js';
+import { useLargeMultiSend } from '../../../../packages/core/src/shared/hooks/useLargeMultiSend.js';
+
+const routeMessaging = vi.hoisted(() => ({ current: null }));
+
+vi.mock('../../../../packages/core/src/shared/useMessaging.js', () => ({
+    useMessaging: () => ({ messaging: routeMessaging.current }),
+}));
 
 const SOURCE = Object.freeze({
     id: 'address-1',
@@ -179,6 +187,8 @@ describe('large multi-send host routes', () => {
         });
     });
 
+    afterEach(() => { routeMessaging.current = null; });
+
     it.each([
         ['bitcoin-mainnet', '1', 'software', 'bc1q'.padEnd(42, 'q'), 5, 233_548],
         ['bitcoin-mainnet', '100', 'software', 'bc1q'.padEnd(42, 'q'), 5, 243_820],
@@ -224,9 +234,19 @@ describe('large multi-send host routes', () => {
             walletId: 'wallet-1', jobId: result.jobId,
         }, h.deps)).resolves.toEqual({
             state: 'complete',
+            running: false,
             batchIndex: 0,
             batchCount: 1,
-            batches: [{ index: 0, state: 'confirmed', txids: ['txid-action-psbt-0'] }],
+            batches: [{
+                index: 0,
+                state: 'confirmed',
+                fundingTxid: 'txid-funding-psbt',
+                fundingState: 'broadcast',
+                commitConfirmed: false,
+                rowCount: 2,
+                mined: true,
+                txids: ['txid-action-psbt-0'],
+            }],
             stoppedReason: null,
             failedReason: null,
             attentionReason: null,
@@ -256,9 +276,19 @@ describe('large multi-send host routes', () => {
         await expect(handleLargeMultiSendStatus({ walletId: 'wallet-1', jobId }, h.deps))
             .resolves.toEqual({
                 state: 'failed',
+                running: false,
                 batchIndex: 0,
                 batchCount: 1,
-                batches: [{ index: 0, state: 'failed', txids: ['txid-action-psbt-0'] }],
+                batches: [{
+                    index: 0,
+                    state: 'failed',
+                    fundingTxid: 'txid-funding-psbt',
+                    fundingState: 'broadcast',
+                    commitConfirmed: false,
+                    rowCount: 2,
+                    mined: true,
+                    txids: ['txid-action-psbt-0'],
+                }],
                 stoppedReason: null,
                 failedReason: refusal,
                 attentionReason: null,
@@ -294,9 +324,19 @@ describe('large multi-send host routes', () => {
                     jobId,
                     chainId: 'dogecoin-regtest',
                     state: 'stopped',
+                    running: false,
                     batchIndex: 0,
                     batchCount: 1,
-                    batches: [{ index: 0, state: 'stopped', txids: [] }],
+                    batches: [{
+                        index: 0,
+                        state: 'stopped',
+                        fundingTxid: 'txid-funding-psbt',
+                        fundingState: 'broadcast',
+                        commitConfirmed: false,
+                        rowCount: 2,
+                        mined: false,
+                        txids: [],
+                    }],
                     stoppedReason: 'LARGE_MULTI_SEND_ACTION_MISMATCH',
                     failedReason: null,
                     attentionReason: null,
@@ -327,7 +367,16 @@ describe('large multi-send host routes', () => {
         expect(jobs).toEqual([expect.objectContaining({
             state: 'running',
             batchIndex: 0,
-            batches: [{ index: 0, state: 'awaiting-reveal', txids: ['txid-action-psbt-0'] }],
+            batches: [{
+                index: 0,
+                state: 'awaiting-reveal',
+                fundingTxid: 'txid-funding-psbt',
+                fundingState: 'broadcast',
+                commitConfirmed: true,
+                rowCount: 2,
+                mined: false,
+                txids: ['txid-action-psbt-0'],
+            }],
         })]);
     });
 
@@ -345,6 +394,39 @@ describe('large multi-send host routes', () => {
         expect(jobs).toEqual([expect.objectContaining({ jobId, state: 'running' })]);
     });
 
+    it('reports the first group that is not mined instead of the next unsent group', async () => {
+        const h = harness();
+        const { jobId } = await handleLargeMultiSendStart(request(), h.deps);
+        const [record] = await h.vault.pendingTxs.list();
+        const kind = Object.keys(record.params).find((name) => record.params[name]?.jobId === jobId);
+        const first = record.params[kind].batches[0];
+        delete first.indexerCarrierBlock;
+        first.state = 'broadcast';
+        record.params[kind].batches.push({
+            ...structuredClone(first),
+            index: 1,
+            state: 'planned',
+            fundingState: null,
+            fundingTxid: null,
+            fundingOutpoint: null,
+            signedHex: null,
+            txHex: null,
+            txid: null,
+            txids: [],
+        });
+        await h.vault.pendingTxs.put(record);
+
+        await expect(handleLargeMultiSendStatus({ walletId: 'wallet-1', jobId }, h.deps))
+            .resolves.toMatchObject({
+                state: 'running',
+                batchIndex: 0,
+                batches: [
+                    { index: 0, state: 'broadcast', mined: false },
+                    { index: 1, state: 'planned', mined: false },
+                ],
+            });
+    });
+
     it('resumes from the stored plan and reconciles without signing a paid batch again', async () => {
         const h = harness();
         const { jobId } = await handleLargeMultiSendStart(request(), h.deps);
@@ -355,9 +437,16 @@ describe('large multi-send host routes', () => {
         expect(h.signer.signPsbt).toHaveBeenCalledTimes(signCount);
         expect(h.broadcasts).toEqual(['signed-funding-psbt', 'signed-action-psbt-0']);
         const status = await handleLargeMultiSendStatus({ walletId: 'wallet-1', jobId }, h.deps);
-        expect(status.batches).toEqual([
-            { index: 0, state: 'confirmed', txids: ['txid-action-psbt-0'] },
-        ]);
+        expect(status.batches).toEqual([{
+            index: 0,
+            state: 'confirmed',
+            fundingTxid: 'txid-funding-psbt',
+            fundingState: 'broadcast',
+            commitConfirmed: false,
+            rowCount: 2,
+            mined: true,
+            txids: ['txid-action-psbt-0'],
+        }]);
     });
 
     it('keeps a batch resend count through the stored job, so a Resume cannot reset the cap', async () => {
@@ -419,6 +508,67 @@ describe('large multi-send host routes', () => {
         await expect(Promise.all([started, resumed])).resolves.toEqual([{ jobId }, { jobId }]);
         expect(h.signer.signPsbt).toHaveBeenCalledTimes(2);
         expect(h.broadcasts).toEqual(['signed-funding-psbt', 'signed-action-psbt-0']);
+    });
+
+    it('reports a live run after unmount and remount, then the existing poll follows its end', async () => {
+        const h = harness();
+        const planned = handleLargeMultiSendEstimate(request(), h.deps);
+        let release;
+        const held = new Promise((resolve) => { release = resolve; });
+        const sign = h.signer.signPsbt.getMockImplementation();
+        let holding = false;
+        h.signer.signPsbt.mockImplementation(async (input) => {
+            if (input.psbtHex.startsWith('action-psbt') && !holding) {
+                holding = true;
+                await held;
+            }
+            return sign(input);
+        });
+        routeMessaging.current = {
+            largeMultiSendStart: vi.fn((input) => handleLargeMultiSendStart(input, h.deps)),
+            largeMultiSendStatus: vi.fn((input) => handleLargeMultiSendStatus(input, h.deps)),
+            largeMultiSendResume: vi.fn((input) => handleLargeMultiSendResume(input, h.deps)),
+            largeMultiSendList: vi.fn((input) => handleLargeMultiSendList(input, h.deps)),
+        };
+
+        const first = renderHook(() => useLargeMultiSend('wallet-1', { intervalMs: 5 }));
+        await waitFor(() => expect(first.result.current.busy).toBe(false));
+        let starting;
+        act(() => {
+            const input = request();
+            starting = first.result.current.start({
+                chainId: input.chainId,
+                from: input.from,
+                rows: input.rows,
+                feeRate: input.feeRate,
+                jobId: planned.jobId,
+            });
+        });
+        await waitFor(() => expect(holding).toBe(true));
+        await waitFor(() => expect(first.result.current.job).toMatchObject({
+            jobId: planned.jobId, state: 'running', running: true,
+        }));
+
+        first.unmount();
+        const second = renderHook(() => useLargeMultiSend('wallet-1', { intervalMs: 5 }));
+        await waitFor(() => expect(second.result.current.unfinished).toEqual([
+            expect.objectContaining({ jobId: planned.jobId, running: true }),
+        ]));
+        await act(async () => {
+            await second.result.current.open(planned.jobId, 'dogecoin-regtest');
+        });
+        expect(second.result.current.job).toMatchObject({ state: 'running', running: true });
+        await expect(handleLargeMultiSendStatus({
+            walletId: 'wallet-1', jobId: planned.jobId,
+        }, { ...h.deps, vault: { ...h.vault } })).resolves.toMatchObject({ running: false });
+
+        release();
+        await starting;
+        await waitFor(() => expect(second.result.current.job).toMatchObject({
+            state: 'complete', running: false,
+        }));
+        expect(routeMessaging.current.largeMultiSendResume).not.toHaveBeenCalled();
+        second.unmount();
     });
 
     it('dispatches largeMultiSend.list through the real background host', async () => {

@@ -209,6 +209,12 @@ function liveRun(jobId, deps) {
     return running && !sessionEnded(running, deps) ? running : null;
 }
 
+// Status reads have no signer, but a run belongs to the vault handle that
+// started it. Another unlocked vault must not inherit its live state.
+function hasLiveRun(jobId, vault) {
+    return runningJobs.get(jobId)?.vault === vault;
+}
+
 function execute(job, store, deps, { feeRate, source } = {}) {
     const jobId = job?.jobId;
     const live = liveRun(jobId, deps);
@@ -272,16 +278,29 @@ function landed(batch) {
     return batch.state === 'confirmed' && !awaitsChunkReveal(batch);
 }
 
-function publicStatus(job) {
+function publicStatus(job, vault) {
     const batches = job.batches.map((batch) => ({
         index: batch.index,
         state: awaitsChunkReveal(batch) ? 'awaiting-reveal' : batch.state,
+        fundingTxid: typeof batch.fundingTxid === 'string' && batch.fundingTxid
+            ? batch.fundingTxid
+            : null,
+        fundingState: batch.fundingState === 'signed' || batch.fundingState === 'broadcast'
+            ? batch.fundingState
+            : null,
+        commitConfirmed: batch.commitConfirmed === true,
+        rowCount: Number.isSafeInteger(batch.rowCount) && batch.rowCount > 0
+            ? batch.rowCount
+            : null,
+        mined: Number.isSafeInteger(batch.indexerCarrierBlock) && batch.indexerCarrierBlock >= 0,
         txids: Array.isArray(batch.txids) ? [...batch.txids] : [],
     }));
     const stopped = job.batches.find((batch) => batch.state === 'stopped');
     const failed = job.batches.find((batch) => batch.state === 'failed');
     const attention = job.batches.find((batch) => batch.state === 'needs-attention');
-    const firstPending = job.batches.find((batch) => !sent(batch));
+    const firstPending = job.batches.find((batch) => (
+        !Number.isSafeInteger(batch.indexerCarrierBlock) || batch.indexerCarrierBlock < 0
+    ));
     // Complete means the indexer accepted every SEND, not that every carrier was mined.
     const complete = job.batches.every(landed);
     let state = complete ? 'complete' : 'running';
@@ -290,6 +309,7 @@ function publicStatus(job) {
     if (failed) state = 'failed';
     return {
         state,
+        running: hasLiveRun(job.jobId, vault),
         batchIndex: (firstPending ?? job.batches.at(-1))?.index ?? 0,
         batchCount: job.batches.length,
         batches,
@@ -323,7 +343,7 @@ export async function handleLargeMultiSendStatus(req, { vault }) {
     const { walletId, jobId } = requestIdentity(req, 'largeMultiSend.status');
     const job = await storeFor(vault, walletId).get(jobId);
     if (!job) throw new Error(`largeMultiSend.status: no job "${jobId}"`);
-    return publicStatus(job);
+    return publicStatus(job, vault);
 }
 
 export async function handleLargeMultiSendResume(req, deps) {
@@ -346,7 +366,7 @@ export async function handleLargeMultiSendList(req, { vault }) {
     const jobs = await storeFor(vault, walletId).list();
     return {
         jobs: jobs
-            .map((job) => ({ jobId: job.jobId, ...storedChain(job), ...publicStatus(job) }))
+            .map((job) => ({ jobId: job.jobId, ...storedChain(job), ...publicStatus(job, vault) }))
             .filter((job) => job.state !== 'complete'),
     };
 }
