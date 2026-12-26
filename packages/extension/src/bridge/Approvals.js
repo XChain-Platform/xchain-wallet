@@ -66,6 +66,7 @@
  * @property {string} [chainId]               for signIn: the chosen address's chain
  * @property {string} [walletId]              for flows that need to pick a wallet
  * @property {string} [password]              popup captures password entry
+ * @property {string} [approvedNativeFeeSats] exact protocol fee shown before approval
  */
 
 /**

@@ -508,10 +508,20 @@ export async function submitWithSigner({
         // native coin, this sizes the FEE_DESTINATION output and REFUSES (throws NativeFeeForfeitError)
         // a transaction that can't be safely priced. A failed native-fee action forfeits the fee.
         // No-op when payFeeInNativeCoin is not set.
-        preflight = await applyNativeFeePreflight({
+        let nativeFeeEncoderOpts = paidEncoderOpts;
+        if (bareNativePayment) {
+            const {
+                payFeeInNativeCoin: _payFeeInNativeCoin,
+                approvedNativeFeeSats: _approvedNativeFeeSats,
+                ...plainPaymentEncoderOpts
+            } = paidEncoderOpts;
+            nativeFeeEncoderOpts = plainPaymentEncoderOpts;
+        }
+        preflight = bareNativePayment ? { encoderOpts: nativeFeeEncoderOpts, quote: null }
+            : await applyNativeFeePreflight({
             sdk,
             actionData,
-            encoderOpts: paidEncoderOpts,
+            encoderOpts: nativeFeeEncoderOpts,
             // Who is SPENDING, which the dry run behind this quote resolves the
             // holder and the balance from. `sourceAddress` is the address the SDK
             // funds from and is that spender on every flow that sets it; `change`

@@ -124,7 +124,7 @@ import {
     pendingSpentOutpoints,
     planCpfpChild,
 } from '@xchain-wallet/core/flows/cpfpPlan.js';
-import { dustThresholdForCoin } from '../../../core/src/sdk/nativeFeePreflight.js';
+import { dustThresholdForCoin, resolveDustThreshold } from '../../../core/src/sdk/nativeFeePreflight.js';
 import { WALLET_VERSION } from '@xchain-wallet/core/buildInfo.js';
 import { sharedListDirectory } from '@xchain-wallet/core/flows/sharedLists.js';
 import { listTickCoinSupport } from '@xchain-wallet/core/flows/listTickCoinSupport.js';
@@ -4412,7 +4412,23 @@ export function createBackgroundHost(deps) {
         }
         // The Approve-time re-quote must see an oracle round that landed after
         // compose, never compose's own quote reused or served from the cache.
-        return flows.explorerFreshScope(sdk, () => sdk.quoteNativeFee(actionString, { source: req?.source }));
+        const quote = await flows.explorerFreshScope(
+            sdk,
+            () => sdk.quoteNativeFee(actionString, { source: req?.source }),
+        );
+        const quotedRaw = quote?.requiredFeeSatsExact ?? quote?.requiredFeeSats;
+        const quotedText = String(quotedRaw ?? '').trim();
+        const dustThresholdSats = resolveDustThreshold(sdk);
+        if (!/^\d+$/.test(quotedText) || dustThresholdSats === null) return quote;
+        const payable = BigInt(quotedText) > 0n && BigInt(dustThresholdSats) > BigInt(quotedText)
+            ? dustThresholdSats
+            : Number(quotedText);
+        return {
+            ...quote,
+            requiredFeeSats: payable,
+            ...(quote?.requiredFeeSatsExact != null ? { requiredFeeSatsExact: String(payable) } : {}),
+            dustThresholdSats,
+        };
     });
 
     // Price the draft action for display while the form is being edited. This

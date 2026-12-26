@@ -114,6 +114,8 @@ const messages = {
     'preflightCopy.nativeFee.batchContractCall': "This batch can't be submitted on this network: the network can't price a contract call inside a batch, and {coin} is the only way to pay a protocol fee here. Nothing was signed or sent. Send the contract call as its own transaction.",
     'preflightCopy.nativeFee.batchStepUnpriced': "This batch can't be submitted on this network: the network can't price one of its steps, and {coin} is the only way to pay a protocol fee here. Nothing was signed or sent. Send each step as its own transaction.",
     'preflightCopy.nativeFee.batchCallGas': "This batch can't be signed: a contract call inside a batch that pays its protocol fee in the network's own coin gets very little gas, so it could fail and lose the fee. Nothing was signed or sent. Send the contract call as its own transaction.",
+    'preflightCopy.nativeFee.batchCallCheckUnavailable': "The protocol fee couldn't be checked. Nothing was signed or sent. Try again.",
+    'preflightCopy.nativeFee.increasedAfterApproval': 'The protocol fee went up after you approved it. Nothing was sent. Ask the site to try again.',
     'preflightCopy.attestationBitcoinOnly.headline': "This contract call asks for an attestation, which is only answered on Bitcoin.",
     'preflightCopy.attestationBitcoinOnly.body': "On this network the call would fail and its fee would be lost. Send it on Bitcoin, or call a method that doesn't request an attestation.",
 };

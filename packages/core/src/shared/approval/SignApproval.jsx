@@ -28,6 +28,7 @@ import {
 } from '@xchain-wallet/core';
 import '@xchain-wallet/core/i18n/locales/en/extension.js';
 import '@xchain-wallet/core/i18n/locales/en/components.js';
+import '@xchain-wallet/core/i18n/locales/en/execute.js';
 import '@xchain-wallet/core/i18n/locales/en/send.js';
 import '@xchain-wallet/core/i18n/locales/en/signerSelect.js';
 import '@xchain-wallet/core/i18n/locales/en/addressPreferences.js';
@@ -53,6 +54,7 @@ import { describeUnreadableReason, isUnreadableActionReason } from '@xchain-wall
 import { describePolicyReason } from '@xchain-wallet/core/shared/components/coSignPolicyReasons.js';
 import { coSignPauseText } from '@xchain-wallet/core/shared/utils/coSignPause.js';
 import { userFacingMessage } from '@xchain-wallet/core/shared/utils/userFacingMessage.js';
+import { submitFailureMessage } from '@xchain-wallet/core/shared/utils/submitFailureMessage.js';
 import {
     isAnotherDeviceLogin,
     linkAnswerOrigin,
@@ -71,6 +73,8 @@ import {
 } from '@xchain-wallet/core/shared/utils/confirmStandardModel.js';
 import { resolveFeeUnit, settingsCustomToDisplayRate } from '@xchain-wallet/core/flows/feeEstimate.js';
 import { exactNetworkFeeSats } from '@xchain-wallet/core/flows/psbtNetworkFee.js';
+import { isBareNativePayment } from '@xchain-wallet/core/flows/nativePayment.js';
+import { NativeFeeForfeitError } from '../../sdk/nativeFeePreflight.js';
 import { isXChainDataOutput } from '@xchain-wallet/core/flows/psbtCarrierOutput.js';
 import { actionWarningIds, withoutCoveredWarnings } from '@xchain-wallet/core/flows/actionWarnings.js';
 import { isNativeFeeMandatory } from '../../registry/nativeFee.js';
@@ -592,38 +596,95 @@ export function SignApproval({ id, kind, payload, onReject }) {
         if (kind !== 'signPsbt' || !Array.isArray(psbtIntent.decomposed?.inputs)) return null;
         return psbtIntent.decomposed.inputs[0]?.address || null;
     }, [kind, psbtIntent]);
-    const preflightActionString = kind === 'signAction'
+    const candidatePreflightActionString = kind === 'signAction'
         ? (payload?.payload?.actionString || payload?.actionString || null)
         : kind === 'signPsbt'
             ? psbtIntent.action?.actionString || null
             : null;
+    const requestedSourceAddress = payload?.payload?.from?.address || payload?.from?.address || null;
     const preflightSourceAddress = kind === 'signPsbt'
         ? psbtSourceAddress
-        : previewBalances.fromAddress;
-    const [signActionNativeFeeSats, setSignActionNativeFeeSats] = useState(null);
+        : (requestedSourceAddress || previewBalances.fromAddress);
+    let bareWebsitePayment = false;
+    let websitePaymentError = null;
+    if (kind === 'signAction') {
+        try {
+            bareWebsitePayment = isBareNativePayment({
+                action: payload?.action,
+                params: payload?.payload || {},
+            }, descriptor);
+        } catch (err) {
+            websitePaymentError = err;
+        }
+    }
+    // A bare coin payment has no protocol action to dry-run. Feeding its
+    // compatibility SEND string to the token pre-flight reports TICK (unknown)
+    // even though the signed transaction is an ordinary coin payment.
+    const preflightActionString = bareWebsitePayment || websitePaymentError
+        ? null
+        : candidatePreflightActionString;
+    const needsNativeProtocolFee = kind === 'signAction'
+        && isNativeFeeMandatory(chainId)
+        && Boolean(preflightActionString)
+        && !bareWebsitePayment;
+    const [nativeFeeQuoteState, setNativeFeeQuoteState] = useState(
+        /** @type {{ status: 'idle'|'loading'|'ready'|'error'|'refused', sats: bigint | null, message?: string }} */
+        ({ status: 'idle', sats: null }),
+    );
+    const [nativeFeeRetry, setNativeFeeRetry] = useState(0);
+    const signActionNativeFeeSats = nativeFeeQuoteState.sats;
     useEffect(() => {
-        if (kind !== 'signAction' || !isNativeFeeMandatory(chainId)
-            || !preflightActionString || !preflightSourceAddress) {
-            setSignActionNativeFeeSats(null);
+        if (!needsNativeProtocolFee) {
+            setNativeFeeQuoteState({ status: 'idle', sats: null });
+            return undefined;
+        }
+        if (!preflightSourceAddress) {
+            setNativeFeeQuoteState({ status: 'error', sats: null });
             return undefined;
         }
         let cancelled = false;
+        setNativeFeeQuoteState({ status: 'loading', sats: null });
         requoteNativeFee({
             chainId,
             actionString: preflightActionString,
             source: preflightSourceAddress,
         }).then((quote) => {
             if (cancelled) return;
+            if (nativeFeeQuoteIsDefiniteRefusal(quote)) {
+                const reason = quote.supported === false || quote.denied === true
+                    ? 'unsupported'
+                    : 'invalid';
+                const refusal = new NativeFeeForfeitError({ reason, quote });
+                setNativeFeeQuoteState({
+                    status: 'refused',
+                    sats: null,
+                    message: submitFailureMessage(refusal, {
+                        coinTicker: nativeTicker,
+                        mandatory: true,
+                        chainId,
+                    }),
+                });
+                return;
+            }
+            if (quote?.valid === false) {
+                setNativeFeeQuoteState({ status: 'error', sats: null });
+                return;
+            }
             const quoted = exactBaseUnits(quote?.requiredFeeSatsExact ?? quote?.requiredFeeSats);
             const dust = exactBaseUnits(quote?.dustThresholdSats);
-            setSignActionNativeFeeSats(quoted === null
-                ? null
-                : (dust !== null && quoted > 0n && dust > quoted ? dust : quoted));
+            if (quoted === null) {
+                setNativeFeeQuoteState({ status: 'error', sats: null });
+                return;
+            }
+            setNativeFeeQuoteState({
+                status: 'ready',
+                sats: dust !== null && quoted > 0n && dust > quoted ? dust : quoted,
+            });
         }).catch(() => {
-            if (!cancelled) setSignActionNativeFeeSats(null);
+            if (!cancelled) setNativeFeeQuoteState({ status: 'error', sats: null });
         });
         return () => { cancelled = true; };
-    }, [kind, chainId, preflightActionString, preflightSourceAddress]);
+    }, [chainId, needsNativeProtocolFee, preflightActionString, preflightSourceAddress, nativeFeeRetry]);
 
     // Run pre-flight for either a dApp action request or the readable action
     // decoded from a dApp PSBT. The latter now matches the in-wallet PSBT path.
@@ -1006,6 +1067,29 @@ export function SignApproval({ id, kind, payload, onReject }) {
         if (linkMode && !answerOrigin) return { key: 'linkTargets', text: t('extension.approval.invalidLinkTargets') };
         if (psbtRefusal) return { key: 'refusal', text: String(psbtRefusal) };
         if (psbtFailureText) return { key: 'refusal', text: psbtFailureText };
+        if (websitePaymentError) return {
+            key: 'refusal',
+            text: userFacingMessage(
+                String(websitePaymentError?.message || ''),
+                t('confirmStandard.blocked.fails'),
+            ),
+        };
+        if (needsNativeProtocolFee && nativeFeeQuoteState.status !== 'ready') {
+            return {
+                key: 'protocolFee',
+                text: nativeFeeQuoteState.status === 'loading'
+                    ? t(
+                        'extension.sign.protocolFeeChecking',
+                        {},
+                        'The wallet is still checking the protocol fee. Try again when the check finishes.',
+                    )
+                    : nativeFeeQuoteState.message || t(
+                        'extension.sign.protocolFeeUnavailable',
+                        {},
+                        "The protocol fee couldn't be checked. Try again.",
+                    ),
+            };
+        }
         if (preflightBlocked) {
             if (preflightState.actionString !== preflightActionString || preflightState.loading) return { key: 'checking', text: t('confirmStandard.blocked.checking') };
             const errors = (preflightState.report?.findings || []).filter((f) => f?.severity === 'error');
@@ -1049,6 +1133,9 @@ export function SignApproval({ id, kind, payload, onReject }) {
                 password,
                 ...(signInPick ? { address: signInPick.address, chainId: signInPick.chainId } : {}),
                 ...(savePermanent ? { savePermanent: true } : {}),
+                ...(needsNativeProtocolFee && signActionNativeFeeSats !== null
+                    ? { approvedNativeFeeSats: signActionNativeFeeSats.toString() }
+                    : {}),
             });
             setPassword('');
             window.close();
@@ -1126,18 +1213,26 @@ export function SignApproval({ id, kind, payload, onReject }) {
     const exactPsbtFeeText = psbtFeeText
         ? `${psbtFeeText}${psbtFeeFiat ? ` (${psbtFeeFiat})` : ''}`
         : null;
-    const approvalFeeText = formatApprovalFee(
-        withNativeProtocolFee(requestedFee, signActionNativeFeeSats, descriptor),
-        nativeTicker,
-        formatNativeFee,
-    );
+    const approvalFeeText = formatApprovalFee(requestedFee, nativeTicker, formatNativeFee);
+    const protocolFeeText = signActionNativeFeeSats === null ? null : formatApprovalFee({
+        coinAmount: formatNativeBaseUnits(signActionNativeFeeSats, descriptor),
+        rateText: null,
+    }, nativeTicker, formatNativeFee);
     const shownFeeText = kind === 'signPsbt' ? exactPsbtFeeText : approvalFeeText;
-    const feeFactRows = shownFeeText ? [{
+    const feeFactRows = [
+        ...(shownFeeText ? [{
         key: 'fee-network',
         label: t('send.networkFee'),
         value: shownFeeText,
         testId: 'confirm-fee-network',
-    }] : [];
+        }] : []),
+        ...(kind === 'signAction' && protocolFeeText ? [{
+            key: 'fee-protocol',
+            label: t('execute.protocolFee', {}, 'Protocol fee'),
+            value: protocolFeeText,
+            testId: 'confirm-fee-protocol',
+        }] : []),
+    ];
     const psbtPaymentFacts = kind === 'signPsbt' && psbtIntent.action
         ? (psbtIntent.decomposed?.outputs || [])
             .map((output, index) => ({ output, index }))
@@ -1300,7 +1395,9 @@ export function SignApproval({ id, kind, payload, onReject }) {
     const shownApprovalBlock = currentBlock && blockedTap
         ? (currentBlock.key === 'checking' && blockedTap.key !== 'checking' ? blockedTap : currentBlock)
         : null;
-    const shownBlock = shownApprovalBlock || anotherDeviceLogin || coSignPause;
+    const nativeFeeQuoteFailed = needsNativeProtocolFee
+        && (nativeFeeQuoteState.status === 'error' || nativeFeeQuoteState.status === 'refused');
+    const shownBlock = shownApprovalBlock || anotherDeviceLogin || coSignPause || nativeFeeQuoteFailed;
     const signInAsLabel = linkMode
         ? t('extension.sign.signInAs')
         : t('extension.sign.providerSignInAs');
@@ -1412,7 +1509,27 @@ export function SignApproval({ id, kind, payload, onReject }) {
                                     {coSignPause}
                                 </Notice>
                             ) : null}
-                            {shownApprovalBlock && shownApprovalBlock.key !== 'paused' ? (
+                            {nativeFeeQuoteFailed ? (
+                                <Notice
+                                    tone="danger"
+                                    role="alert"
+                                    testId="protocol-fee-unavailable"
+                                    flush
+                                    action={{
+                                        label: t('extension.sign.retry', {}, 'Check Again'),
+                                        onAction: () => setNativeFeeRetry((value) => value + 1),
+                                    }}
+                                >
+                                    {nativeFeeQuoteState.message || t(
+                                        'extension.sign.protocolFeeUnavailable',
+                                        {},
+                                        "The protocol fee couldn't be checked. Try again.",
+                                    )}
+                                </Notice>
+                            ) : null}
+                            {shownApprovalBlock
+                            && shownApprovalBlock.key !== 'paused'
+                            && !(shownApprovalBlock.key === 'protocolFee' && nativeFeeQuoteFailed) ? (
                                 <Notice tone="danger" role="alert" testId="confirm-blocked" data-reason={shownApprovalBlock.key} flush>
                                     {shownApprovalBlock.text}
                                 </Notice>
@@ -1634,13 +1751,16 @@ function exactBaseUnits(value) {
     return /^\d+$/.test(raw) ? BigInt(raw) : null;
 }
 
-function withNativeProtocolFee(requestedFee, nativeFeeSats, descriptor) {
-    if (!requestedFee || nativeFeeSats === null) return requestedFee;
-    const networkFeeSats = requestedFee.baseUnits ?? 0n;
-    return {
-        ...requestedFee,
-        coinAmount: formatNativeBaseUnits(networkFeeSats + nativeFeeSats, descriptor),
-    };
+const TEMPORARY_FEE_QUOTE = /no current oracle price|missing or stale|price snapshot[^.]*stale|stale oracle price/i;
+
+function nativeFeeQuoteIsDefiniteRefusal(quote) {
+    if (!quote) return false;
+    if (quote.supported === false || quote.denied === true) return true;
+    if (quote.valid !== false) return false;
+    if (/^(?:invalid:\s*)?ORACLE_ADDRESS\b/i.test(String(quote.error || quote.status || ''))) return true;
+    if (quote.guardInert === true || quote.busy === true
+        || quote.retryable === true || quote.noVerdict === true) return false;
+    return !TEMPORARY_FEE_QUOTE.test(String(quote.error || quote.status || ''));
 }
 
 function coSignUnreadableText() {

@@ -21,6 +21,20 @@ const sdkWithQuote = (quote) => ({
 });
 
 describe('native fee preflight edge branches', () => {
+    it('refuses when the payable fee is higher than the amount approved on screen', async () => {
+        const sdk = sdkWithQuote({
+            supported: true,
+            valid: true,
+            feeDestination: BTC_FEE_DESTINATION,
+            requiredFeeSats: 547,
+        });
+
+        await expect(applyNativeFeePreflight({
+            sdk,
+            actionData: ACTION,
+            encoderOpts: { payFeeInNativeCoin: true, approvedNativeFeeSats: 546 },
+        })).rejects.toMatchObject({ name: 'NativeFeeForfeitError', reason: 'increased' });
+    });
     it('refuses a missing quote API and an already-aborted request', async () => {
         await expect(applyNativeFeePreflight({
             sdk: {}, actionData: ACTION, encoderOpts: { payFeeInNativeCoin: true },

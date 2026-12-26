@@ -98,3 +98,29 @@ describe('the native-fee quote names the spender, not the change sink', () => {
         expect(quotedSource(h)).toBe(SPENDER);
     });
 });
+
+describe('plain native payments do not enter the protocol-fee lane', () => {
+    it.each([
+        ['bitcoin-mainnet', 'BTC'],
+        ['litecoin-mainnet', 'LTC'],
+        ['dogecoin-mainnet', 'DOGE'],
+    ])('skips the native protocol quote for %s SEND', async (chainId, tick) => {
+        const h = makeHarness({ sourceAddress: SPENDER });
+        h.args.chainId = chainId;
+        h.args.actionData = {
+            action: 'SEND',
+            params: { DESTINATION: 'bc1qdest', TICK: tick, AMOUNT: '1' },
+        };
+        h.args.chainRegistry = {
+            get: () => ({
+                id: chainId,
+                coin: chainId.startsWith('litecoin')
+                    ? 'litecoin'
+                    : chainId.startsWith('dogecoin') ? 'dogecoin' : 'bitcoin',
+            }),
+        };
+
+        await submitWithSigner(h.args);
+        expect(h.quoteNativeFee).not.toHaveBeenCalled();
+    });
+});

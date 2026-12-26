@@ -91,6 +91,7 @@ const {
     assertNativeAmountPrecision,
     assertBatchExecuteGasSafe,
     assertPsbtBatchExecuteGasSafe,
+    prepareGatedSend,
 } = flows;
 
 // §43.2 parallel(): cap the batch so a single call can't ask the user to
@@ -1216,7 +1217,7 @@ async function executeSignAction(req, deps, ctx) {
     assertNoSigningDivergenceParams(params);
     const prepared = ctx.resolved
         ?? (legacyTransfer
-            ? await prepareLegacyTransfer(req, deps, params, spendFromAddress)
+            ? await prepareLegacyTransfer(req, deps, params, spendFromAddress, walletId)
             : await prepareGenericAction(req, deps, params, spendFromAddress));
     let { fromSource } = prepared;
 
@@ -1349,7 +1350,12 @@ async function executeSignAction(req, deps, ctx) {
         ? enqueueOnBroadcastFailure(walletId)
         : undefined;
     const nativeFeeOpts = isNativeFeeMandatory(req.chainId)
-        ? { payFeeInNativeCoin: true }
+        ? {
+            payFeeInNativeCoin: true,
+            ...(decision.approvedNativeFeeSats !== undefined
+                ? { approvedNativeFeeSats: decision.approvedNativeFeeSats }
+                : {}),
+        }
         : {};
     if (legacyTransfer && actionName === 'SEND') {
         const submitted = await sendToken({
@@ -1359,6 +1365,7 @@ async function executeSignAction(req, deps, ctx) {
             to: prepared.toAddress,
             tick: prepared.sendTick,
             amount: prepared.sendAmount,
+            ...(prepared.gatedPlan ? { preparedGatedPlan: prepared.gatedPlan } : {}),
             vault: deps.vault,
             walletId,
             password: decision.password,
@@ -1419,20 +1426,40 @@ async function executeSignAction(req, deps, ctx) {
     return finish(submitted);
 }
 
-async function prepareLegacyTransfer(req, deps, params, spendFromAddress) {
+async function prepareLegacyTransfer(req, deps, params, spendFromAddress, walletId) {
     assertSupportedSweepParams(req.action, params);
     assertSingleSendAmount(req.action, params, deps.chainRegistry.get(req.chainId));
     const resolved = await resolveSendValues(req, deps, params, spendFromAddress);
+    const payload = approvalPayload(req.action, {
+        params,
+        toAddress: resolved.toAddress,
+        tick: resolved.sendTick,
+        amount: resolved.sendAmount,
+        spendFromAddress,
+    });
+    const gatedPlan = req.action === 'SEND' && isSet(resolved.sendTick) ? await prepareGatedSend({
+        sdkRegistry: deps.sdkRegistry,
+        chainRegistry: deps.chainRegistry,
+        vault: deps.vault,
+        walletId,
+        chainId: req.chainId,
+        source: { address: spendFromAddress },
+        to: resolved.toAddress,
+        tick: resolved.sendTick,
+        amount: resolved.sendAmount,
+        memo: params.memo,
+    }) : null;
+    const actionString = gatedPlan
+        ? deps.sdkRegistry.get(req.chainId).actions.createAction(gatedPlan.actionData).actionString
+        : legacyTransferActionString(req.action, payload);
     return {
         ...resolved,
         params,
-        payload: approvalPayload(req.action, {
-            params,
-            toAddress: resolved.toAddress,
-            tick: resolved.sendTick,
-            amount: resolved.sendAmount,
-            spendFromAddress,
-        }),
+        gatedPlan,
+        payload: {
+            ...payload,
+            actionString,
+        },
     };
 }
 
@@ -1716,8 +1743,9 @@ async function groupedSlot(slotReq, deps, site) {
     assertSignActionSource(actionName, legacyTransfer, spendFromAddress);
     await assertAddressPermitted(deps, site, chainId, spendFromAddress);
     assertNoSigningDivergenceParams(params);
+    const walletId = legacyTransfer ? await walletIdForAddress(deps.vault, spendFromAddress) : null;
     const resolved = legacyTransfer
-        ? await prepareLegacyTransfer(slotReq, deps, params, spendFromAddress)
+        ? await prepareLegacyTransfer(slotReq, deps, params, spendFromAddress, walletId)
         : await prepareGenericAction(slotReq, deps, params, spendFromAddress);
     return { row: { chainId, action: actionName, payload: resolved.payload }, resolved };
 }
@@ -1845,6 +1873,21 @@ function approvalPayload(actionName, { params, toAddress, tick, amount, spendFro
         };
     }
     return { ...common, TICK: tick, AMOUNT: amount };
+}
+
+function legacyTransferActionString(actionName, payload) {
+    const fields = actionName === 'SWEEP'
+        ? [
+            payload.DESTINATION,
+            payload.BALANCES,
+            payload.OWNERSHIPS,
+            payload.ORDERS,
+            payload.SWAPS,
+            payload.DISPENSERS,
+        ]
+        : [payload.TICK, payload.AMOUNT, payload.DESTINATION];
+    if (payload.MEMO !== undefined) fields.push(payload.MEMO);
+    return [actionName, '0', ...fields].join('|');
 }
 
 // ---------------------------------------------------------------------------

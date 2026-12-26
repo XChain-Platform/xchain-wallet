@@ -378,11 +378,7 @@ describe('nativeFeeErrorMessage', () => {
         });
     });
 
-    // `invalid` is two situations under one name, and only the price half is
-    // temporary. Found live (wallet E2E session 24): a stake larger than the balance
-    // answered `invalid: insufficient funds (AMOUNT)` and the wallet told the user the
-    // LTC fee price was temporarily unavailable and to try again in a moment. The price
-    // was fine, the stake was not, and waiting could never fix it.
+    // An insufficient balance is not a price failure and can change when funds arrive.
     it('reports a non-price rejection as itself instead of blaming the price feed', () => {
         const err = new NativeFeeForfeitError({
             reason: 'invalid',
@@ -396,7 +392,38 @@ describe('nativeFeeErrorMessage', () => {
         // The doubled "invalid:" the indexer prefixes its verdict with is not user copy.
         expect(msg).not.toMatch(/invalid: insufficient/);
         expect(msg).toMatch(/Nothing was signed or sent/);
-        expect(msg).toMatch(/Waiting will not change this/);
+        expect(msg).not.toMatch(/Waiting will not change this/);
+    });
+
+    it.each([
+        'invalid: MINT_START_BLOCK',
+        'MINT_START_BLOCK',
+        'invalid: CALLBACK_BLOCK (block index)',
+        'CALLBACK_BLOCK (block index)',
+        'invalid: not admitted before mainnet launch (only validator and seed-source transactions are indexed until then)',
+        'not admitted before mainnet launch (only validator and seed-source transactions are indexed until then)',
+        'invalid: ACTION is not yet activated',
+        'ACTION is not yet activated',
+        'invalid: SOURCE (sleeping)',
+        'invalid: ANCHOR before activation',
+        'invalid: CONTROLLER (not active)',
+        'invalid: no active stake',
+        'invalid: EPOCH_HEIGHT (in the future)',
+    ])('does not call the changeable network reason permanent: %s', (detail) => {
+        const err = new NativeFeeForfeitError({ reason: 'invalid', quote: { valid: false, error: detail } });
+        const msg = nativeFeeErrorMessage(err, { coinTicker: 'LTC', mandatory: true });
+
+        expect(msg).not.toMatch(/Waiting will not change this/i);
+    });
+
+    it.each([
+        'invalid: MINT_STOP_BLOCK',
+        'invalid: CALLBACK_BLOCK (format)',
+        'invalid: MINT_START_BLOCK < BLOCK_INDEX',
+    ])('keeps permanent advice for the submitted action: %s', (detail) => {
+        const err = new NativeFeeForfeitError({ reason: 'invalid', quote: { valid: false, error: detail } });
+        expect(nativeFeeErrorMessage(err, { coinTicker: 'LTC', mandatory: true }))
+            .toMatch(/Waiting will not change this/i);
     });
 
     it('keeps the temporary wording when the rejection really is the price feed', () => {

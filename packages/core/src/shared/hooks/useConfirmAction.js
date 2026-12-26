@@ -363,6 +363,7 @@ export function useConfirmAction() {
             rejectRef.current = reject;
 
             (async () => {
+                let earlyErrorReport = null;
                 // PRE-OPEN compose (may take seconds; the form disables submit
                 // on `composing`). Failures reject unwrapped, modal never opens.
                 setComposing(true);
@@ -377,16 +378,11 @@ export function useConfirmAction() {
                         });
                         if (controller.signal.aborted) return;
                         if ((earlyReport?.findings || []).some((finding) => finding?.severity === 'error')) {
-                            // Offer no Sign anyway: there is no transaction behind this page to sign.
-                            setReport({
-                                ...earlyReport,
-                                findings: earlyReport.findings.map((finding) => (
-                                    finding?.severity === 'error' ? { ...finding, overridable: false } : finding
-                                )),
-                            });
-                            setComposing(false);
-                            setPhase(/* i18n-ignore: workflow state token */ 'ready');
-                            return;
+                            // Keep the finding for the completed transaction. The
+                            // compose path still owns hard refusals such as the
+                            // native batch gas guard; network findings retain the
+                            // same Sign anyway choice as other preflight results.
+                            earlyErrorReport = earlyReport;
                         }
                     } catch {
                         if (controller.signal.aborted) return;
@@ -418,6 +414,13 @@ export function useConfirmAction() {
                 setComposed(built);
                 setComposing(false);
                 setPhase(/* i18n-ignore: workflow state token */ 'preflighting'); // MODAL OPENS HERE
+
+                if (earlyErrorReport) {
+                    reportStampRef.current = Date.now();
+                    setReport(earlyErrorReport);
+                    setPhase(/* i18n-ignore: workflow state token */ 'ready');
+                    return;
+                }
 
                 // Pre-flight streams in HOST-side; Approve stays disabled until
                 // it lands. Best-effort: any failure (or no preflight backend)

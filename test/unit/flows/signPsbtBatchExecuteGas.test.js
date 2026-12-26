@@ -20,10 +20,13 @@ import { psbtCarrying, sdkWithQuote } from '../../helpers/batchExecutePsbt.js';
 const CALL = 'BATCH|0|EXECUTE|0|6441|spin';
 const DEPOSIT_AND_CALL = 'BATCH|0|DEPOSIT|0|6441|XCHAIN|1;EXECUTE|0|6441|fund';
 
-async function sign({ chainId, action, native, carrier, gas = 50_000, quote }) {
-    const quoteNativeFee = vi.fn(async () => quote ?? ({
+async function sign({ chainId, action, native, carrier, gas = 50_000, quote, quoteError }) {
+    const quoteNativeFee = vi.fn(async () => {
+        if (quoteError) throw quoteError;
+        return quote ?? ({
         supported: true, valid: true, validated: true, estimatedGasCost: gas,
-    }));
+        });
+    });
     const sdk = sdkWithQuote(chainId, quoteNativeFee);
     const { psbtHex, source } = psbtCarrying({
         sdk, action, carrier, payTo: native ? FEE_DESTINATION_BY_CHAIN[chainId] : undefined,
@@ -58,6 +61,19 @@ describe('signPsbtFlow on a batched contract call', () => {
     it('refuses on Litecoin even without a fee output, which the network would reject', async () => {
         const { outcome, signer } = await sign({ chainId: 'litecoin-mainnet', action: CALL, native: false });
         expect(outcome).toMatchObject({ name: 'BatchExecuteGasError' });
+        expect(signer.signPsbt).not.toHaveBeenCalled();
+    });
+
+    it('asks for a retry when the fee quote fails instead of claiming the call has little gas', async () => {
+        const { outcome, signer } = await sign({
+            chainId: 'litecoin-mainnet',
+            action: CALL,
+            native: true,
+            quoteError: new Error('offline'),
+        });
+        expect(outcome.message).toContain("protocol fee couldn't be checked");
+        expect(outcome.message).toContain('Try again');
+        expect(outcome.message).not.toContain('little gas');
         expect(signer.signPsbt).not.toHaveBeenCalled();
     });
 
@@ -134,7 +150,10 @@ describe('signMultisigLocally on a batched contract call', () => {
             sdkRegistry: { get: () => sdk },
             sessionId: 's1',
             password: 'pw',
-        })).rejects.toMatchObject({ name: 'BatchExecuteGasError' });
+        })).rejects.toMatchObject({
+            name: 'BatchExecuteGasError',
+            message: expect.stringContaining("protocol fee couldn't be checked"),
+        });
     });
 });
 

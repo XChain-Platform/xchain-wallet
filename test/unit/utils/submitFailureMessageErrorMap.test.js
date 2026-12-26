@@ -242,12 +242,13 @@ describe('submitFailureMessage native-fee verdicts', () => {
     };
 
     it.each([
-        ['invalid: mint exceeds MINT_ADDRESS_MAX', 'mint exceeds MINT_ADDRESS_MAX'],
-        ['invalid: MINT_START_BLOCK (not reached)', 'MINT_START_BLOCK (not reached)'],
-    ])('shows the refused field for %s instead of the generic line', (detail, shown) => {
+        ['invalid: mint exceeds MINT_ADDRESS_MAX', 'mint exceeds MINT_ADDRESS_MAX',
+            ' Waiting will not change this, so adjust the action and try again.'],
+        ['invalid: MINT_START_BLOCK', 'MINT_START_BLOCK', ''],
+    ])('shows the refused field for %s instead of the generic line', (detail, shown, finalAdvice) => {
         const message = submitFailureMessage(verdict(detail), { coinTicker: 'LTC', mandatory: true });
         expect(message).toBe(`The network would refuse this action as it stands: ${shown}. Nothing was `
-            + 'signed or sent. Waiting will not change this, so adjust the action and try again.');
+            + `signed or sent.${finalAdvice}`);
     });
 
     it('still hides a verdict that carries wire text', () => {
@@ -263,6 +264,16 @@ describe('submitFailureMessage native-fee verdicts', () => {
         expect(isShowableRefusal('TypeError: x is not a function')).toBe(false);
         expect(isShowableRefusal('fetchQuote: {"token":"secret"}')).toBe(false);
         expect(isShowableRefusal('')).toBe(false);
+    });
+
+    it('explains a signing-time protocol fee increase in site wording', () => {
+        const err = new NativeFeeForfeitError({
+            reason: 'increased',
+            quote: { error: 'the protocol fee increased after approval' },
+        });
+        expect(submitFailureMessage(err, { coinTicker: 'LTC', mandatory: true })).toBe(
+            'The protocol fee went up after you approved it. Nothing was sent. Ask the site to try again.',
+        );
     });
 });
 
