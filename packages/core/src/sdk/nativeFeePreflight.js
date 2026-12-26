@@ -36,6 +36,7 @@
 
 import { satsResponseAmount } from './amountValidation.js';
 import { nativeFeeOutputOf } from '../flows/nativeFeeLane.js';
+import { assertBatchExecuteGasSafe } from '../flows/batchExecuteGas.js';
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/preflightCopy.js';
 import {
@@ -413,6 +414,11 @@ export async function applyNativeFeePreflight({ sdk, actionData, encoderOpts = {
     if (quote.valid === false) throw new NativeFeeForfeitError({ reason: 'invalid', quote });
     if (isBaseOnlyExecuteQuote(quote, actionData && actionData.action)) {
         throw new NativeFeeForfeitError({ reason: 'invalid', quote: { ...quote, error: BASE_ONLY_EXECUTE_ERROR } });
+    }
+    // A priced batch can still starve its contract call: the fee output never raises that call's gas.
+    if (String(actionData?.action || '').trim().toUpperCase() === 'BATCH') {
+        const { actionString } = sdk.actions.createAction(actionData);
+        await assertBatchExecuteGasSafe({ sdk, actionString, source, signal });
     }
 
     const pinned = resolvePinnedFeeDestination(sdk);

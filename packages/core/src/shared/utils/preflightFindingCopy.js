@@ -107,6 +107,9 @@ function errorFieldLabel(field) {
     return t(ERROR_FIELD_KEYS[field] || 'preflightCopy.fieldName.value');
 }
 
+/** Errors whose detail is the wallet's own next step, so the confirm page shows it too. */
+export const ERRORS_WITH_NEXT_STEP = new Set(['ATTESTATION_BITCOIN_ONLY']);
+
 /**
  * Resolve an error into signer-facing copy while retaining the producer's
  * diagnostic only as secondary detail.
@@ -117,6 +120,12 @@ function errorFieldLabel(field) {
 export function errorText(f) {
     const consensus = consensusRefusalMessage(f);
     if (consensus) return { headline: consensus, detail: null };
+    if (f?.code === 'ATTESTATION_BITCOIN_ONLY') {
+        return {
+            headline: t('preflightCopy.attestationBitcoinOnly.headline'),
+            detail: t('preflightCopy.attestationBitcoinOnly.body'),
+        };
+    }
     const data = f?.data || {};
     const field = errorFieldLabel(data.field);
     let headline = t('preflightCopy.error.fallback');

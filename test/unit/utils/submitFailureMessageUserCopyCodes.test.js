@@ -18,6 +18,7 @@ import { USER_COPY_CODES } from '../../../packages/core/src/shared/utils/userFac
 const SENTENCES = {
     ADS_DONATION_STALE: 'The automatic donation changed while this was on screen. Nothing was signed or sent. Review the action again.',
     NATIVE_FEE_CHANGED: 'The network fee changed while this was on screen. Review the new fee and confirm again.',
+    BATCH_EXECUTE_GAS_UNSAFE: "This batch can't be signed: its contract call would run out of gas. Send the contract call as its own transaction.",
     INPUTS_SPENT: 'Another payment is already spending these coins. Nothing was sent. Start the payment again.',
     MULTISIG_SIGNATURE_INVALID: 'The reply from your cosigner did not check out. Ask them to sign again.',
     MULTISIG_NONCE_INVALID: 'The cosigner reply was for a different step. Ask them to start again.',

@@ -464,7 +464,7 @@ export function quoteMaxSendable(opts) {
  * Run sdk.preflight host-side and return the report. `bypassCache`
  * powers the Approve-time staleness re-check.
  *
- * @param {{ chainId: string, actionString: string, source?: string, localDeltas?: Array<{tick:string,amount:string}>, bypassCache?: boolean, mode?: 'report'|'enforce'|'local' }} opts
+ * @param {{ chainId: string, actionString?: string, actionData?: { action: string, params: object }, source?: string, localDeltas?: Array<{tick:string,amount:string}>, bypassCache?: boolean, mode?: 'report'|'enforce'|'local' }} opts
  * @returns {Promise<object>}
  */
 export function preflight(opts) {

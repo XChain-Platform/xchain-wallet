@@ -122,6 +122,7 @@ describe('useActionConfirmFlow orchestration', () => {
         expect(messaging.preflight).toHaveBeenCalledWith({
             chainId: 'bitcoin-regtest', actionString: 'SEND|0',
         });
+        expect(options).not.toHaveProperty('preflightBeforeCompose');
         await options.checkInputs('psbt-hex');
         expect(messaging.checkInputLiveness).toHaveBeenCalledWith({
             chainId: 'bitcoin-regtest', psbtHex: 'psbt-hex',
@@ -152,6 +153,57 @@ describe('useActionConfirmFlow orchestration', () => {
             deferredOutputs: [{ value: 1 }],
             adsDonation: { included: true, fiat: '25', currency: 'USD' },
         }), composed, approval);
+    });
+
+    it.each([
+        ['EXECUTE', { VERSION: '0', CONTRACT: '1' }],
+        ['BATCH', { VERSION: '0', COMMAND: 'DEPOSIT|0|1|TOK|5;EXECUTE|0|1|fund' }],
+    ])('preflights %s action data before compose', async (action, params) => {
+        const messaging = {
+            checkInputLiveness: vi.fn(),
+            releaseEncoderInputs: vi.fn(),
+            requoteNativeFee: vi.fn(),
+            composeForConfirm: vi.fn(),
+            preflight: vi.fn(async () => 'report'),
+            reserve: vi.fn(),
+            releaseReservation: vi.fn(),
+        };
+        const actionData = { action, params };
+        const { result } = renderHook(() => useActionConfirmFlow({ messaging, walletId: 'wallet-1' }));
+
+        let options;
+        await act(async () => {
+            options = await result.current.run({
+                chainId: 'litecoin-mainnet',
+                from: { address: 'source-address' },
+                actionData,
+                encoderOpts: { payFeeInNativeCoin: true },
+                onApprove: vi.fn(),
+            });
+        });
+        await options.preflightBeforeCompose({ source: 'source-address', localDeltas: [], mode: 'local' });
+        expect(messaging.preflight).toHaveBeenCalledWith({
+            chainId: 'litecoin-mainnet',
+            actionData,
+            source: 'source-address',
+            localDeltas: [],
+            mode: 'local',
+            feeMode: 'native',
+        });
+    });
+
+    it('leaves a batch without a contract call on the compose-first order', async () => {
+        const { result } = renderHook(() => useActionConfirmFlow({ messaging: {}, walletId: 'wallet-1' }));
+        let options;
+        await act(async () => {
+            options = await result.current.run({
+                chainId: 'litecoin-mainnet',
+                from: { address: 'source-address' },
+                actionData: { action: 'BATCH', params: { VERSION: '0', COMMAND: 'SEND|0|TOK|1|addr;MINT|0|TOK|1' } },
+                onApprove: vi.fn(),
+            });
+        });
+        expect(options).not.toHaveProperty('preflightBeforeCompose');
     });
 
     it('uses a compose override without adding confirm-session persistence', async () => {

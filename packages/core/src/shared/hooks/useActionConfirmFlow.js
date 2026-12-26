@@ -42,6 +42,19 @@ export function isUserRejection(err) {
 }
 
 /**
+ * Tell whether an action is a contract call or a batch holding one.
+ *
+ * @param {{ action?: string, params?: { COMMAND?: unknown } } | null | undefined} actionData
+ * @returns {boolean}
+ */
+function holdsContractCall(actionData) {
+    if (actionData?.action === 'EXECUTE') return true;
+    if (actionData?.action !== 'BATCH') return false;
+    return String(actionData.params?.COMMAND ?? '').split(';')
+        .some((command) => /^\s*EXECUTE\|/i.test(command));
+}
+
+/**
  * The Approve dispatcher for a form whose hardware and software
  * lanes are the SAME host flow with a different credential - a typed
  * password, or a paired device reached through the signer bridge
@@ -133,6 +146,15 @@ export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms
                 actionData,
                 ...(encoderOpts && Object.keys(encoderOpts).length > 0 ? { encoderOpts } : {}),
             }))),
+            // Check a contract call before composing it, in the fee lane compose will use.
+            ...(holdsContractCall(actionData) ? {
+                preflightBeforeCompose: (o) => messaging.preflight({
+                    chainId,
+                    actionData,
+                    ...o,
+                    ...(encoderOpts?.payFeeInNativeCoin ? { feeMode: 'native' } : {}),
+                }),
+            } : {}),
             preflight: (o) => messaging.preflight({ chainId, ...o }),
             // §4.7: the host-shared reservation ledger, passed for
             // EVERY migrated form. What to reserve is derived from the compose

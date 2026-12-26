@@ -532,8 +532,9 @@ export function ExecuteContractForm({
         skip: !depositTick.trim(),
     });
     const depositDivisibility = depositTokenInfo?.divisibility ?? 8;
-    // Name the two-step route when the native-fee quote refuses the deposit's BATCH.
-    const depositRefusal = (err) => (hasDeposit && nativeFee.mandatory && batchFeeRefusal(err)
+    // Name the two-step route when the fee quote or the batched-call gas check refuses the deposit's BATCH.
+    const depositRefusal = (err) => (hasDeposit && nativeFee.mandatory
+        && (batchFeeRefusal(err) || err?.name === 'BatchExecuteGasError')
         ? t('execute.depositWithCallUnavailable', { coin: coinTicker })
         : null);
 

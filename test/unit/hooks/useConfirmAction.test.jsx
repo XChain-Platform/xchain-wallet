@@ -81,6 +81,78 @@ describe('useConfirmAction', () => {
         expect(preflight).toHaveBeenCalledWith(expect.objectContaining({ actionString: COMPOSED.actionString }));
     });
 
+    it('does not compose when the pre-compose preflight returns an error', async () => {
+        const { result } = renderHook(() => useConfirmAction());
+        const compose = vi.fn(async () => COMPOSED);
+        const onApprove = vi.fn(async () => 'ok');
+        const finding = {
+            code: 'ATTESTATION_BITCOIN_ONLY', severity: 'error', overridable: true,
+            message: 'An EXECUTE call emitted ATTEST on litecoin-mainnet.',
+        };
+        const preflightBeforeCompose = preflightWith({
+            verdict: 'fail', findings: [finding], unverified: [], stateHeight: 9,
+        });
+        let pending;
+        await act(async () => {
+            pending = settle(result.current.confirm({
+                compose, onApprove, chainId: 'ltc',
+                preflightBeforeCompose, preflight: preflightWith(),
+            }));
+        });
+        await waitFor(() => expect(result.current.phase).toBe('ready'));
+        // No Sign anyway is offered, and neither a tick nor Approve gets past the refusal.
+        expect(result.current.report.findings).toEqual([{ ...finding, overridable: false }]);
+        await act(async () => { result.current.acknowledge('ATTESTATION_BITCOIN_ONLY'); });
+        expect(result.current.canApprove).toBe(false);
+        await act(async () => { await result.current.approve({}); });
+        expect(compose).not.toHaveBeenCalled();
+        expect(onApprove).not.toHaveBeenCalled();
+        let out;
+        await act(async () => { result.current.reject(); out = await pending; });
+        expect(out.err).toBeInstanceOf(UserRejectedError);
+        expect(result.current.phase).toBe('idle');
+    });
+
+    it('still composes after the pre-compose preflight returns a warning', async () => {
+        const { result } = renderHook(() => useConfirmAction());
+        const compose = vi.fn(async () => COMPOSED);
+        const preflightBeforeCompose = preflightWith({
+            verdict: 'warn',
+            findings: [{ code: 'EXECUTE_STATE', severity: 'warning', message: 'Review this call.' }],
+            unverified: [],
+            stateHeight: 9,
+        });
+        const preflight = preflightWith({ verdict: 'warn', findings: [], unverified: [], stateHeight: 10 });
+        let pending;
+        await act(async () => {
+            pending = settle(result.current.confirm({
+                compose, onApprove: async () => 'ok', chainId: 'ltc',
+                preflightBeforeCompose, preflight,
+            }));
+        });
+        await waitFor(() => expect(result.current.phase).toBe('ready'));
+        expect(preflightBeforeCompose).toHaveBeenCalledTimes(1);
+        expect(compose).toHaveBeenCalledTimes(1);
+        expect(preflight).toHaveBeenCalledTimes(1);
+        await act(async () => { result.current.reject(); await pending; });
+    });
+
+    it('still composes when the pre-compose preflight cannot answer', async () => {
+        const { result } = renderHook(() => useConfirmAction());
+        const compose = vi.fn(async () => COMPOSED);
+        let pending;
+        await act(async () => {
+            pending = settle(result.current.confirm({
+                compose, onApprove: async () => 'ok', chainId: 'ltc',
+                preflightBeforeCompose: vi.fn(async () => { throw new Error('offline'); }), preflight: preflightWith(),
+            }));
+        });
+        await waitFor(() => expect(result.current.phase).toBe('ready'));
+        expect(compose).toHaveBeenCalledTimes(1);
+        expect(result.current.canApprove).toBe(true);
+        await act(async () => { result.current.reject(); await pending; });
+    });
+
     it('goes ready with a null report when no preflight backend is supplied', async () => {
         const { result } = renderHook(() => useConfirmAction());
         await act(async () => {

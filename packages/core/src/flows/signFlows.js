@@ -23,6 +23,7 @@
 import { unlockWallet } from './unlockWallet.js';
 import { hardwareWalletRecord, refuseHardwareWallet } from './hardwareWallet.js';
 import { assertSigningAllowed } from './panicMode.js';
+import { assertPsbtBatchExecuteGasSafe } from './psbtBatchExecuteGas.js';
 import { assertNoDeceptiveCharacters, assertNoHiddenControls } from './signRiskClassifier.js';
 import {
     parseSignInChallenge,
@@ -187,6 +188,7 @@ export async function signPsbtFlow({
     }
     // §26.5 panic-mode freeze.
     assertSigningAllowed();
+    await assertPsbtBatchExecuteGasSafe({ sdkRegistry, chainId, psbtHex });
     const signer = injectedSigner
         || await unlockWallet({
             vault,

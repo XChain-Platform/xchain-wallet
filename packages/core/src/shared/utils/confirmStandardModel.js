@@ -33,7 +33,7 @@ import {
     uncoveredUnverified,
 } from './preflightCheckState.js';
 import { isHardPreflightFinding, preflightFindingKey } from './preflightFindingKey.js';
-import { errorText, unverifiedText, warningText } from './preflightFindingCopy.js';
+import { ERRORS_WITH_NEXT_STEP, errorText, unverifiedText, warningText } from './preflightFindingCopy.js';
 import { formatDisplayAmount, sumDecimalStrings } from './amountFormat.js';
 import { neutralizeControlText } from './textHardening.js';
 import { BETTING_CONFIRM_KIND_BY_ACTION, bettingConfirmKinds } from '../bettingProtocol.js';
@@ -55,8 +55,12 @@ function warningPoint(f, key) {
 
 function failurePoints(errors) {
     return errors.map((f, index) => {
-        const { headline } = errorText(f);
-        return { key: `fail-${index}`, text: headline };
+        const { headline, detail } = errorText(f);
+        return {
+            key: `fail-${index}`,
+            text: headline,
+            ...(ERRORS_WITH_NEXT_STEP.has(f?.code) && detail ? { detail } : {}),
+        };
     });
 }
 

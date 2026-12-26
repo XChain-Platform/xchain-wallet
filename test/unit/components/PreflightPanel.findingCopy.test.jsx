@@ -113,6 +113,18 @@ describe('PreflightPanel warning copy (§5.2.4)', () => {
         });
     });
 
+    it('explains why a non-Bitcoin attestation call is refused', () => {
+        const finding = {
+            code: 'ATTESTATION_BITCOIN_ONLY',
+            severity: 'error',
+            message: 'An EXECUTE call emitted ATTEST on litecoin-mainnet.',
+        };
+        expect(errorText(finding)).toEqual({
+            headline: 'This contract call asks for an attestation, which is only answered on Bitcoin.',
+            detail: "On this network the call would fail and its fee would be lost. Send it on Bitcoin, or call a method that doesn't request an attestation.",
+        });
+    });
+
     it('shows the checked block height ungrouped (G123)', () => {
         mount({ ...reportWith(), stateHeight: 1234567 });
         expect(screen.getByText('Checked at block 1234567')).toBeTruthy();

@@ -53,6 +53,13 @@ function batchRefusal() {
     return { name: err.name, message: err.message };
 }
 
+// The wallet's own refusal, with the fields the messaging boundary keeps.
+function gasRefusal() {
+    return Object.assign(new Error('Send the contract call as its own transaction.'), {
+        name: 'BatchExecuteGasError', code: 'BATCH_EXECUTE_GAS_UNSAFE',
+    });
+}
+
 function harness(chainId, composeForConfirm) {
     const calls = [];
     const target = {
@@ -143,6 +150,21 @@ describe('Call contract with a deposit where the native coin is the only fee lan
         expect(text).toContain("use this contract's Deposit action first, then call the method without a deposit");
         const depositSection = utils.container.querySelector('[data-form-section="deposit"]');
         expect(depositSection.querySelector('[data-form-section-toggle]').getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it.each([
+        ['the network refuses to price the batch', batchRefusal],
+        ['the wallet refuses the gas the batched call gets', gasRefusal],
+    ])('asks for two transactions when %s', async (_label, refusal) => {
+        const { messaging } = harness(LTC_CHAIN, () => Promise.reject(refusal()));
+        const utils = await mountWithDeposit(messaging, LTC_CHAIN);
+        await pressCall(utils);
+
+        const text = utils.container.textContent;
+        expect(text).toContain('Send two transactions: remove the deposit');
+        expect(text).toContain("use this contract's Deposit action first, then call the method without a deposit");
+        expect(text).toContain('gets its full gas only when sent on its own');
+        expect(text).toContain('Nothing was signed or sent.');
     });
 
     it('notes on every chain that the deposit stays in the contract if the call fails', async () => {
