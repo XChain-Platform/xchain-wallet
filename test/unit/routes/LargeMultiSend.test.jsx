@@ -232,6 +232,52 @@ describe('LargeMultiSend network picker', () => {
         expect(await screen.findByText('Available: 10 DOGE')).toBeInTheDocument();
     });
 
+    describe('with several addresses on one chain', () => {
+        const ADDRESSES = [
+            { id: 'hd-0', address: FROM, source: 'hd', derivationPath: "m/44'/0'/0'/0/0" },
+            { id: 'hd-1', address: BOB, source: 'hd', derivationPath: "m/44'/0'/0'/0/1" },
+            { id: 'imported', address: ALICE, accountId: null, source: 'imported-wif', derivationPath: null },
+        ];
+
+        function severalHost(getActiveAddresses) {
+            const messaging = host();
+            messaging.getAddressesByChain = vi.fn().mockResolvedValue({ [CHAIN]: ADDRESSES });
+            messaging.getActiveAddresses = getActiveAddresses;
+            messaging.getSettings = vi.fn().mockResolvedValue({ activeNetwork: 'mainnet' });
+            messaging.getAddressBalances = vi.fn().mockImplementation((_chainId, address) => Promise.resolve({
+                native: { tick: 'BTC', divisibility: 8, quantity: address === ALICE ? '1296316' : '0' },
+                tokens: address === ALICE ? [{ tick: 'XCHAIN', divisibility: 8, quantity: '3999999995000000' }] : [],
+                unavailable: [],
+            }));
+            render(
+                <MessagingProvider shell="web" messaging={messaging}>
+                    <LargeMultiSend walletId="wallet-a" accountId="account-a" onBack={() => {}} />
+                </MessagingProvider>,
+            );
+            return messaging;
+        }
+
+        it('reads balances from and sends from the active imported address', async () => {
+            const messaging = severalHost(vi.fn().mockResolvedValue({ [CHAIN]: { id: 'imported', address: ALICE } }));
+
+            await uploadCsv(`address,token,amount\n${launchAddress(CHAIN, 1)},XCHAIN,5`);
+            await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled());
+            await confirmStart();
+
+            await waitFor(() => expect(messaging.largeMultiSendStart).toHaveBeenCalledTimes(1));
+            expect(messaging.largeMultiSendStart.mock.calls[0][0].from).toBe(ALICE);
+            expect(messaging.getActiveAddresses).toHaveBeenCalledWith('wallet-a', 'account-a');
+            expect(messaging.getAddressBalances.mock.calls.every(([, address]) => address === ALICE)).toBe(true);
+        });
+
+        it('stops instead of opening on another address when the active one cannot be read', async () => {
+            const messaging = severalHost(vi.fn().mockRejectedValue(new Error('unreadable')));
+
+            expect(await screen.findByText("Couldn't load the sending address and balances. Try again.")).toBeInTheDocument();
+            expect(messaging.getAddressBalances).not.toHaveBeenCalled();
+        });
+    });
+
     it('sends from the DOGE address when Dogecoin is chosen', async () => {
         const messaging = walletHost({ activeNetwork: 'mainnet' });
         await screen.findByText('Available: 10 BTC');
