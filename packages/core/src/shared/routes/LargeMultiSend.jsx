@@ -31,6 +31,7 @@ import {
     settingsCustomToDisplayRate,
 } from '../../flows/feeEstimate.js';
 import { resolveFeeConfig } from '../../schemas/settings.js';
+import { preferredSourceId } from '../addressSelection.js';
 import { pickDefaultChainId } from '../chainSelection.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/screens/largeMultiSend.js';
@@ -60,11 +61,13 @@ const DEFAULT_FEE_RATE = 1;
 const LARGE_SEND_MAX_BYTES = 16 * 1024 * 1024;
 const registry = defaultRegistry();
 
-// Map each chain with an address to its first address, the Large Send source.
-function sourcesByChain(byChain) {
+// Map each chain with an address to its active address, the Large Send source.
+function sourcesByChain(byChain, activeByChain) {
     const sources = {};
     for (const [chainId, addresses] of Object.entries(byChain || {})) {
-        const address = Array.isArray(addresses) ? addresses[0]?.address : '';
+        if (!Array.isArray(addresses)) continue;
+        const id = preferredSourceId(addresses, activeByChain?.[chainId]);
+        const address = (addresses.find((entry) => id && entry.id === id) || addresses[0])?.address;
         if (address) sources[chainId] = address;
     }
     return sources;
@@ -401,12 +404,16 @@ export function LargeMultiSend({
         }
         Promise.all([
             Promise.resolve().then(() => messaging.getAddressesByChain(walletId, accountId)),
+            // A failed read stops the load, so a send never opens on another address.
+            typeof messaging.getActiveAddresses === 'function'
+                ? Promise.resolve().then(() => messaging.getActiveAddresses(walletId, accountId))
+                : null,
             typeof messaging.getSettings === 'function'
                 ? Promise.resolve().then(() => messaging.getSettings()).catch(() => null)
                 : null,
         ])
-            .then(([byChain, settings]) => {
-                const found = sourcesByChain(byChain);
+            .then(([byChain, activeByChain, settings]) => {
+                const found = sourcesByChain(byChain, activeByChain);
                 const next = chainIdProp
                     ? (found[chainIdProp] || fixedFrom ? { [chainIdProp]: fixedFrom || found[chainIdProp] } : {})
                     : found;
