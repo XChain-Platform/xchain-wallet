@@ -67,6 +67,13 @@ describe('sendToken edge branches', () => {
         });
     });
 
+    it('forwards the native protocol fee choice to the encoder options', async () => {
+        await sendToken(opts({ payFeeInNativeCoin: true }));
+
+        expect(vi.mocked(submitAction).mock.calls[0][0].encoderOpts)
+            .toMatchObject({ payFeeInNativeCoin: true });
+    });
+
     it('does not re-run gated discovery for a prebuilt multi-recipient send', async () => {
         const prebuiltPsbt = { psbtHex: '70736274ff', actionString: 'SEND|1' };
         await sendToken(opts({

@@ -73,6 +73,7 @@ import { resolveFeeUnit, settingsCustomToDisplayRate } from '@xchain-wallet/core
 import { exactNetworkFeeSats } from '@xchain-wallet/core/flows/psbtNetworkFee.js';
 import { isXChainDataOutput } from '@xchain-wallet/core/flows/psbtCarrierOutput.js';
 import { actionWarningIds, withoutCoveredWarnings } from '@xchain-wallet/core/flows/actionWarnings.js';
+import { isNativeFeeMandatory } from '../../registry/nativeFee.js';
 import { WATCH_ONLY_SIGNING_MESSAGE } from '@xchain-wallet/core/shared/addressSelection.js';
 import { ApprovalHeader } from './ApprovalHeader.jsx';
 import { formatNativeBaseUnits, tickerForDescriptor } from '../../registry/coinTicker.js';
@@ -198,9 +199,6 @@ export function SignApproval({ id, kind, payload, onReject }) {
         nativeTicker,
         settings,
     });
-    const approvalFeeText = requestedFee
-        ? formatApprovalFee(requestedFee, nativeTicker, formatNativeFee)
-        : null;
 
     const walletSigningTargets = useMemo(() => {
         if (!chainId) return [];
@@ -602,6 +600,30 @@ export function SignApproval({ id, kind, payload, onReject }) {
     const preflightSourceAddress = kind === 'signPsbt'
         ? psbtSourceAddress
         : previewBalances.fromAddress;
+    const [signActionNativeFeeSats, setSignActionNativeFeeSats] = useState(null);
+    useEffect(() => {
+        if (kind !== 'signAction' || !isNativeFeeMandatory(chainId)
+            || !preflightActionString || !preflightSourceAddress) {
+            setSignActionNativeFeeSats(null);
+            return undefined;
+        }
+        let cancelled = false;
+        requoteNativeFee({
+            chainId,
+            actionString: preflightActionString,
+            source: preflightSourceAddress,
+        }).then((quote) => {
+            if (cancelled) return;
+            const quoted = exactBaseUnits(quote?.requiredFeeSatsExact ?? quote?.requiredFeeSats);
+            const dust = exactBaseUnits(quote?.dustThresholdSats);
+            setSignActionNativeFeeSats(quoted === null
+                ? null
+                : (dust !== null && quoted > 0n && dust > quoted ? dust : quoted));
+        }).catch(() => {
+            if (!cancelled) setSignActionNativeFeeSats(null);
+        });
+        return () => { cancelled = true; };
+    }, [kind, chainId, preflightActionString, preflightSourceAddress]);
 
     // Run pre-flight for either a dApp action request or the readable action
     // decoded from a dApp PSBT. The latter now matches the in-wallet PSBT path.
@@ -1104,6 +1126,11 @@ export function SignApproval({ id, kind, payload, onReject }) {
     const exactPsbtFeeText = psbtFeeText
         ? `${psbtFeeText}${psbtFeeFiat ? ` (${psbtFeeFiat})` : ''}`
         : null;
+    const approvalFeeText = formatApprovalFee(
+        withNativeProtocolFee(requestedFee, signActionNativeFeeSats, descriptor),
+        nativeTicker,
+        formatNativeFee,
+    );
     const shownFeeText = kind === 'signPsbt' ? exactPsbtFeeText : approvalFeeText;
     const feeFactRows = shownFeeText ? [{
         key: 'fee-network',
@@ -1587,10 +1614,11 @@ function approvalFeeRequest(payload, descriptor) {
         }
     }
 
-    return { coinAmount, rateText };
+    return { coinAmount, rateText, baseUnits: exactBaseUnits(fee?.value) };
 }
 
 function formatApprovalFee(requestedFee, nativeTicker, formatNativeFee) {
+    if (!requestedFee) return null;
     if (requestedFee.coinAmount !== null && nativeTicker) {
         // The fee row reads like the in-wallet confirm's: "0.000015 BTC ($1.50)".
         const fiat = String(formatNativeFee(requestedFee.coinAmount) || '').replace(/^~/, '');
@@ -1599,6 +1627,20 @@ function formatApprovalFee(requestedFee, nativeTicker, formatNativeFee) {
     return t('extension.sign.feeSetBySite', {
         rate: requestedFee.rateText ? ` (${requestedFee.rateText})` : '',
     });
+}
+
+function exactBaseUnits(value) {
+    const raw = String(value ?? '').trim();
+    return /^\d+$/.test(raw) ? BigInt(raw) : null;
+}
+
+function withNativeProtocolFee(requestedFee, nativeFeeSats, descriptor) {
+    if (!requestedFee || nativeFeeSats === null) return requestedFee;
+    const networkFeeSats = requestedFee.baseUnits ?? 0n;
+    return {
+        ...requestedFee,
+        coinAmount: formatNativeBaseUnits(networkFeeSats + nativeFeeSats, descriptor),
+    };
 }
 
 function coSignUnreadableText() {

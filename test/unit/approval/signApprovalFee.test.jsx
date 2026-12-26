@@ -10,10 +10,14 @@
 
 import React from 'react';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 
 const feeFiat = vi.hoisted(() => ({
-    formatNativeFee: vi.fn((amount) => (amount === '0.000015' ? '~$1.50' : null)),
+    formatNativeFee: vi.fn((amount) => ({
+        '0.000015': '~$1.50',
+        '0.000035': '~$3.50',
+    }[amount] ?? null)),
+    requoteNativeFee: vi.fn(async () => null),
 }));
 
 vi.mock('../../../packages/core/src/shared/hooks/useFeeFiat.js', () => ({
@@ -32,12 +36,13 @@ vi.mock('../../../packages/core/src/shared/approval/index.js', () => ({
     }),
     getAddressesByChain: async () => ({
         'bitcoin-mainnet': [{ address: 'bc1qownaddressownaddress' }],
+        'litecoin-mainnet': [{ address: 'bc1qownaddressownaddress' }],
     }),
     getAddressBalances: async () => { throw new Error('preview not needed'); },
     getTokenInfo: async () => null,
     parsePsbt: async () => { throw new Error('not used by signAction'); },
     resolveApproval: vi.fn(async () => ({ approved: true })),
-    requoteNativeFee: vi.fn(async () => null),
+    requoteNativeFee: feeFiat.requoteNativeFee,
     preflight: vi.fn(async () => ({ verdict: 'pass', findings: [], unverified: [] })),
     describeAction: vi.fn(async ({ action }) => ({
         summary: action === 'SWEEP' ? 'Sweep this account.' : 'Send 1 BTC.',
@@ -53,17 +58,18 @@ const { SignApproval } = await import(
     '../../../packages/core/src/shared/approval/SignApproval.jsx'
 );
 
-function renderAction(action, requested) {
+function renderAction(action, requested, { chainId = 'bitcoin-mainnet', actionString } = {}) {
     render(
         <SignApproval
             id={`fee-${action}`}
             kind="signAction"
             payload={{
-                chainId: 'bitcoin-mainnet',
+                chainId,
                 action,
                 payload: {
                     from: { address: 'bc1qownaddressownaddress' },
                     requested,
+                    ...(actionString ? { actionString } : {}),
                 },
             }}
             onReject={() => {}}
@@ -76,6 +82,8 @@ afterAll(() => vi.unstubAllGlobals());
 afterEach(() => {
     cleanup();
     feeFiat.formatNativeFee.mockClear();
+    feeFiat.requoteNativeFee.mockReset();
+    feeFiat.requoteNativeFee.mockResolvedValue(null);
 });
 
 describe('SignApproval network fee summary', () => {
@@ -108,5 +116,23 @@ describe('SignApproval network fee summary', () => {
         await screen.findByText('Send 1 BTC.');
         expect(screen.getByTestId('confirm-fee-network')).toHaveTextContent('Set by the site');
         expect(screen.getByTestId('confirm-fee-network')).not.toHaveTextContent('sat/vB');
+    });
+
+    it('includes the mandatory native protocol fee in the existing fee amount', async () => {
+        feeFiat.requoteNativeFee.mockResolvedValue({ requiredFeeSats: 2000 });
+        renderAction('SEND', { fee: 1500 }, {
+            chainId: 'litecoin-mainnet',
+            actionString: 'SEND|0|JDOG|1|destination',
+        });
+
+        await screen.findByText('Send 1 BTC.');
+        await waitFor(() => expect(screen.getByTestId('confirm-fee-network'))
+            .toHaveTextContent('0.000035 LTC ($3.50)'));
+        expect(screen.getAllByTestId('confirm-fee-network')).toHaveLength(1);
+        expect(feeFiat.requoteNativeFee).toHaveBeenCalledWith({
+            chainId: 'litecoin-mainnet',
+            actionString: 'SEND|0|JDOG|1|destination',
+            source: 'bc1qownaddressownaddress',
+        });
     });
 });

@@ -44,6 +44,7 @@ import {
     CHAIN_GATED_ACTIONS,
     assertActionAllowedOnChain,
 } from '../../../core/src/registry/actions.js';
+import { isNativeFeeMandatory } from '../../../core/src/registry/nativeFee.js';
 import { createSignPasswordCache } from './signPasswordCache.js';
 import { LOGIN_PROOF_LIMIT, selectLoginAddresses } from './loginAddressSet.js';
 import { buildLoginResult } from './loginResult.js';
@@ -1340,9 +1341,13 @@ async function executeSignAction(req, deps, ctx) {
     const onBroadcastFailure = typeof enqueueOnBroadcastFailure === 'function'
         ? enqueueOnBroadcastFailure(walletId)
         : undefined;
+    const nativeFeeOpts = isNativeFeeMandatory(req.chainId)
+        ? { payFeeInNativeCoin: true }
+        : {};
     if (legacyTransfer && actionName === 'SEND') {
         const submitted = await sendToken({
             ...pickFlowParams(actionName, params),
+            ...nativeFeeOpts,
             from: fromSource,
             to: prepared.toAddress,
             tick: prepared.sendTick,
@@ -1367,6 +1372,7 @@ async function executeSignAction(req, deps, ctx) {
         // the source by category flags, so forwarding one would widen intent.
         const submitted = await sweepToken({
             ...pickFlowParams(actionName, params),
+            ...nativeFeeOpts,
             from: fromSource,
             to: prepared.toAddress,
             vault: deps.vault,
@@ -1385,6 +1391,7 @@ async function executeSignAction(req, deps, ctx) {
         return finish(submitted);
     }
     const advancedOptions = {
+        ...nativeFeeOpts,
         from: fromSource,
         action: actionName,
         params: prepared.params,
