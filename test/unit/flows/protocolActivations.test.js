@@ -63,11 +63,14 @@ describe('wallet signed-policy activation gates', () => {
         }
     });
 
-    it('keeps mainnet cross-chain closure heights beside the contract gas limit', () => {
+    it('keeps public-network cross-chain closure heights beside the contract gas limit', () => {
         expect(CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS).toEqual({
             'bitcoin-mainnet': 982_200,
             'litecoin-mainnet': 3_238_700,
             'dogecoin-mainnet': 6_519_700,
+            'bitcoin-testnet': 168_720,
+            'litecoin-testnet': 5_175_540,
+            'dogecoin-testnet': 68_215_100,
         });
         for (const [chainId, start] of Object.entries(CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS)) {
             expect(contractCallGasLimitAtHeight(chainId, start - 1)).toBe(LEGACY_CONTRACT_CALL_GAS_LIMIT);
@@ -75,6 +78,8 @@ describe('wallet signed-policy activation gates', () => {
         }
         expect(contractCallGasLimitAtHeight('unknown', Number.MAX_SAFE_INTEGER))
             .toBe(LEGACY_CONTRACT_CALL_GAS_LIMIT);
+        expect(walletSignedPolicyScheduledHeight('bitcoin-regtest', CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS))
+            .toBeNull();
     });
 
     it.each(gates.flatMap(([gate, heights]) => WALLET_POLICY_ACTIVATION_CASES.map(

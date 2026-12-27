@@ -119,9 +119,9 @@ export const WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS = Object.freeze({
     regtest: 0,
 });
 
-// Contract capacity and the mainnet cross-chain offer closure use the same
-// activation schedule. The aliases below let consumers name the rule they are
-// applying without copying a height into another file.
+// Contract capacity and the public-network cross-chain offer closure use the
+// same per-chain activation heights. Contract capacity starts at genesis on
+// regtest, while new cross-chain offers remain available there.
 export const CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS = WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS;
 export const CONTRACT_CALL_GAS_LIMIT = 250_000;
 export const LEGACY_CONTRACT_CALL_GAS_LIMIT = 1_000_000;
@@ -130,6 +130,9 @@ export const CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS = Object.freeze({
     'bitcoin-mainnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['bitcoin-mainnet'],
     'litecoin-mainnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['litecoin-mainnet'],
     'dogecoin-mainnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['dogecoin-mainnet'],
+    'bitcoin-testnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['bitcoin-testnet'],
+    'litecoin-testnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['litecoin-testnet'],
+    'dogecoin-testnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['dogecoin-testnet'],
 });
 
 /** The contract-call ceiling at a known height. Unknown and pre-train heights

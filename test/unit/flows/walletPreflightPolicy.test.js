@@ -37,7 +37,7 @@ function crossOrder(params = {}) {
 }
 
 describe('wallet pre-flight policy', () => {
-    it('adds the overridable plain cross-chain notice at each mainnet start height', async () => {
+    it('adds the overridable plain cross-chain notice at each public-network start height', async () => {
         for (const [chainId, start] of Object.entries(CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS)) {
             const at = await applyWalletPreflightPolicy({
                 sdk, chainId, actionString: crossOrder(), report: report(start),
@@ -92,12 +92,12 @@ describe('wallet pre-flight policy', () => {
         }));
     });
 
-    it('does not flag same-chain creates, cancels, testnet, or pre-start actions', async () => {
+    it('does not flag same-chain creates, cancels, regtest, or pre-start actions', async () => {
         const start = CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS['bitcoin-mainnet'];
         const cases = [
             ['bitcoin-mainnet', crossOrder({ GET_COIN: 'BTC' }), start],
             ['bitcoin-mainnet', 'ORDER|1|123', start],
-            ['bitcoin-testnet', crossOrder(), Number.MAX_SAFE_INTEGER],
+            ['bitcoin-regtest', crossOrder(), Number.MAX_SAFE_INTEGER],
             ['bitcoin-mainnet', crossOrder(), start - 1],
         ];
         for (const [chainId, actionString, stateHeight] of cases) {
