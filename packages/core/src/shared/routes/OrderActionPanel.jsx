@@ -16,18 +16,23 @@
 // routes (OrderActionForms.jsx) and the Order detail page's in-place
 // fallback both render it.
 
+import { useMemo } from 'react';
 import { Icon } from '@xchain-wallet/core/ui';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/actionWarnings.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/screens/g05.js';
 import '../../i18n/locales/en/screens/g10c.js';
 import '../../i18n/locales/en/screens/pinned19.js';
 import { deriveStatus, extractRows, fillStateOf, sideAmountText } from '../utils/orderView.js';
+import { readCancelWaitsForPayments } from '../utils/orderPayments.js';
 import { TradeOwnerActionForm } from './TradeOwnerActionForm.jsx';
 
 const isCanonicalActionIndex = (value, { allowZero = false } = {}) => (
     allowZero ? /^(?:0|[1-9]\d*)$/ : /^[1-9]\d*$/
 ).test(String(value ?? '').trim());
+
+const refreshFailed = () => t('screen.OrderActionPanel.refreshOrderError', {}, "Couldn't refresh this order. Try again.");
 
 /** @type {import('./TradeOwnerActionForm.jsx').TradeOwnerActionKind} */
 export const ORDER_KIND = {
@@ -79,16 +84,17 @@ export const ORDER_KIND = {
         }
         return null;
     },
-    // Both reads are fresh, so they never return the page's own answer.
-    async recheck({ messaging, item, owner, actionIndex }) {
+    // Every read is fresh, so none returns the page's own answer.
+    async recheck({ messaging, isCancel, item, owner, actionIndex }) {
         const { chainId } = item;
+        let { fill } = item;
         let freshCancelledKeys = item.cancelledKeys || new Set();
         if (typeof messaging?.getOrderCancelsForAddress === 'function') {
             let response;
             try {
                 response = await messaging.getOrderCancelsForAddress({ chainId, address: owner.address, fresh: true });
             } catch {
-                return t('screen.OrderActionPanel.refreshOrderError', {}, "Couldn't refresh this order. Try again.");
+                return refreshFailed();
             }
             freshCancelledKeys = new Set();
             for (const cancel of extractRows(response)) {
@@ -102,16 +108,24 @@ export const ORDER_KIND = {
             try {
                 freshDetail = await messaging.getOrderDetail({ chainId, actionIndex, fresh: true });
             } catch {
-                return t('screen.OrderActionPanel.refreshOrderError', {}, "Couldn't refresh this order. Try again.");
+                return refreshFailed();
             }
             const freshFill = fillStateOf(freshDetail);
             if (freshFill) {
+                fill = freshFill;
                 const status = deriveStatus({ ...item, fill: freshFill }, freshCancelledKeys, Math.floor(Date.now() / 1000));
                 if (status !== 'open') return t('screen.OrderActionPanel.orderNotOpenError', undefined, "This order isn't open. Refresh My orders and try again.");
             }
         }
         if (freshCancelledKeys.has(item.key)) return t('screen.OrderActionPanel.orderNotOpenError', undefined, "This order isn't open. Refresh My orders and try again.");
-        return null;
+        if (!isCancel) return null;
+        try {
+            return await readCancelWaitsForPayments(messaging, { ...item, fill })
+                ? t('screen.OrderActionPanel.cancelWaits', {}, 'You can cancel once the open payments are settled.')
+                : null;
+        } catch {
+            return refreshFailed();
+        }
     },
     // cancelOrder takes the memo as `memo`, editOrder as params.MEMO; a blank
     // memo adds neither, so the request is what it was before the Memo field.
@@ -136,10 +150,19 @@ export const ORDER_KIND = {
  * @param {string} props.variant
  * @param {string} props.walletId
  * @param {any} props.messaging
+ * @param {boolean} [props.paymentsOwed]   a payment of the order is, or may be, still owed
  * @param {() => void} props.onDone
  * @param {() => void} [props.onCancelBroadcast]
  * @param {() => void} props.onBack
  */
-export function OrderActionPanel(props) {
-    return <TradeOwnerActionForm kind={ORDER_KIND} {...props} />;
+export function OrderActionPanel({ paymentsOwed = false, ...props }) {
+    // The result names no moment while a payment is open.
+    const kind = useMemo(() => (paymentsOwed ? {
+        ...ORDER_KIND,
+        resultCopy: {
+            ...ORDER_KIND.resultCopy,
+            cancel: t('actionWarnings.orderCancel.closes', {}, 'Any escrowed side returns to you.'),
+        },
+    } : ORDER_KIND), [paymentsOwed]);
+    return <TradeOwnerActionForm kind={kind} {...props} />;
 }

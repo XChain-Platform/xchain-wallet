@@ -4,6 +4,7 @@
 const messages = {
     "screen.OrderDetail.autoPayOff": "Pagamento automático desativado (somente notificação)",
     "screen.OrderDetail.autoPayOn": "Pagamento automático ativado",
+    "screen.OrderDetail.missedPayment": "Um comprador não pagou a tempo. Cancele esta ordem e depois crie uma nova com o que resta.",
     "screen.OrderDetail.openMarket": "Abrir o mercado de {base} / {quote}",
     "screen.OrderDetail.openMarketDesc": "Ver o livro de ofertas e negociar",
     "screen.OrderDetail.orderActions": "Ações da ordem",

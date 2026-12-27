@@ -54,7 +54,7 @@ function orderRow(actionIndex, extra = {}) {
 function hydrated(actionIndex, status = 'open', giveRemaining = '500', extra = {}) {
     return {
         ...orderRow(actionIndex, extra),
-        state: { status, give_remaining: giveRemaining, expiration: String(extra.expiration ?? FUTURE), expiry_status: status === 'expired' ? 'expired' : 'open' },
+        state: { status, give_remaining: giveRemaining, get_remaining: giveRemaining, expiration: String(extra.expiration ?? FUTURE), expiry_status: status === 'expired' ? 'expired' : 'open' },
     };
 }
 

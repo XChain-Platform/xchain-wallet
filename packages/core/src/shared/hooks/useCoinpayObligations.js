@@ -27,7 +27,9 @@ import {
 import { isDemoWallet } from '../../flows/demoMode.js';
 import { useMessaging } from '../useMessaging.js';
 import { startVisibleInterval } from '../utils/visibleInterval.js';
-import { classifyObligation, extractObligationRows, isPendingForPayer } from '../../market/obligationStatus.js';
+import {
+    classifyObligation, extractObligationRows, isPendingForPayer, paymentStatesOf,
+} from '../../market/obligationStatus.js';
 import { NOTIFICATIONS_CHANGED_EVENT } from '../alertInbox.js';
 
 // Home and the app shell mount this hook, so the error-copy tables load only
@@ -128,6 +130,14 @@ function sharedCoinpayRead({ messaging, walletId, accountId, pollMs, force = fal
  */
 
 /**
+ * What became of every payment an address owes or is owed, by match. Only an
+ * address whose rows were read whole has an entry.
+ *
+ * @typedef {Record<string, ReturnType<typeof paymentStatesOf>>} PaymentsByAddress
+ */
+export const paymentsKey = (chainId, address) => `${chainId}:${address}`;
+
+/**
  * Pure scan, exported separately so the filter/normalization logic is
  * unit-testable with a mocked messaging layer (no React).
  *
@@ -135,7 +145,7 @@ function sharedCoinpayRead({ messaging, walletId, accountId, pollMs, force = fal
  * the whole queue), matching the CoinpayForm scan it mirrors.
  *
  * @param {{ messaging: any, walletId: string, accountId?: string }} params
- * @returns {Promise<{ obligations: PendingObligation[], incomplete: boolean }>}
+ * @returns {Promise<{ obligations: PendingObligation[], incomplete: boolean, payments?: PaymentsByAddress }>}
  */
 export async function scanCoinpayObligations({ messaging, walletId, accountId }) {
     if (typeof messaging?.getCoinpayObligationsForAddress !== 'function'
@@ -190,6 +200,8 @@ export async function scanCoinpayObligations({ messaging, walletId, accountId })
     return {
         obligations: found,
         incomplete: results.some((result) => !result.failed && result.truncated),
+        payments: Object.fromEntries(results.filter((r) => !r.failed && !r.truncated)
+            .map((r) => [paymentsKey(r.chainId, r.address), paymentStatesOf(r.rows, r.address)])),
     };
 }
 
@@ -213,7 +225,7 @@ function sortKey(expiration) {
  *        `offline` holds the scan: no reads start while the network is
  *        unreachable, rows already found stay, and the scan runs again by
  *        itself when `offline` clears.
- * @returns {{ obligations: PendingObligation[], incomplete: boolean, scanning: boolean, error: string | null, refresh: () => void, payableCount: number }}
+ * @returns {{ obligations: PendingObligation[], payments: PaymentsByAddress | null, incomplete: boolean, scanning: boolean, error: string | null, refresh: () => void, payableCount: number }}
  */
 export function useCoinpayObligations(walletId, accountId, opts = {}) {
     const pollMs = opts.pollMs ?? DEFAULT_POLL_MS;
@@ -221,6 +233,8 @@ export function useCoinpayObligations(walletId, accountId, opts = {}) {
     const identity = `${walletId || ''}::${accountId || ''}`;
     const { messaging } = useMessaging();
     const [obligations, setObligations] = useState(/** @type {PendingObligation[]} */ ([]));
+    // Null until a scan has answered.
+    const [payments, setPayments] = useState(/** @type {PaymentsByAddress | null} */ (null));
     const [incomplete, setIncomplete] = useState(false);
     const [scanning, setScanning] = useState(false);
     const [error, setError] = useState(/** @type {string | null} */ (null));
@@ -237,6 +251,7 @@ export function useCoinpayObligations(walletId, accountId, opts = {}) {
         if (identityRef.current !== identity) {
             identityRef.current = identity;
             setObligations([]);
+            setPayments(null);
             setIncomplete(false);
             setError(null);
         }
@@ -244,6 +259,7 @@ export function useCoinpayObligations(walletId, accountId, opts = {}) {
         // wallet's fabricated addresses must not spam the explorer.
         if (!walletId || isDemoWallet(walletId)) {
             setObligations([]);
+            setPayments(null);
             setIncomplete(false);
             setScanning(false);
             runRef.current = null;
@@ -269,6 +285,7 @@ export function useCoinpayObligations(walletId, accountId, opts = {}) {
                 .then((found) => {
                     if (!cancelled && found) {
                         setObligations(found.obligations);
+                        setPayments(found.payments ?? null);
                         setIncomplete(found.incomplete);
                         setError(null);
                     }
@@ -304,6 +321,7 @@ export function useCoinpayObligations(walletId, accountId, opts = {}) {
     }, [walletId, accountId, identity, messaging, pollMs, offline]);
 
     const visibleObligations = identityRef.current === identity ? obligations : [];
+    const visiblePayments = identityRef.current === identity ? payments : null;
     const visibleIncomplete = identityRef.current === identity ? incomplete : false;
     const visibleError = identityRef.current === identity ? error : null;
     const payableCount = visibleObligations.filter(
@@ -312,6 +330,7 @@ export function useCoinpayObligations(walletId, accountId, opts = {}) {
 
     return {
         obligations: visibleObligations,
+        payments: visiblePayments,
         incomplete: visibleIncomplete,
         scanning,
         error: visibleError,

@@ -11,6 +11,7 @@
 const messages = {
     'screen.OrderDetail.autoPayOff': 'الدفع التلقائي متوقف (الإشعار فقط)',
     'screen.OrderDetail.autoPayOn': 'الدفع التلقائي مفعّل',
+    'screen.OrderDetail.missedPayment': 'لم يدفع أحد المشترين في الوقت المحدد. ألغِ هذا الطلب، ثم أنشئ طلبًا جديدًا بما تبقّى.',
     'screen.OrderDetail.openMarket': 'افتح سوق {base} / {quote}',
     'screen.OrderDetail.openMarketDesc': 'اعرض سجل الطلبات وتداول',
     'screen.OrderDetail.orderActions': 'إجراءات الطلب',

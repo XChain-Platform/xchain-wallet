@@ -72,6 +72,7 @@ const messages = {
     "screen.OrderActionPanel.allowListHelp": "Somente os endereços desta lista podem corresponder à ordem. Escolha uma lista sua; um campo que você não alterar manterá a lista atual.",
     "screen.OrderActionPanel.blockListHelp": "Os endereços desta lista não podem corresponder à ordem. Escolha uma lista sua; um campo que você não alterar manterá a lista atual.",
     "screen.OrderActionPanel.cancelResultCopy": "A ordem será fechada e qualquer valor em garantia voltará para você após a confirmação do cancelamento.",
+    "screen.OrderActionPanel.cancelWaits": "Você pode cancelar assim que os pagamentos em aberto forem resolvidos.",
     "screen.OrderActionPanel.editResultCopy": "A atualização da ordem entrará em vigor após a confirmação.",
     "screen.OrderActionPanel.orderCancel": "cancelamento da ordem",
     "screen.OrderActionPanel.orderEdit": "edição da ordem",

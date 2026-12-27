@@ -79,6 +79,7 @@ const messages = {
     'screen.OrderActionPanel.allowListHelp': '只有此列表中的地址可以匹配该订单。请选择您拥有的列表；未更改的字段会保留当前列表。',
     'screen.OrderActionPanel.blockListHelp': '此列表中的地址无法匹配该订单。请选择您拥有的列表；未更改的字段会保留当前列表。',
     'screen.OrderActionPanel.cancelResultCopy': '取消交易确认后，订单将关闭，所有托管资金都会退还给您。',
+    'screen.OrderActionPanel.cancelWaits': '待处理的付款全部处理完毕后即可取消。',
     'screen.OrderActionPanel.editResultCopy': '订单更新将在交易确认后生效。',
     'screen.OrderActionPanel.orderCancel': '订单取消',
     'screen.OrderActionPanel.orderEdit': '订单编辑',

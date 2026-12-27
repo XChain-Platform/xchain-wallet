@@ -97,9 +97,9 @@ function deferred() {
     return { promise, resolve };
 }
 
-function mountPanel(rows = [orderRow()], overrides = {}) {
+function mountPanel(rows = [orderRow()], overrides = {}, market = {}) {
     const messaging = {
-        getAddressesByChain: vi.fn().mockResolvedValue({ 'bitcoin-mainnet': [OWNER] }),
+        getAddressesByChain: vi.fn().mockResolvedValue({ [market.chainId || 'bitcoin-mainnet']: [OWNER] }),
         getMarketOrders: vi.fn().mockResolvedValue(rows),
         getSettings: vi.fn().mockResolvedValue({ walletMode: 'full' }),
         cancelOrder: vi.fn(),
@@ -113,6 +113,7 @@ function mountPanel(rows = [orderRow()], overrides = {}) {
                 chainId="bitcoin-mainnet"
                 tick1="XCP"
                 tick2="PEPE"
+                {...market}
             />
         </MessagingProvider>,
     );
@@ -278,6 +279,70 @@ describe('OpenOrdersPanel cancellation confirmation', () => {
 
         expect(screen.getByText('9.00000000')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    });
+
+    const coinOrder = (get) => ({
+        action_index: 17, source: OWNER.address, get_address: OWNER.address, status: 'valid',
+        give_tick: 'PEPE', give_amount: '10', get_tick: null, get_coin: 'BTC', get_amount: '10',
+        state: { status: 'open', give_remaining: '7', get_remaining: get },
+    });
+    const COIN_MARKET = { tick1: 'PEPE', tick2: 'BTC' };
+    const payment = (coinpay_status) => ({ data: [{ action_index: '90', payer_address: 'buyer', payee_address: OWNER.address, coinpay_status }], total: 1 });
+    it.each([
+        ['stops while a payment of the order is owed and nothing more can match', '-2', 'pending_coinpay', true],
+        ['goes on once that payment was missed', '-2', 'expired', false],
+        ['goes on while the order can still match', '3', 'pending_coinpay', false],
+    ])('%s', async (_name, get, status, waits) => {
+        const messaging = mountPanel(undefined, {
+            getOrderDetail: vi.fn().mockResolvedValue(coinOrder(get)),
+            getCoinpayObligationsForAddress: vi.fn().mockResolvedValue(payment(status)),
+            getOrderLifecycle: vi.fn().mockResolvedValue({ data: [{ action_index: '90', give_action_index: '3', get_action_index: '17', status: 'pending_coinpay' }], total: 1 }),
+        }, COIN_MARKET);
+        fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel Order' })); });
+        await waitFor(() => (waits
+            ? expect(screen.getByText('You can cancel once the open payments are settled.')).toBeTruthy()
+            : expect(lane.run).toHaveBeenCalledTimes(1)));
+        if (waits) expect(lane.run).not.toHaveBeenCalled();
+        expect(messaging.getOrderDetail).toHaveBeenCalledTimes(1);
+        expect(messaging.getCoinpayObligationsForAddress).toHaveBeenCalledTimes(get === '3' ? 0 : 1);
+        expect(messaging.getOrderLifecycle).toHaveBeenCalledTimes(get === '3' ? 0 : 1);
+    });
+
+    const READS = ['getOrderDetail', 'getCoinpayObligationsForAddress', 'getOrderLifecycle'];
+    const owing = () => ({
+        getOrderDetail: vi.fn().mockResolvedValue(coinOrder('-2')),
+        getCoinpayObligationsForAddress: vi.fn().mockResolvedValue(payment('pending_coinpay')),
+        getOrderLifecycle: vi.fn().mockResolvedValue({ data: [], total: 0 }),
+    });
+    const submitCancel = async () => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel Order' })); });
+    };
+
+    it('adds no read before a cancel on a market between tokens', async () => {
+        const messaging = mountPanel(undefined, owing());
+        await submitCancel();
+        await waitFor(() => expect(lane.run).toHaveBeenCalledTimes(1));
+        expect(READS.map((name) => messaging[name].mock.calls.length)).toEqual([0, 0, 0]);
+    });
+
+    it.each([
+        ['the coin first', { tick1: 'BTC', tick2: 'PEPE' }],
+        ['a network not known here', { chainId: 'other-mainnet' }],
+    ])('reads the order before a cancel on a market with %s', async (_name, market) => {
+        const messaging = mountPanel(undefined, owing(), market);
+        await submitCancel();
+        expect(messaging.getOrderDetail).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(READS)('says the order could not be refreshed and signs nothing when %s fails', async (name) => {
+        mountPanel(undefined, { ...owing(), [name]: vi.fn().mockRejectedValue(new Error('offline')) }, COIN_MARKET);
+        await submitCancel();
+        expect(await screen.findByText("Couldn't refresh this order. Try again.")).toBeTruthy();
+        expect(screen.queryByText(/Something went wrong/)).toBeNull();
+        expect(lane.run).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Cancel Order' })).toBeEnabled();
     });
 
     it('composes through the owner-action lane and replaces the panel while confirming', async () => {

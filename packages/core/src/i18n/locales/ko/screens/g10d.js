@@ -11,6 +11,7 @@
 const messages = {
     "screen.OrderDetail.autoPayOff": "자동 결제 꺼짐(알림만)",
     "screen.OrderDetail.autoPayOn": "자동 결제 켜짐",
+    "screen.OrderDetail.missedPayment": "구매자가 제때 결제하지 않았습니다. 이 주문을 취소한 다음 남은 수량으로 새 주문을 내세요.",
     "screen.OrderDetail.openMarket": "{base} / {quote} 마켓 열기",
     "screen.OrderDetail.openMarketDesc": "주문장을 보고 거래하기",
     "screen.OrderDetail.orderActions": "주문 작업",

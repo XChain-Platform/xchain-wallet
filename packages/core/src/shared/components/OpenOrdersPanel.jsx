@@ -22,6 +22,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, AddressText, StatusMessage, Switch } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
+import { isNativeTick, nativeTickKey } from '../../registry/coinTicker.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { useBalancesHidden } from '../hooks/useBalancesHidden.js';
@@ -42,6 +43,8 @@ import {
 } from '../utils/amountFormat.js';
 import { historyTimestamp, normalizeMarketHistoryRowExact } from '../../market/history_rows.js';
 import { rowMatchesQuery } from '../utils/marketRowSearch.js';
+import { fillStateOf } from '../utils/orderView.js';
+import { readCancelWaitsForPayments } from '../utils/orderPayments.js';
 import { useReportLoadFailure } from './pageLoadFailures.jsx';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/actionDetail.js';
@@ -50,6 +53,7 @@ import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/market.js';
 import '../../i18n/locales/en/screens/g01c.js';
 import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/g10c.js';
 
 // 30 s: BTC blocks are 10 min apart, so orders change at most once per block.
 const POLL_INTERVAL_MS = 30_000;
@@ -317,6 +321,16 @@ export function OpenOrdersPanel({ walletId, chainId, tick1, tick2, status, query
         const panelVersion = panelVersionRef.current;
         const orderActionIndex = String(confirmOrder.action_index);
         try {
+            // The list row carries no payment figures, so on a market against the coin a
+            // cancel reads its order fresh first. A trade between tokens has no payments.
+            if (tradesCoin(chainId, tick1, tick2) && typeof messaging.getOrderDetail === 'function') {
+                const stop = await readCancelStop(messaging, { chainId, owner: confirmOwner, actionIndex: orderActionIndex });
+                if (!mountedRef.current || panelVersion !== panelVersionRef.current) return;
+                if (stop) {
+                    setSubmitError(stop);
+                    return;
+                }
+            }
             const result = await cancelLane.run({
                 actionData: {
                     action: 'ORDER',
@@ -602,6 +616,26 @@ export function OpenOrdersPanel({ walletId, chainId, tick1, tick2, status, query
             ) : null}
         </section>
     );
+}
+
+// A network whose coin is not known counts as trading it.
+function tradesCoin(chainId, tick1, tick2) {
+    const descriptor = chainRegistry.get(chainId);
+    return !nativeTickKey(descriptor) || isNativeTick(tick1, descriptor) || isNativeTick(tick2, descriptor);
+}
+
+// Why a cancel can't go ahead yet, as the sentence to show, or null when it can.
+async function readCancelStop(messaging, { chainId, owner, actionIndex }) {
+    try {
+        const detail = await messaging.getOrderDetail({ chainId, actionIndex, fresh: true });
+        const row = [detail?.data ?? detail].flat()[0];
+        const waits = Boolean(row?.state) && await readCancelWaitsForPayments(messaging, {
+            chainId, owner, row: { ...row, action_index: actionIndex }, fill: fillStateOf(row),
+        });
+        return waits ? t('screen.OrderActionPanel.cancelWaits', {}, 'You can cancel once the open payments are settled.') : null;
+    } catch {
+        return t('screen.OrderActionPanel.refreshOrderError', {}, "Couldn't refresh this order. Try again.");
+    }
 }
 
 function summarizeOrder(o, tick1, tick2) {
