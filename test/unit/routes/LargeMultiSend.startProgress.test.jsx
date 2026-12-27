@@ -71,8 +71,8 @@ async function confirmHeldStart() {
     fireEvent.change(file, {
         target: { files: [new File([`${ALICE},1\n${BOB},2`], 'list.csv', { type: 'text/csv' })] },
     });
-    await screen.findByText('Recipients in this file');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled());
+    await screen.findByText('View people');
+    await screen.findByText('Transactions');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Send' }));

@@ -120,6 +120,8 @@ const russianPluralCategoryKeys = new Set([
     'screen.OracleRecordHero.identitySince',
     'screen.LargeMultiSend.pausedCheck',
     'screen.LargeMultiSend.recorded',
+    'screen.LargeMultiSend.sendManyTokens',
+    'screen.LargeMultiSend.sendOneToken',
     'screen.LargeMultiSend.transaction.sendPeople',
     'screen.LargeMultiSend.waitingForRecords',
     'screen.Settings.accountCountActive',

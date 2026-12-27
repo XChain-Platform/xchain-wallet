@@ -71,6 +71,10 @@ function host({
             jobId === 'job-new' ? startStatus : statuses[jobId],
         )),
         largeMultiSendResume: vi.fn().mockResolvedValue({ jobId: 'job-old' }),
+        estimateFee: vi.fn().mockResolvedValue({
+            low: { rate: 1 }, normal: { rate: 1 }, fast: { rate: 1 },
+        }),
+        getSettings: vi.fn().mockResolvedValue({}),
     };
     return messaging;
 }
@@ -80,6 +84,7 @@ function mount(messaging, {
     chainId = CHAIN,
     from = FROM,
     nativeTick = 'BTC',
+    onBack = () => {},
 } = {}) {
     render(
         <MessagingProvider shell="web" messaging={messaging}>
@@ -90,19 +95,23 @@ function mount(messaging, {
                 balances={balances}
                 divisibilityByTick={{ [nativeTick]: 8, XCHAIN: 8 }}
                 nativeTick={nativeTick}
-                onBack={() => {}}
+                onBack={onBack}
             />
         </MessagingProvider>,
     );
 }
 
-async function uploadCsv(text, name = 'recipients.csv') {
+async function chooseCsv(text, name = 'recipients.csv') {
     const input = await screen.findByLabelText('Large send CSV file');
     await waitFor(() => expect(input).toBeEnabled());
     fireEvent.change(input, {
         target: { files: [new File([text], name, { type: 'text/csv' })] },
     });
-    await screen.findByText('Recipients in this file');
+}
+
+async function uploadCsv(text, name = 'recipients.csv') {
+    await chooseCsv(text, name);
+    await screen.findByTestId('confirm-sentence');
 }
 
 afterEach(() => {
@@ -124,16 +133,18 @@ describe('LargeMultiSend upload and review', () => {
             'not-an-address,3',
         ].join('\n'));
 
-        expect(screen.getByText('Address is invalid.')).toBeInTheDocument();
-        const invalid = screen.getByText('Invalid rows').parentElement;
-        const duplicates = screen.getByText('Duplicate groups').parentElement;
-        expect(invalid).toHaveTextContent('1');
-        expect(duplicates).toHaveTextContent('1');
-        expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+        expect(screen.getByText('Line 3: This isn’t a valid address')).toBeInTheDocument();
+        expect(screen.getByText('1 line in your file can’t be paid')).toBeInTheDocument();
+        expect(screen.getByText('1 person is listed more than once')).toBeInTheDocument();
+        expect(screen.getByText('Send 3 BTC to 1 person')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'Merge Duplicates' }));
 
-        expect(screen.getByText('Duplicate groups').parentElement).toHaveTextContent('0');
+        expect(screen.queryByText('1 person is listed more than once')).not.toBeInTheDocument();
+        expect(screen.getByText('Send 3 BTC to 1 person')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Merge Duplicates' })).not.toBeInTheDocument();
     });
 
@@ -141,8 +152,26 @@ describe('LargeMultiSend upload and review', () => {
         mount(host(), { balances: { BTC: '1' } });
         await uploadCsv(`${ALICE},2`);
 
-        expect(screen.getByText('2 of 1 available')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+        expect(screen.getByText(
+            'Not enough BTC for this send and its fees. Needed: 2.00002 BTC. Available: 1 BTC.',
+        )).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('counts only the people and totals whose token balance can pay them', async () => {
+        mount(host(), { balances: { BTC: '10', XCHAIN: '1' } });
+        await uploadCsv(`${ALICE},XCHAIN,2\n${BOB},BTC,3`);
+
+        expect(screen.getByText('Not enough XCHAIN. Needed: 2 XCHAIN. Available: 1 XCHAIN.'))
+            .toBeInTheDocument();
+        expect(await screen.findByText('Send 3 BTC to 1 person')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('View people'));
+        const list = screen.getByRole('list', { name: 'People' });
+        expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+        expect(within(list).getByLabelText(BOB)).toBeInTheDocument();
+        expect(within(list).queryByLabelText(ALICE)).not.toBeInTheDocument();
     });
 
     it.each([
@@ -153,10 +182,12 @@ describe('LargeMultiSend upload and review', () => {
         mount(messaging, { balances: { XCHAIN: '10', BTC: balance } });
         await uploadCsv(`${ALICE},2`);
 
-        expect(await screen.findByText('0.00001 BTC')).toBeInTheDocument();
+        expect(await screen.findByText('0.00001')).toBeInTheDocument();
         const button = screen.getByRole('button', { name: 'Continue' });
-        if (enabled) expect(button).toBeEnabled();
-        else expect(button).toBeDisabled();
+        expect(button).toBeEnabled();
+        fireEvent.click(button);
+        if (enabled) expect(await screen.findByRole('dialog')).toBeInTheDocument();
+        else expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('keeps Continue disabled when the estimate does not say how much coin is needed', async () => {
@@ -165,8 +196,14 @@ describe('LargeMultiSend upload and review', () => {
         });
         await uploadCsv(`${ALICE},2`);
 
-        expect(await screen.findByText('0.00001 BTC')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+        expect(await screen.findByText('0.00001')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+        expect(screen.getByText('The estimate couldn’t be loaded. Try again.'))
+            .toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(screen.getByText('The estimate is still loading. Wait for it before continuing.'))
+            .toBeInTheDocument();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('warns about the same unfinished list from another sending address and opens it', async () => {
@@ -211,6 +248,195 @@ describe('LargeMultiSend upload and review', () => {
             jobId: 'job-from-another-address',
         });
     });
+
+    it('counts distinct people, shows payable token totals, and pluralizes one transaction', async () => {
+        mount(host({ estimate: { transactions: 1, fee: 1_000, coinNeeded: 2_000 } }), {
+            balances: { BTC: '100', XCHAIN: '100' },
+        });
+        await uploadCsv([
+            `${ALICE},XCHAIN,1`,
+            `${ALICE},XCHAIN,2`,
+            `${ALICE},BTC,3`,
+            `${BOB},XCHAIN,4`,
+        ].join('\n'));
+
+        expect(await screen.findByText('Send 2 tokens to 2 people')).toBeInTheDocument();
+        const facts = screen.getByTestId('confirm-facts');
+        expect(within(facts).getByText('Transaction').nextElementSibling).toHaveTextContent('1');
+        expect(within(facts).getByText('XCHAIN').nextElementSibling).toHaveTextContent('7');
+        expect(within(facts).getByText('BTC').nextElementSibling).toHaveTextContent('3');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Merge Duplicates' }));
+        expect(screen.getByText('Send 2 tokens to 2 people')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('View people'));
+        const list = screen.getByRole('list', { name: 'People' });
+        expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+        expect(within(list).getByText('3 XCHAIN')).toBeInTheDocument();
+        expect(within(list).getByText('3 BTC')).toBeInTheDocument();
+    });
+
+    it('lists only the first ten mistakes, reports the remainder, and blocks an enabled Continue', async () => {
+        const bad = Array.from({ length: 35 }, (_, index) => `not-an-address-${index},1`);
+        mount(host());
+        await uploadCsv([`${ALICE},1`, `${ALICE},2`, ...bad].join('\n'));
+
+        expect(screen.getByText('35 lines in your file can’t be paid')).toBeInTheDocument();
+        expect(screen.getByText('Line 12: This isn’t a valid address')).toBeInTheDocument();
+        expect(screen.getByText('and 25 more')).toBeInTheDocument();
+        expect(screen.queryByText('Line 13: This isn’t a valid address')).not.toBeInTheDocument();
+        expect(screen.getByText('1 person is listed more than once')).toBeInTheDocument();
+        const continueButton = screen.getByRole('button', { name: 'Continue' });
+        expect(continueButton).toBeEnabled();
+        fireEvent.click(continueButton);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('answers Continue while the estimate loads and opens confirm only after it settles', async () => {
+        const pending = deferred();
+        const messaging = host();
+        messaging.largeMultiSendEstimate.mockReturnValue(pending.promise);
+        mount(messaging);
+        await uploadCsv(`${ALICE},1`);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(screen.getByText('The estimate is still loading. Wait for it before continuing.'))
+            .toBeInTheDocument();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+        pending.resolve({ transactions: 1, fee: 1_000, coinNeeded: 2_000 });
+        await screen.findByText('Transaction');
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('reports a failed estimate truthfully and retries it on the next Continue', async () => {
+        const messaging = host();
+        messaging.largeMultiSendEstimate
+            .mockRejectedValueOnce(new Error('estimate unavailable'))
+            .mockResolvedValueOnce({ transactions: 1, fee: 1_000, coinNeeded: 2_000 });
+        mount(messaging);
+        await uploadCsv(`${ALICE},1`);
+        await waitFor(() => expect(messaging.largeMultiSendEstimate).toHaveBeenCalledOnce());
+
+        expect(screen.getByText('The estimate couldn’t be loaded. Try again.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        await waitFor(() => expect(messaging.largeMultiSendEstimate).toHaveBeenCalledTimes(2));
+
+        await screen.findByText('Transaction');
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('filters and pages 20,000 grouped people without rendering more than 100', async () => {
+        const addresses = Array.from({ length: 20_000 }, (_, index) => launchAddress(CHAIN, index + 40_000));
+        mount(host({ estimate: { transactions: 20, fee: 10_000, coinNeeded: 20_000 } }), {
+            balances: { BTC: '50000000' },
+        });
+        await uploadCsv(addresses.map((address) => `${address},1000`).join('\n'));
+
+        expect(await screen.findByText('Send 20,000,000 BTC to 20,000 people')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('View people'));
+        expect(screen.getByRole('heading', { level: 1, name: 'People' })).toBeInTheDocument();
+        let list = screen.getByRole('list', { name: 'People' });
+        expect(within(list).getAllByRole('listitem')).toHaveLength(100);
+        expect(within(list).getAllByText('1,000')).toHaveLength(100);
+        expect(screen.queryByText(/^Line /)).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+        list = screen.getByRole('list', { name: 'People' });
+        expect(within(list).getAllByRole('listitem')).toHaveLength(100);
+        expect(within(list).getByLabelText(addresses[100])).toBeInTheDocument();
+
+        expect(screen.queryByLabelText('Look up a person')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Filter people' }));
+        fireEvent.change(screen.getByLabelText('Look up a person'), { target: { value: addresses.at(-1) } });
+        list = screen.getByRole('list', { name: 'People' });
+        expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+        expect(within(list).getByLabelText(addresses.at(-1))).toBeInTheDocument();
+        expect(screen.queryByText('Valid rows')).not.toBeInTheDocument();
+        expect(screen.queryByText('Invalid rows')).not.toBeInTheDocument();
+        expect(screen.queryByText('Duplicate groups')).not.toBeInTheDocument();
+    }, 20_000);
+
+    it('shows short file reasons with physical line numbers', async () => {
+        const wrongNetwork = launchAddress('dogecoin-mainnet', 91_000);
+        mount(host());
+        await uploadCsv([
+            'address,token,amount',
+            `${ALICE},BTC,1`,
+            'not-an-address,BTC,1',
+            `${ALICE},BTC,`,
+            `${ALICE},BTC,nope`,
+            `${wrongNetwork},BTC,1`,
+            `${ALICE}`,
+            `${ALICE},UNKNOWN,1`,
+        ].join('\n'));
+
+        expect(screen.getByText('Line 3: This isn’t a valid address')).toBeInTheDocument();
+        expect(screen.getByText('Line 4: The amount is missing')).toBeInTheDocument();
+        expect(screen.getByText('Line 5: The amount isn’t a valid number')).toBeInTheDocument();
+        expect(screen.getByText('Line 6: This address is for another network')).toBeInTheDocument();
+        expect(screen.getByText('Line 7: Use two or three values on each line')).toBeInTheDocument();
+        expect(screen.getByText('Line 8: The decimal places for UNKNOWN aren’t available'))
+            .toBeInTheDocument();
+    });
+
+    it('names people repeated on three lines without assuming two entries', async () => {
+        mount(host());
+        await uploadCsv(`${ALICE},1\n${ALICE},2\n${ALICE},3`);
+
+        expect(screen.getByText('1 person is listed more than once')).toBeInTheDocument();
+        expect(screen.getByText('Merge to pay each of them once, with the amounts added up.'))
+            .toBeInTheDocument();
+    });
+
+    it('does not offer the people page when nobody can be paid', async () => {
+        mount(host());
+        await chooseCsv('not-an-address,1');
+
+        expect(await screen.findByText('Nothing can be sent yet')).toBeInTheDocument();
+        expect(screen.queryByText('View people')).not.toBeInTheDocument();
+    });
+
+    it('focuses and reveals the refusal after Continue', async () => {
+        const original = Element.prototype.scrollIntoView;
+        const scrollIntoView = vi.fn();
+        Element.prototype.scrollIntoView = scrollIntoView;
+        try {
+            mount(host());
+            await uploadCsv(`${ALICE},1\nnot-an-address,1`);
+
+            fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+            const refusal = screen.getByTestId('large-send-refusal');
+            await waitFor(() => expect(refusal).toHaveFocus());
+            expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        } finally {
+            Element.prototype.scrollIntoView = original;
+        }
+    });
+
+    it('returns to the chosen file, reuses it, and rereads the same corrected file', async () => {
+        const onBack = vi.fn();
+        mount(host(), { onBack });
+        await uploadCsv(`${ALICE},1\nnot-an-address,1`, 'kept.csv');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Back to previous screen' }));
+        expect(await screen.findByText('Choose a CSV File')).toBeInTheDocument();
+        expect(screen.getByDisplayValue('kept.csv')).toBeInTheDocument();
+        expect(onBack).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(await screen.findByText('Line 2: This isn’t a valid address')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Back to previous screen' }));
+        await chooseCsv(`${ALICE},1\n${BOB},1`, 'kept.csv');
+        expect(await screen.findByText('Send 2 BTC to 2 people')).toBeInTheDocument();
+        expect(screen.queryByText('Line 2: This isn’t a valid address')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Back to previous screen' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Back to previous screen' }));
+        expect(onBack).toHaveBeenCalledOnce();
+    });
 });
 
 describe('LargeMultiSend network picker', () => {
@@ -254,6 +480,7 @@ describe('LargeMultiSend network picker', () => {
     }
 
     async function confirmStart() {
+        await screen.findByText('Transactions');
         fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
         const dialog = await screen.findByRole('dialog');
         fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Send' }));
@@ -320,7 +547,7 @@ describe('LargeMultiSend network picker', () => {
         it('stops instead of opening on another address when the active one cannot be read', async () => {
             const messaging = severalHost(vi.fn().mockRejectedValue(new Error('unreadable')));
 
-            expect(await screen.findByText("Couldn't load the sending address and balances. Try again.")).toBeInTheDocument();
+            expect(await screen.findByText('Couldn’t load the sending address and balances. Try again.')).toBeInTheDocument();
             expect(messaging.getAddressBalances).not.toHaveBeenCalled();
         });
     });
@@ -393,7 +620,6 @@ describe('LargeMultiSend network picker', () => {
             .toHaveBeenCalledWith({ chainId: 'bitcoin-mainnet' }));
         await uploadCsv(`${ALICE},1`);
 
-        await waitFor(() => expect(screen.getByLabelText('Fee rate')).toHaveValue(shown));
         await waitFor(() => expect(messaging.largeMultiSendEstimate).toHaveBeenLastCalledWith(
             expect.objectContaining({ chainId: 'bitcoin-mainnet', feeRate: Number(shown) }),
         ));
@@ -407,7 +633,31 @@ describe('LargeMultiSend network picker', () => {
         await uploadCsv(text);
 
         expect(screen.queryByText(/File is too large/)).not.toBeInTheDocument();
-        expect(screen.getByText('Valid rows').parentElement).toHaveTextContent('2');
+        expect(screen.getByText('Send 3 BTC to 2 people')).toBeInTheDocument();
+    });
+
+    it('discards an older list when a newer file cannot be read', async () => {
+        walletHost({ activeNetwork: 'mainnet' });
+        await screen.findByText('Available: 10 BTC');
+        await uploadCsv(`${ALICE},1`, 'old.csv');
+        fireEvent.click(screen.getByRole('button', { name: 'Back to previous screen' }));
+        expect(screen.getByRole('textbox', { name: 'Choose a CSV File' })).toHaveValue('old.csv');
+
+        const reader = vi.spyOn(FileReader.prototype, 'readAsText').mockImplementation(function failRead() {
+            Object.defineProperty(this, 'error', {
+                configurable: true,
+                value: new Error('unreadable'),
+            });
+            this.onerror?.({ target: this });
+        });
+        fireEvent.change(screen.getByLabelText('Large send CSV file'), {
+            target: { files: [new File([`${BOB},2`], 'new.csv', { type: 'text/csv' })] },
+        });
+
+        await waitFor(() => expect(screen.getByText(/choose a file again/i)).toBeInTheDocument());
+        expect(screen.queryByRole('textbox', { name: 'Choose a CSV File' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+        reader.mockRestore();
     });
 });
 
@@ -446,7 +696,7 @@ describe('LargeMultiSend unavailable balances', () => {
             });
             await Promise.resolve();
         });
-        expect(screen.getByText('Recipients in this file')).toBeInTheDocument();
+        expect(screen.getByText('View people')).toBeInTheDocument();
         return reader;
     }
 
@@ -607,9 +857,9 @@ describe('LargeMultiSend unavailable balances', () => {
 
             await uploadWithFakeTimers(`${ALICE},BTC,1\n${BOB},XCHAIN,1`);
 
-            expect(screen.getByText('Valid rows').parentElement).toHaveTextContent('1');
-            expect(screen.getByText('Invalid rows').parentElement).toHaveTextContent('1');
-            expect(screen.getByText('No divisibility is available for XCHAIN.')).toBeInTheDocument();
+            expect(screen.getByText('Send 1 BTC to 1 person')).toBeInTheDocument();
+            expect(screen.getByText('1 line in your file can’t be paid')).toBeInTheDocument();
+            expect(screen.getByText('Line 2: The decimal places for XCHAIN aren’t available')).toBeInTheDocument();
             expect(messaging.largeMultiSendEstimate).toHaveBeenCalledWith(expect.objectContaining({
                 rows: [{ address: ALICE, tick: 'BTC', amount: '1' }],
             }));
@@ -739,15 +989,15 @@ describe('LargeMultiSend unavailable balances', () => {
                 `${BOB},XCHAIN,1`,
             ].join('\n'));
             fireEvent.click(screen.getByRole('button', { name: 'Merge Duplicates' }));
-            expect(screen.getByText('Valid rows').parentElement).toHaveTextContent('2');
+            expect(screen.getByText('Send 2 tokens to 2 people')).toBeInTheDocument();
 
             await advance(10 * BALANCE_RETRY_INTERVAL_MS);
 
             expect(getAddressBalances).toHaveBeenCalledOnce();
             expect(reader).toHaveBeenCalledOnce();
-            expect(screen.getByText('Valid rows').parentElement).toHaveTextContent('2');
-            expect(screen.getByText(ALICE)).toBeInTheDocument();
-            expect(screen.getByText(BOB)).toBeInTheDocument();
+            fireEvent.click(screen.getByText('View people'));
+            expect(screen.getByLabelText(ALICE)).toBeInTheDocument();
+            expect(screen.getByLabelText(BOB)).toBeInTheDocument();
         } finally {
             vi.useRealTimers();
         }
@@ -787,7 +1037,7 @@ describe('LargeMultiSend unavailable balances', () => {
         expect(screen.getByRole('button', { name: /^Network: / })).toBeEnabled();
     });
 
-    it('clears a chosen file when the sending address changes', async () => {
+    it('retains and re-reads a chosen file when the sending address changes', async () => {
         const messaging = host();
         messaging.getAddressBalances = vi.fn().mockResolvedValue(sdkAnswer('BTC'));
         const view = render(
@@ -796,7 +1046,7 @@ describe('LargeMultiSend unavailable balances', () => {
             </MessagingProvider>,
         );
         await uploadCsv(`${ALICE},1`);
-        expect(screen.getByText('Recipients in this file')).toBeInTheDocument();
+        expect(screen.getByText('View people')).toBeInTheDocument();
 
         view.rerender(
             <MessagingProvider shell="web" messaging={messaging}>
@@ -807,7 +1057,12 @@ describe('LargeMultiSend unavailable balances', () => {
         expect(await screen.findByText('Choose a CSV File')).toBeInTheDocument();
         await waitFor(() => expect(messaging.getAddressBalances).toHaveBeenLastCalledWith(CHAIN, BOB));
         expect(screen.getByLabelText('Large send CSV file')).toBeEnabled();
-        expect(screen.queryByText('recipients.csv')).not.toBeInTheDocument();
+        expect(screen.getByDisplayValue('recipients.csv')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(await screen.findByText('Send 1 BTC to 1 person')).toBeInTheDocument();
+        await waitFor(() => expect(messaging.largeMultiSendEstimate).toHaveBeenLastCalledWith(
+            expect.objectContaining({ from: BOB }),
+        ));
     });
 
     it('disables Confirm Send without an estimate and when the refreshed review is over balance', async () => {
@@ -815,6 +1070,9 @@ describe('LargeMultiSend unavailable balances', () => {
         try {
             const changedEstimate = deferred();
             const messaging = host();
+            messaging.estimateFee = vi.fn().mockResolvedValue({
+                low: { rate: 1 }, normal: { rate: 6 }, fast: { rate: 12 },
+            });
             messaging.largeMultiSendEstimate
                 .mockResolvedValueOnce({ transactions: 3, fee: 1_000, coinNeeded: 2_000 })
                 .mockReturnValueOnce(changedEstimate.promise);
@@ -827,7 +1085,10 @@ describe('LargeMultiSend unavailable balances', () => {
             const confirm = within(dialog).getByRole('button', { name: 'Confirm Send' });
             expect(confirm).toBeEnabled();
 
-            fireEvent.change(screen.getByLabelText('Fee rate'), { target: { value: '2' } });
+            fireEvent.click(screen.getByRole('button', { name: /^Speed and Fees/ }));
+            fireEvent.change(screen.getByLabelText('Network fee', { selector: 'input[type="range"]' }), {
+                target: { value: '2' },
+            });
             await act(async () => { await Promise.resolve(); });
             expect(messaging.largeMultiSendEstimate).toHaveBeenCalledTimes(2);
             expect(confirm).toBeDisabled();
@@ -868,9 +1129,8 @@ describe('LargeMultiSend confirmation and progress', () => {
         await uploadCsv(launchCsv(chainId, amount));
 
         await waitFor(() => expect(messaging.largeMultiSendEstimate).toHaveBeenCalledOnce());
-        expect(screen.getByText('Estimated transactions').parentElement)
-            .toHaveTextContent(String(transactions));
-        expect(screen.getByText(`${fee} ${nativeTick}`)).toBeInTheDocument();
+        expect(screen.getByText('Transactions').parentElement).toHaveTextContent(String(transactions));
+        expect(screen.getByText(fee)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
         expect(await screen.findByRole('dialog')).toHaveTextContent(
             `about ${transactions} transactions`,
@@ -925,6 +1185,7 @@ describe('LargeMultiSend confirmation and progress', () => {
         mount(messaging);
         await uploadCsv(`${ALICE},1\n${BOB},2`);
 
+        await screen.findByText('Transactions');
         fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
         const dialog = await screen.findByRole('dialog');
         const confirm = within(dialog).getByRole('button', { name: 'Confirm Send' });

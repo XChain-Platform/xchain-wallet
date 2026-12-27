@@ -89,6 +89,11 @@ const BUTTON_BASE = `${buttonStyles.btn} ${buttonStyles.ghost} ${buttonStyles.sm
  *                     its `coinAmount` + fiat figure render in the same readout
  *                     slot the tier modes use, so the live fee stays visible
  *                     as the user edits the rate.
+ *   - customFeeVsize  optional caller-owned transaction size for the exact-fee
+ *                     editor. `null` means the caller is still measuring it;
+ *                     omitted keeps the ordinary single-transaction fallback.
+ *   - minimumFeeMessage  explanation shown after a typed fee is raised to the
+ *                        lowest total the caller can submit
  *   - chainId    registry chain id used for the fiat rate and empty-state unit
  *   - disabled   `boolean`
  *   - coinTicker native coin symbol (BTC / LTC / DOGE) shown after the fee
@@ -139,6 +144,8 @@ function FeeSelectorContent({
     value,
     onChange,
     customEstimate = null,
+    customFeeVsize,
+    minimumFeeMessage = null,
     disabled = false,
     allowCustom = true,
     label = null,
@@ -159,6 +166,7 @@ function FeeSelectorContent({
     // The derived rate flows out through onChange on every change.
     const [feeEditing, setFeeEditing] = useState(false);
     const [feeDraft, setFeeDraft] = useState(null);
+    const [blurredFee, setBlurredFee] = useState(null);
     // Only a chain with no estimate edits the rate itself (there is no size
     // to turn a fee into a rate); this is that input's typed text.
     const [customRateDraft, setCustomRateDraft] = useState(null);
@@ -238,6 +246,7 @@ function FeeSelectorContent({
 
     const openFeeEditor = () => {
         setFeeDraft(null);
+        setBlurredFee(null);
         setFeeEditing(true);
     };
     const closeFeeEditor = () => {
@@ -263,13 +272,23 @@ function FeeSelectorContent({
     // rate/fee ratio of a known tier when vsize is absent (doc fixtures).
     const feeToDisplayRate = (fee) => {
         const ref = effectiveTiers.normal || effectiveTiers.fast || effectiveTiers.low;
-        const vsize = activeEstimate?.vsize ?? ref?.vsize;
+        const vsize = customFeeVsize !== undefined
+            ? customFeeVsize
+            : (activeEstimate?.vsize ?? ref?.vsize);
         if (Number.isFinite(vsize) && vsize > 0) {
             const raw = isPerKbUnit(effectiveTiers.unit)
                 ? (fee * 1000) / vsize
                 : (fee * 1e8) / vsize;
+            if (customFeeVsize !== undefined) {
+                const perByte = isPerKbUnit(effectiveTiers.unit) ? raw * 1e5 : raw;
+                const rounded = Math.ceil(perByte);
+                return isPerKbUnit(effectiveTiers.unit)
+                    ? Number((rounded / 1e5).toFixed(8))
+                    : rounded;
+            }
             return Number(raw.toFixed(8));
         }
+        if (customFeeVsize === null) return null;
         const refFee = parseFloat(ref?.coinAmount);
         if (Number.isFinite(ref?.rateValue) && Number.isFinite(refFee) && refFee > 0) {
             return Number(((fee * ref.rateValue) / refFee).toFixed(8));
@@ -284,13 +303,18 @@ function FeeSelectorContent({
 
     const onFeeDraftChange = (raw) => {
         setFeeDraft(raw);
+        setBlurredFee(null);
         const canonical = normalizeLocalizedDecimal(raw);
         const n = canonical !== null && canonical !== '' && canonical !== '.'
             ? Number(canonical)
             : Number.NaN;
+        const customRate = Number.isFinite(n) && n >= 0 ? feeToDisplayRate(n) : 0;
         onChange({
             mode: 'custom',
-            customRate: Number.isFinite(n) && n >= 0 ? feeToDisplayRate(n) : 0,
+            customRate,
+            ...(customFeeVsize === undefined ? {} : {
+                customFee: Number.isFinite(n) && n >= 0 ? n : null,
+            }),
         });
     };
 
@@ -347,6 +371,16 @@ function FeeSelectorContent({
         && feeDraftCanonical !== '.'
         ? Number(feeDraftCanonical)
         : Number.NaN;
+    const pendingFeeNumber = Number(value?.customFee);
+    const hasPendingFee = value?.customFee !== null
+        && value?.customFee !== undefined
+        && String(value.customFee).trim() !== ''
+        && Number.isFinite(pendingFeeNumber)
+        && pendingFeeNumber >= 0;
+    const feeSizePending = customFeeVsize === null && hasPendingFee;
+    const feeRaisedToMinimum = blurredFee !== null
+        && Number.isFinite(Number(activeEstimate?.coinAmount))
+        && Number(activeEstimate.coinAmount) > blurredFee;
     const fastPresetRate = Number.isFinite(effectiveTiers.fast?.rateValue) && effectiveTiers.fast.rateValue > 0
         ? effectiveTiers.fast.rateValue
         : null;
@@ -360,10 +394,10 @@ function FeeSelectorContent({
     } else if (feeDraft !== null && (!Number.isFinite(feeDraftNumber) || feeDraftNumber < 0)) {
         customFeedback = 'Enter a valid non-negative network fee amount.';
         customFeedbackTone = 'error';
-    } else if (isCustom && customRateRaw.trim() === '') {
+    } else if (isCustom && customRateRaw.trim() === '' && !feeSizePending) {
         customFeedback = 'Enter a custom fee rate.';
         customFeedbackTone = 'error';
-    } else if (isCustom && (!Number.isFinite(customRateNumber) || customRateNumber <= 0)) {
+    } else if (isCustom && !feeSizePending && (!Number.isFinite(customRateNumber) || customRateNumber <= 0)) {
         customFeedback = 'Custom fee rate must be greater than zero.';
         customFeedbackTone = 'error';
     } else if (isCustom && rangeError) {
@@ -375,6 +409,9 @@ function FeeSelectorContent({
     } else if (isCustom && fastPresetRate !== null
         && customRateNumber > fastPresetRate * HIGH_FEE_MULTIPLIER) {
         customFeedback = 'This rate is more than 10 times the Fast rate. Check it carefully before sending.';
+        customFeedbackTone = 'warning';
+    } else if (minimumFeeMessage && feeRaisedToMinimum) {
+        customFeedback = minimumFeeMessage;
         customFeedbackTone = 'warning';
     }
     // A refused entry keeps the editor open on blur, so the value stays on
@@ -509,9 +546,14 @@ function FeeSelectorContent({
                                             step="any"
                                             className={`${styles.customInput} ${styles.feeInput}`}
                                             ref={(el) => el?.setCustomValidity(rangeError || '')}
-                                            value={feeDraft ?? formatWithThousands(activeEstimate?.coinAmount ?? '')}
+                                            value={feeDraft ?? formatWithThousands(activeEstimate?.coinAmount ?? (hasPendingFee ? value.customFee : ''))}
                                             onChange={(e) => onFeeDraftChange(e.target.value)}
-                                            onBlur={() => { if (!entryRefused) closeFeeEditor(); }}
+                                            onBlur={() => {
+                                                if (entryRefused) return;
+                                                const leftWith = Number(feeDraft ?? value?.customFee);
+                                                setBlurredFee(Number.isFinite(leftWith) ? leftWith : null);
+                                                closeFeeEditor();
+                                            }}
                                             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                                             aria-invalid={customFeedbackTone === 'error' ? 'true' : undefined}
                                             aria-describedby={customFeedback ? customFeedbackId : undefined}
@@ -523,7 +565,7 @@ function FeeSelectorContent({
                                             <span className={styles.sliderReadoutCoin}>{coinTicker}</span>
                                         ) : null}
                                     </span>
-                                ) : activeEstimate ? (
+                                ) : activeEstimate || hasPendingFee ? (
                                     <>
                                         {allowCustom ? (
                                             <button
@@ -534,10 +576,10 @@ function FeeSelectorContent({
                                                 aria-label={t('ui.feeSelector.editExactFeeAmount')}
                                                 title={t('ui.feeSelector.selectToEditTheExact')}
                                             >
-                                                {formatWithThousands(activeEstimate.coinAmount)}
+                                                {formatWithThousands(activeEstimate?.coinAmount ?? value.customFee)}
                                                 <PencilIcon />
                                             </button>
-                                    ) : formatWithThousands(activeEstimate.coinAmount)}
+                                    ) : formatWithThousands(activeEstimate?.coinAmount ?? value.customFee)}
                                         {coinTicker ? (
                                             <span className={styles.sliderReadoutCoin}> {coinTicker}</span>
                                         ) : null}

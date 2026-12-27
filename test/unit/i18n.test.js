@@ -700,7 +700,7 @@ describe('translations', () => {
             // The address detail's Multisig row and the wallet menu row.
             ['addressList.detail.multisig', 'walletMenu.row.multisig'],
             // Network names the address detail row, side-menu group, Send field and Settings row.
-            ['addressList.detail.network', 'components.leftNav.groupNetwork', 'send.fields.chain', 'settings.network.label'],
+            ['addressList.detail.network', 'components.leftNav.groupNetwork', 'screen.LargeMultiSend.network', 'send.fields.chain', 'settings.network.label'],
             // The protocol fee row on the address detail and on Execute contract.
             ['addressList.detail.protocolFee', 'execute.protocolFee'],
             // The Receive action on the address detail, Home and the token page, its menu row and its intent title.
@@ -1163,6 +1163,8 @@ describe('translations', () => {
             ['screen.LanguageRegionSection.southAfricanRand', 'screen.fiatCurrencies.zarName'],
             ['screen.LanguageRegionSection.swissFranc', 'screen.fiatCurrencies.chfName'],
             ['screen.LanguageRegionSection.usDollar', 'screen.fiatCurrencies.usdName'],
+            // The Large Send page title and list name share the wallet menu's people noun.
+            ['screen.LargeMultiSend.peopleList', 'screen.LargeMultiSend.peopleTitle', 'walletMenu.group.people'],
             // Shared action sizing and poll detail use the same token noun.
             ['screen.listActionSize.token', 'screen.pollDetail.token'],
             // Route headings and document titles share their screen names.

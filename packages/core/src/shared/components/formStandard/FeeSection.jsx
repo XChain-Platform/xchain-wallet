@@ -215,6 +215,8 @@ export function feeSummaryParts({
  * @param {(next: object) => void} [props.onChange]
  * @param {string | number | null} [props.fixedFee] the network fee in coin units, shown without a speed picker
  * @param {object | null} [props.customEstimate]
+ * @param {number | null} [props.customFeeVsize]
+ * @param {string | null} [props.minimumFeeMessage]
  * @param {string} [props.coinTicker]             BTC / LTC / DOGE
  * @param {string | null} [props.error]
  * @param {boolean} [props.disabled]
@@ -293,6 +295,8 @@ function FeeSectionContent({
     value,
     onChange,
     customEstimate = null,
+    customFeeVsize,
+    minimumFeeMessage,
     coinTicker,
     error: errorProp = null,
     disabled = false,
@@ -353,6 +357,8 @@ function FeeSectionContent({
             value={value}
             onChange={onChange}
             customEstimate={value?.mode === 'custom' ? customEstimate : null}
+            customFeeVsize={customFeeVsize}
+            minimumFeeMessage={minimumFeeMessage}
             error={error}
             disabled={disabled}
             fiat={fiat}

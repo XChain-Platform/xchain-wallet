@@ -248,4 +248,20 @@ describe('FeeSelector', () => {
         expect(screen.queryByText(/Using safe default rates/)).toBeNull();
         expect(form).toContainElement(screen.getByRole('slider', { name: 'Network fee' }));
     });
+
+    it('explains a fee that rises to the lowest payable total only after blur', () => {
+        render(
+            <ControlledSelector
+                initialValue={{ mode: 'custom', customRate: 1, customFee: 0.000001 }}
+                customEstimate={estimate(2, '0.00000200')}
+                customFeeVsize={100}
+                minimumFeeMessage="The lowest fee for this send is 0.00000200."
+            />,
+        );
+
+        const input = openFeeEditor();
+        expect(screen.queryByText('The lowest fee for this send is 0.00000200.')).toBeNull();
+        fireEvent.blur(input);
+        expect(screen.getByText('The lowest fee for this send is 0.00000200.')).toBeTruthy();
+    });
 });

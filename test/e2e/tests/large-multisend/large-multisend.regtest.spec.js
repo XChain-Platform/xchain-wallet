@@ -336,10 +336,10 @@ async function chooseXchain(page) {
     await pickOption(trigger, 'XCHAIN');
 }
 
-// Read the count on its own card, since a small count also matches line numbers and totals.
-async function expectValidRows(main, count, options) {
-    const card = main.getByText('Valid rows', { exact: true }).locator('..');
-    await expect(card).toHaveText(`Valid rows${count.toLocaleString('en-US')}`, options);
+// The review counts distinct people, so merging a planted repeat never changes it.
+async function expectReviewPeople(main, count, options) {
+    await expect(main.getByTestId('confirm-sentence'))
+        .toContainText(`to ${count.toLocaleString('en-US')} people`, options);
 }
 
 async function reportText(report, result) {
@@ -422,11 +422,11 @@ test.describe('large multi-send on regtest', () => {
             });
 
             const main = page.getByRole('main');
-            await expectValidRows(main, ROW_COUNT + 1, { timeout: 30_000 });
+            await expectReviewPeople(main, ROW_COUNT, { timeout: 30_000 });
             const merge = main.getByRole('button', { name: /^Merge duplicates$/i });
             await expect(merge).toBeEnabled();
             await merge.click();
-            await expectValidRows(main, ROW_COUNT);
+            await expectReviewPeople(main, ROW_COUNT);
             await expect(async () => {
                 expect(await merge.count() === 0 || await merge.isDisabled()).toBe(true);
             }).toPass({ timeout: 15_000 });
