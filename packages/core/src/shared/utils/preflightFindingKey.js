@@ -9,6 +9,7 @@
 // contact legal@dankest.llc.
 
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/preflightCopy.js';
 import '../../i18n/locales/en/screens/g16.js';
 import '../../i18n/locales/en/screens/pinned23.js';
 
@@ -49,6 +50,25 @@ const CONSENSUS_REFUSAL_COPY = [
 ];
 const UNINFORMATIVE_REFUSAL = /^(?:internal encoder error|(?:(?:future )?internal|unknown|unexplained) (?:error|failure|refusal|.* wording))$/i;
 
+export function crossChainOffersNotOpenMessage(f) {
+    const chainId = f?.data?.chainId;
+    const networkKind = String(f?.data?.networkKind || '').trim().toLowerCase();
+    const nonMainnet = networkKind
+        ? networkKind !== 'mainnet'
+        : typeof chainId === 'string' && chainId.length > 0 && !chainId.endsWith('-mainnet');
+    return nonMainnet
+        ? t(
+            'preflightCopy.error.crossChainOffersNotOpenNetwork',
+            {},
+            "Trades between two chains aren't open on this network yet.",
+        )
+        : t(
+            'preflightCopy.error.crossChainOffersNotOpen',
+            {},
+            "Trades between two chains aren't open on mainnet yet.",
+        );
+}
+
 /**
  * Return the reason supplied by a completed consensus validation, or null
  * when the finding only describes uncertainty or advice.
@@ -80,6 +100,9 @@ function consensusRefusalReason(f) {
 export function consensusRefusalMessage(f) {
     const reason = consensusRefusalReason(f);
     if (!reason) return null;
+    if (/^GET_COIN \(cross-chain not enabled\)$/i.test(reason)) {
+        return crossChainOffersNotOpenMessage(f);
+    }
     const mapped = CONSENSUS_REFUSAL_COPY.find((pattern) => pattern.test(reason));
     if (mapped) {
         return t(

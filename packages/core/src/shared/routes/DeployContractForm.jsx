@@ -70,9 +70,16 @@ import { ConfirmModal } from '../components/ConfirmModal.jsx';
 import { useConfirmModal } from '../hooks/useConfirmModal.js';
 import { isValidAddressForChain } from '../utils/addressValidation.js';
 import { formatBytes } from '../utils/formatBytes.js';
+import { SCREEN_REQUEST_TIMEOUT_MS } from '../utils/requestTimeout.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
 import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
+import {
+    CONTRACT_CALL_GAS_LIMIT,
+    contractCallGasLimitAtHeight,
+} from '../../flows/protocolActivations.js';
+import { walletContractGasLimitFinding } from '../../flows/walletPreflightPolicy.js';
 import { sumDecimalStrings, trimAmountTail } from '../utils/amountFormat.js';
+import { armedAdvancedOptions } from '../components/formStandard/advancedOptions.js';
 // Publish contract is laid out on the Wallet Form Standard frame.
 import {
     FeeSection,
@@ -96,6 +103,47 @@ const INDEXER_WAIT_POLL_MS = 5000;
 
 /** How long typing must pause before the code source is checked. */
 const CODE_CHECK_DELAY_MS = 500;
+// A review can sit several blocks before it is mined. Price it on the safe side
+// of a nearby flag day instead of presenting a quote that expires immediately.
+const REVIEW_HEIGHT_LOOKAHEAD_BLOCKS = 3;
+const REVIEW_CHECK_UNCHECKED = Symbol('review-check-unchecked');
+
+function copyAdvancedOptions(options) {
+    if (!options) return null;
+    return {
+        ...options,
+        ...(Array.isArray(options.utxos) ? { utxos: options.utxos.map((utxo) => ({ ...utxo })) } : {}),
+    };
+}
+
+function reviewInputKey(input) {
+    return JSON.stringify({
+        walletId: input.walletId,
+        chainId: input.chainId,
+        from: input.from,
+        code: input.code,
+        gasLimit: input.gasLimit,
+        constructorParams: input.constructorParams,
+        cooldownBlocks: input.cooldownBlocks,
+        slashDestination: input.slashDestination,
+        feePick: input.feePick,
+        feePerKb: input.feePerKb,
+        nativeFeeFlag: input.nativeFeeFlag,
+        plan: input.plan,
+        resumeId: input.resumeId,
+        advancedOptions: input.advancedOptions,
+    });
+}
+
+function reviewCheck(request, deadline) {
+    const remaining = Math.max(0, deadline - Date.now());
+    if (remaining === 0) return Promise.resolve(REVIEW_CHECK_UNCHECKED);
+    let timer;
+    const limit = new Promise((resolve) => {
+        timer = setTimeout(() => resolve(REVIEW_CHECK_UNCHECKED), remaining);
+    });
+    return Promise.race([Promise.resolve(request), limit]).finally(() => clearTimeout(timer));
+}
 
 /**
  * The protocol's code size limit in bytes (the SDK's MAX_CODE_SIZE), used
@@ -260,12 +308,17 @@ export function DeployContractForm({ walletId, onBack }) {
     const [validation, setValidation] = useState(
         /** @type {{ ok: boolean, msg: string, warnings: object[], errors: object[] } | null} */ (null),
     );
+    const validationRef = useRef(validation);
+    validationRef.current = validation;
     const codeRef = useRef(/** @type {HTMLTextAreaElement | null} */ (null));
     const latestCodeRef = useRef(code);
     latestCodeRef.current = code;
     const validationRequestRef = useRef(0);
+    const reviewValidationRequestRef = useRef(0);
     const sizeRequestRef = useRef(0);
     const gasRequestRef = useRef(0);
+    const reviewGasRequestRef = useRef(0);
+    const codeCheckKeyRef = useRef('');
     // True while Gas limit holds a value the user typed (or a resumed run
     // restored), which the automatic suggestion never overwrites.
     const gasTypedRef = useRef(false);
@@ -285,7 +338,15 @@ export function DeployContractForm({ walletId, onBack }) {
     // field with its spaces trimmed, else the suggestion. Validating one string
     // and sending another let " 250000 " pass review and reach the encoder padded.
     const effectiveGasLimit = String(gasLimit).trim() || (suggestedGas ? String(suggestedGas) : '');
+    // A deploy submitted now is intended for the next block. Read the indexed
+    // tip once per chain and reuse it while code and gas are edited.
+    const [targetHeight, setTargetHeight] = useState(/** @type {number | null} */ (null));
+    const targetHeightRef = useRef(targetHeight);
+    targetHeightRef.current = targetHeight;
     const [suggestedRationale, setSuggestedRationale] = useState(/** @type {string | null} */ (null));
+    const [reviewSnapshot, setReviewSnapshot] = useState(
+        /** @type {Record<string, any> | null} */ (null),
+    );
     // The contract's own identity, as the SDK reads it out of the pasted
     // source. Null means "no answer" (an SDK or a shell without the check), and
     // renders nothing at all rather than a guess.
@@ -345,10 +406,18 @@ export function DeployContractForm({ walletId, onBack }) {
     };
     const [submitError, setSubmitError] = useState(/** @type {string | null} */ (null));
     const [toolBusy, setToolBusy] = useState(/** @type {string | null} */ (null));
+    const [reviewBusy, setReviewBusy] = useState(false);
+    const reviewBusyRef = useRef(false);
+    const mountedRef = useRef(true);
     const confirmDialog = useConfirmModal();
     const [result, setResult] = useState(/** @type {any | null} */ (null));
     const passwordRef = useRef(/** @type {HTMLInputElement | null} */ (null));
     const submitInFlightRef = useRef(false);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -388,6 +457,26 @@ export function DeployContractForm({ walletId, onBack }) {
         // matching Send.
         setFromAddressId(preferredSourceId(addressesByChain[chainId] || [], activeByChain[chainId]));
     }, [chainId, addressesByChain, activeByChain]);
+
+    useEffect(() => {
+        let cancelled = false;
+        setTargetHeight(null);
+        if (!chainId || typeof messaging.getIndexerWatermark !== 'function') return undefined;
+        messaging.getIndexerWatermark({ chainId })
+            .then((res) => {
+                if (cancelled) return;
+                const rawTip = res?.watermark;
+                const tip = rawTip === null || rawTip === undefined || rawTip === ''
+                    ? NaN
+                    : Number(rawTip);
+                setTargetHeight(Number.isSafeInteger(tip) && tip >= 0
+                    && tip <= Number.MAX_SAFE_INTEGER - REVIEW_HEIGHT_LOOKAHEAD_BLOCKS
+                    ? tip + REVIEW_HEIGHT_LOOKAHEAD_BLOCKS
+                    : null);
+            })
+            .catch(() => { if (!cancelled) setTargetHeight(null); });
+        return () => { cancelled = true; };
+    }, [chainId, messaging]);
 
     useEffect(() => {
         if (stage === 'review') setTimeout(() => passwordRef.current?.focus(), 0);
@@ -471,6 +560,28 @@ export function DeployContractForm({ walletId, onBack }) {
         }
         return p;
     }, [code, effectiveGasLimit, constructorParams, cooldownBlocks, slashDestination]);
+    const confirmedActionParams = reviewSnapshot?.actionParams || actionParams;
+    const multipartReviewReport = useMemo(() => {
+        const reviewedPlan = reviewSnapshot ? reviewSnapshot.plan : plan;
+        const reviewedChainId = reviewSnapshot?.chainId || chainId;
+        const reviewedHeight = reviewSnapshot ? reviewSnapshot.targetHeight : targetHeight;
+        if (reviewedPlan?.single !== false) return null;
+        const finding = walletContractGasLimitFinding({
+            chainId: reviewedChainId,
+            requestedGas: confirmedActionParams.GAS_LIMIT,
+            stateHeight: reviewedHeight,
+        });
+        if (!finding) return null;
+        return {
+            schemaVersion: 1,
+            verdict: 'warn',
+            findings: [finding],
+            checksRun: [],
+            unverified: [],
+            elapsedMs: 0,
+            stateHeight: reviewedHeight,
+        };
+    }, [chainId, confirmedActionParams.GAS_LIMIT, plan, reviewSnapshot, targetHeight]);
 
     const deployQuoteActionData = useMemo(() => {
         if (!fromAddress?.address || !chainId || !code.trim()) return null;
@@ -521,14 +632,6 @@ export function DeployContractForm({ walletId, onBack }) {
         quote: protocolFeeQuote,
         protocolFeeKnownFree: quotedProtocolFee.known && quotedProtocolFee.free,
     }), [chainId, legacyDecoded, protocolFeeQuote, quotedProtocolFee.free, quotedProtocolFee.known]);
-    const deployNetworkFeeAmount = useMemo(() => {
-        if (!feeEstimate?.coinAmount) return null;
-        const transactionCount = plan && plan.single === false ? plan.totalChunks + 1 : 1;
-        return trimAmountTail(sumDecimalStrings(
-            new Array(transactionCount).fill(String(feeEstimate.coinAmount)),
-        ));
-    }, [feeEstimate?.coinAmount, plan]);
-
     // PC-38: load the template list + any resumable run once the chain is known.
     useEffect(() => {
         let cancelled = false;
@@ -617,21 +720,30 @@ export function DeployContractForm({ walletId, onBack }) {
         return () => { cancelled = true; };
     }, [messaging, chainId, code]);
 
-    // Validate, size and suggest gas by themselves once typing pauses. A new
-    // edit (or a chain switch) clears the pending run and bumps the request
-    // counters, so an answer about older code is dropped when it lands.
+    // Validate, size and suggest gas by themselves once typing pauses. Gas-only
+    // edits rerun validation with the current DEPLOY limit, but reuse the one
+    // height read above and do not rerun size or suggestion work.
     useEffect(() => {
         if (!chainId || !code.trim()) return undefined;
-        const timer = setTimeout(() => { runCodeChecks(); }, CODE_CHECK_DELAY_MS);
+        const codeCheckKey = `${chainId}\u0000${targetHeight ?? ''}\u0000${code}`;
+        const sourceChanged = codeCheckKeyRef.current !== codeCheckKey;
+        const timer = setTimeout(() => {
+            if (sourceChanged) {
+                codeCheckKeyRef.current = codeCheckKey;
+                runCodeChecks();
+            } else {
+                handleValidate();
+            }
+        }, CODE_CHECK_DELAY_MS);
         return () => {
             clearTimeout(timer);
             validationRequestRef.current += 1;
             sizeRequestRef.current += 1;
             gasRequestRef.current += 1;
         };
-        // runCodeChecks reads this render's code and chain, the two deps.
+        // The handlers read this render's source, limit and intended height.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [chainId, code]);
+    }, [chainId, code, effectiveGasLimit, targetHeight]);
 
     // What the chain will record, hardened for display: these are strings out
     // of a source the user may have pasted from anywhere, rendered on a
@@ -653,6 +765,8 @@ export function DeployContractForm({ walletId, onBack }) {
         try {
             const { code: src } = await messaging.scaffoldContract({ chainId, name: templateName });
             setCode(src);
+            setSuggestedGas(null);
+            setSuggestedRationale(null);
             setValidation(null);
             setSizeInfo(null);
         } catch (e) {
@@ -669,19 +783,38 @@ export function DeployContractForm({ walletId, onBack }) {
         if (await handleValidate()) await handleSuggestGas();
     }
 
-    /** Validates this render's source; resolves true only when it is valid and still current. */
-    async function handleValidate() {
-        if (!chainId) return false;
+    /** Validate this source. Null means the check did not answer or became stale. */
+    async function handleValidate(
+        height = targetHeight,
+        gasToCheck = effectiveGasLimit,
+        reviewRequest = false,
+        reviewDeadline = null,
+    ) {
+        if (!chainId || typeof messaging.validateContractCode !== 'function') return null;
         const source = code;
-        const request = ++validationRequestRef.current;
+        const requestRef = reviewRequest ? reviewValidationRequestRef : validationRequestRef;
+        const requestNumber = ++requestRef.current;
         try {
-            const res = await messaging.validateContractCode({ chainId, code: source });
-            if (validationRequestRef.current !== request || latestCodeRef.current !== source) return false;
+            const request = messaging.validateContractCode({
+                chainId,
+                code: source,
+                ...(gasToCheck ? { gasLimit: gasToCheck } : {}),
+                ...(height !== null ? { targetHeight: height } : {}),
+            });
+            const res = reviewRequest ? await reviewCheck(request, reviewDeadline) : await request;
+            if (res === REVIEW_CHECK_UNCHECKED) {
+                if (requestRef.current === requestNumber && latestCodeRef.current === source
+                    && validationRef.current?.ok !== false) {
+                    setValidation(null);
+                }
+                return null;
+            }
+            if (requestRef.current !== requestNumber || latestCodeRef.current !== source) return null;
             // No yes-or-no answer (a shell relaying a mock answers every
             // method with {}) is no verdict, so it neither passes nor blocks.
             if (typeof res?.valid !== 'boolean') {
-                setValidation(null);
-                return false;
+                if (validationRef.current?.ok !== false) setValidation(null);
+                return null;
             }
             const warnings = normalizeValidationDiagnostics(res?.warnings);
             if (res.valid) {
@@ -700,7 +833,8 @@ export function DeployContractForm({ walletId, onBack }) {
                 return false;
             }
         } catch (e) {
-            if (validationRequestRef.current !== request || latestCodeRef.current !== source) return false;
+            if (requestRef.current !== requestNumber || latestCodeRef.current !== source) return null;
+            if (validationRef.current?.ok === false) return false;
             setValidation({
                 ok: false,
                 msg: t('screen.DeployContractForm.validationFailed', {}, "Validation failed."),
@@ -846,25 +980,148 @@ export function DeployContractForm({ walletId, onBack }) {
         }
     }
 
-    async function handleSuggestGas() {
-        if (!chainId) return;
+    async function handleSuggestGas(
+        height = targetHeight,
+        reviewRequest = false,
+        reviewDeadline = null,
+    ) {
+        if (!chainId) return null;
         const source = code;
-        const request = ++gasRequestRef.current;
+        const requestRef = reviewRequest ? reviewGasRequestRef : gasRequestRef;
+        const request = ++requestRef.current;
         try {
             // sdk.contracts.suggestGasLimit returns { suggested, rationale };
             // pull the scalar out (rendering the object crashed the form).
-            const res = await messaging.suggestContractGasLimit({ chainId, code: source });
-            if (gasRequestRef.current !== request || latestCodeRef.current !== source) return;
-            const suggested = Number(res?.suggested);
-            if (!Number.isSafeInteger(suggested) || suggested <= 0) return;
+            const requestResult = messaging.suggestContractGasLimit({
+                chainId,
+                code: source,
+                ...(height !== null ? { targetHeight: height } : {}),
+            });
+            const res = reviewRequest
+                ? await reviewCheck(requestResult, reviewDeadline)
+                : await requestResult;
+            if (res === REVIEW_CHECK_UNCHECKED) return null;
+            if (requestRef.current !== request || latestCodeRef.current !== source
+                || targetHeightRef.current !== height) return null;
+            const rawSuggested = Number(res?.suggested);
+            if (!Number.isSafeInteger(rawSuggested) || rawSuggested <= 0) return null;
+            const ceiling = contractCallGasLimitAtHeight(chainId, height);
+            const suggested = ceiling === CONTRACT_CALL_GAS_LIMIT
+                ? Math.min(rawSuggested, ceiling) : rawSuggested;
             setSuggestedGas(suggested);
             setSuggestedRationale(res.rationale || null);
             // Fill the field unless it holds the user's own value or a
             // resumed run's fixed one.
             if (!gasTypedRef.current && !assembleLockedRef.current) setGasLimit(String(suggested));
+            return suggested;
         } catch (e) {
-            if (gasRequestRef.current !== request || latestCodeRef.current !== source) return;
+            if (requestRef.current !== request || latestCodeRef.current !== source) return null;
             setFormError(userFacingMessage(e, t('screen.DeployContractForm.gasSuggestionFailed', {}, "Gas suggestion failed.")));
+            return null;
+        }
+    }
+
+    function currentReviewInput() {
+        const from = fromAddress ? {
+            address: fromAddress.address,
+            publicKey: fromAddress.publicKey,
+            derivationPath: fromAddress.derivationPath,
+            addressId: fromAddress.id,
+            source: fromAddress.source,
+            signerId: fromAddress.signerId,
+        } : null;
+        return {
+            walletId,
+            chainId,
+            from,
+            code,
+            gasLimit,
+            constructorParams,
+            cooldownBlocks,
+            slashDestination,
+            feePick: { ...feePick },
+            feePerKb,
+            nativeFeeFlag: nativeFee.flag,
+            plan: plan ? { ...plan } : null,
+            resumeId,
+        };
+    }
+    const liveReviewInputRef = useRef(null);
+    liveReviewInputRef.current = currentReviewInput();
+
+    function reviewInputStillCurrent(snapshot, allowedSuggestedGas = null) {
+        if (!mountedRef.current) return false;
+        let current;
+        try {
+            current = {
+                ...liveReviewInputRef.current,
+                // The planner is derived from the snapshotted fields and may finish
+                // after the tap. Keep the tap's answer; edits to every planner input
+                // are compared separately above.
+                plan: snapshot.plan,
+                advancedOptions: copyAdvancedOptions(armedAdvancedOptions({
+                    chainId: liveReviewInputRef.current?.chainId,
+                    address: liveReviewInputRef.current?.from?.address,
+                })),
+            };
+        } catch {
+            return false;
+        }
+        if (allowedSuggestedGas !== null && !snapshot.gasTyped
+            && current.gasLimit === String(allowedSuggestedGas)) {
+            current.gasLimit = snapshot.gasLimit;
+        }
+        return reviewInputKey(current) === snapshot.inputKey;
+    }
+
+    async function reviewHeight(snapshot, deadline) {
+        if (typeof messaging.getIndexerWatermark !== 'function') return null;
+        try {
+            const res = await reviewCheck(
+                messaging.getIndexerWatermark({ chainId: snapshot.chainId }),
+                deadline,
+            );
+            if (res === REVIEW_CHECK_UNCHECKED) return null;
+            const rawTip = res?.watermark;
+            const tip = rawTip === null || rawTip === undefined || rawTip === '' ? NaN : Number(rawTip);
+            return Number.isSafeInteger(tip) && tip >= 0
+                && tip <= Number.MAX_SAFE_INTEGER - REVIEW_HEIGHT_LOOKAHEAD_BLOCKS
+                ? tip + REVIEW_HEIGHT_LOOKAHEAD_BLOCKS : null;
+        } catch {
+            return null;
+        }
+    }
+
+    async function reviewGasSuggestion(snapshot, height, deadline) {
+        try {
+            const res = await reviewCheck(messaging.suggestContractGasLimit({
+                chainId: snapshot.chainId,
+                code: snapshot.code,
+                ...(height !== null ? { targetHeight: height } : {}),
+            }), deadline);
+            if (res === REVIEW_CHECK_UNCHECKED) return null;
+            const rawSuggested = Number(res?.suggested);
+            if (!Number.isSafeInteger(rawSuggested) || rawSuggested <= 0) return null;
+            const ceiling = contractCallGasLimitAtHeight(snapshot.chainId, height);
+            return ceiling === CONTRACT_CALL_GAS_LIMIT
+                ? Math.min(rawSuggested, ceiling) : rawSuggested;
+        } catch {
+            return null;
+        }
+    }
+
+    async function reviewValidation(snapshot, gas, height, deadline) {
+        try {
+            const res = await reviewCheck(messaging.validateContractCode({
+                chainId: snapshot.chainId,
+                code: snapshot.code,
+                ...(gas ? { gasLimit: gas } : {}),
+                ...(height !== null ? { targetHeight: height } : {}),
+            }), deadline);
+            if (res === REVIEW_CHECK_UNCHECKED || typeof res?.valid !== 'boolean') return null;
+            return res;
+        } catch {
+            return null;
         }
     }
 
@@ -903,8 +1160,9 @@ export function DeployContractForm({ walletId, onBack }) {
         }
     }
 
-    function handleReview(event) {
+    async function handleReview(event) {
         event.preventDefault();
+        if (reviewBusyRef.current) return;
         // Each attempt may reopen the section holding the refusal;
         // failIn names it (From, Contract, Constructor, Staking or the fee).
         setReviewAttempt((n) => n + 1);
@@ -922,15 +1180,80 @@ export function DeployContractForm({ walletId, onBack }) {
             failIn('contract', t('screen.DeployContractForm.contractSourceIsOverTheLimitShortenIt', { formatBytes: formatBytes(codeBytes), formatBytes2: formatBytes(codeSizeLimit, { limit: true }) }, "Contract source is {formatBytes}, over the {formatBytes2} limit. Shorten it before publishing."));
             return;
         }
-        const gas = effectiveGasLimit;
-        if (!/^\d+$/.test(gas) || !/[1-9]/.test(gas)) {
-            failIn('contract', t('screen.DeployContractForm.gasLimitMustBeAPositiveWholeNumber', {}, "Gas limit must be a positive whole number. Tap \"Use Suggested Gas\" in the field for an estimate."));
-            return;
-        }
         if (validation?.ok === false) {
             failIn('contract', t('screen.DeployContractForm.fixTheCodeErrorShownUnderCodeSource', {}, "Fix the code error shown under Code source before publishing."));
             return;
         }
+        if (!/^\d+$/.test(effectiveGasLimit) || !/[1-9]/.test(effectiveGasLimit)) {
+            failIn('contract', t('screen.DeployContractForm.gasLimitMustBeAPositiveWholeNumber', {}, "Gas limit must be a positive whole number. Tap \"Use Suggested Gas\" in the field for an estimate."));
+            return;
+        }
+        const initialInput = currentReviewInput();
+        try {
+            initialInput.advancedOptions = copyAdvancedOptions(armedAdvancedOptions({
+                chainId: initialInput.chainId,
+                address: initialInput.from?.address,
+            }));
+        } catch (err) {
+            failIn('fee', userFacingMessage(err, t('publishFile.failed', {}, "Publish failed.")));
+            return;
+        }
+        reviewBusyRef.current = true;
+        setReviewBusy(true);
+        const snapshot = {
+            ...initialInput,
+            gasTyped: gasTypedRef.current,
+            inputKey: reviewInputKey(initialInput),
+        };
+        let gas = effectiveGasLimit;
+        let reviewHeightValue = targetHeight;
+        let freshSuggestion = null;
+        try {
+            const reviewDeadline = Date.now() + SCREEN_REQUEST_TIMEOUT_MS;
+            reviewHeightValue = await reviewHeight(snapshot, reviewDeadline);
+            if (!reviewInputStillCurrent(snapshot)) return;
+            if (validationRef.current?.ok === false) {
+                failIn('contract', t('screen.DeployContractForm.fixTheCodeErrorShownUnderCodeSource', {}, "Fix the code error shown under Code source before publishing."));
+                return;
+            }
+            freshSuggestion = !snapshot.gasTyped && !assembleLocked
+                ? await reviewGasSuggestion(snapshot, reviewHeightValue, reviewDeadline) : null;
+            if (!reviewInputStillCurrent(snapshot)) return;
+            if (freshSuggestion !== null) {
+                gas = String(freshSuggestion);
+                setSuggestedGas(freshSuggestion);
+                setGasLimit(gas);
+            }
+            if (!/^\d+$/.test(gas) || !/[1-9]/.test(gas)) {
+                failIn('contract', t('screen.DeployContractForm.gasLimitMustBeAPositiveWholeNumber', {}, "Gas limit must be a positive whole number. Tap \"Use Suggested Gas\" in the field for an estimate."));
+                return;
+            }
+            const reviewAnswer = await reviewValidation(
+                snapshot, gas, reviewHeightValue, reviewDeadline,
+            );
+            if (!reviewInputStillCurrent(snapshot, freshSuggestion)) return;
+            if (reviewAnswer?.valid === false) {
+                const nextValidation = {
+                    ok: false,
+                    msg: t('screen.DeployContractForm.validationFailed', {}, "Validation failed."),
+                    warnings: normalizeValidationDiagnostics(reviewAnswer?.warnings),
+                    errors: normalizeValidationDiagnostics(
+                        Array.isArray(reviewAnswer?.errors) && reviewAnswer.errors.length > 0
+                            ? reviewAnswer.errors : reviewAnswer?.error,
+                    ),
+                };
+                validationRef.current = nextValidation;
+                setValidation(nextValidation);
+            }
+            if (reviewAnswer?.valid === false || validationRef.current?.ok === false) {
+                failIn('contract', t('screen.DeployContractForm.fixTheCodeErrorShownUnderCodeSource', {}, "Fix the code error shown under Code source before publishing."));
+                return;
+            }
+        } finally {
+            reviewBusyRef.current = false;
+            if (mountedRef.current) setReviewBusy(false);
+        }
+        if (!reviewInputStillCurrent(snapshot, freshSuggestion)) return;
         if (metaAbsent) {
             failIn('contract', t('screen.DeployContractForm.thisContractExportsNoMetaNameAndMeta', { CONTRACT_META_REQUIRED: CONTRACT_META_REQUIRED }, "This contract exports no meta.name and meta.description, so the network would reject the publication ({CONTRACT_META_REQUIRED}) after you paid for it. Add a meta block to the source and try again."));
             return;
@@ -976,7 +1299,7 @@ export function DeployContractForm({ walletId, onBack }) {
         if (cooldownBlocks.trim() === '') {
             const tooLarge = variadicSizeMessage(deployActionFit({
                 code,
-                gasLimit: String(gasLimit || suggestedGas || ''),
+                gasLimit: gas,
                 constructorParams: normalizeConstructorParams(constructorParams),
             }), DEPLOY_ARGUMENT_WORDS);
             if (tooLarge) { failIn(constructorParams.trim() ? 'constructor' : 'contract', tooLarge); return; }
@@ -994,7 +1317,16 @@ export function DeployContractForm({ walletId, onBack }) {
         // because the legs must be signed one after another.
         // The review stage is the chunked lane's entry point and already renders
         // SignCredentials in full mode, so a chunked plan goes there instead.
-        if (singleEncode && plan?.single !== false) { openConfirmScreen(); return; }
+        const reviewedParams = { ...actionParams, GAS_LIMIT: gas };
+        const completedSnapshot = {
+            ...snapshot,
+            actionParams: reviewedParams,
+            gasLimit: gas,
+            targetHeight: reviewHeightValue,
+            feeEstimate: feeEstimate ? { ...feeEstimate } : null,
+        };
+        setReviewSnapshot(completedSnapshot);
+        if (singleEncode && snapshot.plan?.single !== false) { openConfirmScreen(completedSnapshot); return; }
         setStage('review'); // i18n-ignore: internal state identifier
     }
 
@@ -1023,35 +1355,46 @@ export function DeployContractForm({ walletId, onBack }) {
 
     // Compose + tamper-check + pre-flight all run HOST-side; Approve signs the
     // byte-identical prebuilt PSBT. Reject is a calm no-op back to the form.
-    async function openConfirmScreen() {
-        const from = {
-            address: fromAddress.address,
-            publicKey: fromAddress.publicKey,
-            derivationPath: fromAddress.derivationPath,
-            addressId: fromAddress.id,
-            source: fromAddress.source,
-            signerId: fromAddress.signerId,
+    async function openConfirmScreen(snapshot) {
+        const {
+            walletId: reviewedWalletId,
+            chainId: reviewedChainId,
+            from,
+            actionParams: reviewedParams,
+        } = snapshot;
+        const advanced = snapshot.advancedOptions || {};
+        const { change, ...advancedSpend } = advanced;
+        const encoderOpts = {
+            payFeeInNativeCoin: snapshot.nativeFeeFlag,
+            ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
+            ...advancedSpend,
+        };
+        const composeRequest = {
+            walletId: reviewedWalletId,
+            chainId: reviewedChainId,
+            from,
+            actionData: { action: 'DEPLOY', params: reviewedParams },
+            encoderOpts,
+            ...(change ? { change } : {}),
         };
         setSubmitError(null);
         try {
             const res = await actionConfirm.run({
-                chainId,
+                chainId: reviewedChainId,
                 from,
-                actionData: { action: 'DEPLOY', params: actionParams },
+                actionData: { action: 'DEPLOY', params: reviewedParams },
                 // The fee mode must reach COMPOSE, not just submit: the
                 // FEE_DESTINATION output has to be inside the PSBT the user
                 // approves and the tamper check verifies.
-                encoderOpts: {
-                    payFeeInNativeCoin: nativeFee.flag,
-                    ...(feePerKb != null ? { feePerKb } : {}),
-                },
+                encoderOpts,
+                compose: () => messaging.composeForConfirm(composeRequest),
                 onApprove: (prebuiltPsbt) => submitConfirmed({
-                    walletId,
-                    chainId,
+                    walletId: reviewedWalletId,
+                    chainId: reviewedChainId,
                     from,
-                    params: actionParams,
-                    payFeeInNativeCoin: nativeFee.flag,
-                    ...(feePerKb != null ? { feePerKb } : {}),
+                    params: reviewedParams,
+                    payFeeInNativeCoin: snapshot.nativeFeeFlag,
+                    ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
                     prebuiltPsbt,
                 }),
             });
@@ -1059,11 +1402,14 @@ export function DeployContractForm({ walletId, onBack }) {
             setPassword('');
             setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
-            if (isUserRejection(err)) return;
+            if (isUserRejection(err)) { setReviewSnapshot(null); return; }
             setFormError(submitFailureMessage(err, {
-                chainId,
+                chainId: reviewedChainId,
                 coinTicker,
                 mandatory: nativeFee.mandatory,
+                contractFeePaidInNativeCoin: snapshot.nativeFeeFlag,
+                action: 'DEPLOY',
+                multipartPublish: snapshot.plan?.single === false,
                 fallback: userFacingMessage(err, t('publishFile.failed', {}, "Publish failed.")),
             }));
         }
@@ -1078,20 +1424,19 @@ export function DeployContractForm({ walletId, onBack }) {
         setStage('submitting'); // i18n-ignore: internal state identifier
         setSubmitError(null);
         try {
+            const snapshot = reviewSnapshot;
+            if (!snapshot) throw new Error(t(
+                'screen.DeployContractForm.publishReviewIsNoLongerAvailable',
+                {},
+                'Publish review is no longer available. Go back and tap Publish Contract again.',
+            ));
             const base = {
-                walletId,
-                chainId,
-                from: {
-                    address: fromAddress.address,
-                    publicKey: fromAddress.publicKey,
-                    derivationPath: fromAddress.derivationPath,
-                    addressId: fromAddress.id,
-                    source: fromAddress.source,
-                    signerId: fromAddress.signerId,
-                },
-                params: actionParams,
-                payFeeInNativeCoin: nativeFee.flag,
-                ...(feePerKb != null ? { feePerKb } : {}),
+                walletId: snapshot.walletId,
+                chainId: snapshot.chainId,
+                from: snapshot.from,
+                params: snapshot.actionParams,
+                payFeeInNativeCoin: snapshot.nativeFeeFlag,
+                ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
             };
             let res;
             // PC-38: a source past one action's capacity deploys as N chunk
@@ -1099,49 +1444,51 @@ export function DeployContractForm({ walletId, onBack }) {
             // consensus (each carrier must be indexed, at a lower action_index,
             // before the assembler runs), so this lane cannot be an encode-only
             // build: watcher mode is refused rather than half-served.
-            if (plan && plan.single === false) {
+            if (snapshot.plan && snapshot.plan.single === false) {
                 if (isWatcherMode) {
                     throw new Error(
-                        t('screen.DeployContractForm.thisContractNeedsChunkTransactionsPlusAnAssembling', { totalChunks: plan.totalChunks }, "This contract needs {totalChunks} chunk transactions plus an assembling one, each signed only after the previous is confirmed. A wallet that signs on another phone can't complete that sequence; publish it from the wallet holding the key."),
+                        t('screen.DeployContractForm.thisContractNeedsChunkTransactionsPlusAnAssembling', { totalChunks: snapshot.plan.totalChunks }, "This contract needs {totalChunks} chunk transactions plus an assembling one, each signed only after the previous is confirmed. A wallet that signs on another phone can't complete that sequence; publish it from the wallet holding the key."),
                     );
                 }
                 const chunkedBase = {
-                    walletId,
-                    chainId,
+                    walletId: snapshot.walletId,
+                    chainId: snapshot.chainId,
                     from: base.from,
-                    code,
-                    gasLimit: effectiveGasLimit,
+                    code: snapshot.code,
+                    gasLimit: snapshot.actionParams.GAS_LIMIT,
                     // No name is passed: the flow labels the run with the
                     // contract's own `meta.name`, read off the same source.
-                    constructorParams: constructorParams.trim() || undefined,
-                    cooldownBlocks: cooldownBlocks.trim() || undefined,
-                    slashDestination: slashDestination.trim() || undefined,
+                    constructorParams: snapshot.constructorParams.trim() || undefined,
+                    cooldownBlocks: snapshot.cooldownBlocks.trim() || undefined,
+                    slashDestination: snapshot.slashDestination.trim() || undefined,
                     // Every leg of a chunked run is its own priced DEPLOY, so the
                     // flag rides the whole run rather than the assembler alone.
-                    payFeeInNativeCoin: nativeFee.flag,
-                    ...(feePerKb != null ? { feePerKb } : {}),
-                    ...(resumeId ? { resumeId } : {}),
+                    payFeeInNativeCoin: snapshot.nativeFeeFlag,
+                    ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
+                    ...(snapshot.advancedOptions || {}),
+                    ...(snapshot.resumeId ? { resumeId: snapshot.resumeId } : {}),
                 };
-                setChunkProgress({ done: 0, total: plan.totalChunks, phase: 'chunking' });
+                setChunkProgress({ done: 0, total: snapshot.plan.totalChunks, phase: 'chunking' });
                 res = isHwSource
-                    ? await messaging.deployChunkedHw({ ...chunkedBase, signerId: fromAddress.signerId })
+                    ? await messaging.deployChunkedHw({ ...chunkedBase, signerId: snapshot.from.signerId })
                     : await messaging.deployChunked({ ...chunkedBase, password });
                 setChunkProgress(null);
                 setResumeId(null);
             } else if (isWatcherMode) {
                 res = await messaging.buildActionPsbtRequest({
-                    chainId,
+                    walletId: snapshot.walletId,
+                    chainId: snapshot.chainId,
                     from: base.from,
-                    actionData: { action: 'DEPLOY', params: actionParams },
+                    actionData: { action: 'DEPLOY', params: snapshot.actionParams },
                     // The watcher lane builds the PSBT the signer wallet will
                     // sign blind, so the fee output has to be in it here.
                     encoderOpts: {
-                        payFeeInNativeCoin: nativeFee.flag,
-                        ...(feePerKb != null ? { feePerKb } : {}),
+                        payFeeInNativeCoin: snapshot.nativeFeeFlag,
+                        ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
                     },
                 });
             } else if (isHwSource) {
-                res = await messaging.deployActionHw({ ...base, signerId: fromAddress.signerId });
+                res = await messaging.deployActionHw({ ...base, signerId: snapshot.from.signerId });
             } else {
                 res = await messaging.deployAction({ ...base, password });
             }
@@ -1160,6 +1507,9 @@ export function DeployContractForm({ walletId, onBack }) {
                     chainId,
                     coinTicker,
                     mandatory: nativeFee.mandatory,
+                    contractFeePaidInNativeCoin: nativeFee.payFeeInNativeCoin,
+                    action: 'DEPLOY',
+                    multipartPublish: plan?.single === false,
                     fallback: userFacingMessage(err, t('publishFile.failed', {}, "Publish failed.")),
                 });
             setChunkProgress(null);
@@ -1198,6 +1548,8 @@ export function DeployContractForm({ walletId, onBack }) {
      */
     function restoreAssembleFields(assembleParams) {
         if (!assembleParams || typeof assembleParams !== 'object') return;
+        setSuggestedGas(null);
+        setSuggestedRationale(null);
         // Every field is set, a blank for one the record does not carry, so the
         // form shows exactly the plan the run will assemble and nothing typed
         // before Resume survives beside it.
@@ -1219,6 +1571,7 @@ export function DeployContractForm({ walletId, onBack }) {
     function handleBuildAnother() {
         setResult(null);
         setSubmitError(null);
+        setReviewSnapshot(null);
         setStage('form'); // i18n-ignore: internal state identifier
     }
 
@@ -1226,7 +1579,7 @@ export function DeployContractForm({ walletId, onBack }) {
         <PageHeader
             nested={stage === 'review' || stage === 'submitting'}
             onBack={stage === 'review'
-                ? () => { setSubmitError(null); setStage('form'); } // i18n-ignore: internal state identifier
+                ? () => { setSubmitError(null); setReviewSnapshot(null); setStage('form'); } // i18n-ignore: internal state identifier
                 : onBack}
             backDisabled={stage === 'submitting'}
             title={stage === 'review' || stage === 'submitting'
@@ -1294,27 +1647,32 @@ export function DeployContractForm({ walletId, onBack }) {
     }
 
     if (stage === 'review' || stage === 'submitting') {
-        const constructorValue = actionParams.CONSTRUCTOR_PARAMS
-            ? (Array.isArray(actionParams.CONSTRUCTOR_PARAMS)
-                ? actionParams.CONSTRUCTOR_PARAMS.map((value) => revealHiddenText(value)).join(', ')
-                : revealHiddenText(actionParams.CONSTRUCTOR_PARAMS))
+        const reviewedPlan = reviewSnapshot ? reviewSnapshot.plan : plan;
+        const reviewedChainId = reviewSnapshot?.chainId || chainId;
+        const reviewedFrom = reviewSnapshot?.from || fromAddress;
+        const reviewedCode = reviewSnapshot?.code ?? code;
+        const reviewedFeeEstimate = reviewSnapshot ? reviewSnapshot.feeEstimate : feeEstimate;
+        const constructorValue = confirmedActionParams.CONSTRUCTOR_PARAMS
+            ? (Array.isArray(confirmedActionParams.CONSTRUCTOR_PARAMS)
+                ? confirmedActionParams.CONSTRUCTOR_PARAMS.map((value) => revealHiddenText(value)).join(', ')
+                : revealHiddenText(confirmedActionParams.CONSTRUCTOR_PARAMS))
             : '';
         return (
             <ConfirmActionModal
                 phase={stage === 'submitting' ? 'signing' : 'ready'}
                 composed={legacyComposed}
-                report={null}
+                report={multipartReviewReport}
                 reportLoading={false}
                 acknowledged={NO_ACKNOWLEDGMENTS}
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setStage('form'); setSubmitError(null); }} // i18n-ignore: internal state identifier
+                onReject={() => { setReviewSnapshot(null); setStage('form'); setSubmitError(null); }} // i18n-ignore: internal state identifier
                 decoded={legacyDecoded}
-                chainLabel={descriptor?.displayName || chainId}
+                chainLabel={chainRegistry.get(reviewedChainId)?.displayName || reviewedChainId}
                 screenVariant={variant}
                 error={submitError}
-                sourceAddress={fromAddress?.address}
+                sourceAddress={reviewedFrom?.address}
                 nativeTicker={coinTicker}
                 credentialsReady={isWatcherMode || (isHwSource
                     ? hwStatus === 'available'
@@ -1350,21 +1708,21 @@ export function DeployContractForm({ walletId, onBack }) {
                 summary={{
                     verb: t('components.confirmSummary.verbDeployContract'),
                     direction: 'none',
-                    chainId,
-                    address: fromAddress?.address,
+                    chainId: reviewedChainId,
+                    address: reviewedFrom?.address,
                     facts: [
                         { label: t('walletDetails.name', {}, "Name"), value: metaName || t('screen.DeployContractForm.unnamedContract', {}, "Unnamed contract") },
                         ...(metaVersion ? [{ label: t('settings.about.version', {}, "Version"), value: metaVersion }] : []),
-                        { label: t('screen.DeployContractForm.code', {}, "Code"), value: formatBytes(sizeInfo ? sizeInfo.bytes : new Blob([code]).size) },
-                        { label: t('screen.DeployContractForm.gasLimit', {}, "Gas limit"), value: actionParams.GAS_LIMIT },
+                        { label: t('screen.DeployContractForm.code', {}, "Code"), value: formatBytes(new Blob([reviewedCode]).size) },
+                        { label: t('screen.DeployContractForm.gasLimit', {}, "Gas limit"), value: confirmedActionParams.GAS_LIMIT },
                         ...(constructorValue ? [{ label: t('screen.DeployContractForm.constructor', {}, "Constructor"), value: constructorValue }] : []),
-                        ...(actionParams.COOLDOWN_BLOCKS ? [
-                            { label: t('screen.DeployContractForm.cooldown', {}, "Cooldown"), value: t('screen.DeployContractForm.blockCount', { count: actionParams.COOLDOWN_BLOCKS }, "{count} blocks") },
-                            { label: t('screen.DeployContractForm.slashToLabel', {}, "Slash to"), value: actionParams.SLASH_DESTINATION },
+                        ...(confirmedActionParams.COOLDOWN_BLOCKS ? [
+                            { label: t('screen.DeployContractForm.cooldown', {}, "Cooldown"), value: t('screen.DeployContractForm.blockCount', { count: confirmedActionParams.COOLDOWN_BLOCKS }, "{count} blocks") },
+                            { label: t('screen.DeployContractForm.slashToLabel', {}, "Slash to"), value: confirmedActionParams.SLASH_DESTINATION },
                         ] : []),
-                        ...(plan && plan.single === false ? [{
+                        ...(reviewedPlan && reviewedPlan.single === false ? [{
                             label: t('batch.transactionsLabel', {}, "Transactions"),
-                            value: t('screen.DeployContractForm.chunkTransactionCount', { totalChunks: plan.totalChunks }, "{totalChunks} chunks and 1 assembling transaction"),
+                            value: t('screen.DeployContractForm.chunkTransactionCount', { totalChunks: reviewedPlan.totalChunks }, "{totalChunks} chunks and 1 assembling transaction"),
                         }] : []),
                     ],
                     ...(!nativeFee.flag && quotedProtocolFee.known ? {
@@ -1374,8 +1732,10 @@ export function DeployContractForm({ walletId, onBack }) {
                         },
                     } : {}),
                 }}
-                networkFee={deployNetworkFeeAmount ? {
-                    amount: deployNetworkFeeAmount, ticker: coinTicker, estimate: true,
+                networkFee={reviewedFeeEstimate?.coinAmount ? {
+                    amount: trimAmountTail(sumDecimalStrings(new Array(
+                        reviewedPlan?.single === false ? reviewedPlan.totalChunks + 1 : 1,
+                    ).fill(String(reviewedFeeEstimate.coinAmount)))), ticker: coinTicker, estimate: true,
                 } : null}
             />
         );
@@ -1384,20 +1744,24 @@ export function DeployContractForm({ walletId, onBack }) {
     // confirm page, rendered in place of the form (the overlay modal
     // didn't fit small/mobile viewports); form state stays intact behind it.
     if (actionConfirm.open) {
+        const reviewedChainId = reviewSnapshot?.chainId || chainId;
+        const reviewedFrom = reviewSnapshot?.from || fromAddress;
+        const reviewedDescriptor = chainRegistry.get(reviewedChainId);
+        const reviewedFeeEstimate = reviewSnapshot ? reviewSnapshot.feeEstimate : feeEstimate;
         return (
             <ActionConfirmScreen
                 confirmAction={actionConfirm.confirmAction}
                 summary={{
                     verb: t('components.confirmSummary.verbDeployContract'),
                     direction: 'none',
-                    chainId,
-                    address: fromAddress?.address,
+                    chainId: reviewedChainId,
+                    address: reviewedFrom?.address,
                 }}
                 screenVariant={variant}
-                chainLabel={descriptor ? <ChainBadge descriptor={descriptor} size="sm" /> : null}
-                feeEstimate={feeEstimate}
-                feeText={feeEstimate?.coinAmount
-                    ? t('screen.DelegateVoteForm.networkFee', { coinAmount: feeEstimate.coinAmount, coinTicker: coinTicker }, "Network fee: {coinAmount} {coinTicker}").trim()
+                chainLabel={reviewedDescriptor ? <ChainBadge descriptor={reviewedDescriptor} size="sm" /> : null}
+                feeEstimate={reviewedFeeEstimate}
+                feeText={reviewedFeeEstimate?.coinAmount
+                    ? t('screen.DelegateVoteForm.networkFee', { coinAmount: reviewedFeeEstimate.coinAmount, coinTicker: coinTicker }, "Network fee: {coinAmount} {coinTicker}").trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -1405,10 +1769,10 @@ export function DeployContractForm({ walletId, onBack }) {
                 hintClassName={styles.hint}
                 // Hardware swaps the password field for the device block
                 // and gates Approve on the device being available (§5.1).
-                hwSource={isHwSource ? fromAddress : null}
+                hwSource={isHwSource ? reviewedFrom : null}
                 hwStatus={hwStatus}
                 onHwStatusChange={onHwStatusChange}
-                chainId={chainId}
+                chainId={reviewedChainId}
                 getSignerStatus={messaging.getSignerStatus}
             />
         );
@@ -1507,8 +1871,8 @@ export function DeployContractForm({ walletId, onBack }) {
             action={(
                 <FormAction
                     icon={<Icon.UploadIcon />}
-                    loading={actionConfirm.composing}
-                    disabled={actionConfirm.composing}
+                    loading={reviewBusy || actionConfirm.composing}
+                    disabled={reviewBusy || actionConfirm.composing}
                 >{t('screen.DeployContractForm.publishContract', {}, 'Publish Contract')}</FormAction>
             )}
             from={(
@@ -1634,6 +1998,8 @@ export function DeployContractForm({ walletId, onBack }) {
                 value={code}
                 onChange={(e) => {
                     setCode(e.target.value);
+                    setSuggestedGas(null);
+                    setSuggestedRationale(null);
                     setValidation(null);
                     setSizeInfo(null);
                     validationRequestRef.current += 1;

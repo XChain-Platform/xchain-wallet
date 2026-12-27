@@ -8,14 +8,18 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// A contract call the pre-flight refuses is never composed, and the page says why.
+// A contract call the pre-flight refuses is composed and keeps its explicit override.
 
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+    act, cleanup, fireEvent, render, renderHook, screen, waitFor,
+} from '@testing-library/react';
 import React from 'react';
 
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { ExecuteContractForm } from '../../../packages/core/src/shared/routes/ExecuteContractForm.jsx';
+import { useConfirmAction } from '../../../packages/core/src/shared/hooks/useConfirmAction.js';
+import { applyWalletPreflightPolicy } from '../../../packages/core/src/flows/walletPreflightPolicy.js';
 
 const CHAIN = 'litecoin-regtest';
 const ADDRESS = Object.freeze({
@@ -92,10 +96,10 @@ async function callContract(report) {
 }
 
 describe('Call contract refused by the pre-flight', () => {
-    it('shows the attestation refusal without composing or offering Sign anyway', async () => {
+    it('shows the attestation refusal after composing and offers Sign anyway', async () => {
         const { messaging } = await callContract(() => REFUSED);
 
-        expect(messaging.composeForConfirm).not.toHaveBeenCalled();
+        expect(messaging.composeForConfirm).toHaveBeenCalledOnce();
         expect(messaging.preflight).toHaveBeenCalledTimes(1);
         expect(messaging.preflight).toHaveBeenCalledWith(expect.objectContaining({
             chainId: CHAIN,
@@ -107,7 +111,7 @@ describe('Call contract refused by the pre-flight', () => {
         expect(page).toContain('This contract call asks for an attestation, which is only answered on Bitcoin.');
         expect(page).toContain("Send it on Bitcoin, or call a method that doesn't request an attestation.");
         expect(page).not.toContain('emitted ATTEST');
-        expect(page).not.toMatch(/sign anyway/i);
+        expect(page).toMatch(/sign anyway/i);
     });
 
     it('composes after a warning and shows the composed call', async () => {
@@ -121,5 +125,64 @@ describe('Call contract refused by the pre-flight', () => {
         expect(messaging.composeForConfirm).toHaveBeenCalledTimes(1);
         expect(order).toEqual(['preflight', 'compose', 'preflight']);
         expect(screen.getByTestId('confirm-modal')).toBeTruthy();
+    });
+
+    it('builds and approves a batch with cross-chain ORDER and EXECUTE at BTC 982200', async () => {
+        const actionString = 'BATCH|0|ORDER|0|BTC|1|LTC|2|dest|0;EXECUTE|0|6441|fund';
+        const sdk = {
+            decoder: {
+                parse: vi.fn(() => ({
+                    ok: true,
+                    action: 'BATCH',
+                    commands: [
+                        {
+                            ok: true,
+                            action: 'ORDER',
+                            version: 0,
+                            params: { GIVE_COIN: 'BTC', GET_COIN: 'LTC' },
+                        },
+                        { ok: true, action: 'EXECUTE', version: 0, params: {} },
+                    ],
+                })),
+            },
+            explorer: { coin: 'BTC' },
+            getStatus: vi.fn(async () => ({ last_block: { BTC: 982_200 } })),
+        };
+        const policy = () => applyWalletPreflightPolicy({
+            sdk,
+            chainId: 'bitcoin-mainnet',
+            actionString,
+            report: null,
+        });
+        const compose = vi.fn(async () => ({ ...COMPOSED, chainId: 'bitcoin-mainnet', actionString }));
+        const approve = vi.fn(async () => 'approved');
+        const hook = renderHook(() => useConfirmAction());
+        let pending;
+
+        await act(async () => {
+            pending = hook.result.current.confirm({
+                chainId: 'bitcoin-mainnet',
+                source: ADDRESS.address,
+                preflightBeforeCompose: policy,
+                preflight: policy,
+                compose,
+                onApprove: approve,
+            });
+        });
+        await waitFor(() => expect(hook.result.current.phase).toBe('ready'));
+        expect(compose).toHaveBeenCalledOnce();
+        expect(hook.result.current.report).toMatchObject({
+            stateHeight: 982_200,
+            findings: [{ code: 'CROSS_CHAIN_OFFERS_NOT_OPEN', overridable: true }],
+        });
+        expect(hook.result.current.canApprove).toBe(false);
+
+        await act(async () => {
+            hook.result.current.acknowledge('CROSS_CHAIN_OFFERS_NOT_OPEN#0');
+        });
+        expect(hook.result.current.canApprove).toBe(true);
+        await act(async () => { await hook.result.current.approve({ password: 'pw' }); });
+        await expect(pending).resolves.toBe('approved');
+        expect(approve).toHaveBeenCalledOnce();
     });
 });

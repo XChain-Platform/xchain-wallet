@@ -9,6 +9,9 @@
 // contact legal@dankest.llc.
 
 const messages = {
+    'preflightCopy.error.crossChainOffersNotOpen': 'التداول بين سلسلتين غير متاح على الشبكة الرئيسية بعد.',
+    'preflightCopy.error.crossChainOffersNotOpenNetwork': 'التداول بين سلسلتين غير متاح على هذه الشبكة بعد.',
+    'preflightCopy.error.contractGasLimit': 'حد نشر العقد أو استدعائه هو {limit} غاز.',
     'preflightCopy.error.fallback': 'عثرت عمليات التحقق على مشكلة في هذا الإجراء.',
     'preflightCopy.error.tooLong': '{field} طويل جدًا بالنسبة للشبكة.',
     'preflightCopy.error.prefixedNumber': 'يجب أن يستخدم {field} أرقامًا عشرية.',

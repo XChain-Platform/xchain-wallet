@@ -39,6 +39,7 @@ const messages = {
     'screen.LargeMultiSend.recorded.unknown': 'All payments are recorded.',
     'screen.LargeMultiSend.resumeMessage': 'An unfinished large send is at batch {batch} of {count}.',
     'screen.LargeMultiSend.resumeTitle': 'Large Send Waiting',
+    'screen.LargeMultiSend.sameListWarning': 'You already have an unfinished Large Send with this list. Open it instead, so nobody is paid twice.',
     'screen.LargeMultiSend.reviewTable': 'Recipients in this file',
     'screen.LargeMultiSend.reviewTitle': 'Review Large Send',
     'screen.LargeMultiSend.stopNext.mayArrive': 'It could still go through later. Check its transactions in a block explorer, and don’t send to these recipients again unless you’re sure they won’t be paid.',

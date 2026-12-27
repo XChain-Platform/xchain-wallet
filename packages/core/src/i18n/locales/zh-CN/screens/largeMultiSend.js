@@ -44,6 +44,7 @@ const messages = {
     'screen.LargeMultiSend.recorded.unknown': '所有付款均已记录。',
     'screen.LargeMultiSend.resumeMessage': '一项未完成的批量发送当前进行到第 {batch} 批，共 {count} 批。',
     'screen.LargeMultiSend.resumeTitle': '批量发送等待继续',
+    'screen.LargeMultiSend.sameListWarning': '你已经有一个使用此列表且尚未完成的批量发送。请改为打开该任务，以免有人收到重复付款。',
     'screen.LargeMultiSend.reviewTable': '此文件中的接收方',
     'screen.LargeMultiSend.reviewTitle': '核对批量发送',
     'screen.LargeMultiSend.stopNext.mayArrive': '该批次之后仍可能完成。请在区块浏览器中查看其交易，除非您确定这些收款人不会收到付款，否则不要再次向他们发送。',

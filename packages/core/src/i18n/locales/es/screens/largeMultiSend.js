@@ -38,6 +38,7 @@ const messages = {
     'screen.LargeMultiSend.recorded.unknown': 'Todos los pagos están registrados.',
     'screen.LargeMultiSend.resumeMessage': 'Hay un envío masivo sin terminar en el lote {batch} de {count}.',
     'screen.LargeMultiSend.resumeTitle': 'Envío masivo en espera',
+    'screen.LargeMultiSend.sameListWarning': 'Ya tienes un envío masivo sin terminar con esta lista. Ábrelo para que nadie reciba el pago dos veces.',
     'screen.LargeMultiSend.reviewTable': 'Destinatarios de este archivo',
     'screen.LargeMultiSend.reviewTitle': 'Revisar envío masivo',
     'screen.LargeMultiSend.stopNext.mayArrive': 'Aún podría completarse más tarde. Revisa sus transacciones en un explorador de bloques y no vuelvas a enviar a estos destinatarios a menos que tengas la certeza de que no recibirán el pago.',

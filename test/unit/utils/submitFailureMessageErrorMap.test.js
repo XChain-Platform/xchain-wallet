@@ -251,6 +251,18 @@ describe('submitFailureMessage native-fee verdicts', () => {
             + `signed or sent.${finalAdvice}`);
     });
 
+    it.each([
+        ['litecoin-mainnet', "Trades between two chains aren't open on mainnet yet."],
+        ['dogecoin-testnet', "Trades between two chains aren't open on this network yet."],
+    ])('uses the shared cross-chain notice for %s', (chainId, notice) => {
+        const message = submitFailureMessage(
+            verdict('invalid: GET_COIN (cross-chain not enabled)'),
+            { coinTicker: 'LTC', mandatory: true, chainId },
+        );
+        expect(message).toBe(`${notice} Nothing was signed or sent.`);
+        expect(message).not.toContain('Waiting will not change this');
+    });
+
     it('still hides a verdict that carries wire text', () => {
         const message = submitFailureMessage(
             verdict('invalid: upstream failed for https://private.example/RLTC/api/x'),

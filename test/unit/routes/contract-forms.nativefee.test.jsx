@@ -56,6 +56,15 @@ const HD_ADDRESS = Object.freeze({
 
 const CONTRACT_SOURCE = 'function main() { return 1; }';
 
+function blockLimitRefusal() {
+    return Object.assign(new Error('Encoder RPC error: invalid: BLOCK_LIMIT'), {
+        name: 'SDKEncoderError',
+        code: 'ENCODER_RPC_ERROR',
+    });
+}
+
+const rejectAtBlockLimit = () => Promise.reject(blockLimitRefusal());
+
 function harness(chainId, overrides = {}) {
     const calls = [];
     const record = (method) => (args) => {
@@ -211,6 +220,28 @@ describe('EXECUTE carries the native-coin fee lane', () => {
             .toBe(true);
         expect(on.calls.find((c) => c.method === 'executeAction').args.payFeeInNativeCoin).toBe(true);
     });
+
+    it('reports whether the refused call paid its contract fee in XCHAIN or BTC', async () => {
+        const off = harness(BTC_CHAIN, { executeAction: rejectAtBlockLimit });
+        const xchainFee = await mountExecute(off.messaging, BTC_CHAIN);
+        await reviewAndApprove(xchainFee, /^Call/);
+        expect(xchainFee.container.textContent).toContain(
+            'No XCHAIN was charged. The network fee is already spent.',
+        );
+        expect(xchainFee.container.textContent).not.toContain('contract fee you paid in BTC');
+        xchainFee.unmount();
+
+        const on = harness(BTC_CHAIN, { executeAction: rejectAtBlockLimit });
+        const btcFee = await mountExecute(on.messaging, BTC_CHAIN);
+        await domAct(async () => {
+            fireEvent.click(btcFee.getByLabelText(/^Pay protocol fee in BTC/));
+            await drain();
+        });
+        await reviewAndApprove(btcFee, /^Call/);
+        expect(btcFee.container.textContent).toContain(
+            'The network fee, and the contract fee you paid in BTC, are already spent.',
+        );
+    });
 });
 
 describe('DEPLOY carries the native-coin fee lane', () => {
@@ -243,5 +274,27 @@ describe('DEPLOY carries the native-coin fee lane', () => {
         expect(calls.find((c) => c.method === 'composeForConfirm').args.encoderOpts.payFeeInNativeCoin)
             .toBeUndefined();
         expect(calls.find((c) => c.method === 'deployAction').args.payFeeInNativeCoin).toBeUndefined();
+    });
+
+    it('reports whether the refused publish paid its contract fee in XCHAIN or BTC', async () => {
+        const off = harness(BTC_CHAIN, { deployAction: rejectAtBlockLimit });
+        const xchainFee = await mountDeploy(off.messaging);
+        await reviewAndApprove(xchainFee, /^Publish/);
+        expect(xchainFee.container.textContent).toContain(
+            'No XCHAIN was charged. The network fee is already spent.',
+        );
+        expect(xchainFee.container.textContent).not.toContain('contract fee you paid in BTC');
+        xchainFee.unmount();
+
+        const on = harness(BTC_CHAIN, { deployAction: rejectAtBlockLimit });
+        const btcFee = await mountDeploy(on.messaging);
+        await domAct(async () => {
+            fireEvent.click(btcFee.getByLabelText(/^Pay protocol fee in BTC/));
+            await drain();
+        });
+        await reviewAndApprove(btcFee, /^Publish/);
+        expect(btcFee.container.textContent).toContain(
+            'The network fee, and the contract fee you paid in BTC, are already spent.',
+        );
     });
 });

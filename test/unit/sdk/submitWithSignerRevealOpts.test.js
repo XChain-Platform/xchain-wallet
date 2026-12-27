@@ -21,6 +21,10 @@ import bitcoin from 'bitcoinjs-lib';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
 import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
 import { signedTxFor } from '../../helpers/signedTx.js';
+import {
+    WALLET_POLICY_ACTIVATION_CASES,
+    walletPolicyTicker,
+} from '../../helpers/walletPolicyActivations.js';
 
 // A commit with one data leg and a reveal that spends it, as decomposePsbt reads them
 const revealLegs = (commitTxid, encoding) => {
@@ -60,6 +64,7 @@ function makeHarness({
     chainId = 'litecoin-regtest',
     descriptor = { id: chainId, coin: 'litecoin', feeStrategy: { rbfSupported: true } },
     revealFixture,
+    blockHeight,
 }) {
     const createTx = vi.fn(async () => ({ psbt: 'COMMIT', encoding }));
     const spendP2sh = vi.fn(async () => ({ psbt: revealFixture?.psbt || 'REVEAL' }));
@@ -68,6 +73,10 @@ function makeHarness({
         encoder: { createTx, spendP2sh, broadcastTx },
         actions: { createAction: vi.fn(() => ({ actionString: 'DEPLOY|0|x|1', action: 'DEPLOY', version: 0 })) },
         wallet: { decomposePsbt: () => revealLegs('txid-COMMIT', encoding) },
+        explorer: { coin: walletPolicyTicker(chainId) },
+        getStatus: vi.fn(async () => ({
+            last_block: { [walletPolicyTicker(chainId)]: blockHeight },
+        })),
     };
     faithfulAtomicBuilds(sdk);
     const signer = {
@@ -79,6 +88,7 @@ function makeHarness({
     return {
         spendP2sh,
         broadcastTx,
+        getStatus: sdk.getStatus,
         args: {
             sdkRegistry: { get: () => sdk },
             chainRegistry: { get: () => descriptor },
@@ -212,6 +222,48 @@ describe('the prebuilt reveal is built with the commit compose-side opts', () =>
         expect(h.spendP2sh.mock.calls[0][0]).toMatchObject({
             rbf: true, fee: 44, feePerKb: 1_000,
         });
+    });
+
+    it.each(WALLET_POLICY_ACTIVATION_CASES)(
+        'switches %s from submit-side to carried reveal policy at the activation boundary',
+        async (chainId, activation) => {
+            const runAt = async (blockHeight) => {
+                const coin = chainId.split('-')[0];
+                const h = makeHarness({
+                    chainId,
+                    descriptor: { id: chainId, coin, feeStrategy: { rbfSupported: true } },
+                    blockHeight,
+                    encoderOpts: { pubkey: 'pub', change: SPENDER, rbf: false, fee: 44, feePerKb: 1_000 },
+                    prebuiltPsbt: envelope({
+                        revealOpts: { change: ROTATED, rbf: true, fee: 88, feePerKb: 2_000 },
+                    }),
+                    revealFixture: revealFeeFixture(),
+                });
+                await submitWithSigner(h.args);
+                return h.spendP2sh.mock.calls[0][0];
+            };
+
+            expect(await runAt(activation - 1)).toMatchObject({ rbf: false, fee: 44, feePerKb: 1_000 });
+            expect(await runAt(activation)).toMatchObject({ rbf: true, fee: 88, feePerKb: 2_000 });
+        },
+    );
+
+    it('reads the chain height once for both signing policy checks', async () => {
+        const h = makeHarness({
+            chainId: 'bitcoin-mainnet',
+            descriptor: {
+                id: 'bitcoin-mainnet',
+                coin: 'bitcoin',
+                feeStrategy: { rbfSupported: true },
+            },
+            blockHeight: 982_200,
+            encoderOpts: { pubkey: 'pub', change: SPENDER },
+            prebuiltPsbt: envelope({ revealOpts: { change: ROTATED } }),
+        });
+
+        await submitWithSigner(h.args);
+
+        expect(h.getStatus).toHaveBeenCalledOnce();
     });
 
     it('refuses an underpriced signed reveal before either transaction broadcasts', async () => {

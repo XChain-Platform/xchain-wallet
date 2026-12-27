@@ -179,6 +179,34 @@ describe('shared hook lifecycle cleanup', () => {
         });
     });
 
+    it('refuses a delayed confirmation after its owner unmounts without taking the shared slot', async () => {
+        const stale = renderHook(() => useConfirmAction());
+        const lateConfirm = stale.result.current.confirm;
+        stale.unmount();
+
+        await expect(lateConfirm({
+            chainId: 'bitcoin-regtest',
+            compose: vi.fn(async () => ({ psbt: 'stale', actionString: 'DEPLOY' })),
+            onApprove: vi.fn(),
+        })).rejects.toMatchObject({ reason: 'user-rejected' });
+        expect(isConfirmActive()).toBe(false);
+
+        const next = renderHook(() => useConfirmAction());
+        let confirmation;
+        act(() => {
+            confirmation = next.result.current.confirm({
+                chainId: 'bitcoin-regtest',
+                compose: vi.fn(async () => ({ psbt: 'fresh', actionString: 'SEND' })),
+                onApprove: vi.fn(),
+            });
+        });
+        await waitFor(() => expect(next.result.current.phase).toBe('ready'));
+        expect(isConfirmActive()).toBe(true);
+        act(() => { next.result.current.reject(); });
+        await expect(confirmation).rejects.toMatchObject({ reason: 'user-rejected' });
+        expect(isConfirmActive()).toBe(false);
+    });
+
     it('reports an approval as in flight from Approve until the send settles', async () => {
         const sent = deferred();
         const hook = renderHook(() => useConfirmAction());

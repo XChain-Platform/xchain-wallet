@@ -369,15 +369,31 @@ export async function submitWithSigner({
             'submitWithSigner: SDK encoder not initialized; call sdkRegistry.initActive([chainId]) first',
         );
     }
+    let policyHeightPromise = null;
+    const getPolicyHeight = () => {
+        if (policyHeightPromise === null) {
+            const read = walletPolicyBlockHeight(sdk);
+            let cached;
+            cached = read.then((height) => {
+                if (height === null && policyHeightPromise === cached) policyHeightPromise = null;
+                return height;
+            }, (error) => {
+                if (policyHeightPromise === cached) policyHeightPromise = null;
+                throw error;
+            });
+            policyHeightPromise = cached;
+        }
+        return policyHeightPromise;
+    };
     const revealPolicyActive = await resolveWalletSignedPolicyActive({
         chainId,
         heights: CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
-        getBlockHeight: () => walletPolicyBlockHeight(sdk),
+        getBlockHeight: getPolicyHeight,
     });
     const atomicFeeRatePolicyActive = await resolveWalletSignedPolicyActive({
         chainId,
         heights: ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
-        getBlockHeight: () => walletPolicyBlockHeight(sdk),
+        getBlockHeight: getPolicyHeight,
     });
 
     // single-encode pipeline: when the caller supplies a prebuilt PSBT

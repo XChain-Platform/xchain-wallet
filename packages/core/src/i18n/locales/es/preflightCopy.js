@@ -1,4 +1,7 @@
 const messages = {
+    'preflightCopy.error.crossChainOffersNotOpen': 'Los intercambios entre cadenas aún no abren en mainnet.',
+    'preflightCopy.error.crossChainOffersNotOpenNetwork': 'Los intercambios entre cadenas aún no abren en esta red.',
+    'preflightCopy.error.contractGasLimit': 'Una publicación o llamada se limita a {limit} de gas.',
     'preflightCopy.error.fallback': 'Las comprobaciones encontraron un problema con esta acción.',
     'preflightCopy.error.tooLong': 'El campo {field} es demasiado largo para la red.',
     'preflightCopy.error.prefixedNumber': 'El campo {field} debe usar dígitos decimales.',

@@ -4,6 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 const messages = {
+    'preflightCopy.error.crossChainOffersNotOpen': 'Межсетевые сделки пока недоступны в основной сети.',
+    'preflightCopy.error.crossChainOffersNotOpenNetwork': 'Межсетевые сделки пока недоступны в этой сети.',
+    'preflightCopy.error.contractGasLimit': 'Лимит публикации или вызова: {limit} газа.',
     "preflightCopy.error.fallback": "Проверки выявили проблему с этим действием.",
     "preflightCopy.error.tooLong": "{field} слишком длинный для сети.",
     "preflightCopy.error.prefixedNumber": "{field} должен использовать десятичные цифры.",

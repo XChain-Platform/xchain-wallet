@@ -342,6 +342,7 @@ export function useConfirmAction() {
      *   PERMANENT broadcast failure rejects (re-compose required).
      */
     const confirm = useCallback((args) => {
+        if (!mountedRef.current) return Promise.reject(new UserRejectedError());
         if (activeInstanceId !== null) return Promise.reject(new ConfirmActionBusyError());
         activeInstanceId = instanceId;
         clearQueuedResultHandoff();

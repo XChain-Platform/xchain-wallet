@@ -44,6 +44,7 @@ const messages = {
     'screen.LargeMultiSend.recorded.unknown': '모든 지급이 기록되었습니다.',
     'screen.LargeMultiSend.resumeMessage': '완료되지 않은 대량 보내기가 총 {count}개 중 {batch}번째 배치에서 대기 중입니다.',
     'screen.LargeMultiSend.resumeTitle': '대량 보내기 대기 중',
+    'screen.LargeMultiSend.sameListWarning': '이 목록으로 진행 중인 대량 보내기가 이미 있습니다. 중복 지급되지 않도록 기존 작업을 여세요.',
     'screen.LargeMultiSend.reviewTable': '이 파일의 수신자',
     'screen.LargeMultiSend.reviewTitle': '대량 보내기 검토',
     'screen.LargeMultiSend.stopNext.mayArrive': '나중에 처리될 수도 있습니다. 블록 탐색기에서 이 배치의 거래를 확인하고, 지급되지 않을 것이 확실하지 않다면 이 수신자들에게 다시 보내지 마세요.',

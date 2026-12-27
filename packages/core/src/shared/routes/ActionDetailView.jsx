@@ -47,6 +47,7 @@ import { shareOrCopy, ShareOutcome } from '../share.js';
 import { transactionReceiptText } from '../utils/transactionReceipt.js';
 import { findContactByName, withEntriesAdded } from '../utils/contactMerge.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
+import { recordedContractBlockLimitMessage } from '../utils/submitFailureMessage.js';
 import { titleCase } from '../utils/titleCase.js';
 import {
     formatDisplayAmount,
@@ -343,6 +344,9 @@ function ActionDetailBody({
     const failure = meta?.failed === true && !confirmed ? failedReasonOf(meta?.error) : null;
     const explorerLinks = explorerLinksFor(entry, settings);
     const receipt = transactionReceiptText(entry, { settings, balancesHidden });
+    const minedBlockLimitMessage = recordedContractBlockLimitMessage(entry, {
+        coinTicker: nativeTickerForEntry(entry),
+    });
 
     // Offer each fee-bump action only while the send is pending and its matching method is available.
     const speedUpOffered = rbf.canSpeedUp && !confirmed && !failure;
@@ -679,6 +683,9 @@ function ActionDetailBody({
                     </section>
 
                     <ActionStatusBar entry={entry} chainTip={chainTip} indexerWatermark={indexerWatermark} />
+                    {minedBlockLimitMessage ? (
+                        <StatusMessage variant="error">{minedBlockLimitMessage}</StatusMessage>
+                    ) : null}
                     {/* A proof that FAILED is a warning the user has to see;
                         a passing one is a fact, and waits under Details. */}
                     {verdict?.status === 'failed' ? (

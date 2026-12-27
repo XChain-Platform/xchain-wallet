@@ -2162,7 +2162,7 @@ export function signMultisigLocally(req) {
  * Syntax-validate contract source (acorn parse + size check + float
  * warnings + reserved-identifier check). Pure; no network.
  *
- * @param {{ chainId: string, code: string }} req
+ * @param {{ chainId: string, code: string, targetHeight?: number, gasLimit?: string|number }} req
  */
 export function validateContractCode(req) {
     return /** @type {any} */ (sendMessage('contracts.validate', req));
@@ -2183,7 +2183,7 @@ export function getContractExportedMeta(req) {
     return /** @type {any} */ (sendMessage('contracts.getExportedMeta', req));
 }
 
-/** @param {{ chainId: string, code: string }} req */
+/** @param {{ chainId: string, code: string, targetHeight?: number }} req */
 export function suggestContractGasLimit(req) {
     return /** @type {any} */ (sendMessage('contracts.suggestGasLimit', req));
 }

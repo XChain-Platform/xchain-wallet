@@ -199,6 +199,7 @@ const messages = {
     "screen.DeployContractForm.ofChunkTransactionsAreAlreadySentAndPaid": "{sent} of {totalChunks} chunk transactions are already sent and paid for. Discarding forgets them, and publishing this contract again pays for every chunk again.",
     "screen.DeployContractForm.or": " or ",
     "screen.DeployContractForm.publishContract": "Publish Contract",
+    "screen.DeployContractForm.publishReviewIsNoLongerAvailable": "Publish review is no longer available. Go back and tap Publish Contract again.",
     "screen.DeployContractForm.publishing": "Publishing",
     "screen.DeployContractForm.resumePublishing": "Resume Publishing",
     "screen.DeployContractForm.rule": "Rule",

@@ -9,7 +9,9 @@ import { readFileSync } from 'node:fs';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { ToastHost } from '../../../packages/core/src/shared/components/ToastHost.jsx';
 import { DetailCard, EntryRow } from '../../../packages/core/src/shared/routes/History.jsx';
+import { ActionDetail } from '../../../packages/core/src/shared/routes/ActionDetail.jsx';
 import { formatLocalDateTime } from '../../../packages/core/src/shared/utils/dateTime.js';
+import { normalizeHistoryRow } from '../../../packages/core/src/shared/utils/historyRow.js';
 
 const CHAIN = 'bitcoin-mainnet';
 const ADDRESS = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
@@ -22,9 +24,98 @@ function provider(messaging, child, shell = 'web') {
     );
 }
 
+function blockLimitEntry(action, actionFormat) {
+    return normalizeHistoryRow({
+        action_index: 12,
+        action,
+        block_index: 100,
+        status: 'invalid: BLOCK_LIMIT',
+        action_format: actionFormat,
+    }, { chainId: CHAIN, address: ADDRESS });
+}
+
 afterEach(() => cleanup());
 
 describe('History usability', () => {
+    it.each([
+        ['EXECUTE', 'contract call'],
+        ['DEPLOY', 'contract'],
+    ])('shows an exact mined BLOCK_LIMIT refusal for %s in the detail row', (action, subject) => {
+        render(provider(
+            { listContacts: vi.fn().mockResolvedValue([]), getSettings: vi.fn().mockResolvedValue({}) },
+            <DetailCard
+                entry={{
+                    action,
+                    actionIndex: '12',
+                    blockIndex: 100,
+                    chainId: CHAIN,
+                    raw: { status: 'invalid: BLOCK_LIMIT' },
+                }}
+                walletId="wallet-a"
+                showFiatInHistory={false}
+                fiatCurrency="USD"
+            />,
+        ));
+        expect(screen.getByText(new RegExp(`no room left for this ${subject}`))).toBeInTheDocument();
+    });
+
+    it('does not infer a block-full message from a pending or nonexact status', () => {
+        render(provider(
+            { listContacts: vi.fn().mockResolvedValue([]), getSettings: vi.fn().mockResolvedValue({}) },
+            <DetailCard
+                entry={{
+                    action: 'EXECUTE', actionIndex: '12', blockIndex: 0, chainId: CHAIN,
+                    raw: { status: 'invalid: BLOCK_LIMIT' },
+                }}
+                walletId="wallet-a"
+                showFiatInHistory={false}
+                fiatCurrency="USD"
+            />,
+        ));
+        expect(screen.queryByText(/no room left/)).toBeNull();
+    });
+
+    it.each([
+        ['a call without a recorded fee mode', 'EXECUTE', 0, 'contract call', 'If its contract fee was paid in BTC, LTC or DOGE'],
+        ['a one-part publish without a recorded fee mode', 'DEPLOY', 1, 'contract', 'If its contract fee was paid in BTC, LTC or DOGE'],
+        ['a two-part publish', 'DEPLOY', 2, 'contract', "parts' own fees stay spent"],
+        ['a three-part publish', 'DEPLOY', 3, 'contract', "parts' own fees stay spent"],
+        ['a four-part publish', 'DEPLOY', 4, 'contract', "parts' own fees stay spent"],
+    ])('shows the shipped Action detail notice for %s', (_name, action, actionFormat, subject, feeText) => {
+        render(provider(
+            {
+                getSettings: vi.fn().mockResolvedValue({}),
+                listContacts: vi.fn().mockResolvedValue([]),
+                verifyAction: vi.fn().mockResolvedValue({ status: 'verified', reason: null }),
+            },
+            <ActionDetail
+                entry={blockLimitEntry(action, actionFormat)}
+                walletId="wallet-a"
+                onBack={() => {}}
+            />,
+        ));
+        const notice = screen.getByText(new RegExp(`no room left for this ${subject}`));
+        expect(notice).toHaveTextContent(feeText);
+    });
+
+    it('uses conservative fee copy for a real call history row without a fee mode', () => {
+        render(provider(
+            { getSettings: vi.fn().mockResolvedValue({}), listContacts: vi.fn().mockResolvedValue([]) },
+            <ActionDetail
+                entry={blockLimitEntry('EXECUTE', 0)}
+                walletId="wallet-a"
+                onBack={() => {}}
+            />,
+        ));
+        const notice = screen.getByText(/no room left for this contract call/);
+        expect(notice).toHaveTextContent(
+            'The block had no room left for this contract call, so it did not run. '
+            + 'No XCHAIN was charged. The network fee is already spent. '
+            + 'If its contract fee was paid in BTC, LTC or DOGE, that fee is already spent too. '
+            + 'You can send it again.',
+        );
+    });
+
     it('draws extension explorer actions with bundled logos, never an outside favicon URL', () => {
         const view = render(provider(
             {

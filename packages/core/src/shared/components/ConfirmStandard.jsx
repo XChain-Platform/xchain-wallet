@@ -205,6 +205,7 @@ export function ConfirmStatusNotice({ status, acknowledged, onAcknowledge, statu
                 // failure at the Approve re-check remounts as an alert.
                 key={`${status.role || 'static'}-${status.tone}`}
                 tone={status.tone}
+                caution={status.caution}
                 role={status.role}
                 flush
                 busy={status.state === 'checking'}

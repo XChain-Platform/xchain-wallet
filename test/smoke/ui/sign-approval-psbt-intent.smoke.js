@@ -100,8 +100,12 @@ assert.match(signSrc, /psbtApprovalBlocked = psbtDecodeFailed \|\| psbtDecodePen
 // G130, reaffirmed by the operator 2026-11-29 over the 2026-11-23 ruling:
 // Approve is never disabled; every gate, a blocking pre-flight finding
 // included, answers a blocked tap with the reason and sends nothing.
-assert.match(signSrc, /if \(psbtApprovalBlocked \|\| coSignApprovalBlocked\) \{[\s\S]{0,300}?return/,
-    'the Approve handler refuses while the decode gate is blocked');
+const blockReason = signSrc.slice(
+    signSrc.indexOf('function approveBlockReason()'),
+    signSrc.indexOf('async function handleApprove()'),
+);
+assert.match(blockReason, /if \(psbtApprovalBlocked \|\| coSignApprovalBlocked\)/,
+    'the shared Approve block reason includes the decode gate');
 assert.match(signSrc, /const blocked = approveBlockReason\(\);\s*if \(blocked\) \{[\s\S]{0,500}?return;/,
     'a blocked tap says why and sends nothing');
 assert.deepEqual(
@@ -122,7 +126,7 @@ assert.match(signSrc, /coSignApprovalBlocked[\s\S]*decodeOk/,
     'coSign gate blocks on a failed decode');
 assert.match(signSrc, /coSignApprovalBlocked[\s\S]*policyOk/,
     'coSign gate blocks on an out-of-policy request');
-assert.match(signSrc, /function approveBlockReason\(\) \{[\s\S]{0,900}?if \(psbtApprovalBlocked \|\| coSignApprovalBlocked\)/,
+assert.match(blockReason, /if \(psbtApprovalBlocked \|\| coSignApprovalBlocked\)/,
     'both kind gates funnel into the one Approve block reason (G130)');
 
 console.log('sign-approval-psbt-intent smoke OK');

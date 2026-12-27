@@ -621,6 +621,8 @@ export function ExecuteContractForm({
                 chainId,
                 coinTicker,
                 mandatory: nativeFee.mandatory,
+                contractFeePaidInNativeCoin: nativeFee.payFeeInNativeCoin,
+                action: 'EXECUTE',
                 fallback: t('screen.ExecuteContractForm.callFailed', undefined, 'Contract call failed.'),
             }));
         }
@@ -958,6 +960,8 @@ export function ExecuteContractForm({
                         chainId,
                         coinTicker,
                         mandatory: nativeFee.mandatory,
+                        contractFeePaidInNativeCoin: nativeFee.payFeeInNativeCoin,
+                        action: 'EXECUTE',
                         fallback: t('screen.ExecuteContractForm.callFailed', undefined, 'Contract call failed.'),
                     }),
             );

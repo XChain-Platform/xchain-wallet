@@ -37,6 +37,7 @@ const messages = {
     'screen.LargeMultiSend.recorded.unknown': 'Todos os pagamentos foram registrados.',
     'screen.LargeMultiSend.resumeMessage': 'Um envio em massa inacabado está no lote {batch} de {count}.',
     'screen.LargeMultiSend.resumeTitle': 'Envio em massa aguardando',
+    'screen.LargeMultiSend.sameListWarning': 'Você já tem um envio em massa inacabado com esta lista. Abra-o para que ninguém receba duas vezes.',
     'screen.LargeMultiSend.reviewTable': 'Destinatários neste arquivo',
     'screen.LargeMultiSend.reviewTitle': 'Revisar envio em massa',
     'screen.LargeMultiSend.stopNext.mayArrive': 'Ele ainda pode ser concluído mais tarde. Confira as transações dele em um explorador de blocos e não envie de novo a estes destinatários, a menos que tenha certeza de que eles não serão pagos.',

@@ -1411,7 +1411,7 @@ export function signMultisigLocally(req) {
     return /** @type {any} */ (sendMessage('multisigSign.signLocally', req));
 }
 
-/** @param {object} req */
+/** @param {{ chainId: string, code: string, targetHeight?: number, gasLimit?: string|number }} req */
 export function validateContractCode(req) {
     return /** @type {any} */ (sendMessage('contracts.validate', req));
 }
@@ -1426,7 +1426,7 @@ export function getContractExportedMeta(req) {
     return /** @type {any} */ (sendMessage('contracts.getExportedMeta', req));
 }
 
-/** @param {object} req */
+/** @param {{ chainId: string, code: string, targetHeight?: number }} req */
 export function suggestContractGasLimit(req) {
     return /** @type {any} */ (sendMessage('contracts.suggestGasLimit', req));
 }

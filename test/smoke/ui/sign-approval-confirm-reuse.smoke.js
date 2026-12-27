@@ -145,18 +145,47 @@ assert.match(
 
 // --- 5. New gates are ADDITIVE ------------------------------------------
 
-assert.match(
-    signSrc,
-    // G130: the gates are checked in one place, approveBlockReason, which
-    // says why a tap sends nothing; each gate still holds Approve.
-    /function approveBlockReason\(\) \{[\s\S]{0,300}?psbtRefusal[\s\S]{0,400}?preflightBlocked[\s\S]{0,700}?psbtApprovalBlocked \|\| coSignApprovalBlocked[\s\S]{0,400}?signInBlocked/,
-    'the slice-4 gates are checked ON TOP of the existing decode + policy gates, '
-    + 'never replacing them',
+// The gates are checked in one place, approveBlockReason, which says
+// why a tap sends nothing; each gate still holds Approve. Compare positions
+// inside that function so adding a new safety gate cannot age out a byte cap.
+const blockReason = signSrc.slice(
+    signSrc.indexOf('function approveBlockReason()'),
+    signSrc.indexOf('async function handleApprove()'),
+);
+const orderedGates = [
+    'psbtRefusal',
+    'needsNativeProtocolFee',
+    'preflightBlocked',
+    'psbtApprovalBlocked || coSignApprovalBlocked',
+    'signInBlocked',
+];
+assert.ok(
+    orderedGates.every((gate, index) => blockReason.indexOf(gate)
+        > (index === 0 ? -1 : blockReason.indexOf(orderedGates[index - 1]))),
+    'the fee, pre-flight, decode and policy gates are additive and ordered',
 );
 assert.match(
     signSrc,
     /psbtApprovalBlocked = psbtDecodeFailed \|\| psbtDecodePending/,
     'the pre-existing signPsbt decode gate is untouched',
+);
+
+assert.match(
+    signSrc,
+    /preflightActionString = bareWebsitePayment \|\| websitePaymentError[\s\S]{0,80}?\? null/,
+    'a plain coin payment is not sent through protocol pre-flight',
+);
+assert.match(
+    signSrc,
+    /const blocked = approveBlockReason\(\);\s*if \(blocked\) \{[\s\S]{0,200}?setBlockedTap\(blocked\)/,
+    'Approve stays enabled and answers a blocked tap with its current reason',
+);
+assert.doesNotMatch(signSrc, /approveDisabled=/,
+    'Approve is not disabled while a fee or pre-flight check is pending');
+assert.match(
+    blockReason,
+    /confirmationStatus\?\.overrides\?\.length[\s\S]{0,180}?key: 'signAnyway'/,
+    'overridable findings still ask for Sign anyway acknowledgement',
 );
 
 // The refusal must key on the decode REASON, not merely on "no action": an

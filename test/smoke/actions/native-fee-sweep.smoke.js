@@ -239,29 +239,49 @@ for (const f of CONTRACT_FORMS) {
         `${f} states the unverified caveat on its review stage too`);
     assert.match(src, CHAIN_AWARE_REFUSAL,
         `${f} explains a refused native-fee quote in chain-aware wording`);
-    // Three submit lanes, and a form that threaded only some of them would
-    // preview a fee output it never pays for, or pay for one nobody previewed.
-    // Compose (confirm page), submit (deploy/executeAction) and the watcher
-    // encode-only build each carry it.
-    assert.ok(
-        (src.match(/payFeeInNativeCoin: nativeFee\.flag/g) || []).length >= 4,
-        `${f} threads the flag into compose, approve-submit, legacy submit and the watcher build`,
-    );
-    const watcherIdx = src.indexOf('messaging.buildActionPsbtRequest({');
-    assert.ok(watcherIdx !== -1, `${f} has a watcher encode-only lane`);
-    assert.match(src.slice(watcherIdx, watcherIdx + 500), /payFeeInNativeCoin: nativeFee\.flag/,
-        `${f} threads the flag into the watcher-mode build`);
+    if (f === 'ExecuteContractForm.jsx') {
+        assert.ok(
+            (src.match(/payFeeInNativeCoin: nativeFee\.flag/g) || []).length >= 4,
+            `${f} threads the flag into compose, approve-submit, legacy submit and the watcher build`,
+        );
+        const watcherIdx = src.indexOf('messaging.buildActionPsbtRequest({');
+        assert.ok(watcherIdx !== -1, `${f} has a watcher encode-only lane`);
+        assert.match(src.slice(watcherIdx, watcherIdx + 500), /payFeeInNativeCoin: nativeFee\.flag/,
+            `${f} threads the flag into the watcher-mode build`);
+    }
 }
 
-// The chunked DEPLOY run is N+1 separate priced DEPLOYs, so the flag has to
-// reach that lane as well; funding only the assembler buys paid chunks and no
-// contract.
+// DEPLOY freezes the fee choice when Publish Contract is tapped. Every later
+// road must use that reviewed choice even if live form state changes while the
+// review is open.
 {
     const deploySrc = routes('DeployContractForm.jsx');
-    const idx = deploySrc.indexOf('const chunkedBase = {');
-    assert.ok(idx !== -1, 'DeployContractForm has a chunked lane');
-    assert.match(deploySrc.slice(idx, idx + 900), /payFeeInNativeCoin: nativeFee\.flag/,
-        'the chunked deploy run carries the fee mode');
+    const confirmIdx = deploySrc.indexOf('async function openConfirmScreen(snapshot)');
+    const submitIdx = deploySrc.indexOf('async function handleSubmit(event)');
+    const submitEndIdx = deploySrc.indexOf('function restoreAssembleFields(', submitIdx);
+    assert.ok(confirmIdx !== -1 && submitIdx > confirmIdx && submitEndIdx > submitIdx,
+        'DeployContractForm has confirm and submit roads');
+    const confirmRoads = deploySrc.slice(confirmIdx, submitIdx);
+    const submitRoads = deploySrc.slice(submitIdx, submitEndIdx);
+    assert.match(confirmRoads,
+        /const encoderOpts = \{[\s\S]*?payFeeInNativeCoin: snapshot\.nativeFeeFlag/,
+        'DeployContractForm compose sends the reviewed fee choice');
+    assert.match(confirmRoads,
+        /onApprove:[\s\S]*?payFeeInNativeCoin: snapshot\.nativeFeeFlag/,
+        'DeployContractForm approve submit sends the reviewed fee choice');
+    assert.match(submitRoads,
+        /const base = \{[\s\S]*?payFeeInNativeCoin: snapshot\.nativeFeeFlag/,
+        'DeployContractForm one-part submit base sends the reviewed fee choice');
+    assert.match(submitRoads,
+        /const chunkedBase = \{[\s\S]*?payFeeInNativeCoin: snapshot\.nativeFeeFlag/,
+        'DeployContractForm parts send the reviewed fee choice');
+    assert.match(submitRoads, /messaging\.deployActionHw\(\{ \.\.\.base, signerId:/,
+        'DeployContractForm hardware submit uses the reviewed base');
+    assert.match(submitRoads,
+        /messaging\.buildActionPsbtRequest\(\{[\s\S]*?payFeeInNativeCoin: snapshot\.nativeFeeFlag/,
+        'DeployContractForm watch-only build sends the reviewed fee choice');
+    assert.doesNotMatch(confirmRoads + submitRoads, /payFeeInNativeCoin: nativeFee\.flag/,
+        'DeployContractForm submission roads never read the live fee choice');
 }
 
 for (const f of ['deployAction.js', 'executeAction.js', 'deployChunked.js']) {

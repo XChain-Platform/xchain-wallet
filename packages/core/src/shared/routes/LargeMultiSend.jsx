@@ -94,6 +94,17 @@ function formatAmount(value) {
     return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 }
 
+function sameListJob(jobs, chainId, comparisonIds) {
+    if (!Array.isArray(jobs) || !chainId || !Array.isArray(comparisonIds)) return null;
+    const wanted = new Set(comparisonIds);
+    if (wanted.size === 0) return null;
+    return jobs.find((job) => (
+        job?.chainId === chainId
+        && Array.isArray(job.listComparisonIds)
+        && job.listComparisonIds.some((id) => wanted.has(id))
+    )) ?? null;
+}
+
 function optionsFromBalances(balances, divisibilityByTick, nativeTick) {
     return Object.keys(balances || {}).map((tick) => ({
         tick,
@@ -517,6 +528,11 @@ export function LargeMultiSend({
         estimate: { transactions: estimatedTransactions, fee: estimate?.fee ?? 0 },
     }) : null), [configuration, estimate, estimatedTransactions, parsed]);
     const unfinished = resumeBannerJob(jobs.unfinished);
+    const matchingUnfinished = useMemo(() => sameListJob(
+        jobs.unfinished,
+        configuration?.chainId,
+        estimate?.listComparisonIds,
+    ), [configuration?.chainId, estimate?.listComparisonIds, jobs.unfinished]);
 
     useEffect(() => {
         if (stage !== 'upload' || jobs.busy || !unfinished) return;
@@ -536,11 +552,14 @@ export function LargeMultiSend({
         setStage('job');
     }, [confirmOpen, jobs.job]);
 
-    const openUnfinished = async () => {
-        const listed = jobs.unfinished.find((entry) => entry.jobId === unfinished?.jobId);
-        await jobs.open(unfinished.jobId, listed?.chainId);
-        setStage('job');
+    const openListedJob = async (listed) => {
+        if (!listed?.jobId) return;
+        const opened = await jobs.open(listed.jobId, listed.chainId);
+        if (opened) setStage('job');
     };
+    const openUnfinished = () => openListedJob(
+        jobs.unfinished.find((entry) => entry.jobId === unfinished?.jobId),
+    );
 
     const confirmStart = async () => {
         if (startRef.current || !parsed || !configuration || !feeRateValid
@@ -581,9 +600,9 @@ export function LargeMultiSend({
     const hasLoadedTokens = tokensUnavailable && configuration?.tokenOptions.some(
         ({ tick }) => tick !== configuration.nativeTick,
     );
-    const balanceNotice = balanceLoadState === 'retrying'
+    const balanceNotice = !offline && balanceLoadState === 'retrying'
         ? t('screen.LargeMultiSend.balanceRetrying')
-        : tokensUnavailable && t(hasLoadedTokens
+        : !offline && tokensUnavailable && t(hasLoadedTokens
             ? 'screen.LargeMultiSend.tokensPartlyUnavailable'
             : 'screen.LargeMultiSend.tokensUnavailable', {
             nativeTick: configuration.nativeTick,
@@ -692,6 +711,19 @@ export function LargeMultiSend({
                         </>
                     )}
                 >
+                    {matchingUnfinished ? (
+                        <StatusMessage
+                            variant="warning"
+                            action={{
+                                label: t('screen.LargeMultiSend.openJob'),
+                                icon: <Icon.ArrowRightIcon />,
+                                onAction: () => openListedJob(matchingUnfinished),
+                                disabled: jobs.busy,
+                            }}
+                        >
+                            {t('screen.LargeMultiSend.sameListWarning')}
+                        </StatusMessage>
+                    ) : null}
                     <div className={styles.summaryGrid}>
                         <div className={styles.summaryCard}>
                             <span>{t('screen.LargeMultiSend.validRows')}</span>

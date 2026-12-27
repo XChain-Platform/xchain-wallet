@@ -387,6 +387,24 @@ describe('SignApproval network fee summary', () => {
         expect(feeFiat.resolveApproval).not.toHaveBeenCalled();
     });
 
+    it('shows the shared cross-chain notice for a refused website trade', async () => {
+        feeFiat.requoteNativeFee.mockResolvedValue({
+            supported: true,
+            valid: false,
+            error: 'invalid: GET_COIN (cross-chain not enabled)',
+        });
+        renderAction('ORDER', {}, {
+            chainId: 'litecoin-mainnet',
+            actionString: 'ORDER|0|LTC|JDOG|1||BTC|XCHAIN|2|||99',
+        });
+
+        const message = "Trades between two chains aren't open on mainnet yet. Nothing was signed or sent.";
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(screen.queryByText(/Waiting will not change this/i)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Check Again' })).toBeTruthy();
+        expect(feeFiat.resolveApproval).not.toHaveBeenCalled();
+    });
+
     it('shows the stale oracle remedy instead of a generic quote failure', async () => {
         feeFiat.requoteNativeFee.mockResolvedValue({
             supported: true,

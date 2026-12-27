@@ -55,9 +55,9 @@ const INDEXER_VERDICT_READ_ERROR = Symbol('indexer-verdict-read-error');
 export const INPUTS_RESERVED_WAIT_MS = 6 * 60_000;
 const INPUTS_RESERVED_POLL_MS = Object.freeze([15_000, 30_000, 60_000]);
 const INPUTS_RESERVED_REFUSAL = /reserved by a transaction built in the last \d+ minutes|refusing to rebuild a transaction identical to one built in the last \d+ minutes/i;
-// The tracker refresh observed in production lasts up to 19 seconds. Seven
-// spaced retries over 60 seconds wait through that window without making an
-// unbounded job out of a refusal that needs operator attention.
+// A tracker refresh can briefly hide a transaction it already accepted. Seven
+// spaced retries over 60 seconds wait through that bounded handoff without
+// turning a terminal refusal into an unbounded job.
 export const MEMPOOL_RECONVERGENCE_WAIT_MS = 60_000;
 const MEMPOOL_RECONVERGENCE_POLL_MS = Object.freeze([5_000, 5_000, 10_000, 10_000]);
 const MEMPOOL_RECONVERGENCE_CODE = 'UTXO_TRACKER_NOT_READY';

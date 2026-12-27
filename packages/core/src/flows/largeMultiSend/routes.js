@@ -9,7 +9,11 @@ import {
     createJobStore,
     LARGE_MULTI_SEND_JOB_KIND,
 } from './jobStore.js';
-import { estimateJobFee, planBatches } from './planBatches.js';
+import {
+    estimateJobFee,
+    largeMultiSendComparisonIds,
+    planBatches,
+} from './planBatches.js';
 import { assertNotAborted, createEncoderPacer } from './encoderPacing.js';
 import { reconcileJob } from './reconcileJob.js';
 import { runJob } from './runJob.js';
@@ -292,13 +296,14 @@ function publicStatus(job, vault) {
         rowCount: Number.isSafeInteger(batch.rowCount) && batch.rowCount > 0
             ? batch.rowCount
             : null,
-        mined: Number.isSafeInteger(batch.indexerCarrierBlock) && batch.indexerCarrierBlock >= 0,
+        mined: landed(batch)
+            || (Number.isSafeInteger(batch.indexerCarrierBlock) && batch.indexerCarrierBlock >= 0),
         txids: Array.isArray(batch.txids) ? [...batch.txids] : [],
     }));
     const stopped = job.batches.find((batch) => batch.state === 'stopped');
     const failed = job.batches.find((batch) => batch.state === 'failed');
     const attention = job.batches.find((batch) => batch.state === 'needs-attention');
-    const firstPending = job.batches.find((batch) => (
+    const firstPending = job.batches.find((batch) => !landed(batch) && (
         !Number.isSafeInteger(batch.indexerCarrierBlock) || batch.indexerCarrierBlock < 0
     ));
     // Complete means the indexer accepted every SEND, not that every carrier was mined.
@@ -321,7 +326,11 @@ function publicStatus(job, vault) {
 
 export function handleLargeMultiSendEstimate(req, deps) {
     const { feeRate, plan } = planForRequest(req, deps, 'largeMultiSend.estimate');
-    return { ...estimateJobFee(plan, feeRate), jobId: plan.jobId };
+    return {
+        ...estimateJobFee(plan, feeRate),
+        jobId: plan.jobId,
+        listComparisonIds: largeMultiSendComparisonIds(plan),
+    };
 }
 
 export async function handleLargeMultiSendStart(req, deps) {
@@ -366,7 +375,12 @@ export async function handleLargeMultiSendList(req, { vault }) {
     const jobs = await storeFor(vault, walletId).list();
     return {
         jobs: jobs
-            .map((job) => ({ jobId: job.jobId, ...storedChain(job), ...publicStatus(job, vault) }))
+            .map((job) => ({
+                jobId: job.jobId,
+                ...storedChain(job),
+                listComparisonIds: largeMultiSendComparisonIds(job.approvedPlan ?? job),
+                ...publicStatus(job, vault),
+            }))
             .filter((job) => job.state !== 'complete'),
     };
 }

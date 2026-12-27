@@ -69,7 +69,7 @@ describe('PreflightPanel warning copy (§5.2.4)', () => {
             .filter(([key]) => key.startsWith('preflightCopy.error.'))
             .map(([, value]) => value.replace('{field}', longestField));
 
-        expect(reasons).toHaveLength(5);
+        expect(reasons).toHaveLength(8);
         for (const reason of reasons) {
             expect(reason.length, reason).toBeLessThan(60);
             expect(reason, reason).toMatch(/^[^.!?]+[.!?]$/);
@@ -111,6 +111,46 @@ describe('PreflightPanel warning copy (§5.2.4)', () => {
             headline: 'The price batch has extra data after its signatures.',
             detail: null,
         });
+    });
+
+    it('maps the cross-chain refusal even after advisory mode removes its status field', () => {
+        expect(errorText({
+            code: 'CONSENSUS_INVALID',
+            severity: 'error',
+            message: 'invalid: GET_COIN (cross-chain not enabled)',
+            data: {},
+        })).toEqual({
+            headline: "Trades between two chains aren't open on mainnet yet.",
+            detail: null,
+        });
+    });
+
+    it('uses the current-network sentence away from mainnet', () => {
+        expect(errorText({
+            code: 'CONSENSUS_INVALID',
+            severity: 'error',
+            message: 'invalid: GET_COIN (cross-chain not enabled)',
+            data: { chainId: 'bitcoin-testnet' },
+        })).toEqual({
+            headline: "Trades between two chains aren't open on this network yet.",
+            detail: null,
+        });
+    });
+
+    it('presents the gas cap as a warning with no failure wording or raw detail', () => {
+        const finding = {
+            code: 'CONTRACT_GAS_LIMIT_EXCEEDED',
+            severity: 'warning',
+            message: 'Gas limit 900000 exceeds 250000.',
+            data: { limit: 250000, requested: 900000 },
+        };
+        expect(warningText(finding)).toEqual({
+            headline: 'A contract publish or call is capped at 250,000 gas.',
+            detail: null,
+        });
+        mount(reportWith({ verdict: 'warn', findings: [finding] }));
+        expect(screen.getByTestId('preflight-chip')).toHaveTextContent('Review warnings');
+        expect(screen.queryByText('Will likely fail')).toBeNull();
     });
 
     it('explains why a non-Bitcoin attestation call is refused', () => {

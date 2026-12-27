@@ -4,6 +4,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
+import enPreflight from '../../../packages/core/src/i18n/locales/en/preflightCopy.js';
+import esPreflight from '../../../packages/core/src/i18n/locales/es/preflightCopy.js';
+import ptPreflight from '../../../packages/core/src/i18n/locales/pt-BR/preflightCopy.js';
+import ruPreflight from '../../../packages/core/src/i18n/locales/ru/preflightCopy.js';
+import arPreflight from '../../../packages/core/src/i18n/locales/ar/preflightCopy.js';
+import jaPreflight from '../../../packages/core/src/i18n/locales/ja/preflightCopy.js';
+import koPreflight from '../../../packages/core/src/i18n/locales/ko/preflightCopy.js';
+import zhPreflight from '../../../packages/core/src/i18n/locales/zh-CN/preflightCopy.js';
 import {
     consensusRefusalDetail,
     consensusRefusalMessage,
@@ -15,6 +23,56 @@ function refusal(status) {
 }
 
 describe('consensusRefusalMessage', () => {
+    it('shows network-specific cross-chain notices in all eight locales', () => {
+        const locales = [
+            enPreflight, esPreflight, ptPreflight, ruPreflight,
+            arPreflight, jaPreflight, koPreflight, zhPreflight,
+        ];
+        for (const locale of locales) {
+            for (const key of [
+                'preflightCopy.error.crossChainOffersNotOpen',
+                'preflightCopy.error.crossChainOffersNotOpenNetwork',
+            ]) {
+                const message = locale[key];
+                expect(message).not.toMatch(/GET_COIN|invalid:/);
+                expect(message.length, message).toBeLessThan(60);
+            }
+        }
+        expect(consensusRefusalMessage(refusal('invalid: GET_COIN (cross-chain not enabled)')))
+            .toBe("Trades between two chains aren't open on mainnet yet.");
+        expect(consensusRefusalMessage({
+            ...refusal('invalid: GET_COIN (cross-chain not enabled)'),
+            data: {
+                status: 'invalid: GET_COIN (cross-chain not enabled)',
+                chainId: 'bitcoin-testnet',
+            },
+        })).toBe("Trades between two chains aren't open on this network yet.");
+        expect(consensusRefusalMessage({
+            ...refusal('invalid: GET_COIN (cross-chain not enabled)'),
+            data: {
+                status: 'invalid: GET_COIN (cross-chain not enabled)',
+                networkKind: 'testnet',
+            },
+        })).toBe("Trades between two chains aren't open on this network yet.");
+    });
+
+    it('keeps the new notice lines under the signer-copy limit in every locale', () => {
+        const locales = [
+            enPreflight, esPreflight, ptPreflight, ruPreflight,
+            arPreflight, jaPreflight, koPreflight, zhPreflight,
+        ];
+        for (const locale of locales) {
+            for (const key of [
+                'preflightCopy.error.crossChainOffersNotOpen',
+                'preflightCopy.error.crossChainOffersNotOpenNetwork',
+                'preflightCopy.error.contractGasLimit',
+            ]) {
+                const message = locale[key].replace('{limit}', '250000');
+                expect(message.length, message).toBeLessThan(60);
+            }
+        }
+    });
+
     it('maps the current price-batch trailing-data refusal', () => {
         const raw = 'invalid: trailing data after batch signatures';
         const finding = refusal(raw);

@@ -8,7 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, act as domAct, cleanup, fireEvent, within } from '@testing-library/react';
 import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
@@ -144,6 +144,45 @@ describe('DeployContractForm resuming an unfinished publish', () => {
         });
 
         expect(utils.getByLabelText('Gas limit')).not.toBeDisabled();
+    });
+
+    it('finishes an older multipart publish whose saved gas is above the new cap', async () => {
+        const deployChunked = vi.fn(() => Promise.resolve({ txid: 'assembled' }));
+        const record = pendingRecord({
+            assembleParams: {
+                VERSION: '2', CODE_HASH: 'ab', GAS_LIMIT: '1000000', CONSTRUCTOR_PARAMS: [],
+            },
+        });
+        let utils;
+        await domAct(async () => {
+            utils = mount([record], {
+                signerReady: () => Promise.resolve({ ready: true }),
+                getIndexerWatermark: () => Promise.resolve({ watermark: 982_200 }),
+                validateContractCode: () => Promise.resolve({}),
+                deployChunked,
+            });
+            await drain();
+        });
+        await domAct(async () => {
+            fireEvent.click(utils.getByRole('button', { name: 'Resume Publishing' }));
+            await drain();
+        });
+        await domAct(async () => {
+            fireEvent.click(utils.getByRole('button', { name: 'Publish Contract' }));
+            await drain();
+        });
+        expect(utils.getByRole('heading', { name: 'Confirm' })).toBeInTheDocument();
+        expect(utils.getByText('Gas limit').nextElementSibling).toHaveTextContent('1000000');
+        expect(utils.getByText('A contract publish or call is capped at 250,000 gas.')).toBeInTheDocument();
+        expect(utils.getByTestId('confirm-status')).toHaveAttribute('data-variant', 'warning');
+        expect(utils.queryByText('Will likely fail')).toBeNull();
+        await domAct(async () => {
+            fireEvent.click(utils.getByRole('button', { name: /^Approve/ }));
+            await drain(40);
+        });
+        expect(deployChunked).toHaveBeenCalledWith(expect.objectContaining({
+            gasLimit: '1000000', resumeId: 'run-1',
+        }));
     });
 });
 

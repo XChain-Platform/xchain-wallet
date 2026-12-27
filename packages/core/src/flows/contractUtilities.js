@@ -20,21 +20,34 @@
 // vault-owning process for discipline even when no secret is in play).
 
 import { readExportedMeta } from './contractMetaPreflight.js';
+import {
+    CONTRACT_CALL_GAS_LIMIT,
+    contractCallGasLimitAtHeight,
+} from './protocolActivations.js';
 
 /**
  * Validate contract source: size check + acorn parse + float-literal
  * warnings + reserved-identifier check. Prefer the rich validation result and
  * fall back to the legacy string result for older SDKs.
  *
- * @param {{ sdkRegistry: any, chainId: string, code: string }} params
+ * @param {{ sdkRegistry: any, chainId: string, code: string,
+ *   targetHeight?: number, gasLimit?: string|number }} params
  * @returns {Promise<{ valid: boolean, error?: string, errors?: object[], warnings?: Array<string|object> }>}
  */
-export async function contractValidate({ sdkRegistry, chainId, code }) {
+export async function contractValidate({ sdkRegistry, chainId, code, targetHeight, gasLimit }) {
     if (!sdkRegistry) throw new Error('contractValidate: sdkRegistry is required');
     if (!chainId) throw new Error('contractValidate: chainId is required');
     if (typeof code !== 'string') throw new Error('contractValidate: code is required');
     const sdk = sdkRegistry.get(chainId);
-    if (typeof sdk.validateContract === 'function') return sdk.validateContract(code);
+    if (typeof sdk.validateContract === 'function') {
+        const opts = contractMeterOptions(sdk, targetHeight);
+        if (typeof gasLimit === 'number' || (typeof gasLimit === 'string' && gasLimit.trim() !== '')) {
+            opts.gasLimit = gasLimit;
+        }
+        return Object.keys(opts).length > 0
+            ? sdk.validateContract(code, opts)
+            : sdk.validateContract(code);
+    }
     return sdk.contracts.validate(code);
 }
 
@@ -55,15 +68,36 @@ export async function contractCheckCodeSize({ sdkRegistry, chainId, code }) {
  * estimates based on source length + complexity hints; users can
  * always override.
  *
- * @param {{ sdkRegistry: any, chainId: string, code: string }} params
+ * @param {{ sdkRegistry: any, chainId: string, code: string, targetHeight?: number }} params
  * @returns {Promise<number>}
  */
-export async function contractSuggestGasLimit({ sdkRegistry, chainId, code }) {
+export async function contractSuggestGasLimit({ sdkRegistry, chainId, code, targetHeight }) {
     if (!sdkRegistry) throw new Error('contractSuggestGasLimit: sdkRegistry is required');
     if (!chainId) throw new Error('contractSuggestGasLimit: chainId is required');
     if (typeof code !== 'string') throw new Error('contractSuggestGasLimit: code is required');
     const sdk = sdkRegistry.get(chainId);
-    return sdk.contracts.suggestGasLimit(code);
+    const opts = contractMeterOptions(sdk, targetHeight);
+    const result = Object.keys(opts).length > 0
+        ? sdk.contracts.suggestGasLimit(code, opts)
+        : sdk.contracts.suggestGasLimit(code);
+    const resolved = await result;
+    const ceiling = contractCallGasLimitAtHeight(chainId, targetHeight);
+    if (ceiling !== CONTRACT_CALL_GAS_LIMIT) return resolved;
+    if (typeof resolved === 'number') return Math.min(resolved, ceiling);
+    if (!resolved || typeof resolved !== 'object' || !Number.isFinite(Number(resolved.suggested))) return resolved;
+    const suggested = Math.min(Number(resolved.suggested), ceiling);
+    return suggested === Number(resolved.suggested) ? resolved : { ...resolved, suggested };
+}
+
+/**
+ * Allocation pricing is only meaningful at a known inclusion height. SDK
+ * 1.0.10 predates the resolver, so an older packed SDK receives no guessed
+ * option even when the form knows the height.
+ */
+function contractMeterOptions(sdk, targetHeight) {
+    if (!Number.isSafeInteger(targetHeight) || targetHeight < 0
+        || typeof sdk?.allocationSyntaxEnforced !== 'function') return {};
+    return { allocationMeter: sdk.allocationSyntaxEnforced(targetHeight) };
 }
 
 /**

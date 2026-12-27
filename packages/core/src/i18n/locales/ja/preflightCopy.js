@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 const messages = {
+    'preflightCopy.error.crossChainOffersNotOpen': '2チェーン間の取引はメインネットでまだ利用できません。',
+    'preflightCopy.error.crossChainOffersNotOpenNetwork': '2チェーン間の取引はこのネットワークでまだ利用できません。',
+    'preflightCopy.error.contractGasLimit': 'コントラクトの公開・呼び出しは最大{limit}ガスです。',
     'preflightCopy.error.fallback': 'チェックでこの操作に問題が見つかりました。',
     'preflightCopy.error.tooLong': '{field}がネットワークの上限を超えて長すぎます。',
     'preflightCopy.error.prefixedNumber': '{field}には10進数の数字を使う必要があります。',

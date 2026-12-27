@@ -171,6 +171,7 @@ const messages = {
     "screen.DeployContractForm.ofChunkTransactionsAreAlreadySentAndPaid": "Из {totalChunks} транзакций с фрагментами уже отправлено и оплачено: {sent}. При удалении сведения о них будут потеряны, а при повторной публикации этого контракта каждый фрагмент придется оплатить снова.",
     "screen.DeployContractForm.or": " или ",
     "screen.DeployContractForm.publishContract": "Опубликовать контракт",
+    "screen.DeployContractForm.publishReviewIsNoLongerAvailable": "Проверка публикации больше недоступна. Вернитесь назад и снова нажмите «Опубликовать контракт».",
     "screen.DeployContractForm.publishing": "Публикация",
     "screen.DeployContractForm.resumePublishing": "Продолжить публикацию",
     "screen.DeployContractForm.rule": "Правило",

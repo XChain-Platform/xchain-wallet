@@ -37,6 +37,7 @@ const messages = {
     'screen.LargeMultiSend.recorded.unknown': 'すべての支払いが記録されました。',
     'screen.LargeMultiSend.resumeMessage': '未完了の一括送信は、全{count}バッチ中の第{batch}バッチまで進んでいます。',
     'screen.LargeMultiSend.resumeTitle': '一括送信が待機中',
+    'screen.LargeMultiSend.sameListWarning': 'このリストを使った未完了の一括送信がすでにあります。二重に支払わないよう、代わりにそのジョブを開いてください。',
     'screen.LargeMultiSend.reviewTable': 'このファイルの受取先',
     'screen.LargeMultiSend.reviewTitle': '一括送信を確認',
     'screen.LargeMultiSend.stopNext.mayArrive': '後から処理が完了する可能性があります。ブロックエクスプローラーでこのバッチのトランザクションを確認し、支払われないと確信できる場合を除き、同じ受取人に再度送信しないでください。',

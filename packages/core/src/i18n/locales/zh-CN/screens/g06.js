@@ -171,6 +171,7 @@ const messages = {
     "screen.DeployContractForm.ofChunkTransactionsAreAlreadySentAndPaid": "{totalChunks} 笔分块交易中已有 {sent} 笔发送并付费。丢弃操作会忘记这些交易，再次发布此合约时将重新为每个分块付费。",
     "screen.DeployContractForm.or": " 或 ",
     "screen.DeployContractForm.publishContract": "发布合约",
+    "screen.DeployContractForm.publishReviewIsNoLongerAvailable": "发布审核已不可用。请返回并再次点按“发布合约”。",
     "screen.DeployContractForm.publishing": "正在发布",
     "screen.DeployContractForm.resumePublishing": "继续发布",
     "screen.DeployContractForm.rule": "规则",

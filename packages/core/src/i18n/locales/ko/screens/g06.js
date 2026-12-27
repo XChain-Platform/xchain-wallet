@@ -172,6 +172,7 @@ const messages = {
     "screen.DeployContractForm.ofChunkTransactionsAreAlreadySentAndPaid": "청크 거래 {totalChunks}개 중 {sent}개는 이미 전송되어 비용을 냈습니다. 폐기하면 이 기록이 사라지고, 이 컨트랙트를 다시 게시할 때 모든 청크의 비용을 다시 냅니다.",
     "screen.DeployContractForm.or": " 또는 ",
     "screen.DeployContractForm.publishContract": "컨트랙트 게시",
+    "screen.DeployContractForm.publishReviewIsNoLongerAvailable": "게시 검토를 더 이상 사용할 수 없습니다. 뒤로 돌아가 컨트랙트 게시를 다시 탭하세요.",
     "screen.DeployContractForm.publishing": "게시 중",
     "screen.DeployContractForm.resumePublishing": "게시 재개",
     "screen.DeployContractForm.rule": "규칙",

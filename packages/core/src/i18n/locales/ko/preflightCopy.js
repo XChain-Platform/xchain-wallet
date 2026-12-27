@@ -9,6 +9,9 @@
 // contact legal@dankest.llc.
 
 const messages = {
+    'preflightCopy.error.crossChainOffersNotOpen': '두 체인 간 거래는 아직 메인넷에서 사용할 수 없습니다.',
+    'preflightCopy.error.crossChainOffersNotOpenNetwork': '두 체인 간 거래는 아직 이 네트워크에서 사용할 수 없습니다.',
+    'preflightCopy.error.contractGasLimit': '컨트랙트 게시나 호출은 최대 {limit} 가스입니다.',
     'preflightCopy.error.fallback': "검사에서 이 작업의 문제를 발견했습니다.",
     'preflightCopy.error.tooLong': "{field}이(가) 네트워크에서 허용하는 길이보다 깁니다.",
     'preflightCopy.error.prefixedNumber': "{field}에는 십진 숫자를 사용해야 합니다.",

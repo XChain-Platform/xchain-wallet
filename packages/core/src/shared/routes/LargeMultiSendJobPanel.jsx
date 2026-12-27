@@ -58,9 +58,17 @@ const STATE_KEYS = {
     stopped: 'actionDetail.stepState.problem',
 };
 
+const STATE_CLASSES = {
+    confirmed: styles.transactionState_confirmed,
+    sent: styles.transactionState_sent,
+    notSent: styles.transactionState_notSent,
+    refused: styles.transactionState_refused,
+    stopped: styles.transactionState_stopped,
+};
+
 function StatePill({ state }) {
     return (
-        <span className={`${styles.transactionState} ${styles[`transactionState_${state}`]}`}>
+        <span className={`${styles.transactionState} ${STATE_CLASSES[state] || ''}`}>
             {t(STATE_KEYS[state])}
         </span>
     );
@@ -202,9 +210,11 @@ function progressMessage(progress, paused) {
 }
 
 export function LargeMultiSendJobPanel({ job, busy, status, onResume, onDone }) {
-    const progress = jobProgressView(job);
+    const safeJob = job && typeof job === 'object' && !Array.isArray(job) ? job : null;
+    if (!safeJob) return null;
+    const progress = jobProgressView(safeJob);
     const halted = Boolean(progress.stopped);
-    const paused = progress.state === 'running' && !busy && !job.running;
+    const paused = progress.state === 'running' && !busy && !safeJob.running;
     const message = halted ? null : progressMessage(progress, paused);
     let actions = null;
     if (progress.done || halted) {
@@ -235,7 +245,7 @@ export function LargeMultiSendJobPanel({ job, busy, status, onResume, onDone }) 
                 </div>
             ) : null}
             {resume}
-            <TransactionList progress={progress} chainId={job.chainId || ''} />
+            <TransactionList progress={progress} chainId={safeJob.chainId || ''} />
         </FormPage>
     );
 }

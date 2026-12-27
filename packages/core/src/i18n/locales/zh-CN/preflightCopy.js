@@ -1,6 +1,9 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const messages = {
+    'preflightCopy.error.crossChainOffersNotOpen': '主网上尚未开放跨链交易。',
+    'preflightCopy.error.crossChainOffersNotOpenNetwork': '此网络尚未开放跨链交易。',
+    'preflightCopy.error.contractGasLimit': '发布或调用合约最多使用 {limit} 燃料。',
     'preflightCopy.error.fallback': '检查发现此操作存在问题。',
     'preflightCopy.error.tooLong': '{field}对于网络而言过长。',
     'preflightCopy.error.prefixedNumber': '{field}必须使用十进制数字。',

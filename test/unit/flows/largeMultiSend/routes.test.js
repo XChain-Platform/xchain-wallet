@@ -219,6 +219,18 @@ describe('large multi-send host routes', () => {
         })).toMatchObject({ transactions, fee });
     });
 
+    it('keeps same-list comparison ids stable when the sending address changes', () => {
+        const first = handleLargeMultiSendEstimate(request(), harness().deps);
+        const second = handleLargeMultiSendEstimate({
+            ...request(),
+            from: 'nZanotherWalletAddress'.padEnd(34, 'x'),
+        }, harness().deps);
+
+        expect(first.jobId).not.toBe(second.jobId);
+        expect(first.listComparisonIds).toEqual(second.listComparisonIds);
+        expect(first.listComparisonIds).toHaveLength(1);
+    });
+
     it('plans, stores, signs and broadcasts a start through the real flow modules', async () => {
         const h = harness();
         const result = await handleLargeMultiSendStart(request(), h.deps);
@@ -323,6 +335,7 @@ describe('large multi-send host routes', () => {
                 jobs: [{
                     jobId,
                     chainId: 'dogecoin-regtest',
+                    listComparisonIds: [expect.stringMatching(/^[0-9a-f]{64}$/)],
                     state: 'stopped',
                     running: false,
                     batchIndex: 0,
@@ -423,6 +436,40 @@ describe('large multi-send host routes', () => {
                 batches: [
                     { index: 0, state: 'broadcast', mined: false },
                     { index: 1, state: 'planned', mined: false },
+                ],
+            });
+    });
+
+    it('counts legacy confirmed batches without saved block numbers as mined', async () => {
+        const h = harness();
+        const { jobId } = await handleLargeMultiSendStart(request(), h.deps);
+        const [record] = await h.vault.pendingTxs.list();
+        const kind = Object.keys(record.params).find((name) => record.params[name]?.jobId === jobId);
+        const confirmed = record.params[kind].batches[0];
+        delete confirmed.indexerCarrierBlock;
+        record.params[kind].batches.push(
+            { ...structuredClone(confirmed), index: 1 },
+            {
+                ...structuredClone(confirmed),
+                index: 2,
+                state: 'planned',
+                fundingState: null,
+                fundingTxid: null,
+                fundingOutpoint: null,
+                signedHex: null,
+                txids: [],
+            },
+        );
+        await h.vault.pendingTxs.put(record);
+
+        await expect(handleLargeMultiSendStatus({ walletId: 'wallet-1', jobId }, h.deps))
+            .resolves.toMatchObject({
+                state: 'running',
+                batchIndex: 2,
+                batches: [
+                    { index: 0, state: 'confirmed', mined: true },
+                    { index: 1, state: 'confirmed', mined: true },
+                    { index: 2, state: 'planned', mined: false },
                 ],
             });
     });

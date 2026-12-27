@@ -39,6 +39,7 @@ import { nativeFeeOutputOf } from '../flows/nativeFeeLane.js';
 import { assertBatchExecuteGasSafe } from '../flows/batchExecuteGas.js';
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/preflightCopy.js';
+import { crossChainOffersNotOpenMessage } from '../shared/utils/preflightFindingKey.js';
 import {
     NATIVE_FEE_SAFETY_REFUSAL,
     nativeFeeSafetyError,
@@ -181,6 +182,10 @@ export function nativeFeeErrorMessage(
     // a moment" - and a moment is 24 hours short.
     const oracleCopy = oracleVerdictMessage(detail, coin);
     if (oracleCopy) return oracleCopy;
+    if (detail === 'GET_COIN (cross-chain not enabled)') {
+        const notice = crossChainOffersNotOpenMessage({ data: { chainId, networkKind } });
+        return `${notice} Nothing was signed or sent.`;
+    }
     if (detail && !PRICE_REJECTION.test(detail)) {
         const finalAdvice = actionRefusalCanChange(detail)
             ? ''

@@ -4530,11 +4530,26 @@ export function createBackgroundHost(deps) {
         // listing as a balance of 0. A copy cached from before an ISSUE once
         // refused a dispenser for a token its seller held. Fresh reads change
         // no URL or header, so they add no CORS preflight.
-        const report = await flows.retryRateLimitedPreflight(sdk, (attempt) => (
-            flows.explorerFreshScope(sdk, () => run(attempt))
-        ));
+        let report = null;
+        try {
+            report = await flows.retryRateLimitedPreflight(sdk, (attempt) => (
+                flows.explorerFreshScope(sdk, () => run(attempt))
+            ));
+        } catch (error) {
+            // A transport timeout must not erase wallet-owned height rules. If
+            // none applies, preserve the existing best-effort rejection path.
+            const local = await flows.applyWalletPreflightPolicy({
+                sdk, chainId, actionString, report: null,
+                allowHeightRequest: req.mode !== 'local',
+            });
+            if (local) return local;
+            throw error;
+        }
         const settled = await settleAmountRule(sdk, actionString, report);
-        return settled;
+        return flows.applyWalletPreflightPolicy({
+            sdk, chainId, actionString, report: settled,
+            allowHeightRequest: req.mode !== 'local',
+        });
     });
 
     // Retain the amount marker when dry-run approval downgrades a client format refusal.

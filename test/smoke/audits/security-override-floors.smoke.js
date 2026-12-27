@@ -151,6 +151,11 @@ function resolvedVersions(lockText) {
 
 const lockText = read('pnpm-lock.yaml');
 const overrides = parseTopLevelMap(read('pnpm-workspace.yaml'), 'overrides');
+// Workspace links select this repository's package, not an admitted registry
+// version. pnpm-config-parity guards those links separately; only versioned
+// overrides can establish or outrun a security floor.
+const versionedOverrides = Object.entries(overrides)
+    .filter(([, spec]) => !String(spec).startsWith('workspace:'));
 const installed = resolvedVersions(lockText);
 
 assert.ok(Object.keys(installed).length > 100,
@@ -206,14 +211,14 @@ for (const [key, { floor, advisories }] of Object.entries(ADVISORY_FLOORS)) {
 // a package is pinned, an installed tree that sits below the pin means the
 // lockfile is stale.
 
-const descendantScopes = Object.entries(overrides)
+const descendantScopes = versionedOverrides
     .filter(([key]) => key.includes('>'))
     .map(([key, spec]) => {
         const [name] = splitKey(key);
         return { name, major: lowestAdmitted(spec).split('.')[0] };
     });
 
-for (const [key, spec] of Object.entries(overrides)) {
+for (const [key, spec] of versionedOverrides) {
     const pinned = lowestAdmitted(spec);
     const [name, major] = splitKey(key);
     const effectiveMajor = major ?? (key.includes('>') ? pinned.split('.')[0] : null);
@@ -231,4 +236,4 @@ for (const [key, spec] of Object.entries(overrides)) {
 }
 
 console.log(`security-override-floors smoke: ok (${Object.keys(ADVISORY_FLOORS).length} advisory floors, `
-    + `${Object.keys(overrides).length} pins checked against the lockfile)`);
+    + `${versionedOverrides.length} versioned pins checked against the lockfile)`);

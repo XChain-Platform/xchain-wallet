@@ -11,17 +11,24 @@
 import { describe, expect, it, vi } from 'vitest';
 import { listRemoveByAddressIdSupport } from '../../../packages/core/src/flows/listRemoveByAddressIdSupport.js';
 import { isValidAddressForAnyCoin } from '../../../packages/core/src/shared/utils/addressValidation.js';
+import {
+    WALLET_POLICY_ACTIVATION_CASES,
+    walletPolicyTicker,
+} from '../../helpers/walletPolicyActivations.js';
 
-const sdkAt = (height) => ({ explorer: { coin: 'BTC' }, getStatus: vi.fn(async () => ({ last_block: { BTC: height } })) });
+const sdkAt = (height, ticker = 'BTC') => ({
+    explorer: { coin: ticker },
+    getStatus: vi.fn(async () => ({ last_block: { [ticker]: height } })),
+});
 const registryOf = (sdk) => ({ get: vi.fn(() => sdk) });
 
 describe('listRemoveByAddressIdSupport', () => {
-    it.each(['bitcoin', 'litecoin', 'dogecoin'])('answers per network for %s without reading a height', async (coin) => {
+    it.each(['bitcoin', 'litecoin', 'dogecoin'])('answers per network for %s and skips the regtest height read', async (coin) => {
         const sdkRegistry = registryOf(sdkAt(1));
         expect(await listRemoveByAddressIdSupport({ sdkRegistry, chainId: `${coin}-mainnet` })).toBe(false);
         expect(await listRemoveByAddressIdSupport({ sdkRegistry, chainId: `${coin}-testnet` })).toBe(false);
         expect(await listRemoveByAddressIdSupport({ sdkRegistry, chainId: `${coin}-regtest` })).toBe(true);
-        expect(sdkRegistry.get).not.toHaveBeenCalled();
+        expect(sdkRegistry.get).toHaveBeenCalledTimes(2);
     });
 
     it.each([[999, false], [1000, true], [1001, true]])('turns on by itself at the scheduled height: block %s is %s', async (height, active) => {
@@ -29,6 +36,19 @@ describe('listRemoveByAddressIdSupport', () => {
             sdkRegistry: registryOf(sdkAt(height)), chainId: 'bitcoin-mainnet', heights: { mainnet: 1000 },
         })).toBe(active);
     });
+
+    it.each(WALLET_POLICY_ACTIVATION_CASES)(
+        'refuses %s at height - 1 and supports address-id removal at the activation height',
+        async (chainId, activation) => {
+            const ticker = walletPolicyTicker(chainId);
+            expect(await listRemoveByAddressIdSupport({
+                sdkRegistry: registryOf(sdkAt(activation - 1, ticker)), chainId,
+            })).toBe(false);
+            expect(await listRemoveByAddressIdSupport({
+                sdkRegistry: registryOf(sdkAt(activation, ticker)), chainId,
+            })).toBe(true);
+        },
+    );
 
     it('answers false when the height cannot be read or the chain is unknown', async () => {
         const failing = { get: () => { throw new Error('no client'); } };

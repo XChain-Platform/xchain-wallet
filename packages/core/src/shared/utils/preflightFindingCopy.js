@@ -24,7 +24,7 @@
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/preflightCopy.js';
 import '../../i18n/locales/en/batch.js';
-import { consensusRefusalMessage } from './preflightFindingKey.js';
+import { consensusRefusalMessage, crossChainOffersNotOpenMessage } from './preflightFindingKey.js';
 
 // The demotion the SDK stamps when the network accepted the action but a local
 // projection over the sender's other unconfirmed actions still flags the balance
@@ -36,9 +36,14 @@ const LOCAL_DELTA_HEADLINE = 'The network accepted this action on its own, but c
 
 const WARNING_FALLBACK = 'The checks flagged something to review before you sign.';
 
+function formattedGasLimit(value) {
+    const text = String(value ?? 250000);
+    return /^\d+$/.test(text) ? text.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : text;
+}
+
 // Keep the protocol-fee forfeiture as one warning because the producer's
 // message restates the same consequence in protocol-facing words.
-const HEADLINE_ONLY_WARNINGS = new Set(['NATIVE_FEE_FORFEIT']);
+const HEADLINE_ONLY_WARNINGS = new Set(['NATIVE_FEE_FORFEIT', 'CONTRACT_GAS_LIMIT_EXCEEDED']);
 
 export const WARNING_COPY = Object.freeze({
     // Also raised for a dispense against a dispenser whose own price is not
@@ -69,9 +74,11 @@ export const WARNING_COPY = Object.freeze({
  * @returns {{ headline: string, detail: string | null }}
  */
 export function warningText(f) {
-    const headline = f?._downgradedBy === LOCAL_DELTA_DOWNGRADE
-        ? LOCAL_DELTA_HEADLINE
-        : (WARNING_COPY[f?.code] || WARNING_FALLBACK);
+    let headline = WARNING_COPY[f?.code] || WARNING_FALLBACK;
+    if (f?._downgradedBy === LOCAL_DELTA_DOWNGRADE) headline = LOCAL_DELTA_HEADLINE;
+    if (f?.code === 'CONTRACT_GAS_LIMIT_EXCEEDED') {
+        headline = t('preflightCopy.error.contractGasLimit', { limit: formattedGasLimit(f?.data?.limit) });
+    }
     const detail = !HEADLINE_ONLY_WARNINGS.has(f?.code) && f?.message && f.message !== headline
         ? f.message
         : null;
@@ -118,12 +125,27 @@ export const ERRORS_WITH_NEXT_STEP = new Set(['ATTESTATION_BITCOIN_ONLY']);
  * @returns {{ headline: string, detail: string | null }}
  */
 export function errorText(f) {
+    const crossChainStatus = [f?.data?.status, f?.data?.error, f?.message]
+        .some((value) => typeof value === 'string'
+            && /^\s*invalid:\s*GET_COIN \(cross-chain not enabled\)\s*\.?\s*$/i.test(value));
+    if (crossChainStatus) {
+        return {
+            headline: crossChainOffersNotOpenMessage(f),
+            detail: null,
+        };
+    }
     const consensus = consensusRefusalMessage(f);
     if (consensus) return { headline: consensus, detail: null };
     if (f?.code === 'ATTESTATION_BITCOIN_ONLY') {
         return {
             headline: t('preflightCopy.attestationBitcoinOnly.headline'),
             detail: t('preflightCopy.attestationBitcoinOnly.body'),
+        };
+    }
+    if (f?.code === 'CONTRACT_GAS_LIMIT_EXCEEDED') {
+        return {
+            headline: t('preflightCopy.error.contractGasLimit', { limit: formattedGasLimit(f?.data?.limit) }),
+            detail: null,
         };
     }
     const data = f?.data || {};

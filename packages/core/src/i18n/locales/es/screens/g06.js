@@ -165,6 +165,7 @@ const messages = {
     "screen.DeployContractForm.ofChunkTransactionsAreAlreadySentAndPaid": "Ya se enviaron y pagaron {sent} de {totalChunks} transacciones de fragmentos. Al descartar se olvidan, y volver a publicar este contrato paga de nuevo todos los fragmentos.",
     "screen.DeployContractForm.or": " o ",
     "screen.DeployContractForm.publishContract": "Publicar contrato",
+    "screen.DeployContractForm.publishReviewIsNoLongerAvailable": "La revisión de publicación ya no está disponible. Vuelve atrás y pulsa Publicar contrato de nuevo.",
     "screen.DeployContractForm.publishing": "Publicando",
     "screen.DeployContractForm.resumePublishing": "Reanudar la publicación",
     "screen.DeployContractForm.rule": "Regla",

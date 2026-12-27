@@ -3,7 +3,11 @@
 
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex } from '@noble/hashes/utils';
+import { parse } from 'xchain-sdk/src/decoder/parse.js';
+import { bech32IdentityKey } from '../../airdrop/parseRecipients.js';
 import { defaultRegistry } from '../../registry/index.js';
+import { isValidAddressForChain } from '../../shared/utils/addressValidation.js';
+import { sumDecimalStrings, trimAmountTail } from '../../shared/utils/amountFormat.js';
 import { compiledPayloadByteLen } from '../envelopeSelection.js';
 import { quoteMultipartFile } from '../multipartFilePlan.js';
 import { multipartQuoteLanes } from '../multipartQuoteLanes.js';
@@ -30,6 +34,10 @@ function sumOf(values) {
     return values.reduce((sum, value) => sum + value, 0);
 }
 
+function digest(text) {
+    return bytesToHex(sha256(textEncoder.encode(text)));
+}
+
 function rowLeg(row, index) {
     const address = String(row?.address ?? row?.to ?? '').trim();
     const tick = String(row?.tick ?? '').trim();
@@ -43,6 +51,75 @@ function rowLeg(row, index) {
 function canonicalJobInput(rows, chain, from) {
     const lines = rows.map((row) => `${row.to},${row.tick},${row.amount}`).join('\n');
     return `${chain}\n${from}\n${lines}`;
+}
+
+function sendLegsOf(actionString) {
+    let decoded;
+    try { decoded = parse(actionString, { validate: false }); } catch { return null; }
+    if (!decoded?.ok || decoded.action !== 'SEND') return null;
+    const params = decoded.params && typeof decoded.params === 'object' ? decoded.params : {};
+    const rawLegs = Array.isArray(decoded.legs) && decoded.legs.length > 0
+        ? decoded.legs : [params];
+    const legs = [];
+    for (const raw of rawLegs) {
+        const address = raw?.DESTINATION ?? params.DESTINATION;
+        const tick = raw?.TICK ?? params.TICK;
+        const amount = raw?.AMOUNT ?? params.AMOUNT;
+        if (typeof address !== 'string' || !address.trim()
+            || typeof tick !== 'string' || !tick.trim()
+            || typeof amount !== 'string' || !/^\d+(?:\.\d+)?$/.test(amount.trim())) return null;
+        legs.push({ address: address.trim(), tick: tick.trim(), amount: amount.trim() });
+    }
+    return legs;
+}
+
+function addressIdentity(address, descriptor) {
+    if (!descriptor || !isValidAddressForChain(
+        address,
+        descriptor.coin,
+        descriptor.networkKind,
+    )) return address;
+    return bech32IdentityKey(address);
+}
+
+function comparisonId(plan) {
+    const chain = chainIdOf(plan.chain);
+    const batches = Array.isArray(plan.batches) ? plan.batches : [];
+    if (!chain || batches.length === 0) return null;
+    const descriptor = defaultRegistry().get(chain);
+    const grouped = new Map();
+    for (const batch of batches) {
+        if (typeof batch?.actionString !== 'string' || !batch.actionString) return null;
+        const legs = sendLegsOf(batch.actionString);
+        if (!legs) return null;
+        for (const leg of legs) {
+            const address = addressIdentity(leg.address, descriptor);
+            const key = JSON.stringify([address, leg.tick]);
+            const entry = grouped.get(key) ?? { address, tick: leg.tick, amounts: [] };
+            entry.amounts.push(leg.amount);
+            grouped.set(key, entry);
+        }
+    }
+    const recipients = [...grouped.values()].map(({ address, tick, amounts }) => ([
+        address,
+        tick,
+        trimAmountTail(sumDecimalStrings(amounts)),
+    ])).sort((left, right) => {
+        for (let index = 0; index < left.length; index += 1) {
+            if (left[index] < right[index]) return -1;
+            if (left[index] > right[index]) return 1;
+        }
+        return 0;
+    });
+    return digest(JSON.stringify([chain, recipients]));
+}
+
+/** Sender-independent identifiers that recognize an unfinished job by the
+ * recipients, tokens and exact totals its stored SEND actions deliver. */
+export function largeMultiSendComparisonIds(plan) {
+    if (!plan || typeof plan !== 'object') return [];
+    const id = comparisonId(plan);
+    return id ? [id] : [];
 }
 
 /**
@@ -89,7 +166,7 @@ export function planBatches({ rows, chain, from, capacity } = {}) {
     }
 
     return {
-        jobId: bytesToHex(sha256(textEncoder.encode(canonicalJobInput(legs, chainId, sender)))),
+        jobId: digest(canonicalJobInput(legs, chainId, sender)),
         chain: chainId,
         from: sender,
         carrier: capacity.carrier,

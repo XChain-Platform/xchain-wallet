@@ -12,11 +12,15 @@
 // and guard required args.
 
 import { describe, it, expect, vi } from 'vitest';
+import { createRequire } from 'node:module';
+import sdkModule from 'xchain-sdk';
 import {
     contractValidate,
     contractCheckCodeSize,
     contractSuggestGasLimit,
 } from '../../../packages/core/src/flows/contractUtilities.js';
+
+const require = createRequire(import.meta.url);
 
 function mkRegistry(contracts) {
     const get = vi.fn(() => ({ contracts }));
@@ -33,11 +37,22 @@ describe('flows/contractUtilities contractValidate', () => {
         };
         const validateContract = vi.fn(() => result);
         const contracts = { validate: vi.fn() };
-        const reg = { get: vi.fn(() => ({ validateContract, contracts })) };
+        const allocationSyntaxEnforced = vi.fn(() => true);
+        const reg = { get: vi.fn(() => ({ validateContract, allocationSyntaxEnforced, contracts })) };
 
-        await expect(contractValidate({ sdkRegistry: reg, chainId: 'bitcoin-regtest', code: 'return 0.5;' }))
+        await expect(contractValidate({
+            sdkRegistry: reg,
+            chainId: 'bitcoin-regtest',
+            code: 'return 0.5;',
+            targetHeight: 101,
+            gasLimit: '50000',
+        }))
             .resolves.toBe(result);
-        expect(validateContract).toHaveBeenCalledWith('return 0.5;');
+        expect(validateContract).toHaveBeenCalledWith(
+            'return 0.5;',
+            { allocationMeter: true, gasLimit: '50000' },
+        );
+        expect(allocationSyntaxEnforced).toHaveBeenCalledWith(101);
         expect(contracts.validate).not.toHaveBeenCalled();
     });
 
@@ -105,5 +120,108 @@ describe('flows/contractUtilities contractSuggestGasLimit', () => {
         await expect(contractSuggestGasLimit({ chainId: 'c', code: '' })).rejects.toThrow(/sdkRegistry is required/);
         await expect(contractSuggestGasLimit({ sdkRegistry: reg, code: '' })).rejects.toThrow(/chainId is required/);
         await expect(contractSuggestGasLimit({ sdkRegistry: reg, chainId: 'c' })).rejects.toThrow(/code is required/);
+    });
+
+    it('caps a stale SDK suggestion at 250000 from the start height only', async () => {
+        const contracts = { suggestGasLimit: vi.fn(async () => ({ suggested: 900000, rationale: 'old ceiling' })) };
+        const sdkRegistry = mkRegistry(contracts);
+        await expect(contractSuggestGasLimit({
+            sdkRegistry,
+            chainId: 'bitcoin-mainnet',
+            code: 'abc',
+            targetHeight: 982_199,
+        })).resolves.toMatchObject({ suggested: 900000 });
+        await expect(contractSuggestGasLimit({
+            sdkRegistry,
+            chainId: 'bitcoin-mainnet',
+            code: 'abc',
+            targetHeight: 982_200,
+        })).resolves.toMatchObject({ suggested: 250000, rationale: 'old ceiling' });
+    });
+});
+
+describe('flows/contractUtilities contract gas ceiling', () => {
+    it('lets the network cap a publish over 250000 instead of rejecting it locally', async () => {
+        const validateContract = vi.fn(async () => ({ valid: true }));
+        const sdkRegistry = { get: vi.fn(() => ({ validateContract, contracts: {} })) };
+        await expect(contractValidate({
+            sdkRegistry,
+            chainId: 'bitcoin-mainnet',
+            code: 'abc',
+            gasLimit: '250001',
+            targetHeight: 982_200,
+        })).resolves.toEqual({ valid: true });
+        expect(validateContract).toHaveBeenCalledWith('abc', { gasLimit: '250001' });
+        await contractValidate({
+            sdkRegistry,
+            chainId: 'bitcoin-mainnet',
+            code: 'abc',
+            gasLimit: '900000',
+            targetHeight: 982_199,
+        });
+        expect(validateContract).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('flows/contractUtilities allocation-meter handoff', () => {
+    it('derives the meter at a known height for validation and gas suggestion', async () => {
+        const validateContract = vi.fn(() => ({ valid: true }));
+        const suggestGasLimit = vi.fn(() => ({ suggested: 70000 }));
+        const allocationSyntaxEnforced = vi.fn((height) => height >= 20);
+        const sdkRegistry = { get: vi.fn(() => ({
+            validateContract,
+            allocationSyntaxEnforced,
+            contracts: { suggestGasLimit },
+        })) };
+
+        await contractValidate({
+            sdkRegistry, chainId: 'bitcoin-mainnet', code: 'code', targetHeight: 19, gasLimit: 123,
+        });
+        await contractSuggestGasLimit({
+            sdkRegistry, chainId: 'bitcoin-mainnet', code: 'code', targetHeight: 20,
+        });
+
+        expect(validateContract).toHaveBeenCalledWith('code', { allocationMeter: false, gasLimit: 123 });
+        expect(suggestGasLimit).toHaveBeenCalledWith('code', { allocationMeter: true });
+        expect(allocationSyntaxEnforced.mock.calls).toEqual([[19], [20]]);
+    });
+
+    it('omits an unknown meter state but still passes the current gas limit', async () => {
+        const validateContract = vi.fn(() => ({ valid: true }));
+        const suggestGasLimit = vi.fn(() => ({ suggested: 70000 }));
+        const allocationSyntaxEnforced = vi.fn(() => true);
+        const sdkRegistry = { get: vi.fn(() => ({
+            validateContract,
+            allocationSyntaxEnforced,
+            contracts: { suggestGasLimit },
+        })) };
+
+        await contractValidate({ sdkRegistry, chainId: 'c', code: 'code', gasLimit: '90000' });
+        await contractSuggestGasLimit({ sdkRegistry, chainId: 'c', code: 'code' });
+
+        expect(validateContract).toHaveBeenCalledWith('code', { gasLimit: '90000' });
+        expect(suggestGasLimit).toHaveBeenCalledWith('code');
+        expect(allocationSyntaxEnforced).not.toHaveBeenCalled();
+    });
+
+    it('guards the resolver missing from packed SDK 1.0.10', async () => {
+        expect(require('xchain-sdk/package.json').version).toBe('1.0.10');
+        const contracts = new sdkModule.ContractUtils();
+        const packedSuggestGasLimit = contracts.suggestGasLimit.bind(contracts);
+        const suggestGasLimit = vi.fn((...args) => packedSuggestGasLimit(...args));
+        contracts.suggestGasLimit = suggestGasLimit;
+        const validateContract = vi.fn((...args) => (
+            sdkModule.XChainSDK.prototype.validateContract.call({}, ...args)
+        ));
+        const sdk = { validateContract, contracts };
+        const sdkRegistry = { get: vi.fn(() => sdk) };
+        const code = 'module.exports = function main() { return 1; };';
+
+        await expect(contractValidate({ sdkRegistry, chainId: 'bitcoin-mainnet', code }))
+            .resolves.toMatchObject({ valid: true });
+        await expect(contractSuggestGasLimit({ sdkRegistry, chainId: 'bitcoin-mainnet', code }))
+            .resolves.toMatchObject({ suggested: expect.any(Number) });
+        expect(validateContract).toHaveBeenCalledWith(code);
+        expect(suggestGasLimit).toHaveBeenCalledWith(code);
     });
 });

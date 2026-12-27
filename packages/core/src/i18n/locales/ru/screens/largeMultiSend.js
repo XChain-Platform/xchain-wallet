@@ -44,6 +44,7 @@ const messages = {
     'screen.LargeMultiSend.recorded.unknown': 'Все платежи зарегистрированы.',
     'screen.LargeMultiSend.resumeMessage': 'Незавершённая массовая отправка находится на пакете {batch} из {count}.',
     'screen.LargeMultiSend.resumeTitle': 'Массовая отправка ожидает продолжения',
+    'screen.LargeMultiSend.sameListWarning': 'У вас уже есть незавершённая массовая отправка с этим списком. Откройте её, чтобы никто не получил выплату дважды.',
     'screen.LargeMultiSend.reviewTable': 'Получатели из этого файла',
     'screen.LargeMultiSend.reviewTitle': 'Проверка массовой отправки',
     'screen.LargeMultiSend.stopNext.mayArrive': 'Он ещё может пройти позже. Проверьте его транзакции в обозревателе блоков и не отправляйте этим получателям повторно, если не уверены, что они не получат платёж.',

@@ -224,9 +224,16 @@ export {
     isGateMinAmountActive,
     resolveGateMinAmountActive,
     WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS,
+    CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS,
+    CONTRACT_CALL_GAS_LIMIT,
+    LEGACY_CONTRACT_CALL_GAS_LIMIT,
+    CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS,
+    contractCallGasLimitAtHeight,
     CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
     CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
     ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
+    LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION_HEIGHTS,
     resolveWalletSignedPolicyActive,
     walletSignedPolicyScheduledHeight,
     walletPolicyBlockHeight,
@@ -234,6 +241,12 @@ export {
     LIST_EDIT_REMOVE_ACTIVATION_TIMES,
     isListEditRemoveActive,
 } from './protocolActivations.js';
+export {
+    applyWalletPreflightPolicy,
+    CROSS_CHAIN_OFFER_STATUS,
+    CROSS_CHAIN_OFFER_FINDING,
+    CONTRACT_GAS_LIMIT_FINDING,
+} from './walletPreflightPolicy.js';
 export {
     messageAction,
     buildMessageParams,

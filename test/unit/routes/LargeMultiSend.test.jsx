@@ -168,6 +168,49 @@ describe('LargeMultiSend upload and review', () => {
         expect(await screen.findByText('0.00001 BTC')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
     });
+
+    it('warns about the same unfinished list from another sending address and opens it', async () => {
+        const comparisonId = 'a'.repeat(64);
+        const stopped = {
+            state: 'stopped',
+            batchIndex: 0,
+            batchCount: 1,
+            chainId: CHAIN,
+            batches: [{ index: 0, state: 'stopped', txids: [] }],
+            stoppedReason: 'LARGE_MULTI_SEND_ACTION_MISMATCH',
+        };
+        const messaging = host({
+            jobs: [{
+                jobId: 'job-from-another-address',
+                from: BOB,
+                listComparisonIds: [comparisonId],
+                ...stopped,
+            }],
+            statuses: { 'job-from-another-address': stopped },
+            estimate: {
+                transactions: 1,
+                fee: 1_000,
+                coinNeeded: 2_000,
+                listComparisonIds: [comparisonId],
+            },
+        });
+        mount(messaging, { from: FROM });
+
+        await uploadCsv(`${ALICE},1`);
+
+        expect(await screen.findByText(
+            'You already have an unfinished Large Send with this list. '
+            + 'Open it instead, so nobody is paid twice.',
+        )).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Open Job' }));
+
+        expect(await screen.findByText('Large Send Stopped')).toBeInTheDocument();
+        expect(messaging.largeMultiSendStatus).toHaveBeenCalledWith({
+            walletId: 'wallet-a',
+            jobId: 'job-from-another-address',
+        });
+    });
 });
 
 describe('LargeMultiSend network picker', () => {
@@ -1219,6 +1262,12 @@ describe('LargeMultiSend confirmation and progress', () => {
         expect(await screen.findByText('All payments are recorded.')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Open Send.*Confirmed/ })).toBeInTheDocument();
+    });
+
+    it('renders an empty shell mount when no job status was supplied', () => {
+        expect(() => render(
+            <LargeMultiSendJobPanel busy={false} onResume={() => {}} onDone={() => {}} />,
+        )).not.toThrow();
     });
 
     function showJob(job, busy = true) {

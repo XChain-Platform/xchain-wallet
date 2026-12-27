@@ -42,6 +42,7 @@ import {
 import { useToast } from './ToastHost.jsx';
 import { WatcherExport } from './WatcherExport.jsx';
 import { PsbtSignForm } from '../routes/PsbtSignForm.jsx';
+import { PreflightPanel } from './PreflightPanel.jsx';
 import styles from './ResultScreen.module.css';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
@@ -102,6 +103,7 @@ function SignedNotBroadcastScreen({ onDone, title = SIGNED_NOT_BROADCAST_TITLE, 
 function UnsignedScreen({ result, onBuildAnother, onSendAnother, onDone, title, onTitleChange }) {
     const { announce } = useToast();
     const [importingBundle, setImportingBundle] = useState(false);
+    const [acknowledged, setAcknowledged] = useState(() => new Set());
     const bundle = Boolean(result?.bundle);
     const heading = bundle
         ? t('screen.WatcherExport.exportBundle', undefined, 'Export Bundle')
@@ -133,6 +135,17 @@ function UnsignedScreen({ result, onBuildAnother, onSendAnother, onDone, title, 
                     ? t('screen.WatcherExport.bundleReady', undefined, 'Two transactions are ready. Sign the commit, then the reveal. Both are in this bundle.')
                     : t('components.watcherResultPanel.takeThisTransactionToYour')}
             </StatusMessage>
+            {result?.preflightReport ? (
+                <PreflightPanel
+                    report={result.preflightReport}
+                    acknowledged={acknowledged}
+                    onAcknowledge={(key, checked) => setAcknowledged((current) => {
+                        const next = new Set(current);
+                        if (checked) next.add(key); else next.delete(key);
+                        return next;
+                    })}
+                />
+            ) : null}
             <WatcherExport result={result} />
             {bundle ? (
                 <Button variant="success" block icon={<Icon.UploadIcon />} onClick={() => setImportingBundle(true)}>

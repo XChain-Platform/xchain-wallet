@@ -164,6 +164,7 @@ const messages = {
     "screen.DeployContractForm.ofChunkTransactionsAreAlreadySentAndPaid": "{totalChunks}件中{sent}件のチャンクトランザクションは送信および支払い済みです。破棄するとその記録を失い、このコントラクトを再度公開する際にすべてのチャンクへ再度支払うことになります。",
     "screen.DeployContractForm.or": " または ",
     "screen.DeployContractForm.publishContract": "コントラクトを公開",
+    "screen.DeployContractForm.publishReviewIsNoLongerAvailable": "公開内容の確認は利用できなくなりました。戻って、もう一度「コントラクトを公開」をタップしてください。",
     "screen.DeployContractForm.publishing": "公開中",
     "screen.DeployContractForm.resumePublishing": "公開を再開",
     "screen.DeployContractForm.rule": "ルール",

@@ -171,6 +171,7 @@ const messages = {
     "screen.DeployContractForm.ofChunkTransactionsAreAlreadySentAndPaid": "أُرسلت ودُفعت رسوم {sent} من أصل {totalChunks} من معاملات الأجزاء. يؤدي التجاهل إلى نسيانها، ويؤدي نشر هذا العقد مرة أخرى إلى الدفع مقابل كل جزء من جديد.",
     "screen.DeployContractForm.or": " أو ",
     "screen.DeployContractForm.publishContract": "نشر العقد",
+    "screen.DeployContractForm.publishReviewIsNoLongerAvailable": "لم تعد مراجعة النشر متاحة. ارجع واضغط على نشر العقد مرة أخرى.",
     "screen.DeployContractForm.publishing": "جارٍ النشر",
     "screen.DeployContractForm.resumePublishing": "استئناف نشر العقد",
     "screen.DeployContractForm.rule": "القاعدة",

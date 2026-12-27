@@ -725,6 +725,7 @@ export function feeFacts(fees) {
 /**
  * @typedef {object} ConfirmStatus
  * @property {'success'|'danger'|'info'} tone
+ * @property {boolean} [caution]         danger paint with warning semantics
  * @property {string} title
  * @property {Array<{ key: string, text: string, detail?: string|null, place?: 'lead'|'after' }>} points
  *   each point is one issue, and several issues are a bulleted list (U101); a
@@ -859,6 +860,7 @@ export function confirmStatus({ report = null, applies = true, loading = false, 
     }
     return {
         tone: 'danger',
+        caution: state === S.WARN,
         title,
         points,
         overrides,

@@ -107,6 +107,107 @@ function signedFeeRateMessage(err) {
     );
 }
 
+const BLOCK_LIMIT_REFUSAL = 'invalid: BLOCK_LIMIT';
+
+/**
+ * Copy for a contract call that was mined after the block's contract capacity
+ * was already used. Match the indexer's complete verdict instead of inferring
+ * this outcome from words that can occur in unrelated failures.
+ *
+ * @param {unknown} err
+ * @param {{ coinTicker?: string, contractFeePaidInNativeCoin?: boolean,
+ *   action?: string, refusedBeforeSigning?: boolean, multipartPublish?: boolean }} opts
+ * @returns {string}
+ */
+export function contractBlockLimitMessage(
+    err, {
+        coinTicker, contractFeePaidInNativeCoin, action, refusedBeforeSigning, multipartPublish,
+    } = {},
+) {
+    if (refusedBeforeSigning === true) return '';
+    const refusal = protocolRefusalReason(err);
+    const raw = err && typeof err === 'object'
+        ? String(/** @type {any} */ (err).message || '').trim()
+        : (typeof err === 'string' ? err.trim() : '');
+    if ((refusal || raw) !== BLOCK_LIMIT_REFUSAL) return '';
+
+    const publishing = String(action || '').toUpperCase() === 'DEPLOY';
+    const knownNativeFee = contractFeePaidInNativeCoin === true
+        && /^(?:BTC|LTC|DOGE)$/.test(String(coinTicker || ''));
+    if (publishing) {
+        if (multipartPublish === true) {
+            return t(
+                'screen.submitFailureMessage.contractPublishBlockLimitMultipart',
+                {},
+                "The block had no room left for this contract, so it did not run. The network fee is already spent, and the parts' own fees stay spent. You can send it again.",
+            );
+        }
+        if (contractFeePaidInNativeCoin === false) {
+            return t(
+                'screen.submitFailureMessage.contractPublishBlockLimitXchainFee',
+                {},
+                'The block had no room left for this contract, so it did not run. No XCHAIN was charged. The network fee is already spent. You can send it again.',
+            );
+        }
+        if (knownNativeFee) {
+            return t(
+                'screen.submitFailureMessage.contractPublishBlockLimitNativeFee',
+                { coinTicker },
+                'The block had no room left for this contract, so it did not run. The network fee, and the contract fee you paid in {coinTicker}, are already spent. You can send it again.',
+            );
+        }
+        return t(
+            'screen.submitFailureMessage.contractPublishBlockLimitUnknownFee',
+            {},
+            'The block had no room left for this contract, so it did not run. No XCHAIN was charged. The network fee is already spent. If its contract fee was paid in BTC, LTC or DOGE, that fee is already spent too. You can send it again.',
+        );
+    }
+    if (contractFeePaidInNativeCoin === false) {
+        return t(
+            'screen.submitFailureMessage.contractBlockLimitXchainFee',
+            {},
+            'The block had no room left for this contract call, so it did not run. No XCHAIN was charged. The network fee is already spent. You can send it again.',
+        );
+    }
+    if (knownNativeFee) {
+        return t(
+            'screen.submitFailureMessage.contractBlockLimitNativeFee',
+            { coinTicker },
+            'The block had no room left for this contract call, so it did not run. The network fee, and the contract fee you paid in {coinTicker}, are already spent. You can send it again.',
+        );
+    }
+    return t(
+        'screen.submitFailureMessage.contractBlockLimitUnknownFee',
+        {},
+        'The block had no room left for this contract call, so it did not run. No XCHAIN was charged. The network fee is already spent. If its contract fee was paid in BTC, LTC or DOGE, that fee is already spent too. You can send it again.',
+    );
+}
+
+/**
+ * The mined BLOCK_LIMIT notice for one normalized History entry. This is the
+ * shared adapter for the compact History card and the shipped Action detail
+ * page, including multipart DEPLOY formats and recorded contract-fee mode.
+ *
+ * @param {any} entry
+ * @param {{ coinTicker?: string }} [options]
+ * @returns {string}
+ */
+export function recordedContractBlockLimitMessage(entry, { coinTicker } = {}) {
+    if (!(Number(entry?.blockIndex) > 0)) return '';
+    const action = String(entry?.action || '').toUpperCase();
+    if (action !== 'EXECUTE' && action !== 'DEPLOY') return '';
+    const raw = entry?.raw && typeof entry.raw === 'object' ? entry.raw : {};
+    const feeMode = Number(raw.fee_payment_mode ?? raw.FEE_PAYMENT_MODE ?? raw.feePaymentMode);
+    const contractFeePaidInNativeCoin = feeMode === 1 ? true : feeMode === 2 ? false : undefined;
+    const actionFormat = Number(raw.action_format ?? raw.ACTION_FORMAT ?? raw.actionFormat);
+    return contractBlockLimitMessage(raw.status ?? raw.STATUS ?? entry?.status, {
+        action,
+        coinTicker,
+        contractFeePaidInNativeCoin,
+        multipartPublish: action === 'DEPLOY' && [2, 3, 4].includes(actionFormat),
+    });
+}
+
 function compactActionableMessage(message) {
     const plain = message
         .replace(/,\s*quoting "[A-Z][A-Z0-9_]+"/g, '')
@@ -423,18 +524,35 @@ function isBackgroundInterrupted(err) {
  *   descriptor rather than the id
  * @param {string|number} [opts.requiredNative]  native-coin protocol fee, when the caller holds
  * the quote; otherwise read off the error
+ * @param {boolean} [opts.contractFeePaidInNativeCoin] whether a contract screen selected the
+ * native-coin contract fee. Omit when the caller does not know the fee lane.
+ * @param {string} [opts.action]       DEPLOY selects contract-publish wording.
+ * @param {boolean} [opts.refusedBeforeSigning] suppresses mined-cost wording on a pre-sign refusal.
+ * @param {boolean} [opts.multipartPublish] says earlier publish-part fees stay spent.
  * @param {string} [opts.fallback]     the form's own copy for everything else
  * @param {string} [opts.verb]         action named in the generic opener ("Couldn't <verb>.")
  * @returns {string}
  */
 export function submitFailureMessage(
-    err, { coinTicker, mandatory = false, chainId, networkKind, requiredNative, fallback = '', verb = 'complete this' } = {},
+    err, {
+        coinTicker, mandatory = false, chainId, networkKind, requiredNative,
+        contractFeePaidInNativeCoin, action, refusedBeforeSigning, multipartPublish,
+        fallback = '', verb = 'complete this',
+    } = {},
 ) {
     const generic = t(
         'screen.humanizeError.generic',
         { verb },
         "Couldn't {verb}. Something went wrong. Try again.",
     );
+    const blockLimitCopy = contractBlockLimitMessage(err, {
+        coinTicker,
+        contractFeePaidInNativeCoin,
+        action,
+        refusedBeforeSigning,
+        multipartPublish,
+    });
+    if (blockLimitCopy) return blockLimitCopy;
     const protocolRefusal = protocolRefusalReason(err);
     if (protocolRefusal) return protocolRefusal;
     // A freeze refusal says so only when the user armed it; a duress-armed one

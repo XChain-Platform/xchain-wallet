@@ -44,6 +44,7 @@ const messages = {
     'screen.LargeMultiSend.recorded.unknown': 'تم تسجيل جميع الدفعات.',
     'screen.LargeMultiSend.resumeMessage': 'توجد عملية إرسال جماعي غير مكتملة عند الدفعة {batch} من {count}.',
     'screen.LargeMultiSend.resumeTitle': 'إرسال جماعي بانتظار الاستئناف',
+    'screen.LargeMultiSend.sameListWarning': 'لديك بالفعل إرسال جماعي غير مكتمل بهذه القائمة. افتحه بدلاً من ذلك، حتى لا يتلقى أي شخص دفعتين.',
     'screen.LargeMultiSend.reviewTable': 'المستلمون في هذا الملف',
     'screen.LargeMultiSend.reviewTitle': 'مراجعة الإرسال الجماعي',
     'screen.LargeMultiSend.stopNext.mayArrive': 'قد تكتمل هذه الدفعة لاحقًا. تحقق من معاملاتها في مستكشف الكتل، ولا ترسل إلى هؤلاء المستلمين مرة أخرى ما لم تكن متأكدًا من أنهم لن يستلموا المبلغ.',

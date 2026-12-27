@@ -94,6 +94,25 @@ describe('ResultScreen states', () => {
         expect(onBuildAnother).toHaveBeenCalledTimes(1);
     });
 
+    it('shows a watch-only export its local cross-chain pre-flight notice', () => {
+        render(<ResultScreen state="unsigned" result={{
+            psbtHex: 'deadbeef',
+            preflightReport: {
+                verdict: 'fail',
+                findings: [{
+                    code: 'CROSS_CHAIN_OFFERS_NOT_OPEN',
+                    severity: 'error',
+                    overridable: true,
+                    source: 'client',
+                    data: { status: 'invalid: GET_COIN (cross-chain not enabled)' },
+                }],
+            },
+        }} onDone={() => {}} />);
+        expect(screen.getByText("Trades between two chains aren't open on mainnet yet."))
+            .toBeInTheDocument();
+        expect(screen.getByRole('checkbox')).toBeInTheDocument();
+    });
+
     it('uses the picked bundle actions instead of generic result actions', async () => {
         render(
             <MessagingProvider shell="web" messaging={{
