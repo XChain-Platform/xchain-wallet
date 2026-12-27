@@ -881,22 +881,26 @@ export function LargeMultiSend({
         : [];
     const showTokenInPeople = payableTotals.length > 1;
     const nothingPayable = payableTotals.length === 0 || people.length === 0;
-    const sendValues = {
-        amount: formatAmount(payableTotals[0]?.total),
-        tick: payableTotals[0]?.tick,
-        tokens: payableTotals.length,
-        people: people.length,
-    };
     const sentence = nothingPayable
         ? t('screen.LargeMultiSend.nothingPayable')
         : t(payableTotals.length === 1
             ? 'screen.LargeMultiSend.sendOneToken'
-            : 'screen.LargeMultiSend.sendManyTokens', sendValues);
+            : 'screen.LargeMultiSend.sendManyTokens', {
+            amount: formatAmount(payableTotals[0]?.total),
+            tick: payableTotals[0]?.tick,
+            tokens: payableTotals.length,
+            people: people.length,
+        });
     const confirmQuestion = nothingPayable
         ? sentence
         : t(payableTotals.length === 1
             ? 'screen.LargeMultiSend.confirmOneToken'
-            : 'screen.LargeMultiSend.confirmManyTokens', sendValues);
+            : 'screen.LargeMultiSend.confirmManyTokens', {
+            amount: formatAmount(payableTotals[0]?.total),
+            tick: payableTotals[0]?.tick,
+            tokens: payableTotals.length,
+            people: people.length,
+        });
     const descriptor = configuration?.chainId ? registry.get(configuration.chainId) : null;
     const reviewFacts = configuration ? [
         {
@@ -947,6 +951,7 @@ export function LargeMultiSend({
         ? feeFiat.formatNativeFee(aggregateFeeEstimate.coinAmount)?.replace('~', '')
             ?? `${formatAmount(aggregateFeeEstimate.coinAmount)} ${configuration.nativeTick}`
         : '';
+    const feeState = confirmFee ? 'known' : 'unknown'; // i18n-ignore: message branch name
     const shownFeeTiers = useMemo(() => {
         if (!feeTiers) return null;
         const next = { ...feeTiers };
@@ -1384,7 +1389,7 @@ export function LargeMultiSend({
                     detail={!nothingPayable && estimatedTransactions > 0 ? t('screen.LargeMultiSend.confirmDetail', {
                         count: estimatedTransactions,
                         transactions: formatCount(estimatedTransactions),
-                        feeState: confirmFee ? 'known' : 'unknown', // i18n-ignore: message branch name
+                        feeState,
                         fee: confirmFee,
                     }) : null}
                     confirmLabel={t('screen.LargeMultiSend.confirmSend')}
