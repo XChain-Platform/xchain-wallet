@@ -430,7 +430,7 @@ test.describe('large multi-send on regtest', () => {
             await expect(async () => {
                 expect(await merge.count() === 0 || await merge.isDisabled()).toBe(true);
             }).toPass({ timeout: 15_000 });
-            await main.getByRole('button', { name: 'Continue', exact: true }).click();
+            await page.locator('footer').getByRole('button', { name: 'Continue', exact: true }).click();
         });
 
         trace = traceLargeSend(page);
@@ -482,7 +482,7 @@ test.describe('large multi-send on regtest', () => {
             await expect(resume, 'the interrupted job panel has no Resume button').toBeEnabled({ timeout: 60_000 });
             await resume.click();
             await expect(page.getByRole('dialog', { name: /^Confirm Large Send$/i })).toHaveCount(0);
-            const done = main.getByText(/^Every batch is done\.$/);
+            const done = main.getByText(/^All (?:[\d,]+ )?payments are recorded\.$/);
             const stopped = main.getByRole('alert').filter({ hasText: 'Large Send Stopped' });
             // Someone watching the job moves the pointer. Without that the wallet locks itself
             // after 15 idle minutes, which one slow block plus the 5-minute coin hold can outlast.
