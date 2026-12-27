@@ -13,7 +13,7 @@ const messages = {
     'actionsMenu.coinpayLabel': 'Pagar ordem correspondida',
     'actionsMenu.contactsDescription': 'Catálogo de endereços local: atribua rótulos a contrapartes e abra rapidamente a composição para destinatários salvos.',
     'actionsMenu.cosignerAccountsDescription': 'Compartilhe um endereço 2 de 2 com um agente automatizado. Esta carteira coassina cada solicitação que atende à política definida por você. Somente Bitcoin no lançamento.',
-    'actionsMenu.createOrderDescription': 'Abra uma ordem para negociar pelo preço definido por você, token por token ou token por moeda (como BTC), com vencimento opcional e listas de permissão ou bloqueio.',
+    'actionsMenu.createOrderDescription': 'Abra uma ordem para negociar pelo preço definido por você ou melhor, token por token ou token por moeda (como BTC), com vencimento opcional e listas de permissão ou bloqueio.',
     'actionsMenu.crossChainOrderDescription': 'Abra uma ordem limitada que oferece um token em uma blockchain e recebe um token em outra. Ela aguarda no livro de ordens da rede e é preenchida automaticamente, talvez em partes.',
     'actionsMenu.crossChainSwapDescription': 'Abra uma troca que oferece um token em uma blockchain e recebe um token em outra. Os dois lados são liquidados juntos (tudo ou nada) quando uma contraparte executa a oferta.',
     'actionsMenu.descriptionDescription': 'Altere a descrição de um token na blockchain.',

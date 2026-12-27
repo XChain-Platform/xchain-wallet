@@ -178,14 +178,41 @@ export function OrderDetail({
     // Bumped when a cancel broadcasts, so the page re-renders as Cancelling from the mark.
     const [, setCancelMarkTick] = useState(0);
     const requestId = useRef(0);
+    const [prefetchedMatches, setPrefetchedMatches] = useState(
+        /** @type {{ key: string, read: Promise<any> } | null} */ (null),
+    );
 
     const load = useCallback(async () => {
         const id = ++requestId.current;
         try {
             const result = await loadOrderDetail(messaging, { walletId, accountId, chainId, actionIndex });
             if (id !== requestId.current) return;
-            setNowSec(Math.floor(Date.now() / 1000));
+            const loadedAt = Math.floor(Date.now() / 1000);
+            setNowSec(loadedAt);
             setData(result);
+            setPrefetchedMatches(null);
+            if (result.item
+                && deriveStatus(result.item, result.item.cancelledKeys, loadedAt) === 'filled'
+                && typeof messaging?.getOrderLifecycle === 'function') {
+                const { key } = result.item;
+                const index = String(result.item.row.action_index);
+                const read = Promise.resolve().then(() => messaging.getOrderLifecycle({
+                    chainId: result.item.chainId,
+                    kind: 'matches',
+                    query: '',
+                    type: 'block',
+                }));
+                setPrefetchedMatches({ key, read });
+                read.then((response) => {
+                    if (id !== requestId.current) return;
+                    const rows = extractRows(response).filter((row) => (
+                        String(row.give_action_index) === index || String(row.get_action_index) === index
+                    ));
+                    setData((current) => current?.item?.key === key
+                        ? { ...current, item: { ...current.item, matches: rows } }
+                        : current);
+                }, () => { if (id === requestId.current) setPrefetchedMatches(null); });
+            }
         } catch {
             // A failed read shows the plain not-found state: the reachability
             // banner reports network trouble once (G91).
@@ -193,6 +220,12 @@ export function OrderDetail({
             setData({ item: null, chainAddresses: [], autopay: null });
         }
     }, [messaging, walletId, accountId, chainId, actionIndex]);
+
+    const rememberLoadedMatches = useCallback((rows) => {
+        setData((current) => current?.item
+            ? { ...current, item: { ...current.item, matches: rows } }
+            : current);
+    }, []);
 
     useEffect(() => {
         load();
@@ -354,7 +387,8 @@ export function OrderDetail({
             ) : null}
         />
     );
-    // The matches (the lifecycle timeline) read only once their tab is chosen.
+    // A filled order has already started its matches lane; the timeline reuses
+    // that read and starts the other lifecycle lanes only when its tab opens.
     const matches = item.owner ? (
         <OrderMatches>
             <MarketLifecycleTimeline
@@ -364,6 +398,8 @@ export function OrderDetail({
                 address={item.owner.address}
                 actionIndex={item.row.action_index}
                 createdBlock={item.row.block_index}
+                matchesRead={prefetchedMatches?.key === item.key ? prefetchedMatches.read : undefined}
+                onMatchesLoaded={rememberLoadedMatches}
             />
         </OrderMatches>
     ) : null;

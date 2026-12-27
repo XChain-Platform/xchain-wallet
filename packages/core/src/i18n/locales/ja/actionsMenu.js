@@ -15,7 +15,7 @@ const messages = {
     'actionsMenu.coinpayLabel': '約定した注文を支払う',
     'actionsMenu.contactsDescription': 'ローカルのアドレス帳です。取引相手にラベルを付け、保存した受取人への操作をすぐに作成できます。',
     'actionsMenu.cosignerAccountsDescription': '自動エージェントと2-of-2アドレスを共有します。このウォレットは、設定したポリシーに適合する各リクエストに共同署名します。リリース時点ではBitcoinのみ対応します。',
-    'actionsMenu.createOrderDescription': '設定した価格で、トークン同士またはトークンとコイン（BTCなど）を取引する注文を出します。任意で有効期限と許可リストまたはブロックリストを設定できます。',
+    'actionsMenu.createOrderDescription': '設定した価格、またはそれより有利な価格で、トークン同士またはトークンとコイン（BTCなど）を取引する注文を出します。任意で有効期限と許可リストまたはブロックリストを設定できます。',
     'actionsMenu.crossChainOrderDescription': 'あるチェーンのトークンを渡し、別のチェーンのトークンを受け取る指値注文を出します。ネットワークの注文板で待機し、一部ずつの場合も含めて自動的に約定します。',
     'actionsMenu.crossChainSwapDescription': 'あるチェーンのトークンを渡し、別のチェーンのトークンを受け取るスワップを開始します。相手方がオファーに応じると、両側が同時に決済されます（オール・オア・ナッシング）。',
     'actionsMenu.descriptionDescription': 'トークンのオンチェーン説明を変更します。',

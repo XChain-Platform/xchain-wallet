@@ -73,7 +73,7 @@ function harness({ addresses = [HD_ADDRESS], orders = [], cancels = [], details 
         setAutopayEnabled: logged('setAutopayEnabled', () => Promise.resolve({})),
         getOrderLifecycle: logged('getOrderLifecycle', ({ kind }) => Promise.resolve({
             data: kind === 'matches'
-                ? [{ give_action_index: '700', get_action_index: '901', block_index: '67882100', give_amount: '200' }]
+                ? [{ give_action_index: '700', get_action_index: '901', block_index: '67882100', give_amount: '200', status: 'valid' }]
                 : [],
         })),
         getSignerStatus: () => Promise.resolve({ status: 'locked' }),
@@ -433,7 +433,7 @@ describe('Order detail', () => {
 
     it('never reads the zeroed remaining of a terminal order as a fill', async () => {
         const filled = await open(null, harness({ details: { 700: hydrated(700, 'filled', '0') } }).messaging);
-        expect(await fact(filled, 'Filled')).toHaveTextContent('500 of 500 DOGESWAP');
+        expect(filled.queryByText('Filled', { selector: 'dt' })).toBeNull();
         expect(await fact(filled, 'Remaining')).toHaveTextContent('0 DOGESWAP');
         cleanup();
 
@@ -446,6 +446,191 @@ describe('Order detail', () => {
             expect(within(card).queryByText('Filled', { selector: 'dt' })).toBeNull();
             expect(within(card).queryByText('Remaining', { selector: 'dt' })).toBeNull();
             cleanup();
+        }
+    });
+
+    it('shows the actual give from match rows loaded by a finished order', async () => {
+        const getOrderLifecycle = vi.fn(({ kind }) => Promise.resolve({
+            data: kind === 'matches' ? [
+                { action_index: '801', give_action_index: '700', get_action_index: '901', give_amount: '4.5', get_amount: '30', status: 'valid' },
+                { action_index: '802', give_action_index: '902', get_action_index: '700', give_amount: '5', get_amount: '6', status: 'valid' },
+                { action_index: '803', give_action_index: '903', get_action_index: '904', give_amount: '500', get_amount: '10.5', status: 'pending_coinpay' },
+            ] : [],
+        }));
+        const { messaging } = harness({
+            details: { 700: hydrated(700, 'filled', '0') },
+            methods: { getOrderLifecycle },
+        });
+        const utils = await open(null, messaging);
+        expect(await fact(utils, 'Filled')).toHaveTextContent('35 of 500 DOGESWAP');
+        expect(getOrderLifecycle.mock.calls.filter(([arg]) => arg.kind === 'matches')).toHaveLength(1);
+
+        await chooseTab(utils, 'Matches');
+        expect(await within(utils.getByRole('region', { name: 'Matches' })).findAllByText('Filled / matched')).toHaveLength(2);
+        expect(getOrderLifecycle.mock.calls.filter(([arg]) => arg.kind === 'matches')).toHaveLength(1);
+        await chooseTab(utils, 'Details');
+        expect(await fact(utils, 'Filled')).toHaveTextContent('35 of 500 DOGESWAP');
+        expect(await fact(utils, 'Remaining')).toHaveTextContent('0 DOGESWAP');
+    });
+
+    it('keeps the matches read flat by order state, match count and tab opening', async () => {
+        const matchSets = [
+            [{ action_index: '801', give_action_index: '901', get_action_index: '700', give_amount: '500', get_amount: '10.5', status: 'valid' }],
+            [
+                { action_index: '801', give_action_index: '901', get_action_index: '700', give_amount: '200', get_amount: '4', status: 'valid' },
+                { action_index: '802', give_action_index: '902', get_action_index: '700', give_amount: '300', get_amount: '6.5', status: 'valid' },
+            ],
+        ];
+        for (const rows of matchSets) {
+            for (const state of ['filled', 'open', 'cancelled']) {
+                const getOrderLifecycle = vi.fn(({ kind }) => Promise.resolve({ data: kind === 'matches' ? rows : [] }));
+                const { messaging } = harness({
+                    details: { 700: hydrated(700, state, state === 'open' ? '500' : '0') },
+                    methods: { getOrderLifecycle },
+                });
+                const utils = await open(null, messaging);
+                const matchReads = () => getOrderLifecycle.mock.calls.filter(([arg]) => arg.kind === 'matches');
+                expect(matchReads(), `${state}, ${rows.length} matches before tab`).toHaveLength(state === 'filled' ? 1 : 0);
+
+                await chooseTab(utils, 'Matches');
+                expect(await within(utils.getByRole('region', { name: 'Matches' })).findByRole('list', { name: /lifecycle/i })).toBeTruthy();
+                expect(matchReads(), `${state}, ${rows.length} matches after tab`).toHaveLength(1);
+                expect(getOrderLifecycle, `${state}, ${rows.length} total lifecycle reads`).toHaveBeenCalledTimes(4);
+                cleanup();
+            }
+        }
+    });
+
+    it('leaves the finished amount out after failed or incomplete match reads', async () => {
+        const cases = [
+            ['failed', () => Promise.reject(new Error('offline'))],
+            ['incomplete', ({ kind }) => Promise.resolve({
+                data: kind === 'matches'
+                    ? [{ action_index: '801', give_action_index: '901', get_action_index: '700', give_amount: '200', get_amount: '4', status: 'valid' }]
+                    : [],
+            })],
+        ];
+        for (const [label, read] of cases) {
+            const getOrderLifecycle = vi.fn(read);
+            const { messaging } = harness({
+                details: { 700: hydrated(700, 'filled', '0') },
+                methods: { getOrderLifecycle },
+            });
+            const utils = await open(null, messaging);
+            await chooseTab(utils, 'Details');
+            expect(utils.queryByText('Filled', { selector: 'dt' }), label).toBeNull();
+            expect(getOrderLifecycle.mock.calls.filter(([arg]) => arg.kind === 'matches')).toHaveLength(1);
+            cleanup();
+        }
+    });
+
+    it('reads the matches again when the Matches tab opens after a failed first read', async () => {
+        for (const recovers of [true, false]) {
+            let attempts = 0;
+            const getOrderLifecycle = vi.fn(({ kind }) => {
+                if (kind !== 'matches') return Promise.resolve({ data: [] });
+                attempts += 1;
+                if (attempts === 1 || !recovers) return Promise.reject(new Error('offline'));
+                return Promise.resolve({ data: [
+                    { action_index: '801', give_action_index: '901', get_action_index: '700', give_amount: '500', get_amount: '10.5', status: 'valid' },
+                ] });
+            });
+            const { messaging } = harness({
+                details: { 700: hydrated(700, 'filled', '0') },
+                methods: { getOrderLifecycle },
+            });
+            const utils = await open(null, messaging);
+            expect(attempts, `recovers ${recovers}`).toBe(1);
+
+            await chooseTab(utils, 'Matches');
+            await domAct(async () => { await drain(); });
+            const region = within(utils.getByRole('region', { name: 'Matches' }));
+            if (recovers) expect(await region.findByText('Filled / matched')).toBeTruthy();
+            else expect(region.queryByText('Filled / matched')).toBeNull();
+            expect(attempts, `recovers ${recovers}`).toBe(2);
+            cleanup();
+        }
+    });
+
+    it('drops a late matches answer after moving to another order', async () => {
+        let releaseOld;
+        const oldRead = new Promise((resolve) => { releaseOld = resolve; });
+        const getOrderLifecycle = vi.fn(({ kind, ...args }) => {
+            if (kind !== 'matches') return Promise.resolve({ data: [] });
+            if (args.chainId === CHAIN && getOrderLifecycle.mock.calls.filter(([arg]) => arg.kind === 'matches').length === 1) return oldRead;
+            return Promise.resolve({ data: [
+                { action_index: '802', give_action_index: '902', get_action_index: '800', give_amount: '500', get_amount: '10.5', status: 'valid' },
+            ] });
+        });
+        const { messaging } = harness({
+            details: { 700: hydrated(700, 'filled', '0'), 800: hydrated(800, 'filled', '0') },
+            methods: { getOrderLifecycle },
+        });
+        const utils = await open(null, messaging);
+        await domAct(async () => {
+            utils.rerender(React.createElement(MessagingProvider, { shell: 'web', messaging },
+                React.createElement(OrderDetail, { walletId: 'w', chainId: CHAIN, actionIndex: '800', onBack() {} })));
+            await drain();
+        });
+        expect(await fact(utils, 'Order')).toHaveTextContent('#800');
+        expect(await fact(utils, 'Filled')).toHaveTextContent('500 of 500 DOGESWAP');
+        await domAct(async () => {
+            releaseOld({ data: [
+                { action_index: '801', give_action_index: '901', get_action_index: '700', give_amount: '50', get_amount: '1', status: 'valid' },
+            ] });
+            await drain();
+        });
+        expect(await fact(utils, 'Order')).toHaveTextContent('#800');
+        expect(await fact(utils, 'Filled')).toHaveTextContent('500 of 500 DOGESWAP');
+    });
+
+    it('drops a finished matches answer after leaving the page', async () => {
+        let release;
+        const read = new Promise((resolve) => { release = resolve; });
+        const getOrderLifecycle = vi.fn(() => read);
+        const { messaging } = harness({
+            details: { 700: hydrated(700, 'filled', '0') },
+            methods: { getOrderLifecycle },
+        });
+        const utils = await open(null, messaging);
+        expect(getOrderLifecycle).toHaveBeenCalledTimes(1);
+        utils.unmount();
+        await domAct(async () => {
+            release({ data: [
+                { action_index: '801', give_action_index: '901', get_action_index: '700', give_amount: '500', get_amount: '10.5', status: 'valid' },
+            ] });
+            await drain();
+        });
+        expect(utils.container).toBeEmptyDOMElement();
+    });
+
+    it('leaves Filled out unless every own match is valid in either position', async () => {
+        const cases = [
+            ['missed coin settlement', 'pending_coinpay'],
+            ['owed coin settlement', 'pending_coinpay'],
+            ['missing match status', undefined],
+        ];
+        for (const [label, status] of cases) {
+            for (const position of ['give', 'get']) {
+                const ownFields = position === 'give'
+                    ? { give_action_index: '700', get_action_index: '901', give_amount: '10.5', get_amount: '500' }
+                    : { give_action_index: '902', get_action_index: '700', give_amount: '500', get_amount: '10.5' };
+                const { messaging } = harness({
+                    details: { 700: hydrated(700, 'filled', '0') },
+                    methods: {
+                        getOrderLifecycle: ({ kind }) => Promise.resolve({
+                            data: kind === 'matches' ? [{ action_index: '801', ...ownFields, status }] : [],
+                        }),
+                    },
+                });
+                const utils = await open(null, messaging);
+                await chooseTab(utils, 'Matches');
+                expect(await within(utils.getByRole('region', { name: 'Matches' })).findByText('Filled / matched')).toBeTruthy();
+                await chooseTab(utils, 'Details');
+                expect(utils.queryByText('Filled', { selector: 'dt' }), `${label}, ${position} position`).toBeNull();
+                expect(await fact(utils, 'Remaining')).toHaveTextContent('0 DOGESWAP');
+                cleanup();
+            }
         }
     });
 

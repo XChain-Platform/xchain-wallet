@@ -18,6 +18,7 @@ import {
     divideDecimalStrings,
     formatDecimalAmount,
     multiplyDecimalStrings,
+    sumDecimalStrings,
     subtractDecimalStrings,
     trimAmountTail,
 } from './amountFormat.js';
@@ -121,16 +122,41 @@ export function partialRemaining(item) {
 // Filled and remaining give amounts for the detail page, exact decimals.
 // The indexer zeroes give_remaining once an order is terminal, so only a
 // live order (open, or on its way to cancelled or expired) reads them off
-// it; a filled order filled its whole give; a cancelled, expired or invalid
-// one says neither, since its zero is not a fill. Null fields too for an
-// ownership side or a detail with no remaining figure.
+// it. A filled order reads its actual give from match rows already loaded on
+// the page, or leaves that amount unknown. A cancelled, expired or invalid one
+// says neither, since its zero is not a fill. Null fields too for an ownership
+// side or a detail with no remaining figure.
 export function fillAmounts(item, status) {
     const row = item.row;
     const none = { filled: null, remaining: null };
     if (Number(row.give_ownership) === 1) return none;
     if (status === 'filled') {
-        const whole = compareDecimalStrings(row.give_amount, '0') === null ? null : trimAmountTail(String(row.give_amount));
-        return { filled: whole, remaining: whole == null ? null : '0' };
+        const orderIndex = row.action_index == null ? null : String(row.action_index);
+        const matchedGive = [];
+        const matchedGet = [];
+        let everyOwnMatchSettled = true;
+        for (const match of Array.isArray(item.matches) ? item.matches : []) {
+            if (!match) continue;
+            const amounts = orderIndex !== null && String(match.get_action_index ?? '') === orderIndex
+                ? [match.give_amount, match.get_amount]
+                : orderIndex !== null && String(match.give_action_index ?? '') === orderIndex
+                    ? [match.get_amount, match.give_amount]
+                    : null;
+            if (!amounts) continue;
+            if (match.status !== 'valid') {
+                everyOwnMatchSettled = false;
+                continue;
+            }
+            if (amounts.some((amount) => compareDecimalStrings(amount, '0') !== 1)) continue;
+            matchedGive.push(amounts[0]);
+            matchedGet.push(amounts[1]);
+        }
+        const given = matchedGive.length > 0 ? sumDecimalStrings(matchedGive) : null;
+        const received = matchedGet.length > 0 ? sumDecimalStrings(matchedGet) : null;
+        const complete = compareDecimalStrings(given, row.give_amount) === 0
+            || compareDecimalStrings(received, row.get_amount) === 0;
+        const filled = everyOwnMatchSettled && complete ? trimAmountTail(given) : null;
+        return { filled, remaining: compareDecimalStrings(row.give_amount, '0') === null ? null : '0' };
     }
     if (status !== 'open' && status !== 'cancelling' && status !== 'expiring') return none;
     const remaining = item.fill?.giveRemaining;

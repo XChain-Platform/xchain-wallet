@@ -263,13 +263,13 @@ describe('Trade page summary line', () => {
         expect(summary(view.container)).toBeNull();
     });
 
-    it('reads Buying ... at ... each, for ... in Limit, with a BUY pill just above Place Order', async () => {
+    it('reads the buy price and total as limits, with a BUY pill just above Place Order', async () => {
         const { view } = mountPage({ mode: 'market' });
         await waitForAddress();
         fireEvent.change(screen.getByLabelText('Price'), { target: { value: '0.4' } });
         fireEvent.change(screen.getByLabelText('Amount (XCHAIN)'), { target: { value: '1000' } });
         const line = summary(view.container);
-        expect(line).toHaveTextContent('BUYBuying 1,000 XCHAIN at 0.4 each, for 400 BTC');
+        expect(line).toHaveTextContent('BUYBuying 1,000 XCHAIN at up to 0.4 each, for up to 400 BTC');
         expect(line).toHaveAttribute('data-side', 'buy');
         const place = screen.getByRole('button', { name: 'Place Order' });
         expect(line.compareDocumentPosition(place) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -286,12 +286,30 @@ describe('Trade page summary line', () => {
         expect(summary(view.container)).toHaveAttribute('data-side', 'sell');
     });
 
-    it('reads Buying ... for ... in Swap', async () => {
+    it('reads the buy total as a limit in Swap', async () => {
         const { view } = mountPage({ price: '0.4' });
         await waitForAddress();
         fireEvent.click(modeRadio('Swap'));
         fireEvent.change(screen.getByLabelText('You get (XCHAIN)'), { target: { value: '1000' } });
-        expect(summary(view.container)).toHaveTextContent('BUYBuying 1,000 XCHAIN for 400 BTC');
+        expect(summary(view.container)).toHaveTextContent('BUYBuying 1,000 XCHAIN for up to 400 BTC');
+    });
+
+    it('reads the sell amount and price as limits', async () => {
+        const { view } = mountPage({ mode: 'market', side: 'sell' });
+        await waitForAddress();
+        fireEvent.change(screen.getByLabelText('Price'), { target: { value: '0.4' } });
+        fireEvent.change(screen.getByLabelText('Amount (XCHAIN)'), { target: { value: '1000' } });
+        expect(summary(view.container)).toHaveTextContent(
+            'SELLSelling up to 1,000 XCHAIN at 0.4 each or more, for 400 BTC',
+        );
+    });
+
+    it('reads the sell amount as a limit in Swap', async () => {
+        const { view } = mountPage({ price: '0.4', side: 'sell' });
+        await waitForAddress();
+        fireEvent.click(modeRadio('Swap'));
+        fireEvent.change(screen.getByLabelText('You pay (XCHAIN)'), { target: { value: '1000' } });
+        expect(summary(view.container)).toHaveTextContent('SELLSelling up to 1,000 XCHAIN for 400 BTC');
     });
 });
 

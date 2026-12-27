@@ -391,7 +391,8 @@ describe('MyOrdersView: fills', () => {
         expect(utils.queryByRole('button', { name: /^Edit order/ })).toBeNull();
         expect(utils.queryByRole('button', { name: /^Cancel order/ })).toBeNull();
         // The matches stay available on a closed order, under Details.
-        expect(fact(utils, 'Filled')).toHaveTextContent('500 of 500 DOGESWAP');
+        expect(utils.queryByText('Filled', { selector: 'dt' })).toBeNull();
+        expect(fact(utils, 'Remaining')).toHaveTextContent('0 DOGESWAP');
         expect(utils.getByRole('region', { name: 'Matches' })).toBeTruthy();
     });
 
