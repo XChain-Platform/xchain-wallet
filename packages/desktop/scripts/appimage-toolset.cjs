@@ -35,21 +35,48 @@
 // and sha256 that the installed electron-builder pins (today:
 // appimage-12.0.1.7z, d12ff7eb...). Duplicating that pin would create a
 // second source of truth that drifts silently on an electron-builder bump.
+//
+// THE RUNTIMES ARE REPLACED, AND THOSE ARE PINNED HERE. A runtime is the
+// executable at the front of an AppImage. The toolset's own ones need
+// libraries a clean desktop does not have: both open `libfuse.so.2`, which
+// an Ubuntu desktop no longer installs, and the arm64 one is also linked against
+// `libz.so`, a name only the zlib development package installs. The
+// replacements are the statically linked runtimes from electron-builder's
+// appimage@1.0.3 toolset. They need no library, only `fusermount3` or
+// `fusermount` on PATH.
 
 'use strict';
 
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+
+const { archName } = require('./linux-native-arch.cjs');
 
 const TAG = '[appimage-toolset]';
 const WRAPPER_SOURCE = path.join(__dirname, 'mksquashfs-deterministic.cjs');
 const SHIM_SUFFIX = '-xchain-deterministic';
 const SOURCE_MARKER = '.xchain-shim-source';
 
+// `runtimes` holds the SHA-256 of each `runtimes/runtime-<arch>` file and
+// `archiveSha256` that of the download holding them. Both are needed:
+// app-builder-lib checks the archive only before it extracts it, so a file
+// taken from an already extracted cache is checked by its own.
+const STATIC_RUNTIMES = Object.freeze({
+    releaseName: 'appimage@1.0.3',
+    archive: 'appimage-tools-runtime-20251108.tar.gz',
+    archiveSha256: '84021a78ee214ae6fd33a2d62a92ba25542dd10bc86bf117a9b2d0bba44e7665',
+    runtimes: Object.freeze({
+        x64: '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d',
+        arm64: '00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444',
+    }),
+});
+
 // One materialization per process. `beforePack` fires once per arch, and
 // on a `--x64 --arm64` run those can overlap, so hand every caller the same
 // promise instead of racing two builders over one directory.
 let inFlight = null;
+let runtimesInFlight = null;
 
 class AppImageToolsetError extends Error {}
 
@@ -61,19 +88,19 @@ function fail(message) {
 // it THROUGH the package we actually declare, so that under pnpm's strict
 // layout we are reading the same copy the build is using rather than
 // whatever happens to be hoisted.
-function loadLinuxToolsets() {
+function loadBuilderModule(request, exportName) {
     let modulePath;
     try {
         const electronBuilderDir = path.dirname(require.resolve('electron-builder/package.json'));
-        modulePath = require.resolve('app-builder-lib/out/toolsets/linux', {
+        modulePath = require.resolve(request, {
             paths: [electronBuilderDir],
         });
     } catch {
         try {
-            modulePath = require.resolve('app-builder-lib/out/toolsets/linux');
+            modulePath = require.resolve(request);
         } catch {
             fail(
-                'cannot resolve app-builder-lib/out/toolsets/linux. electron-builder '
+                `cannot resolve ${request}. electron-builder `
                     + 'moved or renamed it; the AppImage cannot be built reproducibly '
                     + 'until this shim is re-pointed. See '
                     + 'https://docs.xchain.io/components/wallet/reproducible-builds.',
@@ -81,11 +108,52 @@ function loadLinuxToolsets() {
         }
     }
 
-    const toolsets = require(modulePath);
-    if (typeof toolsets.getAppImageTools !== 'function') {
-        fail(`${modulePath} no longer exports getAppImageTools`);
+    const loaded = require(modulePath);
+    if (typeof loaded[exportName] !== 'function') {
+        fail(`${modulePath} no longer exports ${exportName}`);
     }
-    return toolsets;
+    return loaded;
+}
+
+async function fetchStaticRuntimes() {
+    const { downloadBuilderToolset } = loadBuilderModule(
+        'app-builder-lib/out/util/electronGet',
+        'downloadBuilderToolset',
+    );
+    const root = await downloadBuilderToolset({
+        releaseName: STATIC_RUNTIMES.releaseName,
+        filenameWithExt: STATIC_RUNTIMES.archive,
+        checksums: { [STATIC_RUNTIMES.archive]: STATIC_RUNTIMES.archiveSha256 },
+    });
+    return path.join(root, 'runtimes');
+}
+
+/**
+ * Put `runtime-<arch>` from `sourceDir` in the shim, refusing an arch with no
+ * pin and any file whose SHA-256 is not the pinned one.
+ *
+ * The shim's entry is a symlink into electron-builder's cache, so it is
+ * replaced by a rename. Writing to it would change the cached toolset.
+ */
+function installStaticRuntime(shimRoot, sourceDir, arch, pins = STATIC_RUNTIMES.runtimes) {
+    const name = archName(arch);
+    const sha256 = pins[name];
+    if (!sha256) {
+        fail(`no static runtime is pinned for ${name}; refusing to build an AppImage that needs libraries a clean desktop lacks`);
+    }
+    const source = path.join(sourceDir, `runtime-${name}`);
+    const runtime = fs.readFileSync(source);
+    const actual = createHash('sha256').update(runtime).digest('hex');
+    if (actual !== sha256) {
+        fail(`${source} has SHA-256 ${actual}, expected ${sha256}; refusing to build the ${name} AppImage with it`);
+    }
+    const destination = path.join(shimRoot, `runtime-${name}`);
+    if (!fs.existsSync(destination)) {
+        fail(`${shimRoot} has no runtime-${name} to replace; the AppImage toolset layout changed`);
+    }
+    const staged = `${destination}.new`;
+    fs.writeFileSync(staged, runtime);
+    fs.renameSync(staged, destination);
 }
 
 function link(source, destination) {
@@ -151,7 +219,7 @@ function installWrapper(destination) {
 }
 
 async function materialize(arch, log) {
-    const { getAppImageTools } = loadLinuxToolsets();
+    const { getAppImageTools } = loadBuilderModule('app-builder-lib/out/toolsets/linux', 'getAppImageTools');
 
     // An APPIMAGE_TOOLS_PATH the operator set is a legitimate SOURCE
     // toolset and gets shimmed like a downloaded one. A path WE produced
@@ -229,20 +297,36 @@ async function materialize(arch, log) {
 
 /**
  * Point electron-builder at a toolset whose mksquashfs pins the squashfs
- * `mkfs_time` to SOURCE_DATE_EPOCH. Idempotent; safe to call per arch.
+ * `mkfs_time` to SOURCE_DATE_EPOCH and whose runtime for the target arch is
+ * the pinned static one. Idempotent; safe to call per arch.
  *
  * @param {number} arch app-builder-lib Arch enum value for the target
  * @param {(message: string) => void} [log]
+ * @param {object} [source] where the runtimes come from; only tests replace it
+ * @param {() => Promise<string>} [source.fetchRuntimes] resolves to the directory holding them
+ * @param {Record<string, string>} [source.pins] SHA-256 by arch name
  * @returns {Promise<string>} the shimmed toolset directory
  */
-function prepareDeterministicAppImageToolset(arch, log = (m) => process.stdout.write(`${m}\n`)) {
+async function prepareDeterministicAppImageToolset(
+    arch,
+    log = (m) => process.stdout.write(`${m}\n`),
+    { fetchRuntimes = fetchStaticRuntimes, pins = STATIC_RUNTIMES.runtimes } = {},
+) {
     if (inFlight === null) {
         inFlight = materialize(arch, log).then((shimRoot) => {
             process.env.APPIMAGE_TOOLS_PATH = shimRoot;
             return shimRoot;
         });
     }
-    return inFlight;
+    const shimRoot = await inFlight;
+    runtimesInFlight ??= fetchRuntimes();
+    installStaticRuntime(shimRoot, await runtimesInFlight, arch, pins);
+    log(`${TAG} ${archName(arch)} runtime from ${STATIC_RUNTIMES.releaseName} installed`);
+    return shimRoot;
 }
 
-module.exports = { prepareDeterministicAppImageToolset, AppImageToolsetError };
+module.exports = {
+    AppImageToolsetError,
+    STATIC_RUNTIMES,
+    prepareDeterministicAppImageToolset,
+};

@@ -527,6 +527,144 @@ export function appImageShape(path) {
     }
 }
 
+// --- what an AppImage needs before it can start -------------------------
+//
+// The front of an AppImage is an ELF executable, the runtime, that mounts or
+// extracts the app behind it. The system loader resolves that executable's
+// libraries first, so one missing library stops the AppImage before any of
+// our code runs. The list is in the file's dynamic section and can be read on
+// any host, including one that cannot run the file.
+//
+// A runtime can also open a library itself once it runs, and stop when that
+// fails: the older ones do it with libfuse.so.2. The loader's list does not
+// show those, but the name has to be in the program for it to ask for it, so
+// the program's own strings are read too. A name put together at run time
+// would still be missed.
+
+/**
+ * Libraries on every glibc desktop: glibc's own, its loader, and zlib under
+ * its runtime name. The unversioned `libz.so` is absent on purpose, since only
+ * the zlib development package installs it.
+ */
+export const CLEAN_DESKTOP_LIBRARIES = new Set([
+    'libc.so.6', 'libdl.so.2', 'libm.so.6', 'libpthread.so.0', 'librt.so.1',
+    'ld-linux-aarch64.so.1', 'ld-linux-x86-64.so.2', 'libz.so.1',
+]);
+
+/** The older runtimes try these only to show an error message, and go on without them. */
+const OPTIONAL_LIBRARY = /^libnotify\.so\./;
+const LIBRARY_NAME = /^(?:\/(?:[^/]+\/)*)?(lib[\w.+-]*\.so(?:\.\d+)*)$/;
+
+const PT_LOAD = 1;
+const PT_DYNAMIC = 2;
+const DT_NULL = 0;
+const DT_NEEDED = 1;
+const DT_STRTAB = 5;
+const DT_STRSZ = 10;
+
+function readExactly(fd, position, length, what) {
+    const buf = Buffer.alloc(length);
+    if (readSync(fd, buf, 0, length, position) !== length) {
+        throw new Error(`the file ends inside its ${what}`);
+    }
+    return buf;
+}
+
+/** The program headers of a 64-bit little-endian ELF file. Throws when it is not one. */
+function readSegments(fd) {
+    const header = readExactly(fd, 0, 64, 'ELF header');
+    if (header.readUInt32BE(0) !== 0x7f454c46) throw new Error('not an ELF file');
+    if (header[4] !== 2 || header[5] !== 1) throw new Error('not a 64-bit little-endian ELF file');
+
+    const entrySize = header.readUInt16LE(0x36);
+    const count = header.readUInt16LE(0x38);
+    if (count > 0 && entrySize < 56) throw new Error('malformed program header table');
+    const table = readExactly(fd, Number(header.readBigUInt64LE(0x20)), entrySize * count, 'program headers');
+    return Array.from({ length: count }, (_, i) => {
+        const at = i * entrySize;
+        return {
+            type: table.readUInt32LE(at),
+            offset: Number(table.readBigUInt64LE(at + 8)),
+            address: Number(table.readBigUInt64LE(at + 16)),
+            size: Number(table.readBigUInt64LE(at + 32)),
+        };
+    });
+}
+
+/**
+ * The sonames in a 64-bit little-endian ELF file's DT_NEEDED entries, in file
+ * order. Empty for a statically linked file. Throws when it cannot be read.
+ *
+ * @param {string} path
+ * @returns {string[]}
+ */
+export function neededLibraries(path) {
+    const fd = openSync(path, 'r');
+    try {
+        const segments = readSegments(fd);
+        const dynamic = segments.find((s) => s.type === PT_DYNAMIC);
+        if (!dynamic) return [];
+        const entries = readExactly(fd, dynamic.offset, dynamic.size, 'dynamic section');
+        const names = [];
+        let stringsAddress = null;
+        let stringsSize = 0;
+        for (let at = 0; at + 16 <= entries.length; at += 16) {
+            const tag = Number(entries.readBigUInt64LE(at));
+            const value = Number(entries.readBigUInt64LE(at + 8));
+            if (tag === DT_NULL) break;
+            if (tag === DT_NEEDED) names.push(value);
+            if (tag === DT_STRTAB) stringsAddress = value;
+            if (tag === DT_STRSZ) stringsSize = value;
+        }
+        if (names.length === 0) return [];
+
+        const home = segments.find((s) => s.type === PT_LOAD
+            && stringsAddress >= s.address && stringsAddress < s.address + s.size);
+        if (stringsAddress === null || !home) throw new Error('its library names are not in any loaded segment');
+        const strings = readExactly(fd, home.offset + stringsAddress - home.address, stringsSize, 'string table');
+        return names.map((start) => {
+            const end = strings.indexOf(0, start);
+            if (end === -1) throw new Error('a library name runs past the string table');
+            return strings.toString('utf8', start, end);
+        });
+    } finally {
+        closeSync(fd);
+    }
+}
+
+/**
+ * The library names an ELF file holds as whole strings, which is how a program
+ * names one it opens itself. Only the loaded segments are read, so the app
+ * packed behind an AppImage's runtime is not searched.
+ *
+ * @param {string} path
+ * @returns {string[]} without repeats, in file order
+ */
+export function namedLibraries(path) {
+    const fd = openSync(path, 'r');
+    try {
+        const names = readSegments(fd).filter((s) => s.type === PT_LOAD)
+            .flatMap((s) => readExactly(fd, s.offset, s.size, 'loaded segments').toString('latin1').split('\0'))
+            .map((text) => text.match(LIBRARY_NAME)?.[1])
+            .filter(Boolean);
+        return [...new Set(names)];
+    } finally {
+        closeSync(fd);
+    }
+}
+
+/**
+ * The libraries an AppImage's runtime needs that a clean desktop lacks, both
+ * those the loader resolves and those the runtime opens itself.
+ *
+ * @param {string} path
+ * @returns {string[]} empty when the runtime can start
+ */
+export function missingOnCleanDesktop(path) {
+    return [...new Set([...neededLibraries(path), ...namedLibraries(path)])]
+        .filter((name) => !CLEAN_DESKTOP_LIBRARIES.has(name) && !OPTIONAL_LIBRARY.test(name));
+}
+
 /** Is a command on PATH? */
 function haveCommand(cmd) {
     return spawnSync('command', ['-v', cmd], { shell: true, encoding: 'utf8' }).status === 0;
@@ -773,6 +911,26 @@ export async function probeArtifact(path, {
     const cls = classifyArtifact(file);
     const spec = LAUNCH_CLASSES[cls];
     if (!spec.host) return { file, class: cls, state: 'recorded', reason: `NOT PROBED: ${spec.what}` };
+    // Read, not run, so it covers the AppImage this host cannot launch: a
+    // wrong OS or CPU below is a skip, and a runtime that cannot start on a
+    // clean desktop must not hide behind one.
+    if (cls === 'linux-appimage' && appImageShape(path) === 'appimage') {
+        let missing;
+        try {
+            missing = missingOnCleanDesktop(path);
+        } catch (err) {
+            return { file, class: cls, state: 'failed', reason: `RUNTIME UNREADABLE: ${String(err?.message || err)}` };
+        }
+        if (missing.length) {
+            return {
+                file,
+                class: cls,
+                state: 'failed',
+                reason: `RUNTIME NEEDS ${missing.join(', ')}, which a clean Linux desktop does not have,`
+                    + ' so the AppImage cannot start there',
+            };
+        }
+    }
     if (spec.host !== platform) {
         return {
             file,

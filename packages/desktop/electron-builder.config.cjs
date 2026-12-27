@@ -783,6 +783,11 @@ const config = {
         'build/icon.png',
         'package.json',
         '!**/node_modules/*/{test,__tests__,tests,example,examples}',
+        // TypeScript test files of dependencies, and the browser extension's
+        // own build tooling. Matched by file suffix and by exact path, never
+        // by a folder name a dependency could use for code it loads.
+        '!**/node_modules/**/*.test.ts',
+        '!**/node_modules/@xchain-wallet/extension/{Dockerfile,scripts}',
         '!**/*.map',
         '!**/.DS_Store',
     ],
@@ -1298,6 +1303,25 @@ const config = {
         // `_<version>_<arch>` shape rather than our `-` convention, because
         // that shape is Debian's and not ours to choose.
         artifactName: 'xchain-wallet_${version}_${arch}.${ext}',
+        // Setting this replaces electron-builder's default list, so its nine
+        // entries are restated first. The app also links the graphics buffer
+        // and sound libraries, which none of the nine pulls in. Debian 13 and
+        // Ubuntu 24.04 renamed libasound2 to libasound2t64; the new name comes
+        // first because on those releases the old one is a virtual package
+        // that more than one package provides.
+        depends: [
+            'libgtk-3-0',
+            'libnotify4',
+            'libnss3',
+            'libxss1',
+            'libxtst6',
+            'xdg-utils',
+            'libatspi2.0-0',
+            'libuuid1',
+            'libsecret-1-0',
+            'libgbm1',
+            'libasound2t64 | libasound2',
+        ],
         // Pin compression + omit non-deterministic build fields.
         // fpm (which electron-builder invokes) respects SOURCE_DATE_EPOCH
         // for ar-archive mtimes and the data/control tar mtimes, and writes
