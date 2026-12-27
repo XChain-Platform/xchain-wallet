@@ -201,6 +201,7 @@ describe('320x568 modal layout contracts', () => {
         const overlay = css('OverlaySurface.module.css');
         const surface = rule(overlay, '.surface');
         const dialog = rule(overlay, '.dialog');
+        expect(dialog).toMatch(/overflow-wrap:\s*break-word/);
         expect(surface).toMatch(/box-sizing:\s*border-box/);
         expect(surface).toMatch(/display:\s*flex/);
         expect(surface).toMatch(/flex-direction:\s*column/);

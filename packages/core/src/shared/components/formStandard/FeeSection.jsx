@@ -218,6 +218,7 @@ export function feeSummaryParts({
  * @param {number | null} [props.customFeeVsize]
  * @param {string | null} [props.minimumFeeMessage]
  * @param {string} [props.coinTicker]             BTC / LTC / DOGE
+ * @param {object | null} [props.fiat]            fee prices the form already resolved (useFeeFiat's formatters)
  * @param {string | null} [props.error]
  * @param {boolean} [props.disabled]
  * @param {boolean} [props.allowCustom]
@@ -252,7 +253,7 @@ export function FeeSection(props) {
     // Messaging never comes or goes under a mounted form, so the section
     // never remounts and keeps its open state.
     const messaging = useContext(MessagingContext);
-    const { advanced, ...feeProps } = props;
+    const { advanced, fiat = null, ...feeProps } = props;
     const mode = props.value?.mode || 'normal';
     const feeEstimate = mode === 'custom' ? props.customEstimate : props.tiers?.[mode];
     // Every form with Speed and Fees gets Advanced directly above it, so no
@@ -266,9 +267,9 @@ export function FeeSection(props) {
                 feeEstimate={feeEstimate || null}
                 coinTicker={props.coinTicker || ''}
             />
-            {messaging
+            {messaging && !fiat
                 ? <FeeSectionWithFiat {...feeProps} />
-                : <FeeSectionContent {...feeProps} fiat={null} />}
+                : <FeeSectionContent {...feeProps} fiat={fiat} />}
         </>
     );
 }

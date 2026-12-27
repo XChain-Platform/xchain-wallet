@@ -28,6 +28,7 @@ import { userFacingMessage } from '../utils/userFacingMessage.js';
  * @param {object} props
  * @param {string} props.title
  * @param {string} [props.message]
+ * @param {string} [props.detail]        second paragraph under the message
  * @param {string} [props.confirmLabel]  defaults to "Confirm"
  * @param {import('react').ReactNode} [props.confirmIcon] icon on the confirm button; left out, the label picks it
  * @param {string} [props.cancelLabel]   defaults to "Cancel"
@@ -41,6 +42,7 @@ import { userFacingMessage } from '../utils/userFacingMessage.js';
 export function ConfirmModal({
     title,
     message,
+    detail,
     confirmLabel = t('common.confirm'),
     confirmIcon,
     cancelLabel = t('common.cancel'),
@@ -83,6 +85,7 @@ export function ConfirmModal({
     const panelRef = useRef(null);
     const titleId = useId();
     const messageId = useId();
+    const detailId = useId();
     useFocusTrap(panelRef, { active: true });
     // The trap also inerts the background outside the modal root. A second
     // inert lock here outlived the trap on close, so the browser refused the
@@ -110,7 +113,7 @@ export function ConfirmModal({
             titleId={titleId}
             titleAs="p"
             aria-labelledby={titleId}
-            aria-describedby={message ? messageId : undefined}
+            aria-describedby={[message && messageId, detail && detailId].filter(Boolean).join(' ') || undefined}
             aria-busy={busy ? 'true' : 'false'}
             onBackdrop={cancel}
             tabIndex={-1}
@@ -133,6 +136,7 @@ export function ConfirmModal({
             )}
         >
             {message ? <p id={messageId}>{message}</p> : null}
+            {detail ? <p id={detailId}>{detail}</p> : null}
             {error ? (
                 <StatusMessage variant="error">
                     {userFacingMessage(

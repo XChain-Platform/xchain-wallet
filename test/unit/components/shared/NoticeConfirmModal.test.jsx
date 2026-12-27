@@ -197,6 +197,14 @@ describe('ConfirmModal', () => {
         expect(dialog.getAttribute('aria-describedby')).toBe(screen.getByText('This can\'t be undone.').id);
     });
 
+    it('adds the detail as a second described paragraph', () => {
+        setup({ message: 'Send it?', detail: 'About 5 transactions.' });
+        const message = screen.getByText('Send it?');
+        const detail = screen.getByText('About 5 transactions.');
+        expect(message.nextElementSibling).toBe(detail);
+        expect(screen.getByRole('dialog').getAttribute('aria-describedby')).toBe(`${message.id} ${detail.id}`);
+    });
+
     it('styles cancel secondary and confirm primary', () => {
         setup();
         expect(screen.getByText('Cancel').dataset.variant).toBe('secondary');

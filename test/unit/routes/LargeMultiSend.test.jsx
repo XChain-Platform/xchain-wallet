@@ -1133,7 +1133,7 @@ describe('LargeMultiSend confirmation and progress', () => {
         expect(screen.getByText(fee)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
         expect(await screen.findByRole('dialog')).toHaveTextContent(
-            `about ${transactions} transactions`,
+            `About ${transactions} transactions.`,
         );
     });
 

@@ -123,6 +123,9 @@ describe('Large Send job copy', () => {
 
     it('renders every screen plural at the requested counts in all locales', async () => {
         const cases = [
+            ['screen.LargeMultiSend.confirmDetail', (count) => ({ count, transactions: String(count), feeState: 'known', fee: '$1.00' })],
+            ['screen.LargeMultiSend.confirmManyTokens', (count) => ({ tokens: count, people: count })],
+            ['screen.LargeMultiSend.confirmOneToken', (count) => ({ amount: '1', tick: 'XCHAIN', people: count })],
             ['screen.LargeMultiSend.duplicatesTitle', (count) => ({ count })],
             ['screen.LargeMultiSend.fixMistakes', (count) => ({ count })],
             ['screen.LargeMultiSend.mistakesTitle', (count) => ({ count })],
@@ -144,6 +147,33 @@ describe('Large Send job copy', () => {
                     expect(value.trim()).not.toBe('');
                 }
             }
+        }
+    });
+
+    it.each([
+        ['en', 'About 1 transaction.', 'About 5 transactions.', ' Network fee about $1.'],
+        ['es', 'Aproximadamente 1 transacción.', 'Aproximadamente 5 transacciones.', ' Comisión de red aproximada: $1.'],
+        ['pt-BR', 'Cerca de 1 transação.', 'Cerca de 5 transações.', ' Taxa de rede de cerca de $1.'],
+        ['ru', 'Примерно 1 транзакция.', 'Примерно 5 транзакций.', ' Комиссия сети около $1.'],
+        ['ar', 'نحو 1 معاملة.', 'نحو 5 معاملات.', ' رسوم الشبكة حوالي $1.'],
+        ['ja', 'トランザクションは約1件です。', 'トランザクションは約5件です。', 'ネットワーク手数料は約$1です。'],
+        ['ko', '거래는 약 1건입니다.', '거래는 약 5건입니다.', ' 네트워크 수수료는 약 $1입니다.'],
+        ['zh-CN', '大约 1 笔交易。', '大约 5 笔交易。', '网络费用约为 $1。'],
+    ])('names the transactions and, when known, the fee in %s', async (locale, one, five, fee) => {
+        await setLocale(locale);
+        const detail = (transactions, feeState) => t('screen.LargeMultiSend.confirmDetail', {
+            count: transactions, transactions, feeState, fee: feeState === 'known' ? '$1' : '',
+        });
+
+        expect(detail(1, 'unknown')).toBe(one);
+        expect(detail(5, 'unknown')).toBe(five);
+        expect(detail(1, 'known')).toBe(`${one}${fee}`);
+        expect(detail(5, 'known')).toBe(`${five}${fee}`);
+        for (const key of ['confirmOneToken', 'confirmManyTokens']) {
+            const vars = { amount: '1', tick: 'XCHAIN', tokens: 3, people: 1 };
+            const question = t(`screen.LargeMultiSend.${key}`, vars);
+            expect(question).toMatch(/[?？؟]$/);
+            expect(question).not.toBe(t(`screen.LargeMultiSend.${key}`, { ...vars, people: 2 }));
         }
     });
 

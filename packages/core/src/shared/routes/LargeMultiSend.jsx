@@ -18,6 +18,7 @@ import {
 } from '@xchain-wallet/core/ui';
 import { defaultRegistry } from '../../registry/index.js';
 import { formatNativeBaseUnits, tickerForDescriptor } from '../../registry/coinTicker.js';
+import { protocolCoinTickerFor } from '../../registry/nativeFee.js';
 import { parseSendCsv, mergeDuplicates } from '../../flows/largeMultiSend/parseSendCsv.js';
 import { reviewSendList, sendListPage } from '../../flows/largeMultiSend/reviewSendList.js';
 import { jobConfirmSummary } from '../../flows/largeMultiSend/jobConfirmSummary.js';
@@ -44,9 +45,11 @@ import '../../i18n/locales/en/send.js';
 import { FileField } from '../components/FileField.jsx';
 import { ConfirmModal } from '../components/ConfirmModal.jsx';
 import { useDropZone } from '../hooks/useDropZone.js';
+import { useFeeFiat } from '../hooks/useFeeFiat.js';
 import { useLargeMultiSend } from '../hooks/useLargeMultiSend.js';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.js';
 import { useReachability } from '../hooks/useReachability.js';
+import { useSettings } from '../hooks/useSettings.js';
 import { screenVariantFor, useMessaging } from '../useMessaging.js';
 import { LargeMultiSendJobPanel } from './LargeMultiSendJobPanel.jsx';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
@@ -451,6 +454,7 @@ export function LargeMultiSend({
     const online = useOnlineStatus();
     const { overall: reachabilityOverall } = useReachability({});
     const jobs = useLargeMultiSend(walletId);
+    const { settings } = useSettings();
     const [stage, setStage] = useState('upload');
     const [configuration, setConfiguration] = useState(null);
     const [sources, setSources] = useState(null);
@@ -876,18 +880,23 @@ export function LargeMultiSend({
         ? review.lines.filter(({ over }) => !over)
         : [];
     const showTokenInPeople = payableTotals.length > 1;
-    const sentence = payableTotals.length === 0 || people.length === 0
+    const nothingPayable = payableTotals.length === 0 || people.length === 0;
+    const sendValues = {
+        amount: formatAmount(payableTotals[0]?.total),
+        tick: payableTotals[0]?.tick,
+        tokens: payableTotals.length,
+        people: people.length,
+    };
+    const sentence = nothingPayable
         ? t('screen.LargeMultiSend.nothingPayable')
-        : payableTotals.length === 1
-            ? t('screen.LargeMultiSend.sendOneToken', {
-                amount: formatAmount(payableTotals[0].total),
-                tick: payableTotals[0].tick,
-                people: people.length,
-            })
-            : t('screen.LargeMultiSend.sendManyTokens', {
-                tokens: payableTotals.length,
-                people: people.length,
-            });
+        : t(payableTotals.length === 1
+            ? 'screen.LargeMultiSend.sendOneToken'
+            : 'screen.LargeMultiSend.sendManyTokens', sendValues);
+    const confirmQuestion = nothingPayable
+        ? sentence
+        : t(payableTotals.length === 1
+            ? 'screen.LargeMultiSend.confirmOneToken'
+            : 'screen.LargeMultiSend.confirmManyTokens', sendValues);
     const descriptor = configuration?.chainId ? registry.get(configuration.chainId) : null;
     const reviewFacts = configuration ? [
         {
@@ -926,6 +935,18 @@ export function LargeMultiSend({
             vsize: jobVsize,
         }
         : null;
+    // The review's fee line and the confirm window print the same price.
+    const feeFiat = useFeeFiat({
+        chainId: configuration?.chainId,
+        chainCoin: descriptor?.coin,
+        nativeTicker: protocolCoinTickerFor(descriptor),
+        settings,
+        active: stage === 'review' && Boolean(feeTiers),
+    });
+    const confirmFee = aggregateFeeEstimate?.sats > 0
+        ? feeFiat.formatNativeFee(aggregateFeeEstimate.coinAmount)?.replace('~', '')
+            ?? `${formatAmount(aggregateFeeEstimate.coinAmount)} ${configuration.nativeTick}`
+        : '';
     const shownFeeTiers = useMemo(() => {
         if (!feeTiers) return null;
         const next = { ...feeTiers };
@@ -1327,6 +1348,7 @@ export function LargeMultiSend({
                         <FeeSection
                             chainId={configuration.chainId}
                             coinTicker={configuration.nativeTick}
+                            fiat={feeFiat}
                             tiers={shownFeeTiers}
                             value={feePick}
                             onChange={(next) => {
@@ -1358,11 +1380,13 @@ export function LargeMultiSend({
             {confirmOpen && summary ? (
                 <ConfirmModal
                     title={t('screen.LargeMultiSend.confirmTitle')}
-                    message={t('screen.LargeMultiSend.confirmMessage', {
-                        rows: formatCount(summary.rowCount),
-                        recipients: formatCount(summary.recipientCount),
-                        transactions: formatCount(summary.transactionCount),
-                    })}
+                    message={confirmQuestion}
+                    detail={!nothingPayable && estimatedTransactions > 0 ? t('screen.LargeMultiSend.confirmDetail', {
+                        count: estimatedTransactions,
+                        transactions: formatCount(estimatedTransactions),
+                        feeState: confirmFee ? 'known' : 'unknown', // i18n-ignore: message branch name
+                        fee: confirmFee,
+                    }) : null}
                     confirmLabel={t('screen.LargeMultiSend.confirmSend')}
                     confirmIcon={<Icon.SendIcon />}
                     busy={jobs.busy}

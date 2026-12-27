@@ -439,7 +439,7 @@ test.describe('large multi-send on regtest', () => {
         await test.step('approve once and reload while the job is running', async () => {
             const sendDialog = page.getByRole('dialog', { name: /^Confirm Large Send$/i });
             await expect(sendDialog).toBeVisible({ timeout: 60_000 });
-            await expect(sendDialog).toContainText(`Send ${ROWS_TEXT} rows to ${ROWS_TEXT} recipients`);
+            await expect(sendDialog).toContainText(`to ${ROWS_TEXT} people?`);
             let release;
             const held = new Promise((resolve) => { release = resolve; });
             let broadcastSeen = false;
