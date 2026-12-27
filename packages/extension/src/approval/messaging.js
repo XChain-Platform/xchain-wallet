@@ -218,6 +218,13 @@ export function parseCoSign(opts) {
     return /** @type {any} */ (sendMessage('coSign.parse', opts));
 }
 
+const dispenserDestinationMessaging = {
+    getDispensersForAddress: (req) => sendMessage('dispensers.forAddress', req),
+    getDispenserByActionIndex: (req) => sendMessage('dispensers.byActionIndex', req),
+    getListByActionIndex: (req) => sendMessage('lists.byActionIndex', req),
+    oracleFeeds: (req) => sendMessage('oracle.feeds', req),
+};
+
 injectApprovalAdapter({
     listWallets,
     fetchApproval,
@@ -231,4 +238,5 @@ injectApprovalAdapter({
     preflight,
     describeAction,
     parseCoSign,
+    getDispenserDestinationMessaging: () => dispenserDestinationMessaging,
 });

@@ -24,6 +24,14 @@ import {
 } from '../../packages/core/src/i18n/index.js';
 import contacts from '../../packages/core/src/i18n/locales/en/contacts.js';
 import { en } from '../../packages/core/src/i18n/locales/en/index.js';
+import arSend from '../../packages/core/src/i18n/locales/ar/send.js';
+import enSend from '../../packages/core/src/i18n/locales/en/send.js';
+import esSend from '../../packages/core/src/i18n/locales/es/send.js';
+import jaSend from '../../packages/core/src/i18n/locales/ja/send.js';
+import koSend from '../../packages/core/src/i18n/locales/ko/send.js';
+import ptBrSend from '../../packages/core/src/i18n/locales/pt-BR/send.js';
+import ruSend from '../../packages/core/src/i18n/locales/ru/send.js';
+import zhCnSend from '../../packages/core/src/i18n/locales/zh-CN/send.js';
 
 const traverse = _traverse.default || _traverse;
 const TEST_LOCALE = 'unit-partial';
@@ -423,6 +431,25 @@ describe('formatOrList', () => {
 });
 
 describe('translations', () => {
+    it.each([
+        ['ar', arSend],
+        ['en', enSend],
+        ['es', esSend],
+        ['ja', jaSend],
+        ['ko', koSend],
+        ['pt-BR', ptBrSend],
+        ['ru', ruSend],
+        ['zh-CN', zhCnSend],
+    ])('formats the changed-dispenser remainder in %s', (locale, messages) => {
+        const formatter = new IntlMessageFormat(messages['send.dispenser.changedMore'], locale);
+        const one = formatter.format({ count: 1 });
+        const two = formatter.format({ count: 2 });
+
+        expect(one).not.toContain('{');
+        expect(two).not.toContain('{');
+        expect(one).not.toBe(two);
+    });
+
     it('keeps English copy platform-neutral and typographically consistent', () => {
         const values = Object.values(en);
 
@@ -446,6 +473,12 @@ describe('translations', () => {
         const rowDescriptions = Object.entries(en).filter(([key]) => /Desc$/.test(key));
         expect(rowDescriptions.filter(([, value]) => /[.!?…]$/.test(value) || /[.!?]\s/.test(value))).toEqual([]);
         expect(en['send.destination.placeholder']).toBe('Enter an address or name…');
+        expect(en['send.dispenser.empty'])
+            .toBe('This dispenser is empty, so this payment would buy nothing.');
+        expect(en['send.dispenser.closed'])
+            .toBe('The dispenser at this address is closed, so this payment would buy nothing.');
+        expect(en['send.dispenser.reviewChanged'])
+            .toBe('Dispenser information changed. Review the updated notice, then approve again.');
     });
 
     it('keeps localized A-to-M route copy plain and consistent', () => {

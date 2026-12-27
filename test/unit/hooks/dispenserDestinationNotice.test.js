@@ -12,8 +12,12 @@
 // arithmetic (whole fills, capped at the escrow left) and the refusal
 // warnings, without mounting Send.
 
-import { describe, it, expect } from 'vitest';
-import { dispenserDestinationNotice } from '../../../packages/core/src/shared/hooks/useDispenserDestination.js';
+import { describe, it, expect, vi } from 'vitest';
+import {
+    dispenserDestinationNotice,
+    dispenserNoticeSignature,
+    readDispenserDestination,
+} from '../../../packages/core/src/shared/hooks/useDispenserDestination.js';
 
 const PAY_TO = 'bc1qpaytopaytopaytopaytopaytopaytopaytopa';
 const PAYER = 'bc1qpayerpayerpayerpayerpayerpayerpayerpa';
@@ -35,6 +39,163 @@ function entry(row = {}, extra = {}) {
 describe('dispenserDestinationNotice', () => {
     it('is null when the destination runs no open dispenser', () => {
         expect(dispenserDestinationNotice({ dispensers: [], payer: PAYER, amount: '1' })).toBeNull();
+    });
+
+    it('reads past 200 rows and suppresses terminal conclusions at the 1,000-row cap', async () => {
+        const closedRow = (actionIndex) => ({
+            ...entry({ action_index: String(actionIndex), current_status: 'cancelled' }).row,
+        });
+        const getDispensersForAddress = vi.fn(async ({ opts }) => {
+            const page = opts?.page || 1;
+            const start = (page - 1) * 100;
+            const data = Array.from({ length: page === 3 ? 50 : 100 }, (_, i) => closedRow(start + i + 1));
+            if (page === 3) data[49] = entry({ action_index: '250' }).row;
+            return { data, total: 250 };
+        });
+        const rows = await readDispenserDestination({
+            messaging: {
+                getDispensersForAddress,
+                getDispenserByActionIndex: vi.fn().mockResolvedValue(entry({ action_index: '250' }).row),
+            }, chainId: 'btc', dest: PAY_TO,
+            sentTick: 'BTC', isNativePayment: true,
+        });
+        expect(getDispensersForAddress).toHaveBeenCalledTimes(3);
+        expect(dispenserDestinationNotice({
+            dispensers: rows, payer: PAYER, amount: '0.01',
+        })?.summary).toMatch(/This pays dispenser #250/);
+
+        const cappedRead = vi.fn(async ({ opts }) => {
+            const page = opts?.page || 1;
+            return {
+                data: Array.from({ length: 100 }, (_, i) => closedRow((page - 1) * 100 + i + 1)),
+                total: 1001,
+            };
+        });
+        const capped = await readDispenserDestination({
+            messaging: { getDispensersForAddress: cappedRead }, chainId: 'btc', dest: PAY_TO,
+            sentTick: 'BTC', isNativePayment: true,
+        });
+        expect(cappedRead).toHaveBeenCalledTimes(10);
+        expect(capped.readComplete).toBe(false);
+        expect(dispenserDestinationNotice({
+            dispensers: capped, payer: PAYER, amount: '0.01',
+        })).toBeNull();
+    });
+
+    it('keeps a known open warning when unread rows make the address snapshot partial', async () => {
+        const open = entry({
+            action_index: '9999', state: { status: 'open', allow_list: '77' },
+        }).row;
+        const closed = Array.from({ length: 1100 }, (_, index) => ({
+            ...entry({
+                action_index: String(5000 - index), current_status: 'cancelled',
+            }).row,
+        }));
+        const all = [open, ...closed];
+        const rows = await readDispenserDestination({
+            messaging: {
+                getDispensersForAddress: vi.fn(async ({ opts }) => {
+                    const page = opts?.page || 1;
+                    return {
+                        data: all.slice((page - 1) * 100, page * 100),
+                        total: all.length,
+                    };
+                }),
+                getDispenserByActionIndex: vi.fn().mockResolvedValue(open),
+                getListByActionIndex: vi.fn().mockResolvedValue({
+                    list: [{ address: PAY_TO }],
+                }),
+            },
+            chainId: 'btc', dest: PAY_TO, sentTick: 'BTC', isNativePayment: true,
+        });
+
+        const notice = dispenserDestinationNotice({
+            dispensers: rows, payer: PAYER, amount: '0.01',
+        });
+        expect(rows.readComplete).toBe(false);
+        expect(notice?.summary).toMatch(/This pays dispenser #9999/);
+        expect(notice?.warnings).toEqual([
+            expect.stringMatching(/isn't allowed to buy/),
+        ]);
+    });
+
+    it('names at most three changed dispensers and summarizes the rest', () => {
+        const changed = Array.from({ length: 5 }, (_, index) => entry({
+            action_index: String(9100 + index),
+            current_status: 'cancelled',
+        }, { terminal: 'closed', partialTerminal: true }));
+        const notice = dispenserDestinationNotice({
+            dispensers: changed, payer: PAYER, amount: '0.01',
+        });
+
+        expect(notice.summary).toContain('#9100');
+        expect(notice.summary).toContain('#9101');
+        expect(notice.summary).toContain('#9102');
+        expect(notice.summary).not.toContain('#9103');
+        expect(notice.summary).toContain('and 2 more');
+    });
+
+    it('keeps changed-name output bounded in 300 seeded mixes', () => {
+        let seed = 0x1226;
+        const random = () => {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            return seed / 0x100000000;
+        };
+        for (let mix = 0; mix < 300; mix += 1) {
+            const count = Math.floor(random() * 30);
+            const changed = Array.from({ length: count }, (_, index) => entry({
+                action_index: String(10000 + mix * 40 + index),
+                current_status: random() < 0.5 ? 'cancelled' : 'empty',
+                escrow_remaining: '0',
+            }, {
+                terminal: random() < 0.5 ? 'closed' : 'empty',
+                partialTerminal: true,
+            }));
+            const notice = dispenserDestinationNotice({
+                dispensers: changed, payer: PAYER, amount: '0.01',
+            });
+            const text = [notice?.summary, ...(notice?.warnings || [])].join(' ');
+            const names = text.match(/#\d+/g) || [];
+            expect(new Set(names).size).toBeLessThanOrEqual(3);
+            expect(names).toHaveLength(new Set(names).size);
+            if (count > 3) expect(text).toContain(`and ${count - 3} more`);
+        }
+    });
+
+    it('uses a known row when its list details are unreadable', async () => {
+        const listed = entry({ state: { status: 'open', allow_list: '77' } }).row;
+        const rows = await readDispenserDestination({
+            messaging: {
+                getDispensersForAddress: vi.fn().mockResolvedValue({ data: [listed], total: 1 }),
+                getDispenserByActionIndex: vi.fn().mockResolvedValue(listed),
+                getListByActionIndex: vi.fn().mockRejectedValue(new Error('unreadable')),
+            },
+            chainId: 'btc', dest: PAY_TO, sentTick: 'BTC', isNativePayment: true,
+        });
+
+        expect(rows.readComplete).toBe(false);
+        expect(dispenserDestinationNotice({
+            dispensers: rows, payer: PAYER, amount: '0.01',
+        })?.summary).toMatch(/This pays dispenser #9001/);
+    });
+
+    it('changes meaning for a different received token but not within one fill count', () => {
+        const first = dispenserDestinationNotice({
+            dispensers: [entry()], payer: PAYER, amount: '0.02',
+        });
+        const otherToken = dispenserDestinationNotice({
+            dispensers: [entry({
+                action_index: '9002', give_tick: 'JUNK', give_amount: '1',
+            })],
+            payer: PAYER,
+            amount: '0.02',
+        });
+        const sameFillCount = dispenserDestinationNotice({
+            dispensers: [entry({ get_amount: '0.009' })], payer: PAYER, amount: '0.02',
+        });
+
+        expect(dispenserNoticeSignature(otherToken)).not.toBe(dispenserNoticeSignature(first));
+        expect(dispenserNoticeSignature(sameFillCount)).toBe(dispenserNoticeSignature(first));
     });
 
     it('counts whole fills exactly, never by float division', () => {
@@ -185,5 +346,34 @@ describe('dispenserDestinationNotice', () => {
         expect(n.summary).toMatch(/the 2 open dispensers at this address \(#9001, #9002\)/);
         expect(n.summary).not.toMatch(/you would receive \d/);
         expect(n.warnings).toEqual([expect.stringMatching(/^Dispenser #9002: .*oracle has no current price/)]);
+    });
+
+    it('starts fresh detail and prior list reads together at approval time', async () => {
+        let resolveDetail;
+        let resolveList;
+        const detail = new Promise((resolve) => { resolveDetail = resolve; });
+        const list = new Promise((resolve) => { resolveList = resolve; });
+        const getDispenserByActionIndex = vi.fn(() => detail);
+        const getListByActionIndex = vi.fn(() => list);
+        const read = readDispenserDestination({
+            messaging: {
+                getDispensersForAddress: vi.fn().mockResolvedValue({ data: [entry().row], total: 1 }),
+                getDispenserByActionIndex,
+                getListByActionIndex,
+            },
+            chainId: 'btc', dest: PAY_TO, sentTick: 'BTC', isNativePayment: true, fresh: true,
+            previous: [entry({ state: { status: 'open', allow_list: '77' } })],
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(getDispenserByActionIndex).toHaveBeenCalledWith({
+            chainId: 'btc', actionIndex: '9001', fresh: true,
+        });
+        expect(getListByActionIndex).toHaveBeenCalledWith({
+            chainId: 'btc', actionIndex: '77', fresh: true,
+        });
+        resolveDetail({ ...entry().row, state: { status: 'open', allow_list: '77' } });
+        resolveList({ list: [{ address: PAY_TO }] });
+        await expect(read).resolves.toHaveLength(1);
     });
 });

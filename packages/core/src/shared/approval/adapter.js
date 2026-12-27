@@ -46,6 +46,18 @@ function invoke(method, args) {
     return approvalAdapter[method](...args);
 }
 
+// Dispenser destination notices are an optional approval enhancement. Older
+// shells and focused test adapters can omit the capability and retain the
+// approval flow they already had.
+export function getDispenserDestinationMessaging() {
+    if (!approvalAdapter || typeof approvalAdapter.getDispenserDestinationMessaging !== 'function') return null;
+    try {
+        return approvalAdapter.getDispenserDestinationMessaging();
+    } catch {
+        return null;
+    }
+}
+
 export const listWallets = (...args) => invoke('listWallets', args);
 export const fetchApproval = (...args) => invoke('fetchApproval', args);
 export const resolveApproval = (...args) => invoke('resolveApproval', args);

@@ -144,10 +144,11 @@ export function toQuote(row, nowSec) {
  *   chainId: string,
  *   address: string,
  *   nowSec?: number,
+ *   fresh?: boolean,
  * }} params
  * @returns {Promise<OracleFeed[]>}
  */
-export async function myOracleFeeds({ sdkRegistry, chainId, address, nowSec }) {
+export async function myOracleFeeds({ sdkRegistry, chainId, address, nowSec, fresh = false }) {
     if (!sdkRegistry) throw new Error('myOracleFeeds: sdkRegistry is required');
     if (!chainId) throw new Error('myOracleFeeds: chainId is required');
     if (!address) throw new Error('myOracleFeeds: address is required');
@@ -155,7 +156,9 @@ export async function myOracleFeeds({ sdkRegistry, chainId, address, nowSec }) {
     const sdk = sdkRegistry.get(chainId);
     if (typeof sdk.getOraclePrices !== 'function') return [];
 
-    const resp = await sdk.getOraclePrices(String(address), 'address');
+    const resp = fresh
+        ? await sdk.getOraclePrices(String(address), 'address', { fresh: true })
+        : await sdk.getOraclePrices(String(address), 'address');
     const quotes = rowsOf(resp).map((r) => toQuote(r, now));
 
     /** @type {Map<string, OracleQuote[]>} */

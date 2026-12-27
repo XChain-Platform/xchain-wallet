@@ -289,10 +289,7 @@ import { HideReachabilityNotice } from '../components/hideReachabilityNotice.js'
 import { readBalanceCache } from '../utils/balanceCache.js';
 import { useFormLeaveGuard } from '../hooks/useFormLeaveGuard.js';
 import {
-    useDispenserDestination,
-    useDispenserDestinations,
-    dispenserDestinationNotice,
-    multiDispenserDestinationNotice,
+    useDispenserDestinationReview,
 } from '../hooks/useDispenserDestination.js';
 import {
     formatWithThousands,
@@ -2200,38 +2197,38 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
 
     // A matching coin or token payment to an open dispenser is a purchase, and
     // a refused payment keeps the sent asset. Show that above the credentials.
-    const dispensersAtDestination = useDispenserDestination({
-        messaging,
-        chainId,
-        to: toAddress,
-        paymentTick: tick,
-        isNativePayment: isNativeSend,
-        enabled: !isDemo && !isMultiSend,
-    });
-    // Each recipient of a multi-recipient Send triggers the open dispensers at
-    // its own address, so every row gets the same lookup and notice.
     const sendLegsNativeTicker = nativeTickKeyFor(descriptor);
-    const dispensersByRecipient = useDispenserDestinations({
+    const dispenserPayments = isMultiSend ? sendLegs.map((leg) => ({
+        dest: leg.to,
+        sentTick: leg.tick,
+        isNativePayment: Boolean(sendLegsNativeTicker)
+            && leg.tick.toUpperCase() === sendLegsNativeTicker,
+    })) : [{
+        dest: toAddress,
+        sentTick: tick,
+        isNativePayment: isNativeSend,
+    }];
+    const {
+        dispensersByPayment,
+        needsRecheck: dispenserNeedsRecheck,
+        noticeFor: dispenserNoticeFor,
+        recheck: recheckDispenserNotice,
+    } = useDispenserDestinationReview({
         messaging,
         chainId,
-        payments: isMultiSend ? sendLegs.map((leg) => ({
-            to: leg.to,
-            paymentTick: leg.tick,
-            isNativePayment: Boolean(sendLegsNativeTicker) && leg.tick.toUpperCase() === sendLegsNativeTicker,
-        })) : [],
-        enabled: !isDemo && isMultiSend,
+        payments: dispenserPayments,
+        enabled: !isDemo,
     });
     const dispenserFiatAlerts = useMemo(() => {
         const codes = new Set();
-        const groups = isMultiSend ? dispensersByRecipient : [dispensersAtDestination];
-        for (const group of groups) {
+        for (const group of dispensersByPayment) {
             for (const dispenser of group || []) {
                 const code = String(dispenser?.row?.fiat_code || '').trim().toUpperCase();
                 if (code) codes.add(code);
             }
         }
         return [...codes].sort().map((fiatCurrency) => ({ chainId, fiatCurrency }));
-    }, [chainId, isMultiSend, dispensersByRecipient, dispensersAtDestination]);
+    }, [chainId, dispensersByPayment]);
     const dispenserFiatPriceFor = usePriceAlertPrices({
         alerts: dispenserFiatAlerts,
         allowCoingeckoFallback: settings?.privacy?.priceDataEnabled !== false,
@@ -2240,18 +2237,36 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         chainId,
         fiatCurrency,
     }), [chainId, dispenserFiatPriceFor]);
-    const dispenserNotice = useMemo(() => (isMultiSend
-        ? multiDispenserDestinationNotice({
-            dispensersByRecipient, payer: fromAddress?.address, amounts: sendLegs.map((leg) => leg.amount),
+    const ownPaymentAddresses = useMemo(() => new Set(
+        (addressesByChain?.[chainId] || []).map((entry) => String(entry.address || '').trim()),
+    ), [addressesByChain, chainId]);
+    const dispenserAmounts = isMultiSend
+        ? sendLegs.map((leg) => String(leg.amount || '').trim())
+        : [String(amount || '').trim()];
+    const dispenserNotice = dispenserNoticeFor({
+        payments: dispenserPayments.map((payment, index) => ({
+            ...payment,
+            amount: dispenserAmounts[index],
+        })),
+        payer: fromAddress?.address,
+        fiatRateFor: dispenserFiatRateFor,
+        ownAddresses: ownPaymentAddresses,
+    });
+
+    const refreshDispenserNotice = useCallback(() => {
+        if (isDemo || !chainId || !fromAddress?.address || !dispenserNeedsRecheck) return false;
+        return recheckDispenserNotice({
+            amounts: dispenserAmounts,
+            payer: fromAddress.address,
             fiatRateFor: dispenserFiatRateFor,
-        })
-        : dispenserDestinationNotice({
-            dispensers: dispensersAtDestination, payer: fromAddress?.address, amount: String(amount).trim(),
-            fiatRateFor: dispenserFiatRateFor,
-        })), [
-        isMultiSend, dispensersByRecipient, sendLegs, dispensersAtDestination,
-        fromAddress?.address, amount, dispenserFiatRateFor,
+            ownAddresses: ownPaymentAddresses,
+        });
+    }, [
+        isDemo, chainId, fromAddress?.address, dispenserNeedsRecheck, recheckDispenserNotice,
+        dispenserAmounts, dispenserFiatRateFor, ownPaymentAddresses,
     ]);
+    const refreshDispenserNoticeRef = useRef(refreshDispenserNotice);
+    refreshDispenserNoticeRef.current = refreshDispenserNotice;
     const protocolDestinationWarnings = useMemo(() => {
         const destinations = isMultiSend ? sendLegs.map((leg) => leg.to) : [toAddress];
         return protocolDestinationFindings(destinations, chainId).map(({ index, kind }) => {
@@ -2265,7 +2280,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     }, [isMultiSend, sendLegs, toAddress, chainId]);
     const dispenserNoticeBlock = dispenserNotice ? (
         <div data-testid="send-dispenser-notice">
-            <StatusMessage variant="status">
+            <StatusMessage variant={dispenserNotice.kind === 'empty' ? 'warning' : 'status'}>
                 {dispenserNotice.summaries
                     ? dispenserNotice.summaries.map((line) => <p key={line}>{line}</p>)
                     : dispenserNotice.summary}
@@ -3427,6 +3442,12 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 requoteNativeFee: ({ actionString, source }) => messaging.requoteNativeFee({
                     chainId, actionString, source,
                 }),
+                recheckBeforeSign: async () => {
+                    holdIncomingLinks();
+                    return await refreshDispenserNoticeRef.current()
+                        ? t('send.dispenser.reviewChanged', {}, 'Dispenser information changed. Review the updated notice, then approve again.')
+                        : null;
+                },
                 // The HW route runs the SAME send flow with a remote
                 // signer, so it signs the prebuilt PSBT byte-identically.
                 onApprove: (_creds, composed) => {
@@ -3540,7 +3561,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         feePerKb, settings, messaging, confirmAction, draft, haptic,
         isNativeSend, isHwSource, isMultiSend, sendLegs, sendTotals, startUndoSend,
         clearUndoHold, resetUndoSend, reportUndoHandoffOutcome, showToast, changeAddress, coinControlEnabled, selectedUtxos, maxActive,
-        feeTiers, feeEstimate?.coinAmount, coinControlLabel,
+        feeTiers, feeEstimate?.coinAmount, coinControlLabel, holdIncomingLinks,
     ]);
 
     // Why the review's Approve cannot send yet, or null. Approve never looks
@@ -3578,36 +3599,52 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         }
         submitInFlightRef.current = true;
         holdIncomingLinks();
+        // Freeze the transaction the person reviewed before an approval-time
+        // network read can settle any unrelated form data. The dispatch below
+        // uses only this snapshot, including its fee choices.
+        const base = {
+            walletId,
+            chainId,
+            from: {
+                address: fromAddress.address,
+                publicKey: fromAddress.publicKey,
+                derivationPath: fromAddress.derivationPath,
+                addressId: fromAddress.id,
+                source: fromAddress.source,
+                signerId: fromAddress.signerId,
+            },
+            to: toAddress.trim(),
+            tick: tick.trim(),
+            amount: String(amount).trim(),
+            memo: isNativeSend ? undefined : (memo.trim() || undefined),
+            rbf: rbfForSend,
+            ...(changeAddress ? { change: changeAddress.address } : {}),
+            ...(maxActive && Array.isArray(maxUtxosRef.current)
+                ? { utxos: maxUtxosRef.current }
+                : (coinControlEnabled ? { utxos: selectedUtxos } : {})),
+            ...(feePerKb != null ? { feePerKb } : {}),
+            // PC-52: multi-recipient legs, on the watcher and HW paths too
+            // (buildSendPsbt and the HW send handler take the same shape).
+            ...(isMultiSend ? { legs: sendLegs, sendCapacity: multiSendCapacity } : {}),
+            ...(!isWatcherMode ? (createUndoSendRequest(settings) || {}) : {}),
+        };
+        const approvalPassword = password;
         setStage('submitting'); // i18n-ignore: internal stage
         setSubmitError(null);
         setSubmitErrorCause(null);
         try {
-            const base = {
-                walletId,
-                chainId,
-                from: {
-                    address: fromAddress.address,
-                    publicKey: fromAddress.publicKey,
-                    derivationPath: fromAddress.derivationPath,
-                    addressId: fromAddress.id,
-                    source: fromAddress.source,
-                    signerId: fromAddress.signerId,
-                },
-                to: toAddress.trim(),
-                tick: tick.trim(),
-                amount: String(amount).trim(),
-                memo: isNativeSend ? undefined : (memo.trim() || undefined),
-                rbf: rbfForSend,
-                ...(changeAddress ? { change: changeAddress.address } : {}),
-                ...(maxActive && Array.isArray(maxUtxosRef.current)
-                    ? { utxos: maxUtxosRef.current }
-                    : (coinControlEnabled ? { utxos: selectedUtxos } : {})),
-                ...(feePerKb != null ? { feePerKb } : {}),
-                // PC-52: multi-recipient legs, on the watcher and HW paths too
-                // (buildSendPsbt and the HW send handler take the same shape).
-                ...(isMultiSend ? { legs: sendLegs, sendCapacity: multiSendCapacity } : {}),
-                ...(!isWatcherMode ? (createUndoSendRequest(settings) || {}) : {}),
-            };
+            const dispenserRefresh = refreshDispenserNotice();
+            const dispenserChanged = dispenserRefresh === false ? false : await dispenserRefresh;
+            if (dispenserChanged) {
+                setSubmitError(t(
+                    'send.dispenser.reviewChanged',
+                    {},
+                    'Dispenser information changed. Review the updated notice, then approve again.',
+                ));
+                setSubmitErrorCause(null);
+                setStage('review'); // i18n-ignore: internal stage
+                return;
+            }
             // §20 / G040: watcher mode encodes only. No password, no signer,
             // no broadcast. The result envelope carries `psbtHex` instead of
             // a `txid` and the done stage branches on that to render the
@@ -3624,7 +3661,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     () => messaging.sendAssetHw({ ...base, signerId: fromAddress.signerId }));
             } else {
                 res = await runTransactionSubmit(walletId, 'send',
-                    () => messaging.sendToken({ ...base, password }));
+                    () => messaging.sendToken({ ...base, password: approvalPassword }));
             }
             if (!isWatcherMode) invalidateAddressHistory({ walletId, chainId });
             recordLastUsedChain(messaging, chainId);

@@ -172,6 +172,52 @@ describe('dispenser buy re-reads the dispensers behind its pay-to', () => {
         expect(messaging.composeForConfirm).toHaveBeenCalledTimes(1);
     });
 
+    it('proceeds on the next review when a new dispenser detail stays unreadable', async () => {
+        const messaging = await mount();
+        messaging.getDispensersForAddress.mockResolvedValue({ data: [TOKEN_PAID, NEIGHBOUR] });
+        messaging.getDispenserByActionIndex.mockImplementation(async ({ actionIndex }) => {
+            if (String(actionIndex) === NEIGHBOUR.action_index) throw new Error('detail unavailable');
+            return TOKEN_PAID;
+        });
+
+        fireEvent.click(await buyButton());
+        expect(await screen.findByText(/Another open dispenser at this address \(#901\)/)).toBeInTheDocument();
+        await waitFor(() => expect(messaging.getDispensersForAddress.mock.calls.length).toBeGreaterThanOrEqual(3));
+        await openReview();
+        expect(screen.getByText(/This pays the 2 open dispensers at this address/)).toBeInTheDocument();
+        await approve();
+        await waitFor(() => expect(messaging.sendToken).toHaveBeenCalledOnce());
+    });
+
+    it('proceeds on the next review when rows beyond the page limit stay unread', async () => {
+        const messaging = await mount();
+        const closed = Array.from({ length: 1100 }, (_, index) => ({
+            ...TOKEN_PAID,
+            action_index: String(5000 - index),
+            status: 'cancelled',
+            current_status: 'cancelled',
+        }));
+        const rows = [NEIGHBOUR, TOKEN_PAID, ...closed];
+        messaging.getDispensersForAddress.mockImplementation(async ({ opts }) => {
+            const page = opts?.page || 1;
+            return {
+                data: rows.slice((page - 1) * 100, page * 100),
+                total: rows.length,
+            };
+        });
+        messaging.getDispenserByActionIndex.mockImplementation(async ({ actionIndex }) => (
+            String(actionIndex) === NEIGHBOUR.action_index ? NEIGHBOUR : TOKEN_PAID
+        ));
+
+        fireEvent.click(await buyButton());
+        expect(await screen.findByText(/Another open dispenser at this address \(#901\)/)).toBeInTheDocument();
+        await waitFor(() => expect(messaging.getDispensersForAddress.mock.calls.length).toBeGreaterThanOrEqual(3));
+        await openReview();
+        expect(screen.getByText(/This pays the 2 open dispensers at this address/)).toBeInTheDocument();
+        await approve();
+        await waitFor(() => expect(messaging.sendToken).toHaveBeenCalledOnce());
+    });
+
     it('signs once the review names every dispenser at the pay-to', async () => {
         const messaging = await mount({ destinationRows: [TOKEN_PAID, NEIGHBOUR] });
         await openReview();
@@ -186,6 +232,16 @@ describe('dispenser buy re-reads the dispensers behind its pay-to', () => {
         messaging.getDispensersForAddress.mockResolvedValue({ data: [TOKEN_PAID, UNRELATED] });
         await approve();
         await waitFor(() => expect(messaging.sendToken).toHaveBeenCalledTimes(1));
+    });
+
+    it('keeps the original buy behavior when a neighbour starts cancelling', async () => {
+        const messaging = await mount();
+        await openReview();
+        messaging.getDispensersForAddress.mockResolvedValue({
+            data: [{ ...NEIGHBOUR, status: 'cancelling', current_status: 'cancelling' }, TOKEN_PAID],
+        });
+        await approve();
+        await waitFor(() => expect(messaging.sendToken).toHaveBeenCalledOnce());
     });
 
     it('signs when the pay-to read fails', async () => {

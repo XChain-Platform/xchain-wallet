@@ -7492,7 +7492,12 @@ export function createBackgroundHost(deps) {
     // PC-30: this address's published oracle feeds, each with its live and
     // still-maturing quote.
     host.register('oracle.feeds', async (req, { sdkRegistry }) => {
-        return myOracleFeeds({ sdkRegistry, chainId: req.chainId, address: req.address });
+        return myOracleFeeds({
+            sdkRegistry,
+            chainId: req.chainId,
+            address: req.address,
+            fresh: req?.fresh === true,
+        });
     });
 
     // PC-30: dispensers currently priced by this oracle address, shown before

@@ -140,6 +140,32 @@ describe('action.describe contract call details', () => {
     });
 });
 
+describe('oracle feed freshness', () => {
+    it('forwards a fresh host request to the SDK oracle read', async () => {
+        const sdk = { getOraclePrices: vi.fn().mockResolvedValue({ data: [] }) };
+        const host = createBackgroundHost({
+            vault: {},
+            chainRegistry: { get: () => ({ id: 'bitcoin-regtest' }) },
+            sdkRegistry: { get: () => sdk },
+            broadcastQueueStorage: null,
+            signThrottleStorage: null,
+            logConsoleStorage: null,
+        });
+
+        const response = await host.handle({
+            type: 'oracle.feeds',
+            request: {
+                chainId: 'bitcoin-regtest', address: 'oracle-addr', fresh: true,
+            },
+        });
+
+        expect(response).toEqual({ ok: true, result: [] });
+        expect(sdk.getOraclePrices).toHaveBeenCalledWith(
+            'oracle-addr', 'address', { fresh: true },
+        );
+    });
+});
+
 describe('broadcast queue landed commit settlement', () => {
     it('settles the claim after commit-time accounting is refused and the reveal fails permanently', async () => {
         const commit = signedTxFor({ inputs: [{ type: 'p2wpkh' }] });

@@ -1443,7 +1443,7 @@ export function DispenserDetail({
             neighbours = openDispensersPaidBy(
                 await messaging.getDispensersForAddress({ chainId, address: dispAddr, ...tag }),
                 { dest: dispAddr, sentTick: payTick, isNativePayment: coinBuyable },
-            );
+            ).filter((row) => flowsLib.dispenserLiveState(row).status === 'open');
         } catch {
             return null;
         }

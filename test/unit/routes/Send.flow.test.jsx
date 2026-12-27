@@ -66,6 +66,17 @@ const AMOUNT = '0.01234567';
 const PASSWORD = 'correct horse battery staple';
 const PSBT = '70736274ff';
 const TXID = 'a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff0';
+const DISPENSER_ROW = {
+    action_index: '9001',
+    source: 'bc1qownerownerownerownerownerownerownerow',
+    address: TO,
+    give_tick: 'DOGI',
+    give_amount: '5',
+    get_coin: 'BTC',
+    get_amount: '0.01',
+    current_status: 'open',
+    escrow_remaining: '500',
+};
 // The device's reply, signed with a real test key so its signature verifies
 // against the input the PSBT below spends from that key's address.
 const DEVICE_DECOMPOSED = decomposedFor({
@@ -114,6 +125,7 @@ function mount({
     overrides = {},
     hardware = null,
     prefill = null,
+    onHoldLinks,
 } = {}) {
     // A wallet's mode is published by the shell from the wallet list, not read
     // from settings.
@@ -196,6 +208,7 @@ function mount({
             fromAddress: FROM,
             chainId: CHAIN_ID,
         }),
+        getDispenserByActionIndex: vi.fn().mockResolvedValue(DISPENSER_ROW),
         ...messagingOverrides,
         ...overrides,
     };
@@ -218,7 +231,13 @@ function mount({
     const view = render(
         <MessagingProvider shell="web" messaging={messaging}>
             <ToastHost>
-                <Send walletId={WALLET_ID} onBack={onBack} onDone={onDone} prefill={prefill} />
+                <Send
+                    walletId={WALLET_ID}
+                    onBack={onBack}
+                    onDone={onDone}
+                    onHoldLinks={onHoldLinks}
+                    prefill={prefill}
+                />
             </ToastHost>
         </MessagingProvider>,
     );
@@ -1366,6 +1385,24 @@ describe('Send flow with mocked messaging', () => {
         expect(screen.getByLabelText('Unsigned transaction code')).toHaveValue(PSBT);
     });
 
+    it('holds incoming links at a watcher approval tap before a pending dispenser read', async () => {
+        const onHoldLinks = vi.fn();
+        mount({
+            walletMode: 'watcher',
+            onHoldLinks,
+            overrides: {
+                getDispensersForAddress: vi.fn(() => new Promise(() => {})),
+            },
+        });
+        fireEvent.change(await screen.findByLabelText(/^To$/), { target: { value: TO } });
+        fireEvent.change(screen.getByLabelText(/^Amount \(/), { target: { value: AMOUNT } });
+        fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
+        await screen.findByRole('form', { name: 'Review payment' });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await waitFor(() => expect(onHoldLinks).toHaveBeenCalledWith(true));
+    });
+
     it('puts watcher send warnings after the details, with only the buttons docked', async () => {
         mount({ walletMode: 'watcher' });
         fireEvent.change(await screen.findByLabelText(/^To$/), { target: { value: TO } });
@@ -1394,11 +1431,99 @@ describe('Send flow with mocked messaging', () => {
 
         fireEvent.submit(review);
         fireEvent.submit(review);
-        expect(messaging.buildSendPsbtRequest).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(messaging.buildSendPsbtRequest).toHaveBeenCalledTimes(1));
 
         build.resolve({ psbtHex: PSBT, fromAddress: FROM, chainId: CHAIN_ID });
         expect(await screen.findByTestId('result-screen-notice'))
             .toHaveTextContent('Unsigned transaction, ready for signing');
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        expect(messaging.buildSendPsbtRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds no approval delay after a 300 ms ordinary-address answer', async () => {
+        const getDispensersForAddress = vi.fn(() => new Promise((resolve) => {
+            setTimeout(() => resolve({ data: [] }), 300);
+        }));
+        const messaging = mount({
+            walletMode: 'watcher',
+            overrides: { getDispensersForAddress },
+        });
+        await fillSendForm();
+        const review = await screen.findByRole('form', { name: 'Review payment' });
+        await waitFor(() => expect(getDispensersForAddress).toHaveBeenCalledTimes(1), { timeout: 1500 });
+        await new Promise((resolve) => setTimeout(resolve, 350));
+
+        const started = performance.now();
+        fireEvent.submit(review);
+        expect(messaging.buildSendPsbtRequest).toHaveBeenCalledOnce();
+        expect(performance.now() - started).toBeLessThan(50);
+        expect(getDispensersForAddress).toHaveBeenCalledTimes(1);
+    });
+
+    describe.each(['software', 'hardware', 'watcher'])('%s dispenser approval read', (mode) => {
+        it.each([
+            ['fast', 1], ['fast', 2],
+            ['slow', 1], ['slow', 2],
+            ['failed', 1], ['failed', 2],
+        ])('%s answer with %i quick tap(s) dispatches exactly once', async (readKind, taps) => {
+            const hardware = mode === 'hardware' ? await pairMockHardware('ledger') : null;
+            const dispatch = deferred();
+            const answer = { data: [DISPENSER_ROW], total: 1 };
+            const getDispensersForAddress = vi.fn().mockResolvedValueOnce(answer);
+            if (readKind === 'fast') getDispensersForAddress.mockResolvedValue(answer);
+            if (readKind === 'failed') getDispensersForAddress.mockRejectedValue(new Error('offline'));
+            if (readKind === 'slow') getDispensersForAddress.mockImplementation(() => new Promise(() => {}));
+            const dispatchMethod = vi.fn(() => dispatch.promise);
+            const overrides = {
+                getDispensersForAddress,
+                ...(mode === 'watcher' ? { buildSendPsbtRequest: dispatchMethod } : {}),
+                ...(mode === 'hardware' ? { sendAssetHw: dispatchMethod } : {}),
+                ...(mode === 'software' ? { sendToken: dispatchMethod } : {}),
+            };
+            const messaging = mount({
+                walletMode: mode === 'watcher' ? 'watcher' : 'full',
+                hardware,
+                overrides,
+            });
+
+            await fillSendForm();
+            await waitFor(() => expect(getDispensersForAddress).toHaveBeenCalledTimes(1));
+            expect((await screen.findAllByText(/This pays dispenser #9001/)).length).toBeGreaterThan(0);
+
+            let approve;
+            if (mode === 'watcher') {
+                approve = screen.getByRole('button', { name: 'Approve' });
+            } else {
+                if (mode === 'software') {
+                    fireEvent.change(screen.getByLabelText('Password'), { target: { value: PASSWORD } });
+                } else {
+                    await waitFor(() => expect(document.querySelector('[data-status="available"]')).not.toBeNull());
+                    const confirmation = screen.queryByRole('checkbox');
+                    if (confirmation) fireEvent.click(confirmation);
+                }
+                approve = screen.getByTestId('confirm-approve');
+                await waitFor(() => expect(approve).toBeEnabled());
+            }
+
+            for (let tap = 0; tap < taps; tap += 1) fireEvent.click(approve);
+            expect(approve).toBeDisabled();
+            await waitFor(() => expect(dispatchMethod).toHaveBeenCalledOnce(), { timeout: 4500 });
+            expect(getDispensersForAddress.mock.calls.filter(([req]) => req?.fresh === true)).toHaveLength(1);
+            expect(dispatchMethod).toHaveBeenCalledWith(expect.objectContaining({
+                to: TO,
+                amount: AMOUNT,
+            }));
+
+            dispatch.resolve(mode === 'watcher'
+                ? { psbtHex: PSBT, fromAddress: FROM, chainId: CHAIN_ID }
+                : { txid: TXID });
+            await waitFor(() => expect(approve).not.toBeInTheDocument());
+            expect(messaging.sendToken).toHaveBeenCalledTimes(mode === 'software' ? 1 : 0);
+            expect(messaging.sendAssetHw).toHaveBeenCalledTimes(mode === 'hardware' ? 1 : 0);
+            expect(messaging.buildSendPsbtRequest).toHaveBeenCalledTimes(mode === 'watcher' ? 1 : 0);
+        }, 7000);
     });
 
     it('keeps the reviewed source fixed when the active-address lookup settles late', async () => {

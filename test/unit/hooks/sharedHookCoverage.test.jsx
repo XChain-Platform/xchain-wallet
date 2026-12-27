@@ -21,7 +21,7 @@ import {
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 import { useAutoLock } from '../../../packages/core/src/shared/hooks/useAutoLock.js';
 import { useAutoLockPolicy } from '../../../packages/core/src/shared/hooks/useAutoLockPolicy.js';
-import { useDispenserDestination } from '../../../packages/core/src/shared/hooks/useDispenserDestination.js';
+import { useDispenserDestinationReview } from '../../../packages/core/src/shared/hooks/useDispenserDestination.js';
 import { useLastView } from '../../../packages/core/src/shared/hooks/useLastView.js';
 import { useViewportClamp } from '../../../packages/core/src/shared/hooks/useViewportClamp.js';
 import {
@@ -67,7 +67,7 @@ afterEach(() => {
     window.history.replaceState(null, '');
 });
 
-describe('useDispenserDestination', () => {
+describe('useDispenserDestinationReview', () => {
     const destination = 'bc1qdispenser000000000000000000000000000';
     const row = {
         action_index: '7',
@@ -80,26 +80,24 @@ describe('useDispenserDestination', () => {
         escrow_remaining: '50',
     };
 
-    it('keeps the matching row when an optional detail method throws synchronously', async () => {
+    it('keeps a known row partial when its detail read throws synchronously', async () => {
         vi.useFakeTimers();
         const messaging = {
             getDispensersForAddress: vi.fn().mockResolvedValue({ data: [row] }),
             getDispenserByActionIndex: vi.fn(() => { throw new Error('unsupported'); }),
         };
-        const { result } = renderHook(() => useDispenserDestination({
+        const { result } = renderHook(() => useDispenserDestinationReview({
             messaging,
             chainId: CHAIN,
-            to: destination,
-            paymentTick: 'BTC',
-            isNativePayment: true,
+            payments: [{ dest: destination, sentTick: 'BTC', isNativePayment: true }],
             enabled: true,
         }));
 
         await act(async () => { await vi.advanceTimersByTimeAsync(400); });
         await flushMicrotasks();
 
-        expect(result.current).toHaveLength(1);
-        expect(result.current[0].row.action_index).toBe('7');
+        expect(result.current.dispensersByPayment[0]).toHaveLength(1);
+        expect(result.current.dispensersByPayment[0][0].row).toMatchObject(row);
     });
 
     it('does not let a slower lookup replace a newer destination', async () => {
@@ -108,19 +106,20 @@ describe('useDispenserDestination', () => {
         const getDispensersForAddress = vi.fn(({ address }) => new Promise((resolve) => {
             pending.set(address, resolve);
         }));
-        const messaging = { getDispensersForAddress };
+        const messaging = {
+            getDispensersForAddress,
+            getDispenserByActionIndex: vi.fn().mockResolvedValue(row),
+        };
         const props = (to) => ({
             messaging,
             chainId: CHAIN,
-            to,
-            paymentTick: 'BTC',
-            isNativePayment: true,
+            payments: [{ dest: to, sentTick: 'BTC', isNativePayment: true }],
             enabled: true,
         });
         const first = destination;
         const second = `${destination}2`;
         const { result, rerender } = renderHook(
-            ({ to }) => useDispenserDestination(props(to)),
+            ({ to }) => useDispenserDestinationReview(props(to)),
             { initialProps: { to: first } },
         );
         await act(async () => { await vi.advanceTimersByTimeAsync(400); });
@@ -131,13 +130,60 @@ describe('useDispenserDestination', () => {
             pending.get(second)({ data: [{ ...row, action_index: '8', address: second }] });
             await Promise.resolve();
         });
-        expect(result.current[0].row.action_index).toBe('8');
+        expect(result.current.dispensersByPayment[0][0].row.action_index).toBe('8');
 
         await act(async () => {
             pending.get(first)({ data: [row] });
             await Promise.resolve();
         });
-        expect(result.current[0].row.action_index).toBe('8');
+        expect(result.current.dispensersByPayment[0][0].row.action_index).toBe('8');
+    });
+
+    it('does not let a tap read cross into another chain', async () => {
+        vi.useFakeTimers();
+        let resolveFresh;
+        const fresh = new Promise((resolve) => { resolveFresh = resolve; });
+        const messaging = {
+            getDispensersForAddress: vi.fn(({ chainId, fresh: freshRead }) => {
+                if (chainId === CHAIN && freshRead) return fresh;
+                if (chainId === CHAIN) return Promise.resolve({ data: [row], total: 1 });
+                return Promise.resolve({ data: [], total: 0 });
+            }),
+            getDispenserByActionIndex: vi.fn().mockResolvedValue(row),
+        };
+        const reviewProps = (chainId) => ({
+            messaging,
+            chainId,
+            payments: [{ dest: destination, sentTick: 'BTC', isNativePayment: true }],
+            enabled: true,
+        });
+        const values = {
+            amounts: ['0.01'], payer: ADDRESS.address, ownAddresses: new Set(),
+        };
+        const hook = renderHook(
+            ({ chainId }) => useDispenserDestinationReview(reviewProps(chainId)),
+            { initialProps: { chainId: CHAIN } },
+        );
+        await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+        await flushMicrotasks();
+        expect(hook.result.current.dispensersByPayment[0]).toHaveLength(1);
+
+        const oldTap = hook.result.current.recheck(values);
+        hook.rerender({ chainId: 'litecoin-mainnet' });
+        await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+        await flushMicrotasks();
+        expect(hook.result.current.dispensersByPayment[0]).toEqual([]);
+
+        let changed;
+        await act(async () => {
+            resolveFresh({
+                data: [{ ...row, current_status: 'empty', escrow_remaining: '0' }],
+                total: 1,
+            });
+            changed = await oldTap;
+        });
+        expect(changed).toBe(false);
+        expect(hook.result.current.dispensersByPayment[0]).toEqual([]);
     });
 });
 

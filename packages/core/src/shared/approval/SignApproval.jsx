@@ -8,7 +8,9 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+    useCallback, useEffect, useMemo, useRef, useState,
+} from 'react';
 import {
     Screen,
     Button,
@@ -62,6 +64,7 @@ import {
 } from '../../site_request/linkIdentity.js';
 import { canApproveWithReport, toggleAcknowledged } from '@xchain-wallet/core/shared/hooks/useConfirmAction.js';
 import { useFeeFiat } from '@xchain-wallet/core/shared/hooks/useFeeFiat.js';
+import { usePriceAlertPrices } from '@xchain-wallet/core/shared/hooks/usePriceAlertPrices.js';
 import { resolveDisplayTickers } from '@xchain-wallet/core/shared/utils/resolveDisplayTickers.js';
 import { neutralizeControlText, revealHiddenText } from '@xchain-wallet/core/shared/utils/textHardening.js';
 import { formatWithThousands, groupDecodedAmounts } from '@xchain-wallet/core/shared/utils/amountFormat.js';
@@ -95,6 +98,8 @@ import {
     describeAction as describeActionOnHost,
     getTokenInfo,
 } from './index.js';
+import { getDispenserDestinationMessaging } from './adapter.js';
+import { useDispenserDestinationReview } from '../hooks/useDispenserDestination.js';
 import { signingPathLines } from './signingPathLines.js';
 import { explainedOutputAddresses } from './psbtOutputExplain.js';
 import shared from './approval.module.css';
@@ -156,6 +161,10 @@ const KIND_TITLE = {
  * @param {() => void} props.onReject
  */
 export function SignApproval({ id, kind, payload, onReject }) {
+    const approvalDispenserMessaging = useMemo(
+        () => getDispenserDestinationMessaging(),
+        [],
+    );
     const linkRequest = payload?.linkRequest;
     const linkMode = linkRequest !== null
         && typeof linkRequest === 'object'
@@ -189,20 +198,22 @@ export function SignApproval({ id, kind, payload, onReject }) {
     const [signInChoice, setSignInChoice] = useState(0);
     const [walletMode, setWalletMode] = useState(/** @type {string | null} */ (null));
     const [watchOnlyBlocked, setWatchOnlyBlocked] = useState(false);
+    const [approvalOwnAddresses, setApprovalOwnAddresses] = useState(
+        /** @type {Set<string> | null} */ (null),
+    );
     const [signInAllowedAddresses, setSignInAllowedAddresses] = useState(
         /** @type {Set<string> | null} */ (null),
     );
     const [settings, setSettings] = useState(/** @type {any | null} */ (null));
     const panicNotice = usePanicFreeze(PANIC_SURFACE_REJECT_ONLY, t('extension.approval.reject'));
     const inputRef = useRef(/** @type {HTMLInputElement | null} */ (null));
+    const dispenserApprovalReadRef = useRef(false);
+    const previewAddressReadRef = useRef(
+        /** @type {{ address: string | null, promise: Promise<string | null> | null }} */
+        ({ address: null, promise: null }),
+    );
     const requestedFee = approvalFeeRequest(payload, descriptor);
     const nativeTicker = tickerForDescriptor(descriptor);
-    const { formatNativeFee } = useFeeFiat({
-        chainId,
-        chainCoin: requestedFee?.coinAmount ? descriptor?.coin : null,
-        nativeTicker,
-        settings,
-    });
 
     const walletSigningTargets = useMemo(() => {
         if (!chainId) return [];
@@ -248,15 +259,19 @@ export function SignApproval({ id, kind, payload, onReject }) {
         setSigningWith('');
         setWalletMode(null);
         setWatchOnlyBlocked(false);
+        setApprovalOwnAddresses(null);
         setSignInAllowedAddresses(null);
         setWalletsSettled(false);
         // The wallet this request resolves to; its own mode (§20) decides
         // whether this prompt may sign. Until it is known the approval stays
         // blocked; with no wallet resolved it reads as full mode.
         let picked = null;
-        const pick = (wallet) => {
+        const pick = (wallet, addresses = []) => {
             picked = wallet;
             setWalletId(wallet.id);
+            setApprovalOwnAddresses(new Set(
+                addresses.map((entry) => String(entry?.address || '').trim()).filter(Boolean),
+            ));
             setSigningWith(String(wallet.name || wallet.label
                 || t('settings.thisWallet.wallet', {}, 'Wallet')));
         };
@@ -273,7 +288,18 @@ export function SignApproval({ id, kind, payload, onReject }) {
                 }
 
                 if (walletSigningTargets.length === 0 && kind !== 'signIn') {
-                    pick(wallets[0]);
+                    if (kind === 'signAction' && chainId) {
+                        try {
+                            const byChain = await getAddressesByChain(wallets[0].id);
+                            if (cancelled) return;
+                            pick(wallets[0], byChain?.[chainId] || []);
+                        } catch {
+                            if (cancelled) return;
+                            pick(wallets[0]);
+                        }
+                    } else {
+                        pick(wallets[0]);
+                    }
                     return;
                 }
 
@@ -334,7 +360,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
                     }
                     return;
                 }
-                pick(match.wallet);
+                pick(match.wallet, match.addresses);
                 if (kind === 'signIn') {
                     setSignInAllowedAddresses(new Set(
                         match.addresses
@@ -404,21 +430,30 @@ export function SignApproval({ id, kind, payload, onReject }) {
         if (kind !== 'signAction' || !chainId || !walletId) return undefined;
         let cancelled = false;
         const dappFrom = payload?.payload?.from?.address || payload?.from?.address || null;
+        const sourceRead = { address: dappFrom, promise: null };
+        previewAddressReadRef.current = sourceRead;
         async function loadPreview() {
             setPreviewBalances({ loading: true, error: null, sdkShape: null, fromAddress: null });
             let address = dappFrom;
             try {
                 if (!address) {
-                    const byChain = await getAddressesByChain(walletId);
-                    address = byChain?.[chainId]?.[0]?.address || null;
+                    sourceRead.promise = Promise.resolve(getAddressesByChain(walletId))
+                        .then((byChain) => byChain?.[chainId]?.[0]?.address || null);
+                    address = await sourceRead.promise;
                 }
+                sourceRead.address = address;
                 if (!address) {
                     throw new Error(t('screen.SignApproval.noSigningAddress', {}, 'no signing address'));
                 }
+                if (cancelled) return;
+                setPreviewBalances({
+                    loading: true, error: null, sdkShape: null, fromAddress: address,
+                });
                 const sdkShape = await getAddressBalances(chainId, address);
                 if (cancelled) return;
                 setPreviewBalances({ loading: false, error: null, sdkShape, fromAddress: address });
             } catch (err) {
+                sourceRead.address = address;
                 if (cancelled) return;
                 setPreviewBalances({
                     loading: false,
@@ -617,6 +652,70 @@ export function SignApproval({ id, kind, payload, onReject }) {
             websitePaymentError = err;
         }
     }
+    const websitePayment = useMemo(() => {
+        const params = payload?.payload || {};
+        const action = String(payload?.action || '').trim().toUpperCase();
+        const sentTick = String(params.TICK || '').trim().toUpperCase();
+        const dest = String(params.DESTINATION || '').trim();
+        const amount = String(params.AMOUNT || '').trim();
+        if (kind !== 'signAction' || action !== 'SEND' || !chainId
+            || !sentTick || !dest || !amount) return null;
+        return {
+            dest,
+            sentTick,
+            amount,
+            isNativePayment: Boolean(nativeTicker) && sentTick === nativeTicker,
+        };
+    }, [kind, payload, chainId, nativeTicker]);
+    const [websiteDispenserChanged, setWebsiteDispenserChanged] = useState(null);
+    const { formatNativeFee } = useFeeFiat({
+        chainId,
+        chainCoin: requestedFee?.coinAmount ? descriptor?.coin : null,
+        nativeTicker,
+        settings,
+    });
+    const websiteDispenserPayments = websitePayment ? [websitePayment] : [];
+    const {
+        dispensersByPayment: websiteDispensersByPayment,
+        needsRecheck: websiteDispenserNeedsRecheck,
+        noticeFor: websiteDispenserNoticeFor,
+        recheck: recheckWebsiteDispenser,
+    } = useDispenserDestinationReview({
+        messaging: approvalDispenserMessaging,
+        chainId,
+        payments: websiteDispenserPayments,
+        enabled: Boolean(websitePayment && walletId && approvalOwnAddresses
+            && approvalDispenserMessaging),
+        debounceMs: 0,
+    });
+    const websiteDispenserFiatAlerts = useMemo(() => {
+        const codes = new Set();
+        for (const group of websiteDispensersByPayment) {
+            for (const dispenser of group || []) {
+                const code = String(dispenser?.row?.fiat_code || '').trim().toUpperCase();
+                if (code) codes.add(code);
+            }
+        }
+        return [...codes].sort().map((fiatCurrency) => ({ chainId, fiatCurrency }));
+    }, [chainId, websiteDispensersByPayment]);
+    const websiteDispenserPriceFor = usePriceAlertPrices({
+        alerts: websiteDispenserFiatAlerts,
+        allowCoingeckoFallback: settings?.privacy?.priceDataEnabled !== false,
+    });
+    const websiteDispenserFiatRateFor = useCallback((fiatCurrency) => (
+        websiteDispenserPriceFor({ chainId, fiatCurrency })
+    ), [chainId, websiteDispenserPriceFor]);
+    const websiteDispenserOwnAddresses = useMemo(() => {
+        const own = new Set(approvalOwnAddresses || []);
+        if (preflightSourceAddress) own.add(preflightSourceAddress);
+        return own;
+    }, [approvalOwnAddresses, preflightSourceAddress]);
+    const websiteDispenserNotice = websiteDispenserNoticeFor({
+        payments: websiteDispenserPayments,
+        payer: preflightSourceAddress,
+        fiatRateFor: websiteDispenserFiatRateFor,
+        ownAddresses: websiteDispenserOwnAddresses,
+    });
     // A bare coin payment has no protocol action to dry-run. Feeding its
     // compatibility SEND string to the token pre-flight reports TICK (unknown)
     // even though the signed transaction is an ordinary coin payment.
@@ -1109,7 +1208,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
 
     async function handleApprove() {
         if (expired) return;
-        if (busy) return;
+        if (busy || dispenserApprovalReadRef.current) return;
         // A wallet whose mode is still loading answers nothing yet; a mode
         // that cannot sign shows Reject alone.
         if (modeApprovalBlocked) return;
@@ -1124,6 +1223,54 @@ export function SignApproval({ id, kind, payload, onReject }) {
             if (scroller) scroller.scrollTop = 0;
             return;
         }
+        if (websitePayment && websiteDispenserNeedsRecheck) {
+            dispenserApprovalReadRef.current = true;
+            setBusy(true);
+            const dispenserDeadline = Date.now() + 3000;
+            let approvalPayer = preflightSourceAddress;
+            if (!requestedSourceAddress && !approvalPayer
+                && previewAddressReadRef.current.promise) {
+                const remaining = Math.max(1, dispenserDeadline - Date.now());
+                approvalPayer = await new Promise((resolve) => {
+                    let settled = false;
+                    const finish = (value) => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        resolve(value || null);
+                    };
+                    const timer = setTimeout(() => finish(null), remaining);
+                    Promise.resolve(previewAddressReadRef.current.promise).then(finish, () => finish(null));
+                });
+            }
+            approvalPayer = approvalPayer
+                || previewAddressReadRef.current.address
+                || approvalOwnAddresses?.values().next().value
+                || null;
+            const ownAddressesAtApproval = new Set(websiteDispenserOwnAddresses);
+            if (approvalPayer) ownAddressesAtApproval.add(approvalPayer);
+            const changed = await recheckWebsiteDispenser({
+                amounts: [websitePayment.amount],
+                payer: approvalPayer,
+                shownPayer: preflightSourceAddress,
+                fiatRateFor: websiteDispenserFiatRateFor,
+                ownAddresses: ownAddressesAtApproval,
+                timeoutMs: Math.max(1, dispenserDeadline - Date.now()),
+            });
+            dispenserApprovalReadRef.current = false;
+            if (changed) {
+                setWebsiteDispenserChanged(t(
+                    'send.dispenser.reviewChanged',
+                    {},
+                    'Dispenser information changed. Review the updated notice, then approve again.',
+                ));
+                setBusy(false);
+                const scroller = document.querySelector('main');
+                if (scroller) scroller.scrollTop = 0;
+                return;
+            }
+        }
+        setWebsiteDispenserChanged(null);
         setBusy(true);
         setError(null);
         try {
@@ -1359,6 +1506,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
         ...(watcherMode ? [watcherCopy] : []),
         ...(kind === 'signAction' && previewBalances.error
             ? [t('screen.SignApproval.balancePreviewUnavailable', {}, 'Balance preview unavailable.')] : []),
+        ...(websiteDispenserNotice?.warnings || []),
     ];
     const preflightChecking = Boolean(preflightActionString)
         && (preflightState.loading || preflightState.actionString !== preflightActionString);
@@ -1486,10 +1634,30 @@ export function SignApproval({ id, kind, payload, onReject }) {
                 <ConfirmStandard
                     label={title}
                     facts={confirmationFacts}
-                    top={panicFrozen || shownBlock ? (
+                    top={panicFrozen || shownBlock || websiteDispenserNotice || websiteDispenserChanged ? (
                         <>
                             {panicFrozen ? (
                                 <PanicSignStatus notice={panicNotice} testId="approval-panic-freeze" role="alert" />
+                            ) : null}
+                            {websiteDispenserNotice ? (
+                                <Notice
+                                    tone={websiteDispenserNotice.kind === 'empty' ? 'warning' : 'info'}
+                                    role="note"
+                                    testId="approval-dispenser-notice"
+                                    flush
+                                >
+                                    {websiteDispenserNotice.summary}
+                                </Notice>
+                            ) : null}
+                            {websiteDispenserChanged ? (
+                                <Notice
+                                    tone="warning"
+                                    role="alert"
+                                    testId="approval-dispenser-changed"
+                                    flush
+                                >
+                                    {websiteDispenserChanged}
+                                </Notice>
                             ) : null}
                             {anotherDeviceLogin ? (
                                 <Notice tone="warning" role="note" testId="another-device-login" flush>
