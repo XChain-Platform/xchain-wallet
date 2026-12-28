@@ -64,6 +64,7 @@ const allowedLatinWordsByKey = new Map([
     ['screen.DeployContractForm.constructorGasPaidInCoin', new Set(['Gas', 'gas'])],
     ['screen.DeployContractForm.constructorGasPaidInXchain', new Set(['Gas', 'gas'])],
     ['screen.DeployContractForm.feeRangePlusGas', new Set(['Gas', 'gas'])],
+    ['screen.DeployContractForm.feeRangeLeftPlusGas', new Set(['Gas', 'gas'])],
     ['screen.DeployContractForm.notAppliedYourGasLimitIsUsed', new Set(['Gas', 'gas'])],
     ['screen.DeployContractForm.suggestedGasLimit', new Set(['Gas', 'gas'])],
     ['screen.DeployContractForm.useSuggestedGas', new Set(['Gas', 'gas'])],

@@ -3097,7 +3097,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     amount: decimalStringFromSats(leftBehindSats, descriptor),
                     ticker: tickerUpper,
                 })
-                : answered?.catchingUp ? trackerCatchingUpMessage()
+                : answered?.catchingUp ? `${trackerCatchingUpMessage()} ${t('send.max.estimate')}`
                     : t('screen.send.maxSpendable', undefined, "Max sends the spendable balance after the selected network fee. A coin amount that costs more to spend than it's worth may remain at this address.");
         } else {
             // A TOKEN balance is not satoshi-denominated and pays no coin fee out of itself,

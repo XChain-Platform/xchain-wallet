@@ -70,6 +70,7 @@ import {
     displayRateToSettingsCustom,
 } from '../../flows/feeEstimate.js';
 import { customFeeReviewStop } from '../../flows/feeEstimate.js';
+import { publishNetworkFee } from '../../flows/publishNetworkFee.js';
 import styles from './IssueTokenForm.module.css';
 import contractStyles from './ContractScreens.module.css';
 import { ConfirmModal } from '../components/ConfirmModal.jsx';
@@ -90,7 +91,7 @@ import {
     contractCallGasLimitAtHeight,
 } from '../../flows/protocolActivations.js';
 import { walletContractGasLimitFinding } from '../../flows/walletPreflightPolicy.js';
-import { sumDecimalStrings, trimAmountTail } from '../utils/amountFormat.js';
+import { trimAmountTail } from '../utils/amountFormat.js';
 import { armedAdvancedOptions } from '../components/formStandard/advancedOptions.js';
 // Publish contract is laid out on the Wallet Form Standard frame.
 import {
@@ -282,11 +283,19 @@ function publishStopReason(code) {
     }
 }
 
-/** The review's one fee line for every part of a publish; null ticker means XCHAIN. */
-function publishFeeRange(quote, coinTicker) {
+/**
+ * The review's one fee line for every part of a publish; null ticker means XCHAIN.
+ * With parts already sent, the amounts are for the others and the line says so.
+ */
+function publishFeeRange(quote, coinTicker, someSent) {
     const total = coinTicker ? formatCoinBaseUnits(quote.requiredFeeSatsExact) : quote.xchainFee;
     const limit = coinTicker ? formatCoinBaseUnits(quote.limitFeeSatsExact) : quote.limitXchainFee;
     const ticker = coinTicker || 'XCHAIN';
+    if (someSent) {
+        return !coinTicker && quote.startupGasExtra
+            ? t('screen.DeployContractForm.feeRangeLeftPlusGas', { total, limit, ticker }, "About {total} {ticker} for the transactions still to send, never more than {limit} {ticker}, on top of those already paid, plus the gas its start-up code uses")
+            : t('screen.DeployContractForm.feeRangeLeft', { total, limit, ticker }, "About {total} {ticker} for the transactions still to send, never more than {limit} {ticker}, on top of those already paid");
+    }
     return !coinTicker && quote.startupGasExtra
         ? t('screen.DeployContractForm.feeRangePlusGas', { total, limit, ticker }, "About {total} {ticker} in all, never more than {limit} {ticker}, plus the gas its start-up code uses")
         : t('screen.DeployContractForm.feeRange', { total, limit, ticker }, "About {total} {ticker} in all, never more than {limit} {ticker}");
@@ -489,6 +498,13 @@ export function DeployContractForm({ walletId, onBack }) {
     };
     const [submitError, setSubmitError] = useState(/** @type {string | null} */ (null));
     const [networkRefused, setNetworkRefused] = useState(false);
+    // A wrong password is marked on its field; every other stop is said once, at the top.
+    const [passwordRefused, setPasswordRefused] = useState(false);
+    useEffect(() => {
+        if (submitError && !passwordRefused) {
+            document.querySelector('[data-testid="confirm-error"]')?.scrollIntoView?.({ block: 'nearest' });
+        }
+    }, [submitError, passwordRefused]);
     const [toolBusy, setToolBusy] = useState(/** @type {string | null} */ (null));
     const [reviewBusy, setReviewBusy] = useState(false);
     const reviewBusyRef = useRef(false);
@@ -497,6 +513,9 @@ export function DeployContractForm({ walletId, onBack }) {
     const [result, setResult] = useState(/** @type {any | null} */ (null));
     const passwordRef = useRef(/** @type {HTMLInputElement | null} */ (null));
     const submitInFlightRef = useRef(false);
+    const runCheckRef = useRef(false);
+    const shownReviewRef = useRef(null);
+    shownReviewRef.current = reviewSnapshot;
 
     useEffect(() => {
         mountedRef.current = true;
@@ -721,6 +740,7 @@ export function DeployContractForm({ walletId, onBack }) {
     const multipartTotal = multipartReview && protocolFeeQuote?.multipartFee === true ? protocolFeeQuote : null;
     // A publish that is already on chain has nothing left to send or pay.
     const nothingLeft = multipartTotal?.transactionCount === 0;
+    const someSent = multipartTotal?.transactionCount <= reviewedRun?.plan.totalChunks;
     const reviewProtocolFeeQuote = multipartReview
         ? multipartTotal : reviewSnapshot?.protocolFeeQuote || protocolFeeQuote;
     const quotedProtocolFee = normalizeProtocolFee(reviewProtocolFeeQuote);
@@ -760,9 +780,9 @@ export function DeployContractForm({ walletId, onBack }) {
             ? String(quotedProtocolFee.amount) : null,
         protocolFeeKnownFree: quotedProtocolFee.known && quotedProtocolFee.free,
         protocolFeeDisplay: multipartTotal
-            ? publishFeeRange(multipartTotal, reviewedFeeFlag ? reviewedCoinTicker : null) : undefined,
+            ? publishFeeRange(multipartTotal, reviewedFeeFlag ? reviewedCoinTicker : null, someSent) : undefined,
     }), [chainId, legacyDecoded, multipartTotal, nothingLeft, quotedProtocolFee.amount, quotedProtocolFee.free,
-        quotedProtocolFee.known, reviewProtocolFeeQuote, reviewedCoinTicker, reviewedFeeFlag, reviewedRun]);
+        quotedProtocolFee.known, reviewProtocolFeeQuote, reviewedCoinTicker, reviewedFeeFlag, reviewedRun, someSent]);
     // PC-38: load the template list + any resumable run once the chain is known.
     useEffect(() => {
         let cancelled = false;
@@ -1597,7 +1617,7 @@ export function DeployContractForm({ walletId, onBack }) {
                 chainId: reviewedChainId,
                 coinTicker,
                 mandatory: nativeFee.mandatory,
-                contractFeePaidInNativeCoin: snapshot.nativeFeeFlag,
+                contractFeePaidInNativeCoin: snapshot.nativeFeeFlag === true,
                 action: 'DEPLOY',
                 multipartPublish: snapshot.plan?.single === false,
                 fallback: userFacingMessage(err, t('publishFile.failed', {}, "Publish failed.")),
@@ -1698,6 +1718,7 @@ export function DeployContractForm({ walletId, onBack }) {
             const signBack = isHwSignBack(err);
             const isBadPassword = err?.name === 'InvalidPasswordError';
             setNetworkRefused(isNetworkRefusal(err));
+            setPasswordRefused(isBadPassword);
             const stopped = err?.name === 'DeployStoppedError';
             const final = stopped && FINAL_DEPLOY_STOPS.includes(err.code);
             const alreadyRunning = stopped && err.code === 'already-running';
@@ -1776,15 +1797,40 @@ export function DeployContractForm({ walletId, onBack }) {
                         setFeeRetryKey((key) => key + 1);
                     });
             }
-            if (reviewOver) setReviewSnapshot((shown) => (shown ? { ...shown, refusal: failure } : shown));
+            if (reviewOver) setReviewSnapshot((shown) => (shown ? { ...shown, refusal: failure, refusedWhileRunning: alreadyRunning } : shown));
             setSubmitError(signBack || reviewOver ? null : failure);
             setStage('review'); // i18n-ignore: internal state identifier
-            if (!isWatcherMode && !isHwSource) {
+            if (isBadPassword && !isWatcherMode && !isHwSource) {
                 passwordRef.current?.focus();
                 passwordRef.current?.select();
             }
         } finally {
             submitInFlightRef.current = false;
+        }
+    }
+
+    /**
+     * Ask again whether the other run of this code still goes on. Only this review's
+     * own saved publish is continued here; another one is resumed from the form.
+     */
+    async function checkRunAgain() {
+        const shown = reviewSnapshot;
+        if (runCheckRef.current) return;
+        runCheckRef.current = true;
+        const parts = await reviewParts(shown, shown.resumeId || null);
+        runCheckRef.current = false;
+        if (!mountedRef.current || shownReviewRef.current !== shown || parts?.running !== false) return;
+        if (parts.code) {
+            setReviewSnapshot({ ...shown, refusal: publishStopReason(parts.code), refusedWhileRunning: false });
+        } else if (shown.resumeId) {
+            setReviewSnapshot({ ...shown, refusal: null, refusedWhileRunning: false });
+            setFeeRetryKey((key) => key + 1);
+        } else {
+            Promise.resolve(messaging.listPendingDeploys?.({ walletId: shown.walletId }))
+                .then((rows) => { if (mountedRef.current) setResumable(rows.filter((r) => r.stage !== 'done' && r.chainId === shown.chainId)); })
+                .catch(() => {});
+            setReviewSnapshot(null);
+            setStage('form'); // i18n-ignore: internal state identifier
         }
     }
 
@@ -1904,6 +1950,14 @@ export function DeployContractForm({ walletId, onBack }) {
         const reviewedFrom = reviewSnapshot?.from || fromAddress;
         const reviewedCode = reviewSnapshot?.code ?? code;
         const reviewedFeeEstimate = reviewSnapshot ? reviewSnapshot.feeEstimate : feeEstimate;
+        // Parts differ in size, so only their own bytes can price them.
+        const networkEstimate = reviewedPlan?.single === false ? publishNetworkFee({
+            payloadBytes: multipartTotal?.payloadBytes,
+            paidInCoin: Boolean(reviewedFeeFlag),
+            from: reviewedFrom,
+            descriptor: chainRegistry.get(reviewedChainId),
+            feeEstimate: reviewedFeeEstimate,
+        }) : reviewedFeeEstimate;
         // No amount, no Approve: say why the total is missing instead.
         const refusedSource = multipartReview ? deployRefusalKind(protocolFeeQuote) : null;
         const refusedPublish = multipartReview && !reviewSnapshot?.resumeId && !reviewSnapshot?.pricedRunId
@@ -1930,8 +1984,9 @@ export function DeployContractForm({ walletId, onBack }) {
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                // The one stop another try can clear is a price that was not read.
+                // Another try can clear a price that was not read, and a run that has ended since.
                 onApproveBlocked={(reason) => {
+                    if (reason === 'refusal' && reviewSnapshot?.refusedWhileRunning) { checkRunAgain(); return; }
                     if (reason === 'refusal' && !reviewSnapshot?.refusal && !refusedSource && !refusedPublish) setFeeRetryKey((key) => key + 1);
                 }}
                 onReject={() => { setReviewSnapshot(null); setStage('form'); setSubmitError(null); }} // i18n-ignore: internal state identifier
@@ -1958,7 +2013,7 @@ export function DeployContractForm({ walletId, onBack }) {
                                 onPasswordChange={(value) => { setPassword(value); if (submitError) setSubmitError(null); }}
                                 onStatusChange={onHwStatusChange}
                                 passwordRef={passwordRef}
-                                submitError={submitError}
+                                submitError={passwordRefused ? submitError : null}
                                 disabled={stage === 'submitting'}
                                 getSignerStatus={messaging.getSignerStatus}
                             />
@@ -2001,10 +2056,8 @@ export function DeployContractForm({ walletId, onBack }) {
                         },
                     } : {}),
                 }}
-                networkFee={nothingLeft ? { amount: '0', ticker: reviewedCoinTicker } : reviewedFeeEstimate?.coinAmount ? {
-                    amount: trimAmountTail(sumDecimalStrings(new Array(
-                        reviewedPlan?.single === false ? reviewedPlan.totalChunks + 1 : 1,
-                    ).fill(String(reviewedFeeEstimate.coinAmount)))), ticker: reviewedCoinTicker, estimate: true, wrap: true,
+                networkFee={nothingLeft ? { amount: '0', ticker: reviewedCoinTicker } : networkEstimate?.coinAmount ? {
+                    amount: trimAmountTail(String(networkEstimate.coinAmount)), ticker: reviewedCoinTicker, estimate: true, wrap: true,
                 } : null}
             />
         );

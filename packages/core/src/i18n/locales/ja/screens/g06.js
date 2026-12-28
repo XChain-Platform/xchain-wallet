@@ -216,6 +216,8 @@ const messages = {
     "screen.DeployContractForm.publishedBeforeNotChecked": "このコードがこのアドレスからすでに公開されているかどうかを、ウォレットは確認できませんでした。",
     "screen.DeployContractForm.feeRange": "合計で約 {total} {ticker}、{limit} {ticker} を超えることはありません",
     "screen.DeployContractForm.feeRangePlusGas": "合計で約 {total} {ticker}、{limit} {ticker} を超えることはありません。起動コードが使うガスは別途かかります",
+    "screen.DeployContractForm.feeRangeLeft": "これから送信するトランザクションの分は約 {total} {ticker}、{limit} {ticker} を超えることはありません。支払い済みの分は含みません",
+    "screen.DeployContractForm.feeRangeLeftPlusGas": "これから送信するトランザクションの分は約 {total} {ticker}、{limit} {ticker} を超えることはありません。支払い済みの分は含みません。起動コードが使うガスは別途かかります",
     "screen.DestroyForm.amountMustBeAPositiveNumber": "数量は正の数にしてください。",
     "screen.DestroyForm.destroy": "破棄",
     "screen.DestroyForm.destroyed": "破棄済み",

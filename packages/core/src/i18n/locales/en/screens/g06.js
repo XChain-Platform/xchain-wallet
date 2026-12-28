@@ -251,6 +251,8 @@ const messages = {
     "screen.DeployContractForm.publishedBeforeNotChecked": "The wallet couldn't check whether this code was already published from this address.",
     "screen.DeployContractForm.feeRange": "About {total} {ticker} in all, never more than {limit} {ticker}",
     "screen.DeployContractForm.feeRangePlusGas": "About {total} {ticker} in all, never more than {limit} {ticker}, plus the gas its start-up code uses",
+    "screen.DeployContractForm.feeRangeLeft": "About {total} {ticker} for the transactions still to send, never more than {limit} {ticker}, on top of those already paid",
+    "screen.DeployContractForm.feeRangeLeftPlusGas": "About {total} {ticker} for the transactions still to send, never more than {limit} {ticker}, on top of those already paid, plus the gas its start-up code uses",
     "screen.DestroyForm.amountMustBeAPositiveNumber": "Amount must be a positive number.",
     "screen.DestroyForm.destroy": "destroy",
     "screen.DestroyForm.destroyed": "Destroyed",

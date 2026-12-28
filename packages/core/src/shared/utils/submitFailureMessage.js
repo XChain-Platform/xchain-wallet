@@ -53,6 +53,7 @@ import { validationErrorMessage } from '../../sdk/validationErrors.js';
 import { broadcastFailureKindFromError, isSpendConflictRejection, refusalNamesSentPayment } from '../../flows/broadcastPermanence.js';
 import { OFFER_LIFECYCLE_REFUSAL } from '../../flows/marketExpiry.js';
 import { groupRuleApplies } from '../../flows/deployOutcome.js';
+import { isNativeFeeMandatory } from '../../registry/nativeFee.js';
 import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
     INPUTS_ALREADY_SPENT_NAME,
@@ -144,8 +145,9 @@ export function contractBlockLimitMessage(
     if ((refusal || raw.replace(MINED_VERDICT_PREFIX, '')) !== BLOCK_LIMIT_REFUSAL) return '';
 
     const publishing = String(action || '').toUpperCase() === 'DEPLOY';
-    const knownNativeFee = contractFeePaidInNativeCoin === true
-        && /^(?:BTC|LTC|DOGE)$/.test(String(coinTicker || ''));
+    const knownTicker = /^(?:BTC|LTC|DOGE)$/.test(String(coinTicker || ''));
+    const knownNativeFee = contractFeePaidInNativeCoin === true && knownTicker;
+    const possibleCoin = knownTicker ? coinTicker : 'BTC/LTC/DOGE';
     if (publishing) {
         if (multipartPublish === true) {
             if (publishUsesUpParts(chainId, blockIndex)) {
@@ -191,8 +193,8 @@ export function contractBlockLimitMessage(
         }
         return t(
             'screen.submitFailureMessage.contractPublishBlockLimitUnknownFee',
-            {},
-            'The block had no room left for this contract, so it did not run. No XCHAIN was charged. The network fee is already spent. If its contract fee was paid in BTC, LTC or DOGE, that fee is already spent too. You can send it again.',
+            { coinTicker: possibleCoin },
+            'The block had no room left for this contract, so it did not run. The network fee is already spent. If its contract fee was paid in {coinTicker}, that fee is already spent too. You can send it again.',
         );
     }
     if (contractFeePaidInNativeCoin === false) {
@@ -211,8 +213,8 @@ export function contractBlockLimitMessage(
     }
     return t(
         'screen.submitFailureMessage.contractBlockLimitUnknownFee',
-        {},
-        'The block had no room left for this contract call, so it did not run. No XCHAIN was charged. The network fee is already spent. If its contract fee was paid in BTC, LTC or DOGE, that fee is already spent too. You can send it again.',
+        { coinTicker: possibleCoin },
+        'The block had no room left for this contract call, so it did not run. The network fee is already spent. If its contract fee was paid in {coinTicker}, that fee is already spent too. You can send it again.',
     );
 }
 
@@ -230,10 +232,9 @@ export function recordedContractBlockLimitMessage(entry, { coinTicker } = {}) {
     const action = String(entry?.action || '').toUpperCase();
     if (action !== 'EXECUTE' && action !== 'DEPLOY') return '';
     const raw = entry?.raw && typeof entry.raw === 'object' ? entry.raw : {};
-    const inBatch = (raw.parent_batch_action_index ?? raw.PARENT_BATCH_ACTION_INDEX) != null;
     const feeMode = Number(raw.fee_payment_mode ?? raw.FEE_PAYMENT_MODE ?? raw.feePaymentMode);
-    // Litecoin and Dogecoin take a batch's protocol fee in coin only.
-    const paidInCoin = feeMode === 1 || (inBatch && /^(?:LTC|DOGE)$/.test(String(coinTicker || '')));
+    // Litecoin and Dogecoin take the protocol fee in coin only.
+    const paidInCoin = feeMode === 1 || isNativeFeeMandatory(entry.chainId || coinTicker);
     const contractFeePaidInNativeCoin = paidInCoin ? true : feeMode === 2 ? false : undefined;
     const actionFormat = Number(raw.action_format ?? raw.ACTION_FORMAT ?? raw.actionFormat);
     return contractBlockLimitMessage(raw.status ?? raw.STATUS ?? entry?.status, {
@@ -615,6 +616,8 @@ export function submitFailureMessage(
     // flight. The error already carries the wallet's own sentence, which says
     // to check activity first when it may have sent; the generic line would hide that.
     if (isBackgroundInterrupted(err)) return String(/** @type {any} */ (err).message).trim();
+    // Another action on this page is being prepared or confirmed; the sentence says which.
+    if (/** @type {any} */ (err)?.name === 'ConfirmActionBusyError') return String(/** @type {any} */ (err).message).trim();
     // The host refused a send whose network is no longer the active one, at
     // Approve or after an Undo hold. Its sentence names the remedy.
     if (isActiveNetworkChanged(err)) return String(/** @type {any} */ (err).message).trim();

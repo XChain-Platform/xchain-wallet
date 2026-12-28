@@ -51,6 +51,23 @@ describe('action.quoteProtocolFee', () => {
         );
     });
 
+    it.each([
+        ['the answer the SDK carries', { quote: { supported: false, action: 'BATCH', deniedSubAction: 'EXECUTE', error: 'not here' } }],
+        ['no answer', {}],
+    ])('says a batched contract call cannot be priced when the SDK refuses to quote it, with %s', async (_name, details) => {
+        const quoteNativeFee = vi.fn(async () => {
+            throw Object.assign(new Error('gas need could not be determined'), {
+                name: 'SDKConfigError', code: 'BATCH_EXECUTE_GAS_UNKNOWN', details,
+            });
+        });
+        const response = await hostFor({ quoteNativeFee }).handle(request({
+            actionData: { action: 'BATCH', params: { VERSION: '0', COMMAND: 'EXECUTE|0|12|run' } },
+        }));
+        expect(response).toEqual({
+            ok: true, result: expect.objectContaining({ supported: false, action: 'BATCH', deniedSubAction: 'EXECUTE' }),
+        });
+    });
+
     it('keeps the display quote outside the Approve-time fresh scope', async () => {
         const explorer = {};
         const scopes = [];

@@ -224,6 +224,8 @@ const messages = {
     "screen.DeployContractForm.publishedBeforeNotChecked": "이 코드가 이 주소에서 이미 게시되었는지 지갑이 확인할 수 없었습니다.",
     "screen.DeployContractForm.feeRange": "총 약 {total} {ticker}, 최대 {limit} {ticker}",
     "screen.DeployContractForm.feeRangePlusGas": "총 약 {total} {ticker}, 최대 {limit} {ticker}, 시작 코드가 사용하는 가스는 별도",
+    "screen.DeployContractForm.feeRangeLeft": "아직 보내지 않은 거래에 약 {total} {ticker}, 최대 {limit} {ticker}, 이미 지불한 거래는 별도",
+    "screen.DeployContractForm.feeRangeLeftPlusGas": "아직 보내지 않은 거래에 약 {total} {ticker}, 최대 {limit} {ticker}, 이미 지불한 거래와 시작 코드가 사용하는 가스는 별도",
     "screen.DestroyForm.amountMustBeAPositiveNumber": "수량은 양수여야 합니다.",
     "screen.DestroyForm.destroy": "소각",
     "screen.DestroyForm.destroyed": "소각됨",

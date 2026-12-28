@@ -12,6 +12,7 @@ const messages = {
     'send.demo.createRealWallet': "실제 지갑 만들기",
     'send.empty.title': "아직 보낼 항목이 없습니다",
     'send.max.coinsHeld': "이 주소의 모든 코인이 아직 전송되지 않은 이 지갑의 다른 보내기에 사용 중이므로 최대 금액으로 결제할 수 없습니다.",
+    'send.max.estimate': '이 금액은 네트워크 수수료를 뺀 후 보낼 수 있는 금액의 추정치입니다.',
     'send.max.uneconomicalInputs': "해당 코인은 결제에 추가되는 금액 이상의 네트워크 수수료가 들기 때문에 최대 금액 사용 시 이 주소에 {amount} {ticker}을(를) 남깁니다.",
     'send.empty.body': "결제를 만들기 전에 이 네트워크에서 코인이나 토큰을 받으세요.",
     'send.backToEdit': "결제 수정",

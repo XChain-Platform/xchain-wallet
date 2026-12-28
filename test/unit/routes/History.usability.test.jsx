@@ -76,8 +76,8 @@ describe('History usability', () => {
     });
 
     it.each([
-        ['a call without a recorded fee mode', 'EXECUTE', 0, 'contract call', 'If its contract fee was paid in BTC, LTC or DOGE'],
-        ['a one-part publish without a recorded fee mode', 'DEPLOY', 1, 'contract', 'If its contract fee was paid in BTC, LTC or DOGE'],
+        ['a call without a recorded fee mode', 'EXECUTE', 0, 'contract call', 'If its contract fee was paid in BTC, that fee'],
+        ['a one-part publish without a recorded fee mode', 'DEPLOY', 1, 'contract', 'If its contract fee was paid in BTC, that fee'],
         ['a two-part publish', 'DEPLOY', 2, 'contract', "parts' own fees stay spent"],
         ['a three-part publish', 'DEPLOY', 3, 'contract', "parts' own fees stay spent"],
         ['a four-part publish', 'DEPLOY', 4, 'contract', "parts' own fees stay spent"],
@@ -133,8 +133,8 @@ describe('History usability', () => {
         const notice = screen.getByText(/no room left for this contract call/);
         expect(notice).toHaveTextContent(
             'The block had no room left for this contract call, so it did not run. '
-            + 'No XCHAIN was charged. The network fee is already spent. '
-            + 'If its contract fee was paid in BTC, LTC or DOGE, that fee is already spent too. '
+            + 'The network fee is already spent. '
+            + 'If its contract fee was paid in BTC, that fee is already spent too. '
             + 'You can send it again.',
         );
     });

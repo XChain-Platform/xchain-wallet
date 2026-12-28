@@ -15,6 +15,7 @@ import {
     isConfirmActive, useConfirmAction,
 } from '../../../packages/core/src/shared/hooks/useConfirmAction.js';
 import { submitFailureMessage } from '../../../packages/core/src/shared/utils/submitFailureMessage.js';
+import { userFacingMessage } from '../../../packages/core/src/shared/utils/userFacingMessage.js';
 import {
     hydrateEnvelopeError, MessageHost, RELEASE_ENCODER_INPUTS_TYPE,
 } from '../../../packages/extension/src/background/MessageHost.js';
@@ -281,6 +282,39 @@ describe('a review while the balance service is catching up', () => {
         await advance(5_000);
         expect(run.encoder.createTx).toHaveBeenCalledTimes(2);
         expect(result.current.phase).toBe('ready');
+    });
+
+    it('tells another form what is under way, in its own words for the wait and for the open review', async () => {
+        const run = shell([refuse()]);
+        const first = await review(run);
+        const other = renderHook(() => useConfirmAction());
+        const said = async () => {
+            let seen;
+            await act(async () => { seen = outcome(other.result.current.confirm(run.args)); });
+            expect(seen.error).toMatchObject({ name: 'ConfirmActionBusyError', reason: 'busy' });
+            expect(userFacingMessage(seen.error)).toBe(seen.error.message);
+            return submitFailureMessage(seen.error, { verb: 'cancel this order' });
+        };
+        expect(await said()).toBe('Another request is still being prepared. Wait for it to finish, then try again.');
+        await advance(5_000);
+        expect(first.result.current.phase).toBe('ready');
+        expect(await said()).toBe('A confirmation is already in progress in this window.');
+        await act(async () => { first.result.current.reject(); });
+        await advance(0);
+        const next = await review(shell([refuse()]));
+        expect(await said()).toMatch(/still being prepared/);
+        next.unmount();
+    });
+
+    it('opens nothing on waking from an hour asleep, and says why', async () => {
+        const run = shell([refuse()]);
+        const { result, seen } = await review(run);
+        vi.setSystemTime(Date.now() + 3_600_000);
+        await advance(5_000);
+        expect(submitFailureMessage(seen.error)).toMatch(CATCHING_UP);
+        expect(run.encoder.createTx).toHaveBeenCalledOnce();
+        expect(result.current.phase).toBe('idle');
+        expect(isConfirmActive()).toBe(false);
     });
 
     it('checks again at Approve when the early check is older than the wait', async () => {

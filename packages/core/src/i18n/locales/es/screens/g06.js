@@ -217,6 +217,8 @@ const messages = {
     "screen.DeployContractForm.publishedBeforeNotChecked": "La cartera no pudo comprobar si este código ya se publicó desde esta dirección.",
     "screen.DeployContractForm.feeRange": "Unos {total} {ticker} en total, nunca más de {limit} {ticker}",
     "screen.DeployContractForm.feeRangePlusGas": "Unos {total} {ticker} en total, nunca más de {limit} {ticker}, más el gas que use su código de inicio",
+    "screen.DeployContractForm.feeRangeLeft": "Unos {total} {ticker} por las transacciones que faltan por enviar, nunca más de {limit} {ticker}, aparte de las ya pagadas",
+    "screen.DeployContractForm.feeRangeLeftPlusGas": "Unos {total} {ticker} por las transacciones que faltan por enviar, nunca más de {limit} {ticker}, aparte de las ya pagadas, más el gas que use su código de inicio",
     "screen.DestroyForm.amountMustBeAPositiveNumber": "La cantidad debe ser un número positivo.",
     "screen.DestroyForm.destroy": "destruir",
     "screen.DestroyForm.destroyed": "Destruido",

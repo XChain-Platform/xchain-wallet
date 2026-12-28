@@ -49,6 +49,7 @@ import { useNativeFee } from '../hooks/useNativeFee.js';
 import { isNativeFeeMandatory, protocolCoinTickerFor } from '../../registry/nativeFee.js';
 import { contractActionKind } from '../../flows/feeQuoteRetry.js';
 import { FeesCard } from '../components/FeesCard.jsx';
+import { NativeFeeForfeitError } from '../../sdk/nativeFeePreflight.js';
 import { registry as registryLib, flows as flowsLib, decoder as decoderLib } from '@xchain-wallet/core';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
@@ -85,6 +86,7 @@ import '../../i18n/locales/en/batch.js';
 import '../../i18n/locales/en/common.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/confirmStandard.js';
 import '../../i18n/locales/en/routes.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/screens/g03.js';
@@ -804,6 +806,13 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         source: fromAddress?.address,
         actionData: quoteActionData,
     });
+    // Where coin is the only way to pay, a batch the network will not price is
+    // refused at signing; the review says so first, in the same words.
+    const feeRefusal = nativeFee.mandatory && protocolFeeQuote?.supported === false
+        ? submitFailureMessage(new NativeFeeForfeitError({ reason: 'unsupported', quote: protocolFeeQuote }), {
+            chainId, coinTicker, mandatory: true, action: contractActionKind(quoteActionData),
+        })
+        : '';
     const passwordValueRef = useRef('');
     passwordValueRef.current = password;
     const submitConfirmed = useConfirmSubmit({
@@ -891,6 +900,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                         chainId: c.chainId,
                         coinTicker: tickerFor(c.chainId),
                         mandatory: isNativeFeeMandatory(c.chainId),
+                        contractFeePaidInNativeCoin: payFeeInNativeCoin,
                         action: contractActionKind({ action: 'BATCH', params }),
                         fallback: t('screen.BatchComposerForm.batchFailed', {}, 'Batch failed.'),
                     }));
@@ -1014,6 +1024,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             pending={protocolFeePending}
             nativeSwitch={nativeFee.mandatory}
             nativeFeeProps={nativeFee.toggleProps}
+            unpricedText={feeRefusal ? t('common.notAvailable') : t('confirmStandard.feeNotKnown')}
         />
     );
 
@@ -1174,8 +1185,11 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                 label={t('screen.BatchComposerForm.reviewBatchLabel', {}, 'Review batch')}
                 onSubmit={handleSign}
                 errors={signFormErrors}
-                status={buildError || (submitError && (hw || isWatcherMode)) ? (
+                status={buildError || feeRefusal || (submitError && (hw || isWatcherMode)) ? (
                     <>
+                        {feeRefusal && submitError !== feeRefusal ? (
+                            <StatusMessage variant="error">{feeRefusal}</StatusMessage>
+                        ) : null}
                         {buildError ? (
                             <StatusMessage variant="error" details={buildErrorDetails || undefined}>
                                 {buildError}

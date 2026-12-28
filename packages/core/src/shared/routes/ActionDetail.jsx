@@ -21,6 +21,7 @@ import { actionDisplayLabel } from '../utils/actionDisplayLabel.js';
 import { titleCase } from '../utils/titleCase.js';
 import { normalizeHistoryRow } from '../utils/historyRow.js';
 import { useActionProofVerification } from '../hooks/useProofVerification.js';
+import { useContractOutcome } from '../hooks/useContractOutcome.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { useNetworkOffline } from '../hooks/useNetworkOffline.js';
 import { useHideReachabilityNotice } from '../components/hideReachabilityNotice.js';
@@ -124,6 +125,7 @@ export function ActionDetail({ entry: entryProp, walletId, chainTip, indexerWate
         messaging, items: verifyItems, enabled: verifyEnabled && browserOnline,
     });
     const verdict = (verifyKey && verifyMap[verifyKey]) || null;
+    const contractOutcome = useContractOutcome({ entry, messaging, enabled: source.live && browserOnline });
 
     if (!entry) {
         return (
@@ -175,6 +177,7 @@ export function ActionDetail({ entry: entryProp, walletId, chainTip, indexerWate
             backLabel={t('actionDetail.back')}
             networkAvailable={browserOnline}
             verdict={verdict}
+            contractOutcome={contractOutcome}
             chainTip={chainTip ?? entry.detailContext?.chainTip}
             indexerWatermark={indexerWatermark ?? entry.detailContext?.indexerWatermark}
             onOpenDispenser={onOpenDispenser}

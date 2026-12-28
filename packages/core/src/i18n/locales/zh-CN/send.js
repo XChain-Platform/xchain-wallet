@@ -4,6 +4,7 @@ const messages = {
     'send.demo.createRealWallet': '创建真实钱包',
     'send.empty.title': '暂无可发送的资产',
     'send.max.coinsHeld': '此地址上的所有币都被此钱包另一笔尚未发出的发送占用，因此“最大”无法创建付款。',
+    'send.max.estimate': '此金额是扣除网络费用后可发送金额的估算值。',
     'send.max.uneconomicalInputs': '“最大”会在此地址保留 {amount} {ticker}，因为支出这些币所需的网络费用不低于它们能增加的付款金额。',
     'send.empty.body': '请先在此网络上接收币或代币，再创建付款。',
     'send.backToEdit': '编辑付款',

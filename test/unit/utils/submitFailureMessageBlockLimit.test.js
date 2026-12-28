@@ -28,7 +28,7 @@ function refusal(reason = 'invalid: BLOCK_LIMIT') {
 describe('submitFailureMessage contract block limit', () => {
     it('uses the conservative fee copy when the caller does not know the contract fee lane', () => {
         expect(submitFailureMessage(refusal())).toBe(
-            `${OPENER} No XCHAIN was charged. The network fee is already spent. If its contract fee was paid in BTC, LTC or DOGE, that fee is already spent too. You can send it again.`,
+            `${OPENER} The network fee is already spent. If its contract fee was paid in BTC/LTC/DOGE, that fee is already spent too. You can send it again.`,
         );
     });
 
@@ -65,8 +65,8 @@ describe('submitFailureMessage contract block limit', () => {
 
     it('uses contract wording for a mined publish and suppresses mined-cost copy before signing', () => {
         expect(submitFailureMessage(refusal(), { action: 'DEPLOY' })).toBe(
-            'The block had no room left for this contract, so it did not run. No XCHAIN was charged. '
-            + 'The network fee is already spent. If its contract fee was paid in BTC, LTC or DOGE, '
+            'The block had no room left for this contract, so it did not run. '
+            + 'The network fee is already spent. If its contract fee was paid in BTC/LTC/DOGE, '
             + 'that fee is already spent too. You can send it again.',
         );
         expect(contractBlockLimitMessage(refusal(), { refusedBeforeSigning: true })).toBe('');
@@ -182,7 +182,7 @@ describe('submitFailureMessage contract block limit', () => {
 
     it.each([
         ['LTC', 'contract fee you paid in LTC'],
-        ['BTC', 'If its contract fee was paid in BTC, LTC or DOGE'],
+        ['BTC', 'If its contract fee was paid in BTC, that fee is already spent too.'],
     ])('explains a mined call inside a batch on %s', (coinTicker, fee) => {
         const message = recordedContractBlockLimitMessage({
             action: 'EXECUTE', blockIndex: 100,
@@ -190,6 +190,33 @@ describe('submitFailureMessage contract block limit', () => {
         }, { coinTicker });
         expect(message).toContain('contract call');
         expect(message).toContain(fee);
+    });
+
+    it.each([
+        ['bitcoin-mainnet', 'BTC', {}, 'If its contract fee was paid in BTC, that fee is already spent too.', false],
+        ['bitcoin-mainnet', 'BTC', { fee_payment_mode: 1 }, 'the contract fee you paid in BTC', false],
+        ['bitcoin-mainnet', 'BTC', { fee_payment_mode: 2 }, 'No XCHAIN was charged.', true],
+        ['litecoin-mainnet', 'LTC', {}, 'the contract fee you paid in LTC', false],
+        ['dogecoin-mainnet', 'DOGE', {}, 'the contract fee you paid in DOGE', false],
+        ['litecoin-testnet', 'LTC', {}, 'the contract fee you paid in LTC', false],
+    ])('names the coin a mined call or publish on %s was paid in, for %s %j', (chainId, coinTicker, fee, words, namesXchain) => {
+        for (const action of ['EXECUTE', 'DEPLOY']) {
+            const message = recordedContractBlockLimitMessage({
+                action, chainId, blockIndex: 100, raw: { status: 'invalid: BLOCK_LIMIT', ...fee },
+            }, { coinTicker });
+            expect(message).toContain(words);
+            expect(message.includes('XCHAIN')).toBe(namesXchain);
+            expect(message).not.toMatch(/BTC, LTC or DOGE|BTC\/LTC\/DOGE/);
+        }
+    });
+
+    it.each(['ar', 'en', 'es', 'ja', 'ko', 'pt-BR', 'ru', 'zh-CN'])('names one coin and no XCHAIN when the payer is not known, in %s', async (locale) => {
+        await setLocale(locale);
+        for (const action of ['EXECUTE', 'DEPLOY']) {
+            const message = submitFailureMessage(refusal(), { action, coinTicker: 'BTC' });
+            expect(message).toContain('BTC');
+            expect(message).not.toMatch(/XCHAIN|LTC|DOGE|\{/);
+        }
     });
 
     it.each([

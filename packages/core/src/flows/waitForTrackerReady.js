@@ -20,6 +20,9 @@ const NOT_READY = 'UTXO_TRACKER_NOT_READY';
 export const TRACKER_READY_TIMEOUT_MS = 45_000;
 export const TRACKER_READY_POLL_MS = Object.freeze([5_000, 5_000, 10_000]);
 
+// The last try is due at the limit itself, and a timer fires a little late.
+const WAKE_SLACK_MS = 1_000;
+
 /**
  * True for the refusal that clears by itself: the code wherever the SDK, the
  * host or a shell message carries it, or the encoder's own line at the start of
@@ -73,6 +76,8 @@ export async function waitForTrackerReady(request, {
             const pause = Math.min(pollMs[Math.min(attempt, pollMs.length) - 1], remaining);
             onRetry?.(attempt, pause);
             await wait(pause, signal);
+            // A device that slept through the limit builds nothing on waking.
+            if (Date.now() > deadline + WAKE_SLACK_MS) throw error;
         }
     }
 }

@@ -2,6 +2,7 @@ const messages = {
     "send.demo.createRealWallet": "Criar uma carteira real",
     "send.empty.title": "Ainda não há nada para enviar",
     "send.max.coinsHeld": "Todas as moedas neste endereço estão retidas por outro envio desta carteira que ainda não saiu, então o valor máximo não pode criar um pagamento.",
+    'send.max.estimate': 'Este valor é uma estimativa do que você pode enviar após a taxa de rede.',
     "send.max.uneconomicalInputs": "O valor máximo deixa {amount} {ticker} neste endereço porque essas moedas custariam em taxas de rede pelo menos o mesmo que acrescentariam ao pagamento.",
     "send.empty.body": "Receba moedas ou tokens nesta rede antes de criar um pagamento.",
     "send.backToEdit": "Editar pagamento",

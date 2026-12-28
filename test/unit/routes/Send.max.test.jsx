@@ -160,7 +160,7 @@ describe('Send Max while the balance service is catching up', () => {
         const quote = vi.fn(async () => answer);
         await pressMax(quote);
         await advance(ms);
-        expect(screen.getByText(/still catching up/)).toBeInTheDocument();
+        expect(screen.getByText(/still catching up.*This amount is an estimate of what you can send after the network fee\./)).toBeInTheDocument();
         expect(quote.mock.calls.length).toBeGreaterThanOrEqual(least);
         expect(screen.getByLabelText(/^Amount \(/)).not.toHaveValue('');
     });

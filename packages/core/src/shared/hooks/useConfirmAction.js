@@ -50,13 +50,15 @@ import {
 } from '../utils/submitFailureMessage.js';
 import { holdAutoLock } from './autoLockGuard.js';
 import { isHwSignBack } from '../../signers/hardwareSession.js';
-import { clearArmedChoices, disarmAdvanced } from '../components/formStandard/advancedOptions.js';
+import { clearArmedChoices, disarmAdvanced, pinArmedChoices } from '../components/formStandard/advancedOptions.js';
 import { randomUUID } from '../../util/uuid.js';
 import { watchRequestFrom } from '../../watch/buildWatchRequest.js';
 import { clearPendingRequest, setPendingRequest } from '../../watch/watchHost.js';
 
 // Module-level singleton: only ONE confirm modal may be live per window.
 let activeInstanceId = null;
+// True until the live request is built and its confirmation opens.
+let activePreparing = false;
 const confirmEndListeners = new Set();
 
 /**
@@ -66,13 +68,14 @@ const confirmEndListeners = new Set();
  */
 function endActiveConfirm(outcome) {
     activeInstanceId = null;
+    activePreparing = false;
     for (const listener of [...confirmEndListeners]) {
         try { listener(outcome); } catch { /* one shell's listener cannot stop the others */ }
     }
 }
 
 export class ConfirmActionBusyError extends Error {
-    constructor() { super(t('screen.useConfirmAction.confirmationAlreadyInProgress', {}, 'A confirmation is already in progress in this window.')); this.name = 'ConfirmActionBusyError'; this.reason = 'busy'; }
+    constructor({ preparing = false } = {}) { super(preparing ? t('screen.useConfirmAction.requestBeingPrepared', {}, 'Another request is still being prepared. Wait for it to finish, then try again.') : t('screen.useConfirmAction.confirmationAlreadyInProgress', {}, 'A confirmation is already in progress in this window.')); this.name = 'ConfirmActionBusyError'; this.reason = 'busy'; }
 }
 export class UserRejectedError extends Error {
     constructor() { super(t('screen.useConfirmAction.userRejectedAction', {}, 'User rejected the action.')); this.name = 'UserRejectedError'; this.reason = 'user-rejected'; }
@@ -295,7 +298,7 @@ export function useConfirmAction() {
         const r = resolveRef.current;
         resolveRef.current = null; rejectRef.current = null;
         // Approved: the form's Advanced choices were spent on this transaction.
-        clearArmedChoices();
+        clearArmedChoices(optsRef.current?.advancedFormKey);
         teardown();
         if (r) r(value);
     }, [teardown]);
@@ -378,13 +381,16 @@ export function useConfirmAction() {
      */
     const confirm = useCallback((args) => {
         if (!mountedRef.current) return Promise.reject(new UserRejectedError());
-        if (activeInstanceId !== null) return Promise.reject(new ConfirmActionBusyError());
+        if (activeInstanceId !== null) return Promise.reject(new ConfirmActionBusyError({ preparing: activePreparing }));
         activeInstanceId = instanceId;
+        activePreparing = true;
+        // The tap's Advanced choices: every try below builds with these.
+        const choices = pinArmedChoices();
         clearQueuedResultHandoff();
 
         const controller = new AbortController();
         abortRef.current = controller;
-        optsRef.current = { ...args, reservationId: null };
+        optsRef.current = { ...args, reservationId: null, advancedFormKey: choices.formKey };
         composedRef.current = null;
         watchRequestRef.current = null;
         approvalBeganRef.current = false;
@@ -443,7 +449,7 @@ export function useConfirmAction() {
                 const trackerWait = trackerWaitControl(controller.signal);
                 let built;
                 try {
-                    built = await waitForTrackerReady(() => args.compose(), {
+                    built = await waitForTrackerReady(() => choices.read(() => args.compose()), {
                         signal: trackerWait.signal,
                         onRetry: trackerWait.begin,
                     });
@@ -465,6 +471,7 @@ export function useConfirmAction() {
                 // compose() already ran the tamper check HOST-side; reaching
                 // here means the built PSBT is verified. A tamper (or any
                 // compose failure) rejected above, before this point.
+                activePreparing = false;
                 composedRef.current = built;
                 composedStampRef.current = Date.now();
                 setComposed(built);

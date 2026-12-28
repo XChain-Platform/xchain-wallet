@@ -9,8 +9,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { coinReadRefusal, LAGGING } from '../../helpers/trackerRefusals.js';
 
 const startMultisigSend = vi.fn();
+const cancelMultisigSigningSession = vi.fn(async () => ({}));
 vi.mock('../../../packages/core/src/shared/useMessaging.js', () => ({
-    useMessaging: () => ({ messaging: { startMultisigSend } }),
+    useMessaging: () => ({ messaging: { startMultisigSend, cancelMultisigSigningSession } }),
 }));
 
 const { MultisigSendForm } = await import(
@@ -70,6 +71,25 @@ describe('while the balance service is catching up', () => {
         expect(startMultisigSend).toHaveBeenCalledOnce();
         expect(view.onSessionStarted).not.toHaveBeenCalled();
         expect(screen.queryByText(/catching up/)).toBeNull();
+    });
+
+    it.each([
+        ['an edited amount', () => fireEvent.change(screen.getByLabelText('Amount (BTC)'), { target: { value: '0.002' } })],
+        ['an edited address', () => fireEvent.change(screen.getByLabelText('To'), { target: { value: 'bc1qother' } })],
+        ['leaving', ({ unmount }) => unmount()],
+    ])('opens no session for the old payment when %s comes while a start is under way', async (_name, end) => {
+        let answer;
+        startMultisigSend.mockRejectedValueOnce(coinReadRefusal())
+            .mockImplementationOnce(() => new Promise((done) => { answer = () => done({ id: 'session-old' }); }));
+        const view = await start();
+        await advance(5_000);
+        expect(answer).toBeTypeOf('function');
+        act(() => { end(view); });
+        await act(async () => { answer(); });
+        await advance(60_000);
+        expect(view.onSessionStarted).not.toHaveBeenCalled();
+        expect(cancelMultisigSigningSession).toHaveBeenCalledExactlyOnceWith({ sessionId: 'session-old' });
+        expect(startMultisigSend).toHaveBeenCalledTimes(2);
     });
 
     it.each([

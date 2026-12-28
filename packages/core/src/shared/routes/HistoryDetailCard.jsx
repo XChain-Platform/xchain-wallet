@@ -33,6 +33,7 @@ import { recordedContractBlockLimitMessage } from '../utils/submitFailureMessage
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { useMessaging } from '../useMessaging.js';
 import { useBalancesHidden } from '../hooks/useBalancesHidden.js';
+import { useContractOutcome } from '../hooks/useContractOutcome.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useFiatRate } from '../hooks/useFiatRate.js';
@@ -146,9 +147,10 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
     // desktop only; extension popup + web SPA have no equivalent
     // multi-window primitive.
     const isPending = !entry.blockIndex;
-    const minedBlockLimitMessage = recordedContractBlockLimitMessage(entry, {
+    const contractOutcome = useContractOutcome({ entry, messaging, enabled: networkAvailable });
+    const minedMessage = recordedContractBlockLimitMessage(entry, {
         coinTicker: nativeTickerForEntry(entry),
-    });
+    }) || contractOutcome;
     const detachAvailable = shell === 'desktop'
         && isPending
         && typeof globalThis.xchainWalletWindow?.openDetached === 'function';
@@ -343,8 +345,8 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
                     onDismissFailed={onDismissFailed}
                 />
             ) : null}
-            {minedBlockLimitMessage ? (
-                <StatusMessage variant="error">{minedBlockLimitMessage}</StatusMessage>
+            {minedMessage ? (
+                <StatusMessage variant="error">{minedMessage}</StatusMessage>
             ) : null}
 
             {/* Basic details hero: concise summary at the top of the

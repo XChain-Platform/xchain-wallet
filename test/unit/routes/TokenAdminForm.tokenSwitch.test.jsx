@@ -492,6 +492,68 @@ describe('list names after a switch', () => {
     });
 });
 
+describe('another token picked while Review still works', () => {
+    const COMPOSED = {
+        action: 'ISSUE', chainId: CHAIN, psbt: 'psbt-1', encoding: 'OP_RETURN', actionString: 'ISSUE|2|FIRST',
+        decoded: { summary: 'Issue FIRST', details: [], warnings: [], valid: true },
+        rawVsize: 200, outputs: [], quote: null, tamperVerified: true,
+    };
+    const holding = (value) => {
+        let release;
+        const gate = new Promise((resolve) => { release = () => resolve(value); });
+        return { gate, release };
+    };
+
+    it('opens no confirm page for either token when it composes', async () => {
+        const { gate, release } = holding(COMPOSED);
+        const target = mount('mint-settings', pair(FIRST, SECOND), { extra: { composeForConfirm: vi.fn(() => gate) } });
+        await pick('FIRST');
+        await shows('mint-settings', FIRST);
+        type(MAX_TX, '1500');
+        await press('mint-settings');
+        expect((await composedParams(target)).TICK).toBe('FIRST');
+        await pick('SECOND');
+        await act(async () => { release(); });
+        await settle();
+        expect(screen.queryByTestId('confirm-modal')).toBeNull();
+        expect(screen.queryByRole('alert', { name: 'Form errors' })).toBeNull();
+        await shows('mint-settings', SECOND);
+        // The page works on for the token now chosen.
+        type(MAX_TX, '1700');
+        await press('mint-settings');
+        await waitFor(() => expect(target.composeForConfirm).toHaveBeenCalledTimes(2));
+        expect(target.composeForConfirm.mock.calls[1][0].actionData.params).toMatchObject({ TICK: 'SECOND', MAX_MINT: '1700' });
+    });
+
+    it.each(['full', 'watcher'])('stops when it still checks the first token, in a %s wallet', async (walletMode) => {
+        const target = mount('mint-settings', pair(FIRST, SECOND), { walletMode });
+        await pick('FIRST');
+        await shows('mint-settings', FIRST);
+        type(MAX_TX, '1500');
+        const { gate, release } = holding({ ...FIRST, mintMax: '9' });
+        const read = target.getTokenInfo.getMockImplementation();
+        target.getTokenInfo.mockImplementation((req) => (req.tick === 'FIRST' ? gate : read(req)));
+        await press('mint-settings');
+        await pick('SECOND');
+        await act(async () => { release(); });
+        await settle();
+        expect(target.composeForConfirm).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('confirm-modal')).toBeNull();
+        // The first token's refusal is not shown for the second.
+        expect(screen.queryByRole('alert', { name: 'Form errors' })).toBeNull();
+    });
+
+    it('still opens the confirm page of a token that stays', async () => {
+        const target = mount('mint-settings', pair(FIRST, SECOND), { extra: { composeForConfirm: vi.fn().mockResolvedValue(COMPOSED) } });
+        await pick('FIRST');
+        await shows('mint-settings', FIRST);
+        type(MAX_TX, '1500');
+        await press('mint-settings');
+        expect(await screen.findByTestId('confirm-modal')).toHaveTextContent('FIRST');
+        expect(target.composeForConfirm).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe('a watch-only review with nothing left to send', () => {
     const watch = (record, buildActionPsbtRequest) => mount('mint-settings', { [`${CHAIN}:FIRST`]: record }, {
         preset: true, walletMode: 'watcher', extra: { buildActionPsbtRequest },

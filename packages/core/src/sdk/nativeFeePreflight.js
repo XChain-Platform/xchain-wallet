@@ -423,7 +423,7 @@ const BATCHED_CALL_DENIED = Object.freeze({
 });
 
 /** The wallet's own refusal when the SDK will not quote a batched contract call, or null for any other error. */
-function batchedCallRefusal(err) {
+export function batchedCallRefusal(err) {
     if (err?.name !== 'SDKConfigError') return null;
     if (err.code === 'BATCH_EXECUTE_GAS_UNSAFE') return new BatchExecuteGasError();
     if (err.code !== 'BATCH_EXECUTE_GAS_UNKNOWN') return null;

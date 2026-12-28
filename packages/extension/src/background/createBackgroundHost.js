@@ -124,7 +124,7 @@ import {
     pendingSpentOutpoints,
     planCpfpChild,
 } from '@xchain-wallet/core/flows/cpfpPlan.js';
-import { dustThresholdForCoin, resolveDustThreshold } from '../../../core/src/sdk/nativeFeePreflight.js';
+import { batchedCallRefusal, dustThresholdForCoin, resolveDustThreshold } from '../../../core/src/sdk/nativeFeePreflight.js';
 import { WALLET_VERSION } from '@xchain-wallet/core/buildInfo.js';
 import { sharedListDirectory } from '@xchain-wallet/core/flows/sharedLists.js';
 import { listTickCoinSupport } from '@xchain-wallet/core/flows/listTickCoinSupport.js';
@@ -702,6 +702,19 @@ async function addressesByWallet(_req, { vault, chainRegistry }) {
     return out;
 }
 
+// Routes that record a change address before the encoder has answered.
+const CHANGE_ROTATING_ROUTES = [
+    'action.composeForConfirm',
+    'action.quoteMaxSendable',
+    'action.vote.composeForConfirm',
+    'action.bet.composeForConfirm',
+    'action.gatedPublish.composeForConfirm',
+    'action.message.composeForConfirm',
+];
+
+/** The change address each running request recorded, by its request object. */
+const recordedChange = new WeakMap();
+
 /**
  * confirm-path preamble shared by every `*.composeForConfirm` route:
  * settle where the change output pays, then collect the wallet's own
@@ -751,6 +764,7 @@ async function confirmChangeAndOwnAddresses({
                 settings: await vault.settings.get(),
             });
             if (resolved?.address) change = resolved.address;
+            if (resolved?.record) recordedChange.set(req, resolved.record);
         }
     } catch {
         // Fail open to the spending address: a privacy preference must never
@@ -4484,8 +4498,9 @@ export function createBackgroundHost(deps) {
                 sdk, action: actionData.action, params: actionData.params,
             });
             return await flows.applyNativeDustFloor(selected, resolveDustThreshold(sdk));
-        } catch {
-            return null;
+        } catch (error) {
+            // A batch the network will not price is an answer; any other failure is none.
+            return batchedCallRefusal(error)?.quote ?? null;
         } finally {
             if (previewId && feePreviews.get(previewId) === abort) feePreviews.delete(previewId);
         }
@@ -8363,12 +8378,13 @@ export function createBackgroundHost(deps) {
         });
     });
 
-    // Asked once when a multipart publish is reviewed; read-only.
+    // Asked when a multipart publish is reviewed, and again while another run holds it; read-only.
     host.register('deploy.checkParts', async (req, { vault, sdkRegistry }) => {
         const { walletId, chainId, source, codeHash, totalChunks, savedId } = req || {};
-        return flows.findUsedParts({
+        const used = await flows.findUsedParts({
             vault, sdk: sdkRegistry.get(chainId), walletId, chainId, source, codeHash, totalChunks, savedId,
         });
+        return { ...used, running: publishesRunning.has(await flows.publishRunKey(chainId, source, codeHash)) };
     });
 
     host.register('pendingDeploys.listForWallet', async (req, { vault }) => {
@@ -9026,6 +9042,27 @@ export function createBackgroundHost(deps) {
         if (!coSignEntry(id) || typeof broker.focus !== 'function') return { focused: false };
         return { focused: await broker.focus(id) };
     });
+
+    // A build that is refused gives its new change address back before the
+    // refusal is answered, so the next try or tap takes the same one. A Max
+    // question never becomes a transaction, so it always gives its own back.
+    for (const type of CHANGE_ROTATING_ROUTES) {
+        // The bet routes are absent from a build that hides betting.
+        if (!host.types().includes(type)) continue;
+        host.wrap(type, (handler) => async (req, routeDeps) => {
+            const request = { ...req };
+            let composed = false;
+            try {
+                const result = await handler(request, routeDeps);
+                composed = type !== 'action.quoteMaxSendable';
+                return result;
+            } finally {
+                const record = composed ? null : recordedChange.get(request);
+                // Whatever happens to the record, the refusal is what the caller gets.
+                if (record) await flows.forgetChangeAddress({ vault: routeDeps.vault, record }).catch(() => {});
+            }
+        });
+    }
 
     // Every software-signed action that spends coins claims them around its
     // whole route (see withSpendClaim); a send claims inside sendWithHold. The

@@ -223,6 +223,8 @@ const messages = {
     "screen.DeployContractForm.publishedBeforeNotChecked": "钱包无法检查此代码是否已从此地址发布过。",
     "screen.DeployContractForm.feeRange": "总计约 {total} {ticker}，绝不超过 {limit} {ticker}",
     "screen.DeployContractForm.feeRangePlusGas": "总计约 {total} {ticker}，绝不超过 {limit} {ticker}，另加启动代码所用的 Gas",
+    "screen.DeployContractForm.feeRangeLeft": "尚未发送的交易约 {total} {ticker}，绝不超过 {limit} {ticker}，不含已支付的交易",
+    "screen.DeployContractForm.feeRangeLeftPlusGas": "尚未发送的交易约 {total} {ticker}，绝不超过 {limit} {ticker}，不含已支付的交易，另加启动代码所用的 Gas",
     "screen.DestroyForm.amountMustBeAPositiveNumber": "数量必须是正数。",
     "screen.DestroyForm.destroy": "销毁",
     "screen.DestroyForm.destroyed": "已销毁",

@@ -54,6 +54,7 @@ function FeesCardContent({
     nativeFeeProps = null,
     nativeSwitch,
     fiat = null,
+    unpricedText = '',
 }) {
     const selectorProps = feeSelector?.props || {};
     const toggleProps = children?.props || {};
@@ -98,7 +99,8 @@ function FeesCardContent({
         fiatText: totalFiat,
     });
     const pendingText = t('flows.feesCard.calculating');
-    const reviewText = t('flows.feesCard.pricedAtReview');
+    // The review itself passes its own words: there is no later review to price at.
+    const reviewText = unpricedText || t('flows.feesCard.pricedAtReview');
     const unresolvedText = quoteUnavailable ? reviewText : pendingText;
     // Data state, not a toggle: the safety text shows only for an unverified fee.
     const showUnverifiedHint = Boolean(effectiveNativeFeeProps?.unverified && payInNative);

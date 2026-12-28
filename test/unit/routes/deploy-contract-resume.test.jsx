@@ -58,6 +58,7 @@ const TOTAL = Object.freeze({
     limitXchainFee: '1.65',
     multipartFee: true,
     transactionCount: 3,
+    payloadBytes: [7881, 1200, 82],
 });
 
 async function priced(utils) {
@@ -510,7 +511,8 @@ describe('DeployContractForm review of a chunked publish', () => {
         expect(utils.getByRole('heading', { name: 'Confirm' })).toBeInTheDocument();
         expect(utils.getByText('Transactions').nextSibling)
             .toHaveTextContent('2 chunks and 1 assembling transaction');
-        expect(utils.getByTestId('confirm-fee-network')).toHaveTextContent('0.000045 BTC');
+        await priced(utils);
+        expect(utils.getByTestId('confirm-fee-network')).toHaveTextContent('0.00091452 BTC');
         expect(utils.queryByTestId('confirm-total-main')).toBeNull();
     });
 

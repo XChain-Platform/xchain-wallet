@@ -223,6 +223,8 @@ const messages = {
     "screen.DeployContractForm.publishedBeforeNotChecked": "A carteira não conseguiu verificar se este código já foi publicado a partir deste endereço.",
     "screen.DeployContractForm.feeRange": "Cerca de {total} {ticker} no total, nunca mais que {limit} {ticker}",
     "screen.DeployContractForm.feeRangePlusGas": "Cerca de {total} {ticker} no total, nunca mais que {limit} {ticker}, mais o gas que o código de inicialização usar",
+    "screen.DeployContractForm.feeRangeLeft": "Cerca de {total} {ticker} pelas transações que ainda faltam enviar, nunca mais que {limit} {ticker}, além das já pagas",
+    "screen.DeployContractForm.feeRangeLeftPlusGas": "Cerca de {total} {ticker} pelas transações que ainda faltam enviar, nunca mais que {limit} {ticker}, além das já pagas, mais o gas que o código de inicialização usar",
     "screen.DestroyForm.amountMustBeAPositiveNumber": "A quantidade precisa ser um número positivo.",
     "screen.DestroyForm.destroy": "destruir",
     "screen.DestroyForm.destroyed": "Destruído",

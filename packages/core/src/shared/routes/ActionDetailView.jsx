@@ -33,6 +33,7 @@ import { useMessaging } from '../useMessaging.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { useBalancesHidden } from '../hooks/useBalancesHidden.js';
 import { useToast } from '../components/ToastHost.jsx';
+import { contractActionOutcome } from '../hooks/useContractOutcome.js';
 import { TickerIcon } from '../components/TickerIcon.jsx';
 import { actionIconForAction } from '../components/ActivityRow.jsx';
 import { activityRowTick } from '../utils/activityAmount.js';
@@ -95,7 +96,8 @@ const STOPPED_STEP_LABEL = Object.freeze({
  * The four steps the Action detail bar shows (Signed, Broadcast, Confirmed,
  * Processed), read from the same stage verdicts the full timeline draws.
  * Each step is `done`, `current`, `todo`, or, where the send stopped,
- * `warn` (replaced, dropped, not seen) or `error` (the wallet's own failure).
+ * `warn` (replaced, dropped, not seen, a contract action that did not run) or
+ * `error` (the wallet's own failure, a contract action that failed).
  *
  * @param {any} entry
  * @param {{ chainTip?: number, indexerWatermark?: number, nowMs?: number }} [options]
@@ -123,6 +125,13 @@ export function actionStatusSteps(entry, options = {}) {
     } else if (!confirmed && pendingState && STOPPED_STEP_LABEL[pendingState]) {
         stopAt = 2;
         stopLabel = STOPPED_STEP_LABEL[pendingState]();
+    }
+    const outcome = contractActionOutcome(entry);
+    if (outcome) {
+        stopAt = steps.length - 1;
+        steps[stopAt].done = false;
+        stopState = outcome === 'failed' ? 'error' : 'warn';
+        stopLabel = outcome === 'failed' ? t('history.status.failed') : t('actionDetail.step.notRun');
     }
     const current = stopAt >= 0 ? stopAt : steps.findIndex((s) => !s.done);
     return {
@@ -306,7 +315,7 @@ export function ActionDetailView(props) {
 
 function ActionDetailBody({
     entry, walletId, variant, title, onBack, backLabel, networkAvailable, verdict = null,
-    chainTip, indexerWatermark, onDismissFailed, onOpenDispenser, embedded = false,
+    chainTip, indexerWatermark, onDismissFailed, onOpenDispenser, embedded = false, contractOutcome = '',
 }) {
     const { messaging, shell } = useMessaging();
     const { settings } = useSettings();
@@ -344,9 +353,9 @@ function ActionDetailBody({
     const failure = meta?.failed === true && !confirmed ? failedReasonOf(meta?.error) : null;
     const explorerLinks = explorerLinksFor(entry, settings);
     const receipt = transactionReceiptText(entry, { settings, balancesHidden });
-    const minedBlockLimitMessage = recordedContractBlockLimitMessage(entry, {
+    const minedMessage = recordedContractBlockLimitMessage(entry, {
         coinTicker: nativeTickerForEntry(entry),
-    });
+    }) || contractOutcome;
 
     // Offer each fee-bump action only while the send is pending and its matching method is available.
     const speedUpOffered = rbf.canSpeedUp && !confirmed && !failure;
@@ -683,8 +692,8 @@ function ActionDetailBody({
                     </section>
 
                     <ActionStatusBar entry={entry} chainTip={chainTip} indexerWatermark={indexerWatermark} />
-                    {minedBlockLimitMessage ? (
-                        <StatusMessage variant="error">{minedBlockLimitMessage}</StatusMessage>
+                    {minedMessage ? (
+                        <StatusMessage variant="error">{minedMessage}</StatusMessage>
                     ) : null}
                     {/* A proof that FAILED is a warning the user has to see;
                         a passing one is a fact, and waits under Details. */}

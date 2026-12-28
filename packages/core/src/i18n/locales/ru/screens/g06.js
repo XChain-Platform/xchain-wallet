@@ -223,6 +223,8 @@ const messages = {
     "screen.DeployContractForm.publishedBeforeNotChecked": "Кошельку не удалось проверить, был ли этот код уже опубликован с этого адреса.",
     "screen.DeployContractForm.feeRange": "Всего около {total} {ticker}, но не более {limit} {ticker}",
     "screen.DeployContractForm.feeRangePlusGas": "Всего около {total} {ticker}, но не более {limit} {ticker}, плюс газ, который израсходует код запуска",
+    "screen.DeployContractForm.feeRangeLeft": "Около {total} {ticker} за ещё не отправленные транзакции, но не более {limit} {ticker}, сверх уже оплаченных",
+    "screen.DeployContractForm.feeRangeLeftPlusGas": "Около {total} {ticker} за ещё не отправленные транзакции, но не более {limit} {ticker}, сверх уже оплаченных, плюс газ, который израсходует код запуска",
     "screen.DestroyForm.amountMustBeAPositiveNumber": "Количество должно быть положительным числом.",
     "screen.DestroyForm.destroy": "уничтожить",
     "screen.DestroyForm.destroyed": "Уничтожено",

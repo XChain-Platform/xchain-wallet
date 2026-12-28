@@ -35,7 +35,7 @@ import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
 import { createPendingDeploy } from '../../../packages/core/src/schemas/pendingDeploy.js';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { DeployContractForm } from '../../../packages/core/src/shared/routes/DeployContractForm.jsx';
-import { FROM, GAS_LIMIT, publishBench, withoutCoinPrice } from '../../helpers/deployPublishBench.js';
+import { FROM, GAS_LIMIT, publishBench, scaled, withoutCoinPrice } from '../../helpers/deployPublishBench.js';
 
 const FORM_FROM = { ...FROM, id: 'a1', source: 'hd' };
 const SECOND = { ...FROM, id: 'a2', address: 'addr-2', source: 'hd' };
@@ -581,13 +581,18 @@ describe('one saved publish', () => {
         await refused(page, RUNNING);
         expect(page.getByTestId('confirm-refusal').textContent).toBe(RUNNING);
 
+        // Asked again while it runs, the page says the same and starts nothing.
+        await approve(page);
+        expect(page.getByTestId('confirm-refusal').textContent).toBe(RUNNING);
+        expect(bench.requests).toHaveLength(2);
+
         release.finish();
         await waitFor(() => expect(records(bench)[0].stage).toBe('done'), { timeout: 3000 });
-        // This review is over; the next one shows what is left.
+        // The next tap asks, the one after it finishes the saved publish.
         await approve(page);
+        await waitFor(() => expect(page.queryByTestId('confirm-refusal')).toBeNull());
         expect(bench.requests).toHaveLength(2);
-        await click(page, 'Reject');
-        await review(page);
+        await settle();
         await approve(page);
         await published(page);
         expect(legs(bench)).toEqual([0, 1, 2, 3, 'final']);
@@ -596,6 +601,7 @@ describe('one saved publish', () => {
 
     it('is not started a second time as a new publish while it runs', async () => {
         const bench = litecoin();
+        bench.final = (index) => ({ status: 'valid', assembly_status: 'valid', deployed_contract_index: index, block_index: AFTER });
         const release = await held(bench);
         const page = openPage(bench);
         await fill(page, bench.code);
@@ -607,9 +613,63 @@ describe('one saved publish', () => {
         await waitFor(() => expect(records(bench)[0].stage).toBe('done'), { timeout: 3000 });
         await approve(page);
         expect(bench.requests).toHaveLength(2);
-        expect(page.getByTestId('confirm-refusal')).toHaveTextContent(RUNNING);
+        await refused(page, ONCE);
         expect(records(bench)).toHaveLength(1);
         expect(legs(bench)).toEqual([0, 1, 2, 3, 'final']);
+    });
+
+    it('is finished from a review it was running behind, with no part sent twice', async () => {
+        const bench = litecoin();
+        const release = await held(bench);
+        const page = await resume(bench);
+        await refused(page, RUNNING);
+        release.fail();
+        await settle();
+        sign(bench);
+        await approve(page);
+        await waitFor(() => expect(page.queryByTestId('confirm-refusal')).toBeNull());
+        await priced(page);
+        await approve(page);
+        await published(page);
+        expect(legs(bench)).toEqual([0, 1, 2, 3, 'final']);
+        expect(records(bench)).toHaveLength(1);
+    });
+
+    it('is offered on the form when another review started it and it stopped', async () => {
+        const bench = litecoin();
+        const release = await held(bench);
+        const page = openPage(bench);
+        await fill(page, bench.code);
+        await review(page);
+        await priced(page);
+        await approve(page);
+        await refused(page, RUNNING);
+        release.fail();
+        await settle();
+        sign(bench);
+        await approve(page);
+        await waitFor(() => expect(page.getByRole('button', { name: 'Resume Publishing' })).toBeInTheDocument());
+        expect(page.queryByTestId('confirm-modal')).toBeNull();
+        expect(bench.requests).toHaveLength(2);
+        expect(legs(bench)).toEqual([0]);
+        expect(records(bench)).toHaveLength(1);
+    });
+
+    it('stays refused while the wallet cannot say whether it still runs', async () => {
+        const bench = litecoin();
+        const release = await held(bench);
+        const page = openPage(bench, { checkDeployParts: async () => { throw new Error('locked'); } });
+        await fill(page, bench.code);
+        await review(page);
+        await priced(page);
+        await approve(page);
+        await refused(page, RUNNING);
+        release.fail();
+        await settle();
+        await approve(page);
+        expect(page.getByTestId('confirm-refusal')).toHaveTextContent(RUNNING);
+        expect(bench.requests).toHaveLength(2);
+        expect(legs(bench)).toEqual([0]);
     });
 
     it('can be resumed after its run failed', async () => {
@@ -1028,6 +1088,77 @@ describe('the review of a multipart publish', () => {
             expect(value.className).not.toMatch(/oneLine/);
             expect(value.previousElementSibling.className).not.toMatch(/oneLine/);
         }
+    });
+});
+
+describe('the network fee of a multipart publish', () => {
+    // What the commit and spend transactions of these five parts pay, built and signed at the Normal rate.
+    it.each([
+        ['BTC', 'BTC', 266322, 274728], ['LTC', 'LTC', 74319, 74336], ['DOGE', 'DOGE', 93370000, 100976000],
+    ])('covers both transactions of every part on %s', async (coin, ticker, paid, shown) => {
+        const bench = litecoin({ coin });
+        const page = openPage(bench);
+        await fill(page, bench.code);
+        await review(page);
+        await priced(page);
+        const text = page.getByTestId('confirm-fee-network').textContent;
+        expect(text).toBe(`${Number((shown / 1e8).toFixed(8))} ${ticker}`);
+        expect(Math.round(parseFloat(text) * 1e8)).toBeGreaterThanOrEqual(paid);
+    });
+
+    it('names no amount when the sizes are not known', async () => {
+        const bench = litecoin();
+        const page = openPage(bench, {
+            quoteProtocolFee: async (req) => {
+                const { payloadBytes: _sizes, ...quote } = await bench.ask('action.quoteProtocolFee', req);
+                return quote;
+            },
+        });
+        await fill(page, bench.code);
+        await review(page);
+        await priced(page);
+        expect(page.getByTestId('confirm-modal')).not.toHaveTextContent('0.0000125');
+        expect(page.queryByTestId('confirm-fee-network')?.textContent || '').not.toMatch(/\d/);
+    });
+});
+
+describe('a publish that stopped at its limit', () => {
+    it.each([['is unlocked', true], ['asks for the password', false]])('names what is left to pay, and says why once, when the wallet %s', async (_name, ready) => {
+        const bench = litecoin();
+        const page = openPage(bench, { signerReady: async () => ({ ready }) });
+        await fill(page, bench.code);
+        await review(page);
+        await priced(page);
+        expect(page.getByTestId('confirm-fee-protocol')).toHaveTextContent(/^About [\d.]+ LTC in all, never more than [\d.]+ LTC, not refunded if rejected$/);
+        const before = parseFloat(page.getByTestId('confirm-fee-network').textContent);
+        if (!ready) fireEvent.change(page.getByLabelText('Password'), { target: { value: 'pw' } });
+        sign(bench, (leg) => { if (leg === 2) bench.change = (quote) => scaled(quote, 1.6); });
+        await approve(page);
+        await stoppedWith(page, 'The protocol fee is now higher than you approved, so the wallet stopped before paying more.');
+        await waitFor(() => expect(page.getByTestId('confirm-fee-protocol')).toHaveTextContent(
+            /^About [\d.]+ LTC for the transactions still to send, never more than [\d.]+ LTC, on top of those already paid, not refunded if rejected$/), { timeout: 3000 });
+        expect(page.getByTestId('confirm-modal').textContent.split('The protocol fee is now higher').length - 1).toBe(1);
+        expect(page.getByTestId('confirm-error')).toHaveTextContent('4 of 5 transactions have already been sent');
+        expect(parseFloat(page.getByTestId('confirm-fee-network').textContent)).toBeLessThan(before);
+    });
+
+    it('says so for a saved publish that is resumed, and marks a wrong password on its field', async () => {
+        const bench = litecoin();
+        bench.sent.set('tx900', 0);
+        save(bench, { chunks: bench.plan.parts.map((_, index) => ({ index, txid: index ? null : 'tx900', actionIndex: index ? null : '900' })) });
+        const page = openPage(bench, {
+            signerReady: async () => ({ ready: false }),
+            deployChunked: () => Promise.reject(Object.assign(new Error('bad'), { name: 'InvalidPasswordError' })),
+        });
+        await waitFor(() => expect(page.getByRole('button', { name: 'Resume Publishing' })).toBeInTheDocument());
+        await click(page, 'Resume Publishing');
+        await review(page);
+        await priced(page);
+        expect(page.getByTestId('confirm-fee-protocol')).toHaveTextContent('for the transactions still to send');
+        fireEvent.change(page.getByLabelText('Password'), { target: { value: 'no' } });
+        await approve(page);
+        await waitFor(() => expect(page.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true'));
+        expect(page.getByLabelText('Password')).toHaveAccessibleDescription(/Incorrect password\./);
     });
 });
 

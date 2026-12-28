@@ -82,6 +82,31 @@ describe('waitForTrackerReady', () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
+    it('asks a last time at the limit, also when the timer fires a little late', async () => {
+        const request = vi.fn(async () => { throw coinReadRefusal(NOT_READY); });
+        const startedAt = Date.now();
+        let lastAskedAt;
+        const ended = waitForTrackerReady(() => { lastAskedAt = Date.now(); return request(); }).catch((error) => error);
+        await vi.advanceTimersByTimeAsync(41_000);
+        vi.setSystemTime(Date.now() + 500);
+        await vi.advanceTimersByTimeAsync(10_000);
+        await ended;
+        expect(request).toHaveBeenCalledTimes(7);
+        expect(lastAskedAt - startedAt).toBe(TRACKER_READY_TIMEOUT_MS + 500);
+    });
+
+    it('builds nothing when the device wakes after the limit', async () => {
+        const refusal = coinReadRefusal(NOT_READY);
+        const request = vi.fn(async () => 'built').mockRejectedValueOnce(refusal);
+        const ended = waitForTrackerReady(request).catch((error) => error);
+        await vi.advanceTimersByTimeAsync(1_000);
+        vi.setSystemTime(Date.now() + 3_600_000);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(await ended).toBe(refusal);
+        expect(request).toHaveBeenCalledOnce();
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
     it.each([
         ['missing blocks', coinReadRefusal(LAGGING)],
         ['no coins', Object.assign(new Error('no utxos'), { code: 'NO_UTXOS' })],

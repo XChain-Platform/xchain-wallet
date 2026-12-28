@@ -223,6 +223,8 @@ const messages = {
     "screen.DeployContractForm.publishedBeforeNotChecked": "تعذّر على المحفظة التحقق مما إذا كان هذا الرمز قد نُشر من هذا العنوان من قبل.",
     "screen.DeployContractForm.feeRange": "حوالي {total} {ticker} إجمالًا، ولا تزيد أبدًا على {limit} {ticker}",
     "screen.DeployContractForm.feeRangePlusGas": "حوالي {total} {ticker} إجمالًا، ولا تزيد أبدًا على {limit} {ticker}، إضافة إلى الغاز الذي يستخدمه رمز بدء التشغيل",
+    "screen.DeployContractForm.feeRangeLeft": "حوالي {total} {ticker} للمعاملات التي لم تُرسل بعد، ولا تزيد أبدًا على {limit} {ticker}، إضافة إلى ما دُفع بالفعل",
+    "screen.DeployContractForm.feeRangeLeftPlusGas": "حوالي {total} {ticker} للمعاملات التي لم تُرسل بعد، ولا تزيد أبدًا على {limit} {ticker}، إضافة إلى ما دُفع بالفعل وإلى الغاز الذي يستخدمه رمز بدء التشغيل",
     "screen.DestroyForm.amountMustBeAPositiveNumber": "يجب أن يكون المبلغ عددًا موجبًا.",
     "screen.DestroyForm.destroy": "إتلاف",
     "screen.DestroyForm.destroyed": "تم الإتلاف",

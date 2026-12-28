@@ -27,6 +27,9 @@ vi.mock('../../../packages/core/src/flows/composeActionForConfirm.js', async (or
 import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { DeployContractForm } from '../../../packages/core/src/shared/routes/DeployContractForm.jsx';
+import { checkActivityFirst } from '../../../packages/core/src/shared/alertCopy.js';
+import { ActionDetail } from '../../../packages/core/src/shared/routes/ActionDetail.jsx';
+import { normalizeHistoryRow } from '../../../packages/core/src/shared/utils/historyRow.js';
 import { isConfirmActive } from '../../../packages/core/src/shared/hooks/useConfirmAction.js';
 import { FROM, GAS_LIMIT, publishBench, scaled } from '../../helpers/deployPublishBench.js';
 import { coinReadRefusal } from '../../helpers/trackerRefusals.js';
@@ -230,6 +233,9 @@ describe('a publish in parts that is refused on the way', () => {
             expect(bench.requests).toHaveLength(1);
             expect(bench.paid.map(([leg]) => leg)).toEqual([0, 1]);
             expect(page.getByTestId('confirm-error')).not.toHaveTextContent(NOTHING_SENT);
+            const shown = page.getByTestId('confirm-modal').textContent;
+            expect(shown.split(checkActivityFirst()).length - 1).toBe(1);
+            expect(shown).not.toMatch(CATCHING_UP);
 
             sign();
             await priced();
@@ -242,4 +248,101 @@ describe('a publish in parts that is refused on the way', () => {
             }
         },
     );
+});
+
+describe('a publish in parts whose first part is refused', () => {
+    it('says once that the service is behind and that nothing was sent, then sends each part once', async () => {
+        const bench = waitingBench('startupParts');
+        const sign = (stop) => submitAction.mockImplementation(bench.submitter(() => seen.quote, stop));
+        const page = openPage(bench);
+        const priced = () => waitFor(() => expect(page.getByTestId('confirm-fee-protocol')).toHaveTextContent(/^About [\d.]+ LTC in all/));
+        await publish(page, bench.code);
+        await reviewed(page);
+        await priced();
+        sign(refuse);
+        await click(page, /^Approve/);
+        await waitFor(() => expect(page.getByTestId('confirm-error')).toHaveTextContent(CATCHING_UP));
+        await settle(200);
+        const shown = page.getByTestId('confirm-modal').textContent;
+        expect(shown.match(new RegExp(CATCHING_UP, 'g'))).toHaveLength(1);
+        expect(shown.match(new RegExp(NOTHING_SENT, 'g'))).toHaveLength(1);
+        expect(shown).not.toContain(checkActivityFirst());
+        expect(bench.paid).toBeUndefined();
+
+        sign();
+        await priced();
+        await click(page, /^Approve/);
+        await waitFor(() => expect(page.container).toHaveTextContent('Contract published.'));
+        expect(bench.paid.map(([leg]) => leg)).toEqual([0, 1, 2, 3, 'final']);
+    });
+});
+
+describe('a publish that waited and then stops at its limit', () => {
+    it('names the limit once, prices what is left, and sends no part twice', async () => {
+        const bench = waitingBench('startupParts');
+        const sign = (stop) => submitAction.mockImplementation(bench.submitter(() => seen.quote, stop));
+        const page = openPage(bench);
+        const fee = () => page.getByTestId('confirm-fee-protocol');
+        const stop = () => page.getByTestId('confirm-error');
+        await publish(page, bench.code);
+        await reviewed(page);
+        await waitFor(() => expect(fee()).toHaveTextContent(/^About [\d.]+ LTC in all/));
+
+        sign((leg) => { if (leg === 2) refuse(); });
+        await click(page, /^Approve/);
+        await waitFor(() => expect(stop()).toHaveTextContent('2 of 5 transactions have already been sent'));
+        await waitFor(() => expect(fee()).toHaveTextContent(/^About [\d.]+ LTC for the transactions still to send/));
+
+        sign((leg) => { if (leg === 3) bench.change = (quote) => scaled(quote, 1.6); });
+        await click(page, /^Approve/);
+        await waitFor(() => expect(stop()).toHaveTextContent('The protocol fee is now higher than you approved'));
+        await settle(200);
+        const shown = page.getByTestId('confirm-modal').textContent;
+        expect(shown.split('The protocol fee is now higher').length - 1).toBe(1);
+        expect(shown).not.toMatch(CATCHING_UP);
+        expect(shown).not.toMatch(NOTHING_SENT);
+        expect(stop()).toHaveTextContent('4 of 5 transactions have already been sent');
+        expect(fee()).toHaveTextContent(/^About [\d.]+ LTC for the transactions still to send/);
+        expect(bench.paid.map(([leg]) => leg)).toEqual([0, 1, 2, 3]);
+
+        sign();
+        await click(page, /^Approve/);
+        await waitFor(() => expect(page.container).toHaveTextContent('Contract published.'));
+        expect(bench.paid.map(([leg]) => leg)).toEqual([0, 1, 2, 3, 'final']);
+        expect(bench.requests).toHaveLength(3);
+    });
+});
+
+describe('a publish that waited, opened in History', () => {
+    it.each([
+        ['reverted', 'error', 'This contract action failed. Reason: Closed'],
+        ['invalid: BLOCK_LIMIT', 'warn', 'The network fee, and the contract fee you paid in LTC, are already spent.'],
+        ['valid', 'done', null],
+    ])('shows how %s ended, from the block and not from the wait', async (status, state, words) => {
+        const bench = waitingBench('startupOne', [refuse]);
+        const page = openPage(bench);
+        await publish(page, bench.code);
+        await reviewed(page);
+        await settle();
+        await click(page, /^Approve/);
+        await waitFor(() => expect(page.container).toHaveTextContent('Contract published.'));
+        expect(bench.asks).toBe(2);
+        const { txid } = await bench.signed.mock.results[0].value;
+        cleanup();
+        const entry = normalizeHistoryRow({
+            action_index: 12, action: 'DEPLOY', action_format: 0, block_index: 100, tx_hash: txid, status,
+        }, { chainId: bench.chainId, address: FORM_FROM.address });
+        const target = { getActionByIndex: async () => ({ data: { error_message: 'Closed' } }), getSettings: async () => ({}) };
+        const history = render(
+            <MessagingProvider shell="web" messaging={new Proxy(target, { get: (object, name) => object[name] || (async () => []) })}>
+                <ActionDetail entry={entry} walletId="w" onBack={() => {}} />
+            </MessagingProvider>,
+        );
+        await settle();
+        const steps = history.getByRole('list', { name: 'Transaction Status' }).querySelectorAll('li');
+        expect([...steps].map((step) => step.dataset.state)).toEqual(['done', 'done', 'done', state]);
+        if (words) expect(history.container).toHaveTextContent(words);
+        else expect(history.container).not.toHaveTextContent('This contract action');
+        expect(history.container).not.toHaveTextContent(CATCHING_UP);
+    });
 });

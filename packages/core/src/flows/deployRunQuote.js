@@ -15,6 +15,7 @@ import {
     assembleParams, chunkCarrierParams, chunksNotSentAgain, planChunkedDeploy, savedPublishIsDone, wholeDeployParams,
 } from './deployChunked.js';
 import { deployRunsStartup } from './contractStartup.js';
+import { compiledPayloadByteLen } from './envelopeSelection.js';
 import {
     applyNativeDustFloor, deployLastPartQuote, deployLoadLimitIsActive, deployRefusalKind,
     readWholeDeployQuote, settledFeeQuote, sumDeployFeeQuotes,
@@ -37,6 +38,17 @@ async function readTogether(reads, signal) {
     };
     await Promise.all(Array.from({ length: Math.min(QUOTES_AT_ONCE, reads.length) }, worker));
     return results;
+}
+
+/** The bytes each part puts on chain, or undefined when one can't be built here. */
+function partPayloadBytes(sdk, legs) {
+    try {
+        return legs.map((params) => compiledPayloadByteLen(
+            sdk.actions.createAction({ action: 'DEPLOY', params }).actionString, null,
+        ));
+    } catch {
+        return undefined;
+    }
 }
 
 /** The total of a saved publish whose contract exists: nothing is left to send. */
@@ -101,12 +113,13 @@ export async function quoteDeployPublish({
     const price = (actionParams) => settled(() => sdk.quoteNativeFee(
         { action: 'DEPLOY', params: actionParams }, { source, signal },
     ), SDK_QUOTE_CALLS);
+    const carrierParams = plan.parts.flatMap((part, index) => (sent.has(index) ? [] : [chunkCarrierParams({
+        codeHash: plan.codeHash, index, totalChunks: plan.totalChunks, part,
+    })]));
     const [whole, final, ...carriers] = await readTogether([
         settled(() => readWholeDeployQuote(sdk, wholeDeployParams(params.CODE, assemble), source)),
         price(assemble),
-        ...plan.parts.flatMap((part, index) => (sent.has(index) ? [] : [price(chunkCarrierParams({
-            codeHash: plan.codeHash, index, totalChunks: plan.totalChunks, part,
-        }))])),
+        ...carrierParams.map((legParams) => price(legParams)),
     ], signal);
     if (signal?.aborted) return null;
 
@@ -114,10 +127,12 @@ export async function quoteDeployPublish({
         sdk, params: { CONSTRUCTOR_PARAMS: assemble.CONSTRUCTOR_PARAMS }, sourceCode: params.CODE,
     });
     const dust = resolveDustThreshold(sdk);
-    const total = sumDeployFeeQuotes(
+    const sum = sumDeployFeeQuotes(
         [deployLastPartQuote({ whole, final, fundConstructor }), ...carriers]
             .map((quote) => applyNativeDustFloor(quote, dust)),
     );
+    const total = sum?.multipartFee
+        ? { ...sum, payloadBytes: partPayloadBytes(sdk, [...carrierParams, assemble]) } : sum;
     if (deployRefusalKind(total) === 'contract-refused'
         && !await deployLoadLimitIsActive(sdk, {
             gasLimit: assemble.GAS_LIMIT, source, signal, retryMs, payFeeInNativeCoin,

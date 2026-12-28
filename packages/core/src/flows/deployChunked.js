@@ -486,6 +486,11 @@ export async function chunksNotSentAgain({ sdkRegistry, chainId, record }) {
 /** Publishes running now, for callers that keep no set of their own. */
 const PUBLISHES_RUNNING = new Set();
 
+/** One address publishes one source once at a time; this names that publish in the `running` set. */
+export function publishRunKey(chainId, address, codeHash) {
+    return JSON.stringify([chainId, address, codeHash]);
+}
+
 /**
  * Run (or resume) a chunked deploy end to end.
  *
@@ -588,7 +593,7 @@ export async function deployChunkedRun(opts) {
     // Taken before anything is awaited and held in memory only, so every end of
     // the run and every restart of the wallet gives it back.
     const running = opts.running || PUBLISHES_RUNNING;
-    const publishKey = JSON.stringify([opts.chainId, source.address, plan.codeHash]);
+    const publishKey = publishRunKey(opts.chainId, source.address, plan.codeHash);
     if (running.has(publishKey)) throw new DeployStoppedError('already-running');
     running.add(publishKey);
     try {

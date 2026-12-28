@@ -5,6 +5,7 @@ const messages = {
     'send.demo.createRealWallet': '本物のウォレットを作成',
     'send.empty.title': 'まだ送信できるものがありません',
     'send.max.coinsHeld': 'このアドレスのコインはすべて、このウォレットからのまだ送信されていない別の送信に確保されているため、「最大」では支払いを作成できません。',
+    'send.max.estimate': 'この金額は、ネットワーク手数料を差し引いて送信できる額の見積もりです。',
     'send.max.uneconomicalInputs': 'これらのコインはネットワーク手数料が支払いに加わる額以上にかかるため、「最大」では{amount} {ticker}がこのアドレスに残ります。',
     'send.empty.body': '支払いを作成する前に、このネットワークでコインまたはトークンを受け取ってください。',
     'send.backToEdit': '支払いを編集',

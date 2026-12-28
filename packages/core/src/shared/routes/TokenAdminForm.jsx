@@ -1218,6 +1218,8 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         // The gates and prefilled values above came from the record read when
         // the form opened; a lock, transfer or settings edit since then makes
         // them stale. Mint settings also bounds a mint-now amount by supply.
+        // Another token picked while they are read ends this review.
+        const moved = () => liveFormKeyRef.current !== formKey;
         reviewInFlightRef.current = true;
         try {
             // The holder read that disables the callback fields can fail or
@@ -1226,6 +1228,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             // Review reads it again and refuses when it is unread.
             if (mode === 'callback-settings') {
                 const distributionError = await callbackDistributionError();
+                if (moved()) return;
                 if (distributionError) {
                     form.fail(distributionError);
                     return;
@@ -1234,9 +1237,11 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             const watched = mode === 'mint-settings' && mintSupply
                 ? [...TOKEN_RECORD_GATE_KEYS, 'totalSupply']
                 : TOKEN_RECORD_GATE_KEYS;
-            if (await tokenRecordChangedSince({
+            const changed = await tokenRecordChangedSince({
                 messaging, chainId, tick: ticker.trim(), current: currentAssetInfo, keys: watched,
-            })) {
+            });
+            if (moved()) return;
+            if (changed) {
                 form.fail(tokenRecordChangedMessage(ticker.trim()));
                 return;
             }
@@ -1263,9 +1268,10 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
     // host-side and confirms it on the shared confirm page, hardware
     // included. Watcher mode still branches: it encodes, it
     // never signs.
-    const actionConfirm = useActionConfirmFlow({
-        messaging, walletId, formKey: JSON.stringify([chainId, fromAddress?.id, actionParams]),
-    });
+    const formKey = JSON.stringify([chainId, fromAddress?.id, actionParams, feePick, nativeFee.flag]);
+    const liveFormKeyRef = useRef(formKey);
+    liveFormKeyRef.current = formKey;
+    const actionConfirm = useActionConfirmFlow({ messaging, walletId, formKey });
     const singleEncode = !isWatcherMode;
     // The confirm page's password field writes `password` state; the approve
     // callback reads the ref so it sees the latest keystrokes.

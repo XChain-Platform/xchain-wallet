@@ -211,15 +211,39 @@ export function disarmAdvanced() {
     }
 }
 
+let pinnedChoices = null;
+
 /**
- * The armed form's transaction went out: its chosen coins are spent, so its
- * choices return to Default for the next one (the section keeps its place).
+ * Keep the armed form's choices as they are now. A request built inside
+ * `read` takes these, however often it is built again and whatever is
+ * pressed or changed on the page in between.
+ *
+ * @returns {{ formKey: string | null, read: <T>(build: () => T) => T }}
  */
-export function clearArmedChoices() {
-    if (!armedFormKey) return;
+export function pinArmedChoices() {
+    const kept = { formKey: armedFormKey, entries: new Map(entries) };
+    return {
+        formKey: kept.formKey,
+        read(build) {
+            const outer = pinnedChoices;
+            pinnedChoices = kept;
+            // Only while `build` runs: a request reads its choices before it waits.
+            try { return build(); } finally { pinnedChoices = outer; }
+        },
+    };
+}
+
+/**
+ * The form's transaction went out: its chosen coins are spent, so its
+ * choices return to Default for the next one (the section keeps its place).
+ *
+ * @param {string | null} [formKey]  the form that submitted; the armed one when left out
+ */
+export function clearArmedChoices(formKey = armedFormKey) {
+    if (!formKey) return;
     let changed = false;
     for (const [key, entry] of entries) {
-        if (entry.formKey !== armedFormKey) continue;
+        if (entry.formKey !== formKey) continue;
         entries.set(key, {
             ...entry, rbf: null, coinControl: false, selectedKeys: [], change: '', encoding: '',
         });
@@ -296,13 +320,14 @@ function optionsOrNull(entry) {
  * @returns {{ rbf?: boolean, utxos?: any[], change?: string } | null}
  */
 export function armedAdvancedOptions({ chainId, address }) {
-    if (!armedFormKey || !chainId) return null;
+    const { formKey, entries: choices } = pinnedChoices ?? { formKey: armedFormKey, entries };
+    if (!formKey || !chainId) return null;
     // The entry for this exact source address wins. An entry with no address
     // (a form whose From names none, or the render before it loaded) is used
     // only when there is no exact one, so it can never shadow the real choices.
     let fallback = null;
-    for (const entry of entries.values()) {
-        if (entry.formKey !== armedFormKey || entry.chainId !== chainId) continue;
+    for (const entry of choices.values()) {
+        if (entry.formKey !== formKey || entry.chainId !== chainId) continue;
         if (address && entry.address === address) return optionsOrNull(entry);
         if (!entry.address && !fallback) fallback = entry;
         if (!address && entry.address && !fallback) fallback = entry;

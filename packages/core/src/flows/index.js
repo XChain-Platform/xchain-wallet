@@ -348,6 +348,7 @@ export {
     assembleParams,
     verifyRecordedChunks,
     deployChunkedRun,
+    publishRunKey,
     listPendingDeploysForWallet,
     clearPendingDeploy,
 } from './deployChunked.js';
@@ -541,6 +542,7 @@ export { dispenserAddress } from './dispenserAddress.js';
 // Settings > Privacy "fresh change address for every send".
 export {
     resolveChangeAddress,
+    forgetChangeAddress,
     deriveChangeAddress,
     changeRotationEnabled,
     nextChangeIndex,

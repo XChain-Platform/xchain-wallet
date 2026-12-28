@@ -150,6 +150,11 @@ export function MultisigSendForm({
                 () => messaging.startMultisigSend(request),
                 { signal: waiting.signal },
             );
+            if (waiting.signal.aborted) {
+                // Edited or left while this start was under way: it asks for the old payment.
+                if (session?.id) await messaging.cancelMultisigSigningSession?.({ sessionId: session.id }).catch(() => {});
+                return;
+            }
             onSessionStarted?.(session?.id);
         } catch (err) {
             if (waiting.signal.aborted && err?.name === 'AbortError') return;
