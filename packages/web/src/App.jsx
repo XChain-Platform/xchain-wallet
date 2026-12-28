@@ -123,7 +123,7 @@ import { ExtensionBanner } from './components/ExtensionBanner.jsx';
 import { IosInstallHint, usePwaInstall } from './components/PwaInstall.jsx';
 import { useActiveVariant, shellForVariant } from './devVariant.js';
 import { deferNonCriticalWork } from './deferNonCriticalWork.js';
-import { lazyExport, lazyRoute } from './chunkRecovery.js';
+import { lazyExport, lazyRoute, requireRouteModule } from './chunkRecovery.js';
 import devShellStyles from './DevVariantShell.module.css';
 
 const messaging = startupMessaging.createMessagingFacade(startupMessaging);
@@ -185,7 +185,13 @@ const HardwareSignPage = lazyRoute(() => import('@xchain-wallet/core/shared/comp
 const Home = lazyRoute(() => import('@xchain-wallet/core/shared/routes/Home.jsx'), 'Home');
 const Settings = lazyRoute(() => import('@xchain-wallet/core/shared/routes/Settings.jsx'), 'Settings');
 const TokenDetail = lazyRoute(() => import('@xchain-wallet/core/shared/routes/TokenDetail.jsx'), 'TokenDetail');
-const Send = lazyRoute(() => import('@xchain-wallet/core/shared/routes/Send.jsx'), 'Send');
+// Send shows LargeMultiSendResumeBanner above its form. The two files load
+// together so a late or failed one can never replace a form already in use.
+// Each file is checked as it settles, so its own failure reaches the route card.
+const Send = lazyRoute(() => Promise.all([
+    import('@xchain-wallet/core/shared/routes/Send.jsx').then(requireRouteModule),
+    import('@xchain-wallet/core/shared/routes/LargeMultiSend.jsx').then(requireRouteModule),
+]).then(([send]) => send), 'Send');
 const LargeMultiSend = lazyRoute(() => import('@xchain-wallet/core/shared/routes/LargeMultiSend.jsx'), 'LargeMultiSend');
 const LargeMultiSendResumeBanner = lazyRoute(() => import('@xchain-wallet/core/shared/routes/LargeMultiSend.jsx'), 'LargeMultiSendResumeBanner');
 const SendPicker = lazyRoute(() => import('@xchain-wallet/core/shared/routes/SendPicker.jsx'), 'SendPicker');
@@ -1581,10 +1587,12 @@ function AppInner({ pwaInstall }) {
                         onReceive={() => { setReceivePrefill(null); setUnlockedView('receive'); }}
                         onOpenSendList={() => setUnlockedView('send-list')}
                         formLead={(
-                            <LargeMultiSendResumeBanner
-                                walletId={activeWalletId}
-                                onOpen={() => setUnlockedView('send-list')}
-                            />
+                            <Suspense fallback={null}>
+                                <LargeMultiSendResumeBanner
+                                    walletId={activeWalletId}
+                                    onOpen={() => setUnlockedView('send-list')}
+                                />
+                            </Suspense>
                         )}
                         onDone={() => {
                             setSendPrefill(null);

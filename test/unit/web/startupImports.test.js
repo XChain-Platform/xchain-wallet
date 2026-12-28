@@ -75,7 +75,6 @@ const deferredRoutes = [
     'Home',
     'Settings',
     'TokenDetail',
-    'Send',
     'History',
     'DispenserDetail',
     'AirdropForm',
@@ -110,6 +109,13 @@ describe('web startup imports', () => {
         expect(appSource).not.toContain(
             `import { ${routeName} } from '@xchain-wallet/core/shared/routes/${routeName}.jsx';`,
         );
+    });
+
+    it('loads Send and the file of the notice it draws together, each with its own load check', () => {
+        expect(appSource).toMatch(
+            /const Send = lazyRoute\(\(\) => Promise\.all\(\[\s*import\('@xchain-wallet\/core\/shared\/routes\/Send\.jsx'\)\.then\(requireRouteModule\),\s*import\('@xchain-wallet\/core\/shared\/routes\/LargeMultiSend\.jsx'\)\.then\(requireRouteModule\),\s*\]\)\.then\(\(\[send\]\) => send\), 'Send'\);/,
+        );
+        expect(appSource).not.toMatch(/import \{[^}]*\} from '@xchain-wallet\/core\/shared\/routes\/(?:Send|LargeMultiSend)\.jsx'/);
     });
 
     it('does not load MenuRoute', () => {
