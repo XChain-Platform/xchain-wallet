@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-28
+
 ### Added
 - Website requests show their protocol fee on Litecoin and Dogecoin before approval and will not sign for more than the amount shown.
 - Large Send has a full review page for the source, network, people, amounts, transactions, and fee.
