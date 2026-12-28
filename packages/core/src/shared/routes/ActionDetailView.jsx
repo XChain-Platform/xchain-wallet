@@ -46,6 +46,7 @@ import { AddressText, truncateAddress } from '../../ui/AddressText.jsx';
 import { copyText } from '../clipboard.js';
 import { shareOrCopy, ShareOutcome } from '../share.js';
 import { transactionReceiptText } from '../utils/transactionReceipt.js';
+import { upperTicker } from '../utils/sendWire.js';
 import { findContactByName, withEntriesAdded } from '../utils/contactMerge.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { recordedContractBlockLimitMessage } from '../utils/submitFailureMessage.js';
@@ -59,7 +60,9 @@ import {
     OFFLINE_ACTION_REASON,
     coinOfChainId,
     describePendingAction,
+    historyAmountDirection,
     maybeSentHelpFor,
+    ownPendingOutputs,
     peerAddressOfEntry,
 } from './HistoryShared.jsx';
 import {
@@ -205,15 +208,16 @@ function heroAmountOf(entry) {
         // A send the network reported before any indexer did carries its
         // amount only in the wire data.
         const desc = describePendingAction(entry);
-        if ((desc.kind === 'send' || desc.kind === 'local') && desc.outputs.length === 1) {
-            amount = desc.outputs[0].amount;
-            tick = tick || desc.outputs[0].tick;
+        const outputs = ownPendingOutputs(entry, desc.outputs, historyAmountDirection(entry));
+        if (outputs.length === 1) {
+            amount = outputs[0].amount;
+            tick = tick || outputs[0].tick;
         }
     }
     const action = String(entry?.action || '').toUpperCase();
     if (!tick && (action === 'SEND' || action === 'RECEIVE')) tick = nativeTickerForEntry(entry);
     if (amount == null || !tick || !isDisplayableAmount(amount)) return null;
-    return { amount: String(amount), tick: String(tick).toUpperCase() };
+    return { amount: String(amount), tick: upperTicker(tick) };
 }
 
 /**

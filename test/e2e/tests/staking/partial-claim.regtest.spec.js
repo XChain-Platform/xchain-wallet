@@ -148,6 +148,7 @@ async function approveConfirm(page) {
  * as the accessible name. */
 async function readDoneTxid(page) {
     return waitForShownTxid(page.getByRole('main'), {
+        // The wallet itself waits for the network and then looks the payment up.
         timeout: 180_000,
         message: 'the done screen names a real txid',
     });

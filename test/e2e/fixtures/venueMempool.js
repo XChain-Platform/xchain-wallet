@@ -44,25 +44,38 @@ export function mempoolVerdict({ mempool, status }, coin) {
 }
 
 /**
+ * Whether the explorer says outright that this chain has no decoder configured,
+ * and so no mempool store. Every other bad reading is trouble, not absence.
+ */
+function hasNoMempoolStore(status, coin) {
+    return status?.decoder_health?.[coin] === 'unconfigured';
+}
+
+/**
  * Asks the venue, and gives a decoder that is only a block or two behind
  * `waitMs` to catch up. One good pair of readings is enough.
  *
- * @returns {Promise<string | null>} the reason to skip, or null to run
+ * @returns {Promise<string | null>} the reason to skip when this chain has no
+ *     mempool store, or null to run
+ * @throws when the venue has a store and it could not be read in time
  */
-export async function mempoolRefusal({
+export async function mempoolAbsence({
     read = explorerJson, coin = REGTEST_COIN, waitMs = 60_000, pauseMs = 3_000,
 } = {}) {
     const deadline = Date.now() + waitMs;
     while (true) {
         let reason;
         try {
-            const [mempool, status] = [await read('mempool'), await read('status')];
-            reason = mempoolVerdict({ mempool, status }, coin);
+            const status = await read('status');
+            if (hasNoMempoolStore(status, coin)) return `the ${coin} chain has no mempool store here`;
+            reason = mempoolVerdict({ mempool: await read('mempool'), status }, coin);
         } catch (err) {
             reason = err?.message || String(err);
         }
         if (!reason) return null;
-        if (Date.now() >= deadline) return `${reason}, for ${Math.round(waitMs / 1000)}s`;
+        if (Date.now() >= deadline) {
+            throw new Error(`this venue should show pending payments and does not: ${reason}, for ${Math.round(waitMs / 1000)}s`);
+        }
         await new Promise((resolve) => { setTimeout(resolve, pauseMs); });
     }
 }

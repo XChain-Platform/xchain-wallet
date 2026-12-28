@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Queued sends that take two transactions finish on Bitcoin and Litecoin.
 - An interrupted Large Send can continue, and its job page counts each person once.
 - A Large Send that only needs its payments checked says so.
+- A pending payment without a memo shows its amount and token.
+- A pending payment to several people shows only the amount you receive.
 
 ## [0.344.6] - 2026-12-25
 

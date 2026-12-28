@@ -238,7 +238,8 @@ describe('History pending detail branch', () => {
         const { view } = mountHistory({ mempool: [mempoolRow()] });
         const region = await openRow(view, 'seen');
         expect(outputLine(region, `+100 XCHAIN`, OURS)).toBeTruthy();
-        expect(outputLine(region, `+7 SPARE`, THEIRS)).toBeTruthy();
+        // The second output pays somebody else, so it is no gain of ours.
+        expect(outputLine(region, `7 SPARE`, THEIRS)).toBeTruthy();
     });
 
     it('shows raw segments for an action it cannot decode, and invents no amounts', async () => {

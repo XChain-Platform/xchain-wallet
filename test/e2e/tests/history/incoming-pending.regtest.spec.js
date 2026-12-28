@@ -51,8 +51,11 @@
 //
 // Any chain of the venue will do, as long as its decoder works: the decoder is
 // the platform's ONLY mempool store (spec I-47). Every test asks the venue first
-// (`mempoolRefusal`) and skips with the measured reason when it says no.
+// (`mempoolAbsence`): it fails with the measured reason when the store cannot be
+// read, and skips only when the chain has none. The balance test never skips.
 
+import { randomBytes } from 'node:crypto';
+import bitcoin from 'bitcoinjs-lib';
 import {
     LICENSE_ACCEPTED_AT_KEY,
     LICENSE_ACCEPTED_VERSION_KEY,
@@ -69,6 +72,7 @@ import { SOUND_PALETTE } from '../../../../packages/core/src/notifications/notif
 import {
     approveAndGetTxid,
     blocksMined,
+    expectPendingTransfer,
     historyRows,
     pendingRowFor,
     pickAssetByChainAndTick,
@@ -90,10 +94,11 @@ import {
     unlockAfterReload,
     waitForTokenBalance,
     waitForValidAction,
+    backToHistoryList,
     searchHistory,
 } from '../../fixtures/regtest.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
-import { mempoolRefusal, pricedForHold } from '../../fixtures/venueMempool.js';
+import { mempoolAbsence, pricedForHold } from '../../fixtures/venueMempool.js';
 
 const PASSWORD = 'regtestpassword123';
 /** Native coin for the payer, to pay miner fees for its mint and its send. */
@@ -101,6 +106,12 @@ const FUNDING = REGTEST_COIN === 'RBTC' ? 0.01 : 1;
 /** XCHAIN the payer mints, then the slice of it that it actually pays over. */
 const MINT_AMOUNT = 500;
 const PAY_AMOUNT = '25';
+/** What the payer sends somebody else in the same transaction. */
+const OTHER_AMOUNT = '7';
+/** An address nobody holds. Its version byte is the same on every regtest chain. */
+const strangerAddress = () => bitcoin.payments.p2pkh({
+    hash: randomBytes(20), network: bitcoin.networks.regtest,
+}).address;
 const TICK = 'XCHAIN';
 
 /**
@@ -160,9 +171,12 @@ async function gotoTokensTab(page) {
  * mempool and the chain is held still", and hands back what both tests assert
  * on. Everything here is setup: the claims live in the tests.
  *
+ * `alsoPay` puts a second recipient, who is paid OTHER_AMOUNT, BEFORE the subject
+ * in the same send, so the first output is not the subject's.
+ *
  * @returns {Promise<{ subject: string, payer: string, txid: string, heldBlocks: number }>}
  */
-async function payTheSubject(browser, page, { beforePayment } = {}) {
+async function payTheSubject(browser, page, { beforePayment, alsoPay } = {}) {
     /** The subject wallet's address: the RECIPIENT, and History's subject. */
     let subject;
     /** The address that pays it. */
@@ -220,8 +234,14 @@ async function payTheSubject(browser, page, { beforePayment } = {}) {
     await test.step(`the payer sends ${PAY_AMOUNT} ${TICK} to the subject`, async () => {
         await gotoSection(payer.page, 'Send');
         await pickAssetByChainAndTick(payer.page, TICK, REGTEST_CHAIN_ID, TICK);
-        await fieldByLabel(payer.page, 'To').fill(subject);
-        await payer.page.getByRole('textbox', { name: `Amount (${TICK})` }).fill(PAY_AMOUNT);
+        if (alsoPay) {
+            await payer.page.getByRole('tab', { name: 'Advanced' }).click();
+            await fieldByLabel(payer.page, 'Recipients')
+                .fill(`${alsoPay}, ${TICK}, ${OTHER_AMOUNT}\n${subject}, ${TICK}, ${PAY_AMOUNT}`);
+        } else {
+            await fieldByLabel(payer.page, 'To').fill(subject);
+            await payer.page.getByRole('textbox', { name: `Amount (${TICK})` }).fill(PAY_AMOUNT);
+        }
         await mainButton(payer.page, 'Send').click();
 
         await expectConfirmModal(payer.page, 'this action', 30_000);
@@ -241,10 +261,10 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
     // chain still while the decoder catches up.
     test.setTimeout(1_800_000);
     test.use({ actionTimeout: 30_000 });
-    test.beforeEach(async () => {
-        const gap = await mempoolRefusal();
-        test.skip(!!gap, `this venue cannot show an incoming PENDING payment now: ${gap}`);
-    });
+    /** Why this chain can show no pending payment, or null. */
+    let absent;
+    test.beforeEach(async () => { absent = await mempoolAbsence(); });
+    const needsMempool = () => test.skip(!!absent, `no incoming PENDING payment to show: ${absent}`);
 
     // UNCONDITIONAL. A failed or timed-out run must never leave the SHARED
     // regtest miner parked: the next spec, and another session's whole suite,
@@ -254,6 +274,7 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
     });
 
     test('is visible to the venue and is NOT spendable until it confirms', async ({ browser, page }) => {
+        expect(absent, 'this test must run on every build, so its chain needs a mempool store').toBeNull();
         const { subject, txid, heldBlocks } = await payTheSubject(browser, page);
 
         await test.step('CLAIM 1: the venue really is holding an unconfirmed payment TO the subject', async () => {
@@ -329,12 +350,13 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
         // Inside the body on purpose: at suite level this same call would gate
         // the WHOLE describe, taking the balance test down with it and leaving
         // the money claim unrun on every build.
+        needsMempool();
         test.fixme(!SDK_HAS_UNCONFIRMED, `the web shell pins xchain-sdk@${PINNED_SDK}, which has `
             + 'no getUnconfirmed, so the network half of the History merge is a silent no-op and '
             + 'an incoming pending payment cannot reach the screen. Enables itself on the repin '
             + 'to 0.11.1 or later.');
 
-        const { txid, heldBlocks } = await payTheSubject(browser, page);
+        const { subject, txid, heldBlocks } = await payTheSubject(browser, page);
 
         // The venue precondition, kept short here because CLAIM 1 of the test
         // above is the full version: if there is no mempool row there is
@@ -374,6 +396,11 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
                 'the incoming pending row is in the local-record state, which an incoming payment '
                 + 'can never legitimately be in')
                 .toHaveAttribute('data-pending-state', 'seen');
+
+            await expectPendingTransfer(page, txid, {
+                direction: 'in', amount: PAY_AMOUNT, tick: TICK, destination: subject,
+            });
+            await backToHistoryList(page);
 
             // Exactly one row for it, so a duplicate cannot hide behind a
             // "the row is visible" assertion.
@@ -450,6 +477,7 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
     }
 
     test('raises exactly one in-app toast for the pending payment, and none again when it confirms', async ({ browser, page }) => {
+        needsMempool();
         test.fixme(!SDK_HAS_UNCONFIRMED, `the web shell pins xchain-sdk@${PINNED_SDK}, whose onAddress `
             + 'drops MEMPOOL_ACTION frames, so no pending sighting can reach the notification rail.');
         await collectNotifications(page);
@@ -463,7 +491,7 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
                 + 'mempool already carries. Check the subject\'s NotificationService subscribed to its '
                 + 'regtest address (Settings -> Network filter) before blaming the explorer fan-out')
                 .toBeVisible({ timeout: FRAME_BUDGET_MS });
-            await expect(toast).toContainText(/pending/i);
+            await expect(toast).toContainText(`${PAY_AMOUNT} ${TICK} pending`);
             await expect(toast).toContainText(REGTEST_CHAIN_LABEL);
 
             // The record behind the surface: exactly one delivery of that kind.
@@ -472,9 +500,8 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
                     + 'notifications than the one toast on screen' }).toBe(1);
             const [n] = receivedKinds(await collected(page));
             expect(n.kind).toBe('incoming-pending');
-            // Privacy (§46.4): no counterparty and no key. The amount may be named,
-            // and then it has to be this payment's.
-            expect(n.title).toMatch(new RegExp(`^(Payment|${PAY_AMOUNT} ${TICK}) pending$`));
+            // Privacy (§46.4): no counterparty and no key, but always this payment's amount.
+            expect(n.title).toBe(`${PAY_AMOUNT} ${TICK} pending`);
             expect(`${n.title} ${n.body}`).not.toContain(subject);
             expect(`${n.title} ${n.body}`).not.toContain(payer);
 
@@ -497,7 +524,38 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
         });
     });
 
+    test('a send to two people names only our own amount as received', async ({ browser, page }) => {
+        needsMempool();
+        test.fixme(!SDK_HAS_UNCONFIRMED, `the web shell pins xchain-sdk@${PINNED_SDK}, which has no getUnconfirmed.`);
+        await collectNotifications(page);
+        const stranger = strangerAddress();
+        const { subject, txid, heldBlocks } = await payTheSubject(browser, page, { alsoPay: stranger });
+        const sent = await waitForMempoolRow(txid);
+        expect(sent.data, 'the payer did not send one version 1 SEND without a memo')
+            .toBe(`SEND|1|${TICK}|${OTHER_AMOUNT}|${stranger}|${PAY_AMOUNT}|${subject}`);
+
+        await test.step('the notice names our amount alone', async () => {
+            await expect.poll(async () => receivedKinds(await collected(page)).map((n) => n.title),
+                { timeout: FRAME_BUDGET_MS, message: 'the notice does not name our amount alone' })
+                .toEqual([`${PAY_AMOUNT} ${TICK} pending`]);
+        });
+
+        await test.step('the row and the detail count our amount alone', async () => {
+            await page.goto('/');
+            await unlockAfterReload(page, PASSWORD);
+            await gotoSection(page, 'History');
+            const row = pendingRowFor(page, txid);
+            await expect(row.locator('[data-pending-state]')).toHaveAttribute('data-pending-state', 'seen', { timeout: 120_000 });
+            await expectPendingTransfer(page, txid, {
+                direction: 'in', amount: PAY_AMOUNT, tick: TICK, destination: subject,
+                others: [{ amount: OTHER_AMOUNT, destination: stranger }],
+            });
+            expect(await blocksMined(), 'a block was mined while the miner was parked').toBe(heldBlocks);
+        });
+    });
+
     test('toggle off: the same payment raises nothing while History still shows it pending, and its confirmation still raises a receipt', async ({ browser, page }) => {
+        needsMempool();
         test.fixme(!SDK_HAS_UNCONFIRMED, `the web shell pins xchain-sdk@${PINNED_SDK}, whose onAddress `
             + 'drops MEMPOOL_ACTION frames, so this would pass for the wrong reason.');
         await collectNotifications(page);
@@ -528,6 +586,7 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
     });
 
     test('quiet hours covering now: the same payment raises nothing', async ({ browser, page }) => {
+        needsMempool();
         test.fixme(!SDK_HAS_UNCONFIRMED, `the web shell pins xchain-sdk@${PINNED_SDK}, whose onAddress `
             + 'drops MEMPOOL_ACTION frames, so this would pass for the wrong reason.');
         await collectNotifications(page);
@@ -628,6 +687,7 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
     }
 
     test('sounds on: the pending toast is accompanied by the picked sound, preview plays it alone, and the pick survives a reload', async ({ browser, page }) => {
+        needsMempool();
         test.fixme(!SDK_HAS_UNCONFIRMED, `the web shell pins xchain-sdk@${PINNED_SDK}, whose onAddress `
             + 'drops MEMPOOL_ACTION frames, so no pending sighting can reach the notification rail.');
         await collectNotifications(page);
@@ -677,6 +737,7 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
     });
 
     test('a different pick plays a different file for the next event of that kind', async ({ browser, page }) => {
+        needsMempool();
         test.fixme(!SDK_HAS_UNCONFIRMED, `the web shell pins xchain-sdk@${PINNED_SDK}, whose onAddress `
             + 'drops MEMPOOL_ACTION frames, so no pending sighting can reach the notification rail.');
         await collectNotifications(page);
@@ -699,6 +760,7 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
     });
 
     test('master off: the same event still toasts and plays nothing', async ({ browser, page }) => {
+        needsMempool();
         test.fixme(!SDK_HAS_UNCONFIRMED, `the web shell pins xchain-sdk@${PINNED_SDK}, whose onAddress `
             + 'drops MEMPOOL_ACTION frames, so no pending sighting can reach the notification rail.');
         await collectNotifications(page);

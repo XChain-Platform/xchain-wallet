@@ -30,6 +30,7 @@ import {
     EXPLORER_URL,
     explorerJson,
     minerRpc,
+    openHistoryDetail,
     REGTEST_CHAIN_ID,
     REGTEST_COIN,
     readReceiveAddress,
@@ -449,6 +450,38 @@ export function historyRows(page) {
 /** The pending row for a tx hash: `pendingKeyFor(chainId, txHash)`. */
 export function pendingRowFor(page, txid) {
     return page.locator(`[data-history-key="pending:${REGTEST_CHAIN_ID}:${txid.toLowerCase()}"]`);
+}
+
+/**
+ * Asserts that a pending token transfer names its amount and token on the
+ * History row, at the head of its detail and on the detail's output line.
+ * Call it once the row reads `seen`: before that an own send is drawn from
+ * the wallet's record and says nothing about reading the network's text.
+ * `others` are the outputs of the same send that pay somebody else: each is
+ * listed in the detail and none is counted.
+ * Leaves the detail open on its Actions view.
+ */
+export async function expectPendingTransfer(page, txid, { direction, amount, tick, destination, others = [] }) {
+    const row = pendingRowFor(page, txid);
+    const signed = `${direction === 'in' ? '+' : '-'}${amount}`;
+    await expect(row.locator('[data-pending-amount]'), 'the pending row does not name its amount and token')
+        .toHaveText(`${direction === 'in' ? 'receiving' : 'sending'} ${signed} ${tick}`);
+
+    const { pane } = await openHistoryDetail(page, row);
+    await expect(pane.getByTestId('action-hero-amount'), 'the pending detail does not name its amount and token')
+        .toHaveText(new RegExp(`^${signed.replace('+', '\\+')}\\s*${tick}$`));
+    await pane.getByRole('tab', { name: 'Details' }).click();
+    for (const paid of [{ amount, destination }, ...others]) {
+        const output = pane.getByText(`${paid.amount} ${tick} to`);
+        await expect(output, 'the pending detail has no output line').toHaveCount(1);
+        await expect(output.locator(`[title="${paid.destination}"]`), 'the output line names another address')
+            .toBeVisible();
+    }
+    for (const { amount: theirs } of others) {
+        await expect(pane, 'the detail counts what somebody else was paid').not.toContainText(`+${theirs} ${tick}`);
+    }
+    await pane.getByRole('tab', { name: 'Actions' }).click();
+    return { pane };
 }
 
 /** The confirmed row for a (chainId, actionIndex, address) triple. */

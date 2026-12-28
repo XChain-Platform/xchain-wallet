@@ -108,6 +108,20 @@ describe('NotificationService: incoming-pending', () => {
         expect(`${n.title} ${n.body}`).not.toMatch(/addrStranger/);
     });
 
+    it('names the amount when the empty memo is left off, as the SDK writes it', async () => {
+        const h = await started();
+        h.sdk.emit(OURS, pendingFrame({ data: `SEND|0|XCHAIN|5|${OURS}` }));
+        await flush();
+        expect(h.notify.mock.calls[0][0].title).toBe('5 XCHAIN pending');
+    });
+
+    it('names no amount beside a SEND it cannot read', async () => {
+        const h = await started();
+        h.sdk.emit(OURS, pendingFrame({ data: `SEND|0|XCHAIN|5|${OURS}|a|b`, amount: '9', tick: 'OTHER' }));
+        await flush();
+        expect(h.notify.mock.calls[0][0].title).toBe('Payment pending');
+    });
+
     it('does not raise it for our OWN send, even when our address is among the destinations', async () => {
         const h = await started();
         // A self-send or a change output: the frame reaches us as the SOURCE.
@@ -329,6 +343,16 @@ describe('NotificationService: confirmation wording', () => {
         const notification = h.notify.mock.calls[0][0];
         expect(notification.kind).toBe('tx-confirmed');
         expect(`${notification.title} ${notification.body}`).toMatch(/12\.5 PEPE/);
+    });
+
+    it('names the amount in that confirmation when the empty memo is left off', async () => {
+        const h = await started();
+        h.sdk.emit(OURS, {
+            type: 'NEW_ACTION',
+            data: { action_index: 88, tx_hash: 'sent124', source: OURS, action: 'SEND', data: 'SEND|0|PEPE|12.5|addrElse' },
+        });
+        await flush();
+        expect(h.notify.mock.calls[0][0].title).toBe('12.5 PEPE confirmed');
     });
 
     it('announces only once when one transaction confirms multiple action rows', async () => {

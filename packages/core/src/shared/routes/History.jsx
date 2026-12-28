@@ -38,6 +38,7 @@ import { normalizeHistoryRow } from '../utils/historyRow.js';
 import {
     compareMergedEntries,
     mempoolRowToEntry,
+    mergedOwnAddresses,
     mergeMonotonicChainHeights,
     mergePendingEntries,
     pendingTxToEntry,
@@ -1093,7 +1094,14 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
                         ownAddresses,
                         observedAtMs: rememberObservedAt(r.chainId, hash, nowMs),
                     });
-                    const entry = baseEntry ? { ...baseEntry, receiveLabel: r.addressLabel } : baseEntry;
+                    const entry = baseEntry ? {
+                        ...baseEntry,
+                        receiveLabel: r.addressLabel,
+                        pending: {
+                            ...baseEntry.pending,
+                            ownAddresses: mergedOwnAddresses(baseEntry, rememberedMempoolRef.current.get(key)),
+                        },
+                    } : baseEntry;
                     pendingCandidates.push(entry);
                     if (entry) rememberedMempoolRef.current.set(key, entry);
                 }

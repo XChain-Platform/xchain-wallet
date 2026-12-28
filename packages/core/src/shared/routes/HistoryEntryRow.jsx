@@ -26,7 +26,7 @@ import {
 import { activityRowAmount, activityRowAmountQualifier, activityRowTick } from '../utils/activityAmount.js';
 import { activityEntryLabel } from '../utils/homeListFilter.js';
 import styles from './History.module.css';
-import { DoubleChevron, PENDING_WARNING_STATES, chainRegistry, coinOfChainId, describePendingAction, historyAmountDirection, pendingCopyFor, pendingStateOf } from './HistoryShared.jsx';
+import { DoubleChevron, PENDING_WARNING_STATES, chainRegistry, coinOfChainId, describePendingAction, historyAmountDirection, ownPendingOutputs, pendingCopyFor, pendingStateOf } from './HistoryShared.jsx';
 import { DetailCard } from './HistoryDetailCard.jsx';
 
 /**
@@ -64,9 +64,11 @@ function pendingAmountAnnotation(entry) {
     if (!entry?.pending) return null;
     const desc = describePendingAction(entry);
     if (desc.kind !== 'send' && desc.kind !== 'local') return null;
-    const outputs = desc.outputs.filter((o) => o.amount !== '' && o.tick !== '');
+    const direction = entry.pending.direction ?? null;
+    const outputs = ownPendingOutputs(entry, desc.outputs, direction)
+        .filter((o) => o.amount !== '' && o.tick !== '');
     if (outputs.length === 0) return null;
-    return { direction: entry.pending.direction ?? null, outputs };
+    return { direction, outputs };
 }
 
 /**

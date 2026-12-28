@@ -92,8 +92,8 @@
 //
 // Any chain of the venue will do, as long as its decoder works: the decoder is
 // the platform's ONLY mempool store (spec I-47). Every test asks the venue first
-// (`mempoolRefusal`) and skips with the measured reason, rather than failing
-// deep in CLAIM 2.
+// (`mempoolAbsence`): it fails with the measured reason when the store cannot be
+// read, rather than deep in CLAIM 2, and skips only when the chain has none.
 
 import bitcoin from 'bitcoinjs-lib';
 import { defaultRegistry } from '../../../../packages/core/src/registry/index.js';
@@ -103,6 +103,7 @@ import {
     blocksMined,
     chainHistoryRow,
     confirmedRowFor,
+    expectPendingTransfer,
     historyRows,
     NATIVE_COIN as COIN,
     pendingRowFor,
@@ -131,7 +132,7 @@ import {
     openHistoryDetail,
 } from '../../fixtures/regtest.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
-import { mempoolRefusal, pricedForHold } from '../../fixtures/venueMempool.js';
+import { mempoolAbsence, pricedForHold } from '../../fixtures/venueMempool.js';
 
 const PASSWORD = 'regtestpassword123';
 /** Native coin, to pay miner fees for the mint and the send. */
@@ -172,8 +173,8 @@ test.describe(`Pending transaction lifecycle on ${REGTEST_CHAIN_LABEL} regtest`,
     // costs fifteen minutes instead of thirty seconds.
     test.use({ actionTimeout: 30_000 });
     test.beforeEach(async () => {
-        const gap = await mempoolRefusal();
-        test.skip(!!gap, `this venue cannot show a pending SIGHTING now: ${gap}`);
+        const absent = await mempoolAbsence();
+        test.skip(!!absent, `no pending SIGHTING to show: ${absent}`);
     });
 
     // UNCONDITIONAL, and the most important four lines in the file. A failed or
@@ -472,6 +473,22 @@ test.describe(`Pending transaction lifecycle on ${REGTEST_CHAIN_LABEL} regtest`,
                 + 'INSTALLED @dankest-llc/xchain-sdk actually has getUnconfirmed before looking at '
                 + 'the wallet: addressMempool returns [] without it, silently')
                 .toHaveAttribute('data-pending-state', 'seen', { timeout: 120_000 });
+        });
+
+        await test.step('the row, the detail and the Cancel warning still name what was sent', async () => {
+            const { pane } = await expectPendingTransfer(page, sendTxid, {
+                direction: 'out', amount: SEND_AMOUNT, tick: TICK, destination: REGTEST_DESTINATION,
+            });
+            if (!defaultRegistry().get(REGTEST_CHAIN_ID).feeStrategy.rbfSupported) return;
+
+            await pane.getByRole('button', { name: /^Cancel transaction/ }).click();
+            const dialog = page.getByRole('dialog', { name: 'Cancel this transaction?' });
+            const to = `${REGTEST_DESTINATION.slice(0, 6)}…${REGTEST_DESTINATION.slice(-6)}`;
+            await expect(dialog, 'the Cancel warning does not name what the cancel would drop')
+                .toContainText(`Cancel drops this XChain send of ${SEND_AMOUNT} ${TICK} to ${to}.`);
+            // Only read: the send itself must stay as it is.
+            await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+            await expect(dialog).toHaveCount(0);
         });
     });
 });
