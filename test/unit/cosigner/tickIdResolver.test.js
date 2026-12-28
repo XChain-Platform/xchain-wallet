@@ -286,7 +286,7 @@ describe('the signing decision reads only the saved token numbers', () => {
         const { sdk, calls, reads } = signingSdk(sendById('5'));
         expect((await sign(sdk, DECLARED)).approved).toBe(true);
         expect(calls.process).toBe(1);
-        expect(calls.policy).toBe(DECLARED);
+        expect(calls.policy).toStrictEqual(DECLARED);
         expect(reads).toHaveLength(0);
     });
 
