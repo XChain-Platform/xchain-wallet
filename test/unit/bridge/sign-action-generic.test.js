@@ -7,6 +7,7 @@
 // General Public License v3.0 or later; see LICENSE.md.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import sdkModule from 'xchain-sdk';
 
 const flowMocks = vi.hoisted(() => ({
     advancedAction: vi.fn(async () => ({ txid: 'generic-tx' })),
@@ -329,5 +330,82 @@ describe('bridge.signPsbt BIP-322 guard', () => {
         expect(response.result).toEqual({ ok: true, signedPsbtHex: 'aa', txHex: 'bb' });
         expect(h.approvals.signPsbt).toHaveBeenCalledTimes(1);
         expect(flowMocks.signPsbtFlow).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('a website deployment the network refuses', () => {
+    const START = 982272;
+    const source = (line) => `module.exports = { run() { ${line} return 1; } };`;
+    const real = new sdkModule.XChainSDK({ network: CHAIN_ID });
+    const base64 = (code) => Buffer.from(code, 'utf8').toString('base64');
+    const publish = async (code, { tip, others = {}, params = { CODE_ENCODING: base64(code) } } = {}) => {
+        const h = harness();
+        Object.assign(h.sdk, {
+            actions: real.actions,
+            validateAction: (action, fields) => real.validateAction(action, fields),
+            contracts: real.contracts,
+            explorer: { coin: 'RBTC' },
+            validateContract: real.validateContract,
+            allocationSyntaxEnforced: (height) => height >= START,
+            meteredSizeLimitEnforced: (height) => height >= START,
+            getStatus: async () => ({ last_block: { ...others, RBTC: tip } }),
+        });
+        const response = await signAction(h.host, { GAS_LIMIT: '70000', ...params }, FROM, 'DEPLOY');
+        return { h, response };
+    };
+
+    it('is refused in plain words before the approval screen opens', async () => {
+        const { h, response } = await publish(source('debugger;'), { tip: START });
+        expect(response.error.code).toBe('INVALID_PARAMS');
+        expect(response.error.message).toContain("The network doesn't accept `debugger` in a contract. Remove it from the code.");
+        expect(h.approvals.signAction).not.toHaveBeenCalled();
+        expect(flowMocks.advancedAction).not.toHaveBeenCalled();
+    });
+
+    const bad = base64(source('debugger;'));
+    const good = base64(source(''));
+    it.each([
+        ['codeEncoding', { codeEncoding: bad }],
+        ['code_encoding', { code_encoding: bad }],
+        ['a list of one', { CODE_ENCODING: [bad] }],
+        ['two spellings, the refused one last', { CODE_ENCODING: good, codeEncoding: bad }],
+        ['two spellings, the refused one first', { CODE_ENCODING: bad, codeEncoding: good }],
+    ])('is refused with the source given as %s, which the SDK accepts', async (_name, params) => {
+        expect(real.validateAction('DEPLOY', { GAS_LIMIT: '70000', ...params }).valid).toBe(true);
+        expect(real.actions.composeActionString({ action: 'DEPLOY', params: { GAS_LIMIT: '70000', ...params } }).actionString)
+            .toMatch(/^DEPLOY\|0\|[A-Za-z0-9+/]+=*\|70000/);
+        const { h, response } = await publish('', { tip: START, params });
+        expect(response.error.code).toBe('INVALID_PARAMS');
+        expect(response.error.message).toContain("The network doesn't accept `debugger` in a contract. Remove it from the code.");
+        expect(h.approvals.signAction).not.toHaveBeenCalled();
+        expect(flowMocks.advancedAction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['alone', {}],
+        ['beside an encoded source', { CODE_ENCODING: good }],
+        ['beside a code hash', { CODE_HASH: 'ab'.repeat(32) }],
+    ])('never reaches the approval screen with a plain source %s', async (_name, params) => {
+        for (const VERSION of [undefined, '0', '1', '2']) {
+            const { h, response } = await publish('', {
+                tip: START,
+                params: { code: 'module.exports = { run() { debugger } }', ...params, ...(VERSION && { VERSION }) },
+            });
+            expect(response.error.code).toBe('INVALID_PARAMS');
+            expect(h.approvals.signAction).not.toHaveBeenCalled();
+        }
+    });
+
+    it.each([
+        ['an ordinary source', source(''), { tip: START }],
+        ['the same source below the start block', source('debugger;'), { tip: START - 4 }],
+        ['the same source while the height is not known', source('debugger;'), { tip: null }],
+        ['the same source while only another coin has a height', source('debugger;'), { tip: null, others: { RDOGE: START + 1000000 } }],
+        ['an ordinary source under both spellings', '', { tip: START, params: { CODE_ENCODING: good, codeEncoding: good } }],
+        ['a deployment that carries no source', '', { tip: START, params: { CODE_HASH: 'ab'.repeat(32) } }],
+    ])('leaves %s to the approval screen', async (_name, code, options) => {
+        const { h } = await publish(code, options);
+        expect(h.approvals.signAction).toHaveBeenCalledTimes(1);
+        expect(flowMocks.advancedAction).toHaveBeenCalledTimes(1);
     });
 });

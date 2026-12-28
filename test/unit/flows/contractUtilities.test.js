@@ -52,7 +52,7 @@ describe('flows/contractUtilities contractValidate', () => {
             .resolves.toBe(result);
         expect(validateContract).toHaveBeenCalledWith(
             'return 0.5;',
-            { allocationMeter: true, gasLimit: '50000' },
+            { allocationMeter: true, enforceAllocationSyntax: true, gasLimit: '50000' },
         );
         expect(allocationSyntaxEnforced).toHaveBeenCalledWith(101);
         expect(contracts.validate).not.toHaveBeenCalled();

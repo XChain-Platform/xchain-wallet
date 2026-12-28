@@ -39,6 +39,7 @@ import {
     shouldAutoApproveSign,
 } from '@xchain-wallet/core/shared/utils/originAutoApprove.js';
 import { logConsole } from '@xchain-wallet/core/shared/utils/logConsole.js';
+import { humanizeDeployDiagnostic } from '@xchain-wallet/core/shared/utils/deployDiagnostic.js';
 import { neutralizeControlText } from '@xchain-wallet/core/shared/utils/textHardening.js';
 import {
     CHAIN_GATED_ACTIONS,
@@ -92,6 +93,7 @@ const {
     assertBatchExecuteGasSafe,
     assertPsbtBatchExecuteGasSafe,
     prepareGatedSend,
+    deploySourceRefusal,
 } = flows;
 
 // §43.2 parallel(): cap the batch so a single call can't ask the user to
@@ -1502,6 +1504,18 @@ async function prepareGenericAction(req, deps, params, spendFromAddress) {
             'INVALID_PARAMS',
             details.length > 0 ? details.join('; ') : `${actionName} params are invalid`,
         );
+    }
+
+    if (actionName === 'DEPLOY') {
+        const refusal = await deploySourceRefusal({
+            sdkRegistry: deps.sdkRegistry,
+            chainId: req.chainId,
+            // The SDK takes any spelling of the field, so every one is judged.
+            codeEncodings: Object.keys(safeParams)
+                .filter((key) => normalizeSiteActionField(key) === 'CODE_ENCODING')
+                .map((key) => safeParams[key]),
+        });
+        if (refusal) throw bridgeError('INVALID_PARAMS', humanizeDeployDiagnostic(refusal).message);
     }
 
     let composed;

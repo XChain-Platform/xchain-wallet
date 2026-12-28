@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Linux packages open on a clean desktop without extra libraries.
 - The contract publish review shows the fee limit, the protocol fee, and an estimated network fee for all parts.
 - Contract publishing stops when the fee would pass the limit shown.
+- Contract publishing refuses code the network does not accept before anything is paid.
 - The wallet gives a clear reason in plain words when a contract cannot be published.
 - History shows Failed or Did Not Run for contract calls and publishes.
 - A batch that cannot be priced says so on its review.

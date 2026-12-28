@@ -61,6 +61,7 @@ export const SDK_DEEP_PATHS = {
     gatedFile: ['src/gatedFile.js'],
     lightClient: ['src/protocol/light_client.js'],
     merkle: ['src/merkle.js'],
+    meteredSizeLimit: ['src/contract/metering/size_limit.js'],
     musig2: ['src/musig2.js'],
     policyEvaluator: ['src/cosigner/policy_evaluator.js'],
     networks: ['src/networks.js'],

@@ -456,6 +456,7 @@ export {
     contractCheckCodeSize,
     contractSuggestGasLimit,
     contractExportedMeta,
+    deploySourceRefusal,
 } from './contractUtilities.js';
 export {
     CONTRACT_META_REQUIRED,

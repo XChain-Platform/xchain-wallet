@@ -11,12 +11,18 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, act as domAct, cleanup, fireEvent } from '@testing-library/react';
 import React from 'react';
+import sdkModule from 'xchain-sdk';
 import { useFakeTimeouts, useFakeTimeoutsAndDate } from '../../helpers/fakeTimeouts.js';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 import { DeployContractForm } from '../../../packages/core/src/shared/routes/DeployContractForm.jsx';
 import contractStyles from '../../../packages/core/src/shared/routes/ContractScreens.module.css';
 import { SCREEN_REQUEST_TIMEOUT_MS } from '../../../packages/core/src/shared/utils/requestTimeout.js';
+import { indexerWatermark } from '../../../packages/core/src/flows/balances.js';
+import { contractValidate } from '../../../packages/core/src/flows/contractUtilities.js';
+import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
+import { SDKRegistry } from '../../../packages/core/src/sdk/SDKRegistry.js';
+import { adaptXChainSDK } from '../../../packages/core/src/sdk/defaultFactory.js';
 import { CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS } from '../../../packages/core/src/flows/protocolActivations.js';
 import {
     advancedKey,
@@ -486,6 +492,91 @@ describe('DeployContractForm validation diagnostics', () => {
         expect(utils.getByText('Gas limit').nextElementSibling).toHaveTextContent('9007199254740993');
     });
 
+});
+
+describe('DeployContractForm at the start block, with the installed SDK', () => {
+    const sdkRegistry = new SDKRegistry({
+        chainRegistry: defaultRegistry(),
+        sdkFactory: adaptXChainSDK(sdkModule.XChainSDK),
+    });
+    const REFUSED = 'module.exports = { run() { debugger; return 1; } };';
+    const SENTENCE = "The network doesn't accept `debugger` in a contract. Remove it from the code.";
+    // The form judges three blocks past the indexed tip.
+    const publishAt = async (height, source = REFUSED, gas = '50000', getIndexerWatermark = () => Promise.resolve({ watermark: height - 3 })) => {
+        const validateContractCode = vi.fn((req) => contractValidate({ ...req, sdkRegistry }));
+        const utils = await renderAndType(messagingWithValidation({ valid: true }, {
+            walletMode: 'watcher',
+            getIndexerWatermark,
+            validateContractCode,
+        }), source);
+        fireEvent.change(utils.getByLabelText('Gas limit'), { target: { value: gas } });
+        await pauseTyping();
+        const status = statusText(utils);
+        const typed = validateContractCode.mock.calls.length;
+        await domAct(async () => {
+            fireEvent.click(utils.getByRole('button', { name: 'Publish Contract' }));
+            await vi.advanceTimersByTimeAsync(100);
+            await drain();
+        });
+        return { utils, status, typed, validateContractCode };
+    };
+
+    it.each([CONTRACT_START, CONTRACT_START + 1])('says what is refused at block %i and does not open the review', async (height) => {
+        const { utils, status, typed } = await publishAt(height);
+        expect(status).toContain(SENTENCE);
+        expect(status).not.toMatch(/Valid|meter/);
+        expect(typed).toBe(1);
+        expect(utils.getByText('Fix the code error shown under Code source before publishing.')).toBeInTheDocument();
+        expect(utils.queryByRole('heading', { name: 'Confirm' })).toBeNull();
+    });
+
+    it('states a loading cost above the gas limit and keeps the source valid', async () => {
+        const methods = Array.from({ length: 1000 }, (_, i) => `add${i}:function(a){return a+${i}}`).join(',');
+        const { utils, status } = await publishAt(CONTRACT_START, `module.exports = {${methods}};`, '5000');
+        expect(status).toContain('Valid');
+        expect(status).toContain('(1 warning)');
+        expect(utils.getByText(/^Loading this contract uses \d+ gas every time it runs, more than the gas limit of 5000 set here/)).toBeInTheDocument();
+        expect(utils.queryByText('Fix the code error shown under Code source before publishing.')).toBeNull();
+    });
+
+    // The wallet's own height read, with a status that lists only what is given.
+    const readHeight = (lastBlock) => indexerWatermark({
+        chainId: CHAIN,
+        sdkRegistry: { get: () => ({ explorer: { coin: 'BTC' }, getStatus: async () => ({ last_block: lastBlock }) }) },
+    });
+    const OTHER_COIN = { BTC: null, DOGE: CONTRACT_START + 1000000 };
+
+    it('refuses nothing on the height of another coin, typing or at the review', async () => {
+        const { utils, status, typed, validateContractCode } = await publishAt(null, REFUSED, '50000', () => readHeight(OTHER_COIN));
+        expect(status).toContain('Valid');
+        expect(typed).toBe(1);
+        expect(validateContractCode).toHaveBeenCalledTimes(2);
+        for (const [request] of validateContractCode.mock.calls) {
+            expect(request).toMatchObject({ targetHeight: CONTRACT_START + 1000003, ownCoinHeight: false });
+        }
+        expect(utils.queryByText(SENTENCE)).toBeNull();
+        expect(utils.queryByText('Fix the code error shown under Code source before publishing.')).toBeNull();
+        expect(utils.getByRole('heading', { name: 'Confirm' })).toBeInTheDocument();
+    });
+
+    it.each([
+        ['its own height is gone at the review', [{ BTC: CONTRACT_START - 100 }, OTHER_COIN], true],
+        ['its own height is back at the review', [OTHER_COIN, { BTC: CONTRACT_START }], false],
+    ])('judges the review on the height read for it: %s', async (_name, reads, opens) => {
+        const queue = [...reads];
+        const { utils, status } = await publishAt(null, REFUSED, '50000', () => readHeight(queue.shift()));
+        expect(status).toContain('Valid');
+        expect(queue).toHaveLength(0);
+        expect(utils.queryByRole('heading', { name: 'Confirm' }) !== null).toBe(opens);
+        expect(utils.queryAllByText('Fix the code error shown under Code source before publishing.')).toHaveLength(opens ? 0 : 1);
+    });
+
+    it('stays valid one block before', async () => {
+        const { utils, status } = await publishAt(CONTRACT_START - 1);
+        expect(status).toContain('Valid, 0.1 KB of 64 KB');
+        expect(utils.queryByText(SENTENCE)).toBeNull();
+        expect(utils.queryByText('Fix the code error shown under Code source before publishing.')).toBeNull();
+    });
 });
 
 describe('DeployContractForm automatic gas', () => {

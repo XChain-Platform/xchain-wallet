@@ -431,6 +431,8 @@ export function DeployContractForm({ walletId, onBack }) {
     // A deploy submitted now is intended for the next block. Read the indexed
     // tip once per chain and reuse it while code and gas are edited.
     const [targetHeight, setTargetHeight] = useState(/** @type {number | null} */ (null));
+    // False when that tip is another coin's: such a height refuses no source.
+    const [ownCoinHeight, setOwnCoinHeight] = useState(true);
     const targetHeightRef = useRef(targetHeight);
     targetHeightRef.current = targetHeight;
     const [suggestedRationale, setSuggestedRationale] = useState(/** @type {string | null} */ (null));
@@ -577,6 +579,7 @@ export function DeployContractForm({ walletId, onBack }) {
                     && tip <= Number.MAX_SAFE_INTEGER - REVIEW_HEIGHT_LOOKAHEAD_BLOCKS
                     ? tip + REVIEW_HEIGHT_LOOKAHEAD_BLOCKS
                     : null);
+                setOwnCoinHeight(res?.ownCoinHeight !== false);
             })
             .catch(() => { if (!cancelled) setTargetHeight(null); });
         return () => { cancelled = true; };
@@ -953,6 +956,7 @@ export function DeployContractForm({ walletId, onBack }) {
                 code: source,
                 ...(gasToCheck ? { gasLimit: gasToCheck } : {}),
                 ...(height !== null ? { targetHeight: height } : {}),
+                ...(height !== null && !ownCoinHeight ? { ownCoinHeight } : {}),
             });
             const res = reviewRequest ? await reviewCheck(request, reviewDeadline) : await request;
             if (res === REVIEW_CHECK_UNCHECKED) {
@@ -1228,20 +1232,22 @@ export function DeployContractForm({ walletId, onBack }) {
     }
 
     async function reviewHeight(snapshot, deadline) {
-        if (typeof messaging.getIndexerWatermark !== 'function') return null;
+        const unknown = { height: null, ownCoin: true };
+        if (typeof messaging.getIndexerWatermark !== 'function') return unknown;
         try {
             const res = await reviewCheck(
                 messaging.getIndexerWatermark({ chainId: snapshot.chainId }),
                 deadline,
             );
-            if (res === REVIEW_CHECK_UNCHECKED) return null;
+            if (res === REVIEW_CHECK_UNCHECKED) return unknown;
             const rawTip = res?.watermark;
             const tip = rawTip === null || rawTip === undefined || rawTip === '' ? NaN : Number(rawTip);
             return Number.isSafeInteger(tip) && tip >= 0
                 && tip <= Number.MAX_SAFE_INTEGER - REVIEW_HEIGHT_LOOKAHEAD_BLOCKS
-                ? tip + REVIEW_HEIGHT_LOOKAHEAD_BLOCKS : null;
+                ? { height: tip + REVIEW_HEIGHT_LOOKAHEAD_BLOCKS, ownCoin: res.ownCoinHeight !== false }
+                : unknown;
         } catch {
-            return null;
+            return unknown;
         }
     }
 
@@ -1263,13 +1269,14 @@ export function DeployContractForm({ walletId, onBack }) {
         }
     }
 
-    async function reviewValidation(snapshot, gas, height, deadline) {
+    async function reviewValidation(snapshot, gas, { height, ownCoin }, deadline) {
         try {
             const res = await reviewCheck(messaging.validateContractCode({
                 chainId: snapshot.chainId,
                 code: snapshot.code,
                 ...(gas ? { gasLimit: gas } : {}),
                 ...(height !== null ? { targetHeight: height } : {}),
+                ...(ownCoin ? {} : { ownCoinHeight: false }),
             }), deadline);
             if (res === REVIEW_CHECK_UNCHECKED || typeof res?.valid !== 'boolean') return null;
             return res;
@@ -1383,7 +1390,8 @@ export function DeployContractForm({ walletId, onBack }) {
         let freshSuggestion = null;
         try {
             const reviewDeadline = Date.now() + SCREEN_REQUEST_TIMEOUT_MS;
-            reviewHeightValue = await reviewHeight(snapshot, reviewDeadline);
+            const reviewTip = await reviewHeight(snapshot, reviewDeadline);
+            reviewHeightValue = reviewTip.height;
             if (!reviewInputStillCurrent(snapshot)) return;
             if (validationRef.current?.ok === false) {
                 failIn('contract', t('screen.DeployContractForm.fixTheCodeErrorShownUnderCodeSource', {}, "Fix the code error shown under Code source before publishing."));
@@ -1402,7 +1410,7 @@ export function DeployContractForm({ walletId, onBack }) {
                 return;
             }
             const reviewAnswer = await reviewValidation(
-                snapshot, gas, reviewHeightValue, reviewDeadline,
+                snapshot, gas, reviewTip, reviewDeadline,
             );
             if (!reviewInputStillCurrent(snapshot, freshSuggestion)) return;
             if (reviewAnswer?.valid === false) {

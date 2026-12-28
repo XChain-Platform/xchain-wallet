@@ -882,6 +882,9 @@ export async function addressMempool({ sdkRegistry, chainId, address, opts }) {
  * @property {number | null} watermark   latest block index the indexer has
  *                                        processed for this chain, or null when
  *                                        the explorer can't report it
+ * @property {false} [ownCoinHeight]      set when `watermark` is not this
+ *                                        coin's own height but the fallback
+ *                                        across the other coins
  */
 
 /**
@@ -951,7 +954,7 @@ export async function indexerWatermark({ sdkRegistry, chainId, fresh = false, op
         .filter((v) => v != null)
         .map((v) => Number(v))
         .filter((n) => Number.isFinite(n));
-    return { chainId, watermark: values.length ? Math.max(...values) : null };
+    return { chainId, watermark: values.length ? Math.max(...values) : null, ownCoinHeight: false };
 }
 
 /**
