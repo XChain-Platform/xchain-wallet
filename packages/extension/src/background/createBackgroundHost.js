@@ -1458,7 +1458,7 @@ async function spendsOwnCommit(vault, entry, outpoints) {
 async function pairCommitLanded(sdk, reveal) {
     try {
         await assertBroadcastSignaturesVerify({
-            sdk, txHex: reveal.txHex, signerId: 'broadcast.queue.broadcast',
+            sdk, txHex: reveal.txHex, signerId: 'broadcast.queue.broadcast', envelopeReveal: true,
         });
         return true;
     } catch {
@@ -6326,6 +6326,7 @@ export function createBackgroundHost(deps) {
                     sdk,
                     txHex: entry.signedTxHex,
                     signerId: 'broadcast.queue.broadcast',
+                    envelopeReveal: true,
                 });
             } catch (verifyErr) {
                 if (verifyErr?.reason !== PREVOUT_NOT_UNSPENT) throw verifyErr;
