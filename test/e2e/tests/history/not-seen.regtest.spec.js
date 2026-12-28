@@ -24,6 +24,16 @@
 // not caught up with. `afterEach` thaws and releases both unconditionally: a
 // paused decoder stalls the chain's whole pipeline for every neighbour.
 //
+// WHY ONE READ IS HELD. The state under test is a network that ANSWERS and does
+// not list the send. About 30s into the freeze the explorer stops answering:
+// it refuses the mempool read with HTTP 500 DB_ERROR, logged as
+// DECODER_MEMPOOL_UNAVAILABLE. The wallet then keeps "awaiting network" on
+// purpose, because telling someone a payment was not seen when nobody could be
+// asked invites them to pay twice. So for the frozen period only, that one
+// refusal is replaced in the page by the healthy answer the same explorer gave
+// just before the freeze (`holdMempoolAnswer`). Every other answer reaches the
+// page as it is, and CLAIM 4 runs on real reads only.
+//
 // WHY THE CLAIMS ARE SHAPED THIS WAY.
 //   - CLAIM 1 pins the HEALTHY look first (state `awaiting-network`, no
 //     warning glyph), so CLAIM 3's "distinct" is measured against a real
@@ -36,21 +46,21 @@
 //     feature.
 //   - CLAIM 3 is the acceptance test: the same row flips to `not-seen`, wears
 //     the warning, and the detail page names it.
-//   - CLAIM 4 thaws the decoder and proves the warning is a report, not a
-//     verdict: once the network catches up, the SAME entry confirms and no
-//     pending row is left behind.
+//     The explorer's mempool may refuse the control read by then, so the
+//     control also proves the decoder never left the freeze.
+//   - CLAIM 4 drops the stand-in, thaws the decoder and proves the warning is
+//     a report, not a verdict: once the network catches up, the SAME entry
+//     confirms and no pending row is left behind.
 //
-// WHAT IS DELIBERATELY NOT ASSERTED: that the chain stayed still. The venue's
-// price keeper (global setup) re-seeds the oracle price when it nears its
-// 1800s staleness limit, and its settle step mines one block, which the
-// miner hold does not prevent (`pause_mining` stops IDLE mining, not
-// `generate_blocks`). A window this long (180s plus polls) will sometimes
-// contain that block, and it was on the first run: the not-seen state, the
-// label, the glyph and the empty mempool all held, and the run went red on
-// the block counter alone. With the decoder frozen that block changes
-// nothing the wallet can observe (nothing decodes it), so the block count is
-// RECORDED as an annotation for whoever reads the report, not asserted. The
-// mempool-and-history control above is the one that carries the claim.
+// WHY THE PRICE IS CHECKED FIRST. The venue's price keeper (global setup)
+// re-seeds the oracle price when its margin gets thin, and its settle step
+// mines one block, which the miner hold does not prevent (`pause_mining` stops
+// IDLE mining, not `generate_blocks`). A frozen decoder does not hide that
+// block: once the window has passed the wallet asks the encoder about the
+// transaction, learns its block, and rightly says "confirmed". So the window
+// starts only with enough price life left for the keeper to stay quiet
+// (`waitForQuietKeeper`). The block count is still RECORDED as an annotation,
+// so a red run shows whether something else mined.
 //
 // RUN IT (the venue is workers:1 and SHARED; check for a neighbour first):
 //   cd test/e2e && XC_REGTEST_COIN=RLTC XC_REGTEST_SSH_HOST=<regtest host> \
@@ -64,8 +74,11 @@ import {
     chainHistoryRow,
     confirmedRowFor,
     decoderControl,
+    decoderIsFrozen,
     historyRowFor,
     historyRows,
+    holdMempoolAnswer,
+    mempoolReadingFor,
     mempoolRowFor,
     pendingRowFor,
     pickAssetByChainAndTick,
@@ -86,7 +99,9 @@ import {
     openFromAddress,
     searchHistory,
     backToHistoryList,
+    seedPrices,
 } from '../../fixtures/regtest.js';
+import { MIN_SEED_MARGIN_SECONDS } from '../../fixtures/priceSeed.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
 
 const PASSWORD = 'regtestpassword123';
@@ -98,7 +113,8 @@ const TICK = 'XCHAIN';
 
 /**
  * M2.2's window, as shipped (`NETWORK_SEEN_WINDOW_MS`), plus one History poll
- * (20s) for the re-render that notices it expired, plus slack. Deliberately
+ * (60s) for the re-render that notices it expired. The third poll normally
+ * lands just past the window, which leaves the rest as slack. Deliberately
  * NOT read from the source: the acceptance test is about the constant the
  * user experiences, and importing it would let a change to the constant
  * silently re-tune the test that is supposed to notice.
@@ -109,6 +125,27 @@ const NOT_SEEN_BUDGET_MS = 240_000;
 const HEALTHY_LABEL = 'awaiting network';
 const WARNING_LABEL = 'not seen by network';
 const WARNING_GLYPH = '⚠';
+
+/** How long the miner stays parked at most: the wait for the warning, plus the send and the detail page. */
+const HELD_SECONDS = NOT_SEEN_BUDGET_MS / 1000 + 60;
+
+/**
+ * Waits until the price keeper has no reason to mine for `HELD_SECONDS`.
+ * `seedPrices` re-seeds a thin margin itself, so this ends at the latest when
+ * the current margin runs down to that point.
+ */
+async function waitForQuietKeeper() {
+    const needed = MIN_SEED_MARGIN_SECONDS + HELD_SECONDS;
+    await expect.poll(async () => {
+        const price = await seedPrices();
+        return price.seeded ? needed : price.marginSeconds ?? needed;
+    }, {
+        message: 'the venue price never had enough life left to keep the price keeper from mining '
+            + 'into the window',
+        intervals: [10_000],
+        timeout: (HELD_SECONDS + 120) * 1000,
+    }).toBeGreaterThanOrEqual(needed);
+}
 
 async function reloadToHome(page) {
     await page.goto('/');
@@ -133,6 +170,8 @@ test.describe(`A send the network never reports, on ${REGTEST_CHAIN_LABEL} regte
         let own;
         let sendTxid;
         let heldBlocks;
+        let held;
+        let sentAt;
 
         // The venue lever this test needs is `docker pause` on the decoder over
         // the venue ssh key. A venue whose key is gated to other commands
@@ -157,6 +196,7 @@ test.describe(`A send the network never reports, on ${REGTEST_CHAIN_LABEL} regte
             // Mined BEFORE anything is held: the send spends the mint's change.
             await mintXchain(page, MINT_AMOUNT);
             await waitForTokenBalance(own, TICK, MINT_AMOUNT);
+            await waitForQuietKeeper();
             await reloadToHome(page);
         });
 
@@ -165,6 +205,7 @@ test.describe(`A send the network never reports, on ${REGTEST_CHAIN_LABEL} regte
             const status = await minerRpc('status', {});
             expect(status?.mining_paused, 'the venue miner did not accept pause_mining').toBe(true);
             heldBlocks = await blocksMined();
+            held = await holdMempoolAnswer(page, own);
             await decoderControl('pause');
         });
 
@@ -177,6 +218,7 @@ test.describe(`A send the network never reports, on ${REGTEST_CHAIN_LABEL} regte
             await mainButton(page, 'Send').click();
             await expectConfirmModal(page, 'this action', 30_000);
             sendTxid = await approveAndGetTxid(page);
+            sentAt = Date.now();
             await page.getByRole('button', { name: 'View in history' }).click();
         });
 
@@ -204,6 +246,8 @@ test.describe(`A send the network never reports, on ${REGTEST_CHAIN_LABEL} regte
             expect(await historyRowFor(own, sendTxid), 'the explorer\'s history already carries the '
                 + 'send, so it was decoded and indexed under a decoder that was supposed to be frozen')
                 .toBeNull();
+            expect(await decoderIsFrozen(), 'the decoder is running, so it can still report the send')
+                .toBe(true);
         });
 
         await test.step('CLAIM 3: after the window, the SAME row shows the "not seen by network" warning, and the detail page names it', async () => {
@@ -213,6 +257,11 @@ test.describe(`A send the network never reports, on ${REGTEST_CHAIN_LABEL} regte
                 + 'either the window is not timed from the broadcast, or the state never re-renders '
                 + 'without a network event')
                 .toHaveAttribute('data-pending-state', 'not-seen', { timeout: NOT_SEEN_BUDGET_MS });
+            test.info().annotations.push({
+                type: 'not-seen-after',
+                description: `${Math.round((Date.now() - sentAt) / 1000)}s after the wallet showed the `
+                    + `transaction id, ${held.standIns()} refused mempool read(s) answered by the stand-in`,
+            });
 
             // Distinct in what the user reads, not only in a data attribute.
             await expect(state, 'the not-seen row does not say so').toContainText(WARNING_LABEL);
@@ -223,20 +272,25 @@ test.describe(`A send the network never reports, on ${REGTEST_CHAIN_LABEL} regte
 
             // Still nothing reported: the state was reached by the clock, which
             // is the only honest way to reach it.
-            expect(await mempoolRowFor(sendTxid), 'a mempool row appeared during the window, so the '
+            expect(await mempoolReadingFor(sendTxid), 'a mempool row appeared during the window, so the '
                 + 'not-seen state was not reached on a transaction the network never reported')
-                .toBeNull();
+                .not.toBe('listed');
+            expect(held.reported(sendTxid), 'the explorer listed the send to the page during the window')
+                .toBe(false);
+            expect(await decoderIsFrozen(), 'the decoder did not stay frozen for the whole window, so '
+                + 'the network could have reported the send').toBe(true);
+            expect(held.standIns(), 'the explorer never refused the page\'s mempool read, so the '
+                + 'stand-in was not used. If the explorer now answers under a frozen decoder, remove '
+                + 'the stand-in').toBeGreaterThan(0);
             expect(await historyRowFor(own, sendTxid), 'the explorer indexed the send during the '
                 + 'window, so the decoder was not frozen for the whole of it').toBeNull();
-            // Recorded, not asserted: see the file header. A block here is the
-            // price keeper's, and with the decoder frozen it is invisible to
-            // every reader the claims above consult.
+            // Recorded, not asserted: see the file header.
             const strayBlocks = (await blocksMined()) - heldBlocks;
             test.info().annotations.push({
                 type: 'chain-during-window',
                 description: strayBlocks === 0
                     ? 'the chain stayed still for the whole window'
-                    : `${strayBlocks} block(s) were generated during the window (price keeper); `
+                    : `${strayBlocks} block(s) were generated during the window; `
                         + 'the frozen decoder saw none of them',
             });
 
@@ -267,6 +321,10 @@ test.describe(`A send the network never reports, on ${REGTEST_CHAIN_LABEL} regte
         });
 
         await test.step('CLAIM 4: once the network catches up, the warning clears and the SAME entry confirms', async () => {
+            // Real reads only from here: the stand-in goes before the thaw.
+            await held.release();
+            const standIns = held.standIns();
+
             // Thaw the decoder and release the chain. Whether the decoder's
             // next poll reports the transaction from the node's mempool first
             // or decodes it straight out of a block (a stray keeper block may
@@ -288,6 +346,12 @@ test.describe(`A send the network never reports, on ${REGTEST_CHAIN_LABEL} regte
                 .toBeVisible({ timeout: 60_000 });
             await expect(historyRows(page), 'more than one row for the transaction after confirming')
                 .toHaveCount(1);
+
+            expect(held.standIns(), 'the stand-in still answered a read after it was removed')
+                .toBe(standIns);
+            expect(held.realAnswers(), 'the page got no healthy mempool answer from the explorer after '
+                + 'the stand-in was removed, so the warning did not clear on real reads')
+                .toBeGreaterThan(0);
         });
     });
 });

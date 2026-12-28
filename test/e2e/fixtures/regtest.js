@@ -66,7 +66,8 @@ import {
 export { openFromAddress, FROM_ADDRESS_LABEL };
 import { kdfStepTimeout } from '../timeout-budget.js';
 import {
-    batchBudgetReading, batchBudgetWaitMs, rateLimitDelayMs, venueStartDecision,
+    EXPLORER_BUSY_ANSWER, batchBudgetReading, batchBudgetWaitMs, busyAnswerWaitMs, rateLimitDelayMs,
+    venueStartDecision,
 } from './venueHealth.js';
 import { fundingAmountForCoin, fundingAmountForNativeFeeQuote } from './fundingAmount.js';
 import { pickOption } from './pickOption.js';
@@ -628,8 +629,11 @@ async function priceHealth(venue) {
  *
  * Returns a summary rather than throwing when the venue is fine, so a caller
  * can log what it is pricing against.
+ *
+ * `minMarginSeconds` is the life the price must have left. A caller that is
+ * about to need more of it than the default asks for more.
  */
-export async function seedPrices({ attempts = 4 } = {}) {
+export async function seedPrices({ attempts = 4, minMarginSeconds = MIN_SEED_MARGIN_SECONDS } = {}) {
     const venue = VENUE_PRICE[REGTEST_COIN];
     if (!venue) {
         throw new Error(`seedPrices: no fixture price for ${REGTEST_COIN}`);
@@ -647,7 +651,7 @@ export async function seedPrices({ attempts = 4 } = {}) {
     let refreshing = false;
     if (before.usable) {
         const { margin, disagreement } = await priceHealth(venue);
-        const thin = margin !== null && margin < MIN_SEED_MARGIN_SECONDS;
+        const thin = margin !== null && margin < minMarginSeconds;
         if (!thin && !disagreement) {
             return { seeded: false, reason: 'venue already priced', marginSeconds: margin, ...before };
         }
@@ -2219,6 +2223,47 @@ export async function expectConfirmModal(page, what = 'this action', timeoutMs =
         );
     }
     return modal;
+}
+
+/** How often one step is asked again while the wallet answers that the explorer is busy. */
+export const BUSY_ANSWER_TRIES = 4;
+
+/** The wait named by the busy answer on screen, or null when there is none. */
+export async function readBusyAnswerMs(page) {
+    const busy = page.getByRole('alert').filter({ hasText: EXPLORER_BUSY_ANSWER }).first();
+    if (!(await busy.isVisible().catch(() => false))) return null;
+    return busyAnswerWaitMs(await busy.textContent({ timeout: 1_000 }).catch(() => ''));
+}
+
+/** Sits out a busy answer's own wait and notes it in the run's log. */
+export async function waitOutBusyAnswer(page, waitMs, what) {
+    // eslint-disable-next-line no-console
+    console.log(`[explorer busy] waiting ${Math.round(waitMs / 1000)}s, then asking again for ${what}`);
+    await page.waitForTimeout(waitMs);
+}
+
+/**
+ * Submits a form until its confirm screen opens, sitting out the wait the
+ * wallet names while the explorer refuses reads over its request limit.
+ *
+ * That answer comes before anything is built or signed, so submitting again is
+ * safe. Any other refusal, or a last busy answer, fails with the screen's words.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {() => Promise<unknown>} submit  presses the form's own submit button
+ */
+export async function submitUntilConfirm(page, submit, what = 'this action', timeoutMs = 60_000) {
+    const modal = page.getByTestId('confirm-modal');
+    const busy = page.getByRole('alert').filter({ hasText: EXPLORER_BUSY_ANSWER });
+    for (let tries = 1; ; tries += 1) {
+        await submit();
+        // A form drops its last answer when it is submitted; never read that one as the new one.
+        if (tries > 1) await expect(busy).toHaveCount(0, { timeout: 5_000 }).catch(() => {});
+        await modal.or(busy).first().waitFor({ state: 'visible', timeout: timeoutMs }).catch(() => {});
+        const waitMs = await modal.isVisible() ? null : await readBusyAnswerMs(page);
+        if (waitMs === null || tries >= BUSY_ANSWER_TRIES) return expectConfirmModal(page, what, 1_000);
+        await waitOutBusyAnswer(page, waitMs, what);
+    }
 }
 
 /**

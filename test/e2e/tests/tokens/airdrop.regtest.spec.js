@@ -101,7 +101,9 @@ import {
     REGTEST_CHAIN_ID,
     openFromAddress,
     approveConfirm,
+    waitOutBusyAnswer,
 } from '../../fixtures/regtest.js';
+import { busyAnswerWaitMs } from '../../fixtures/venueHealth.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
 
 const PASSWORD = 'regtestpassword123';
@@ -121,7 +123,6 @@ const MEMB_MOVE = 10;
 /** Paid to EACH address on the list, so the drop costs this x the recipient count. */
 const AMOUNT = 25;
 const SLOW_INDEXER_TIMEOUT = 1_200_000;
-const RATE_LIMIT_BACKOFF = 65_000;
 
 /**
  * A real, well-formed BITCOIN MAINNET address (the published BIP84
@@ -287,8 +288,9 @@ async function expectConfirmModal(page, retrySubmit) {
             break;
         } catch (err) {
             lastError = err;
-            if (!/\b429\b/i.test(String(err?.message || '')) || !retrySubmit) throw err;
-            await page.waitForTimeout(RATE_LIMIT_BACKOFF);
+            const waitMs = busyAnswerWaitMs(err?.message);
+            if (waitMs === null || typeof retrySubmit?.click !== 'function') throw err;
+            await waitOutBusyAnswer(page, waitMs, 'the confirm screen');
             await expect(retrySubmit,
                 'the form did not become retryable after the explorer rate limit window closed')
                 .toBeEnabled({ timeout: 60_000 });
@@ -306,8 +308,10 @@ async function expectConfirmModal(page, retrySubmit) {
 }
 
 async function waitForHolderCount(page, tick, expected) {
-    const holderLine = page.getByRole('main').getByText(/1 token · /);
-    const tickInput = fieldByLabel(page, 'Tokens (one per line)');
+    const main = page.getByRole('main');
+    const holderLine = main.getByText(/1 token · /);
+    // The line only says the count is unavailable; the reason sits in the closed details under it.
+    const reason = main.locator('details').filter({ hasText: /Holder count details/ }).last();
     const deadline = Date.now() + SLOW_INDEXER_TIMEOUT;
     let last = '';
 
@@ -320,11 +324,12 @@ async function waitForHolderCount(page, tick, expected) {
             await page.waitForTimeout(2_000);
             continue;
         }
-        if (!/\b429\b/i.test(last)) break;
-
-        await page.waitForTimeout(RATE_LIMIT_BACKOFF);
-        await tickInput.fill('');
-        await tickInput.fill(tick);
+        if (!/holder counts unavailable/i.test(last)) break;
+        last = await reason.textContent({ timeout: 5_000 }).catch(() => last);
+        const waitMs = busyAnswerWaitMs(last);
+        if (waitMs === null) break;
+        await waitOutBusyAnswer(page, waitMs, `the holder count of ${tick}`);
+        await main.getByRole('button', { name: 'Retry holder counts', exact: true }).click();
     }
     throw new Error(`the holder preview never reached ${expected} (last: ${last.trim()})`);
 }
@@ -345,6 +350,8 @@ async function approveAndGetTxid(page, not = null) {
     // Send draws the id truncated and keeps the full 64 characters in an
     // accessible name; the airdrop screens print it whole. Read both.
     const deadline = Date.now() + 180_000;
+    let secondTaken = false;
+    let idleBefore = false;
     while (Date.now() < deadline) {
         const labelled = await main.locator('[aria-label]').evaluateAll((nodes) => nodes
             .map((n) => n.getAttribute('aria-label') || '')
@@ -356,14 +363,20 @@ async function approveAndGetTxid(page, not = null) {
         // Each leg's review stage is itself a confirm screen (the data
         // review), and its Approve opens the encoded confirm that signs; so a
         // fresh, idle Approve on screen is that second confirm, taken here.
+        // Once only, and only when it is idle on two looks in a row: a signed
+        // confirm is idle for a moment before it closes, and waiting on that
+        // one would tap the NEXT leg's Approve when its review opens.
         const approve = page.getByTestId('confirm-approve');
-        if (await approve.isVisible().catch(() => false)
+        const idle = !secondTaken && await approve.isVisible().catch(() => false)
             // Bounded: a button that unmounts between the two reads must not
             // hold this loop for the 30 s action timeout.
-            && (await approve.getAttribute('aria-busy', { timeout: 250 }).catch(() => 'gone')) === 'false') {
+            && (await approve.getAttribute('aria-busy', { timeout: 250 }).catch(() => 'gone')) === 'false';
+        if (idle && idleBefore) {
             await approveConfirm(page, 'the airdrop leg\'s signing confirm');
+            secondTaken = true;
             continue;
         }
+        idleBefore = idle;
         await new Promise((r) => setTimeout(r, 1_000));
     }
     throw new Error('no new transaction id ever appeared after Approve');

@@ -24,27 +24,18 @@
 // its own browser context, and the subject wallet never learns about the
 // payment from anything it did itself.
 //
-// THE TWO CLAIMS ARE SPLIT ACROSS TWO TESTS ON PURPOSE, because exactly one of
-// them can pass on the currently pinned build:
+// THE TWO CLAIMS ARE SPLIT ACROSS TWO TESTS ON PURPOSE:
 //
-//   - The BALANCE clause ("spendable balance does not include it") is testable
-//     today and is the half with real money behind it. A wallet that credited
-//     an unconfirmed incoming payment would be handing the user a spendable
-//     balance the network has not accepted, and if the payer replaced or
-//     dropped that transaction the balance would simply be wrong.
+//   - The BALANCE clause ("spendable balance does not include it") is the half
+//     with real money behind it. A wallet that credited an unconfirmed incoming
+//     payment would be handing the user a spendable balance the network has not
+//     accepted, and if the payer replaced or dropped that transaction the
+//     balance would simply be wrong. It must run on every build.
 //
-//   - The VISIBILITY clause needs `sdk.getUnconfirmed`, which the pinned
-//     `@dankest-llc/xchain-sdk@0.10.0` does not have. `addressMempool` guards
-//     on `typeof sdk.getUnconfirmed !== 'function'` and returns `[]`, so the
-//     network half of the merge is a SILENT no-op and an incoming pending
-//     payment cannot appear at all. That is not a wallet defect - the call
-//     site, channel, merge and display state are all correct and unit-driven -
-//     it is a published-package gap, tracked as spec frontier rows 26/27.
-//
-// The visibility test is therefore `test.fixme` GATED ON THE PIN rather than
-// on a hand-flipped constant: it reads the version the web shell actually
-// depends on and enables itself the moment the repin lands. A hand-flipped
-// flag is the thing that gets left in the wrong position.
+//   - The VISIBILITY clause needs `sdk.getUnconfirmed`. Without it
+//     `addressMempool` returns `[]` and an incoming pending payment cannot
+//     appear at all, so that test alone is gated on the SDK version the web
+//     shell pins.
 //
 // WHY THE MINER IS HELD: on regtest a transaction can be broadcast AND mined
 // between two of the decoder's 60s mempool polls, in which case no mempool row
@@ -58,9 +49,9 @@
 //       npx playwright test --config=playwright.regtest.config.js \
 //       tests/history/incoming-pending.regtest.spec.js
 //
-// RBTC cannot run this at all: its regtest decoder is dead in a restart loop
-// (a tracked defect) and the decoder is the platform's ONLY mempool store (spec
-// I-47), so no mempool row can ever exist for it.
+// Any chain of the venue will do, as long as its decoder works: the decoder is
+// the platform's ONLY mempool store (spec I-47). Every test asks the venue first
+// (`mempoolRefusal`) and skips with the measured reason when it says no.
 
 import {
     LICENSE_ACCEPTED_AT_KEY,
@@ -72,9 +63,9 @@ import {
     openSettings,
     test,
 } from '../../fixtures/wallet.js';
-import { expectDropdownValue, pickOption } from '../../fixtures/pickOption.js';
 import { showHomeBalances } from '../../fixtures/homeBalances.js';
 import { LICENSE_VERSION } from '../../../../packages/core/src/buildInfo.js';
+import { SOUND_PALETTE } from '../../../../packages/core/src/notifications/notificationSounds.js';
 import {
     approveAndGetTxid,
     blocksMined,
@@ -102,6 +93,7 @@ import {
     searchHistory,
 } from '../../fixtures/regtest.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
+import { mempoolRefusal, pricedForHold } from '../../fixtures/venueMempool.js';
 
 const PASSWORD = 'regtestpassword123';
 /** Native coin for the payer, to pay miner fees for its mint and its send. */
@@ -110,12 +102,6 @@ const FUNDING = REGTEST_COIN === 'RBTC' ? 0.01 : 1;
 const MINT_AMOUNT = 500;
 const PAY_AMOUNT = '25';
 const TICK = 'XCHAIN';
-
-/**
- * The Bitcoin regtest decoder is in a restart loop, and the decoder is the
- * only mempool store, so RBTC can produce a pending sighting for nothing.
- */
-const VENUE_HAS_NO_MEMPOOL = REGTEST_COIN === 'RBTC';
 
 /**
  * A second, fully independent wallet in its own browser context: the PAYER.
@@ -174,11 +160,13 @@ async function gotoTokensTab(page) {
  * mempool and the chain is held still", and hands back what both tests assert
  * on. Everything here is setup: the claims live in the tests.
  *
- * @returns {Promise<{ subject: string, txid: string, heldBlocks: number }>}
+ * @returns {Promise<{ subject: string, payer: string, txid: string, heldBlocks: number }>}
  */
 async function payTheSubject(browser, page, { beforePayment } = {}) {
     /** The subject wallet's address: the RECIPIENT, and History's subject. */
     let subject;
+    /** The address that pays it. */
+    let payerAddress;
     /** The txid of the payment made TO it by someone else. */
     let txid;
     /** The miner's block counter at the moment it was parked. */
@@ -201,7 +189,7 @@ async function payTheSubject(browser, page, { beforePayment } = {}) {
         await createWallet(payer.page, { password: PASSWORD });
         await switchToRegtest(payer.page, PASSWORD);
 
-        const payerAddress = await readReceiveAddress(payer.page);
+        payerAddress = await readReceiveAddress(payer.page);
         // Two wallets that turned out to be one wallet would make every claim
         // below true by accident, and the failure would read as a pass.
         expect(payerAddress, 'the payer and the subject are the same address, so nothing below '
@@ -220,6 +208,7 @@ async function payTheSubject(browser, page, { beforePayment } = {}) {
     });
 
     await test.step('park the miner, so the payment cannot confirm under the assertions', async () => {
+        await pricedForHold();
         await minerRpc('pause_mining', {});
         const status = await minerRpc('status', {});
         expect(status?.mining_paused, 'the venue miner did not accept pause_mining, so the payment '
@@ -244,7 +233,7 @@ async function payTheSubject(browser, page, { beforePayment } = {}) {
     // second context is an easy way to accidentally assert on the wrong page.
     await payer.context.close();
 
-    return { subject, txid, heldBlocks };
+    return { subject, payer: payerAddress, txid, heldBlocks };
 }
 
 test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () => {
@@ -252,10 +241,10 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
     // chain still while the decoder catches up.
     test.setTimeout(1_800_000);
     test.use({ actionTimeout: 30_000 });
-    test.skip(VENUE_HAS_NO_MEMPOOL, `${REGTEST_COIN} has no mempool store this spec can read: its `
-        + 'regtest decoder is in a restart loop and the decoder is the only mempool '
-        + 'store on the platform, so an incoming PENDING payment can never exist here. Run with '
-        + 'XC_REGTEST_COIN=RLTC (or RDOGE).');
+    test.beforeEach(async () => {
+        const gap = await mempoolRefusal();
+        test.skip(!!gap, `this venue cannot show an incoming PENDING payment now: ${gap}`);
+    });
 
     // UNCONDITIONAL. A failed or timed-out run must never leave the SHARED
     // regtest miner parked: the next spec, and another session's whole suite,
@@ -343,7 +332,7 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
         test.fixme(!SDK_HAS_UNCONFIRMED, `the web shell pins xchain-sdk@${PINNED_SDK}, which has `
             + 'no getUnconfirmed, so the network half of the History merge is a silent no-op and '
             + 'an incoming pending payment cannot reach the screen. Enables itself on the repin '
-            + 'to 0.11.1 or later (spec frontier rows 26/27).');
+            + 'to 0.11.1 or later.');
 
         const { txid, heldBlocks } = await payTheSubject(browser, page);
 
@@ -370,8 +359,9 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
                 .toBeVisible({ timeout: 120_000 });
 
             const button = row.getByRole('button').first();
-            await expect(button, 'the incoming pending row does not name the action')
-                .toContainText('Send');
+            // Named from the subject's side: it did not send anything.
+            await expect(button, 'the incoming pending row is not named as a payment received')
+                .toContainText('Receive');
             await expect(button, 'a blockless row is not classified as Pending')
                 .toContainText('Pending');
 
@@ -413,6 +403,9 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
             window.__xcNotifications.push({ kind: e.detail?.kind, title: e.detail?.title, body: e.detail?.body });
         });
     }, NOTIFICATION_EVENT);
+    /** The in-app toast for an incoming payment that has not confirmed. */
+    const pendingToast = (page) => page.getByRole('status')
+        .filter({ hasText: /payment to your .* address is waiting for confirmation/i });
     const collected = (page) => page.evaluate(() => window.__xcNotifications || []);
     const receivedKinds = (list) => list.filter((n) => n.kind === 'incoming-pending' || n.kind === 'incoming-receipt');
 
@@ -421,11 +414,36 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
     /** How long a negative claim listens before calling the rail silent. */
     const SILENCE_MS = 100_000;
 
-    /** Toggles the named notification switch on the Settings screen and returns to Home. */
-    async function setNotificationSwitch(page, name, on) {
+    const backButton = (page) => page.getByRole('banner').getByRole('button', { name: /^Back\b/ }).first();
+
+    /**
+     * Opens Settings, then Notifications, then one of its own pages when `row`
+     * names one. Settings can reopen on the page it was left on, so this steps
+     * back to its first page before it starts.
+     */
+    async function openNotificationSettings(page, row) {
         await openSettings(page);
+        const landing = page.getByRole('heading', { level: 1, name: 'Settings', exact: true });
+        await expect(page.getByRole('banner').getByRole('heading', { level: 1 })).toBeVisible();
+        for (let i = 0; i < 5 && !(await landing.isVisible().catch(() => false)); i += 1) {
+            await backButton(page).click();
+        }
+        const main = page.getByRole('main');
+        await main.getByRole('button', { name: /^Notifications\b/ }).click();
+        if (row) await main.getByRole('button', { name: new RegExp(`^${row}\\b`) }).click();
+    }
+
+    /**
+     * Turns the named wallet event on or off and returns to Home. The event
+     * switches stay disabled until the browser allows notifications, so that is
+     * granted first, as a person who uses them has done.
+     */
+    async function setNotificationSwitch(page, name, on) {
+        await page.context().grantPermissions(['notifications']);
+        await openNotificationSettings(page);
         const sw = page.getByRole('switch', { name, exact: true });
-        await expect(sw, `Settings has no "${name}" switch`).toBeVisible({ timeout: 30_000 });
+        await expect(sw, `Notification settings have no "${name}" switch`).toBeVisible({ timeout: 30_000 });
+        await expect(sw, `the "${name}" switch cannot be used`).toBeEnabled();
         if ((await sw.isChecked()) !== on) await sw.click();
         await expect(sw).toBeChecked({ checked: on });
         await gotoSection(page, 'Home');
@@ -435,19 +453,18 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
         test.fixme(!SDK_HAS_UNCONFIRMED, `the web shell pins xchain-sdk@${PINNED_SDK}, whose onAddress `
             + 'drops MEMPOOL_ACTION frames, so no pending sighting can reach the notification rail.');
         await collectNotifications(page);
-        const { subject, txid, heldBlocks } = await payTheSubject(browser, page);
+        const { subject, payer, txid, heldBlocks } = await payTheSubject(browser, page);
         await waitForMempoolRow(txid);
 
-        await test.step('CLAIM 1: one "incoming pending" toast, naming the chain and "pending" and nothing more', async () => {
+        await test.step('CLAIM 1: one "incoming pending" toast, naming the chain and "pending" and neither party', async () => {
             // The user-facing surface first: the toast the operator would see.
-            const toast = page.getByRole('status').filter({ hasText: /Incoming on/ });
-            await expect(toast, 'no "Incoming on ..." toast appeared for a payment the explorer\'s own '
+            const toast = pendingToast(page);
+            await expect(toast, 'no toast appeared for a payment the explorer\'s own '
                 + 'mempool already carries. Check the subject\'s NotificationService subscribed to its '
                 + 'regtest address (Settings -> Network filter) before blaming the explorer fan-out')
                 .toBeVisible({ timeout: FRAME_BUDGET_MS });
             await expect(toast).toContainText(/pending/i);
-            // Privacy (§46.4): no amount, no counterparty.
-            await expect(toast).not.toContainText(PAY_AMOUNT);
+            await expect(toast).toContainText(REGTEST_CHAIN_LABEL);
 
             // The record behind the surface: exactly one delivery of that kind.
             await expect.poll(async () => receivedKinds(await collected(page)).length,
@@ -455,7 +472,11 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
                     + 'notifications than the one toast on screen' }).toBe(1);
             const [n] = receivedKinds(await collected(page));
             expect(n.kind).toBe('incoming-pending');
+            // Privacy (§46.4): no counterparty and no key. The amount may be named,
+            // and then it has to be this payment's.
+            expect(n.title).toMatch(new RegExp(`^(Payment|${PAY_AMOUNT} ${TICK}) pending$`));
             expect(`${n.title} ${n.body}`).not.toContain(subject);
+            expect(`${n.title} ${n.body}`).not.toContain(payer);
 
             expect(await blocksMined(), 'a block was mined while the miner was parked, so the toast '
                 + 'above may have been the confirmation, not the pending sighting').toBe(heldBlocks);
@@ -520,15 +541,18 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
                     const hh = (n) => String(((n % 24) + 24) % 24).padStart(2, '0');
                     return { start: `${hh(h - 1)}:00`, end: `${hh(h + 2)}:00` };
                 });
-                await openSettings(p);
-                const sw = p.getByRole('switch', { name: 'Quiet hours', exact: true });
+                await openNotificationSettings(p, 'Quiet hours');
+                const sw = p.getByRole('switch', { name: 'Pause notifications', exact: true });
                 await expect(sw).toBeVisible({ timeout: 30_000 });
                 if (!(await sw.isChecked())) await sw.click();
                 await expect(sw).toBeChecked();
+                // Both times are saved as one record: the first has to be stored
+                // before the second is written on top of it.
                 await p.locator('#quiet-hours-start').fill(start);
-                await p.locator('#quiet-hours-end').fill(end);
                 await expect(p.locator('#quiet-hours-start')).toHaveValue(start);
+                await p.locator('#quiet-hours-end').fill(end);
                 await expect(p.locator('#quiet-hours-end')).toHaveValue(end);
+                await expect(p.locator('#quiet-hours-start')).toHaveValue(start);
                 await gotoSection(p, 'Home');
             },
         });
@@ -566,21 +590,37 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
     const resetSoundPlays = (page) => page.evaluate(() => { window.__xcSoundPlays = []; });
     const FAMILY = 'Incoming pending payments';
 
+    const soundsSwitch = (page) => page.getByRole('switch', { name: 'Play notification sounds', exact: true });
+    /** The family's field on the sounds page. Its name ends in the sound it is set to. */
+    const soundField = (page) => page.getByRole('button', { name: new RegExp(`^${FAMILY} sound:`) });
+    const expectSound = (page, id) => expect(soundField(page), `the family's saved sound is not "${id}"`)
+        .toHaveAccessibleName(`${FAMILY} sound: ${SOUND_PALETTE.find((sound) => sound.id === id).label}`);
+
+    /** Opens the family's sound list, taps each sound in turn and goes back. The last one stays. */
+    async function pickSounds(page, ...ids) {
+        await soundField(page).click();
+        for (const id of ids) {
+            const choice = page.locator(`[data-settings-choice="${id}"]`).getByRole('button');
+            await choice.click();
+            await expect(choice).toHaveAttribute('aria-current', 'true');
+        }
+        await backButton(page).click();
+        await expectSound(page, ids.at(-1));
+    }
+
     /**
      * Drives the real Settings screen: master sounds switch, the family's
-     * picker, and returns to Home. `pick` is a palette id or 'none'; pass
+     * picker, and returns to Home. `pick` is a palette id; pass
      * `enabled: false` AFTER a pick to leave a picked-but-muted record.
      */
     async function setSounds(page, { enabled, pick } = {}) {
-        await openSettings(page);
-        const master = page.getByRole('switch', { name: 'Notification sounds', exact: true });
-        await expect(master, 'Settings has no "Notification sounds" switch').toBeVisible({ timeout: 30_000 });
+        await openNotificationSettings(page, 'Notification sounds');
+        const master = soundsSwitch(page);
+        await expect(master, 'the sounds page has no master switch').toBeVisible({ timeout: 30_000 });
         if (pick !== undefined) {
             if (!(await master.isChecked())) await master.click();
-            const picker = page.getByRole('combobox', { name: `${FAMILY} sound`, exact: true });
-            await expect(picker, `no "${FAMILY} sound" picker under the sounds switch`).toBeVisible({ timeout: 30_000 });
-            await pickOption(picker, pick);
-            await expectDropdownValue(picker, pick);
+            await expect(master).toBeChecked();
+            await pickSounds(page, pick);
         }
         if (enabled !== undefined && (await master.isChecked()) !== enabled) await master.click();
         if (enabled !== undefined) await expect(master).toBeChecked({ checked: enabled });
@@ -597,12 +637,10 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
                 await setSounds(p, { enabled: true, pick: 'chime' });
 
                 await test.step('CLAIM 6: preview plays the picked file with no live event and no toast', async () => {
-                    await openSettings(p);
+                    await openNotificationSettings(p, 'Notification sounds');
                     await resetSoundPlays(p);
                     // Picking a sound is its preview (no inner button): go away and back.
-                    const picker = p.getByRole('combobox', { name: `${FAMILY} sound`, exact: true });
-                    await pickOption(picker, 'bong');
-                    await pickOption(picker, 'chime');
+                    await pickSounds(p, 'bong', 'chime');
                     await expect.poll(async () => soundPlays(p), { timeout: 10_000, message: 'Picking started no play' })
                         .toHaveLength(2);
                     expect((await soundPlays(p))[1]).toMatch(/\/sounds\/chime\.mp3$/);
@@ -613,9 +651,9 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
                 await test.step('CLAIM 7: the pick and the master switch survive a reload (sparse top-level record)', async () => {
                     await p.reload();
                     await unlockAfterReload(p, PASSWORD);
-                    await openSettings(p);
-                    await expect(p.getByRole('switch', { name: 'Notification sounds', exact: true })).toBeChecked();
-                    await expect(p.getByRole('combobox', { name: `${FAMILY} sound`, exact: true })).toHaveValue('chime');
+                    await openNotificationSettings(p, 'Notification sounds');
+                    await expect(soundsSwitch(p)).toBeChecked();
+                    await expectSound(p, 'chime');
                     await gotoSection(p, 'Home');
                     await resetSoundPlays(p);
                 });
@@ -624,8 +662,8 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
         await waitForMempoolRow(txid);
 
         await test.step('CLAIM 8: one toast, one play of the picked file, and never a play without a toast', async () => {
-            const toast = page.getByRole('status').filter({ hasText: /Incoming on/ });
-            await expect(toast, 'no "Incoming on ..." toast for a payment the explorer\'s mempool carries')
+            const toast = pendingToast(page);
+            await expect(toast, 'no toast for a payment the explorer\'s mempool carries')
                 .toBeVisible({ timeout: FRAME_BUDGET_MS });
             await expect.poll(async () => soundPlays(page), { timeout: 30_000, message: 'the toast showed but no sound play was started' })
                 .toHaveLength(1);
@@ -652,7 +690,7 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
         await waitForMempoolRow(txid);
 
         await test.step('CLAIM 9: the play names the newly picked file, not the default', async () => {
-            const toast = page.getByRole('status').filter({ hasText: /Incoming on/ });
+            const toast = pendingToast(page);
             await expect(toast).toBeVisible({ timeout: FRAME_BUDGET_MS });
             await expect.poll(async () => soundPlays(page), { timeout: 30_000, message: 'no play after the toast' })
                 .toHaveLength(1);
@@ -677,7 +715,7 @@ test.describe(`Incoming pending payment on ${REGTEST_CHAIN_LABEL} regtest`, () =
         await waitForMempoolRow(txid);
 
         await test.step('CLAIM 10: the toast is there, the sound is not', async () => {
-            const toast = page.getByRole('status').filter({ hasText: /Incoming on/ });
+            const toast = pendingToast(page);
             await expect(toast, 'the toast itself is missing, so the silence below proves nothing about the master switch')
                 .toBeVisible({ timeout: FRAME_BUDGET_MS });
             await page.waitForTimeout(10_000);

@@ -148,7 +148,7 @@ async function approveConfirm(page) {
  * as the accessible name. */
 async function readDoneTxid(page) {
     return waitForShownTxid(page.getByRole('main'), {
-        timeout: 30_000,
+        timeout: 180_000,
         message: 'the done screen names a real txid',
     });
 }

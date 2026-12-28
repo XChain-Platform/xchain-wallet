@@ -272,6 +272,19 @@ export function rateLimitDelayMs(status, headers, { capMs = RATE_LIMIT_WINDOW_MS
     return Math.min(RATE_LIMIT_WINDOW_MS, capMs);
 }
 
+// The wallet's answer when the explorer refuses a read over its request limit, such as
+// "The service asked the wallet to slow down for 34 seconds; wait before trying again."
+export const EXPLORER_BUSY_ANSWER = /asked the wallet to slow down for (?:(\d+) seconds?|a moment)/i;
+
+// The time that answer names, or null when `said` is another message. At most one limit
+// window, which is also the wait when the answer names no number.
+export function busyAnswerWaitMs(said) {
+    const answer = EXPLORER_BUSY_ANSWER.exec(String(said ?? ''));
+    if (!answer) return null;
+    if (answer[1] === undefined) return RATE_LIMIT_WINDOW_MS;
+    return Math.min((Number(answer[1]) + 1) * 1000, RATE_LIMIT_WINDOW_MS);
+}
+
 // Read the batch bucket's remaining reads and the wall time its window rolls
 // from one batch response's headers; null when they do not say.
 export function batchBudgetReading(headers, nowMs) {

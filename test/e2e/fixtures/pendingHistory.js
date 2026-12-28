@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
     approveConfirm,
+    EXPLORER_URL,
     explorerJson,
     minerRpc,
     REGTEST_CHAIN_ID,
@@ -205,6 +206,115 @@ export async function decoderControl(verb) {
             resolve(out.trim());
         });
     });
+}
+
+/**
+ * Whether this chain's decoder is frozen right now.
+ *
+ * Asked by pausing it: docker refuses to pause a container that is already
+ * paused, and says so. A decoder that was running is frozen by the question,
+ * so ask only between a spec's own `pause` and its `unpause`.
+ */
+export async function decoderIsFrozen() {
+    return decoderControl('pause').then(() => false, (err) => {
+        if (/already paused/i.test(String(err?.message))) return true;
+        throw err;
+    });
+}
+
+/**
+ * The explorer's refusal of a mempool read while its decoder does not answer:
+ * HTTP 500, code DB_ERROR (DECODER_MEMPOOL_UNAVAILABLE in its log). It serves
+ * its last good window for about 30s after a freeze and refuses from then on.
+ */
+function isMempoolRefusal(status, body) {
+    return status === 500 && body?.code === 'DB_ERROR';
+}
+
+/**
+ * ONE read of the explorer's own mempool under a frozen decoder: 'listed',
+ * 'not-listed', or 'refused' for the refusal above. Any other failure throws.
+ * A refusal says nothing about the transaction, so a caller that accepts one
+ * must also prove the decoder is still frozen.
+ */
+export async function mempoolReadingFor(txid) {
+    const res = await fetch(`${EXPLORER_URL}/${REGTEST_COIN}/api/mempool`, {
+        signal: AbortSignal.timeout(15_000),
+    });
+    if (isMempoolRefusal(res.status, await res.json().catch(() => null))) return 'refused';
+    return await mempoolRowFor(txid) ? 'listed' : 'not-listed';
+}
+
+/**
+ * Keeps the PAGE's mempool read for `address` answered while the decoder is
+ * frozen. Call it just before the freeze.
+ *
+ * Why: a frozen decoder should look like a network that answers and does not
+ * list the send. The explorer instead refuses the read with HTTP 500 DB_ERROR
+ * (`isMempoolRefusal`), and a wallet that could not ask rightly does not say
+ * the network has not seen the send.
+ *
+ * Every read still goes to the explorer, and whatever it answers is passed on
+ * as it is, a sighting or another failure included. Only that one refusal is
+ * replaced, by the healthy answer the same explorer gave before the freeze.
+ *
+ * `release` returns once no read can be answered this way any more.
+ * `realAnswers` counts the healthy answers the page got after that.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string} address
+ */
+export async function holdMempoolAnswer(page, address) {
+    const path = `mempool/${address}/address`;
+    const healthy = await explorerJson(`${path}?limit=100`);
+    expect(Array.isArray(healthy?.data), 'the explorer gave no healthy mempool answer before the '
+        + 'freeze, so there is nothing truthful to hold').toBe(true);
+
+    const matches = (url) => url.origin === EXPLORER_URL
+        && url.pathname === `/${REGTEST_COIN}/api/${path}`;
+    const reported = new Set();
+    const running = new Set();
+    let standIns = 0;
+    let realAnswers = 0;
+    let released = false;
+
+    const answer = async (route) => {
+        const response = await route.fetch().catch(() => null);
+        if (!response) {
+            await route.abort('failed').catch(() => {});
+            return;
+        }
+        const body = await response.json().catch(() => null);
+        if (!released && isMempoolRefusal(response.status(), body)) {
+            standIns += 1;
+            await route.fulfill({ status: 200, json: healthy });
+            return;
+        }
+        for (const row of Array.isArray(body?.data) ? body.data : []) {
+            reported.add(String(row.tx_hash).toLowerCase());
+        }
+        await route.fulfill({ response });
+    };
+    const handler = (route) => {
+        const run = answer(route).finally(() => running.delete(run));
+        running.add(run);
+        return run;
+    };
+    await page.route(matches, handler);
+
+    return {
+        standIns: () => standIns,
+        reported: (txid) => reported.has(txid.toLowerCase()),
+        realAnswers: () => realAnswers,
+        release: async () => {
+            released = true;
+            await page.unroute(matches, handler);
+            await Promise.allSettled([...running]);
+            page.on('response', (response) => {
+                if (matches(new URL(response.url())) && response.status() === 200) realAnswers += 1;
+            });
+        },
+    };
 }
 
 /**
