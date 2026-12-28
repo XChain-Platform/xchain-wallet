@@ -256,7 +256,9 @@ describe('the prebuilt reveal is built with the commit compose-side opts', () =>
                 coin: 'bitcoin',
                 feeStrategy: { rbfSupported: true },
             },
-            blockHeight: 982_200,
+            blockHeight: WALLET_POLICY_ACTIVATION_CASES.find(([chainId]) => (
+                chainId === 'bitcoin-mainnet'
+            ))[1],
             encoderOpts: { pubkey: 'pub', change: SPENDER },
             prebuiltPsbt: envelope({ revealOpts: { change: ROTATED } }),
         });

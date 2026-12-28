@@ -32,6 +32,14 @@ import koSend from '../../packages/core/src/i18n/locales/ko/send.js';
 import ptBrSend from '../../packages/core/src/i18n/locales/pt-BR/send.js';
 import ruSend from '../../packages/core/src/i18n/locales/ru/send.js';
 import zhCnSend from '../../packages/core/src/i18n/locales/zh-CN/send.js';
+import arPreflightCopy from '../../packages/core/src/i18n/locales/ar/preflightCopy.js';
+import enPreflightCopy from '../../packages/core/src/i18n/locales/en/preflightCopy.js';
+import esPreflightCopy from '../../packages/core/src/i18n/locales/es/preflightCopy.js';
+import jaPreflightCopy from '../../packages/core/src/i18n/locales/ja/preflightCopy.js';
+import koPreflightCopy from '../../packages/core/src/i18n/locales/ko/preflightCopy.js';
+import ptBrPreflightCopy from '../../packages/core/src/i18n/locales/pt-BR/preflightCopy.js';
+import ruPreflightCopy from '../../packages/core/src/i18n/locales/ru/preflightCopy.js';
+import zhCnPreflightCopy from '../../packages/core/src/i18n/locales/zh-CN/preflightCopy.js';
 
 const traverse = _traverse.default || _traverse;
 const TEST_LOCALE = 'unit-partial';
@@ -448,6 +456,42 @@ describe('translations', () => {
         expect(one).not.toContain('{');
         expect(two).not.toContain('{');
         expect(one).not.toBe(two);
+    });
+
+    it.each([
+        ['ar', arPreflightCopy, /رسوم البروتوكول/u],
+        ['en', enPreflightCopy, /protocol fee/u],
+        ['es', esPreflightCopy, /comisión de protocolo/u],
+        ['ja', jaPreflightCopy, /プロトコル手数料/u],
+        ['ko', koPreflightCopy, /프로토콜 수수료/u],
+        ['pt-BR', ptBrPreflightCopy, /taxa de protocolo/u],
+        ['ru', ruPreflightCopy, /комисси\S* протокола/u],
+        ['zh-CN', zhCnPreflightCopy, /协议费/u],
+    ])('has localized copy for every added pre-flight finding in %s', (locale, messages, protocolFee) => {
+        const keys = [
+            'preflightCopy.notice.nativeFeeOwed',
+            'preflightCopy.notice.coinPaymentsOwed',
+            'preflightCopy.warning.attestationBitcoinOnly',
+            'preflightCopy.warning.attestationUnanswered',
+            'preflightCopy.attestationBitcoinOnly.headline',
+            'preflightCopy.attestationBitcoinOnly.body',
+            'preflightCopy.executeNativeGasUnsafe.headline',
+            'preflightCopy.executeNativeGasUnsafe.body',
+            'preflightCopy.unverified.attestationBitcoinOnly',
+            'preflightCopy.unverified.attestationUnanswered',
+            'preflightCopy.unverified.executeNativeGasUnsafe',
+        ];
+        for (const key of keys) {
+            expect(messages[key], key).toBeTruthy();
+            if (locale !== 'en') expect(messages[key], key).not.toBe(enPreflightCopy[key]);
+        }
+        for (const key of [
+            'preflightCopy.notice.nativeFeeOwed',
+            'preflightCopy.warning.attestationUnanswered',
+            'preflightCopy.attestationBitcoinOnly.body',
+            'preflightCopy.executeNativeGasUnsafe.body',
+            'preflightCopy.unverified.executeNativeGasUnsafe',
+        ]) expect(messages[key], key).toMatch(protocolFee);
     });
 
     it('keeps English copy platform-neutral and typographically consistent', () => {

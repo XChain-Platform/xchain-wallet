@@ -14,6 +14,7 @@ import { PreflightPanel } from '../../../packages/core/src/shared/components/Pre
 import {
     UNVERIFIED_COPY,
     WARNING_COPY,
+    WARNING_KEYS,
     errorText,
     unverifiedText,
     warningText,
@@ -160,9 +161,44 @@ describe('PreflightPanel warning copy (§5.2.4)', () => {
             message: 'An EXECUTE call emitted ATTEST on litecoin-mainnet.',
         };
         expect(errorText(finding)).toEqual({
-            headline: 'This contract call asks for an attestation, which is only answered on Bitcoin.',
-            detail: "On this network the call would fail and its fee would be lost. Send it on Bitcoin, or call a method that doesn't request an attestation.",
+            headline: 'This contract call requests an external answer, which is available only on Bitcoin.',
+            detail: 'On this network the call spends its protocol fee without an answer. Send it on Bitcoin or use a method that needs no external answer.',
         });
+    });
+
+    it('uses the approved words for a request that has no answer yet', () => {
+        expect(warningText({ code: 'ATTESTATION_UNANSWERED', severity: 'warning' }).headline).toBe(
+            'This contract call requests an external answer that is unavailable for now.'
+            + ' The call is accepted and spends its protocol fee, but the request expires.'
+            + ' Use a different request or wait for an answer to become available.',
+        );
+    });
+
+    it.each([
+        ['ATTESTATION_BITCOIN_ONLY', /available only on Bitcoin/],
+        ['ATTESTATION_UNANSWERED', /unavailable for now/],
+    ])('shows %s as a warning with a next step', (code, words) => {
+        const finding = { code, severity: 'warning', message: 'producer detail' };
+        const copy = warningText(finding);
+        expect(copy.headline).toMatch(words);
+        expect(copy.detail).toBe('producer detail');
+        mount(reportWith({ verdict: 'warn', findings: [finding] }));
+        expect(screen.getByTestId(`preflight-warning-${code}`)).toHaveTextContent(copy.headline);
+        expect(screen.queryByRole('checkbox', { name: 'Sign anyway' })).toBeNull();
+    });
+
+    it('shows an unsafe batched contract call as an overridable error with the effective next step', () => {
+        const finding = {
+            code: 'EXECUTE_NATIVE_GAS_UNSAFE', severity: 'error', overridable: true,
+            message: 'A fresh exact quote did not disclose the simulated gas need.',
+        };
+        expect(errorText(finding)).toEqual({
+            headline: 'Send this call on its own.',
+            detail: 'In this batch, the protocol fee may not cover the work this contract call needs.',
+        });
+        mount(reportWith({ verdict: 'fail', findings: [finding] }));
+        expect(screen.getByText(errorText(finding).headline)).toBeTruthy();
+        expect(screen.getByRole('checkbox', { name: 'Sign anyway' })).toBeTruthy();
     });
 
     it('shows the checked block height ungrouped (G123)', () => {
@@ -171,8 +207,15 @@ describe('PreflightPanel warning copy (§5.2.4)', () => {
     });
 
     it('groups the unverified check count', () => {
-        mount(reportWith({ unverified: Array(1234) }));
+        mount(reportWith({ unverified: Array.from({ length: 1234 }, (_, index) => (
+            { check: 'dispenser_state', reason: `Dispenser ${index} was not checked.` }
+        )) }));
         expect(screen.getByText('Couldn\'t verify (1,234)')).toBeTruthy();
+    });
+
+    it('counts repeated unverified lines once', () => {
+        mount(reportWith({ unverified: Array(1234) }));
+        expect(screen.getByText('Couldn\'t verify (1)')).toBeTruthy();
     });
 
     it('leads a warning with plain copy and keeps the SDK sentence as the detail', () => {
@@ -254,7 +297,10 @@ describe('PreflightPanel warning copy (§5.2.4)', () => {
     });
 
     it('writes every mapped warning headline without code names or internal terms', () => {
-        const entries = Object.entries(WARNING_COPY);
+        const entries = [
+            ...Object.entries(WARNING_COPY),
+            ...Object.entries(WARNING_KEYS).map(([code, key]) => [code, t(key)]),
+        ];
         expect(entries.length).toBeGreaterThan(5);
         for (const [code, line] of entries) {
             expect(line, code).not.toMatch(CODE_SHAPED);
@@ -276,6 +322,24 @@ describe('PreflightPanel "Could not verify" copy (§5.2.4)', () => {
 
     it('keeps the fee a failed contract call still charges in the headline', () => {
         expect(unverifiedText({ check: 'EXECUTE_STATE', reason: 'x' }).headline).toMatch(/still charges its fee/);
+    });
+
+    it.each([
+        ['ATTESTATION_BITCOIN_ONLY', /requests an external answer/],
+        ['ATTESTATION_UNANSWERED', /needs an external answer that isn't available yet/],
+        ['EXECUTE_NATIVE_GAS_UNSAFE', /protocol fee covers the work/],
+    ])('names what %s could not verify', (check, words) => {
+        expect(unverifiedText({ check, reason: 'lookup failed' }).headline).toMatch(words);
+    });
+
+    it('shows the same could-not-verify line only once', () => {
+        mount(reportWith({ unverified: [
+            { check: 'ATTESTATION_BITCOIN_ONLY', reason: 'first lookup failed' },
+            { check: 'ATTESTATION_BITCOIN_ONLY', reason: 'second lookup failed' },
+            { check: 'ATTESTATION_UNANSWERED', reason: 'simulation failed' },
+        ] }));
+        expect(screen.getAllByTestId('preflight-unverified-ATTESTATION_BITCOIN_ONLY')).toHaveLength(1);
+        expect(screen.getByText("Couldn't verify (2)")).toBeTruthy();
     });
 
     it('uses version-specific copy for each known VOTE action', () => {
@@ -348,14 +412,17 @@ describe('PreflightPanel warning copy <-> xchain-sdk registry', () => {
 
     it('maps only codes the SDK registers', () => {
         const registry = Object.values(preflightConstants.FINDING_CODES);
-        for (const code of Object.keys(WARNING_COPY)) expect(registry, code).toContain(code);
+        const mapped = [...Object.keys(WARNING_COPY), ...Object.keys(WARNING_KEYS)];
+        expect(new Set(mapped).size).toBe(mapped.length);
+        for (const code of mapped) expect(registry, code).toContain(code);
     });
 
     it('accounts for every code the SDK registers', () => {
         const registry = Object.values(preflightConstants.FINDING_CODES)
             .filter((code) => !code.startsWith('DRYRUN_'));
         expect(registry.length).toBeGreaterThan(20);
-        const unaccounted = registry.filter((code) => !(code in WARNING_COPY) && !NEVER_A_NAMED_WARNING.has(code));
+        const unaccounted = registry.filter((code) => !(code in WARNING_COPY)
+            && !(code in WARNING_KEYS) && !NEVER_A_NAMED_WARNING.has(code));
         expect(unaccounted).toEqual([]);
     });
 

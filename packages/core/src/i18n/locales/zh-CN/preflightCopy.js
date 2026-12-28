@@ -103,7 +103,16 @@ const messages = {
     'preflightCopy.nativeFee.batchCallGas': "无法签署此批处理：如果批处理使用网络自身的币支付协议费，其中的合约调用只能获得极少的燃料，因此可能失败并损失该费用。没有签名或发送任何内容。请将合约调用作为单独的交易发送。",
     'preflightCopy.nativeFee.batchCallCheckUnavailable': '无法检查协议费。没有签名或发送任何内容。请重试。',
     'preflightCopy.nativeFee.increasedAfterApproval': '协议费在您批准后上涨了。没有发送任何内容。请让网站重试。',
-    'preflightCopy.attestationBitcoinOnly.headline': "此合约调用请求证明，而证明请求只有在 Bitcoin 上才会得到响应。",
-    'preflightCopy.attestationBitcoinOnly.body': "在此网络上，该调用会失败，其手续费也会损失。请在 Bitcoin 上发送，或调用不请求证明的方法。",
+    'preflightCopy.notice.nativeFeeOwed': '此批处理应付的协议费用尚未检查是否已支付。签名前请确认下方金额。',
+    'preflightCopy.notice.coinPaymentsOwed': '此批处理的币支付被视为已支付，但未进行检查。签名前请确认下方金额和接收方。',
+    'preflightCopy.warning.attestationBitcoinOnly': '此合约调用可能会请求外部回答，而该回答仅在 Bitcoin 上可用。请在 Bitcoin 上发送，或使用无需外部回答的方法。',
+    'preflightCopy.warning.attestationUnanswered': '此合约调用请求的外部回答尚不可用。调用会被接受并花费其协议费用，但请求会过期。请改用其他请求，或等待该回答可用。',
+    'preflightCopy.attestationBitcoinOnly.headline': '此合约调用会请求外部回答，而该回答仅在 Bitcoin 上可用。',
+    'preflightCopy.attestationBitcoinOnly.body': '在此网络上，此调用会花费协议费用却得不到回答。请在 Bitcoin 上发送，或使用无需外部回答的方法。',
+    'preflightCopy.executeNativeGasUnsafe.headline': '请单独发送此调用。',
+    'preflightCopy.executeNativeGasUnsafe.body': '在此批处理中，协议费用可能不足以覆盖此合约调用所需的工作。',
+    'preflightCopy.unverified.attestationBitcoinOnly': '此合约调用是否请求外部回答',
+    'preflightCopy.unverified.attestationUnanswered': '此合约调用是否需要尚不可用的外部回答',
+    'preflightCopy.unverified.executeNativeGasUnsafe': '协议费用是否足以覆盖此合约调用所需的工作',
 };
 export default messages;

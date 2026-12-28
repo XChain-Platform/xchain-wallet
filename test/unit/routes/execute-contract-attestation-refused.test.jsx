@@ -20,8 +20,10 @@ import { MessagingProvider } from '../../../packages/core/src/shared/MessagingPr
 import { ExecuteContractForm } from '../../../packages/core/src/shared/routes/ExecuteContractForm.jsx';
 import { useConfirmAction } from '../../../packages/core/src/shared/hooks/useConfirmAction.js';
 import { applyWalletPreflightPolicy } from '../../../packages/core/src/flows/walletPreflightPolicy.js';
+import { CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS } from '../../../packages/core/src/flows/protocolActivations.js';
 
 const CHAIN = 'litecoin-regtest';
+const BTC_START = CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS['bitcoin-mainnet'];
 const ADDRESS = Object.freeze({
     id: 'addr-hd-0',
     address: 'rltc1qexampleexampleexampleexampleexample0',
@@ -108,8 +110,8 @@ describe('Call contract refused by the pre-flight', () => {
             actionData: expect.objectContaining({ action: 'EXECUTE' }),
         }));
         const page = screen.getByTestId('confirm-modal').textContent;
-        expect(page).toContain('This contract call asks for an attestation, which is only answered on Bitcoin.');
-        expect(page).toContain("Send it on Bitcoin, or call a method that doesn't request an attestation.");
+        expect(page).toContain('This contract call requests an external answer, which is available only on Bitcoin.');
+        expect(page).toContain('On this network the call spends its protocol fee without an answer.');
         expect(page).not.toContain('emitted ATTEST');
         expect(page).toMatch(/sign anyway/i);
     });
@@ -127,7 +129,7 @@ describe('Call contract refused by the pre-flight', () => {
         expect(screen.getByTestId('confirm-modal')).toBeTruthy();
     });
 
-    it('builds and approves a batch with cross-chain ORDER and EXECUTE at BTC 982200', async () => {
+    it('builds and approves a batch with cross-chain ORDER and EXECUTE at the BTC start height', async () => {
         const actionString = 'BATCH|0|ORDER|0|BTC|1|LTC|2|dest|0;EXECUTE|0|6441|fund';
         const sdk = {
             decoder: {
@@ -146,7 +148,7 @@ describe('Call contract refused by the pre-flight', () => {
                 })),
             },
             explorer: { coin: 'BTC' },
-            getStatus: vi.fn(async () => ({ last_block: { BTC: 982_200 } })),
+            getStatus: vi.fn(async () => ({ last_block: { BTC: BTC_START } })),
         };
         const policy = () => applyWalletPreflightPolicy({
             sdk,
@@ -172,7 +174,7 @@ describe('Call contract refused by the pre-flight', () => {
         await waitFor(() => expect(hook.result.current.phase).toBe('ready'));
         expect(compose).toHaveBeenCalledOnce();
         expect(hook.result.current.report).toMatchObject({
-            stateHeight: 982_200,
+            stateHeight: BTC_START,
             findings: [{ code: 'CROSS_CHAIN_OFFERS_NOT_OPEN', overridable: true }],
         });
         expect(hook.result.current.canApprove).toBe(false);

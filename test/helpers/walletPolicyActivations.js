@@ -7,12 +7,12 @@
 // General Public License v3.0 or later; see LICENSE.md.
 
 export const WALLET_POLICY_ACTIVATION_CASES = Object.freeze([
-    ['bitcoin-mainnet', 982_200],
-    ['litecoin-mainnet', 3_238_700],
-    ['dogecoin-mainnet', 6_519_700],
-    ['bitcoin-testnet', 168_720],
-    ['litecoin-testnet', 5_175_540],
-    ['dogecoin-testnet', 68_215_100],
+    ['bitcoin-mainnet', 982_272],
+    ['litecoin-mainnet', 3_238_988],
+    ['dogecoin-mainnet', 6_520_420],
+    ['bitcoin-testnet', 169_121],
+    ['litecoin-testnet', 5_206_175],
+    ['dogecoin-testnet', 68_219_171],
 ]);
 
 export const EXPECTED_WALLET_POLICY_ACTIVATION_HEIGHTS = Object.freeze(Object.fromEntries(

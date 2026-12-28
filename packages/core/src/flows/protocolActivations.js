@@ -110,12 +110,12 @@ export async function resolveGateMinAmountActive({ chainId, getBlockHeight, heig
 export const WALLET_SIGNED_POLICY_UNARMED_HEIGHT = 9999999999;
 
 export const WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS = Object.freeze({
-    'bitcoin-mainnet': 982_200,
-    'litecoin-mainnet': 3_238_700,
-    'dogecoin-mainnet': 6_519_700,
-    'bitcoin-testnet': 168_720,
-    'litecoin-testnet': 5_175_540,
-    'dogecoin-testnet': 68_215_100,
+    'bitcoin-mainnet': 982_272,
+    'litecoin-mainnet': 3_238_988,
+    'dogecoin-mainnet': 6_520_420,
+    'bitcoin-testnet': 169_121,
+    'litecoin-testnet': 5_206_175,
+    'dogecoin-testnet': 68_219_171,
     regtest: 0,
 });
 

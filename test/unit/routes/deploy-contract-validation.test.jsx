@@ -17,6 +17,7 @@ import { publishWalletModes, resetWalletModes } from '../../../packages/core/src
 import { DeployContractForm } from '../../../packages/core/src/shared/routes/DeployContractForm.jsx';
 import contractStyles from '../../../packages/core/src/shared/routes/ContractScreens.module.css';
 import { SCREEN_REQUEST_TIMEOUT_MS } from '../../../packages/core/src/shared/utils/requestTimeout.js';
+import { CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS } from '../../../packages/core/src/flows/protocolActivations.js';
 import {
     advancedKey,
     getAdvancedEntry,
@@ -25,6 +26,7 @@ import {
 } from '../../../packages/core/src/shared/components/formStandard/advancedOptions.js';
 
 const CHAIN = 'bitcoin-mainnet';
+const CONTRACT_START = CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS[CHAIN];
 const WATCHER_HINT = 'Another phone signs for this wallet: this prepares the transaction for it. Sign it there, then bring the signed transaction to a wallet that can broadcast it.';
 const SOURCE = [
     'module.exports = {',
@@ -562,8 +564,8 @@ describe('DeployContractForm automatic gas', () => {
 
     it.each([0, 50])('refreshes the review height and replaces a pre-start gas suggestion after a %i ms reply', async (replyMs) => {
         const getIndexerWatermark = vi.fn()
-            .mockResolvedValueOnce({ watermark: 982_196 })
-            .mockResolvedValueOnce({ watermark: 982_197 });
+            .mockResolvedValueOnce({ watermark: CONTRACT_START - 4 })
+            .mockResolvedValueOnce({ watermark: CONTRACT_START - 3 });
         const suggestion = {
             suggested: 900000,
             rationale: 'source estimate',
@@ -595,13 +597,13 @@ describe('DeployContractForm automatic gas', () => {
         expect(suggestContractGasLimit).toHaveBeenLastCalledWith({
             chainId: CHAIN,
             code: SOURCE,
-            targetHeight: 982_200,
+            targetHeight: CONTRACT_START,
         });
         expect(validateContractCode).toHaveBeenLastCalledWith({
             chainId: CHAIN,
             code: SOURCE,
             gasLimit: '250000',
-            targetHeight: 982_200,
+            targetHeight: CONTRACT_START,
         });
         expect(utils.getByRole('heading', { name: 'Confirm' })).toBeInTheDocument();
         expect(utils.getByText('Gas limit').nextElementSibling).toHaveTextContent('250000');

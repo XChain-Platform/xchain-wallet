@@ -111,8 +111,17 @@ const messages = {
     'preflightCopy.nativeFee.batchCallGas': "لا يمكن توقيع هذه الدفعة: استدعاء العقد داخل دفعة تدفع رسوم البروتوكول بعملة الشبكة نفسها يحصل على قدر ضئيل جدًا من الغاز، لذا قد يفشل وتضيع الرسوم. لم يتم توقيع أو إرسال أي شيء. أرسل استدعاء العقد كمعاملة مستقلة.",
     'preflightCopy.nativeFee.batchCallCheckUnavailable': 'تعذر التحقق من رسوم البروتوكول. لم يتم توقيع أو إرسال أي شيء. حاول مرة أخرى.',
     'preflightCopy.nativeFee.increasedAfterApproval': 'ارتفعت رسوم البروتوكول بعد موافقتك. لم يتم إرسال أي شيء. اطلب من الموقع المحاولة مرة أخرى.',
-    'preflightCopy.attestationBitcoinOnly.headline': "يطلب استدعاء العقد هذا إقرارًا لا تتم الاستجابة له إلا على Bitcoin.",
-    'preflightCopy.attestationBitcoinOnly.body': "على هذه الشبكة سيفشل الاستدعاء وستضيع رسومه. أرسله على Bitcoin، أو استدعِ طريقة لا تطلب إقرارًا.",
+    'preflightCopy.notice.nativeFeeOwed': 'تدين هذه الدفعة برسوم البروتوكول التي لم يتم التحقق من دفعها. أكّد المبلغ أدناه قبل التوقيع.',
+    'preflightCopy.notice.coinPaymentsOwed': 'اعتُبرت مدفوعات العملات في هذه الدفعة مدفوعة دون التحقق منها. أكّد المبالغ والمستلمين أدناه قبل التوقيع.',
+    'preflightCopy.warning.attestationBitcoinOnly': 'قد يطلب استدعاء العقد هذا إجابة خارجية، وهي متاحة على Bitcoin فقط. أرسله على Bitcoin أو استخدم طريقة لا تحتاج إلى إجابة خارجية.',
+    'preflightCopy.warning.attestationUnanswered': 'يطلب استدعاء العقد هذا إجابة خارجية غير متاحة بعد. يُقبل الاستدعاء وتُنفَق رسوم البروتوكول الخاصة به، لكن الطلب تنتهي صلاحيته. استخدم طلبًا مختلفًا أو انتظر حتى تصبح الإجابة متاحة.',
+    'preflightCopy.attestationBitcoinOnly.headline': 'يطلب استدعاء العقد هذا إجابة خارجية، وهي متاحة على Bitcoin فقط.',
+    'preflightCopy.attestationBitcoinOnly.body': 'على هذه الشبكة ينفق الاستدعاء رسوم البروتوكول دون إجابة. أرسله على Bitcoin أو استخدم طريقة لا تحتاج إلى إجابة خارجية.',
+    'preflightCopy.executeNativeGasUnsafe.headline': 'أرسل استدعاء العقد هذا بمفرده.',
+    'preflightCopy.executeNativeGasUnsafe.body': 'في هذه الدفعة، قد لا تغطي رسوم البروتوكول العمل الذي يحتاج إليه استدعاء العقد هذا.',
+    'preflightCopy.unverified.attestationBitcoinOnly': 'ما إذا كان استدعاء العقد هذا يطلب إجابة خارجية',
+    'preflightCopy.unverified.attestationUnanswered': 'ما إذا كان استدعاء العقد هذا يحتاج إلى إجابة خارجية غير متاحة بعد',
+    'preflightCopy.unverified.executeNativeGasUnsafe': 'ما إذا كانت رسوم البروتوكول تغطي العمل الذي يحتاج إليه استدعاء العقد هذا',
 };
 
 export default messages;

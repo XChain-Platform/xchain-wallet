@@ -101,8 +101,17 @@ const messages = {
     'preflightCopy.nativeFee.batchCallGas': "Este lote não pode ser assinado: uma chamada ao contrato dentro de um lote que paga a taxa de protocolo na moeda da própria rede recebe muito pouco gás, então ela pode falhar e perder a taxa. Nada foi assinado nem enviado. Envie a chamada ao contrato como uma transação separada.",
     'preflightCopy.nativeFee.batchCallCheckUnavailable': 'Não foi possível verificar a taxa do protocolo. Nada foi assinado nem enviado. Tente novamente.',
     'preflightCopy.nativeFee.increasedAfterApproval': 'A taxa do protocolo aumentou depois da sua aprovação. Nada foi enviado. Peça ao site para tentar novamente.',
-    'preflightCopy.attestationBitcoinOnly.headline': "Esta chamada de contrato solicita uma atestação, que só é respondida no Bitcoin.",
-    'preflightCopy.attestationBitcoinOnly.body': "Nesta rede, a chamada falharia e a taxa dela seria perdida. Envie-a no Bitcoin ou chame um método que não solicite uma atestação.",
+    'preflightCopy.notice.nativeFeeOwed': 'Este lote deve uma taxa de protocolo cujo pagamento não foi verificado. Confirme o valor abaixo antes de assinar.',
+    'preflightCopy.notice.coinPaymentsOwed': 'Os pagamentos em moedas deste lote foram tratados como pagos, mas não foram verificados. Confirme os valores e destinatários abaixo antes de assinar.',
+    'preflightCopy.warning.attestationBitcoinOnly': 'Esta chamada de contrato pode solicitar uma resposta externa, disponível apenas no Bitcoin. Envie-a no Bitcoin ou use um método que não precise de resposta externa.',
+    'preflightCopy.warning.attestationUnanswered': 'Esta chamada de contrato solicita uma resposta externa que ainda não está disponível. A chamada é aceita e gasta sua taxa de protocolo, mas a solicitação expira. Use outra solicitação ou aguarde até a resposta estar disponível.',
+    'preflightCopy.attestationBitcoinOnly.headline': 'Esta chamada de contrato solicita uma resposta externa, disponível apenas no Bitcoin.',
+    'preflightCopy.attestationBitcoinOnly.body': 'Nesta rede, a chamada gasta a taxa de protocolo sem receber resposta. Envie-a no Bitcoin ou use um método que não precise de resposta externa.',
+    'preflightCopy.executeNativeGasUnsafe.headline': 'Envie esta chamada separadamente.',
+    'preflightCopy.executeNativeGasUnsafe.body': 'Neste lote, a taxa de protocolo pode não cobrir o trabalho necessário para esta chamada de contrato.',
+    'preflightCopy.unverified.attestationBitcoinOnly': 'Se esta chamada de contrato solicita uma resposta externa',
+    'preflightCopy.unverified.attestationUnanswered': 'Se esta chamada de contrato precisa de uma resposta externa que ainda não está disponível',
+    'preflightCopy.unverified.executeNativeGasUnsafe': 'Se a taxa de protocolo cobre o trabalho necessário para esta chamada de contrato',
 };
 
 export default messages;

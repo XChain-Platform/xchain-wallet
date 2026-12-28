@@ -19,8 +19,10 @@ import {
     contractCheckCodeSize,
     contractSuggestGasLimit,
 } from '../../../packages/core/src/flows/contractUtilities.js';
+import { CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS } from '../../../packages/core/src/flows/protocolActivations.js';
 
 const require = createRequire(import.meta.url);
+const BTC_START = CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS['bitcoin-mainnet'];
 
 function mkRegistry(contracts) {
     const get = vi.fn(() => ({ contracts }));
@@ -129,13 +131,13 @@ describe('flows/contractUtilities contractSuggestGasLimit', () => {
             sdkRegistry,
             chainId: 'bitcoin-mainnet',
             code: 'abc',
-            targetHeight: 982_199,
+            targetHeight: BTC_START - 1,
         })).resolves.toMatchObject({ suggested: 900000 });
         await expect(contractSuggestGasLimit({
             sdkRegistry,
             chainId: 'bitcoin-mainnet',
             code: 'abc',
-            targetHeight: 982_200,
+            targetHeight: BTC_START,
         })).resolves.toMatchObject({ suggested: 250000, rationale: 'old ceiling' });
     });
 });
@@ -149,7 +151,7 @@ describe('flows/contractUtilities contract gas ceiling', () => {
             chainId: 'bitcoin-mainnet',
             code: 'abc',
             gasLimit: '250001',
-            targetHeight: 982_200,
+            targetHeight: BTC_START,
         })).resolves.toEqual({ valid: true });
         expect(validateContract).toHaveBeenCalledWith('abc', { gasLimit: '250001' });
         await contractValidate({
@@ -157,7 +159,7 @@ describe('flows/contractUtilities contract gas ceiling', () => {
             chainId: 'bitcoin-mainnet',
             code: 'abc',
             gasLimit: '900000',
-            targetHeight: 982_199,
+            targetHeight: BTC_START - 1,
         });
         expect(validateContract).toHaveBeenCalledTimes(2);
     });

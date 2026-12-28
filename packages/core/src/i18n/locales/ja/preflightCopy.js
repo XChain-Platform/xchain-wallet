@@ -104,8 +104,17 @@ const messages = {
     'preflightCopy.nativeFee.batchCallGas': "このバッチには署名できません。プロトコル手数料をネットワーク自体のコインで支払うバッチでは、コントラクト呼び出しに割り当てられるガスがごくわずかなため、呼び出しが失敗して手数料が失われる可能性があります。署名も送信も行われていません。コントラクト呼び出しは単独のトランザクションとして送信してください。",
     'preflightCopy.nativeFee.batchCallCheckUnavailable': 'プロトコル手数料を確認できませんでした。署名も送信も行われていません。もう一度お試しください。',
     'preflightCopy.nativeFee.increasedAfterApproval': '承認後にプロトコル手数料が上がりました。何も送信されていません。サイトにもう一度試すよう依頼してください。',
-    'preflightCopy.attestationBitcoinOnly.headline': "このコントラクト呼び出しは証明を要求しますが、証明の要求に応答があるのはBitcoinだけです。",
-    'preflightCopy.attestationBitcoinOnly.body': "このネットワークでは呼び出しが失敗し、手数料が失われます。Bitcoinで送信するか、証明を要求しないメソッドを呼び出してください。",
+    'preflightCopy.notice.nativeFeeOwed': 'このバッチには、支払いが確認されていないプロトコル手数料があります。署名前に以下の金額を確認してください。',
+    'preflightCopy.notice.coinPaymentsOwed': 'このバッチのコイン支払いは支払い済みとして扱われ、確認されていません。署名前に以下の金額と受取人を確認してください。',
+    'preflightCopy.warning.attestationBitcoinOnly': 'このコントラクト呼び出しは外部の回答を要求する可能性があり、その回答はBitcoinでのみ利用できます。Bitcoinで送信するか、外部の回答を必要としないメソッドを使用してください。',
+    'preflightCopy.warning.attestationUnanswered': 'このコントラクト呼び出しは、まだ利用できない外部の回答を要求します。呼び出しは受理されてプロトコル手数料を消費しますが、要求は期限切れになります。別の要求を使うか、回答が利用可能になるまで待ってください。',
+    'preflightCopy.attestationBitcoinOnly.headline': 'このコントラクト呼び出しは外部の回答を要求しますが、その回答はBitcoinでのみ利用できます。',
+    'preflightCopy.attestationBitcoinOnly.body': 'このネットワークでは、回答がないままプロトコル手数料が消費されます。Bitcoinで送信するか、外部の回答を必要としないメソッドを使用してください。',
+    'preflightCopy.executeNativeGasUnsafe.headline': 'この呼び出しを単独で送信してください。',
+    'preflightCopy.executeNativeGasUnsafe.body': 'このバッチでは、プロトコル手数料がこのコントラクト呼び出しに必要な処理を賄えない可能性があります。',
+    'preflightCopy.unverified.attestationBitcoinOnly': 'このコントラクト呼び出しが外部の回答を要求するかどうか',
+    'preflightCopy.unverified.attestationUnanswered': 'このコントラクト呼び出しが、まだ利用できない外部の回答を必要とするかどうか',
+    'preflightCopy.unverified.executeNativeGasUnsafe': 'プロトコル手数料がこのコントラクト呼び出しに必要な処理を賄うかどうか',
 };
 
 export default messages;

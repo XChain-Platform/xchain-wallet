@@ -65,6 +65,12 @@ export const WARNING_COPY = Object.freeze({
     TICK_FORMAT: 'The network may refuse this action because of the token name. The detail below says why.',
 });
 
+export const WARNING_KEYS = Object.freeze({
+    ATTESTATION_BITCOIN_ONLY: 'preflightCopy.warning.attestationBitcoinOnly',
+    ATTESTATION_UNANSWERED: 'preflightCopy.warning.attestationUnanswered',
+    EXECUTE_NATIVE_GAS_UNSAFE: 'preflightCopy.executeNativeGasUnsafe.headline',
+});
+
 /**
  * Resolve one warning into the headline the panel vouches for and the
  * producer's own words beneath it. An unmapped code (a newer SDK, free-form
@@ -74,7 +80,7 @@ export const WARNING_COPY = Object.freeze({
  * @returns {{ headline: string, detail: string | null }}
  */
 export function warningText(f) {
-    let headline = WARNING_COPY[f?.code] || WARNING_FALLBACK;
+    let headline = WARNING_KEYS[f?.code] ? t(WARNING_KEYS[f.code]) : WARNING_COPY[f?.code] || WARNING_FALLBACK;
     if (f?._downgradedBy === LOCAL_DELTA_DOWNGRADE) headline = LOCAL_DELTA_HEADLINE;
     if (f?.code === 'CONTRACT_GAS_LIMIT_EXCEEDED') {
         headline = t('preflightCopy.error.contractGasLimit', { limit: formattedGasLimit(f?.data?.limit) });
@@ -115,7 +121,7 @@ function errorFieldLabel(field) {
 }
 
 /** Errors whose detail is the wallet's own next step, so the confirm page shows it too. */
-export const ERRORS_WITH_NEXT_STEP = new Set(['ATTESTATION_BITCOIN_ONLY']);
+export const ERRORS_WITH_NEXT_STEP = new Set(['ATTESTATION_BITCOIN_ONLY', 'EXECUTE_NATIVE_GAS_UNSAFE']);
 
 /**
  * Resolve an error into signer-facing copy while retaining the producer's
@@ -140,6 +146,12 @@ export function errorText(f) {
         return {
             headline: t('preflightCopy.attestationBitcoinOnly.headline'),
             detail: t('preflightCopy.attestationBitcoinOnly.body'),
+        };
+    }
+    if (f?.code === 'EXECUTE_NATIVE_GAS_UNSAFE') {
+        return {
+            headline: t('preflightCopy.executeNativeGasUnsafe.headline'),
+            detail: t('preflightCopy.executeNativeGasUnsafe.body'),
         };
     }
     if (f?.code === 'CONTRACT_GAS_LIMIT_EXCEEDED') {
@@ -241,6 +253,9 @@ const UNVERIFIED_KEYS = {
     DISPENSER_ORIGIN_STANDING: 'preflightCopy.unverified.dispenserOriginStanding',
     ISSUE_CARET_TICK_NO_CREATE: 'preflightCopy.unverified.issueCaretTickNoCreate',
     VALIDATOR_SEMANTICS: 'preflightCopy.unverified.validatorSemantics',
+    ATTESTATION_BITCOIN_ONLY: 'preflightCopy.unverified.attestationBitcoinOnly',
+    ATTESTATION_UNANSWERED: 'preflightCopy.unverified.attestationUnanswered',
+    EXECUTE_NATIVE_GAS_UNSAFE: 'preflightCopy.unverified.executeNativeGasUnsafe',
     // Declared for a VOTE format the SDK does not recognise, so nothing more
     // specific than the generic line is true of it.
     VOTE_UNKNOWN_STATE: UNVERIFIED_FALLBACK,

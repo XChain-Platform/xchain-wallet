@@ -101,8 +101,17 @@ const messages = {
     'preflightCopy.nativeFee.batchCallGas': "Este lote no se puede firmar: una llamada al contrato dentro de un lote que paga la comisión de protocolo en la moneda propia de la red recibe muy poco gas, así que podría fallar y perder la comisión. No se firmó ni se envió nada. Envía la llamada al contrato como una transacción aparte.",
     'preflightCopy.nativeFee.batchCallCheckUnavailable': 'No se pudo comprobar la comisión del protocolo. No se firmó ni se envió nada. Inténtalo de nuevo.',
     'preflightCopy.nativeFee.increasedAfterApproval': 'La comisión del protocolo subió después de que la aprobaras. No se envió nada. Pide al sitio que lo intente de nuevo.',
-    'preflightCopy.attestationBitcoinOnly.headline': "Esta llamada al contrato solicita una atestación, que solo se responde en Bitcoin.",
-    'preflightCopy.attestationBitcoinOnly.body': "En esta red la llamada fallaría y se perdería su comisión. Envíala en Bitcoin o llama a un método que no solicite una atestación.",
+    'preflightCopy.notice.nativeFeeOwed': 'Este lote debe una comisión de protocolo cuyo pago no se comprobó. Confirma el importe siguiente antes de firmar.',
+    'preflightCopy.notice.coinPaymentsOwed': 'Los pagos con monedas de este lote se trataron como pagados, pero no se comprobaron. Confirma los importes y destinatarios siguientes antes de firmar.',
+    'preflightCopy.warning.attestationBitcoinOnly': 'Esta llamada al contrato puede solicitar una respuesta externa, que solo está disponible en Bitcoin. Envíala en Bitcoin o usa un método que no necesite una respuesta externa.',
+    'preflightCopy.warning.attestationUnanswered': 'Esta llamada al contrato solicita una respuesta externa que aún no está disponible. La llamada se acepta y gasta su comisión de protocolo, pero la solicitud caduca. Usa otra solicitud o espera a que la respuesta esté disponible.',
+    'preflightCopy.attestationBitcoinOnly.headline': 'Esta llamada al contrato solicita una respuesta externa, que solo está disponible en Bitcoin.',
+    'preflightCopy.attestationBitcoinOnly.body': 'En esta red, la llamada gasta su comisión de protocolo sin obtener respuesta. Envíala en Bitcoin o usa un método que no necesite una respuesta externa.',
+    'preflightCopy.executeNativeGasUnsafe.headline': 'Envía esta llamada por separado.',
+    'preflightCopy.executeNativeGasUnsafe.body': 'En este lote, es posible que la comisión de protocolo no cubra el trabajo que necesita esta llamada al contrato.',
+    'preflightCopy.unverified.attestationBitcoinOnly': 'Si esta llamada al contrato solicita una respuesta externa',
+    'preflightCopy.unverified.attestationUnanswered': 'Si esta llamada al contrato necesita una respuesta externa que aún no está disponible',
+    'preflightCopy.unverified.executeNativeGasUnsafe': 'Si la comisión de protocolo cubre el trabajo que necesita esta llamada al contrato',
 };
 
 export default messages;

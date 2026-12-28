@@ -37,6 +37,16 @@ function findingStatus(finding) {
     return String(finding?.data?.status ?? finding?.data?.error ?? finding?.message ?? '').trim();
 }
 
+function isCrossChainClosureFinding(finding) {
+    if (finding?.severity !== 'error') return false;
+    if (finding?.code === 'DRYRUN_INVALID' || finding?.code === 'DRYRUN_SUBCOMMAND_INVALID') return findingStatus(finding) === CROSS_CHAIN_OFFER_STATUS;
+    if (finding?.code === CROSS_CHAIN_OFFER_FINDING) return findingStatus(finding) === CROSS_CHAIN_OFFER_STATUS;
+    if (finding?.code !== 'VALIDATOR_SEMANTICS' || finding?.data?.field !== 'GET_COIN') return false;
+    return String(finding.message || '').endsWith(
+        `the indexer rejects this action as ${CROSS_CHAIN_OFFER_STATUS}.`,
+    );
+}
+
 function keyOf(finding) {
     return `${finding?.code || ''}:${Number.isInteger(finding?.data?.commandIndex) ? finding.data.commandIndex : ''}`;
 }
@@ -70,8 +80,8 @@ function withVerdict(report, findings, stateHeight) {
     };
 }
 
-/** Add wallet-owned height rules after the SDK report. Exact network refusals
- * are made explicitly overridable so a scheduled mainnet limitation never
+/** Add wallet-owned height rules after the SDK report. Exact closure refusals
+ * are made explicitly overridable so a scheduled public-network limitation never
  * removes the action itself; the confirm screen still requires Sign anyway. */
 export async function applyWalletPreflightPolicy({
     sdk, chainId, actionString, report, allowHeightRequest = true,
@@ -85,19 +95,25 @@ export async function applyWalletPreflightPolicy({
     let stateHeight = Number.isFinite(report?.stateHeight) ? Number(report.stateHeight) : null;
     if (stateHeight === null && allowHeightRequest) stateHeight = await walletPolicyBlockHeight(sdk);
 
-    const findings = (Array.isArray(report?.findings) ? report.findings : []).map((finding) => (
-        findingStatus(finding) === CROSS_CHAIN_OFFER_STATUS
-            ? { ...finding, overridable: true, data: { ...finding.data, chainId } }
-            : finding
-    ));
+    const closureCommands = new Set();
+    const findings = (Array.isArray(report?.findings) ? report.findings : []).flatMap((finding) => {
+        if (!isCrossChainClosureFinding(finding)) return [finding];
+        const commandIndex = Number.isInteger(finding?.data?.commandIndex) ? finding.data.commandIndex : null;
+        if (closureCommands.has(commandIndex)) return [];
+        closureCommands.add(commandIndex);
+        return [{
+            ...finding,
+            overridable: true,
+            data: { ...finding.data, status: CROSS_CHAIN_OFFER_STATUS, chainId },
+        }];
+    });
     const existing = new Set(findings.map(keyOf));
     const crossStart = walletSignedPolicyScheduledHeight(chainId, CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS);
-    // A transport timeout cannot become a silent signing path. These entries
-    // exist only for the three mainnets whose closure is already released, so
-    // an unreadable current tip gets the overridable notice too. A known height
-    // below the boundary still preserves the historical behavior exactly.
+    // A closure notice is true only at a known height on or after the boundary.
+    // When the tip is unavailable, the existing local-checks notice describes
+    // the uncertainty without claiming that the scheduled rule has started.
     const crossClosed = Number.isFinite(crossStart)
-        && (!Number.isFinite(stateHeight) || stateHeight >= Number(crossStart));
+        && Number.isFinite(stateHeight) && stateHeight >= Number(crossStart);
     for (const { parsed: command, commandIndex } of commands) {
         if (crossClosed && isCrossChainCreate(command)) {
             const finding = {

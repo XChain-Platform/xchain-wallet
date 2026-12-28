@@ -111,8 +111,17 @@ const messages = {
     'preflightCopy.nativeFee.batchCallGas': "이 배치는 서명할 수 없습니다. 프로토콜 수수료를 네트워크 자체 코인으로 내는 배치에서는 컨트랙트 호출이 받는 가스가 매우 적어, 호출이 실패하고 수수료를 잃을 수 있습니다. 아무것도 서명하거나 보내지 않았습니다. 컨트랙트 호출은 별도의 트랜잭션으로 보내세요.",
     'preflightCopy.nativeFee.batchCallCheckUnavailable': '프로토콜 수수료를 확인할 수 없습니다. 아무것도 서명하거나 보내지 않았습니다. 다시 시도하세요.',
     'preflightCopy.nativeFee.increasedAfterApproval': '승인한 후 프로토콜 수수료가 올랐습니다. 아무것도 전송되지 않았습니다. 사이트에 다시 시도해 달라고 요청하세요.',
-    'preflightCopy.attestationBitcoinOnly.headline': "이 계약 호출은 증명을 요청하지만, 증명 요청은 Bitcoin에서만 응답됩니다.",
-    'preflightCopy.attestationBitcoinOnly.body': "이 네트워크에서는 호출이 실패하고 수수료를 잃게 됩니다. Bitcoin에서 보내거나 증명을 요청하지 않는 메서드를 호출하세요.",
+    'preflightCopy.notice.nativeFeeOwed': '이 배치에는 지불 여부가 확인되지 않은 프로토콜 수수료가 있습니다. 서명하기 전에 아래 금액을 확인하세요.',
+    'preflightCopy.notice.coinPaymentsOwed': '이 배치의 코인 지불은 지불된 것으로 처리되었으며 확인되지 않았습니다. 서명하기 전에 아래 금액과 수신자를 확인하세요.',
+    'preflightCopy.warning.attestationBitcoinOnly': '이 컨트랙트 호출은 외부 응답을 요청할 수 있으며, 해당 응답은 Bitcoin에서만 제공됩니다. Bitcoin에서 보내거나 외부 응답이 필요 없는 메서드를 사용하세요.',
+    'preflightCopy.warning.attestationUnanswered': '이 컨트랙트 호출은 아직 제공되지 않는 외부 응답을 요청합니다. 호출은 승인되고 프로토콜 수수료를 사용하지만 요청은 만료됩니다. 다른 요청을 사용하거나 응답이 제공될 때까지 기다리세요.',
+    'preflightCopy.attestationBitcoinOnly.headline': '이 컨트랙트 호출은 외부 응답을 요청하며, 해당 응답은 Bitcoin에서만 제공됩니다.',
+    'preflightCopy.attestationBitcoinOnly.body': '이 네트워크에서는 응답 없이 프로토콜 수수료가 사용됩니다. Bitcoin에서 보내거나 외부 응답이 필요 없는 메서드를 사용하세요.',
+    'preflightCopy.executeNativeGasUnsafe.headline': '이 호출을 단독으로 보내세요.',
+    'preflightCopy.executeNativeGasUnsafe.body': '이 배치에서는 프로토콜 수수료가 이 컨트랙트 호출에 필요한 작업을 충당하지 못할 수 있습니다.',
+    'preflightCopy.unverified.attestationBitcoinOnly': '이 컨트랙트 호출이 외부 응답을 요청하는지',
+    'preflightCopy.unverified.attestationUnanswered': '이 컨트랙트 호출에 아직 제공되지 않는 외부 응답이 필요한지',
+    'preflightCopy.unverified.executeNativeGasUnsafe': '프로토콜 수수료가 이 컨트랙트 호출에 필요한 작업을 충당하는지',
 };
 
 export default messages;

@@ -13,6 +13,7 @@ import { render, act as domAct, cleanup, fireEvent, within } from '@testing-libr
 import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { DeployContractForm } from '../../../packages/core/src/shared/routes/DeployContractForm.jsx';
+import { CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS } from '../../../packages/core/src/flows/protocolActivations.js';
 
 const CHAIN = 'bitcoin-mainnet';
 const SOURCE = "module.exports = { meta: { name: 'Big', description: 'd', version: '1' } };";
@@ -157,7 +158,9 @@ describe('DeployContractForm resuming an unfinished publish', () => {
         await domAct(async () => {
             utils = mount([record], {
                 signerReady: () => Promise.resolve({ ready: true }),
-                getIndexerWatermark: () => Promise.resolve({ watermark: 982_200 }),
+                getIndexerWatermark: () => Promise.resolve({
+                    watermark: CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS[CHAIN],
+                }),
                 validateContractCode: () => Promise.resolve({}),
                 deployChunked,
             });

@@ -11,7 +11,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import {
-    useConfirmAction, ConfirmActionBusyError, UserRejectedError,
+    useConfirmAction, ConfirmActionBusyError, UserRejectedError, canApproveWithReport,
 } from '../../../packages/core/src/shared/hooks/useConfirmAction.js';
 import { isAutoLockHeld } from '../../../packages/core/src/shared/hooks/autoLockGuard.js';
 
@@ -496,6 +496,19 @@ describe('useConfirmAction', () => {
         await waitFor(() => expect(result.current.phase).toBe('ready'));
         expect(result.current.canApprove).toBe(false);
         await act(async () => { result.current.reject(); await p; });
+    });
+
+    it('applies signature policy by severity to the new finding codes', () => {
+        const reportWithFinding = (finding) => ({ verdict: finding.severity === 'error' ? 'fail' : 'pass', findings: [finding] });
+        for (const code of ['DRYRUN_NATIVE_FEE_OWED', 'DRYRUN_COIN_PAYMENTS_OWED']) {
+            expect(canApproveWithReport(reportWithFinding({ code, severity: 'info' }), new Set())).toBe(true);
+        }
+        for (const code of ['ATTESTATION_BITCOIN_ONLY', 'ATTESTATION_UNANSWERED']) {
+            expect(canApproveWithReport(reportWithFinding({ code, severity: 'warning' }), new Set())).toBe(true);
+        }
+        expect(canApproveWithReport(reportWithFinding({
+            code: 'EXECUTE_NATIVE_GAS_UNSAFE', severity: 'error', overridable: true,
+        }), new Set(['EXECUTE_NATIVE_GAS_UNSAFE']))).toBe(true);
     });
 
     it('cannot acknowledge away an invalid destination format', async () => {

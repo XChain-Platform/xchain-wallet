@@ -119,8 +119,17 @@ const messages = {
     'preflightCopy.nativeFee.batchCallGas': "This batch can't be signed: a contract call inside a batch that pays its protocol fee in the network's own coin gets very little gas, so it could fail and lose the fee. Nothing was signed or sent. Send the contract call as its own transaction.",
     'preflightCopy.nativeFee.batchCallCheckUnavailable': "The protocol fee couldn't be checked. Nothing was signed or sent. Try again.",
     'preflightCopy.nativeFee.increasedAfterApproval': 'The protocol fee went up after you approved it. Nothing was sent. Ask the site to try again.',
-    'preflightCopy.attestationBitcoinOnly.headline': "This contract call asks for an attestation, which is only answered on Bitcoin.",
-    'preflightCopy.attestationBitcoinOnly.body': "On this network the call would fail and its fee would be lost. Send it on Bitcoin, or call a method that doesn't request an attestation.",
+    'preflightCopy.notice.nativeFeeOwed': "This batch owes a protocol fee that wasn't checked as paid. Confirm the amount below before signing.",
+    'preflightCopy.notice.coinPaymentsOwed': "This batch's coin payments were treated as paid, not checked. Confirm the amounts and recipients below before signing.",
+    'preflightCopy.warning.attestationBitcoinOnly': 'This contract call may request an external answer, which is available only on Bitcoin. Send it on Bitcoin or use a method that needs no external answer.',
+    'preflightCopy.warning.attestationUnanswered': 'This contract call requests an external answer that is unavailable for now. The call is accepted and spends its protocol fee, but the request expires. Use a different request or wait for an answer to become available.',
+    'preflightCopy.attestationBitcoinOnly.headline': 'This contract call requests an external answer, which is available only on Bitcoin.',
+    'preflightCopy.attestationBitcoinOnly.body': 'On this network the call spends its protocol fee without an answer. Send it on Bitcoin or use a method that needs no external answer.',
+    'preflightCopy.executeNativeGasUnsafe.headline': 'Send this call on its own.',
+    'preflightCopy.executeNativeGasUnsafe.body': 'In this batch, the protocol fee may not cover the work this contract call needs.',
+    'preflightCopy.unverified.attestationBitcoinOnly': 'Whether this contract call requests an external answer',
+    'preflightCopy.unverified.attestationUnanswered': "Whether this contract call needs an external answer that isn't available yet",
+    'preflightCopy.unverified.executeNativeGasUnsafe': 'Whether the protocol fee covers the work this contract call needs',
 };
 
 addEnglish(messages);
