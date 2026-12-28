@@ -263,6 +263,13 @@ describe('submitFailureMessage native-fee verdicts', () => {
         expect(message).not.toContain('Waiting will not change this');
     });
 
+    it('says to try again when the fee service is only busy', () => {
+        const message = submitFailureMessage(
+            verdict('fee quote busy (3 quotes already pending); retry shortly'), { coinTicker: 'LTC', mandatory: true },
+        );
+        expect(message).toBe("The network is busy and couldn't check this yet. Nothing was sent. Try again in a few seconds.");
+    });
+
     it('still hides a verdict that carries wire text', () => {
         const message = submitFailureMessage(
             verdict('invalid: upstream failed for https://private.example/RLTC/api/x'),

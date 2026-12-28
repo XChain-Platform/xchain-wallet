@@ -104,6 +104,7 @@ import {
     useFormSections,
 } from '../components/formStandard/index.js';
 import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned14b.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const NO_ACKNOWLEDGMENTS = new Set();
@@ -1812,15 +1813,39 @@ export function DeployContractForm({ walletId, onBack }) {
     /**
      * Ask again whether the other run of this code still goes on. Only this review's
      * own saved publish is continued here; another one is resumed from the form.
+     * A saved publish the other run finished is shown as published, with nothing sent.
      */
     async function checkRunAgain() {
         const shown = reviewSnapshot;
         if (runCheckRef.current) return;
         runCheckRef.current = true;
         const parts = await reviewParts(shown, shown.resumeId || null);
+        let finished = null;
+        let unread = typeof parts?.running !== 'boolean';
+        if (parts?.running === false && !parts.code && shown.resumeId) {
+            try {
+                const rows = await reviewCheck(
+                    messaging.listPendingDeploys({ walletId: shown.walletId }), Date.now() + SCREEN_REQUEST_TIMEOUT_MS,
+                );
+                finished = rows.find((r) => r.id === shown.resumeId && r.stage === 'done');
+            } catch {
+                unread = true;
+            }
+        }
         runCheckRef.current = false;
-        if (!mountedRef.current || shownReviewRef.current !== shown || parts?.running !== false) return;
-        if (parts.code) {
+        if (!mountedRef.current || shownReviewRef.current !== shown) return;
+        if (unread || parts.running) {
+            const refusal = unread
+                ? t('screen.ConfirmModal.couldNotCompleteRequest', undefined, "Couldn't complete this request. Try again.")
+                : publishStopReason('already-running');
+            setReviewSnapshot({ ...shown, refusal });
+        } else if (finished) {
+            letGoOfRun();
+            publishRef.current = { key: '', id: '', approved: false };
+            setResult({ txid: finished.deployTxid, nothingSent: true });
+            setPassword('');
+            setStage('done'); // i18n-ignore: internal state identifier
+        } else if (parts.code) {
             setReviewSnapshot({ ...shown, refusal: publishStopReason(parts.code), refusedWhileRunning: false });
         } else if (shown.resumeId) {
             setReviewSnapshot({ ...shown, refusal: null, refusedWhileRunning: false });

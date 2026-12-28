@@ -14,6 +14,8 @@ import '../../i18n/locales/en/actionDetail.js';
 import { neutralizeControlText } from '../utils/textHardening.js';
 
 const MAX_REASON_LENGTH = 300;
+// The one refusal written after the code ran: its start-up method stopped.
+const CONSTRUCTOR_REFUSED = /^invalid:\s*constructor\b/;
 
 /**
  * How a mined contract call or publish ended, when it did not go through.
@@ -28,7 +30,7 @@ export function contractActionOutcome(entry) {
     if (!(Number(entry?.blockIndex) > 0) || (action !== 'EXECUTE' && action !== 'DEPLOY')) return null;
     const raw = entry.raw || {};
     const status = String(raw.status ?? raw.STATUS ?? '').trim().toLowerCase();
-    if (['failed', 'out_of_resource', 'reverted'].includes(status)) return 'failed';
+    if (['failed', 'out_of_resource', 'reverted'].includes(status) || CONSTRUCTOR_REFUSED.test(status)) return 'failed';
     return /^invalid(?::|$)/.test(status) || raw.valid === 0 || raw.valid === false ? 'not-run' : null;
 }
 
@@ -43,9 +45,10 @@ export function contractActionOutcome(entry) {
 export function useContractOutcome({ entry, messaging, enabled = true }) {
     const outcome = contractActionOutcome(entry);
     const raw = entry?.raw || {};
-    // A refused action's status is its reason: 'invalid: insufficient funds'.
-    const known = raw.error_message || (outcome === 'not-run'
-        ? String(raw.status ?? raw.STATUS ?? '').replace(/^\s*invalid:?\s*/i, '')
+    // An 'invalid' status is its own reason: 'invalid: insufficient funds'.
+    const status = String(raw.status ?? raw.STATUS ?? '');
+    const known = raw.error_message || (outcome === 'not-run' || /^\s*invalid:/i.test(status)
+        ? status.replace(/^\s*invalid:?\s*/i, '')
         : '');
     const chainId = entry?.chainId;
     const actionIndex = String(entry?.actionIndex ?? '');

@@ -663,6 +663,22 @@ describe('nativeFeeErrorMessage', () => {
             .toMatch(/Waiting will not change this/i);
     });
 
+    it.each([
+        'fee quote busy (the indexer is processing a block; waited 1500ms for the database transaction lock); retry shortly',
+        'fee quote busy (12 quotes already pending); retry shortly',
+        'fee quote produced no verdict (dry run aborted); retry shortly',
+    ])('says to try again when the fee service is only busy: %s', (detail) => {
+        const err = new NativeFeeForfeitError({ reason: 'invalid', quote: { valid: false, error: detail } });
+        // The second form is what is left of the error after it crosses to the page.
+        for (const shown of [err, { name: err.name, message: err.message }]) {
+            for (const mandatory of [true, false]) {
+                expect(nativeFeeErrorMessage(shown, { coinTicker: 'LTC', mandatory })).toBe(
+                    "The network is busy and couldn't check this yet. Nothing was sent. Try again in a few seconds.",
+                );
+            }
+        }
+    });
+
     it('keeps the temporary wording when the rejection really is the price feed', () => {
         for (const detail of [
             'invalid: no current oracle price for LTC/USD (missing or stale beyond 1800s)',

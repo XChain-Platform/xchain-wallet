@@ -101,6 +101,28 @@ describe('an opened contract action', () => {
         expect(await screen.findByText(/Reason: Not the owner/)).toBeTruthy();
     });
 
+    it.each([
+        ['invalid: constructor state write failed: value too long', 'constructor state write failed: value too long'],
+        ['invalid: constructor failed: Not the owner', 'constructor failed: Not the owner'],
+    ])('shows Failed for a publish whose start-up code ran and was refused: %s', (status, reason) => {
+        const messaging = open(entryWith(status, { action: 'DEPLOY' }));
+        expect(steps()).toEqual(['done', 'done', 'done', 'error']);
+        expect(lastStep()).toContain('Failed');
+        expect(screen.getByText(`This contract action failed. Reason: ${reason}`)).toBeTruthy();
+        expect(document.body.textContent).not.toContain('did not run');
+        expect(messaging.getActionByIndex).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        'CODE_HASH (missing chunk 2)', 'CODE_ENCODING (exceeds max size)', 'CONTRACT_MANIFEST (permissions must be an array)',
+        'GAS_LIMIT (required)', 'SOURCE (sleeping)', 'insufficient funds (GAS)',
+        'insufficient fee (native coin output required)', 'ACTION is not yet activated',
+    ])('shows Did Not Run for a publish refused before its code ran: %s', (reason) => {
+        open(entryWith(`invalid: ${reason}`, { action: 'DEPLOY' }));
+        expect(steps().at(-1)).toBe('warn');
+        expect(screen.getByText(`This contract action did not run. Reason: ${reason}`)).toBeTruthy();
+    });
+
     it.each([['EXECUTE', 'success'], ['EXECUTE', 'valid'], ['DEPLOY', 'valid'], ['SEND', 'valid']])(
         'leaves a %s with status %s complete and reads nothing',
         (action, status) => {

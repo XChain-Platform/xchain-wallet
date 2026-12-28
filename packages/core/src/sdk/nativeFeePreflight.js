@@ -191,6 +191,7 @@ export function nativeFeeErrorMessage(
         const notice = crossChainOffersNotOpenMessage({ data: { chainId, networkKind } });
         return `${notice} Nothing was signed or sent.`;
     }
+    if (feeQuoteIsBusy(err)) return t('preflightCopy.contractQuote.busy');
     if (detail && !PRICE_REJECTION.test(detail)) {
         const finalAdvice = actionRefusalCanChange(detail)
             ? ''

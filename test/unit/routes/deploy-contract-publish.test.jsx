@@ -45,6 +45,7 @@ const OPEN = 'A publish of this code from this address has sent its last part. G
 const CHANGE = 'To publish again, change the code or use another address.';
 const ONCE = `This address has already published or tried to publish this code, and the network accepts it only once. ${CHANGE}`;
 const NOT_CHECKED = "The wallet couldn't check whether this code was already published from this address.";
+const TRY_AGAIN = "Couldn't complete this request. Try again.";
 const LOAD = { supported: true, valid: false, error: 'invalid: CODE_ENCODING (contract needs more than 250000 gas to load)' };
 const VERSION = { supported: true, valid: false, error: 'invalid: VERSION (unknown)' };
 const GAS_FUNDS = { supported: true, valid: false, error: 'invalid: insufficient funds (GAS)' };
@@ -588,13 +589,13 @@ describe('one saved publish', () => {
 
         release.finish();
         await waitFor(() => expect(records(bench)[0].stage).toBe('done'), { timeout: 3000 });
-        // The next tap asks, the one after it finishes the saved publish.
-        await approve(page);
-        await waitFor(() => expect(page.queryByTestId('confirm-refusal')).toBeNull());
-        expect(bench.requests).toHaveLength(2);
-        await settle();
+        // The other run finished it, so the next tap says so and starts nothing.
         await approve(page);
         await published(page);
+        expect(page.container).toHaveTextContent(records(bench)[0].deployTxid);
+        expect(page.container).not.toHaveTextContent('The transaction was broadcast');
+        expect(page.queryByRole('button', { name: /^Approve/ })).toBeNull();
+        expect(bench.requests).toHaveLength(2);
         expect(legs(bench)).toEqual([0, 1, 2, 3, 'final']);
         expect(records(bench)).toHaveLength(1);
     });
@@ -667,9 +668,44 @@ describe('one saved publish', () => {
         release.fail();
         await settle();
         await approve(page);
-        expect(page.getByTestId('confirm-refusal')).toHaveTextContent(RUNNING);
+        expect(page.getByTestId('confirm-refusal').textContent).toBe(TRY_AGAIN);
         expect(bench.requests).toHaveLength(2);
         expect(legs(bench)).toEqual([0]);
+    });
+
+    it.each(['checkDeployParts', 'listPendingDeploys'])('answers a tap when %s cannot be read, then goes on once it can', async (name) => {
+        const bench = litecoin();
+        const release = await held(bench);
+        const routes = { checkDeployParts: 'deploy.checkParts', listPendingDeploys: 'pendingDeploys.listForWallet' };
+        let locked = false;
+        const page = openPage(bench, {
+            [name]: (req) => (locked ? Promise.reject(new Error('locked')) : bench.ask(routes[name], req)),
+        });
+        await waitFor(() => expect(page.getByRole('button', { name: 'Resume Publishing' })).toBeInTheDocument());
+        await click(page, 'Resume Publishing');
+        await review(page);
+        await priced(page);
+        await approve(page);
+        await refused(page, RUNNING);
+        if (name === 'checkDeployParts') {
+            locked = true;
+            await approve(page);
+            expect(page.getByTestId('confirm-refusal').textContent).toBe(TRY_AGAIN);
+            // Read again while the other run still goes on, the page says that.
+            locked = false;
+            await approve(page);
+            expect(page.getByTestId('confirm-refusal').textContent).toBe(RUNNING);
+        }
+        release.finish();
+        await waitFor(() => expect(records(bench)[0].stage).toBe('done'), { timeout: 3000 });
+        locked = true;
+        await approve(page);
+        expect(page.getByTestId('confirm-refusal').textContent).toBe(TRY_AGAIN);
+        locked = false;
+        await approve(page);
+        await published(page);
+        expect(bench.requests).toHaveLength(2);
+        expect(legs(bench)).toEqual([0, 1, 2, 3, 'final']);
     });
 
     it('can be resumed after its run failed', async () => {
