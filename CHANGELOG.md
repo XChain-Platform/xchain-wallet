@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Website requests show their protocol fee on Litecoin and Dogecoin before approval and will not sign for more than the amount shown.
+- Large Send has a full review page for the source, network, people, amounts, transactions, and fee.
+- The Large Send job page lists every transaction and says when the job is sending, waiting, paused, or finished.
+- Large Send warns when the same list is already being sent.
+- The wallet warns before a payment to a dispenser that is closed, empty, or changed.
+- Contract publishing reviews the exact settings that will be signed.
+- A seller gets a notice when an order has not been paid.
+
+### Changed
+- Large Send opens on the active address for the selected blockchain.
+- Large Send waits for balances before a list can be chosen and keeps trying while the service is busy.
+- Large Send offers Resume only when a paused job can continue.
+- The Large Send confirm window names the amount or number of tokens, the people, the transactions, and the network fee.
+- Batches check contract call gas before signing.
+- Contract publishing and contract calls show the gas limit that applies at the current block height.
+- History explains when a contract did not fit in its block.
+- The wallet gives a plain notice when a trade between blockchains is not open.
+- Order reviews make clear that amounts are limits and a trade can finish at a better price.
+- A finished order shows the amount it actually gave after all of its matches are settled.
+- Cancel waits for open payments to finish.
+- Linux packages open on a clean desktop without extra libraries.
+- The contract publish review shows the fee limit, the protocol fee, and an estimated network fee for all parts.
+- Contract publishing stops when the fee would pass the limit shown.
+- The wallet gives a clear reason in plain words when a contract cannot be published.
+- History shows Failed or Did Not Run for contract calls and publishes.
+- A batch that cannot be priced says so on its review.
+- The help for mint settings says that a blank field keeps the current value.
+- A review waits while the balance service catches up, and leaving or editing the form ends the wait.
+- Max and multisig start also wait while the balance service catches up.
+- Max says when its amount is an estimate.
+- Pages say in plain words when the balance service causes a delay.
+- The wallet says when sending tokens to another blockchain is not open yet.
+- Wallet shells use xchain-sdk 1.0.13.
+
+### Fixed
+- Token mint and callback updates send only the settings you changed.
+- Switching token or network in token settings clears the choices made for the last one.
+- Queued sends that take two transactions finish on Bitcoin and Litecoin.
+- An interrupted Large Send can continue, and its job page counts each person once.
+- A Large Send that only needs its payments checked says so.
+
 ## [0.344.6] - 2026-12-25
 
 ### Fixed

@@ -44,7 +44,7 @@ Self-custodial multi-chain wallet for the XChain Platform. Runs as a browser web
 - **Sign-screen safety rails:** plain-English action decoder shows `to` / `amount` / `asset` as you typed them, even if the encoder fabricates output; multi-step approval requires explicit user confirmation; per-action expectation summaries
 - **Onboarding and recovery:** create / import / Counterwallet-migrate / dry-run-restore / discover-used-addresses (gap-limit scan); view-private-key + export-WIF gated by a "Before you continue" warning in an unlocked session (no password re-entry; a locked wallet must be unlocked first)
 - **Lock / unlock / auto-lock:** Argon2id-derived session key cached in `chrome.storage.session` (extension) or in-memory (web/desktop); foreground auto-lock on idle; manual lock action; OS keychain auto-unlock on desktop
-- **i18n + a11y:** string registry under `core/src/i18n`; static a11y audit gate (button label / img alt / input label / textarea label / div-onclick role+tabIndex) blocks regressions in CI; WCAG 2.2 AA target for the external audit
+- **i18n + a11y:** string registry under `core/src/i18n`; static a11y audit gate (button label / img alt / input label / textarea label / div-onclick role+tabIndex) blocks regressions in CI; the accessibility target is WCAG 2.2 AA
 - **Reproducible builds:** Level-2 reproducibility of the pre-signing Linux desktop bundle: digest-pinned base image, frozen lockfile, `SOURCE_DATE_EPOCH` from `git log`, `RELEASE_HASHES.txt` SHA-256 manifest, 19-rule static repro-build audit gate
 - **URI scheme handling:** registered handlers for `bitcoin:`, `dogecoin:`, `litecoin:`, and `xchain:` URIs across every shell, including `xchain:{COIN}/execute` links that open a prefilled contract-execute screen
 - **Connected sites + permissions:** per-origin grant store, revocable from Settings, surfaced in the approval popup before every privileged action
@@ -56,9 +56,9 @@ Full wallet documentation lives in the [xchain-documentation](https://github.com
 | Document | Description |
 |---|---|
 | [README](https://github.com/XChain-Platform/xchain-documentation/blob/master/components/wallet/README.md) | Overview, shell matrix, package layout, usage modes |
-| [Architecture](https://github.com/XChain-Platform/xchain-documentation/blob/master/components/wallet/architecture.md) | Repo layout, package boundaries, state flow, three-shell model, core/web/extension/desktop seams |
+| [Architecture](https://github.com/XChain-Platform/xchain-documentation/blob/master/components/wallet/architecture.md) | Repo layout, package boundaries, state flow, four-shell model, core/web/extension/desktop/mobile seams |
 | [Keys & Signing](https://github.com/XChain-Platform/xchain-documentation/blob/master/components/wallet/keys-signing.md) | BIP39 + passphrase, HD derivation, vault encryption, signer interface, software / Trezor / Ledger / Remote / Multisig |
-| [Security & Threat Model](https://github.com/XChain-Platform/xchain-documentation/blob/master/components/wallet/security.md) | Protected assets, in-scope and out-of-scope threats, sign-screen safety rails, audit posture |
+| [Security & Threat Model](https://github.com/XChain-Platform/xchain-documentation/blob/master/components/wallet/security.md) | Protected assets, in-scope and out-of-scope threats, sign-screen safety rails, security posture |
 | [UX Surfaces](https://github.com/XChain-Platform/xchain-documentation/blob/master/components/wallet/ux.md) | Onboarding, lock/unlock, balances, history, send/receive, sign screens, contacts, QR scanner, wallet menu, settings |
 | [Features](https://github.com/XChain-Platform/xchain-documentation/blob/master/components/wallet/features.md) | Token issuance, DEX, messaging, dispensers, contracts, staking, multisig, cross-chain; surface-by-surface |
 | [Bridge](https://github.com/XChain-Platform/xchain-documentation/blob/master/components/wallet/bridge.md) | `window.xchain` dApp bridge: connect, signMessage, signPsbt, signAction, signIn, events, error codes |
@@ -102,7 +102,7 @@ pnpm run sdk:unlink    # go back to the pinned published version
 pnpm --filter @xchain-wallet/web dev
 ```
 
-Vite serves the wallet at `http://localhost:5173`. The web shell is mobile-responsive; open it on a phone for the mobile UX. A native Android app is also in progress (`@xchain-wallet/mobile`, a Capacitor shell around this same web build): the build itself is done, and it is not yet published to the Play Store. An iOS app is planned to follow.
+Vite serves the wallet at `http://localhost:5173`. The web shell is mobile-responsive; open it on a phone for the mobile UX. The native Android app (`@xchain-wallet/mobile`, a Capacitor shell around this same web build) is available from Google Play and as a direct APK. An iOS app is planned to follow.
 
 ### Build the Chrome extension
 
@@ -259,7 +259,7 @@ XChain Wallet is the reference client for the [XChain Platform](https://github.c
 
 ## Contributing
 
-Contribution guide, code of conduct, and security-disclosure policy land alongside the v1.0.0 GA cut. Until then, the wallet documentation at [https://docs.xchain.io/components/wallet/](https://docs.xchain.io/components/wallet/) captures the current architecture, threat model, and dependency review.
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for contribution guidelines and [SECURITY.md](./SECURITY.md) for vulnerability reporting and the security-disclosure policy. The wallet documentation at [https://docs.xchain.io/components/wallet/](https://docs.xchain.io/components/wallet/) captures the current architecture, threat model, and dependency review.
 
 ## Legal
 
