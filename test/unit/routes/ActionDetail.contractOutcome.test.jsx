@@ -133,6 +133,35 @@ describe('an opened contract action', () => {
         },
     );
 
+    it.each([
+        ['bitcoin-mainnet', 'on mainnet'],
+        ['litecoin-testnet', 'on this network'],
+    ])('marks a refused transfer to another chain on %s as not run and says why', (chainId, place) => {
+        const refused = {
+            ...entryWith('invalid: XBRIDGE (new cross-chain transfers closed)', { action: 'XBRIDGE' }), chainId,
+        };
+        const words = `Sending tokens to another chain isn't open ${place} yet. Tokens already on another chain can still be sent back.`;
+        const messaging = open(refused);
+        expect(steps()).toEqual(['done', 'done', 'done', 'warn']);
+        expect(lastStep()).toContain('Did Not Run');
+        expect(screen.getAllByText(words)).toHaveLength(1);
+        expect(document.body.textContent).not.toContain('This contract action');
+        expect(messaging.getActionByIndex).not.toHaveBeenCalled();
+        cleanup();
+        render(
+            <MessagingProvider shell="web" messaging={messagingWith()}>
+                <DetailCard entry={refused} walletId="wallet-1" showFiatInHistory={false} fiatCurrency="USD" />
+            </MessagingProvider>,
+        );
+        expect(screen.getAllByText(words)).toHaveLength(1);
+    });
+
+    it.each(['valid', 'invalid: AMOUNT'])('leaves a transfer with status %s as it was', (status) => {
+        open(entryWith(status, { action: 'XBRIDGE' }));
+        expect(steps()).toEqual(['done', 'done', 'done', 'done']);
+        expect(document.body.textContent).not.toContain('Sending tokens to another chain');
+    });
+
     it('strips text tricks from the reason and keeps it short', async () => {
         open(entryWith('reverted'), messagingWith({
             getActionByIndex: vi.fn().mockResolvedValue({ data: { error_message: `a\u202Eb\n${'x'.repeat(900)}` } }),

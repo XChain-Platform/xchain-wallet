@@ -43,7 +43,11 @@ import {
 } from '../flows/feeQuoteRetry.js';
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/preflightCopy.js';
-import { crossChainOffersNotOpenMessage } from '../shared/utils/preflightFindingKey.js';
+import {
+    bridgeOutNotOpenMessage,
+    crossChainOffersNotOpenMessage,
+    isBridgeOutRefusal,
+} from '../shared/utils/preflightFindingKey.js';
 import { selectDeployConstructorFee } from '../flows/deployFeeQuote.js';
 import {
     NATIVE_FEE_SAFETY_REFUSAL,
@@ -192,6 +196,9 @@ export function nativeFeeErrorMessage(
         return `${notice} Nothing was signed or sent.`;
     }
     if (feeQuoteIsBusy(err)) return t('preflightCopy.contractQuote.busy');
+    if (isBridgeOutRefusal(detail)) {
+        return `${bridgeOutNotOpenMessage({ data: { chainId, networkKind } })} Nothing was signed or sent.`;
+    }
     if (detail && !PRICE_REJECTION.test(detail)) {
         const finalAdvice = actionRefusalCanChange(detail)
             ? ''

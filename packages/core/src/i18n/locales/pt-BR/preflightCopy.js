@@ -1,6 +1,8 @@
 const messages = {
     'preflightCopy.error.crossChainOffersNotOpen': 'Trocas entre redes ainda não estão abertas na mainnet.',
     'preflightCopy.error.crossChainOffersNotOpenNetwork': 'Trocas entre duas redes ainda não estão abertas nesta rede.',
+    'preflightCopy.bridgeOutNotOpen.mainnet': 'O envio de tokens para outra blockchain ainda não está aberto na mainnet. Os tokens que já estão em outra blockchain ainda podem ser enviados de volta.',
+    'preflightCopy.bridgeOutNotOpen.network': 'O envio de tokens para outra blockchain ainda não está aberto nesta rede. Os tokens que já estão em outra blockchain ainda podem ser enviados de volta.',
     'preflightCopy.error.contractGasLimit': 'Publicar ou chamar contrato tem limite de {limit} gas.',
     "preflightCopy.error.fallback": "As verificações encontraram um problema com esta ação.",
     "preflightCopy.error.tooLong": "O campo {field} é longo demais para a rede.",

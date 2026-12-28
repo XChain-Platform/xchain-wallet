@@ -11,23 +11,33 @@
 import { useEffect, useState } from 'react';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/actionDetail.js';
+import { bridgeOutNotOpenMessage, isBridgeOutRefusal } from '../utils/preflightFindingKey.js';
 import { neutralizeControlText } from '../utils/textHardening.js';
 
 const MAX_REASON_LENGTH = 300;
 // The one refusal written after the code ran: its start-up method stopped.
 const CONSTRUCTOR_REFUSED = /^invalid:\s*constructor\b/;
 
+/** A mined transfer to another chain that the network refused as no longer open. */
+function isRefusedBridgeOut(entry) {
+    const raw = entry?.raw || {};
+    return String(entry?.action || '').toUpperCase() === 'XBRIDGE' && isBridgeOutRefusal(raw.status ?? raw.STATUS);
+}
+
 /**
  * How a mined contract call or publish ended, when it did not go through.
  * `failed`: the contract's code ran and stopped. `not-run`: the network
- * refused the action, so no code ran.
+ * refused the action, so no code ran. A transfer to another chain that is no
+ * longer open is `not-run` too.
  *
  * @param {any} entry  a History entry
  * @returns {'failed' | 'not-run' | null}
  */
 export function contractActionOutcome(entry) {
     const action = String(entry?.action || '').toUpperCase();
-    if (!(Number(entry?.blockIndex) > 0) || (action !== 'EXECUTE' && action !== 'DEPLOY')) return null;
+    if (!(Number(entry?.blockIndex) > 0)) return null;
+    if (isRefusedBridgeOut(entry)) return 'not-run';
+    if (action !== 'EXECUTE' && action !== 'DEPLOY') return null;
     const raw = entry.raw || {};
     const status = String(raw.status ?? raw.STATUS ?? '').trim().toLowerCase();
     if (['failed', 'out_of_resource', 'reverted'].includes(status) || CONSTRUCTOR_REFUSED.test(status)) return 'failed';
@@ -71,6 +81,7 @@ export function useContractOutcome({ entry, messaging, enabled = true }) {
     }, [readKey, messaging, chainId, actionIndex]);
 
     if (!outcome || (readKey && read.key !== readKey)) return '';
+    if (isRefusedBridgeOut(entry)) return bridgeOutNotOpenMessage({ data: { chainId } });
     const reason = neutralizeControlText(known || (readKey ? read.reason : ''), { maxLength: MAX_REASON_LENGTH });
     if (outcome === 'failed') {
         return reason ? t('actionDetail.contract.failedReason', { reason }) : t('actionDetail.contract.failedNoReason');

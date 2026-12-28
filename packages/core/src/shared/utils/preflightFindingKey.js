@@ -50,13 +50,40 @@ const CONSENSUS_REFUSAL_COPY = [
 ];
 const UNINFORMATIVE_REFUSAL = /^(?:internal encoder error|(?:(?:future )?internal|unknown|unexplained) (?:error|failure|refusal|.* wording))$/i;
 
-export function crossChainOffersNotOpenMessage(f) {
+export const BRIDGE_OUT_FINDING = 'BRIDGE_OUT_NOT_OPEN';
+/** The network's exact refusal of a new transfer to another chain. */
+export const BRIDGE_OUT_STATUS = 'invalid: XBRIDGE (new cross-chain transfers closed)';
+
+/** Whether a text is exactly that refusal, with or without its status prefix. */
+export function isBridgeOutRefusal(value) {
+    return typeof value === 'string'
+        && `invalid: ${value.trim().replace(/^invalid:\s*/, '')}` === BRIDGE_OUT_STATUS;
+}
+
+function isOffMainnet(f) {
     const chainId = f?.data?.chainId;
     const networkKind = String(f?.data?.networkKind || '').trim().toLowerCase();
-    const nonMainnet = networkKind
+    return networkKind
         ? networkKind !== 'mainnet'
         : typeof chainId === 'string' && chainId.length > 0 && !chainId.endsWith('-mainnet');
-    return nonMainnet
+}
+
+export function bridgeOutNotOpenMessage(f) {
+    return isOffMainnet(f)
+        ? t(
+            'preflightCopy.bridgeOutNotOpen.network',
+            {},
+            "Sending tokens to another chain isn't open on this network yet. Tokens already on another chain can still be sent back.",
+        )
+        : t(
+            'preflightCopy.bridgeOutNotOpen.mainnet',
+            {},
+            "Sending tokens to another chain isn't open on mainnet yet. Tokens already on another chain can still be sent back.",
+        );
+}
+
+export function crossChainOffersNotOpenMessage(f) {
+    return isOffMainnet(f)
         ? t(
             'preflightCopy.error.crossChainOffersNotOpenNetwork',
             {},

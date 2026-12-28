@@ -480,6 +480,8 @@ describe('translations', () => {
             'preflightCopy.unverified.attestationBitcoinOnly',
             'preflightCopy.unverified.attestationUnanswered',
             'preflightCopy.unverified.executeNativeGasUnsafe',
+            'preflightCopy.bridgeOutNotOpen.mainnet',
+            'preflightCopy.bridgeOutNotOpen.network',
         ];
         for (const key of keys) {
             expect(messages[key], key).toBeTruthy();

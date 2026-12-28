@@ -22,6 +22,8 @@ const messages = {
     'preflightCopy.error.invalidReference': "The {field} isn't a valid action number.",
     'preflightCopy.error.crossChainOffersNotOpen': "Trades between two chains aren't open on mainnet yet.",
     'preflightCopy.error.crossChainOffersNotOpenNetwork': "Trades between two chains aren't open on this network yet.",
+    'preflightCopy.bridgeOutNotOpen.mainnet': "Sending tokens to another chain isn't open on mainnet yet. Tokens already on another chain can still be sent back.",
+    'preflightCopy.bridgeOutNotOpen.network': "Sending tokens to another chain isn't open on this network yet. Tokens already on another chain can still be sent back.",
     'preflightCopy.error.contractGasLimit': 'A contract publish or call is capped at {limit} gas.',
     'preflightCopy.fieldName.value': 'value in this action',
     'preflightCopy.fieldName.decimals': 'number of decimal places',

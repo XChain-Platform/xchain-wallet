@@ -6,6 +6,8 @@
 const messages = {
     'preflightCopy.error.crossChainOffersNotOpen': 'Межсетевые сделки пока недоступны в основной сети.',
     'preflightCopy.error.crossChainOffersNotOpenNetwork': 'Межсетевые сделки пока недоступны в этой сети.',
+    'preflightCopy.bridgeOutNotOpen.mainnet': 'Отправка токенов в другую сеть пока недоступна в основной сети. Токены, которые уже находятся в другой сети, по-прежнему можно отправить обратно.',
+    'preflightCopy.bridgeOutNotOpen.network': 'Отправка токенов в другую сеть пока недоступна в этой сети. Токены, которые уже находятся в другой сети, по-прежнему можно отправить обратно.',
     'preflightCopy.error.contractGasLimit': 'Лимит публикации или вызова: {limit} газа.',
     "preflightCopy.error.fallback": "Проверки выявили проблему с этим действием.",
     "preflightCopy.error.tooLong": "{field} слишком длинный для сети.",

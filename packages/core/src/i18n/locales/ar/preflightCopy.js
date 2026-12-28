@@ -11,6 +11,8 @@
 const messages = {
     'preflightCopy.error.crossChainOffersNotOpen': 'التداول بين سلسلتين غير متاح على الشبكة الرئيسية بعد.',
     'preflightCopy.error.crossChainOffersNotOpenNetwork': 'التداول بين سلسلتين غير متاح على هذه الشبكة بعد.',
+    'preflightCopy.bridgeOutNotOpen.mainnet': 'إرسال الرموز المميزة إلى سلسلة أخرى غير متاح على الشبكة الرئيسية بعد. لا يزال بإمكانك إعادة الرموز المميزة الموجودة بالفعل على سلسلة أخرى.',
+    'preflightCopy.bridgeOutNotOpen.network': 'إرسال الرموز المميزة إلى سلسلة أخرى غير متاح على هذه الشبكة بعد. لا يزال بإمكانك إعادة الرموز المميزة الموجودة بالفعل على سلسلة أخرى.',
     'preflightCopy.error.contractGasLimit': 'حد نشر العقد أو استدعائه هو {limit} غاز.',
     'preflightCopy.error.fallback': 'عثرت عمليات التحقق على مشكلة في هذا الإجراء.',
     'preflightCopy.error.tooLong': '{field} طويل جدًا بالنسبة للشبكة.',

@@ -24,7 +24,12 @@
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/preflightCopy.js';
 import '../../i18n/locales/en/batch.js';
-import { consensusRefusalMessage, crossChainOffersNotOpenMessage } from './preflightFindingKey.js';
+import {
+    bridgeOutNotOpenMessage,
+    consensusRefusalMessage,
+    crossChainOffersNotOpenMessage,
+    isBridgeOutRefusal,
+} from './preflightFindingKey.js';
 
 // The demotion the SDK stamps when the network accepted the action but a local
 // projection over the sender's other unconfirmed actions still flags the balance
@@ -139,6 +144,9 @@ export function errorText(f) {
             headline: crossChainOffersNotOpenMessage(f),
             detail: null,
         };
+    }
+    if ([f?.data?.status, f?.data?.error, f?.message].some(isBridgeOutRefusal)) {
+        return { headline: bridgeOutNotOpenMessage(f), detail: null };
     }
     const consensus = consensusRefusalMessage(f);
     if (consensus) return { headline: consensus, detail: null };

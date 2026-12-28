@@ -4,6 +4,8 @@
 const messages = {
     'preflightCopy.error.crossChainOffersNotOpen': '2チェーン間の取引はメインネットでまだ利用できません。',
     'preflightCopy.error.crossChainOffersNotOpenNetwork': '2チェーン間の取引はこのネットワークでまだ利用できません。',
+    'preflightCopy.bridgeOutNotOpen.mainnet': '別のチェーンへのトークンの送信は、メインネットでまだ利用できません。すでに別のチェーンにあるトークンは、引き続き送り返せます。',
+    'preflightCopy.bridgeOutNotOpen.network': '別のチェーンへのトークンの送信は、このネットワークでまだ利用できません。すでに別のチェーンにあるトークンは、引き続き送り返せます。',
     'preflightCopy.error.contractGasLimit': 'コントラクトの公開・呼び出しは最大{limit}ガスです。',
     'preflightCopy.error.fallback': 'チェックでこの操作に問題が見つかりました。',
     'preflightCopy.error.tooLong': '{field}がネットワークの上限を超えて長すぎます。',

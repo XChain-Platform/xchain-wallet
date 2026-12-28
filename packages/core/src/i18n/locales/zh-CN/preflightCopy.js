@@ -3,6 +3,8 @@
 const messages = {
     'preflightCopy.error.crossChainOffersNotOpen': '主网上尚未开放跨链交易。',
     'preflightCopy.error.crossChainOffersNotOpenNetwork': '此网络尚未开放跨链交易。',
+    'preflightCopy.bridgeOutNotOpen.mainnet': '主网上尚未开放向其他链发送代币。已在其他链上的代币仍可送回。',
+    'preflightCopy.bridgeOutNotOpen.network': '此网络尚未开放向其他链发送代币。已在其他链上的代币仍可送回。',
     'preflightCopy.error.contractGasLimit': '发布或调用合约最多使用 {limit} 燃料。',
     'preflightCopy.error.fallback': '检查发现此操作存在问题。',
     'preflightCopy.error.tooLong': '{field}对于网络而言过长。',

@@ -8,6 +8,7 @@ import {
     walletPolicyBlockHeight,
     walletSignedPolicyScheduledHeight,
 } from './protocolActivations.js';
+import { BRIDGE_OUT_FINDING, BRIDGE_OUT_STATUS } from '../shared/utils/preflightFindingKey.js';
 
 export const CROSS_CHAIN_OFFER_STATUS = 'invalid: GET_COIN (cross-chain not enabled)';
 export const CROSS_CHAIN_OFFER_FINDING = 'CROSS_CHAIN_OFFERS_NOT_OPEN';
@@ -25,6 +26,43 @@ function isCrossChainCreate(parsed) {
     const give = String(parsed.params?.GIVE_COIN || '').trim().toUpperCase();
     const get = String(parsed.params?.GET_COIN || '').trim().toUpperCase();
     return Boolean(give && get && give !== get);
+}
+
+/** XBRIDGE 0 and 3 send a token away from its home chain; 1 and 4 bring it back. */
+function isBridgeOut(parsed) {
+    return Boolean(parsed?.ok) && parsed.action === 'XBRIDGE' && [0, 3].includes(Number(parsed.version));
+}
+
+/** The exact error, from the network, the SDK or the wallet, that refuses a transfer to another chain. */
+function isBridgeOutFinding(finding) {
+    if (finding?.severity !== 'error') return false;
+    if ([BRIDGE_OUT_FINDING, 'DRYRUN_INVALID', 'DRYRUN_SUBCOMMAND_INVALID'].includes(finding.code)) {
+        return findingStatus(finding) === BRIDGE_OUT_STATUS;
+    }
+    return finding.code === 'VALIDATOR_SEMANTICS' && ['0', '3'].some((version) => finding.message
+        === `XBRIDGE v${version} starts a new cross-chain transfer after this chain closed new cross-chain transfers; `
+        + `the indexer rejects this action as ${BRIDGE_OUT_STATUS}.`);
+}
+
+/** Keep one overridable refusal of a transfer to another chain for each command. */
+function withOneBridgeOutFinding(report, chainId) {
+    if (!report?.findings?.some?.(isBridgeOutFinding)) return report;
+    const commands = new Set();
+    return {
+        ...report,
+        findings: report.findings.flatMap((finding) => {
+            if (!isBridgeOutFinding(finding)) return [finding];
+            const commandIndex = finding.data?.commandIndex ?? null;
+            if (commands.has(commandIndex)) return [];
+            commands.add(commandIndex);
+            return [{
+                ...finding,
+                overridable: true,
+                message: BRIDGE_OUT_STATUS,
+                data: { ...finding.data, status: BRIDGE_OUT_STATUS, chainId },
+            }];
+        }),
+    };
 }
 
 function gasLimitOf(parsed) {
@@ -92,6 +130,7 @@ export async function applyWalletPreflightPolicy({
     const commands = parsedCommands(parsed);
     if (commands.length === 0) return report;
 
+    report = withOneBridgeOutFinding(report, chainId);
     let stateHeight = Number.isFinite(report?.stateHeight) ? Number(report.stateHeight) : null;
     if (stateHeight === null && allowHeightRequest) stateHeight = await walletPolicyBlockHeight(sdk);
 
@@ -130,6 +169,23 @@ export async function applyWalletPreflightPolicy({
             };
             if (!findings.some((current) => findingStatus(current) === CROSS_CHAIN_OFFER_STATUS
                 && current?.data?.commandIndex === finding.data.commandIndex)) findings.push(finding);
+        }
+        // Transfers to another chain close with cross-chain offers. Transfers home stay open.
+        if (crossClosed && isBridgeOut(command) && !findings.some((current) => (
+            findingStatus(current) === BRIDGE_OUT_STATUS && (current.data?.commandIndex ?? null) === commandIndex
+        ))) {
+            findings.push({
+                code: BRIDGE_OUT_FINDING,
+                severity: 'error',
+                source: 'client',
+                overridable: true,
+                message: BRIDGE_OUT_STATUS,
+                data: {
+                    status: BRIDGE_OUT_STATUS,
+                    chainId,
+                    ...(Number.isInteger(commandIndex) ? { commandIndex } : {}),
+                },
+            });
         }
         const finding = walletContractGasLimitFinding({
             chainId,
