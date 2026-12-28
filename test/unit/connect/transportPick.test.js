@@ -20,7 +20,7 @@ describe('providerReady', () => {
     it.each([
         ['0.2.0', true],
         ['0.10.0', true],
-        ['1.0.0', true],
+        ['900.0.0', true],
         ['0.1.9', false],
         ['0.2', false],
         ['v0.2.0', false],

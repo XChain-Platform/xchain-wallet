@@ -50,7 +50,7 @@ const messages = {
     detailRequest: { tokenId: 'btc' },
     openOnPhone: { route: '/review' },
     markRead: { id: 'alert-1' },
-    watchState: { appVersion: '1.0.0' },
+    watchState: { appVersion: '900.0.0' },
 };
 
 const designTargets = {

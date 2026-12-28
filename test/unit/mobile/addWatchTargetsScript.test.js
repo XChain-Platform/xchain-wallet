@@ -174,7 +174,7 @@ project.save
 `, project], { encoding: 'utf8' });
     expect(create.status, create.stderr).toBe(0);
     writeFileSync(join(root, 'ios/App/Version.xcconfig'), [
-        'MARKETING_VERSION = 1.0.0',
+        'MARKETING_VERSION = 900.0.0',
         'CURRENT_PROJECT_VERSION = 1',
         '',
     ].join('\n'));

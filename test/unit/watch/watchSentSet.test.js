@@ -36,18 +36,18 @@ describe('createWatchSentSet', () => {
         const sent = createWatchSentSet();
         sent.add('image', 'before-first-note');
 
-        expect(sent.noteAppVersion('1.0.0')).toBe(true);
+        expect(sent.noteAppVersion('900.0.0')).toBe(true);
         expect(sent.has('image', 'before-first-note')).toBe(false);
 
         sent.add('detail', 'kept-for-same-version');
-        expect(sent.noteAppVersion('1.0.0')).toBe(false);
+        expect(sent.noteAppVersion('900.0.0')).toBe(false);
         expect(sent.has('detail', 'kept-for-same-version')).toBe(true);
 
-        expect(sent.noteAppVersion('1.0.1')).toBe(true);
+        expect(sent.noteAppVersion('900.0.1')).toBe(true);
         expect(sent.has('detail', 'kept-for-same-version')).toBe(false);
 
         sent.clear();
-        expect(sent.noteAppVersion('1.0.1')).toBe(false);
+        expect(sent.noteAppVersion('900.0.1')).toBe(false);
     });
 
     it.each([

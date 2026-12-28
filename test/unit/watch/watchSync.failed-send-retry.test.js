@@ -72,7 +72,7 @@ describe('createWatchSync failed snapshot retry', () => {
         expect(bridge.sendSnapshot).toHaveBeenCalledTimes(4);
         expect(vi.getTimerCount()).toBe(0);
 
-        expect(sync.watchState({ appVersion: '1.0.0' })).toBe(true);
+        expect(sync.watchState({ appVersion: '900.0.0' })).toBe(true);
         expect(bridge.sendSnapshot).toHaveBeenCalledTimes(5);
         await settle();
 
@@ -97,7 +97,7 @@ describe('createWatchSync failed snapshot retry', () => {
         sync.setReachable(false);
         sync.setActivated(false);
         sync.setActivated(true);
-        expect(sync.watchState({ appVersion: '1.0.0' })).toBe(true);
+        expect(sync.watchState({ appVersion: '900.0.0' })).toBe(true);
         expect(bridge.sendSnapshot).toHaveBeenCalledOnce();
 
         await vi.advanceTimersByTimeAsync(30_000);
@@ -107,7 +107,7 @@ describe('createWatchSync failed snapshot retry', () => {
         sync.setReachable(false);
         sync.setActivated(false);
         sync.setActivated(true);
-        expect(sync.watchState({ appVersion: '1.0.1' })).toBe(true);
+        expect(sync.watchState({ appVersion: '900.0.1' })).toBe(true);
         expect(bridge.sendSnapshot).toHaveBeenCalledTimes(2);
     });
 
