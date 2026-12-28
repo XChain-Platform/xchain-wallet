@@ -237,8 +237,8 @@ export const EntryRow = memo(function EntryRow({ entry, selected, splitRow = fal
     const nativeTick = tickerForDescriptor(d || { coin: coinOfChainId(entry.chainId) });
     const rawTick = activityRowTick(entry);
     const tick = String(settledAmount?.tick || rawTick || nativeTick || '?');
-    // Sweep and issue records carry base units, and market and dividend
-    // records carry the paid side; other actions keep the ticker alone.
+    // Sweep and issue rows print the amount they state, and market and
+    // dividend rows the paid side; other actions keep the ticker alone.
     const rowAmountShown = actionKind === 'sweep' || actionKind === 'issue'
         || ['ORDER', 'SWAP', 'DIVIDEND'].includes(String(entry.action || '').toUpperCase());
     const rowAmount = !settledAmount && rowAmountShown

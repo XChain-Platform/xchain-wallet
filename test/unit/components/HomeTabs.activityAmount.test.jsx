@@ -11,9 +11,9 @@
 // Home's Activity tab prints the same synthesized rows History prints, and
 // those rows carry whole-unit decimal amounts. Home used to read an integer
 // amount as base units, so the demo's 100 BTC receive read 0.000001 BTC on
-// Home and 100 BTC on History and its detail page. Only SEND rows carry
-// whole units; the other synthesized actions (a sweep, an issue) carry base
-// units and keep their conversion.
+// Home and 100 BTC on History and its detail page. An `amount` is in whole
+// units; the synthesized sweep and issue rows also carry a base-unit
+// `quantity` and keep their conversion.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';

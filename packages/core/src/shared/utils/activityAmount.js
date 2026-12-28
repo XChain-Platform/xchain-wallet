@@ -33,16 +33,6 @@ export function formatBaseUnits(raw, divisibility) {
     return frac ? `${whole}.${frac}` : whole;
 }
 
-/**
- * The raw amount field of an activity record, or ''.
- *
- * @param {any} raw
- * @returns {string}
- */
-export function rawActivityAmount(raw) {
-    return raw?.amount ?? raw?.AMOUNT ?? raw?.quantity ?? raw?.QUANTITY ?? '';
-}
-
 function firstPresent(raw, fields) {
     for (const field of fields) {
         const value = raw?.[field];
@@ -51,7 +41,17 @@ function firstPresent(raw, fields) {
     return '';
 }
 
-function activityAmountDescriptor(entry) {
+/**
+ * The amount an activity record states and the unit it is in. The explorer
+ * states `amount` in whole tokens for every action. A `quantity` counts base
+ * units and wins where a record has one (the demo wallet's issue and sweep
+ * rows repeat it as `amount`), except on a SEND, whose two fields both hold
+ * whole tokens.
+ *
+ * @param {{ action?: string, raw?: any }} entry
+ * @returns {{ raw: any, baseUnits: boolean, qualifier: string } | null}  null when it states none
+ */
+export function activityAmountDescriptor(entry) {
     const raw = entry?.raw || {};
     const action = String(entry?.action || '').toUpperCase();
 
@@ -75,9 +75,11 @@ function activityAmountDescriptor(entry) {
         return null;
     }
 
-    const amount = rawActivityAmount(raw);
-    if (amount === '') return null;
-    return { raw: amount, baseUnits: action !== 'SEND', qualifier: '' };
+    const amount = firstPresent(raw, ['amount', 'AMOUNT']);
+    const quantity = firstPresent(raw, ['quantity', 'QUANTITY']);
+    if (action !== 'SEND' && quantity !== '') return { raw: quantity, baseUnits: true, qualifier: '' };
+    const whole = amount !== '' ? amount : quantity;
+    return whole === '' ? null : { raw: whole, baseUnits: false, qualifier: '' };
 }
 
 /** The ticker whose amount the row shows. */
@@ -104,9 +106,8 @@ export function activityRowAmountQualifier(entry) {
 
 /**
  * The formatted amount of an activity row, without the ticker, or '' when
- * the record carries none. A SEND record carries a whole-unit decimal amount
- * and is shown as-is (reading it as base units showed a 100 BTC receive as
- * 0.000001 BTC); every other action carries base units.
+ * the record carries none. A whole-token amount is shown as recorded; only a
+ * base-unit field (activityAmountDescriptor) is scaled by the divisibility.
  *
  * @param {{ action?: string, raw?: any }} entry
  * @param {{ divisibility?: number, direction?: 'in' | 'out' | null }} [opts]

@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A Large Send that only needs its payments checked says so.
 - A pending payment without a memo shows its amount and token.
 - A pending payment to several people shows only the amount you receive.
+- A token page shows mints, stakes and airdrops in whole tokens.
 
 ## [0.344.6] - 2026-12-25
 
