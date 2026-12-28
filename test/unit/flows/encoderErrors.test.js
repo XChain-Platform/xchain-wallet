@@ -70,6 +70,7 @@ const ENCODER_ORIGIN = [
     ['NO_UTXOS', 'no utxos were provided and no utxos found on the blockchain'],
     ['UTXO_TRACKER_STALE', 'utxo-tracker view is stale (lag 12 blocks, exceeds 6-block threshold); refusing to select utxos from it'],
     ['UTXO_TRACKER_STALE', 'utxo-tracker view is stale (lag -2 blocks, tracker is ahead of the node so its view is orphaned); refusing to select utxos from it'],
+    ['UTXO_TRACKER_NOT_READY', 'utxo-tracker has not reconverged its mempool yet, so an already-spent confirmed output cannot be filtered; refusing to select utxos from it'],
 ];
 
 function encoderRpcError(reason, message, { viaContext = true } = {}) {
@@ -100,7 +101,6 @@ describe('encoderErrorCode: encoder-origin NO_UTXOS / UTXO_TRACKER_STALE', () =>
         expect(encoderErrorCode(funds)).toBe('ENCODER_RPC_ERROR');
         for (const [reason, message] of [
             ['UTXO_TRACKER_HALTED', 'utxo-tracker is halted (unrecoverable reorg); refusing to select utxos from it'],
-            ['UTXO_TRACKER_NOT_READY', 'utxo-tracker has not reconverged its mempool yet, so an already-spent confirmed output cannot be filtered; refusing to select utxos from it'],
         ]) {
             expect(encoderErrorCode(encoderRpcError(reason, message)), reason).toBe('ENCODER_RPC_ERROR');
             expect(encoderErrorCode(acrossBoundary(encoderRpcError(reason, message))), reason).toBe('ENCODER_RPC_ERROR');

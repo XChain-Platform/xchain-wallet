@@ -32,6 +32,7 @@ import {
     wait,
     withPacedEncoder,
 } from './encoderPacing.js';
+import { isTrackerNotReadyError } from '../waitForTrackerReady.js';
 
 const TXID = /^[0-9a-f]{64}$/i;
 const CONFIRMATION_POLL_MS = 15_000;
@@ -60,8 +61,6 @@ const INPUTS_RESERVED_REFUSAL = /reserved by a transaction built in the last \d+
 // turning a terminal refusal into an unbounded job.
 export const MEMPOOL_RECONVERGENCE_WAIT_MS = 60_000;
 const MEMPOOL_RECONVERGENCE_POLL_MS = Object.freeze([5_000, 5_000, 10_000, 10_000]);
-const MEMPOOL_RECONVERGENCE_CODE = 'UTXO_TRACKER_NOT_READY';
-const MEMPOOL_RECONVERGENCE_PREFIX = 'utxo-tracker has not reconverged its mempool yet';
 
 // A relayed carrier the node later drops from its mempool never reaches a block,
 // so the wait for it resends its stored bytes. The encoder answers "unknown" only
@@ -220,16 +219,7 @@ function isInputsReservedRefusal(error) {
 }
 
 export function isMempoolReconvergenceRefusal(error) {
-    const code = String(
-        error?.details?.context?.reason
-        ?? error?.details?.rpcError?.data?.reason
-        ?? error?.data?.reason
-        ?? error?.code
-        ?? '',
-    );
-    if (code === MEMPOOL_RECONVERGENCE_CODE) return true;
-    const message = String(error?.message ?? '').replace(/^Encoder RPC error:\s*/, '');
-    return message.startsWith(MEMPOOL_RECONVERGENCE_PREFIX);
+    return isTrackerNotReadyError(error);
 }
 
 // Runs an encoder build, waiting out transient tracker refreshes and a refusal

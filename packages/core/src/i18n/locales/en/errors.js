@@ -75,6 +75,11 @@ const messages = {
         'This clears what is left of the wallet on this device so you can restore it from its recovery phrase or an encrypted backup. It changes nothing on the blockchain.',
     'vaultUnavailable.incomplete.failed':
         "Couldn't reset this wallet. Try again, or restart the app and try once more.",
+    // --- encoder tracker freshness -------------------------------
+    'encoder.trackerNotReady':
+        'The service that tracks your spendable balance is still catching up; this delay is on our side, not a problem with your wallet or your address; nothing was signed or sent, and nothing was spent. Wait a moment and try again.',
+    'encoder.trackerCatchingUp':
+        'The service that tracks your spendable balance is still catching up. This delay is on our side, not a problem with your wallet or your address. Wait a moment and try again.',
 };
 
 addEnglish(messages);

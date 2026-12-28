@@ -23,6 +23,7 @@ vi.mock('xchain-sdk/src/carrier/bind_reveal_inputs.js', () => ({
 
 import { runJob } from '../../../../packages/core/src/flows/largeMultiSend/runJob.js';
 import { createFakeLargeMultiSendHost } from '../../../helpers/fakeLargeMultiSendHost.js';
+import { coinReadRefusal, LAGGING, NOT_READY } from '../../../helpers/trackerRefusals.js';
 
 // Passes every encoder call straight through, for suites whose subject is not the budget.
 const unbudgeted = { call: (_method, invoke) => invoke() };
@@ -68,13 +69,15 @@ function memoryStore(initial) {
     };
 }
 
-async function harness({ batchCount = 25, getUTXOs } = {}) {
+async function harness({ batchCount = 25, getUTXOs, refuseFunding = () => null } = {}) {
     const job = await plan(batchCount);
     const store = memoryStore(job);
     const broadcasts = [];
     let fundingBuild = 0;
     const createTx = vi.fn(async (request) => {
         if (request.customOutputs) {
+            const refusal = refuseFunding(fundingBuild);
+            if (refusal) throw refusal;
             const number = fundingBuild;
             fundingBuild += 1;
             return {
@@ -139,7 +142,7 @@ async function harness({ batchCount = 25, getUTXOs } = {}) {
             batchValues: current.batches.map((_batch, index) => 1_200 + index),
         })),
     };
-    return { broadcasts, createTx, encoder, options };
+    return { broadcasts, createTx, encoder, options, signer };
 }
 
 function fundingRequests(createTx) {
@@ -176,6 +179,46 @@ describe('runJob funding waves', () => {
                 .toEqual([24, 1]);
             expect(getUTXOs).toHaveBeenCalledTimes(2);
             expect(h.broadcasts.slice(0, 2)).toEqual(['signed-funding-0', 'signed-funding-1']);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    // A batch names its funding coin, so only a funding build can meet the balance service.
+    it.each([
+        ['before the first transaction', 0, NOT_READY, 60_000],
+        ['between two transactions', 1, NOT_READY, 60_000],
+        ['between two transactions, with blocks missing', 1, LAGGING, 0],
+    ])('stopped %s, a run resumes and pays nobody twice', async (_name, refusedWave, text, waited) => {
+        vi.useFakeTimers();
+        try {
+            let refusing = true;
+            const h = await harness({
+                getUTXOs: vi.fn(async () => [{ txid: 'txid-funding-0', vout: 24, value: 900_000 }]),
+                refuseFunding: (wave) => (refusing && wave === refusedWave ? coinReadRefusal(text) : null),
+            });
+            const startedAt = Date.now();
+            const ended = runJob(h.options).then(
+                () => null, (error) => ({ error, after: Date.now() - startedAt }),
+            );
+            await vi.advanceTimersByTimeAsync(120_000);
+            const stop = await ended;
+            expect(stop.error.message).toContain(text);
+            expect(stop.after).toBe(waited);
+            expect(h.signer.signPsbt).toHaveBeenCalledTimes(refusedWave);
+
+            refusing = false;
+            const resumed = runJob(h.options);
+            await vi.advanceTimersByTimeAsync(10_000);
+            await expect(resumed).resolves.toMatchObject({ status: 'complete' });
+            const sent = h.broadcasts;
+            expect(new Set(sent)).toEqual(new Set([
+                'signed-funding-0', 'signed-funding-1',
+                ...Array.from({ length: 25 }, (_, index) => `signed-batch-${index}`),
+            ]));
+            expect(sent.filter((hex) => hex.startsWith('signed-batch-'))).toHaveLength(25);
+            const signedPsbts = h.signer.signPsbt.mock.calls.map(([{ psbtHex }]) => psbtHex);
+            expect(new Set(signedPsbts).size).toBe(signedPsbts.length);
         } finally {
             vi.useRealTimers();
         }

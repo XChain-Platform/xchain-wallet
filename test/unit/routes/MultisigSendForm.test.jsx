@@ -4,8 +4,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { coinReadRefusal, LAGGING } from '../../helpers/trackerRefusals.js';
 
 const startMultisigSend = vi.fn();
 vi.mock('../../../packages/core/src/shared/useMessaging.js', () => ({
@@ -17,7 +18,71 @@ const { MultisigSendForm } = await import(
 
 afterEach(() => {
     cleanup();
-    vi.clearAllMocks();
+    vi.useRealTimers();
+    vi.resetAllMocks();
+});
+
+describe('while the balance service is catching up', () => {
+    const advance = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    async function start() {
+        vi.useFakeTimers();
+        const onSessionStarted = vi.fn();
+        const view = render(
+            <MultisigSendForm
+                walletId="wallet-1"
+                chainId="bitcoin-mainnet"
+                multisigConfigId="config-1"
+                multisig={{
+                    multisigConfigId: 'config-1', address: 'bc1qmultisig', scheme: 'p2wsh-multisig', threshold: 2, cosignerCount: 3,
+                }}
+                onSessionStarted={onSessionStarted}
+            />,
+        );
+        fireEvent.change(screen.getByLabelText('To'), { target: { value: 'bc1qdestination' } });
+        fireEvent.change(screen.getByLabelText('Amount (BTC)'), { target: { value: '0.001' } });
+        const button = screen.getByRole('button', { name: /^Start signing$/i });
+        fireEvent.click(button);
+        fireEvent.click(button);
+        await advance(0);
+        return { ...view, button, onSessionStarted };
+    }
+
+    it('keeps the button busy, asks again and opens one session', async () => {
+        startMultisigSend.mockRejectedValueOnce(coinReadRefusal()).mockResolvedValue({ id: 'session-9' });
+        const { button, onSessionStarted } = await start();
+        expect(startMultisigSend).toHaveBeenCalledOnce();
+        expect(button).toBeDisabled();
+        expect(screen.queryByText(/catching up/)).toBeNull();
+        await advance(5_000);
+        expect(startMultisigSend).toHaveBeenCalledTimes(2);
+        expect(onSessionStarted).toHaveBeenCalledExactlyOnceWith('session-9');
+    });
+
+    it.each([
+        ['an edited amount', () => fireEvent.change(screen.getByLabelText('Amount (BTC)'), { target: { value: '0.002' } })],
+        ['leaving', ({ unmount }) => unmount()],
+    ])('asks no more after %s', async (_name, end) => {
+        startMultisigSend.mockRejectedValue(coinReadRefusal());
+        const view = await start();
+        act(() => { end(view); });
+        await advance(60_000);
+        expect(startMultisigSend).toHaveBeenCalledOnce();
+        expect(view.onSessionStarted).not.toHaveBeenCalled();
+        expect(screen.queryByText(/catching up/)).toBeNull();
+    });
+
+    it.each([
+        ['after the wait', undefined, 46_000],
+        ['at once when blocks are missing', LAGGING, 0],
+    ])('shows the plain sentence %s', async (_name, text, ms) => {
+        startMultisigSend.mockRejectedValue(coinReadRefusal(text));
+        const { button } = await start();
+        await advance(ms);
+        expect(screen.getByText(/still catching up/)).toBeInTheDocument();
+        expect(document.body).not.toHaveTextContent(/utxo-tracker/);
+        expect(button).toBeEnabled();
+    });
 });
 
 it('submits typed native amount and fee rate, then opens the new session', async () => {

@@ -11,6 +11,7 @@ vi.mock('../../../packages/core/src/flows/buildGuards/multipartPiece.js',
 import { publishMultipartFile } from '../../../packages/core/src/flows/publishMultipartFile.js';
 import { createFakeMultipartChain } from '../../helpers/multipartFakeChain.js';
 import { recordingPartSource } from '../../helpers/recordingPartSource.js';
+import { coinReadRefusal } from '../../helpers/trackerRefusals.js';
 
 const SOURCE = {
     address: 'bcrt1qsource',
@@ -197,6 +198,30 @@ describe('multipart publish waves', () => {
         });
         expect(source.readWhole()).toBe(false);
         expect(source.largestRead()).toBe(PART_BYTES);
+    });
+
+    it('asks once for a refused funding, then resumes without paying a wave twice', async () => {
+        const source = recordingPartSource(new Uint8Array(PARTS * PART_BYTES));
+        const first = harness();
+        const build = first.sdk.encoder.createTx;
+        const refused = vi.fn(async (request) => {
+            if (request.customOutputs && first.funding.length === 1) throw coinReadRefusal();
+            // A piece names its funding coin, so the balance service is never asked for it.
+            if (!request.customOutputs) expect(request.utxos).toHaveLength(1);
+            return build(request);
+        });
+        first.sdk.encoder.createTx = refused;
+        await expect(publishMultipartFile(options(first, source))).rejects.toThrow(/not reconverged/);
+        expect(refused.mock.calls.filter(([request]) => request.customOutputs)).toHaveLength(2);
+        const record = [...first.vault.rows.values()][0];
+        expect(record).toMatchObject({ wavesDone: 1, wave: { index: 1, fundingTxid: null } });
+
+        const resumed = harness({ vault: first.vault, chain: first.chain, signedStart: 10_000 });
+        await publishMultipartFile(options(resumed, source, { resumeId: record.id }));
+        expect(resumed.funding.map((request) => request.customOutputs.length)).toEqual([100, 51]);
+        expect([...first.builtPieces, ...resumed.builtPieces]).toEqual([
+            ...Array.from({ length: PARTS }, (_unused, index) => index), -1,
+        ]);
     });
 
     it('resumes at wave two after reading one planner pass and only unsent parts', async () => {

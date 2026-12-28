@@ -106,6 +106,8 @@ import {
     resolveTestSendFiat,
 } from '../../schemas/settings.js';
 import { createUndoHoldId, createUndoSendRequest, isUndoSendCancellation } from '../../flows/undoSend.js';
+import { waitForTrackerReady } from '../../flows/waitForTrackerReady.js';
+import { isTrackerCatchingUp } from '../../sdk/encoderErrorCode.js';
 import { checkRecipientNovelty } from '../../flows/recipientNovelty.js';
 import { classifySignRisk } from '../../flows/signRiskClassifier.js';
 import { isDemoWallet } from '../../flows/demoMode.js';
@@ -306,6 +308,7 @@ import {
 import { dustThresholdForCoin } from '../../sdk/nativeFeePreflight.js';
 import { encoderFieldError } from '../../sdk/encoderFieldErrors.js';
 import { protocolDestinationFindings } from '../utils/protocolDestination.js';
+import { trackerCatchingUpMessage } from '../utils/userFacingMessage.js';
 // Ahead of this file's own sheet, so the shared button base loads first and
 // the hero's rules follow it; a CSS-file composes would inline a second copy
 // of Button.module.css.
@@ -770,6 +773,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const [maxUnavailable, setMaxUnavailable] = useState(false);
     const [maxNote, setMaxNote] = useState(/** @type {string | null} */ (null));
     const maxRequestRef = useRef(0);
+    // The Max quote under way: a newer quote, an edit or leaving ends its wait.
+    const maxWaitRef = useRef(/** @type {AbortController | null} */ (null));
+    useEffect(() => () => maxWaitRef.current?.abort(), []);
     const maxContextRef = useRef(/** @type {string | null} */ (null));
     const maxUtxosRef = useRef(/** @type {any[] | null} */ (null));
     const cancelMax = useCallback(() => {
@@ -778,6 +784,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         setMaxNote(null);
         maxUtxosRef.current = null;
         maxRequestRef.current += 1;
+        maxWaitRef.current?.abort();
         setMaxBusy(false);
     }, []);
     const [memo, setMemo] = useState(prefill?.memo || '');
@@ -2960,7 +2967,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
      * behaviour that shipped. Over-estimating strands satoshis; under-estimating
      * would make Max unbuildable, so a doubtful quote is no quote.
      */
-    const quoteMaxSats = useCallback(async () => {
+    const quoteMaxSats = useCallback(async (signal) => {
         if (!isNativeSend || !chainId || !fromAddress) return null;
         if (typeof messaging.quoteMaxSendable !== 'function') return null; // older host build
         // The destination's script type is part of the price, so there has to be
@@ -2968,7 +2975,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const to = toAddress.trim();
         if (!to || destinationAddressError(to, descriptor)) return null;
         try {
-            const quote = await messaging.quoteMaxSendable({
+            const request = {
                 walletId,
                 chainId,
                 from: {
@@ -2984,11 +2991,17 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 ...(changeAddress ? { change: changeAddress.address } : {}),
                 ...(coinControlEnabled ? { utxos: selectedUtxos } : {}),
                 ...(feePerKb != null ? { feePerKb } : {}),
-            });
+            };
+            const quote = await waitForTrackerReady(async () => {
+                const answer = await messaging.quoteMaxSendable(request);
+                if (!answer?.trackerCatchingUp) return answer;
+                throw Object.assign(new Error(), { code: answer.trackerCatchingUp });
+            }, { signal });
             if (!quote || typeof quote.maxSats !== 'string') return null;
             const sats = BigInt(quote.maxSats);
             return sats >= 0n ? { ...quote, maxSats: sats } : null;
-        } catch {
+        } catch (err) {
+            if (isTrackerCatchingUp(err)) return { catchingUp: true };
             // A quote is an optimisation, never a gate: a failed one must not be
             // able to stop the user filling the field.
             return null;
@@ -3002,6 +3015,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         if (!sourceBalance || !sourceBalance.amount) return;
         const requestId = maxRequestRef.current + 1;
         maxRequestRef.current = requestId;
+        maxWaitRef.current?.abort();
+        const waiting = new AbortController();
+        maxWaitRef.current = waiting;
         setMaxBusy(true);
         let display;
         let note;
@@ -3014,7 +3030,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 // The available line leaves out coins other sends hold, so a
                 // zero here can mean those sends hold every coin; the quote
                 // says which, and the note names that reason.
-                const heldQuote = balanceSats == null ? null : await quoteMaxSats().catch(() => null);
+                const heldQuote = balanceSats == null ? null : await quoteMaxSats(waiting.signal).catch(() => null);
                 if (!mountedRef.current || requestId !== maxRequestRef.current) return;
                 setAmount('');
                 setFiatAmount('');
@@ -3027,8 +3043,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 return;
             }
             let maxSats = balanceSats;
-            const quoted = await quoteMaxSats();
+            const answered = await quoteMaxSats(waiting.signal);
             if (!mountedRef.current || requestId !== maxRequestRef.current) return;
+            const quoted = answered?.catchingUp ? null : answered;
             maxUtxosRef.current = Array.isArray(quoted?.utxos) ? quoted.utxos : null;
             let leftBehindSats = null;
             try {
@@ -3080,7 +3097,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     amount: decimalStringFromSats(leftBehindSats, descriptor),
                     ticker: tickerUpper,
                 })
-                : t('screen.send.maxSpendable', undefined, "Max sends the spendable balance after the selected network fee. A coin amount that costs more to spend than it's worth may remain at this address.");
+                : answered?.catchingUp ? trackerCatchingUpMessage()
+                    : t('screen.send.maxSpendable', undefined, "Max sends the spendable balance after the selected network fee. A coin amount that costs more to spend than it's worth may remain at this address.");
         } else {
             // A TOKEN balance is not satoshi-denominated and pays no coin fee out of itself,
             // so it is swept verbatim at the tick's own divisibility. The 8-dp sats path

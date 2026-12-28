@@ -38,7 +38,7 @@ const GROUPS = [
     ['SDKEncoderError', [
         'ENCODER_NETWORK', 'ENCODER_RPC_ERROR', 'ENCODER_TIMEOUT', 'MISSING_ADDRESS', 'MISSING_DATA',
         'MISSING_P2SH_HASH', 'MISSING_P2SH_HEX', 'MISSING_PUBKEY', 'MISSING_TX_HEX', 'NO_UTXOS',
-        'UTXO_TRACKER_STALE',
+        'UTXO_TRACKER_NOT_READY', 'UTXO_TRACKER_STALE',
     ], 'The transaction service could not complete this request. Check the transaction details and try again.'],
     ['SDKExplorerError', [
         'COIN_DATA_STALE', 'EXPLORER_BAD_FEEQUOTE', 'EXPLORER_BATCH_UNSUPPORTED', 'EXPLORER_NETWORK',

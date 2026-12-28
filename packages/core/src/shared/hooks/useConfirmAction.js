@@ -38,6 +38,7 @@ import {
     isAlreadyOnNetworkRejection,
 } from '../../flows/broadcastPermanence.js';
 import { reserveFromSimulation } from '../../flows/reserveFromSimulation.js';
+import { waitForTrackerReady } from '../../flows/waitForTrackerReady.js';
 import { livenessMessage } from '../../flows/inputLiveness.js';
 import { compareNativeFeeQuote, isNativeFeeRefusal, nativeFeeChangedError } from '../../flows/nativeFeeRequote.js';
 import { nativeFeeSafetyLimitForChain } from '../../sdk/feeSafety/limits.js';
@@ -89,6 +90,40 @@ export class UserRejectedError extends Error {
  */
 export function refusedBeforeSigning(err) {
     return Object.assign(err, { refusedBeforeSigning: true });
+}
+
+/**
+ * Ends a wait for the balance service when the review ends or when a field was
+ * edited since the build was asked for: the wait would open a review that no
+ * longer matches the form. A build that is never refused is not affected.
+ *
+ * @param {AbortSignal} reviewSignal
+ */
+function trackerWaitControl(reviewSignal) {
+    const controller = new AbortController();
+    const end = () => controller.abort();
+    const page = typeof document === 'undefined' ? null : document;
+    let waiting = false;
+    let edited = false;
+    const onEdit = (event) => {
+        if (event.target?.closest?.('[type="search"], [role="search"]')) return;
+        edited = true;
+        if (waiting) end();
+    };
+    reviewSignal.addEventListener('abort', end, { once: true });
+    page?.addEventListener('input', onEdit, true);
+    if (reviewSignal.aborted) end();
+    return {
+        signal: controller.signal,
+        begin() {
+            waiting = true;
+            if (edited) end();
+        },
+        stop() {
+            reviewSignal.removeEventListener('abort', end);
+            page?.removeEventListener('input', onEdit, true);
+        },
+    };
 }
 
 /** @typedef {'idle'|'composing'|'preflighting'|'ready'|'signing'|'rechecking'|'done'|'error'|'signed-not-broadcast'} ConfirmPhase */
@@ -365,6 +400,7 @@ export function useConfirmAction() {
 
             (async () => {
                 let earlyErrorReport = null;
+                let earlyReportStamp = 0;
                 // PRE-OPEN compose (may take seconds; the form disables submit
                 // on `composing`). Failures reject unwrapped, modal never opens.
                 setComposing(true);
@@ -384,29 +420,45 @@ export function useConfirmAction() {
                             // native batch gas guard; network findings retain the
                             // same Sign anyway choice as other preflight results.
                             earlyErrorReport = earlyReport;
+                            earlyReportStamp = Date.now();
                         }
                     } catch {
                         if (controller.signal.aborted) return;
                         // Keep preflight best-effort when the early check is unavailable.
                     }
                 }
+                const endCompose = (err) => {
+                    // A review that already ended has settled, and a newer one may be open.
+                    const settled = controller.signal.aborted;
+                    if (abortRef.current === controller) {
+                        updateMounted(() => {
+                            setComposing(false);
+                            setPhase(/* i18n-ignore: workflow state token */ 'idle');
+                        });
+                    }
+                    if (!settled) settleReject(err);
+                };
+                // A build only opens the review; nothing is signed before Approve,
+                // so this is the one place that waits for the balance service.
+                const trackerWait = trackerWaitControl(controller.signal);
                 let built;
                 try {
-                    built = await args.compose();
-                } catch (err) {
-                    if (controller.signal.aborted) return;
-                    updateMounted(() => {
-                        setComposing(false);
-                        setPhase(/* i18n-ignore: workflow state token */ 'idle');
+                    built = await waitForTrackerReady(() => args.compose(), {
+                        signal: trackerWait.signal,
+                        onRetry: trackerWait.begin,
                     });
-                    settleReject(err);
+                } catch (err) {
+                    endCompose(trackerWait.signal.aborted ? new UserRejectedError() : err);
                     return;
+                } finally {
+                    trackerWait.stop();
                 }
-                if (controller.signal.aborted) {
-                    // The caller is already settled, and another confirmation may be running.
+                if (trackerWait.signal.aborted) {
+                    // Release with this review's own sender: another confirmation may be running.
                     releaseEncoderInputs(built, releasedEncoderInputsRef.current, args.releaseEncoderInputs).catch((err) => {
                         console.error('Encoder input release failed:', err);
                     });
+                    endCompose(new UserRejectedError());
                     return;
                 }
 
@@ -420,7 +472,7 @@ export function useConfirmAction() {
                 setPhase(/* i18n-ignore: workflow state token */ 'preflighting'); // MODAL OPENS HERE
 
                 if (earlyErrorReport) {
-                    reportStampRef.current = Date.now();
+                    reportStampRef.current = earlyReportStamp;
                     setReport(earlyErrorReport);
                     setPhase(/* i18n-ignore: workflow state token */ 'ready');
                     return;

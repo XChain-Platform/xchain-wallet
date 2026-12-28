@@ -42,6 +42,10 @@ const messages = {
     'vaultUnavailable.incomplete.region': '清除此钱包的剩余数据',
     'vaultUnavailable.incomplete.note': '这会清除此设备上的钱包剩余数据，以便您通过助记词或加密备份恢复。此操作不会更改区块链上的任何内容。',
     'vaultUnavailable.incomplete.failed': '无法重置此钱包。请重试，或重启应用后再试一次。',
+    'encoder.trackerNotReady':
+        '跟踪您可用余额的服务仍在更新到最新状态；此延迟由我们这边造成，与您的钱包或地址无关。未签名或发送任何内容，也未花费任何资金。请稍等片刻后重试。',
+    'encoder.trackerCatchingUp':
+        '跟踪您可用余额的服务仍在更新到最新状态。此延迟由我们这边造成，与您的钱包或地址无关。请稍等片刻后重试。',
 };
 
 export default messages;

@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 
 // The Asset field opens the token picker page; a stub with one button for the
@@ -72,11 +72,12 @@ function mount({ nativeQuantity = '100000000', tokens = [], quote } = {}) {
             return stub;
         },
     });
-    render(
+    const { unmount } = render(
         <MessagingProvider shell="web" messaging={messaging}>
             <Send walletId="wallet-1" onBack={() => {}} />
         </MessagingProvider>,
     );
+    base.unmount = unmount;
     return messaging;
 }
 
@@ -88,9 +89,81 @@ async function prepareNativeMax() {
 }
 
 afterEach(() => {
+    vi.useRealTimers();
     cleanup();
     localStorage.clear();
     vi.restoreAllMocks();
+});
+
+describe('Send Max while the balance service is catching up', () => {
+    const quoteFor = ({ feePerKb }) => {
+        const fee = feePerKb === 12000 ? 2000 : 1000;
+        return { maxSats: String(100000000 - fee), feeSats: String(fee), source: 'encoder-quote' };
+    };
+    const notReady = { trackerCatchingUp: 'UTXO_TRACKER_NOT_READY' };
+    const advance = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    async function pressMax(quote) {
+        const messaging = mount({ quote });
+        fireEvent.change(await screen.findByLabelText(/^To$/), { target: { value: TO } });
+        const max = await screen.findByRole('button', { name: 'Use max available amount' });
+        await waitFor(() => expect(max).toBeEnabled());
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        fireEvent.click(max);
+        await advance(0);
+        expect(quote).toHaveBeenCalledOnce();
+        return { unmount: messaging.unmount };
+    }
+
+    it('asks again and fills in the exact amount', async () => {
+        const quote = vi.fn(async (request) => quoteFor(request)).mockResolvedValueOnce(notReady);
+        await pressMax(quote);
+        expect(screen.getByLabelText(/^Amount \(/)).toHaveValue('');
+        await advance(5_000);
+        expect(screen.getByLabelText(/^Amount \(/)).toHaveValue('0.99999000');
+        expect(quote).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText(/still catching up/)).toBeNull();
+    });
+
+    it('lets a new fee end the old wait, so only one runs', async () => {
+        const quote = vi.fn(async (request) => (request.feePerKb === 12000 ? quoteFor(request) : notReady));
+        await pressMax(quote);
+        fireEvent.click(screen.getByRole('button', { name: /^Speed and Fees/, expanded: false }));
+        fireEvent.change(screen.getByRole('slider', { name: 'Network fee' }), { target: { value: '2' } });
+        await advance(0);
+        expect(screen.getByLabelText(/^Amount \(/)).toHaveValue('0.99998000');
+        const asked = quote.mock.calls.length;
+        await advance(60_000);
+        expect(quote).toHaveBeenCalledTimes(asked);
+        expect(screen.getByLabelText(/^Amount \(/)).toHaveValue('0.99998000');
+    });
+
+    it('stops asking when the amount is typed over or the page is left', async () => {
+        for (const leave of [
+            () => fireEvent.change(screen.getByLabelText(/^Amount \(/), { target: { value: '0.5' } }),
+            ({ unmount }) => unmount(),
+        ]) {
+            const quote = vi.fn(async () => notReady);
+            const page = await pressMax(quote);
+            act(() => { leave(page); });
+            await advance(60_000);
+            expect(quote).toHaveBeenCalledOnce();
+            vi.useRealTimers();
+            cleanup();
+        }
+    });
+
+    it.each([
+        ['after the wait', notReady, 46_000, 5],
+        ['at once when blocks are missing', { trackerCatchingUp: 'UTXO_TRACKER_STALE' }, 0, 1],
+    ])('says why the amount is an estimate %s', async (_name, answer, ms, least) => {
+        const quote = vi.fn(async () => answer);
+        await pressMax(quote);
+        await advance(ms);
+        expect(screen.getByText(/still catching up/)).toBeInTheDocument();
+        expect(quote.mock.calls.length).toBeGreaterThanOrEqual(least);
+        expect(screen.getByLabelText(/^Amount \(/)).not.toHaveValue('');
+    });
 });
 
 describe('Send Max', () => {

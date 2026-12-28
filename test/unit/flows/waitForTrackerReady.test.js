@@ -1,0 +1,119 @@
+// @vitest-environment node
+// Copyright © 2025-2026 Dankest, LLC
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    isTrackerNotReadyError,
+    TRACKER_READY_TIMEOUT_MS,
+    waitForTrackerReady,
+} from '../../../packages/core/src/flows/waitForTrackerReady.js';
+import { hydrateEnvelopeError, serializeError } from '../../../packages/extension/src/background/MessageHost.js';
+import {
+    coinReadRefusal, LAGGING, NOT_READY, typedRefusal,
+} from '../../helpers/trackerRefusals.js';
+
+const overWire = (error) => hydrateEnvelopeError(structuredClone(serializeError(error).error));
+
+describe('isTrackerNotReadyError', () => {
+    it('knows the refusal from the SDK, across the messaging boundary and by text alone', () => {
+        for (const error of [
+            typedRefusal(NOT_READY, 'UTXO_TRACKER_NOT_READY'),
+            coinReadRefusal(NOT_READY),
+            Object.assign(new Error('x'), { code: 'UTXO_TRACKER_NOT_READY' }),
+        ]) {
+            expect(isTrackerNotReadyError(error)).toBe(true);
+            expect(isTrackerNotReadyError(overWire(error))).toBe(true);
+        }
+        expect(isTrackerNotReadyError(new Error(`Encoder RPC error: ${NOT_READY}`))).toBe(true);
+        expect(isTrackerNotReadyError(new Error(NOT_READY))).toBe(true);
+    });
+
+    it('does not match missing blocks, a halt, or a text that only quotes the words', () => {
+        for (const error of [
+            coinReadRefusal(LAGGING),
+            typedRefusal('utxo-tracker view is stale (lag 12 blocks); refusing to select utxos from it', 'UTXO_TRACKER_STALE'),
+            coinReadRefusal('utxo-tracker is halted (unrecoverable reorg); refusing to fetch UTXOs'),
+            new Error(`broadcast refused after: ${NOT_READY}`),
+            new Error('no spendable UTXOs found for the funding address'),
+            null, undefined, NOT_READY,
+        ]) expect(isTrackerNotReadyError(error)).toBe(false);
+    });
+});
+
+describe('waitForTrackerReady', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('asks again until the service answers, one request at a time', async () => {
+        let open = 0;
+        let most = 0;
+        const request = vi.fn(async () => {
+            open += 1;
+            most = Math.max(most, open);
+            await new Promise((resolve) => { setTimeout(resolve, 6_000); });
+            open -= 1;
+            if (request.mock.calls.length < 3) throw coinReadRefusal(NOT_READY);
+            return 'built';
+        });
+        const running = waitForTrackerReady(request);
+        await vi.advanceTimersByTimeAsync(28_000);
+        await expect(running).resolves.toBe('built');
+        expect(request).toHaveBeenCalledTimes(3);
+        expect(most).toBe(1);
+    });
+
+    it('counts slow answers against the limit and then throws the refusal', async () => {
+        const refusal = coinReadRefusal(NOT_READY);
+        const request = vi.fn(async () => {
+            await new Promise((resolve) => { setTimeout(resolve, 6_000); });
+            throw refusal;
+        });
+        const startedAt = Date.now();
+        let lastAskedAt;
+        request.mockName('request');
+        const ended = waitForTrackerReady(() => { lastAskedAt = Date.now(); return request(); })
+            .catch((error) => ({ error, at: Date.now() }));
+        await vi.advanceTimersByTimeAsync(60_000);
+        const { error, at } = await ended;
+        expect(error).toBe(refusal);
+        expect(lastAskedAt - startedAt).toBeLessThanOrEqual(TRACKER_READY_TIMEOUT_MS);
+        expect(at - startedAt).toBeLessThanOrEqual(TRACKER_READY_TIMEOUT_MS + 6_000);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each([
+        ['missing blocks', coinReadRefusal(LAGGING)],
+        ['no coins', Object.assign(new Error('no utxos'), { code: 'NO_UTXOS' })],
+        ['a time-out', Object.assign(new Error('Encoder request timed out'), { code: 'ENCODER_TIMEOUT' })],
+        ['a 503', Object.assign(new Error('Encoder returned HTTP 503'), { code: 'ENCODER_HTTP_503' })],
+    ])('passes %s on at once', async (_name, error) => {
+        const request = vi.fn(async () => { throw error; });
+        await expect(waitForTrackerReady(request)).rejects.toBe(error);
+        expect(request).toHaveBeenCalledOnce();
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('stops asking when it is ended during a pause', async () => {
+        const controller = new AbortController();
+        const request = vi.fn(async () => { throw coinReadRefusal(NOT_READY); });
+        const ended = waitForTrackerReady(request, { signal: controller.signal }).catch((error) => error);
+        await vi.advanceTimersByTimeAsync(1_000);
+        controller.abort();
+        expect((await ended).name).toBe('AbortError');
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(request).toHaveBeenCalledOnce();
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('hands back an answer that lands after the end, so its coins can be released', async () => {
+        const controller = new AbortController();
+        let answer;
+        const running = waitForTrackerReady(
+            () => new Promise((resolve) => { answer = resolve; }), { signal: controller.signal },
+        );
+        controller.abort();
+        answer('late build');
+        await expect(running).resolves.toBe('late build');
+    });
+});

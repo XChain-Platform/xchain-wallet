@@ -49,6 +49,7 @@ import {
     NativeFeeForfeitError,
     invalidDetailFromMessage,
 } from '../../sdk/nativeFeePreflight.js';
+import { isTrackerCatchingUp } from '../../sdk/encoderErrorCode.js';
 import { contractBlockLimitMessage, isNetworkRefusal, submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { contractQuoteFailureMessage, contractRefusalReason, lastingRefusalText, partsSentText } from '../utils/contractQuoteFailure.js';
 import { checkActivityFirst } from '../alertCopy.js';
@@ -1767,7 +1768,9 @@ export function DeployContractForm({ walletId, onBack }) {
                         // Not listed, so the page cannot say which parts were sent, and the
                         // publish is priced and approved as what it may be: a saved one.
                         if (!runId || reviewOver) return;
-                        if (err?.name === 'NativeFeeForfeitError') failure = refusedReason || checkActivityFirst();
+                        if (err?.name === 'NativeFeeForfeitError' || isTrackerCatchingUp(err)) {
+                            failure = refusedReason || checkActivityFirst();
+                        }
                         reviewOver = refusedForGood;
                         setReviewSnapshot((shown) => (shown ? { ...shown, pricedRunId: runId } : shown));
                         setFeeRetryKey((key) => key + 1);

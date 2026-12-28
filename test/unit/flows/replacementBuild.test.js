@@ -91,7 +91,11 @@ describe('replacement PSBT build boundary', () => {
 
         expect(calls).toEqual([
             ['release', 'release_inputs', { outpoints: [{ txid: INPUT, vout: 1 }] }],
-            ['create', expect.objectContaining({ options: { exactInputs: true } })],
+            // Named inputs: the encoder does not ask the balance service for them.
+            ['create', expect.objectContaining({
+                options: { exactInputs: true },
+                utxos: [expect.objectContaining({ txid: INPUT, vout: 1 })],
+            })],
         ]);
     });
 

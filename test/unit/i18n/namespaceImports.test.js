@@ -77,7 +77,7 @@ const sources = import.meta.glob([
 ], { query: '?raw', import: 'default', eager: true });
 
 const STARTUP_PREFIX_FILES = ['common', 'home', 'locked', 'onboarding', 'shell'];
-const ERROR_PREFIXES = ['loading', 'offline', 'reachability', 'routeNotFound', 'vaultUnavailable'];
+const ERROR_PREFIXES = ['encoder', 'loading', 'offline', 'reachability', 'routeNotFound', 'vaultUnavailable'];
 const STARTUP_FILES = [...STARTUP_PREFIX_FILES, 'errors', 'firstPaint'].sort();
 const probeFile = resolve(
     'packages/core/src/i18n/locales/en/screens/zz-namespace-probe.test-only.js',

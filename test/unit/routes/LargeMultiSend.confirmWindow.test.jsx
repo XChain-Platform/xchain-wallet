@@ -16,6 +16,8 @@ vi.mock('../../../packages/core/src/shared/hooks/useFiatRate.js', async (importO
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { setLocale } from '../../../packages/core/src/i18n/index.js';
 import { LargeMultiSend } from '../../../packages/core/src/shared/routes/LargeMultiSend.jsx';
+import { hydrateEnvelopeError, serializeError } from '../../../packages/extension/src/background/MessageHost.js';
+import { coinReadRefusal, LAGGING, NOT_READY } from '../../helpers/trackerRefusals.js';
 
 const CHAIN = 'bitcoin-mainnet';
 const FROM = '1QLbz7JHiBTspS962RLKV8GndWFwi5j6Qr';
@@ -71,6 +73,20 @@ beforeEach(() => { price.rate = { rate: 65_000, fiatCurrency: 'USD' }; });
 afterEach(cleanup);
 
 describe('Large Send confirm window', () => {
+    it.each([['not ready', NOT_READY], ['behind', LAGGING]])(
+        'says the balance service is catching up when it is %s', async (_name, text) => {
+            const messaging = host();
+            messaging.largeMultiSendStart.mockRejectedValue(
+                hydrateEnvelopeError(serializeError(coinReadRefusal(text)).error),
+            );
+            const { dialog } = await openWindow([`${ALICE},XCHAIN,5`], messaging);
+            fireEvent.click(within(dialog).getAllByRole('button').at(-1));
+            await waitFor(() => expect(document.body).toHaveTextContent(/still catching up\. This delay is on our side/));
+            expect(document.body).not.toHaveTextContent(/Couldn't complete this request|utxo-tracker/);
+            expect(messaging.largeMultiSendStart).toHaveBeenCalledOnce();
+        },
+    );
+
     it('asks about one token with the review amount, people, transactions and price', async () => {
         const { dialog, paragraphs, reviewFee, sentence } = await openWindow([
             `${ALICE},XCHAIN,39999999`, `${BOB},XCHAIN,1`,

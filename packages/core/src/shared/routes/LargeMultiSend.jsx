@@ -19,6 +19,7 @@ import {
 import { defaultRegistry } from '../../registry/index.js';
 import { formatNativeBaseUnits, tickerForDescriptor } from '../../registry/coinTicker.js';
 import { protocolCoinTickerFor } from '../../registry/nativeFee.js';
+import { isTrackerCatchingUp } from '../../sdk/encoderErrorCode.js';
 import { parseSendCsv, mergeDuplicates } from '../../flows/largeMultiSend/parseSendCsv.js';
 import { reviewSendList, sendListPage } from '../../flows/largeMultiSend/reviewSendList.js';
 import { jobConfirmSummary } from '../../flows/largeMultiSend/jobConfirmSummary.js';
@@ -59,6 +60,7 @@ import { FormAction } from '../components/formStandard/FormAction.jsx';
 import { ListFilterMenu } from '../components/ListFilterMenu.jsx';
 import { TickerIcon } from '../components/TickerIcon.jsx';
 import { formatWithThousands, sumDecimalStrings } from '../utils/amountFormat.js';
+import { trackerCatchingUpMessage } from '../utils/userFacingMessage.js';
 import styles from './LargeMultiSend.module.css';
 
 const PAGE_SIZE = 100;
@@ -326,7 +328,8 @@ function invalidReason(row) {
 function errorStatus(error) {
     if (!error) return null;
     const text = typeof error === 'string' ? error
-        : error.name === 'RuntimeConnectionError' ? error.message : t('screen.LargeMultiSend.error.request');
+        : isTrackerCatchingUp(error) ? trackerCatchingUpMessage()
+            : error.name === 'RuntimeConnectionError' ? error.message : t('screen.LargeMultiSend.error.request');
     return <StatusMessage variant="error">{text}</StatusMessage>;
 }
 

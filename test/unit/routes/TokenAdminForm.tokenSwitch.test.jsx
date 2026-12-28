@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { TokenAdminForm } from '../../../packages/core/src/shared/routes/TokenAdminForm.jsx';
+import { isConfirmActive } from '../../../packages/core/src/shared/hooks/useConfirmAction.js';
 import { __clearTokenInfoCache } from '../../../packages/core/src/shared/hooks/useTokenInfo.js';
 import { invalidateTokenInfo, writeTokenInfoCache } from '../../../packages/core/src/shared/utils/tokenInfoCache.js';
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
@@ -529,5 +530,26 @@ describe('a watch-only review with nothing left to send', () => {
         await reviewThenMove(target, { ...FIRST, mintAddressMax: '6000' });
         await waitFor(() => expect(build).toHaveBeenCalledTimes(1));
         expect(build.mock.calls[0][0].actionData.params).toEqual({ VERSION: '2', TICK: 'FIRST', MAX_MINT: '1500' });
+    });
+});
+
+describe('a review that is still being built', () => {
+    it('is not opened for the last token once another one is picked', async () => {
+        const answers = [];
+        const target = mount('mint-settings', pair(FIRST, SECOND), {
+            extra: { composeForConfirm: vi.fn(() => new Promise((resolve) => { answers.push(resolve); })) },
+        });
+        await pick('FIRST');
+        await shows('mint-settings', FIRST);
+        type(MAX_TX, '900');
+        await press('mint-settings');
+        await composedParams(target);
+        expect(isConfirmActive()).toBe(true);
+        await pick('SECOND');
+        expect(isConfirmActive()).toBe(false);
+        await act(async () => { answers[0]({ psbt: 'OLD', actionString: 'ISSUE|x', tamperVerified: true }); });
+        await settle();
+        expect(screen.queryByTestId('confirm-modal')).toBeNull();
+        await shows('mint-settings', SECOND);
     });
 });

@@ -1263,7 +1263,9 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
     // host-side and confirms it on the shared confirm page, hardware
     // included. Watcher mode still branches: it encodes, it
     // never signs.
-    const actionConfirm = useActionConfirmFlow({ messaging, walletId });
+    const actionConfirm = useActionConfirmFlow({
+        messaging, walletId, formKey: JSON.stringify([chainId, fromAddress?.id, actionParams]),
+    });
     const singleEncode = !isWatcherMode;
     // The confirm page's password field writes `password` state; the approve
     // callback reads the ref so it sees the latest keystrokes.

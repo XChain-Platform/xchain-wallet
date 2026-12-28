@@ -9,7 +9,7 @@
 // contact legal@dankest.llc.
 
 import { userFacingMessage } from '../utils/userFacingMessage.js';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 // FormPage, Button and FeeSelector come through the standard frame.
 import { AddressField, FormNotice, Icon, Input, useFormErrors } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
@@ -35,6 +35,7 @@ import {
     tickerForDescriptor,
 } from '../../registry/coinTicker.js';
 import { t } from '../../i18n/index.js';
+import { waitForTrackerReady } from '../../flows/waitForTrackerReady.js';
 import '../../i18n/locales/en/screens/g09.js';
 import '../../i18n/locales/en/screens/g06.js';
 import '../../i18n/locales/en/hardwareConnect.js';
@@ -82,6 +83,9 @@ export function MultisigSendForm({
     // closed, Payment open. A fee refusal reopens the fee row on each try.
     const formSections = useFormSections({ from: false, payment: true, fee: false });
     const [feeErrorKey, setFeeErrorKey] = useState(0);
+    // The start under way: an edit or leaving keeps it from being asked again.
+    const waitRef = useRef(/** @type {AbortController | null} */ (null));
+    useEffect(() => () => waitRef.current?.abort(), [to, amount, feePick]);
 
     useEffect(() => {
         if (multisig) {
@@ -130,19 +134,28 @@ export function MultisigSendForm({
         }
         setBusy(true);
         setError(null);
+        const waiting = new AbortController();
+        waitRef.current = waiting;
         try {
-            const session = await messaging.startMultisigSend({
+            const request = {
                 walletId,
                 chainId,
                 multisigConfigId,
                 destination: to.trim(),
                 amountSats: amountSats.toString(),
                 feeRate,
-            });
+            };
+            // The refusal comes from the coin read, before a session exists.
+            const session = await waitForTrackerReady(
+                () => messaging.startMultisigSend(request),
+                { signal: waiting.signal },
+            );
             onSessionStarted?.(session?.id);
         } catch (err) {
+            if (waiting.signal.aborted && err?.name === 'AbortError') return;
             setError(userFacingMessage(err, t('screen.MultisigSendForm.couldNotStartTheSigningSession', {}, "Couldn't start the signing session.")));
         } finally {
+            waitRef.current = null;
             setBusy(false);
         }
     }
