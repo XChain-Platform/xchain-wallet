@@ -124,7 +124,7 @@ const RULES = [
 
 // xchain-sdk/src/contracts.js suggestGasLimit(): a fixed-shape count dump, not
 // authored copy. Parsed rather than pattern-matched so every count survives.
-const RATIONALE = /^(\d+) bytes, (\d+) functions, (\d+) loops \((\d+) indexed for, charged 2x\/iteration\), (\d+) emit calls, (\d+) state ops$/;
+const RATIONALE = /^(\d+) bytes, (\d+) functions, (\d+) loops \((\d+) indexed for, charged 2x\/iteration\), (\d+) emit calls, (\d+) state ops(?:, (\d+) gas for the source)?$/;
 
 /**
  * Translate one deploy diagnostic without discarding unknown diagnostics.
@@ -157,12 +157,13 @@ export function humanizeGasRationale(input) {
     if (!text) return null;
     const m = text.match(RATIONALE);
     if (!m) return null;
-    const [, bytes, functions, loops, forLoops, emits, stateOps] = m;
+    const [, bytes, functions, loops, forLoops, emits, stateOps, source] = m;
     const parts = [
         plural(functions, 'function'),
         plural(loops, 'loop'),
         plural(emits, 'event emit'),
         plural(stateOps, 'state write'),
+        ...(source ? [`${source} gas for the source`] : []),
     ];
     // Counted `for` loops are metered twice per pass (body plus the update
     // expression), which is why the estimate jumps when one is present.

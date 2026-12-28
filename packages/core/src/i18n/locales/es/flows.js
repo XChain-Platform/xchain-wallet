@@ -47,6 +47,7 @@ const messages = {
         '{ticker} es la única forma de pagar una comisión de protocolo en esta red.',
     'flows.protocolFee.unverifiedNotice':
         'El importe es exacto, pero la red no comprueba de antemano las acciones de contrato, así que no puede decirte si esta será aceptada. Si se rechaza, la comisión se gasta igualmente.',
+    'flows.protocolFee.unverifiedNoticeInParts': 'La red no comprueba de antemano las acciones de contrato, así que no puede decirte si esta será aceptada. Si se rechaza, la comisión se gasta igualmente.',
     'flows.protocolFee.toggleLabel': 'Pagar la comisión de protocolo en {ticker}',
     'flows.protocolFee.toggleHelp': 'Elige qué saldo paga la comisión de protocolo de esta acción: {ticker}, enviado en esta transacción, o tu saldo de XCHAIN.',
     'flows.feesCard.calculating': 'Calculando',

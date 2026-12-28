@@ -351,6 +351,20 @@ export {
     listPendingDeploysForWallet,
     clearPendingDeploy,
 } from './deployChunked.js';
+export {
+    selectDeployConstructorFee,
+    applyNativeDustFloor,
+    deployLastPartQuote,
+    deployRefusalKind,
+    startupFeeXchain,
+    sumDeployFeeQuotes,
+} from './deployFeeQuote.js';
+export { contractHasStartup, deployRunsStartup } from './contractStartup.js';
+export {
+    DeployStoppedError, FINAL_DEPLOY_STOPS, PAUSED_DEPLOY_STOPS, finalPartOutcome, finalPartUsedParts,
+} from './deployOutcome.js';
+export { findUsedParts } from './deployPartsUsed.js';
+export { quoteDeployPublish } from './deployRunQuote.js';
 export { executeAction } from './executeAction.js';
 export { controllerBindParams, controllerActionClasses } from './controllerBind.js';
 export { depositAction, withdrawAction } from './contractFundsActions.js';

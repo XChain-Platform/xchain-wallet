@@ -394,6 +394,7 @@ export function useConfirmAction() {
                 try {
                     built = await args.compose();
                 } catch (err) {
+                    if (controller.signal.aborted) return;
                     updateMounted(() => {
                         setComposing(false);
                         setPhase(/* i18n-ignore: workflow state token */ 'idle');
@@ -402,8 +403,10 @@ export function useConfirmAction() {
                     return;
                 }
                 if (controller.signal.aborted) {
-                    releaseUnlessApproving(built);
-                    settleReject(new UserRejectedError());
+                    // The caller is already settled, and another confirmation may be running.
+                    releaseEncoderInputs(built, releasedEncoderInputsRef.current, args.releaseEncoderInputs).catch((err) => {
+                        console.error('Encoder input release failed:', err);
+                    });
                     return;
                 }
 
@@ -469,7 +472,18 @@ export function useConfirmAction() {
         // preserving the returned promise's rejection for active callers.
         pending.catch(() => {});
         return pending;
-    }, [instanceId, settleReject, releaseUnlessApproving, updateMounted]);
+    }, [instanceId, settleReject, updateMounted]);
+
+    // End a compose whose form has changed. Nothing opens for the old content,
+    // and a late answer only hands its inputs back.
+    const cancelCompose = useCallback(() => {
+        if (activeInstanceId !== instanceId || composedRef.current) return;
+        updateMounted(() => {
+            setComposing(false);
+            setPhase(/* i18n-ignore: workflow state token */ 'idle');
+        });
+        settleReject(new UserRejectedError());
+    }, [instanceId, settleReject, updateMounted]);
 
     // Approve handler the modal wires to the primary button. Disables
     // synchronously (the caller sets a local disabled flag in the same tick).
@@ -804,7 +818,7 @@ export function useConfirmAction() {
     }, []);
 
     return {
-        confirm, approve, reject, acknowledge,
+        confirm, cancelCompose, approve, reject, acknowledge,
         phase, composing, composed, report, error, acknowledged, source,
         // Approve is allowed when every hard error is absent and every
         // overridable error has been acknowledged.

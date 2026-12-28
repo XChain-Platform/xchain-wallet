@@ -313,6 +313,7 @@ const messages = {
     "screen.submitFailureMessage.contractPublishBlockLimitUnknownFee": "블록에 이 컨트랙트를 위한 공간이 없어 실행되지 않았습니다. XCHAIN은 청구되지 않았습니다. 네트워크 수수료는 이미 사용되었습니다. 컨트랙트 수수료가 BTC, LTC 또는 DOGE로 지불된 경우 그 수수료도 이미 사용되었습니다. 다시 보낼 수 있습니다.",
     "screen.submitFailureMessage.contractPublishBlockLimitXchainFee": "블록에 이 컨트랙트를 위한 공간이 없어 실행되지 않았습니다. XCHAIN은 청구되지 않았습니다. 네트워크 수수료는 이미 사용되었습니다. 다시 보낼 수 있습니다.",
     "screen.submitFailureMessage.contractPublishBlockLimitMultipart": "블록에 이 컨트랙트를 위한 공간이 없어 실행되지 않았습니다. 네트워크 수수료는 이미 사용되었고 각 파트의 자체 수수료도 사용된 상태로 남습니다. 다시 보낼 수 있습니다.",
+    "screen.submitFailureMessage.contractPublishBlockLimitPartsUsed": "블록에 이 컨트랙트를 위한 공간이 없어 실행되지 않았습니다. 네트워크 수수료는 이미 사용되었고 각 파트의 자체 수수료도 사용된 상태로 남습니다. 파트는 이미 사용되었습니다. 다시 게시하려면 코드를 변경하거나 다른 주소를 사용하세요.",
     "screen.submitFailureMessage.networkFeeTooLow": "네트워크 수수료가 너무 낮아 네트워크에서 이 거래를 거부했습니다.",
     "screen.submitFailureMessage.reviewForm": "{message} 양식을 검토하고 다시 시도하세요.",
     "screen.submitFailureMessage.signedFeeRate": "이 작업의 두 번째 거래 수수료율이 선택한 수수료율보다 낮습니다. 아무것도 전송되지 않았습니다. 다른 수수료율을 선택하거나 다시 시도하세요.",
@@ -320,6 +321,8 @@ const messages = {
     "screen.submitFailureMessage.signingCancelled": "서명이 취소되었습니다. 아무것도 서명되지 않았습니다. 세부 정보를 검토하고 준비되면 다시 시도하세요.",
     "screen.submitFailureMessage.unreadableNestedVersion": "이 배치의 {action} 단계에 읽을 수 있는 버전이 없습니다. 해당 단계의 매개변수에서 VERSION 값을 확인하세요.",
     "screen.submitFailureMessage.validatorBitcoinOnly": "검증자 스테이킹은 Bitcoin에서만 작동합니다. Bitcoin 주소에서 보내세요.",
+    "screen.submitFailureMessage.contractPublishBlockLimitMultipartNativeFee": "블록에 이 컨트랙트를 위한 공간이 없어 실행되지 않았습니다. 네트워크 수수료, {coinTicker}(으)로 지불한 컨트랙트 수수료, 각 파트의 자체 수수료는 이미 사용되었습니다. 다시 보낼 수 있습니다.",
+    "screen.submitFailureMessage.contractPublishBlockLimitPartsUsedNativeFee": "블록에 이 컨트랙트를 위한 공간이 없어 실행되지 않았습니다. 네트워크 수수료, {coinTicker}(으)로 지불한 컨트랙트 수수료, 각 파트의 자체 수수료는 이미 사용되었습니다. 파트는 이미 사용되었습니다. 다시 게시하려면 코드를 변경하거나 다른 주소를 사용하세요.",
     "screen.submitFailureMessage.waitBeforeTryingAgain": "; 다시 시도하기 전에 기다리세요.",
 };
 

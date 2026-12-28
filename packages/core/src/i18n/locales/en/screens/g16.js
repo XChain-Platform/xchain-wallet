@@ -308,6 +308,7 @@ const messages = {
     "screen.submitFailureMessage.contractPublishBlockLimitUnknownFee": "The block had no room left for this contract, so it did not run. No XCHAIN was charged. The network fee is already spent. If its contract fee was paid in BTC, LTC or DOGE, that fee is already spent too. You can send it again.",
     "screen.submitFailureMessage.contractPublishBlockLimitXchainFee": "The block had no room left for this contract, so it did not run. No XCHAIN was charged. The network fee is already spent. You can send it again.",
     "screen.submitFailureMessage.contractPublishBlockLimitMultipart": "The block had no room left for this contract, so it did not run. The network fee is already spent, and the parts' own fees stay spent. You can send it again.",
+    "screen.submitFailureMessage.contractPublishBlockLimitPartsUsed": "The block had no room left for this contract, so it did not run. The network fee is already spent, and the parts' own fees stay spent. Its parts are used up. To publish again, change the code or use another address.",
     "screen.submitFailureMessage.networkFeeTooLow": "The network rejected this transaction because its fee is too low.",
     "screen.submitFailureMessage.reviewForm": "{message} Review the form and try again.",
     "screen.submitFailureMessage.signedFeeRate": "The second transaction for this action would pay less than the fee rate you chose. Nothing was sent. Choose another fee rate or try again.",
@@ -315,6 +316,8 @@ const messages = {
     "screen.submitFailureMessage.signingCancelled": "Signing was cancelled. Nothing was signed. Review the details and try again when you are ready.",
     "screen.submitFailureMessage.unreadableNestedVersion": "A {action} step in this batch has no readable version. Check the VERSION value in that step's parameters.",
     "screen.submitFailureMessage.validatorBitcoinOnly": "Validator staking works only on Bitcoin. Send it from a Bitcoin address.",
+    "screen.submitFailureMessage.contractPublishBlockLimitMultipartNativeFee": "The block had no room left for this contract, so it did not run. The network fee, the contract fee you paid in {coinTicker}, and the parts' own fees are already spent. You can send it again.",
+    "screen.submitFailureMessage.contractPublishBlockLimitPartsUsedNativeFee": "The block had no room left for this contract, so it did not run. The network fee, the contract fee you paid in {coinTicker}, and the parts' own fees are already spent. Its parts are used up. To publish again, change the code or use another address.",
     "screen.submitFailureMessage.waitBeforeTryingAgain": "; wait before trying again.",
 };
 

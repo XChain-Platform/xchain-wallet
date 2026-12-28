@@ -48,6 +48,7 @@ const messages = {
         'このネットワークでは、プロトコル手数料を支払えるのは{ticker}だけです。',
     'flows.protocolFee.unverifiedNotice':
         '金額は確定していますが、ネットワークはコントラクトのアクションを事前に確認しないため、受け入れられるかを前もって判断できません。拒否された場合も手数料は消費されます。',
+    'flows.protocolFee.unverifiedNoticeInParts': 'ネットワークはコントラクトのアクションを事前に確認しないため、受け入れられるかを前もって判断できません。拒否された場合も手数料は消費されます。',
     'flows.protocolFee.toggleLabel': 'プロトコル手数料を{ticker}で支払う',
     'flows.protocolFee.toggleHelp': 'このアクションのプロトコル手数料を、同じトランザクションで送る{ticker}残高とXCHAIN残高のどちらから支払うか選びます。',
     'flows.feesCard.calculating': '計算中',

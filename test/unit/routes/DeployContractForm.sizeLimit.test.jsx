@@ -15,7 +15,7 @@
 // naming the limit, how many arguments fit and how many were given.
 
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { render, act as domAct, cleanup, fireEvent } from '@testing-library/react';
+import { render, act as domAct, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { DeployContractForm } from '../../../packages/core/src/shared/routes/DeployContractForm.jsx';
@@ -31,6 +31,13 @@ const ADDRESS = Object.freeze({
     signerId: 'signer-1',
 });
 const args = (n) => Array.from({ length: n }, (_, i) => String(i).padStart(44, 'x'));
+
+/** The host's total for a three-part publish and its last transaction. */
+const TOTAL = Object.freeze({
+    supported: true, valid: null, xchainFee: '1.5', expectedNative: '0.00001500', minAcceptable: '0.00001425',
+    maxAcceptable: '0.00001650', requiredFeeNative: '0.00001500', requiredFeeSats: 1500, requiredFeeSatsExact: '1500',
+    limitFeeSatsExact: '1650', limitXchainFee: '1.65', multipartFee: true, transactionCount: 4,
+});
 
 function mount({ single }) {
     const composeForConfirm = vi.fn().mockResolvedValue(null);
@@ -149,12 +156,14 @@ describe('Back on the hardware sign page during a chunked deploy', () => {
             getAddressesByChain: () => Promise.resolve({ [CHAIN]: [{ ...ADDRESS, source: 'trezor' }] }),
             getActiveAddresses: () => Promise.resolve({ [CHAIN]: { id: ADDRESS.id, address: ADDRESS.address } }),
             getSignerStatus: () => Promise.resolve({ status: 'available' }),
+            quoteProtocolFee: () => Promise.resolve({ ...TOTAL }),
             deployChunkedHw,
             listPendingDeploys,
         });
         const bigSource = `${SOURCE}\n// ${'z'.repeat(9000)}`;
         const utils = await fillAndPublish({ messaging, source: bigSource, constructorParams: '' });
         const publish = await utils.findByRole('button', { name: 'Approve' });
+        await waitFor(() => expect(utils.getByTestId('confirm-fee-protocol')).toHaveTextContent('never more than 1.65 XCHAIN'), { timeout: 2500 });
         const listedBefore = listPendingDeploys.mock.calls.length;
         await domAct(async () => {
             fireEvent.click(publish);

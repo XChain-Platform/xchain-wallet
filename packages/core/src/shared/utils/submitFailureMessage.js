@@ -52,6 +52,7 @@ import { knownSdkErrorMessage, unknownSdkErrorCode } from '../../sdk/sdkErrorMes
 import { validationErrorMessage } from '../../sdk/validationErrors.js';
 import { broadcastFailureKindFromError, isSpendConflictRejection, refusalNamesSentPayment } from '../../flows/broadcastPermanence.js';
 import { OFFER_LIFECYCLE_REFUSAL } from '../../flows/marketExpiry.js';
+import { groupRuleApplies } from '../../flows/deployOutcome.js';
 import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
     INPUTS_ALREADY_SPENT_NAME,
@@ -67,6 +68,7 @@ import { USER_COPY_CODES, isShowableRefusal, protocolRefusalReason, userFacingMe
 import { panicRefusalMessage } from '../safety/panicNotice.js';
 import { SIGNATURE_MISMATCH_MESSAGE } from '../../signers/verifyInputSignatures.js';
 import { t } from '../../i18n/index.js';
+import { contractQuoteFailureMessage } from './contractQuoteFailure.js';
 import '../../i18n/locales/en/flows.js';
 import '../../i18n/locales/en/shell.js';
 import '../../i18n/locales/en/screens/g16.js';
@@ -109,6 +111,14 @@ function signedFeeRateMessage(err) {
 
 const BLOCK_LIMIT_REFUSAL = 'invalid: BLOCK_LIMIT';
 
+// The SDK's wait for a sent transaction puts this before the indexer's verdict.
+const MINED_VERDICT_PREFIX = /^Action was indexed but marked invalid:\s*/;
+
+/** False only for a block known to be below the height from which a multipart publish uses up its parts. */
+function publishUsesUpParts(chainId, blockIndex) {
+    return groupRuleApplies({ chainId, blockIndex: Number(blockIndex) > 0 ? blockIndex : null }) !== false;
+}
+
 /**
  * Copy for a contract call that was mined after the block's contract capacity
  * was already used. Match the indexer's complete verdict instead of inferring
@@ -116,12 +126,14 @@ const BLOCK_LIMIT_REFUSAL = 'invalid: BLOCK_LIMIT';
  *
  * @param {unknown} err
  * @param {{ coinTicker?: string, contractFeePaidInNativeCoin?: boolean,
- *   action?: string, refusedBeforeSigning?: boolean, multipartPublish?: boolean }} opts
+ *   action?: string, refusedBeforeSigning?: boolean, multipartPublish?: boolean,
+ *   chainId?: string, blockIndex?: number|string|null }} opts  blockIndex: the publish's block, when known
  * @returns {string}
  */
 export function contractBlockLimitMessage(
     err, {
         coinTicker, contractFeePaidInNativeCoin, action, refusedBeforeSigning, multipartPublish,
+        chainId, blockIndex,
     } = {},
 ) {
     if (refusedBeforeSigning === true) return '';
@@ -129,13 +141,34 @@ export function contractBlockLimitMessage(
     const raw = err && typeof err === 'object'
         ? String(/** @type {any} */ (err).message || '').trim()
         : (typeof err === 'string' ? err.trim() : '');
-    if ((refusal || raw) !== BLOCK_LIMIT_REFUSAL) return '';
+    if ((refusal || raw.replace(MINED_VERDICT_PREFIX, '')) !== BLOCK_LIMIT_REFUSAL) return '';
 
     const publishing = String(action || '').toUpperCase() === 'DEPLOY';
     const knownNativeFee = contractFeePaidInNativeCoin === true
         && /^(?:BTC|LTC|DOGE)$/.test(String(coinTicker || ''));
     if (publishing) {
         if (multipartPublish === true) {
+            if (publishUsesUpParts(chainId, blockIndex)) {
+                if (knownNativeFee) {
+                    return t(
+                        'screen.submitFailureMessage.contractPublishBlockLimitPartsUsedNativeFee',
+                        { coinTicker },
+                        "The block had no room left for this contract, so it did not run. The network fee, the contract fee you paid in {coinTicker}, and the parts' own fees are already spent. Its parts are used up. To publish again, change the code or use another address.",
+                    );
+                }
+                return t(
+                    'screen.submitFailureMessage.contractPublishBlockLimitPartsUsed',
+                    {},
+                    "The block had no room left for this contract, so it did not run. The network fee is already spent, and the parts' own fees stay spent. Its parts are used up. To publish again, change the code or use another address.",
+                );
+            }
+            if (knownNativeFee) {
+                return t(
+                    'screen.submitFailureMessage.contractPublishBlockLimitMultipartNativeFee',
+                    { coinTicker },
+                    "The block had no room left for this contract, so it did not run. The network fee, the contract fee you paid in {coinTicker}, and the parts' own fees are already spent. You can send it again.",
+                );
+            }
             return t(
                 'screen.submitFailureMessage.contractPublishBlockLimitMultipart',
                 {},
@@ -197,14 +230,19 @@ export function recordedContractBlockLimitMessage(entry, { coinTicker } = {}) {
     const action = String(entry?.action || '').toUpperCase();
     if (action !== 'EXECUTE' && action !== 'DEPLOY') return '';
     const raw = entry?.raw && typeof entry.raw === 'object' ? entry.raw : {};
+    const inBatch = (raw.parent_batch_action_index ?? raw.PARENT_BATCH_ACTION_INDEX) != null;
     const feeMode = Number(raw.fee_payment_mode ?? raw.FEE_PAYMENT_MODE ?? raw.feePaymentMode);
-    const contractFeePaidInNativeCoin = feeMode === 1 ? true : feeMode === 2 ? false : undefined;
+    // Litecoin and Dogecoin take a batch's protocol fee in coin only.
+    const paidInCoin = feeMode === 1 || (inBatch && /^(?:LTC|DOGE)$/.test(String(coinTicker || '')));
+    const contractFeePaidInNativeCoin = paidInCoin ? true : feeMode === 2 ? false : undefined;
     const actionFormat = Number(raw.action_format ?? raw.ACTION_FORMAT ?? raw.actionFormat);
     return contractBlockLimitMessage(raw.status ?? raw.STATUS ?? entry?.status, {
         action,
         coinTicker,
         contractFeePaidInNativeCoin,
         multipartPublish: action === 'DEPLOY' && [2, 3, 4].includes(actionFormat),
+        chainId: entry.chainId,
+        blockIndex: entry.blockIndex,
     });
 }
 
@@ -252,6 +290,18 @@ function isNativeFeeForfeit(err) {
     const e = /** @type {any} */ (err);
     if (e.name === 'NativeFeeForfeitError') return true;
     return /native-coin fee pre-flight failed \(/.test(String(e.message || ''));
+}
+
+/**
+ * True when the fee pre-flight stopped on the network's own verdict about the
+ * action, rather than on a price, a busy service or a wallet rule.
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+export function isNetworkRefusal(err) {
+    return isNativeFeeForfeit(err) && /pre-flight failed \((?:unsupported\)|invalid\): (?:invalid:|(?:reverted|failed|out_of_resource)$))/
+        .test(String(/** @type {any} */ (err).message || ''));
 }
 
 /**
@@ -526,7 +576,8 @@ function isBackgroundInterrupted(err) {
  * the quote; otherwise read off the error
  * @param {boolean} [opts.contractFeePaidInNativeCoin] whether a contract screen selected the
  * native-coin contract fee. Omit when the caller does not know the fee lane.
- * @param {string} [opts.action]       DEPLOY selects contract-publish wording.
+ * @param {string} [opts.action]       DEPLOY selects contract-publish wording. DEPLOY, and EXECUTE for a
+ *   call or a batch holding one, also select the contract words for a refusal before signing.
  * @param {boolean} [opts.refusedBeforeSigning] suppresses mined-cost wording on a pre-sign refusal.
  * @param {boolean} [opts.multipartPublish] says earlier publish-part fees stay spent.
  * @param {string} [opts.fallback]     the form's own copy for everything else
@@ -588,6 +639,8 @@ export function submitFailureMessage(
     // or the generic line would hide. Keyed on the name that crosses messaging.
     if (/** @type {any} */ (err)?.name === 'SignatureMismatchError') return SIGNATURE_MISMATCH_MESSAGE;
     if (isNativeFeeForfeit(err)) {
+        const contractCopy = action === 'DEPLOY' || action === 'EXECUTE' ? contractQuoteFailureMessage(err) : '';
+        if (contractCopy) return contractCopy;
         // The sentence can quote the indexer's verdict, which names the field
         // it refused ("mint exceeds MINT_ADDRESS_MAX"). The general filter
         // reads that field name as an error code and would hide the one thing

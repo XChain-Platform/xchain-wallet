@@ -156,3 +156,66 @@ describe('The watcher lane composes the native-coin fee output', () => {
         expect(feeOutputs(createTx)).toHaveLength(1);
     });
 });
+
+describe('a watch-only contract action paid in XCHAIN', () => {
+    const refusal = (error) => ({ supported: true, valid: false, error });
+    function lane(quote, actionData) {
+        const { sdk, createTx } = harness();
+        sdk.options.network = 'bitcoin-regtest';
+        sdk.actions.composeActionString = ({ action, params }) => ({ version: 0, actionString: `${action}|0|${params.COMMAND || ''}` });
+        sdk.quoteNativeFee = vi.fn(async () => {
+            if (quote instanceof Error) throw quote;
+            return quote;
+        });
+        const built = buildActionPsbt({
+            sdkRegistry: { get: () => sdk },
+            chainRegistry: { get: () => ({ coin: 'BTC', networkKind: 'regtest' }) },
+            chainId: 'bitcoin-regtest',
+            from: SOURCE,
+            actionData,
+            encoderOpts: { feePerKb: 1000 },
+        });
+        return { sdk, createTx, built };
+    }
+    const DEPLOY = { action: 'DEPLOY', params: { VERSION: '0', CODE: 'Y29kZQ==', GAS_LIMIT: '100000' } };
+    const CALL = { action: 'EXECUTE', params: { VERSION: '0', CONTRACT_ACTION_INDEX: '7', METHOD: 'run' } };
+    const CALL_BATCH = { action: 'BATCH', params: { VERSION: '0', COMMAND: 'EXECUTE|0|7|run' } };
+
+    it.each([
+        ['publish', DEPLOY, 'invalid: CODE_ENCODING (contract needs more than 250000 gas to load)'],
+        ['publish', DEPLOY, 'invalid: CODE_ENCODING (exceeds max size)'],
+        ['call', CALL, 'invalid: CONTRACT_ACTION_INDEX (unknown)'],
+        ['call', CALL, 'invalid: contract (not active)'],
+    ])('builds nothing for a %s after a final refusal: %s', async (_kind, actionData, error) => {
+        const { createTx, built } = lane(refusal(error), actionData);
+        await expect(built).rejects.toMatchObject({ name: 'NativeFeeForfeitError', reason: 'invalid' });
+        expect(createTx).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['a busy service', CALL, {
+            ...refusal('fee quote busy (8 quotes already pending); retry shortly'), busy: true, retryable: true, retryAfterMs: 0,
+        }],
+        ['a refusal that can clear', CALL, refusal('invalid: insufficient funds (GAS)')],
+        ['a price fault on a publish', DEPLOY, refusal('invalid oracle price for BTC/USD')],
+        ['a price fault on a call', CALL, refusal('invalid oracle price for XCHAIN/USD')],
+        ['a dry run without a status', CALL, refusal('dry-run produced no status')],
+        ['a batch the service does not price', CALL_BATCH, {
+            supported: false, action: 'BATCH', coin: 'BTC', valid: false, denied: true,
+            error: 'native fee pre-flight not supported for BATCH (pay the fee in XCHAIN)',
+        }],
+        ['no answer', DEPLOY, new Error('timeout')],
+    ])('builds the transaction after %s', async (_label, actionData, quote) => {
+        const { createTx, built } = lane(quote, actionData);
+        await expect(built).resolves.toMatchObject({ psbtHex: '70736274ff' });
+        expect(createTx).toHaveBeenCalledOnce();
+    });
+
+    it('asks nothing about an action that is not a contract action', async () => {
+        const { sdk, built } = lane(refusal('invalid: insufficient funds (AMOUNT)'), {
+            action: 'ORDER', params: { VERSION: '0', GIVE_COIN: 'BTC', GIVE_TICK: 'XCHAIN', GIVE_AMOUNT: '5', GET_COIN: 'BTC', GET_AMOUNT: '100' },
+        });
+        await built;
+        expect(sdk.quoteNativeFee).not.toHaveBeenCalled();
+    });
+});

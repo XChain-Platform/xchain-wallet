@@ -313,6 +313,7 @@ const messages = {
     "screen.submitFailureMessage.contractPublishBlockLimitUnknownFee": "В блоке не осталось места для этого контракта, поэтому он не был выполнен. XCHAIN не списывался. Сетевая комиссия уже потрачена. Если комиссия контракта была уплачена в BTC, LTC или DOGE, она также уже потрачена. Можно отправить контракт снова.",
     "screen.submitFailureMessage.contractPublishBlockLimitXchainFee": "В блоке не осталось места для этого контракта, поэтому он не был выполнен. XCHAIN не списывался. Сетевая комиссия уже потрачена. Можно отправить контракт снова.",
     "screen.submitFailureMessage.contractPublishBlockLimitMultipart": "В блоке не осталось места для этого контракта, поэтому он не был выполнен. Сетевая комиссия уже потрачена, и собственные комиссии частей остаются потраченными. Можно отправить контракт снова.",
+    "screen.submitFailureMessage.contractPublishBlockLimitPartsUsed": "В блоке не осталось места для этого контракта, поэтому он не был выполнен. Сетевая комиссия уже потрачена, и собственные комиссии частей остаются потраченными. Его части уже использованы. Чтобы опубликовать его снова, измените код или используйте другой адрес.",
     "screen.submitFailureMessage.networkFeeTooLow": "Сеть отклонила эту транзакцию из-за слишком низкой комиссии.",
     "screen.submitFailureMessage.reviewForm": "{message} Проверьте форму и повторите попытку.",
     "screen.submitFailureMessage.signedFeeRate": "Вторая транзакция этого действия заплатила бы меньше выбранной вами ставки комиссии. Ничего не отправлено. Выберите другую ставку или повторите попытку.",
@@ -320,6 +321,8 @@ const messages = {
     "screen.submitFailureMessage.signingCancelled": "Подписание отменено. Ничего не подписано. Проверьте сведения и повторите попытку, когда будете готовы.",
     "screen.submitFailureMessage.unreadableNestedVersion": "У шага «{action}» в этом пакете нет читаемой версии. Проверьте значение VERSION в параметрах этого шага.",
     "screen.submitFailureMessage.validatorBitcoinOnly": "Стейкинг валидаторов работает только в Bitcoin. Отправьте его с адреса Bitcoin.",
+    "screen.submitFailureMessage.contractPublishBlockLimitMultipartNativeFee": "В блоке не осталось места для этого контракта, поэтому он не был выполнен. Сетевая комиссия, комиссия контракта, уплаченная в {coinTicker}, и собственные комиссии частей уже потрачены. Можно отправить контракт снова.",
+    "screen.submitFailureMessage.contractPublishBlockLimitPartsUsedNativeFee": "В блоке не осталось места для этого контракта, поэтому он не был выполнен. Сетевая комиссия, комиссия контракта, уплаченная в {coinTicker}, и собственные комиссии частей уже потрачены. Его части уже использованы. Чтобы опубликовать его снова, измените код или используйте другой адрес.",
     "screen.submitFailureMessage.waitBeforeTryingAgain": "; подождите, прежде чем повторять попытку.",
 };
 

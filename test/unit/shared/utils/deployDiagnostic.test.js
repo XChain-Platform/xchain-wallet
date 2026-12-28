@@ -155,6 +155,12 @@ describe('humanizeGasRationale', () => {
             + '0 event emits, 1 state write');
     });
 
+    it('keeps the gas charged for the source', () => {
+        expect(humanizeGasRationale(
+            '4200 bytes, 3 functions, 0 loops (0 indexed for, charged 2x/iteration), 0 emit calls, 1 state ops, 60 gas for the source',
+        )).toBe('estimated from 4200 bytes of code: 3 functions, 0 loops, 0 event emits, 1 state write, 60 gas for the source');
+    });
+
     it('lets the caller keep an unrecognized rationale', () => {
         expect(humanizeGasRationale('1240 bytes and some new phrasing')).toBe(null);
         expect(humanizeGasRationale(null)).toBe(null);

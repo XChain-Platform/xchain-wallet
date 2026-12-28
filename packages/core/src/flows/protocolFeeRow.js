@@ -134,7 +134,11 @@ export function protocolFeeRowCopy({
     const unverifiedNotice = (unverified && paysInCoin)
         ? ` ${t('flows.protocolFee.unverifiedNotice')}`
         : '';
-    const amountSentence = f.amount ? `${t('flows.protocolFee.amount', { amount: f.amount })} ` : '';
+    // xchainFee is the price of the XCHAIN lane. A coin payer's amount comes
+    // from requiredFeeSats on the Fees card, so do not present this second
+    // denomination as though it were the price of the selected coin lane.
+    const amountSentence = f.amount && !paysInCoin
+        ? `${t('flows.protocolFee.amount', { amount: f.amount })} ` : '';
 
     if (mandatory) {
         return {

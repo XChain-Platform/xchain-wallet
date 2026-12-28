@@ -59,6 +59,7 @@ const messages = {
         '{ticker} is the only way to pay a protocol fee on this network.',
     'flows.protocolFee.unverifiedNotice':
         "The amount is exact, but the network doesn't check contract actions in advance, so it can't tell you beforehand whether this one will be accepted. If it's rejected, the fee is still spent.",
+    'flows.protocolFee.unverifiedNoticeInParts': "The network doesn't check contract actions in advance, so it can't tell you beforehand whether this one will be accepted. If it's rejected, the fee is still spent.",
     'flows.protocolFee.toggleLabel': 'Pay protocol fee in {ticker}',
     'flows.protocolFee.toggleHelp': 'Picks which balance pays the protocol fee for this action: {ticker}, sent in this transaction, or your XCHAIN balance.',
     'flows.feesCard.calculating': 'Calculating',

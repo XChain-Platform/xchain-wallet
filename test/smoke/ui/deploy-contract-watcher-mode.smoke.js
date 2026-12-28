@@ -29,7 +29,7 @@ assert.match(formSrc, /messaging\.buildActionPsbtRequest\(\{[\s\S]+?action: 'DEP
 assert.match(formSrc, /if \(result\?\.psbtHex && !txid\)[\s\S]{0,500}?<ResultScreen[\s\S]{0,200}?state="unsigned"/);
 assert.match(
     formSrc,
-    /<ConfirmActionModal[\s\S]{0,1100}?credentialsReady=\{isWatcherMode[\s\S]{0,600}?watcherBuildsUnsigned/,
+    /<ConfirmActionModal[\s\S]{0,1400}?credentialsReady=\{isWatcherMode[\s\S]{0,600}?watcherBuildsUnsigned/,
     'watcher guidance and readiness live on the Confirm Standard review',
 );
 assert.doesNotMatch(formSrc, /Create Unsigned Transaction/, 'old review action label is retired');

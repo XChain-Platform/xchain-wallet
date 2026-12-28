@@ -82,7 +82,7 @@ describe('native fee preflight edge branches', () => {
         });
 
         expect(sdk.quoteNativeFee).toHaveBeenCalledWith(ACTION, {
-            source: 'spender', signal: controller.signal,
+            source: 'spender', signal: controller.signal, busyRetryDelayMs: 2_000,
         });
         expect(onProgress.mock.calls.map(([phase]) => phase)).toEqual([
             'quoting_native_fee', 'native_fee_quoted',

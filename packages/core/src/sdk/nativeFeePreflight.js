@@ -36,10 +36,15 @@
 
 import { satsResponseAmount } from './amountValidation.js';
 import { nativeFeeOutputOf } from '../flows/nativeFeeLane.js';
-import { assertBatchExecuteGasSafe } from '../flows/batchExecuteGas.js';
+import { BatchExecuteGasError, assertBatchExecuteGasSafe } from '../flows/batchExecuteGas.js';
+import {
+    actionRefusalCanChange, contractActionKind, feeQuoteIsBusy, feeQuoteIsDefiniteRefusal, quoteNativeFeeAfterBusy,
+    SDK_QUOTE_CALLS,
+} from '../flows/feeQuoteRetry.js';
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/preflightCopy.js';
 import { crossChainOffersNotOpenMessage } from '../shared/utils/preflightFindingKey.js';
+import { selectDeployConstructorFee } from '../flows/deployFeeQuote.js';
 import {
     NATIVE_FEE_SAFETY_REFUSAL,
     nativeFeeSafetyError,
@@ -251,22 +256,6 @@ function networkKindFromChainId(chainId) {
 // strings are classified separately below.
 const PRICE_REJECTION = /price|oracle|stale/i;
 
-// Verdicts whose cause can clear while the same action remains otherwise valid.
-// Keep these tied to the indexer's wire text: nearby format, lock, past-window,
-// and after-activation verdicts are permanent for the submitted action.
-function actionRefusalCanChange(detail) {
-    const reason = String(detail || '').trim().replace(/^invalid:\s*/i, '');
-    return reason === 'MINT_START_BLOCK'
-        || /^CALLBACK_BLOCK \(block index\)$/i.test(reason)
-        || /^not admitted before mainnet launch\b/i.test(reason)
-        || /^ACTION is not yet activated$/i.test(reason)
-        || /\binsufficient funds\b/i.test(reason)
-        || /\bbefore .*activation$/i.test(reason)
-        || /^[A-Z_]+ \(sleeping\)$/i.test(reason)
-        || /\b(?:no active|not active)\b/i.test(reason)
-        || /^EPOCH_HEIGHT \(in the future\)$/i.test(reason);
-}
-
 /**
  * The sentence for an `ORACLE_ADDRESS (...)` verdict, or null when the verdict is
  * not one.
@@ -339,7 +328,7 @@ export function oracleFeeRefusalMessage(err, { coinTicker } = {}) {
 // { name, message }, so `quote` is gone by the time a form renders this. The leading
 // "invalid: " the indexer prefixes its own verdicts with is stripped, since the sentence
 // around it already says the action was refused.
-function invalidDetailFromMessage(err) {
+export function invalidDetailFromMessage(err) {
     const m = /pre-flight failed \(invalid\): (.+)$/s.exec(String((err && err.message) || ''));
     if (!m) return null;
     const detail = m[1].trim().replace(/^invalid:\s*/i, '');
@@ -413,6 +402,39 @@ export const NATIVE_FEE_WARNING =
     'by the network, that fee is forfeited and will NOT be refunded.';
 
 /**
+ * Ask the network about a contract action that pays its protocol fee in XCHAIN.
+ * Only a final refusal of this action throws. A busy service, a missing verdict
+ * or no answer returns, and the review says the action was not checked.
+ *
+ * @param {{ sdk: any, actionData: { action: string, params: object }, source?: string, signal?: AbortSignal }} opts
+ * @returns {Promise<object | null>}
+ */
+export async function quoteContractActionInXchain({ sdk, actionData, source, signal }) {
+    if (typeof sdk?.quoteNativeFee !== 'function') return null;
+    const quote = await quoteNativeFeeAfterBusy(sdk, actionData, { source, signal }).catch(() => null);
+    if (feeQuoteIsDefiniteRefusal(quote)) throw new NativeFeeForfeitError({ reason: 'invalid', quote });
+    return quote;
+}
+
+// The network's answer for a batch that holds a contract call, as its public fee quote gives it.
+const BATCHED_CALL_DENIED = Object.freeze({
+    supported: false, valid: false, action: 'BATCH', deniedSubAction: 'EXECUTE',
+    error: 'native fee quote not supported for BATCH with a EXECUTE sub-command',
+});
+
+/** The wallet's own refusal when the SDK will not quote a batched contract call, or null for any other error. */
+function batchedCallRefusal(err) {
+    if (err?.name !== 'SDKConfigError') return null;
+    if (err.code === 'BATCH_EXECUTE_GAS_UNSAFE') return new BatchExecuteGasError();
+    if (err.code !== 'BATCH_EXECUTE_GAS_UNKNOWN') return null;
+    const quote = err.details?.quote || BATCHED_CALL_DENIED;
+    if (quote.supported === false) return new NativeFeeForfeitError({ reason: 'unsupported', quote });
+    return quote.valid === false
+        ? new NativeFeeForfeitError({ reason: 'invalid', quote })
+        : new BatchExecuteGasError('unavailable');
+}
+
+/**
  * @param {Object} opts
  * @param {import('./XChainSDK.js').XChainSDK} opts.sdk
  * @param {{ action: string, params: object }} opts.actionData
@@ -426,7 +448,11 @@ export const NATIVE_FEE_WARNING =
  *   the validated quote. Throws NativeFeeForfeitError when the action can't be safely paid natively.
  */
 export async function applyNativeFeePreflight({ sdk, actionData, encoderOpts = {}, source, onProgress, signal } = {}) {
-    if (!encoderOpts.payFeeInNativeCoin) return { encoderOpts, quote: null };
+    if (!encoderOpts.payFeeInNativeCoin) {
+        if (encoderOpts.fundDeployConstructor === undefined) return { encoderOpts, quote: null };
+        const { fundDeployConstructor: _ours, ...forEncoder } = encoderOpts;
+        return { encoderOpts: forEncoder, quote: null };
+    }
     if (!sdk || typeof sdk.quoteNativeFee !== 'function') {
         throw new Error('applyNativeFeePreflight: sdk.quoteNativeFee is unavailable');
     }
@@ -437,9 +463,29 @@ export async function applyNativeFeePreflight({ sdk, actionData, encoderOpts = {
     // `signal` is forwarded when the SDK's quote method accepts it (the
     // compose-time quote can take seconds; Reject/close must be able to
     // abort it). Older SDKs ignore the extra option harmlessly.
-    const quote = await sdk.quoteNativeFee(actionData, { source, signal });
+    const contractAction = contractActionKind(actionData);
+    let calls = 0;
+    let quoted;
+    try {
+        quoted = contractAction
+            ? await quoteNativeFeeAfterBusy(sdk, actionData, { source, signal, onCall: () => { calls += 1; } })
+            : await sdk.quoteNativeFee(actionData, { source, signal });
+    } catch (err) {
+        const refusal = batchedCallRefusal(err);
+        if (refusal) throw refusal;
+        // Says that only the price read failed, so a caller may wait and ask again.
+        if (err && typeof err === 'object') err.duringFeeQuote = true;
+        throw err;
+    }
+    const quote = selectDeployConstructorFee(quoted, {
+        sdk,
+        action: actionData?.action,
+        params: actionData?.params,
+        fundConstructor: encoderOpts.fundDeployConstructor,
+    });
     if (signal && signal.aborted) throw new Error('aborted');
     if (!quote || quote.supported === false) throw new NativeFeeForfeitError({ reason: 'unsupported', quote });
+    if (contractAction && feeQuoteIsBusy(quote)) throw new NativeFeeForfeitError({ reason: 'invalid', quote });
     if (quote.valid === false) throw new NativeFeeForfeitError({ reason: 'invalid', quote });
     if (isBaseOnlyExecuteQuote(quote, actionData && actionData.action)) {
         throw new NativeFeeForfeitError({ reason: 'invalid', quote: { ...quote, error: BASE_ONLY_EXECUTE_ERROR } });
@@ -447,7 +493,9 @@ export async function applyNativeFeePreflight({ sdk, actionData, encoderOpts = {
     // A priced batch can still starve its contract call: the fee output never raises that call's gas.
     if (String(actionData?.action || '').trim().toUpperCase() === 'BATCH') {
         const { actionString } = sdk.actions.createAction(actionData);
-        await assertBatchExecuteGasSafe({ sdk, actionString, source, signal });
+        await assertBatchExecuteGasSafe({
+            sdk, actionString, source, signal, batchQuote: quote, mayQuoteCall: calls < SDK_QUOTE_CALLS,
+        });
     }
 
     const pinned = resolvePinnedFeeDestination(sdk);
@@ -528,7 +576,7 @@ export async function applyNativeFeePreflight({ sdk, actionData, encoderOpts = {
     if (typeof onProgress === 'function') onProgress('native_fee_quoted', { quote: payableQuote });
 
     // Strip our own flag so it isn't forwarded to the encoder as an unknown param.
-    const { payFeeInNativeCoin, approvedNativeFeeSats, ...rest } = encoderOpts;
+    const { payFeeInNativeCoin, approvedNativeFeeSats, fundDeployConstructor, ...rest } = encoderOpts;
     return { encoderOpts: { ...rest, customOutputs: outs }, quote: payableQuote };
 }
 

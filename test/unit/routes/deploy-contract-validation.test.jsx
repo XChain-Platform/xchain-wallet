@@ -47,6 +47,13 @@ const ADDRESS = Object.freeze({
 
 // `walletMode` among the overrides is the mode of wallet `w`, published the way
 // the shell does from the wallet list; every other override is a messaging method.
+/** The host's total for a two-part publish and its last transaction. */
+const TOTAL = Object.freeze({
+    supported: true, valid: null, xchainFee: '1.5', expectedNative: '0.00001500', minAcceptable: '0.00001425',
+    maxAcceptable: '0.00001650', requiredFeeNative: '0.00001500', requiredFeeSats: 1500, requiredFeeSatsExact: '1500',
+    limitFeeSatsExact: '1650', limitXchainFee: '1.65', multipartFee: true, transactionCount: 3,
+});
+
 function messagingWithValidation(result, { walletMode = 'full', ...overrides } = {}) {
     const fallback = () => Promise.resolve({});
     publishWalletModes({ wallets: [{ id: 'w', walletMode }], activeWalletId: 'w' });
@@ -1063,6 +1070,7 @@ describe('DeployContractForm automatic gas', () => {
             signerReady: () => Promise.resolve({ ready: true }),
             getIndexerWatermark: () => Promise.resolve({ watermark: 100 }),
             planDeploy: () => Promise.resolve({ single: false, totalChunks: 2, codeHash: 'ab' }),
+            quoteProtocolFee: () => Promise.resolve({ ...TOTAL }),
             deployChunked,
         }));
         fireEvent.change(utils.getByLabelText('Constructor params'), { target: { value: 'alice' } });
@@ -1078,6 +1086,7 @@ describe('DeployContractForm automatic gas', () => {
         expect(utils.getByText('Constructor').nextElementSibling).toHaveTextContent('alice');
         expect(utils.getByText('Cooldown').nextElementSibling).toHaveTextContent('10 blocks');
         expect(utils.getByText('Slash to').nextElementSibling).toHaveTextContent('BURN');
+        await pauseTyping();
         await domAct(async () => {
             fireEvent.click(utils.getByTestId('confirm-approve'));
             await drain();
@@ -1104,6 +1113,7 @@ describe('DeployContractForm automatic gas', () => {
             ),
             getIndexerWatermark: () => Promise.resolve({ watermark: 100 }),
             planDeploy: () => Promise.resolve({ single: false, totalChunks: 2, codeHash: 'ab' }),
+            quoteProtocolFee: ({ chainId }) => Promise.resolve(chainId === CHAIN ? { ...TOTAL } : { ...TOTAL, limitXchainFee: '9' }),
             deployChunked,
         });
         const utils = await renderAndType(messaging);
@@ -1122,6 +1132,9 @@ describe('DeployContractForm automatic gas', () => {
                 </MessagingProvider>,
             );
             await drain();
+        });
+        await pauseTyping();
+        await domAct(async () => {
             fireEvent.click(utils.getByTestId('confirm-approve'));
             await drain();
         });
@@ -1129,8 +1142,75 @@ describe('DeployContractForm automatic gas', () => {
         expect(deployChunked).toHaveBeenCalledWith(expect.objectContaining({
             walletId: 'w',
             chainId: CHAIN,
+            approvedXchainFee: '1.65',
             from: expect.objectContaining({ address: ADDRESS.address }),
         }));
+    });
+
+    it('finishes the reviewed run after a pause when wallet and chain have switched', async () => {
+        const nextChain = 'litecoin-mainnet';
+        const nextAddress = { ...ADDRESS, id: 'addr-next', address: 'ltc1qexampleexampleexampleexampleexample' };
+        const requests = [];
+        const asked = [];
+        const listed = [];
+        const messaging = messagingWithValidation({ valid: true }, {
+            signerReady: () => Promise.resolve({ ready: true }),
+            getAddressesByChain: (id) => Promise.resolve(
+                id === 'w' ? { [CHAIN]: [ADDRESS] } : { [nextChain]: [nextAddress] },
+            ),
+            getIndexerWatermark: () => Promise.resolve({ watermark: 100 }),
+            planDeploy: () => Promise.resolve({ single: false, totalChunks: 2, codeHash: 'ab' }),
+            quoteProtocolFee: ({ chainId, source, resumeId }) => {
+                asked.push([chainId, source, resumeId]);
+                return Promise.resolve({ ...TOTAL });
+            },
+            listPendingDeploys: ({ walletId }) => {
+                listed.push(walletId);
+                return Promise.resolve(walletId === 'w' && requests.length > 0 ? [{
+                    id: requests[0][3], chainId: CHAIN, codeHash: 'ab', stage: 'chunking', totalChunks: 2,
+                    chunks: [{ index: 0, txid: 't0', actionIndex: '900' }, { index: 1, txid: null, actionIndex: null }],
+                }] : []);
+            },
+            deployChunked: (request) => {
+                requests.push([request.walletId, request.chainId, request.resumeId, request.publishId]);
+                return requests.length === 1
+                    ? Promise.reject(Object.assign(new Error('stopped'), { name: 'DeployStoppedError', code: 'fee-not-checked' }))
+                    : Promise.resolve({ txid: 'ff' });
+            },
+        });
+        const utils = await renderAndType(messaging);
+        await typeGas(utils, '50000');
+        await pauseTyping();
+        await domAct(async () => {
+            fireEvent.click(utils.getByRole('button', { name: 'Publish Contract' }));
+            await drain();
+        });
+        await pauseTyping();
+        await domAct(async () => {
+            utils.rerender(
+                <MessagingProvider shell="web" messaging={messaging}>
+                    <DeployContractForm walletId="w-next" onBack={() => {}} />
+                </MessagingProvider>,
+            );
+            await drain();
+        });
+        await pauseTyping();
+        expect(utils.getByTestId('confirm-fee-protocol'))
+            .toHaveTextContent('About 1.5 XCHAIN in all, never more than 1.65 XCHAIN');
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            await domAct(async () => {
+                fireEvent.click(utils.getByTestId('confirm-approve'));
+                await drain(40);
+            });
+            await pauseTyping();
+        }
+
+        const publishId = requests[0][3];
+        expect(publishId).toBeTruthy();
+        expect(requests).toEqual([['w', CHAIN, undefined, publishId], ['w', CHAIN, publishId, undefined]]);
+        expect(asked.every(([chainId, source]) => chainId === CHAIN && source === ADDRESS.address)).toBe(true);
+        expect(asked.at(-1)[2]).toBe(publishId);
+        expect(listed).toContain('w');
     });
 
     it('builds another watch-only export after clearing its review snapshot', async () => {

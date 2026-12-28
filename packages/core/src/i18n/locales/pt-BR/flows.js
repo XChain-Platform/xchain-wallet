@@ -28,6 +28,7 @@ const messages = {
     'flows.protocolFee.paidInPlural': 'As taxas de protocolo são pagas em {ticker}',
     'flows.protocolFee.onlyWay': '{ticker} é a única forma de pagar uma taxa de protocolo nesta rede.',
     'flows.protocolFee.unverifiedNotice': 'O valor é exato, mas a rede não verifica ações de contrato antecipadamente, por isso não pode informar antes se esta será aceita. Se ela for rejeitada, a taxa ainda será gasta.',
+    'flows.protocolFee.unverifiedNoticeInParts': 'A rede não verifica ações de contrato antecipadamente, por isso não pode informar antes se esta será aceita. Se ela for rejeitada, a taxa ainda será gasta.',
     'flows.protocolFee.toggleLabel': 'Pagar taxa de protocolo em {ticker}',
     'flows.protocolFee.toggleHelp': 'Escolhe qual saldo paga a taxa de protocolo desta ação: {ticker}, enviado nesta transação, ou seu saldo de XCHAIN.',
     'flows.feesCard.calculating': 'Calculando',

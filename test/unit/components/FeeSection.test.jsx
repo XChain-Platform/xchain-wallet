@@ -221,3 +221,38 @@ describe('FeeSection fixed fee', () => {
         expect(summary(container)).toBeNull();
     });
 });
+
+describe('the pay-in-coin switch and the words under the protocol fee', () => {
+    const native = { mandatory: true, checked: true, onChange: vi.fn() };
+    const open = (fees) => {
+        useFeeFiatMock.mockReturnValue(FIAT);
+        const view = render(withMessaging(<Host coinTicker="LTC" chainId="litecoin-mainnet" fees={{ pending: false, ...fees }} />));
+        const toggle = view.container.querySelector('[aria-expanded]');
+        if (toggle?.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+        return view;
+    };
+    const helpWords = () => {
+        fireEvent.click(screen.getByRole('button', { name: /Pay protocol fee in/ }));
+        return document.body.textContent;
+    };
+
+    it('offers no choice in the help of a switch that cannot be changed', () => {
+        open({ quote: QUOTE, nativeFeeProps: native });
+        expect(screen.getByRole('switch', { name: /Pay protocol fee in LTC/ })).toBeDisabled();
+        const words = helpWords();
+        expect(words).toContain('LTC is the only way to pay a protocol fee on this network.');
+        expect(words).not.toMatch(/turn (?:this|it) (?:on|off)|instead of/i);
+    });
+
+    it('explains the choice where there is one', () => {
+        open({ quote: QUOTE, nativeFeeProps: { checked: false, onChange: vi.fn() } });
+        expect(helpWords()).not.toContain('is the only way to pay');
+    });
+
+    it.each([[true, false], [false, true]])('says that the amount is exact only for one transaction: in parts %s', (multipartFee, exact) => {
+        const { container } = open({ quote: { ...QUOTE, valid: null, multipartFee }, nativeFeeProps: { ...native, unverified: true } });
+        const hint = container.querySelector('[data-fees-unverified-hint]');
+        expect(hint).toHaveTextContent(/network doesn't check contract actions in advance/);
+        expect(/exact/i.test(hint.textContent)).toBe(exact);
+    });
+});

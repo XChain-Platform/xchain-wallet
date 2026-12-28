@@ -12,6 +12,7 @@ import {
 import {
     CONTRACT_CALL_GAS_LIMIT,
     CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS,
+    WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS,
 } from '../../../packages/core/src/flows/protocolActivations.js';
 
 const sdk = new XChainSDK({ network: 'bitcoin-mainnet', preflight: false });
@@ -332,7 +333,7 @@ describe('wallet pre-flight policy', () => {
             ]));
     });
 
-    it('warns without failing direct and batched DEPLOY gas above 250000 from the start height', async () => {
+    it('applies the next-block contract gas ceiling to direct and batched DEPLOY', async () => {
         const start = CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS['bitcoin-mainnet'];
         for (const actionString of [
             'DEPLOY|0|00|250001',
@@ -349,8 +350,12 @@ describe('wallet pre-flight policy', () => {
             expect(active.verdict).toBe('warn');
             expect(active.findings.find((finding) => finding.code === CONTRACT_GAS_LIMIT_FINDING))
                 .not.toHaveProperty('overridable');
-            const before = await applyWalletPreflightPolicy({
+            const nextBlock = await applyWalletPreflightPolicy({
                 sdk, chainId: 'bitcoin-mainnet', actionString, report: report(start - 1),
+            });
+            expect(nextBlock.findings.map((finding) => finding.code)).toContain(CONTRACT_GAS_LIMIT_FINDING);
+            const before = await applyWalletPreflightPolicy({
+                sdk, chainId: 'bitcoin-mainnet', actionString, report: report(start - 2),
             });
             expect(before.findings.map((finding) => finding.code)).not.toContain(CONTRACT_GAS_LIMIT_FINDING);
         }
@@ -359,6 +364,28 @@ describe('wallet pre-flight policy', () => {
         });
         expect(exact.findings).toEqual([]);
     });
+
+    it.each(Object.entries(WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS)
+        .filter(([chainId, start]) => chainId.includes('-') && Number(start) > 12))(
+        'uses the scheduled next-block ceiling around %s',
+        async (chainId, start) => {
+            const actionString = 'DEPLOY|0|00|300000';
+            for (const offset of [-13, -12, -2]) {
+                const result = await applyWalletPreflightPolicy({
+                    sdk, chainId, actionString, report: report(start + offset),
+                });
+                expect(result.findings.map((finding) => finding.code), `${chainId}:${offset}`)
+                    .not.toContain(CONTRACT_GAS_LIMIT_FINDING);
+            }
+            for (const offset of [-1, 0, 1, 12]) {
+                const result = await applyWalletPreflightPolicy({
+                    sdk, chainId, actionString, report: report(start + offset),
+                });
+                expect(result.findings.map((finding) => finding.code), `${chainId}:${offset}`)
+                    .toContain(CONTRACT_GAS_LIMIT_FINDING);
+            }
+        },
+    );
 
     it('does not claim the closure started when the height cannot be read', async () => {
         const getStatus = vi.fn(async () => ({

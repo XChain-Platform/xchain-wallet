@@ -134,7 +134,7 @@ export async function applyWalletPreflightPolicy({
         const finding = walletContractGasLimitFinding({
             chainId,
             requestedGas: gasLimitOf(command),
-            stateHeight,
+            stateHeight: Number.isFinite(stateHeight) ? stateHeight + 1 : stateHeight,
             commandIndex,
         });
         if (finding && !existing.has(keyOf(finding))) findings.push(finding);

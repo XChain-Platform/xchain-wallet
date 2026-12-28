@@ -29,6 +29,7 @@ const messages = {
     'flows.protocolFee.paidInPlural': '协议费用以 {ticker} 支付',
     'flows.protocolFee.onlyWay': '{ticker} 是在此网络上支付协议费用的唯一方式。',
     'flows.protocolFee.unverifiedNotice': '金额准确无误，但网络不会预先检查合约操作，因此无法提前判断此操作能否被接受。如果被拒绝，费用仍会被扣除。',
+    'flows.protocolFee.unverifiedNoticeInParts': '网络不会预先检查合约操作，因此无法提前判断此操作能否被接受。如果被拒绝，费用仍会被扣除。',
     'flows.protocolFee.toggleLabel': '使用 {ticker} 支付协议费用',
     'flows.protocolFee.toggleHelp': '选择用哪项余额支付此操作的协议费用：在本交易中发送的 {ticker}，或您的 XCHAIN 余额。',
     'flows.feesCard.calculating': '正在计算',

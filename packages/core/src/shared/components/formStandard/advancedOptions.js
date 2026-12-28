@@ -311,6 +311,21 @@ export function armedAdvancedOptions({ chainId, address }) {
 }
 
 /**
+ * Watch the armed form's choices for one network and source address.
+ *
+ * @param {{ chainId?: string | null, address?: string | null }} target
+ * @param {() => void} onChange  called when they differ from what they are now
+ * @returns {() => void} ends the watch
+ */
+export function watchArmedOptions(target, onChange) {
+    const read = () => {
+        try { return JSON.stringify(armedAdvancedOptions(target)); } catch { return ''; }
+    };
+    const before = read();
+    return subscribe(() => { if (armedFormKey && read() !== before) onChange(); });
+}
+
+/**
  * Fold the armed form's Advanced choices into a compose request. The one
  * place every compose route takes them from: useActionConfirmFlow calls it
  * for every form on the shared route, and the forms that compose on their

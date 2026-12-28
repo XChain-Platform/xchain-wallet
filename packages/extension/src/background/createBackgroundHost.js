@@ -4412,10 +4412,15 @@ export function createBackgroundHost(deps) {
         }
         // The Approve-time re-quote must see an oracle round that landed after
         // compose, never compose's own quote reused or served from the cache.
-        const quote = await flows.explorerFreshScope(
+        const rawQuote = await flows.explorerFreshScope(
             sdk,
             () => sdk.quoteNativeFee(actionString, { source: req?.source }),
         );
+        const quote = await flows.selectDeployConstructorFee(rawQuote, {
+            sdk,
+            action: actionString.split('|')[0],
+            actionString,
+        });
         const quotedRaw = quote?.requiredFeeSatsExact ?? quote?.requiredFeeSats;
         const quotedText = String(quotedRaw ?? '').trim();
         const dustThresholdSats = resolveDustThreshold(sdk);
@@ -4434,7 +4439,9 @@ export function createBackgroundHost(deps) {
     // Price the draft action for display while the form is being edited. This
     // uses the SDK's normal cached reads because only the Approve-time guard
     // needs a fresh-scoped quote, and this preview never signs or spends.
-    host.register('action.quoteProtocolFee', async (req, { sdkRegistry }) => {
+    // A newer request with the same `previewId` ends the older one's reads.
+    const feePreviews = new Map();
+    host.register('action.quoteProtocolFee', async (req, { sdkRegistry, vault }) => {
         const chainId = req?.chainId;
         if (typeof chainId !== 'string' || !chainId) {
             throw new Error('action.quoteProtocolFee: chainId is required');
@@ -4449,13 +4456,38 @@ export function createBackgroundHost(deps) {
         }
         const sdk = sdkRegistry.get(chainId);
         if (typeof sdk?.quoteNativeFee !== 'function') return null;
+        const previewId = typeof req.previewId === 'string' && req.previewId ? req.previewId : null;
+        const abort = new AbortController();
+        if (previewId) {
+            feePreviews.get(previewId)?.abort();
+            feePreviews.set(previewId, abort);
+        }
         try {
-            return await sdk.quoteNativeFee(
+            if (actionData.action === 'DEPLOY' && typeof actionData.params.CODE === 'string') {
+                const total = await flows.quoteDeployPublish({
+                    vault,
+                    sdkRegistry,
+                    chainId,
+                    source: req.source,
+                    params: actionData.params,
+                    resumeId: req.resumeId,
+                    payFeeInNativeCoin: req.payFeeInNativeCoin !== false,
+                    signal: abort.signal,
+                });
+                if (total !== undefined) return total;
+            }
+            const rawQuote = await sdk.quoteNativeFee(
                 { action: actionData.action, params: actionData.params },
                 { source: req.source },
             );
+            const selected = await flows.selectDeployConstructorFee(rawQuote, {
+                sdk, action: actionData.action, params: actionData.params,
+            });
+            return await flows.applyNativeDustFloor(selected, resolveDustThreshold(sdk));
         } catch {
             return null;
+        } finally {
+            if (previewId && feePreviews.get(previewId) === abort) feePreviews.delete(previewId);
         }
     });
 
@@ -7339,7 +7371,9 @@ export function createBackgroundHost(deps) {
     registerHwHandler('action.oraclePrice.hw', oraclePriceAction);
     registerHwHandler('action.addressPrefs.hw', addressPreferencesAction);
     // PC-38: N+1 device confirmations, one per chunk carrier plus the assembler.
-    registerHwHandler('action.deployChunked.hw', deployChunkedRun);
+    // The multipart publishes this host is running, whichever page asked for them.
+    const publishesRunning = new Set();
+    registerHwHandler('action.deployChunked.hw', (opts) => deployChunkedRun({ ...opts, running: publishesRunning }));
     registerHwHandler('action.dispenser.hw', dispenserAction);
     registerHwHandler('action.dividend.hw', dividendAction);
     registerHwHandler('action.createList.hw', async (opts) => {
@@ -8323,6 +8357,15 @@ export function createBackgroundHost(deps) {
             sdkRegistry,
             onBroadcastFailure: enqueueOnBroadcastFailure(req?.walletId),
             waitForTxid: (txid, o) => sdk.waitForAction(txid, o),
+            running: publishesRunning,
+        });
+    });
+
+    // Asked once when a multipart publish is reviewed; read-only.
+    host.register('deploy.checkParts', async (req, { vault, sdkRegistry }) => {
+        const { walletId, chainId, source, codeHash, totalChunks, savedId } = req || {};
+        return flows.findUsedParts({
+            vault, sdk: sdkRegistry.get(chainId), walletId, chainId, source, codeHash, totalChunks, savedId,
         });
     });
 

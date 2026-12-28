@@ -95,9 +95,15 @@ async function quoteWithTimeout(promise, timeoutMs) {
  * share buys, or whose need cannot be measured. The caller establishes that the
  * fee is paid natively: a call paid from an XCHAIN balance has no such cap.
  *
- * @param {{ sdk: any, actionString?: string, source?: string, signal?: AbortSignal }} args
+ * A caller that already quoted this batch passes the answer as `batchQuote`, and
+ * `mayQuoteCall: false` when its share of the requests is used up.
+ *
+ * @param {{ sdk: any, actionString?: string, source?: string, signal?: AbortSignal,
+ *   batchQuote?: any, mayQuoteCall?: boolean }} args
  */
-export async function assertBatchExecuteGasSafe({ sdk, actionString, source, signal }) {
+export async function assertBatchExecuteGasSafe({
+    sdk, actionString, source, signal, batchQuote = null, mayQuoteCall = true,
+}) {
     const fields = String(actionString || '').split('|');
     if (fields[0].trim().toUpperCase() !== 'BATCH') return;
     const commands = fields.slice(2).join('|').split(';');
@@ -108,14 +114,12 @@ export async function assertBatchExecuteGasSafe({ sdk, actionString, source, sig
     // Refuse without a sender: a dry run for the wrong caller measures the wrong call.
     if (!source) throw new BatchExecuteGasError();
 
-    let batchQuote = null;
     try {
-        const quote = await quoteWithTimeout(
+        batchQuote ??= await quoteWithTimeout(
             sdk.quoteNativeFee(actionString, { source, signal }),
             Math.max(0, quoteDeadline - Date.now()),
         );
-        batchQuote = quote;
-        if (batchQuoteAllowsCalls(quote, commands)) return;
+        if (batchQuoteAllowsCalls(batchQuote, commands)) return;
     } catch (err) {
         if (signal?.aborted) throw err;
     }
@@ -131,7 +135,7 @@ export async function assertBatchExecuteGasSafe({ sdk, actionString, source, sig
 
     let gas = null;
     try {
-        gas = measuredGas(await quoteWithTimeout(
+        if (mayQuoteCall) gas = measuredGas(await quoteWithTimeout(
             sdk.quoteNativeFee(first, { source, signal }),
             Math.max(0, quoteDeadline - Date.now()),
         ));

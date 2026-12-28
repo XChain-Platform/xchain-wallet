@@ -308,6 +308,7 @@ const messages = {
     'screen.submitFailureMessage.contractPublishBlockLimitUnknownFee': 'El bloque no tenía espacio para este contrato, por lo que no se ejecutó. No se cobró XCHAIN. La comisión de red ya se gastó. Si la comisión del contrato se pagó en BTC, LTC o DOGE, esa comisión también se gastó. Puedes enviarlo de nuevo.',
     'screen.submitFailureMessage.contractPublishBlockLimitXchainFee': 'El bloque no tenía espacio para este contrato, por lo que no se ejecutó. No se cobró XCHAIN. La comisión de red ya se gastó. Puedes enviarlo de nuevo.',
     'screen.submitFailureMessage.contractPublishBlockLimitMultipart': 'El bloque no tenía espacio para este contrato, por lo que no se ejecutó. La comisión de red ya se gastó y las comisiones propias de las partes siguen gastadas. Puedes enviarlo de nuevo.',
+    'screen.submitFailureMessage.contractPublishBlockLimitPartsUsed': 'El bloque no tenía espacio para este contrato, por lo que no se ejecutó. La comisión de red ya se gastó y las comisiones propias de las partes siguen gastadas. Sus partes ya se usaron. Para volver a publicarlo, cambia el código o usa otra dirección.',
     'screen.submitFailureMessage.networkFeeTooLow': 'La red rechazó esta transacción porque su comisión es demasiado baja.',
     'screen.submitFailureMessage.reviewForm': '{message} Revisa el formulario e inténtalo de nuevo.',
     'screen.submitFailureMessage.signedFeeRate': 'La segunda transacción de esta acción pagaría menos que la tarifa que elegiste. No se envió nada. Elige otra tarifa o inténtalo de nuevo.',
@@ -315,6 +316,8 @@ const messages = {
     'screen.submitFailureMessage.signingCancelled': 'Se canceló la firma. No se firmó nada. Revisa los detalles e inténtalo de nuevo cuando estés listo.',
     'screen.submitFailureMessage.unreadableNestedVersion': 'Un paso {action} de este lote no tiene una versión legible. Comprueba el valor VERSION en los parámetros de ese paso.',
     'screen.submitFailureMessage.validatorBitcoinOnly': 'El staking de validadores solo funciona en Bitcoin. Envíalo desde una dirección de Bitcoin.',
+    'screen.submitFailureMessage.contractPublishBlockLimitMultipartNativeFee': 'El bloque no tenía espacio para este contrato, por lo que no se ejecutó. La comisión de red, la comisión del contrato que pagaste en {coinTicker} y las comisiones propias de las partes ya se gastaron. Puedes enviarlo de nuevo.',
+    'screen.submitFailureMessage.contractPublishBlockLimitPartsUsedNativeFee': 'El bloque no tenía espacio para este contrato, por lo que no se ejecutó. La comisión de red, la comisión del contrato que pagaste en {coinTicker} y las comisiones propias de las partes ya se gastaron. Sus partes ya se usaron. Para volver a publicarlo, cambia el código o usa otra dirección.',
     'screen.submitFailureMessage.waitBeforeTryingAgain': '; espera antes de volver a intentarlo.',
 };
 

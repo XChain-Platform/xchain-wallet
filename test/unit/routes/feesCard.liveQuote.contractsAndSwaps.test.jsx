@@ -273,6 +273,8 @@ describe('Fees card live quotes for contracts and swaps', () => {
                     GAS_LIMIT: '1000',
                 },
             },
+            previewId: expect.any(String),
+            payFeeInNativeCoin: false,
         });
     });
 

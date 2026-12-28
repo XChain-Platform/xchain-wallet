@@ -313,6 +313,7 @@ const messages = {
     "screen.submitFailureMessage.contractPublishBlockLimitUnknownFee": "لم يتبق في الكتلة متسع لهذا العقد، لذلك لم يتم تشغيله. لم تُخصم أي XCHAIN. أُنفقت رسوم الشبكة بالفعل. إذا دُفعت رسوم العقد بعملة BTC أو LTC أو DOGE، فقد أُنفقت تلك الرسوم أيضا. يمكنك إرساله مرة أخرى.",
     "screen.submitFailureMessage.contractPublishBlockLimitXchainFee": "لم يتبق في الكتلة متسع لهذا العقد، لذلك لم يتم تشغيله. لم تُخصم أي XCHAIN. أُنفقت رسوم الشبكة بالفعل. يمكنك إرساله مرة أخرى.",
     "screen.submitFailureMessage.contractPublishBlockLimitMultipart": "لم يتبق في الكتلة متسع لهذا العقد، لذلك لم يتم تشغيله. أُنفقت رسوم الشبكة بالفعل، وتبقى رسوم الأجزاء نفسها مُنفقة. يمكنك إرساله مرة أخرى.",
+    "screen.submitFailureMessage.contractPublishBlockLimitPartsUsed": "لم يتبق في الكتلة متسع لهذا العقد، لذلك لم يتم تشغيله. أُنفقت رسوم الشبكة بالفعل، وتبقى رسوم الأجزاء نفسها مُنفقة. استُخدمت أجزاؤه بالفعل. للنشر مرة أخرى، غيّر الرمز أو استخدم عنوانًا آخر.",
     "screen.submitFailureMessage.networkFeeTooLow": "رفضت الشبكة هذه المعاملة لأن رسومها منخفضة جدا.",
     "screen.submitFailureMessage.reviewForm": "{message} راجع النموذج وحاول مجددا.",
     "screen.submitFailureMessage.signedFeeRate": "ستدفع المعاملة الثانية لهذا الإجراء أقل من معدل الرسوم الذي اخترته. لم يتم إرسال أي شيء. اختر معدل رسوم آخر أو حاول مرة أخرى.",
@@ -320,6 +321,8 @@ const messages = {
     "screen.submitFailureMessage.signingCancelled": "ألغي التوقيع. لم يوقع شيء. راجع التفاصيل وحاول مجددا عندما تكون جاهزا.",
     "screen.submitFailureMessage.unreadableNestedVersion": "توجد خطوة {action} في هذه الدفعة بلا إصدار قابل للقراءة. تحقق من قيمة VERSION في معاملات تلك الخطوة.",
     "screen.submitFailureMessage.validatorBitcoinOnly": "لا تعمل حصة المدقق إلا على Bitcoin. أرسلها من عنوان Bitcoin.",
+    "screen.submitFailureMessage.contractPublishBlockLimitMultipartNativeFee": "لم يتبق في الكتلة متسع لهذا العقد، لذلك لم يتم تشغيله. أُنفقت رسوم الشبكة ورسوم العقد التي دفعتها بعملة {coinTicker} ورسوم الأجزاء نفسها بالفعل. يمكنك إرساله مرة أخرى.",
+    "screen.submitFailureMessage.contractPublishBlockLimitPartsUsedNativeFee": "لم يتبق في الكتلة متسع لهذا العقد، لذلك لم يتم تشغيله. أُنفقت رسوم الشبكة ورسوم العقد التي دفعتها بعملة {coinTicker} ورسوم الأجزاء نفسها بالفعل. استُخدمت أجزاؤه بالفعل. للنشر مرة أخرى، غيّر الرمز أو استخدم عنوانًا آخر.",
     "screen.submitFailureMessage.waitBeforeTryingAgain": "; انتظر قبل المحاولة مجددا.",
 };
 

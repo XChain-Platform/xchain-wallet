@@ -441,14 +441,15 @@ function ProtocolFee({ protocol, fiat }) {
             />
             {showUnverifiedHint ? (
                 <p className={styles.hint} data-fees-unverified-hint="">
-                    {t('flows.protocolFee.unverifiedNotice')}
+                    {t(protocol.quote?.multipartFee === true
+                        ? 'flows.protocolFee.unverifiedNoticeInParts' : 'flows.protocolFee.unverifiedNotice')}
                 </p>
             ) : null}
             {protocol.showSwitch ? (
                 <Switch
                     className={styles.protocolSwitch}
                     label={t('flows.protocolFee.toggleLabel', { ticker })}
-                    help={t('flows.protocolFee.toggleHelp', { ticker })}
+                    help={t(protocol.mandatory ? 'flows.protocolFee.onlyWay' : 'flows.protocolFee.toggleHelp', { ticker })}
                     description={converted || undefined}
                     checked={protocol.checked}
                     disabled={protocol.mandatory || nativeFeeProps?.disabled === true}

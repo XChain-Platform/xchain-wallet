@@ -35,6 +35,7 @@ const messages = {
     'flows.protocolFee.paidInPlural': 'يتم دفع رسوم البروتوكول بالـ {ticker}',
     'flows.protocolFee.onlyWay': '{ticker} هي الطريقة الوحيدة لدفع رسوم البروتوكول على هذه الشبكة.',
     'flows.protocolFee.unverifiedNotice': 'المبلغ دقيق، لكن الشبكة لا تتحقق من إجراءات العقد مقدمًا، لذلك لا يمكنها إخبارك مسبقًا ما إذا كان هذا الإجراء سيُقبل. وإذا رُفض، فستظل الرسوم منفقة.',
+    'flows.protocolFee.unverifiedNoticeInParts': 'لا تتحقق الشبكة من إجراءات العقد مقدمًا، لذلك لا يمكنها إخبارك مسبقًا ما إذا كان هذا الإجراء سيُقبل. وإذا رُفض، فستظل الرسوم منفقة.',
     'flows.protocolFee.toggleLabel': 'دفع رسوم البروتوكول في {ticker}',
     'flows.protocolFee.toggleHelp': 'يختار الرصيد الذي يدفع رسوم البروتوكول لهذا الإجراء: {ticker}، المرسل في هذه المعاملة، أو رصيد XCHAIN الخاص بك.',
     'flows.feesCard.calculating': 'جارٍ الحساب',

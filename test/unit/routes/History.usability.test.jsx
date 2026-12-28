@@ -24,11 +24,11 @@ function provider(messaging, child, shell = 'web') {
     );
 }
 
-function blockLimitEntry(action, actionFormat) {
+function blockLimitEntry(action, actionFormat, blockIndex = 100) {
     return normalizeHistoryRow({
         action_index: 12,
         action,
-        block_index: 100,
+        block_index: blockIndex,
         status: 'invalid: BLOCK_LIMIT',
         action_format: actionFormat,
     }, { chainId: CHAIN, address: ADDRESS });
@@ -98,6 +98,29 @@ describe('History usability', () => {
         expect(notice).toHaveTextContent(feeText);
     });
 
+    it.each([
+        ['a multipart publish', 2, 990_000, /Its parts are used up\. To publish again, change the code or use another address\.$/, /send it again/],
+        ['a multipart publish before parts are used up', 2, 981_499, /You can send it again\.$/, /used up/],
+        ['a one-part publish', 0, 990_000, /You can send it again\.$/, /used up/],
+    ])('says how to publish again in both History views: %s', (_name, actionFormat, blockIndex, ending, absent) => {
+        const entry = blockLimitEntry('DEPLOY', actionFormat, blockIndex);
+        const messaging = {
+            getSettings: vi.fn().mockResolvedValue({}),
+            listContacts: vi.fn().mockResolvedValue([]),
+            verifyAction: vi.fn().mockResolvedValue({ status: 'verified', reason: null }),
+        };
+        for (const view of [
+            <ActionDetail entry={entry} walletId="wallet-a" onBack={() => {}} />,
+            <DetailCard entry={entry} walletId="wallet-a" showFiatInHistory={false} fiatCurrency="USD" />,
+        ]) {
+            render(provider(messaging, view));
+            const notice = screen.getByText(/no room left for this contract/).textContent.trim();
+            expect(notice).toMatch(ending);
+            expect(notice).not.toMatch(absent);
+            cleanup();
+        }
+    });
+
     it('uses conservative fee copy for a real call history row without a fee mode', () => {
         render(provider(
             { getSettings: vi.fn().mockResolvedValue({}), listContacts: vi.fn().mockResolvedValue([]) },
@@ -114,6 +137,34 @@ describe('History usability', () => {
             + 'If its contract fee was paid in BTC, LTC or DOGE, that fee is already spent too. '
             + 'You can send it again.',
         );
+    });
+
+    it.each([
+        ['a multipart final part', 'DEPLOY', 2, 'contract', "parts' own fees"],
+        ['a batch call', 'EXECUTE', 0, 'contract call', 'contract fee you paid in LTC'],
+    ])('names the mandatory coin fee for %s in History', (_name, action, actionFormat, subject, feeText) => {
+        const entry = normalizeHistoryRow({
+            action_index: 12,
+            action,
+            block_index: 100,
+            status: 'invalid: BLOCK_LIMIT',
+            action_format: actionFormat,
+            ...(action === 'DEPLOY' ? { fee_payment_mode: 1 } : { parent_batch_action_index: 11 }),
+        }, {
+            chainId: 'litecoin-mainnet',
+            address: 'ltc1qhistorysender0000000000000000000000000',
+        });
+        render(provider(
+            {
+                getSettings: vi.fn().mockResolvedValue({}),
+                listContacts: vi.fn().mockResolvedValue([]),
+                verifyAction: vi.fn().mockResolvedValue({ status: 'verified', reason: null }),
+            },
+            <ActionDetail entry={entry} walletId="wallet-a" onBack={() => {}} />,
+        ));
+        const notice = screen.getByText(new RegExp(`no room left for this ${subject}`));
+        expect(notice).toHaveTextContent('contract fee you paid in LTC');
+        expect(notice).toHaveTextContent(feeText);
     });
 
     it('draws extension explorer actions with bundled logos, never an outside favicon URL', () => {

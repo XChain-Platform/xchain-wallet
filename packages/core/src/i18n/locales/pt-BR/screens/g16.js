@@ -306,6 +306,7 @@ const messages = {
     "screen.submitFailureMessage.contractPublishBlockLimitUnknownFee": "O bloco não tinha espaço para este contrato, então ele não foi executado. Nenhum XCHAIN foi cobrado. A taxa de rede já foi gasta. Se a taxa do contrato foi paga em BTC, LTC ou DOGE, ela também já foi gasta. Você pode enviar novamente.",
     "screen.submitFailureMessage.contractPublishBlockLimitXchainFee": "O bloco não tinha espaço para este contrato, então ele não foi executado. Nenhum XCHAIN foi cobrado. A taxa de rede já foi gasta. Você pode enviar novamente.",
     "screen.submitFailureMessage.contractPublishBlockLimitMultipart": "O bloco não tinha espaço para este contrato, então ele não foi executado. A taxa de rede já foi gasta, e as taxas próprias das partes continuam gastas. Você pode enviar novamente.",
+    "screen.submitFailureMessage.contractPublishBlockLimitPartsUsed": "O bloco não tinha espaço para este contrato, então ele não foi executado. A taxa de rede já foi gasta, e as taxas próprias das partes continuam gastas. As partes já foram usadas. Para publicar de novo, altere o código ou use outro endereço.",
     "screen.submitFailureMessage.networkFeeTooLow": "A rede rejeitou esta transação porque a taxa está baixa demais.",
     "screen.submitFailureMessage.reviewForm": "{message} Revise o formulário e tente novamente.",
     "screen.submitFailureMessage.signedFeeRate": "A segunda transação desta ação pagaria menos que a taxa que você escolheu. Nada foi enviado. Escolha outra taxa ou tente novamente.",
@@ -313,6 +314,8 @@ const messages = {
     "screen.submitFailureMessage.signingCancelled": "A assinatura foi cancelada. Nada foi assinado. Revise os detalhes e tente novamente quando estiver pronto.",
     "screen.submitFailureMessage.unreadableNestedVersion": "Uma etapa {action} deste lote não tem uma versão legível. Verifique o valor VERSION nos parâmetros dessa etapa.",
     "screen.submitFailureMessage.validatorBitcoinOnly": "O staking de validador funciona apenas no Bitcoin. Envie-o de um endereço Bitcoin.",
+    "screen.submitFailureMessage.contractPublishBlockLimitMultipartNativeFee": "O bloco não tinha espaço para este contrato, então ele não foi executado. A taxa de rede, a taxa de contrato paga em {coinTicker} e as taxas próprias das partes já foram gastas. Você pode enviar novamente.",
+    "screen.submitFailureMessage.contractPublishBlockLimitPartsUsedNativeFee": "O bloco não tinha espaço para este contrato, então ele não foi executado. A taxa de rede, a taxa de contrato paga em {coinTicker} e as taxas próprias das partes já foram gastas. As partes já foram usadas. Para publicar de novo, altere o código ou use outro endereço.",
     "screen.submitFailureMessage.waitBeforeTryingAgain": "; aguarde antes de tentar novamente.",
 };
 

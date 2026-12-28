@@ -306,6 +306,7 @@ const messages = {
     'screen.submitFailureMessage.contractPublishBlockLimitUnknownFee': 'ブロックにこのコントラクトの空きがなかったため、実行されませんでした。XCHAINは請求されていません。ネットワーク手数料はすでに消費されています。コントラクト手数料がBTC、LTC、DOGEのいずれかで支払われていた場合、その手数料もすでに消費されています。もう一度送信できます。',
     'screen.submitFailureMessage.contractPublishBlockLimitXchainFee': 'ブロックにこのコントラクトの空きがなかったため、実行されませんでした。XCHAINは請求されていません。ネットワーク手数料はすでに消費されています。もう一度送信できます。',
     'screen.submitFailureMessage.contractPublishBlockLimitMultipart': 'ブロックにこのコントラクトの空きがなかったため、実行されませんでした。ネットワーク手数料はすでに消費され、各パート固有の手数料も使用済みのままです。もう一度送信できます。',
+    'screen.submitFailureMessage.contractPublishBlockLimitPartsUsed': 'ブロックにこのコントラクトの空きがなかったため、実行されませんでした。ネットワーク手数料はすでに消費され、各パート固有の手数料も使用済みのままです。パートは使用済みです。もう一度公開するには、コードを変更するか別のアドレスを使用してください。',
     'screen.submitFailureMessage.networkFeeTooLow': 'ネットワーク手数料が低すぎるため、ネットワークがこのトランザクションを拒否しました。',
     'screen.submitFailureMessage.reviewForm': '{message} フォームを確認して、もう一度お試しください。',
     'screen.submitFailureMessage.signedFeeRate': 'この操作の2件目のトランザクションの手数料率が、選択したレートを下回ります。何も送信されていません。別の手数料率を選ぶか、もう一度お試しください。',
@@ -313,6 +314,8 @@ const messages = {
     'screen.submitFailureMessage.signingCancelled': '署名がキャンセルされました。何も署名されていません。詳細を確認し、準備ができたらもう一度お試しください。',
     'screen.submitFailureMessage.unreadableNestedVersion': 'このバッチ内の{action}ステップには読取り可能なバージョンがありません。そのステップのパラメーターにあるVERSIONの値を確認してください。',
     'screen.submitFailureMessage.validatorBitcoinOnly': '検証者ステーキングはBitcoinでのみ使用できます。Bitcoinアドレスから送信してください。',
+    'screen.submitFailureMessage.contractPublishBlockLimitMultipartNativeFee': 'ブロックにこのコントラクトの空きがなかったため、実行されませんでした。ネットワーク手数料、{coinTicker}で支払ったコントラクト手数料、各パート固有の手数料はすでに消費されています。もう一度送信できます。',
+    'screen.submitFailureMessage.contractPublishBlockLimitPartsUsedNativeFee': 'ブロックにこのコントラクトの空きがなかったため、実行されませんでした。ネットワーク手数料、{coinTicker}で支払ったコントラクト手数料、各パート固有の手数料はすでに消費されています。パートは使用済みです。もう一度公開するには、コードを変更するか別のアドレスを使用してください。',
     'screen.submitFailureMessage.waitBeforeTryingAgain': '。しばらく待ってからもう一度お試しください。',
 };
 

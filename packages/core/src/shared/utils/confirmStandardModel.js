@@ -497,6 +497,7 @@ export function confirmHeadline({ variant = 'action', actionName = '', decoded =
  * @property {string} value          the text, also the full-value title when it is cut short
  * @property {boolean} [address]     the value is an address (cut in the middle, not at the end)
  * @property {import('react').ReactNode} [node]   drawn in place of the text; value stays the title
+ * @property {boolean} [wrap]        shown whole over several lines instead of cut short
  * @property {string[]} [chips]      drawn as lock chips across the card's width (a token's locks)
  * @property {string} [testId]
  * @property {string} [assetTick]    draws this asset's token or coin icon beside the label
@@ -696,6 +697,7 @@ export function withNetworkFact({ facts = [], chainName = '' } = {}) {
  * @property {string} ticker
  * @property {string|null} [fiat]
  * @property {string} [display]           the fee-line value when it says more than the amount (a donation's recipient)
+ * @property {boolean} [wrap]             the row is shown whole over several lines
  * @property {boolean} [notRefunded]      a native-coin protocol fee: an output that stays paid if the action is rejected
  */
 
@@ -724,6 +726,7 @@ export function feeFacts(fees) {
                 label: String(fee.label || ''),
                 value: fee.notRefunded ? t('confirmStandard.notRefunded', { value: priced }) : priced,
                 testId: `confirm-fee-${fee.key}`,
+                ...(fee.wrap ? { wrap: true } : {}),
             };
         });
 }

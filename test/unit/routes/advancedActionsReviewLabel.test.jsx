@@ -32,7 +32,7 @@ const FROM = {
 
 afterEach(() => { cleanup(); resetWalletModes(); });
 
-function watcherMessaging() {
+function watcherMessaging(overrides = {}) {
     // The wallet's mode is read from the wallet list, not from settings.
     publishWalletModes({ wallets: [{ id: 'w', walletMode: 'watcher' }], activeWalletId: 'w' });
     const target = {
@@ -44,6 +44,7 @@ function watcherMessaging() {
         listActions: vi.fn().mockResolvedValue(['EXECUTE', 'XBRIDGE']),
         getActionFormats: vi.fn().mockResolvedValue({ 0: 'VERSION' }),
         getActionFields: vi.fn().mockResolvedValue([]),
+        ...overrides,
     };
     return new Proxy(target, {
         get: (t, prop) => (prop in t ? t[prop] : () => Promise.resolve({ rows: [] })),
@@ -51,9 +52,9 @@ function watcherMessaging() {
     });
 }
 
-async function openReview(actionCode) {
+async function openReview(actionCode, overrides) {
     render(
-        <MessagingProvider shell="web" messaging={watcherMessaging()}>
+        <MessagingProvider shell="web" messaging={watcherMessaging(overrides)}>
             <AdvancedActionsForm walletId="w" onBack={() => {}} />
         </MessagingProvider>,
     );
@@ -77,6 +78,20 @@ describe('AdvancedActionsForm review stage wording', () => {
         expect(screen.queryByText(/Estimate unavailable/)).not.toBeInTheDocument();
         expect(screen.getByText('Another phone signs for this wallet: this prepares the transaction for it. Sign it there, then bring the signed transaction to a wallet that can broadcast it.')).toBeInTheDocument();
         expect(screen.queryByText(/Review EXECUTE|: EXECUTE/)).not.toBeInTheDocument();
+    });
+
+    it('gives the network\'s final reason in the contract words, without a not-checked note', async () => {
+        await openReview('EXECUTE', {
+            buildActionPsbtRequest: vi.fn().mockRejectedValue(Object.assign(
+                new Error('native-coin fee pre-flight failed (invalid): invalid: contract (not active)'),
+                { name: 'NativeFeeForfeitError' },
+            )),
+        });
+        expect(await screen.findByText(/^Not checked with the network/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+        expect(await screen.findByTestId('confirm-error')).toHaveTextContent('its publish didn\'t complete');
+        expect(screen.queryByText(/^Not checked with the network/)).not.toBeInTheDocument();
     });
 
     it('titles a watcher-mode XBRIDGE review as a bridge transfer', async () => {

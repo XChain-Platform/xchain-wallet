@@ -313,6 +313,7 @@ const messages = {
     "screen.submitFailureMessage.contractPublishBlockLimitUnknownFee": "区块没有空间容纳此合约，因此合约未执行。未收取 XCHAIN。网络费用已花费。如果合约费用以 BTC、LTC 或 DOGE 支付，该费用也已花费。你可以再次发送。",
     "screen.submitFailureMessage.contractPublishBlockLimitXchainFee": "区块没有空间容纳此合约，因此合约未执行。未收取 XCHAIN。网络费用已花费。你可以再次发送。",
     "screen.submitFailureMessage.contractPublishBlockLimitMultipart": "区块没有空间容纳此合约，因此合约未执行。网络费用已花费，各部分自身的费用也仍已花费。你可以再次发送。",
+    "screen.submitFailureMessage.contractPublishBlockLimitPartsUsed": "区块没有空间容纳此合约，因此合约未执行。网络费用已花费，各部分自身的费用也仍已花费。各部分已被使用。要再次发布，请更改代码或使用其他地址。",
     "screen.submitFailureMessage.networkFeeTooLow": "网络拒绝了此交易，因为网络费用过低。",
     "screen.submitFailureMessage.reviewForm": "{message}请检查表单后重试。",
     "screen.submitFailureMessage.signedFeeRate": "此操作的第二笔交易支付的费率低于您选择的费率。未发送任何内容。请选择其他费率或重试。",
@@ -320,6 +321,8 @@ const messages = {
     "screen.submitFailureMessage.signingCancelled": "签名已取消。没有任何内容被签名。请检查详情，准备好后重试。",
     "screen.submitFailureMessage.unreadableNestedVersion": "此批处理中的一个 {action} 步骤没有可读取的版本。请检查该步骤参数中的 VERSION 值。",
     "screen.submitFailureMessage.validatorBitcoinOnly": "验证者质押仅适用于 Bitcoin。请从 Bitcoin 地址发送。",
+    "screen.submitFailureMessage.contractPublishBlockLimitMultipartNativeFee": "区块没有空间容纳此合约，因此合约未执行。网络费用、以 {coinTicker} 支付的合约费用以及各部分自身的费用均已花费。你可以再次发送。",
+    "screen.submitFailureMessage.contractPublishBlockLimitPartsUsedNativeFee": "区块没有空间容纳此合约，因此合约未执行。网络费用、以 {coinTicker} 支付的合约费用以及各部分自身的费用均已花费。各部分已被使用。要再次发布，请更改代码或使用其他地址。",
     "screen.submitFailureMessage.waitBeforeTryingAgain": "; 请稍候再试.",
 };
 

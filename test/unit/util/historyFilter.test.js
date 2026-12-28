@@ -151,6 +151,9 @@ describe('shared/utils/historyFilter', () => {
             'invalid',
             'invalid: TICK (length)',
             '  InVaLiD: TICK (length)  ',
+            'failed',
+            'out_of_resource',
+            'reverted',
         ])('returns failed when raw.status is %s', (status) => {
             expect(classifyEntryStatus(entry({ blockIndex: 100, raw: { status } }))).toBe('failed');
         });

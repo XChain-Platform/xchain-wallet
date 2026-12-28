@@ -126,6 +126,18 @@ export const CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS = WALLET_SIGNED_POLICY_ACTIVA
 export const CONTRACT_CALL_GAS_LIMIT = 250_000;
 export const LEGACY_CONTRACT_CALL_GAS_LIMIT = 1_000_000;
 
+/** From these heights an accepted final part of a multipart publish uses up its
+ * parts whatever its result, so a second final part cannot create the contract. */
+export const DEPLOY_CHUNK_GROUP_ACTIVATION_HEIGHTS = Object.freeze({
+    'bitcoin-mainnet': 981_500,
+    'litecoin-mainnet': 3_235_500,
+    'dogecoin-mainnet': 6_512_500,
+    'bitcoin-testnet': 166_300,
+    'litecoin-testnet': 5_162_100,
+    'dogecoin-testnet': 68_166_900,
+    regtest: 0,
+});
+
 export const CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS = Object.freeze({
     'bitcoin-mainnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['bitcoin-mainnet'],
     'litecoin-mainnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['litecoin-mainnet'],

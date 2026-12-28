@@ -1277,6 +1277,14 @@ export function planDeploy(req) {
     return /** @type {any} */ (sendMessage('deploy.plan', req));
 }
 
+/**
+ * Has this address already used up the parts of this source? (read-only)
+ * @param {{ walletId: string, chainId: string, source: string, codeHash: string, savedId?: string }} req
+ */
+export function checkDeployParts(req) {
+    return /** @type {any} */ (sendMessage('deploy.checkParts', req));
+}
+
 /** PC-38: run or resume a chunked deploy (N+1 sequential signed legs). */
 export function deployChunked(opts) {
     return /** @type {any} */ (sendMessage('action.deployChunked', opts));

@@ -77,6 +77,9 @@ import {
 import { resolveFeeUnit, settingsCustomToDisplayRate } from '@xchain-wallet/core/flows/feeEstimate.js';
 import { exactNetworkFeeSats } from '@xchain-wallet/core/flows/psbtNetworkFee.js';
 import { isBareNativePayment } from '@xchain-wallet/core/flows/nativePayment.js';
+import {
+    contractActionKind, feeQuoteIsBusy, feeQuoteIsDefiniteRefusal, retryFeeQuoteAfterBusy, SDK_QUOTE_CALLS,
+} from '@xchain-wallet/core/flows/feeQuoteRetry.js';
 import { NativeFeeForfeitError } from '../../sdk/nativeFeePreflight.js';
 import { isXChainDataOutput } from '@xchain-wallet/core/flows/psbtCarrierOutput.js';
 import { actionWarningIds, withoutCoveredWarnings } from '@xchain-wallet/core/flows/actionWarnings.js';
@@ -722,8 +725,10 @@ export function SignApproval({ id, kind, payload, onReject }) {
     const preflightActionString = bareWebsitePayment || websitePaymentError
         ? null
         : candidatePreflightActionString;
+    const nativeProtocolFeeMandatory = isNativeFeeMandatory(chainId);
+    const websiteContractAction = contractActionOfString(preflightActionString);
     const needsNativeProtocolFee = kind === 'signAction'
-        && isNativeFeeMandatory(chainId)
+        && (nativeProtocolFeeMandatory || websiteContractAction)
         && Boolean(preflightActionString)
         && !bareWebsitePayment;
     const [nativeFeeQuoteState, setNativeFeeQuoteState] = useState(
@@ -737,19 +742,25 @@ export function SignApproval({ id, kind, payload, onReject }) {
             setNativeFeeQuoteState({ status: 'idle', sats: null });
             return undefined;
         }
+        // Without a verdict or a price, only a fee that must be paid in coin holds Approve.
+        const noVerdict = { status: nativeProtocolFeeMandatory ? 'error' : 'ready', sats: null };
         if (!preflightSourceAddress) {
-            setNativeFeeQuoteState({ status: 'error', sats: null });
+            setNativeFeeQuoteState(noVerdict);
             return undefined;
         }
         let cancelled = false;
+        const quoteController = new AbortController();
         setNativeFeeQuoteState({ status: 'loading', sats: null });
-        requoteNativeFee({
-            chainId,
-            actionString: preflightActionString,
-            source: preflightSourceAddress,
-        }).then((quote) => {
+        const requestQuote = () => requoteNativeFee({
+            chainId, actionString: preflightActionString, source: preflightSourceAddress,
+        });
+        const quotePromise = websiteContractAction
+            ? retryFeeQuoteAfterBusy(requestQuote, { signal: quoteController.signal, maxAttempts: SDK_QUOTE_CALLS })
+            : requestQuote();
+        quotePromise.then((quote) => {
             if (cancelled) return;
-            if (nativeFeeQuoteIsDefiniteRefusal(quote)) {
+            const busy = nativeProtocolFeeMandatory && websiteContractAction && feeQuoteIsBusy(quote);
+            if (busy || feeQuoteIsDefiniteRefusal(quote, { payFeeInNativeCoin: nativeProtocolFeeMandatory })) {
                 const reason = quote.supported === false || quote.denied === true
                     ? 'unsupported'
                     : 'invalid';
@@ -759,20 +770,21 @@ export function SignApproval({ id, kind, payload, onReject }) {
                     sats: null,
                     message: submitFailureMessage(refusal, {
                         coinTicker: nativeTicker,
-                        mandatory: true,
+                        mandatory: nativeProtocolFeeMandatory,
                         chainId,
+                        action: websiteContractAction,
                     }),
                 });
                 return;
             }
-            if (quote?.valid === false) {
-                setNativeFeeQuoteState({ status: 'error', sats: null });
+            if (!nativeProtocolFeeMandatory || quote?.valid === false) {
+                setNativeFeeQuoteState(noVerdict);
                 return;
             }
             const quoted = exactBaseUnits(quote?.requiredFeeSatsExact ?? quote?.requiredFeeSats);
             const dust = exactBaseUnits(quote?.dustThresholdSats);
             if (quoted === null) {
-                setNativeFeeQuoteState({ status: 'error', sats: null });
+                setNativeFeeQuoteState(noVerdict);
                 return;
             }
             setNativeFeeQuoteState({
@@ -780,10 +792,10 @@ export function SignApproval({ id, kind, payload, onReject }) {
                 sats: dust !== null && quoted > 0n && dust > quoted ? dust : quoted,
             });
         }).catch(() => {
-            if (!cancelled) setNativeFeeQuoteState({ status: 'error', sats: null });
+            if (!cancelled) setNativeFeeQuoteState(noVerdict);
         });
-        return () => { cancelled = true; };
-    }, [chainId, needsNativeProtocolFee, preflightActionString, preflightSourceAddress, nativeFeeRetry]);
+        return () => { cancelled = true; quoteController.abort(); };
+    }, [chainId, nativeProtocolFeeMandatory, needsNativeProtocolFee, preflightActionString, preflightSourceAddress, nativeFeeRetry, websiteContractAction]);
 
     // Run pre-flight for either a dApp action request or the readable action
     // decoded from a dApp PSBT. The latter now matches the in-wallet PSBT path.
@@ -1919,16 +1931,9 @@ function exactBaseUnits(value) {
     return /^\d+$/.test(raw) ? BigInt(raw) : null;
 }
 
-const TEMPORARY_FEE_QUOTE = /no current oracle price|missing or stale|price snapshot[^.]*stale|stale oracle price/i;
-
-function nativeFeeQuoteIsDefiniteRefusal(quote) {
-    if (!quote) return false;
-    if (quote.supported === false || quote.denied === true) return true;
-    if (quote.valid !== false) return false;
-    if (/^(?:invalid:\s*)?ORACLE_ADDRESS\b/i.test(String(quote.error || quote.status || ''))) return true;
-    if (quote.guardInert === true || quote.busy === true
-        || quote.retryable === true || quote.noVerdict === true) return false;
-    return !TEMPORARY_FEE_QUOTE.test(String(quote.error || quote.status || ''));
+function contractActionOfString(actionString) {
+    const [action, , ...command] = String(actionString || '').split('|');
+    return contractActionKind({ action, params: { COMMAND: command.join('|') } });
 }
 
 function coSignUnreadableText() {
