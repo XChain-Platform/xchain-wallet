@@ -76,14 +76,13 @@ test('popup keeps onboarding actions and bottom navigation labels visible', asyn
         await expect(accept).toBeEnabled();
         await accept.click();
 
-        const getStarted = page.getByRole('button', { name: 'Get started' });
-        for (let step = 0; step < 10 && !(await getStarted.isVisible()); step += 1) {
+        const tryDemo = page.getByRole('button', { name: 'Try Demo' });
+        for (let step = 0; step < 10 && !(await tryDemo.isVisible()); step += 1) {
             await page.getByRole('button', { name: 'Next' }).click();
+            await page.waitForTimeout(600);
         }
-        await expectFullyInsideViewport(getStarted, 'Get started');
-        await getStarted.click();
-
-        await page.getByRole('button', { name: 'Try Demo' }).click();
+        await expectFullyInsideViewport(tryDemo, 'Try Demo');
+        await tryDemo.click();
         const bottomNavigation = page.getByRole('navigation', { name: 'Bottom navigation' });
         await expect(bottomNavigation).toBeVisible({ timeout: 120_000 });
 

@@ -159,7 +159,7 @@ export async function historyRowFor(address, txid) {
 }
 
 /** This chain's decoder container on the regtest host, named the way the stack names it. */
-export const DECODER_CONTAINER = `xchain-node-${REGTEST_CHAIN_ID}-xchain-decoder`;
+export const DECODER_CONTAINER = `${process.env.XC_REGTEST_STACK_PREFIX || 'xchain-node'}-${REGTEST_CHAIN_ID}-xchain-decoder`;
 
 /**
  * Freezes or thaws this chain's DECODER container (`docker pause` /

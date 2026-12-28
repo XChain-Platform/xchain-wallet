@@ -77,6 +77,7 @@ import {
 import {
     REGTEST_ADDRESS_RE,
     REGTEST_CHAIN_LABEL,
+    approveConfirm,
     expectConfirmModal,
     fundAddress,
     readReceiveAddress,
@@ -84,6 +85,7 @@ import {
     switchToRegtest,
     waitForConfirmedUtxo,
 } from '../../fixtures/regtest.js';
+import { readShownTxid } from '../../fixtures/pendingHistory.js';
 import { kdfStepTimeout } from '../../timeout-budget.js';
 // Imported rather than retyped: the slot's key is the one string this spec and
 // the background must agree on, and a copy of it here would go stale silently
@@ -284,12 +286,12 @@ test.describe('a stored-passphrase wallet survives an MV3 worker eviction (§15.
                     + 'no signer for this wallet\'s own address, which is what re-pooling WITHOUT '
                     + 'the stored passphrase looks like on screen')
                     .toBeEnabled({ timeout: 120_000 });
-                await reopened.getByTestId('confirm-approve').click();
+                await approveConfirm(reopened, 'a self-send after a worker eviction');
 
                 await expect(reopened.getByRole('heading', { name: 'Broadcast pending' }),
                     'the wallet approved a payment that never reached the node')
                     .toBeVisible({ timeout: 180_000 });
-                const txid = (await reopened.getByRole('main').innerText()).match(/[0-9a-f]{64}/)?.[0];
+                const txid = await readShownTxid(reopened.getByRole('main'));
                 expect(txid, 'the success screen showed no transaction id').toBeTruthy();
 
                 // The wallet reporting on itself is not enough: a transaction

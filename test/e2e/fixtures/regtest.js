@@ -1652,6 +1652,9 @@ export async function selectVenueSendAsset(page, tick = REGTEST_TICKER) {
         + 'one address per chain from creation, so this usually means the venue chain is not the one '
         + 'the wallet was created against')
         .toBeVisible({ timeout: 30_000 });
+    // On a narrow screen the open filter panel floats over the results, so close it.
+    const filter = page.getByRole('button', { name: 'Filter coins and tokens', exact: true });
+    if (await filter.getAttribute('aria-expanded') === 'true') await filter.click();
     await row.getByRole('button', { name: /^Select / }).first().click();
 
     // Assert the selection took. The picker closes on click either way, so an
