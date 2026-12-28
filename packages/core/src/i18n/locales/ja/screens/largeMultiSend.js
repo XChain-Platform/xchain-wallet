@@ -99,6 +99,7 @@ const messages = {
     'screen.LargeMultiSend.transaction.prepare': 'コインを準備',
     'screen.LargeMultiSend.transaction.sendGroup': 'グループ{group}に送信',
     'screen.LargeMultiSend.transaction.sendPeople': '{people, plural, one {1人に送信} other {#人に送信}}',
+    'screen.LargeMultiSend.transactionState.maySent': '送信済みの可能性',
     'screen.LargeMultiSend.transactionState.notSent': '未送信',
     'screen.LargeMultiSend.transactionState.refused': '拒否',
     'screen.LargeMultiSend.uploadIntro': '2列ファイルで使用するトークンを選び、CSVを選択するかドロップしてください。',

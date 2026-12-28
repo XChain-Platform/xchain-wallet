@@ -71,6 +71,46 @@ function normalizeOutpoint(outpoint) {
     return { txid, vout, address };
 }
 
+/**
+ * Report whether a stored job still holds every batch its approved plan has.
+ *
+ * @param {object} job
+ * @returns {boolean}
+ */
+export function hasIntactBatches(job) {
+    const batches = job?.batches;
+    if (!Array.isArray(batches) || batches.length === 0) return false;
+    const planned = job.approvedPlan?.batches;
+    if (Array.isArray(planned) && planned.length !== batches.length) return false;
+    const readable = batches.every((batch) => Number.isInteger(batch?.index) && batch.index >= 0
+        && typeof batch.actionString === 'string' && batch.actionString.length > 0
+        && LARGE_MULTI_SEND_BATCH_STATES.includes(batch.state));
+    return readable && new Set(batches.map((batch) => batch.index)).size === batches.length;
+}
+
+/**
+ * Report whether the indexer answered for a confirmed batch. Older versions
+ * stored a mined batch as confirmed before they asked.
+ *
+ * @param {object} batch
+ * @returns {boolean}
+ */
+export function hasIndexerVerdict(batch) {
+    return batch?.state === 'confirmed'
+        && Number.isSafeInteger(batch.indexerCarrierBlock) && batch.indexerCarrierBlock >= 0;
+}
+
+/**
+ * Report whether a stored job holds the fee rate its owner chose.
+ *
+ * @param {object} job
+ * @returns {boolean}
+ */
+export function hasFeeRate(job) {
+    const feeRate = Number(job?.feeRate);
+    return Number.isFinite(feeRate) && feeRate > 0;
+}
+
 function initialJob(walletId, plan) {
     requireString(plan?.jobId, 'plan.jobId');
     if (!Array.isArray(plan.batches) || plan.batches.length === 0) {
@@ -167,8 +207,9 @@ export class LargeMultiSendJobStore {
         this.now = now;
     }
 
-    async create(plan) {
-        const job = initialJob(this.walletId, plan);
+    // Write the plan and the choices made with it as one record.
+    async create(plan, choices = {}) {
+        const job = { ...initialJob(this.walletId, plan), ...clone(choices) };
         const id = storageKey(this.walletId, job.jobId);
         const existing = await this.collection.get(id);
         if (existing) {
@@ -224,17 +265,33 @@ export class LargeMultiSendJobStore {
         return clone(result);
     }
 
-    async setFundingOutpoint(jobId, batchIndex, fundingOutpoint) {
+    setFundingOutpoint(jobId, batchIndex, fundingOutpoint) {
+        return this.updateJob(jobId, (job) => {
+            const position = findBatch(job, batchIndex);
+            const batches = [...job.batches];
+            batches[position] = { ...batches[position], fundingOutpoint: normalizeOutpoint(fundingOutpoint) };
+            return { ...job, batches };
+        });
+    }
+
+    // Keep a rate that is already stored: it is the one the job runs at.
+    async setFeeRate(jobId, feeRate) {
+        if (!hasFeeRate({ feeRate })) {
+            throw new TypeError('largeMultiSend job store: feeRate must be positive');
+        }
+        return this.updateJob(jobId, (job) => (
+            hasFeeRate(job) ? job : { ...job, feeRate: Number(feeRate) }
+        ));
+    }
+
+    async updateJob(jobId, change) {
         requireString(jobId, 'jobId');
         const id = storageKey(this.walletId, jobId);
         let result = null;
         const update = (record) => {
             const job = jobFromRecord(record, this.walletId, jobId);
             if (!job) return null;
-            const position = findBatch(job, batchIndex);
-            const batches = [...job.batches];
-            batches[position] = { ...batches[position], fundingOutpoint: normalizeOutpoint(fundingOutpoint) };
-            result = { ...job, batches };
+            result = change(job);
             return { ...record, params: { ...record.params, [LARGE_MULTI_SEND_JOB_KIND]: result } };
         };
         if (typeof this.collection.update === 'function') {

@@ -107,8 +107,9 @@ describe('jobProgressView', () => {
             batchNumber: 2,
             batchCount: 3,
             hasGroupNumbers: true,
-            people: null,
+            payments: null,
             done: false,
+            onlyChecks: false,
             stopped: null,
             transactions: [{
                 key: 'send:1:pending',
@@ -237,6 +238,7 @@ describe('jobProgressView', () => {
                     state: 'confirmed',
                     fundingTxid: 'funding-a',
                     rowCount: 200,
+                    peopleCount: 200,
                     mined: true,
                     txids: ['send-a-1', 'send-a-2'],
                 },
@@ -245,13 +247,14 @@ describe('jobProgressView', () => {
                     state: 'planned',
                     fundingTxid: 'funding-b',
                     rowCount: 1,
+                    peopleCount: 1,
                     mined: false,
                     txids: [],
                 },
             ],
         }));
 
-        expect(view.people).toBe(201);
+        expect(view.payments).toBe(201);
         expect(view.transactions).toEqual([
             expect.objectContaining({ kind: 'prepare', txid: 'funding-a', state: 'confirmed', transactionNumber: 1, transactionCount: 2 }),
             expect.objectContaining({ kind: 'send', batchNumber: 1, people: 200, txid: 'send-a-1', state: 'confirmed', transactionNumber: 1, transactionCount: 2 }),
@@ -278,7 +281,7 @@ describe('jobProgressView', () => {
             .toMatchObject({ state: 'sent' });
     });
 
-    it('marks signed funding and send transactions as not sent yet', () => {
+    it('marks signed funding and send transactions as maybe sent', () => {
         const view = jobProgressView(status({
             batches: [{
                 index: 0,
@@ -290,9 +293,47 @@ describe('jobProgressView', () => {
         }));
 
         expect(view.transactions).toEqual([
-            expect.objectContaining({ kind: 'prepare', txid: 'funding', state: 'notSent' }),
-            expect.objectContaining({ kind: 'send', txid: 'send', state: 'notSent' }),
+            expect.objectContaining({ kind: 'prepare', txid: 'funding', state: 'maySent' }),
+            expect.objectContaining({ kind: 'send', txid: 'send', state: 'maySent' }),
         ]);
+    });
+
+    it('never names a row count as people and says not sent only for a row with no transaction', () => {
+        const states = ['planned', 'signed', 'broadcast', 'confirmed', 'stopped', 'failed', 'needs-attention'];
+        for (const state of states) {
+            for (const txids of [[], ['send'], ['commit', 'reveal']]) {
+                const { transactions } = jobProgressView(status({
+                    batches: [{ index: 0, state, rowCount: 3, peopleCount: 2, fundingTxid: 'funding', fundingState: 'signed', txids }],
+                }));
+                for (const entry of transactions) {
+                    if (entry.kind === 'send') expect(entry.people).toBe(2);
+                    expect(entry.state === 'notSent').toBe(entry.txid === null);
+                }
+            }
+        }
+        expect(jobProgressView(status({ batches: [{ index: 0, state: 'planned', rowCount: 3, txids: [] }] })))
+            .toMatchObject({ payments: 3, transactions: [{ people: null }] });
+    });
+
+    it('only checks a running job whose batches are all in a block', () => {
+        const done = { index: 0, state: 'confirmed', mined: true, txids: ['send-a'] };
+        const next = { index: 1, state: 'confirmed', mined: true, txids: ['send-b'] };
+        const only = (second, extra = {}) => jobProgressView(status({
+            batchCount: 2, batches: [done, { ...next, ...second }], ...extra,
+        })).onlyChecks;
+
+        expect(only({})).toBe(true);
+        expect(only({ state: 'broadcast' })).toBe(true);
+        expect(only({ state: 'broadcast', mined: false })).toBe(false);
+        expect(only({ state: 'signed', mined: false })).toBe(false);
+        expect(only({ state: 'planned', mined: false, txids: [] })).toBe(false);
+        // The first of two transactions is in a block and the second is not built yet.
+        expect(only({ state: 'awaiting-reveal', mined: false, commitConfirmed: true })).toBe(false);
+        expect(only({}, { batchCount: 3 })).toBe(false);
+        for (const state of ['complete', 'stopped', 'failed', 'needs-attention']) {
+            expect(only({}, { state })).toBe(false);
+        }
+        expect(jobProgressView(status({ batchCount: 0, batches: [] })).onlyChecks).toBe(false);
     });
 
     it('lets an explicit current unmined state override an older confirmed state', () => {
@@ -311,7 +352,7 @@ describe('jobProgressView', () => {
             batches: [{ index: 0, state: 'failed', txids: ['commit', 'reveal'] }],
         }));
 
-        expect(failed.people).toBeNull();
+        expect(failed.payments).toBeNull();
         expect(failed.transactions).toEqual([
             expect.objectContaining({ txid: 'commit', state: 'sent' }),
             expect.objectContaining({ txid: 'reveal', state: 'refused' }),

@@ -100,6 +100,7 @@ const messages = {
     'screen.LargeMultiSend.transaction.prepare': 'Preparar monedas',
     'screen.LargeMultiSend.transaction.sendGroup': 'Enviar al grupo {group}',
     'screen.LargeMultiSend.transaction.sendPeople': '{people, plural, one {Enviar a 1 persona} other {Enviar a # personas}}',
+    'screen.LargeMultiSend.transactionState.maySent': 'Quizá enviada',
     'screen.LargeMultiSend.transactionState.notSent': 'Aún no enviada',
     'screen.LargeMultiSend.transactionState.refused': 'Rechazada',
     'screen.LargeMultiSend.uploadIntro': 'Elige el token que usa un archivo de dos columnas y, después, selecciona o suelta el archivo CSV.',

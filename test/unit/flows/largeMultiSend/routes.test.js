@@ -256,6 +256,7 @@ describe('large multi-send host routes', () => {
                 fundingState: 'broadcast',
                 commitConfirmed: false,
                 rowCount: 2,
+                peopleCount: 2,
                 mined: true,
                 txids: ['txid-action-psbt-0'],
             }],
@@ -298,6 +299,7 @@ describe('large multi-send host routes', () => {
                     fundingState: 'broadcast',
                     commitConfirmed: false,
                     rowCount: 2,
+                    peopleCount: 2,
                     mined: true,
                     txids: ['txid-action-psbt-0'],
                 }],
@@ -347,6 +349,7 @@ describe('large multi-send host routes', () => {
                         fundingState: 'broadcast',
                         commitConfirmed: false,
                         rowCount: 2,
+                        peopleCount: 2,
                         mined: false,
                         txids: [],
                     }],
@@ -387,6 +390,7 @@ describe('large multi-send host routes', () => {
                 fundingState: 'broadcast',
                 commitConfirmed: true,
                 rowCount: 2,
+                peopleCount: 2,
                 mined: false,
                 txids: ['txid-action-psbt-0'],
             }],
@@ -415,6 +419,7 @@ describe('large multi-send host routes', () => {
         const first = record.params[kind].batches[0];
         delete first.indexerCarrierBlock;
         first.state = 'broadcast';
+        record.params[kind].approvedPlan.batches.push({ ...record.params[kind].approvedPlan.batches[0], index: 1 });
         record.params[kind].batches.push({
             ...structuredClone(first),
             index: 1,
@@ -460,6 +465,8 @@ describe('large multi-send host routes', () => {
                 txids: [],
             },
         );
+        const { batches: approved } = record.params[kind].approvedPlan;
+        approved.push({ ...approved[0], index: 1 }, { ...approved[0], index: 2 });
         await h.vault.pendingTxs.put(record);
 
         await expect(handleLargeMultiSendStatus({ walletId: 'wallet-1', jobId }, h.deps))
@@ -472,6 +479,133 @@ describe('large multi-send host routes', () => {
                     { index: 2, state: 'planned', mined: false },
                 ],
             });
+    });
+
+    async function change(h, edit) {
+        const [record] = await h.vault.pendingTxs.list();
+        const kind = Object.keys(record.params).find((name) => record.params[name]?.batches);
+        edit(record.params[kind]);
+        await h.vault.pendingTxs.put(record);
+        return async () => (await h.vault.pendingTxs.get(record.id)).params[kind];
+    }
+
+    it('stores the fee rate and the source with the job in its first write', async () => {
+        const h = harness();
+        await handleLargeMultiSendStart(request(), h.deps);
+        const [[first]] = h.vault.pendingTxs.put.mock.calls;
+        const job = Object.values(first.params).find((value) => value?.batches);
+        expect(job).toMatchObject({
+            feeRate: 2,
+            executionSource: { address: SOURCE.address },
+            batches: [{ state: 'planned', txids: [] }],
+        });
+    });
+
+    it('asks for a rate when the stored job has none, then goes on with the one given', async () => {
+        const h = harness();
+        h.sdk.encoder.createTx.mockRejectedValueOnce(new Error('encoder is away'));
+        const { feeRate, ...rest } = request();
+        await expect(handleLargeMultiSendStart({ ...rest, feeRate }, h.deps)).rejects.toThrow(/away/);
+        const stored = await change(h, (job) => { delete job.feeRate; });
+        const { jobId } = await stored();
+        const id = { walletId: 'wallet-1', jobId };
+
+        await expect(handleLargeMultiSendStatus(id, h.deps))
+            .resolves.toMatchObject({ state: 'running', needsFeeRate: true });
+        const estimate = await handleLargeMultiSendEstimate({ ...id, feeRate: 3 }, h.deps);
+        expect(estimate).toMatchObject({ jobId });
+        expect(estimate.fee).toBeGreaterThan(0);
+        await expect((async () => handleLargeMultiSendEstimate(id, h.deps))()).rejects.toThrow(/feeRate/);
+        await expect(handleLargeMultiSendResume(id, h.deps)).rejects.toThrow(/feeRate must be positive/);
+        expect(h.broadcasts).toEqual([]);
+        expect((await stored()).feeRate).toBeUndefined();
+
+        await handleLargeMultiSendResume({ ...id, feeRate: 3 }, h.deps);
+        expect((await stored()).feeRate).toBe(3);
+        const status = await handleLargeMultiSendStatus(id, h.deps);
+        expect(status.state).toBe('complete');
+        expect(status).not.toHaveProperty('needsFeeRate');
+        expect(h.broadcasts).toEqual(['signed-funding-psbt', 'signed-action-psbt-0']);
+    });
+
+    it('keeps the stored rate when a resume names another', async () => {
+        const h = harness();
+        const { jobId } = await handleLargeMultiSendStart(request(), h.deps);
+        const stored = await change(h, () => {});
+        await handleLargeMultiSendResume({ walletId: 'wallet-1', jobId, feeRate: 50 }, h.deps);
+        expect((await stored()).feeRate).toBe(2);
+    });
+
+    it.each([
+        ['accepted', ['valid', 'valid'], 'complete'],
+        ['refused', ['invalid: insufficient funds', 'invalid: insufficient funds'], 'failed'],
+    ])('checks a confirmed batch without a stored answer again and reads it %s', async (_name, legs, end) => {
+        const h = harness();
+        const { jobId } = await handleLargeMultiSendStart(request(), h.deps);
+        const id = { walletId: 'wallet-1', jobId };
+        await change(h, (job) => {
+            for (const name of Object.keys(job.batches[0])) if (/^indexer/.test(name)) delete job.batches[0][name];
+        });
+        const sent = [...h.broadcasts];
+        h.sdk.getTransaction.mockImplementation(async (txid) => ({
+            tx_hash: txid, block_index: 10, actions: [{ action_index: 1, status: legs[0] }],
+        }));
+        h.sdk.getAction.mockImplementation(async (index) => ({
+            action_index: index, action: 'SEND', sends: legs.map((status) => ({ status })),
+        }));
+
+        await expect(handleLargeMultiSendStatus(id, h.deps)).resolves.toMatchObject({ state: 'running' });
+        const { jobs } = await handleLargeMultiSendList({ walletId: 'wallet-1' }, h.deps);
+        expect(jobs).toEqual([expect.objectContaining({ jobId, state: 'running' })]);
+
+        const put = h.vault.pendingTxs.put.getMockImplementation() ?? h.vault.pendingTxs.put;
+        const seen = [];
+        const watched = vi.spyOn(h.vault.pendingTxs, 'put').mockImplementation(async (record) => {
+            const job = Object.values(record.params).find((value) => value?.batches);
+            seen.push([job.batches[0].state, Number.isSafeInteger(job.batches[0].indexerCarrierBlock)]);
+            return put.call(h.vault.pendingTxs, record);
+        });
+        await handleLargeMultiSendResume(id, h.deps).catch(() => {});
+        watched.mockRestore();
+        // Until the answer is in, the record stays confirmed and unanswered.
+        expect(seen.length).toBeGreaterThan(1);
+        expect(seen.slice(0, -1).every(([state, answered]) => state === 'confirmed' && !answered)).toBe(true);
+        expect(seen.at(-1)).toEqual([end === 'failed' ? 'failed' : 'confirmed', true]);
+        await expect(handleLargeMultiSendStatus(id, h.deps)).resolves.toMatchObject({ state: end });
+        expect(h.broadcasts).toEqual(sent);
+    });
+
+    it.each([
+        ['no batches', (job) => { job.batches = []; }],
+        ['a missing batch list', (job) => { delete job.batches; }],
+        ['a batch without its action', (job) => { delete job.batches[0].actionString; }],
+        ['fewer batches than approved', (job) => { job.approvedPlan.batches.push(job.approvedPlan.batches[0]); }],
+    ])('holds a job with %s as it is and still lists the others', async (_name, damage) => {
+        const h = harness();
+        const { jobId } = await handleLargeMultiSendStart(request(), h.deps);
+        const id = { walletId: 'wallet-1', jobId };
+        const stored = await change(h, damage);
+        const held = await stored();
+        const [record] = await h.vault.pendingTxs.list();
+        const good = harness();
+        good.sdk.encoder.createTx.mockRejectedValueOnce(new Error('encoder is away'));
+        const other = request();
+        other.rows[0].amount = '5';
+        await handleLargeMultiSendStart(other, good.deps).catch(() => {});
+        const [goodRecord] = await good.vault.pendingTxs.list();
+        await h.vault.pendingTxs.put(goodRecord);
+
+        const { jobs } = await handleLargeMultiSendList({ walletId: 'wallet-1' }, h.deps);
+        expect(jobs.map(({ state }) => state)).toEqual(['running', 'needs-attention']);
+        expect(jobs[1].jobId).toBe(jobId);
+        await expect(handleLargeMultiSendStatus(id, h.deps))
+            .resolves.toMatchObject({ state: 'needs-attention', batchCount: 0 });
+        const sent = [...h.broadcasts];
+        await expect(handleLargeMultiSendResume(id, h.deps)).rejects.toThrow(/stored job is damaged/);
+        await expect(handleLargeMultiSendStart(request(), h.deps)).rejects.toThrow();
+        expect(h.broadcasts).toEqual(sent);
+        expect(await h.vault.pendingTxs.get(record.id)).toEqual(record);
+        expect(await stored()).toEqual(held);
     });
 
     it('resumes from the stored plan and reconciles without signing a paid batch again', async () => {
@@ -491,6 +625,7 @@ describe('large multi-send host routes', () => {
             fundingState: 'broadcast',
             commitConfirmed: false,
             rowCount: 2,
+            peopleCount: 2,
             mined: true,
             txids: ['txid-action-psbt-0'],
         }]);

@@ -7,11 +7,15 @@ import { signerSupportsEnvelopeReveal } from '../signerCapability.js';
 import { assertSignerCanRunJob } from './signerLane.js';
 import {
     createJobStore,
+    hasFeeRate,
+    hasIndexerVerdict,
+    hasIntactBatches,
     LARGE_MULTI_SEND_JOB_KIND,
 } from './jobStore.js';
 import {
     estimateJobFee,
     largeMultiSendComparisonIds,
+    largeMultiSendPeopleCount,
     planBatches,
 } from './planBatches.js';
 import { assertNotAborted, createEncoderPacer } from './encoderPacing.js';
@@ -60,6 +64,18 @@ function planForRequest(req, deps, caller) {
         }),
     });
     return { walletId, from, feeRate, plan };
+}
+
+async function storedJob(req, vault, caller) {
+    const { walletId, jobId } = requestIdentity(req, caller);
+    const job = await storeFor(vault, walletId).get(jobId);
+    if (!job) throw new Error(`${caller}: no job "${jobId}"`);
+    return job;
+}
+
+// Never run a job whose stored batches are not the ones its owner approved.
+function assertIntact(job, caller) {
+    if (!hasIntactBatches(job)) throw new Error(`${caller}: the stored job is damaged`);
 }
 
 function runnableJob(job) {
@@ -278,12 +294,25 @@ function sent(batch) {
 // Only a carrier in a block delivers its slice: a relayed carrier can still
 // drop out of the mempool, so a job with one stays listed while its wait
 // resends the stored bytes or stops the batch for the operator.
-function landed(batch) {
-    return batch.state === 'confirmed' && !awaitsChunkReveal(batch);
+function mined(batch) {
+    return (batch.state === 'confirmed' && !awaitsChunkReveal(batch))
+        || (Number.isSafeInteger(batch.indexerCarrierBlock) && batch.indexerCarrierBlock >= 0);
 }
 
-function publicStatus(job, vault) {
-    const batches = job.batches.map((batch) => ({
+function landed(batch) {
+    return hasIndexerVerdict(batch) && !awaitsChunkReveal(batch);
+}
+
+// The page names people only for a job of one batch.
+function peopleCount(job, batch) {
+    return job.batches.length === 1
+        ? largeMultiSendPeopleCount(batch.actionString, storedChain(job).chainId)
+        : null;
+}
+
+function publicBatches(job) {
+    if (!Array.isArray(job.batches)) return [];
+    return job.batches.filter((batch) => batch && typeof batch === 'object').map((batch) => ({
         index: batch.index,
         state: awaitsChunkReveal(batch) ? 'awaiting-reveal' : batch.state,
         fundingTxid: typeof batch.fundingTxid === 'string' && batch.fundingTxid
@@ -296,16 +325,33 @@ function publicStatus(job, vault) {
         rowCount: Number.isSafeInteger(batch.rowCount) && batch.rowCount > 0
             ? batch.rowCount
             : null,
-        mined: landed(batch)
-            || (Number.isSafeInteger(batch.indexerCarrierBlock) && batch.indexerCarrierBlock >= 0),
+        peopleCount: peopleCount(job, batch),
+        mined: mined(batch),
         txids: Array.isArray(batch.txids) ? [...batch.txids] : [],
     }));
+}
+
+// A damaged job is held as it is: it never reads complete and is never run.
+function damagedStatus(job) {
+    return {
+        state: 'needs-attention',
+        running: false,
+        batchIndex: 0,
+        batchCount: 0,
+        batches: publicBatches(job),
+        stoppedReason: null,
+        failedReason: null,
+        attentionReason: null,
+    };
+}
+
+function publicStatus(job, vault) {
+    if (!hasIntactBatches(job)) return damagedStatus(job);
+    const batches = publicBatches(job);
     const stopped = job.batches.find((batch) => batch.state === 'stopped');
     const failed = job.batches.find((batch) => batch.state === 'failed');
     const attention = job.batches.find((batch) => batch.state === 'needs-attention');
-    const firstPending = job.batches.find((batch) => !landed(batch) && (
-        !Number.isSafeInteger(batch.indexerCarrierBlock) || batch.indexerCarrierBlock < 0
-    ));
+    const firstPending = job.batches.find((batch) => !mined(batch));
     // Complete means the indexer accepted every SEND, not that every carrier was mined.
     const complete = job.batches.every(landed);
     let state = complete ? 'complete' : 'running';
@@ -321,10 +367,21 @@ function publicStatus(job, vault) {
         stoppedReason: stopped?.stopReason ?? stopped?.stoppedReason ?? null,
         failedReason: failed?.failedReason ?? null,
         attentionReason: attention?.attentionReason ?? null,
+        ...(state === 'running' && !hasFeeRate(job) ? { needsFeeRate: true } : {}),
     };
 }
 
+// Estimate a stored job at the rate its owner is choosing for it.
+async function estimateStoredJob(req, vault) {
+    const caller = 'largeMultiSend.estimate';
+    const job = await storedJob(req, vault, caller);
+    assertIntact(job, caller);
+    if (!hasFeeRate(req)) throw new TypeError(`${caller}: feeRate must be positive`);
+    return { ...estimateJobFee(job.approvedPlan, Number(req.feeRate)), jobId: job.jobId };
+}
+
 export function handleLargeMultiSendEstimate(req, deps) {
+    if (req?.jobId != null) return estimateStoredJob(req, deps?.vault);
     const { feeRate, plan } = planForRequest(req, deps, 'largeMultiSend.estimate');
     return {
         ...estimateJobFee(plan, feeRate),
@@ -338,9 +395,12 @@ export async function handleLargeMultiSendStart(req, deps) {
     assertSignerCanRunJob(deps?.signer, plan);
     const source = await executionSource(deps, walletId, from, { carrier: plan.carrier });
     const store = storeFor(deps?.vault, walletId);
-    let job = await store.create(plan);
+    let job = await store.create(plan, { feeRate, executionSource: source });
+    assertIntact(job, 'largeMultiSend.start');
+    const chosen = job.feeRate === feeRate
+        && JSON.stringify(job.executionSource) === JSON.stringify(source);
     // Leave the stored record to a run already going, which saves its own progress.
-    if (!liveRun(plan.jobId, deps)) {
+    if (!chosen && !liveRun(plan.jobId, deps)) {
         job = { ...runnableJob(job), feeRate, executionSource: source };
         await (await runnerStore(store, plan.jobId)).put(job);
     }
@@ -349,18 +409,17 @@ export async function handleLargeMultiSendStart(req, deps) {
 }
 
 export async function handleLargeMultiSendStatus(req, { vault }) {
-    const { walletId, jobId } = requestIdentity(req, 'largeMultiSend.status');
-    const job = await storeFor(vault, walletId).get(jobId);
-    if (!job) throw new Error(`largeMultiSend.status: no job "${jobId}"`);
-    return publicStatus(job, vault);
+    return publicStatus(await storedJob(req, vault, 'largeMultiSend.status'), vault);
 }
 
 export async function handleLargeMultiSendResume(req, deps) {
     const { walletId, jobId } = requestIdentity(req, 'largeMultiSend.resume');
     const store = storeFor(deps?.vault, walletId);
-    const job = await store.get(jobId);
-    if (!job) throw new Error(`largeMultiSend.resume: no job "${jobId}"`);
-    await execute(job, store, deps, { source: await resumeSource(job, deps, walletId) });
+    let job = await storedJob(req, deps?.vault, 'largeMultiSend.resume');
+    assertIntact(job, 'largeMultiSend.resume');
+    const source = await resumeSource(job, deps, walletId);
+    if (!hasFeeRate(job)) job = await store.setFeeRate(jobId, req.feeRate);
+    await execute(job, store, deps, { source });
     return { jobId };
 }
 
@@ -373,8 +432,10 @@ function storedChain(job) {
 export async function handleLargeMultiSendList(req, { vault }) {
     const walletId = requireText(req?.walletId, 'walletId', 'largeMultiSend.list');
     const jobs = await storeFor(vault, walletId).list();
+    // List damaged jobs last, so the page offers the ones that can go on first.
+    const ordered = [...jobs.filter(hasIntactBatches), ...jobs.filter((job) => !hasIntactBatches(job))];
     return {
-        jobs: jobs
+        jobs: ordered
             .map((job) => ({
                 jobId: job.jobId,
                 ...storedChain(job),

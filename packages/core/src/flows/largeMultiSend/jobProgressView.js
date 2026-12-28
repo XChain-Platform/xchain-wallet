@@ -14,6 +14,12 @@ function batchIsConfirmed(batch) {
     return batch?.state === 'confirmed';
 }
 
+function peopleIn(batch) {
+    return Number.isSafeInteger(batch?.peopleCount) && batch.peopleCount > 0
+        ? batch.peopleCount
+        : null;
+}
+
 // The reasons a runner stores on a halted batch, by what they mean to the
 // person reading the banner. They are spelled out here, not imported from the
 // runner, so the screen does not load its signing code. VERDICT_TIMEOUT and
@@ -86,7 +92,7 @@ export function jobProgressView(status) {
     const hasEveryRowCount = batches.length > 0 && batches.every((batch) => (
         Number.isSafeInteger(batch?.rowCount) && batch.rowCount > 0
     ));
-    const people = hasEveryRowCount
+    const payments = hasEveryRowCount
         ? batches.reduce((sum, batch) => sum + batch.rowCount, 0)
         : null;
     const hasGroupNumbers = Number.isSafeInteger(status.batchCount) && status.batchCount > 0
@@ -101,7 +107,7 @@ export function jobProgressView(status) {
                 key: `prepare:${batch.fundingTxid}`,
                 kind: 'prepare',
                 txid: batch.fundingTxid,
-                state: batch?.fundingState === 'signed' ? 'notSent' : 'sent',
+                state: batch?.fundingState === 'signed' ? 'maySent' : 'sent',
             });
         }
         const source = Array.isArray(batch?.txids) ? batch.txids : [];
@@ -119,9 +125,7 @@ export function jobProgressView(status) {
                     key: `send:${currentBatchNumber}:pending`,
                     kind: 'send',
                     batchNumber: currentBatchNumber,
-                    people: Number.isSafeInteger(batch?.rowCount) && batch.rowCount > 0
-                        ? batch.rowCount
-                        : null,
+                    people: peopleIn(batch),
                     transactionNumber: 1,
                     transactionCount: 1,
                     txid: null,
@@ -132,7 +136,7 @@ export function jobProgressView(status) {
             const mined = batchIsConfirmed(batch);
             let transactionState = mined
                 ? 'confirmed'
-                : batch?.state === 'signed' ? 'notSent' : 'sent';
+                : batch?.state === 'signed' ? 'maySent' : 'sent';
             if (!mined && batch?.commitConfirmed === true && transactionIndex === 0) {
                 transactionState = 'confirmed';
             }
@@ -148,9 +152,7 @@ export function jobProgressView(status) {
                 key: `send:${currentBatchNumber}:${txid}`,
                 kind: 'send',
                 batchNumber: currentBatchNumber,
-                people: Number.isSafeInteger(batch?.rowCount) && batch.rowCount > 0
-                    ? batch.rowCount
-                    : null,
+                people: peopleIn(batch),
                 transactionNumber: transactionIndex + 1,
                 transactionCount: shown.length,
                 txid,
@@ -169,9 +171,14 @@ export function jobProgressView(status) {
             : matching.some((batch) => batch?.fundingState === 'broadcast')
                 ? 'sent'
                 : matching.some((batch) => batch?.fundingState === 'signed')
-                    ? 'notSent'
+                    ? 'maySent'
                     : 'sent';
     }
+
+    // Nothing is left to send: every batch is in a block and only its payments
+    // still need checking. A lone mined commit leaves its batch unconfirmed.
+    const onlyChecks = state === 'running' && batches.length === batchCount && firstUnconfirmed < 0
+        && transactions.length > 0 && transactions.every((entry) => entry.state === 'confirmed');
 
     // An indexer refusal, or a verdict that never came, ends the job like a
     // stop, so it shares the stop banner with its own reason.
@@ -190,8 +197,9 @@ export function jobProgressView(status) {
         batchNumber,
         batchCount,
         hasGroupNumbers,
-        people,
+        payments,
         done: state === 'complete',
+        onlyChecks,
         stopped: halted ? {
             batchNumber: stoppedBatch
                 ? batchNumberFor(stoppedBatch, batchNumber)

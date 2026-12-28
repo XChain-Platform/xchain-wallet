@@ -106,6 +106,7 @@ const messages = {
     'screen.LargeMultiSend.transaction.prepare': '코인 준비',
     'screen.LargeMultiSend.transaction.sendGroup': '{group}번째 그룹에 보내기',
     'screen.LargeMultiSend.transaction.sendPeople': '{people, plural, one {1명에게 보내기} other {#명에게 보내기}}',
+    'screen.LargeMultiSend.transactionState.maySent': '전송되었을 수 있음',
     'screen.LargeMultiSend.transactionState.notSent': '아직 보내지 않음',
     'screen.LargeMultiSend.transactionState.refused': '거부됨',
     'screen.LargeMultiSend.uploadIntro': '2열 파일에 사용할 토큰을 선택한 다음 CSV를 선택하거나 끌어다 놓으세요.',

@@ -206,6 +206,23 @@ describe('useLargeMultiSend operations', () => {
         expect(result.current.unfinished).toEqual(jobs);
     });
 
+    it.each([
+        ['a chosen fee', 3, { feeRate: 3 }],
+        ['no fee', undefined, {}],
+        ['a value that is not a fee', { type: 'click' }, {}],
+        ['a zero fee', 0, {}],
+    ])('resumes with %s', async (_name, value, expected) => {
+        mocked.messaging.largeMultiSendStatus.mockResolvedValue({ state: 'complete' });
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a'));
+        await waitFor(() => expect(result.current.busy).toBe(false));
+        await act(async () => { await result.current.open('job-a'); });
+        await act(async () => { await result.current.resume(value); });
+
+        expect(mocked.messaging.largeMultiSendResume).toHaveBeenCalledExactlyOnceWith({
+            walletId: 'wallet-a', jobId: 'job-a', ...expected,
+        });
+    });
+
     it('stores a rejected start error and resolves null', async () => {
         const failure = new Error('start failed');
         mocked.messaging.largeMultiSendStart.mockRejectedValue(failure);

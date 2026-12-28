@@ -10,6 +10,9 @@ vi.mock('xchain-sdk/src/carrier/bind_action_carrier.js', () => ({
     assertCarrierBinding: vi.fn(), assertPhaseFundingBound: vi.fn(),
 }));
 vi.mock('xchain-sdk/src/carrier/bind_reveal_inputs.js', () => ({ assertRevealInputsBound: vi.fn() }));
+vi.mock('../../../../packages/core/src/signers/verifySignedTx.js', async (importOriginal) => ({
+    ...await importOriginal(), parseRawTx: (await import('./fakeUtxoChain.js')).parseFakeRawTx,
+}));
 
 import { runJob } from '../../../../packages/core/src/flows/largeMultiSend/runJob.js';
 import { reconcileJob } from '../../../../packages/core/src/flows/largeMultiSend/reconcileJob.js';

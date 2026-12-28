@@ -7668,6 +7668,7 @@ export function createBackgroundHost(deps) {
         const { handleLargeMultiSendEstimate } = await loadLargeMultiSendRoutes();
         return handleLargeMultiSendEstimate(req, {
             signer: await sessionSigner(req, vault, signerPool),
+            vault,
             chainRegistry,
         });
     });

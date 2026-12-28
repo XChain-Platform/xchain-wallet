@@ -10,6 +10,7 @@ import { compiledPayloadByteLen } from '../../../../packages/core/src/flows/enve
 import {
     estimateJobFee,
     largeMultiSendComparisonIds,
+    largeMultiSendPeopleCount,
     planBatches,
 } from '../../../../packages/core/src/flows/largeMultiSend/planBatches.js';
 import { quoteMultipartFile } from '../../../../packages/core/src/flows/multipartFilePlan.js';
@@ -226,6 +227,19 @@ describe('large multi-send batch planning', () => {
         expect(largeMultiSendComparisonIds({
             ...older, batches: [{ actionString: 'SEND|not-readable' }],
         })).toEqual([]);
+    });
+
+    it('counts an address once however many payments it gets, and nothing it cannot read', () => {
+        const two = sendAction([
+            { address: ADDRESS, tick: 'DANK', amount: '1' },
+            { address: ADDRESS, tick: 'PEPE', amount: '2' },
+            { address: FROM, tick: 'DANK', amount: '3' },
+        ]);
+        expect(largeMultiSendPeopleCount(two, 'bitcoin-regtest')).toBe(2);
+        expect(largeMultiSendPeopleCount(sendAction([
+            { address: ADDRESS, tick: 'DANK', amount: '1' },
+        ]), 'bitcoin-regtest')).toBe(1);
+        expect(largeMultiSendPeopleCount('SEND|not-readable', 'bitcoin-regtest')).toBeNull();
     });
 
     it('matches the multipart upload quote for every envelope payload', () => {

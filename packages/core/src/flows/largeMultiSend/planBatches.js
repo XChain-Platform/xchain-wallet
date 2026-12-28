@@ -114,6 +114,20 @@ function comparisonId(plan) {
     return digest(JSON.stringify([chain, recipients]));
 }
 
+/**
+ * Count the addresses a stored SEND action pays, each one once.
+ *
+ * @param {string} actionString
+ * @param {string} chainId
+ * @returns {number|null} null when the action cannot be read
+ */
+export function largeMultiSendPeopleCount(actionString, chainId) {
+    const legs = sendLegsOf(actionString);
+    if (!legs) return null;
+    const descriptor = defaultRegistry().get(chainId);
+    return new Set(legs.map((leg) => addressIdentity(leg.address, descriptor))).size;
+}
+
 /** Sender-independent identifiers that recognize an unfinished job by the
  * recipients, tokens and exact totals its stored SEND actions deliver. */
 export function largeMultiSendComparisonIds(plan) {

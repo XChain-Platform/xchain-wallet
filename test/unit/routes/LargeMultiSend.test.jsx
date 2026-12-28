@@ -249,6 +249,37 @@ describe('LargeMultiSend upload and review', () => {
         });
     });
 
+    it.each([
+        ['paused', false, 'Paused. Tap Resume to check the 6 payments.'],
+        ['running', true, 'Nothing more for you to do while we wait for the network to record the 6 payments.'],
+    ])('names the check, not an unfinished send, for a loaded list whose %s job is all confirmed', async (_name, running, words) => {
+        const comparisonId = 'a'.repeat(64);
+        const old = {
+            state: 'running',
+            running,
+            batchIndex: 1,
+            batchCount: 2,
+            chainId: CHAIN,
+            batches: [0, 1].map((index) => ({
+                index, state: 'confirmed', mined: true, rowCount: 3, txids: [`send-${index}`],
+            })),
+        };
+        mount(host({
+            jobs: [{ jobId: 'job-old', listComparisonIds: [comparisonId], ...old }],
+            statuses: { 'job-old': old },
+            estimate: { transactions: 1, fee: 1_000, coinNeeded: 2_000, listComparisonIds: [comparisonId] },
+        }));
+        await uploadCsv(`${ALICE},1`);
+
+        expect(await screen.findByText(words)).toBeInTheDocument();
+        expect(screen.getByText('Large Send Waiting')).toBeInTheDocument();
+        expect(screen.getByText(/^Its recipients may already be paid\. .*don’t send to them again unless/)).toBeInTheDocument();
+        expect(screen.queryByText(/unfinished/i)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Open Job' }));
+        expect((await screen.findAllByText('Confirmed'))).toHaveLength(2);
+        expect(screen.getByText(words)).toBeInTheDocument();
+    });
+
     it('counts distinct people, shows payable token totals, and pluralizes one transaction', async () => {
         mount(host({ estimate: { transactions: 1, fee: 1_000, coinNeeded: 2_000 } }), {
             balances: { BTC: '100', XCHAIN: '100' },
@@ -268,6 +299,9 @@ describe('LargeMultiSend upload and review', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Merge Duplicates' }));
         expect(screen.getByText('Send 2 tokens to 2 people')).toBeInTheDocument();
+        await screen.findByText('Transaction');
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(within(await screen.findByRole('dialog')).getByText('Send 2 tokens to 2 people?')).toBeInTheDocument();
         fireEvent.click(screen.getByText('View people'));
         const list = screen.getByRole('list', { name: 'People' });
         expect(within(list).getAllByRole('listitem')).toHaveLength(2);
@@ -1169,6 +1203,41 @@ describe('LargeMultiSend confirmation and progress', () => {
         expect(messaging.largeMultiSendResume).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['all confirmed and paused', {}, false, 'Paused. Tap Resume to check the 6 payments.'],
+        ['all confirmed and running', {}, true, 'Nothing more for you to do while we wait for the network to record the 6 payments.'],
+        ['partly sent and paused', { state: 'planned', mined: false, txids: [] }, false, 'An unfinished large send is at batch 2 of 2.'],
+        ['partly sent and running', { state: 'broadcast', mined: false }, true, 'Sending to group 2 of 2. Keep the wallet open.'],
+        ['waiting for a second transaction', { state: 'awaiting-reveal', mined: false, commitConfirmed: true }, false, 'An unfinished large send is at batch 2 of 2.'],
+        ['held', { state: 'needs-attention' }, false, 'An unfinished large send is at batch 2 of 2.', 'needs-attention'],
+    ])('says in the Home banner and on the page what a job %s needs', async (_name, last, running, words, state = 'running') => {
+        const job = {
+            jobId: 'job-old',
+            state,
+            running,
+            batchIndex: 1,
+            batchCount: 2,
+            chainId: CHAIN,
+            batches: [
+                { index: 0, state: 'confirmed', mined: true, rowCount: 3, txids: ['send-0'] },
+                { index: 1, state: 'confirmed', mined: true, rowCount: 3, txids: ['send-1'], ...last },
+            ],
+        };
+        const messaging = host({ jobs: [job] });
+        render(
+            <MessagingProvider shell="web" messaging={messaging}>
+                <LargeMultiSendResumeBanner walletId="wallet-b" onOpen={() => {}} />
+            </MessagingProvider>,
+        );
+        expect(await screen.findByText(words)).toBeInTheDocument();
+        expect(screen.getByText('Large Send Waiting')).toBeInTheDocument();
+        cleanup();
+
+        mount(messaging);
+        expect(await screen.findByText(words)).toBeInTheDocument();
+        expect(screen.queryAllByText(/unfinished/i)).toHaveLength(/unfinished/.test(words) ? 1 : 0);
+    });
+
     it('confirms once, starts exactly once, and links every transaction to the explorer', async () => {
         const messaging = host({
             startStatus: {
@@ -1386,6 +1455,111 @@ describe('LargeMultiSend confirmation and progress', () => {
         });
     });
 
+    it('asks for a fee before it resumes a job stored without one, and passes the fee shown', async () => {
+        const rateless = {
+            state: 'running',
+            batchIndex: 0,
+            batchCount: 1,
+            chainId: CHAIN,
+            batches: [{ index: 0, state: 'planned', rowCount: 2, peopleCount: 1, txids: [] }],
+            stoppedReason: null,
+            needsFeeRate: true,
+        };
+        const messaging = host({
+            jobs: [{ jobId: 'job-old', ...rateless }],
+            statuses: { 'job-old': rateless },
+        });
+        messaging.estimateFee.mockResolvedValue({
+            low: { rate: 2 }, normal: { rate: 5 }, fast: { rate: 9 },
+        });
+        mount(messaging);
+        fireEvent.click(await screen.findByRole('button', { name: 'Open Job' }));
+
+        const resume = await screen.findByRole('button', { name: 'Resume' });
+        await waitFor(() => expect(messaging.largeMultiSendEstimate).toHaveBeenCalledWith({
+            walletId: 'wallet-a', jobId: 'job-old', feeRate: 5,
+        }));
+        const fee = await screen.findByText('0.00001');
+        expect(fee.compareDocumentPosition(resume) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(messaging.largeMultiSendResume).not.toHaveBeenCalled();
+
+        fireEvent.click(resume);
+        await waitFor(() => expect(messaging.largeMultiSendResume).toHaveBeenCalledOnce());
+        expect(messaging.largeMultiSendResume).toHaveBeenCalledWith({
+            walletId: 'wallet-a', jobId: 'job-old', feeRate: 5,
+        });
+        expect(messaging.largeMultiSendStart).not.toHaveBeenCalled();
+    });
+
+    it('does not resume a job without a fee while its fee is still unread', async () => {
+        const rateless = {
+            state: 'running',
+            batchIndex: 0,
+            batchCount: 1,
+            chainId: CHAIN,
+            batches: [{ index: 0, state: 'planned', rowCount: 1, peopleCount: 1, txids: [] }],
+            needsFeeRate: true,
+        };
+        const messaging = host({
+            jobs: [{ jobId: 'job-old', ...rateless }],
+            statuses: { 'job-old': rateless },
+        });
+        messaging.largeMultiSendEstimate.mockReturnValue(new Promise(() => {}));
+        mount(messaging);
+        fireEvent.click(await screen.findByRole('button', { name: 'Open Job' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Resume' }));
+
+        expect(await screen.findByText('The estimate is still loading. Wait for it before continuing.'))
+            .toBeInTheDocument();
+        expect(messaging.largeMultiSendResume).not.toHaveBeenCalled();
+    });
+
+    it('asks for no fee when the stored job has one', async () => {
+        const stored = {
+            state: 'running',
+            batchIndex: 0,
+            batchCount: 1,
+            chainId: CHAIN,
+            batches: [{ index: 0, state: 'planned', rowCount: 1, peopleCount: 1, txids: [] }],
+        };
+        const messaging = host({
+            jobs: [{ jobId: 'job-old', ...stored }],
+            statuses: { 'job-old': stored },
+        });
+        mount(messaging);
+        fireEvent.click(await screen.findByRole('button', { name: 'Open Job' }));
+
+        expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
+        expect(screen.queryByText('0.00001')).not.toBeInTheDocument();
+        expect(messaging.largeMultiSendEstimate).not.toHaveBeenCalled();
+    });
+
+    it('opens a damaged job as stopped, offers no Resume, and never reads it complete', async () => {
+        const damaged = {
+            state: 'needs-attention',
+            running: false,
+            batchIndex: 0,
+            batchCount: 0,
+            chainId: CHAIN,
+            batches: [],
+            stoppedReason: null,
+            failedReason: null,
+            attentionReason: null,
+        };
+        mount(host({
+            jobs: [{ jobId: 'job-old', ...damaged }],
+            statuses: { 'job-old': damaged },
+        }));
+
+        expect(await screen.findByText('Something went wrong that the wallet can’t explain.')).toBeInTheDocument();
+        expect(screen.queryByText(/batch 0|batch 1 of 0/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Open Job' }));
+        expect(await screen.findByText('Large Send Stopped')).toBeInTheDocument();
+        expect(screen.getByText(/^Large Send stopped\. /)).toBeInTheDocument();
+        expect(screen.queryByText(/recorded/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+    });
+
     it('shows a failed Resume reason in the job page error notice', async () => {
         const interrupted = {
             state: 'running',
@@ -1551,7 +1725,7 @@ describe('LargeMultiSend confirmation and progress', () => {
                 job={{
                     ...base,
                     batches: [{
-                        index: 0, state: 'planned', fundingTxid: 'funding', rowCount: 200, mined: false, txids: [],
+                        index: 0, state: 'planned', fundingTxid: 'funding', rowCount: 200, peopleCount: 200, mined: false, txids: [],
                     }],
                 }}
                 busy
@@ -1571,7 +1745,7 @@ describe('LargeMultiSend confirmation and progress', () => {
                 job={{
                     ...base,
                     batches: [{
-                        index: 0, state: 'broadcast', fundingTxid: 'funding', rowCount: 200, mined: false, txids: ['send'],
+                        index: 0, state: 'broadcast', fundingTxid: 'funding', rowCount: 200, peopleCount: 200, mined: false, txids: ['send'],
                     }],
                 }}
                 busy
@@ -1590,6 +1764,7 @@ describe('LargeMultiSend confirmation and progress', () => {
                         state: 'broadcast',
                         fundingTxid: 'funding',
                         rowCount: 200,
+                        peopleCount: 200,
                         mined: true,
                         txids: ['commit', 'reveal'],
                     }],
@@ -1615,7 +1790,7 @@ describe('LargeMultiSend confirmation and progress', () => {
             batchIndex: 0,
             batchCount: 1,
             chainId: CHAIN,
-            batches: [{ index: 0, state: 'planned', rowCount: 1, txids: [] }],
+            batches: [{ index: 0, state: 'planned', rowCount: 1, peopleCount: 1, txids: [] }],
         };
         const paused = showJob(running, false);
         expect(screen.getByText('Paused at group 1 of 1. Tap Resume to continue.')).toBeInTheDocument();
@@ -1634,6 +1809,7 @@ describe('LargeMultiSend confirmation and progress', () => {
                 state: 'failed',
                 fundingTxid: 'funding',
                 rowCount: 200,
+                peopleCount: 200,
                 mined: true,
                 txids: ['commit', 'reveal'],
             }],
@@ -1649,11 +1825,25 @@ describe('LargeMultiSend confirmation and progress', () => {
         showJob({
             ...running,
             state: 'complete',
-            batches: [{ index: 0, state: 'confirmed', rowCount: 1, mined: true, txids: ['send'] }],
+            batches: [{ index: 0, state: 'confirmed', rowCount: 1, peopleCount: 1, mined: true, txids: ['send'] }],
         }, false);
         expect(screen.getByText('The payment is recorded.')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+    });
+
+    it('counts one person who gets two tokens once and calls the rows payments', () => {
+        const batch = { index: 0, rowCount: 2, peopleCount: 1, mined: false, txids: ['send'] };
+        const job = { batchIndex: 0, batchCount: 1, chainId: CHAIN };
+        showJob({ ...job, state: 'running', batches: [{ ...batch, state: 'broadcast', mined: true }] }, false);
+        expect(screen.getByText('Send to 1 person')).toBeInTheDocument();
+        expect(screen.getByText('Paused. Tap Resume to check the 2 payments.')).toBeInTheDocument();
+        cleanup();
+
+        showJob({ ...job, state: 'complete', batches: [{ ...batch, state: 'confirmed', mined: true }] }, false);
+        expect(screen.getByText('Send to 1 person')).toBeInTheDocument();
+        expect(screen.getByText('All 2 payments are recorded.')).toBeInTheDocument();
+        expect(screen.queryByText(/2 people/)).not.toBeInTheDocument();
     });
 
     it('names group 12 of 30 and keeps an old job numberless', () => {
@@ -1758,7 +1948,7 @@ describe('LargeMultiSend confirmation and progress', () => {
         expect(screen.getByText('Paused. Tap Resume to continue.')).toBeInTheDocument();
     });
 
-    it('shows signed transactions as not sent and follows a saved unmined state', () => {
+    it('shows signed transactions as maybe sent and follows a saved unmined state', () => {
         const base = {
             state: 'running', batchIndex: 0, batchCount: 1, chainId: CHAIN,
         };
@@ -1782,7 +1972,8 @@ describe('LargeMultiSend confirmation and progress', () => {
                 onDone={() => {}}
             />,
         );
-        expect(screen.getAllByText('Not Sent Yet')).toHaveLength(2);
+        expect(screen.getAllByText('May Be Sent')).toHaveLength(2);
+        expect(screen.queryByText('Not Sent Yet')).not.toBeInTheDocument();
 
         rerender(
             <LargeMultiSendJobPanel

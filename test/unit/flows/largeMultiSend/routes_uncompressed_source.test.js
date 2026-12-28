@@ -157,7 +157,7 @@ describe('Large Send from an uncompressed key on a data-carrier chain', () => {
         const h = harness(chainId, chain, address, UNCOMPRESSED);
         await expect(handleLargeMultiSendStart(h.request, h.deps)).rejects.toThrow(FUNDING);
         const [job] = await h.jobs();
-        expect(job.carrier).toBe('data');
+        expect(job.approvedPlan.carrier).toBe('data');
     });
 
     it('resumes a stored dogecoin job and reaches the funding build', async () => {

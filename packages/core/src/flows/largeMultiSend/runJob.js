@@ -21,6 +21,8 @@ import { sendBatchEncoderOptions } from '../sendBatchCapacity.js';
 import { assertSelfFundingBuild, assertSpendBound } from '../buildGuards/ownSpend.js';
 import { resolveDustThreshold } from '../../sdk/nativeFeePreflight.js';
 import { assertSignerCanRunJob, assertSignerCanSignCommit } from './signerLane.js';
+import { parseRawTx } from '../../signers/verifySignedTx.js';
+import { hasIndexerVerdict } from './jobStore.js';
 import { commitAdsStep, releaseAdsBookingScopes } from '../ads.js';
 import { MAX_FUNDING_OUTPUTS } from './jobCost.js';
 import {
@@ -495,23 +497,116 @@ async function persistFundingWave(ctx, batches, outputs, signed) {
     assertNotAborted(ctx.signal);
 }
 
+// Whether a block already holds something that spends a batch's funding.
+function fundingIsUsed(batch) {
+    return batch.state === 'confirmed' || batch.commitConfirmed === true
+        || Number.isSafeInteger(batch.indexerCarrierBlock);
+}
+
+// Look once for a stored funding transaction and send its stored bytes again
+// when the node has lost it and every input is still unspent. Returns 'held',
+// 'sent', 'spent' when another transaction took an input, 'unread' when an
+// input could not be proven either way, or 'unknown' without a status answer.
+async function restoreFunding(ctx, fundingTxid) {
+    const batch = ctx.job.batches.find((entry) => (
+        entry.fundingTxHex && entry.fundingTxid === fundingTxid
+    ));
+    if (!batch) return 'unread';
+    const presence = await txPresence(ctx, fundingTxid);
+    if (presence === null) return 'unknown';
+    if (presence !== 'absent') return 'held';
+    const { address } = ctx.source;
+    const listed = await readUtxos(ctx, address);
+    if (!listed) return 'unread';
+    let checked;
+    try {
+        checked = checkInputLiveness({
+            inputs: parseRawTx(batch.fundingTxHex).inputs.map((input) => ({ ...input, address })),
+            utxosByAddress: { [address]: listed },
+        });
+    } catch {
+        return 'unread';
+    }
+    if (checked.verdict === 'live') {
+        try {
+            await relay(ctx, batch.fundingTxHex, fundingTxid, { resend: true });
+        } catch (error) {
+            if (isSpendConflictRejection(error)) return 'spent';
+            throw error;
+        }
+        return 'sent';
+    }
+    if (checked.verdict !== 'spent') return 'unread';
+    for (const { txid } of checked.spent) {
+        const parent = await txPresence(ctx, txid);
+        if (parent === 'absent') await restoreFunding(ctx, txid);
+        if (parent === null || parent === 'absent') return 'unread';
+    }
+    // The transaction may have reached the node since the first read, and its
+    // own spend hides an input just as another one would.
+    return await txPresence(ctx, fundingTxid) === 'absent' ? 'spent' : 'unread';
+}
+
+// Keep looking until the funding is out, or the same bad answer has held for
+// as long as an absent carrier must stay absent.
+async function settleFunding(ctx, { fundingTxid, fundingTxHex, fundingState }) {
+    let last = null;
+    let since = 0;
+    let reads = 0;
+    while (true) {
+        assertNotAborted(ctx.signal);
+        const found = await restoreFunding(ctx, fundingTxid);
+        if (found === 'unknown' && fundingState === 'signed') {
+            await relay(ctx, fundingTxHex, fundingTxid, { resend: true });
+            return 'sent';
+        }
+        if (found === 'held' && fundingState === 'signed') await bookTx(ctx, fundingTxid);
+        if (found !== 'spent' && found !== 'unread') return found;
+        if (found !== last) {
+            last = found;
+            since = Date.now();
+            reads = 0;
+        }
+        reads += 1;
+        if (reads >= ctx.policy.absentReads && Date.now() - since >= ctx.policy.absentMs) return found;
+        await wait(ctx.policy.pollMs, ctx.signal);
+    }
+}
+
+// Returns the status that ends the run when a stored funding transaction
+// cannot be brought back, or null.
 async function resumeFunding(ctx) {
     const pending = new Map();
+    const stopped = ctx.job.batches.some((batch) => batch.state === 'stopped');
+    const used = new Set(ctx.job.batches.filter(fundingIsUsed).map((batch) => batch.fundingTxid));
     for (const batch of ctx.job.batches) {
-        if (batch.fundingState !== 'signed' || !batch.fundingTxHex) continue;
+        if (!batch.fundingTxHex) continue;
+        if (batch.fundingState !== 'signed'
+            && (batch.fundingState !== 'broadcast' || stopped || used.has(batch.fundingTxid))) continue;
         const key = batch.fundingTxid ?? batch.fundingTxHex;
         if (!pending.has(key)) pending.set(key, []);
         pending.get(key).push(batch);
     }
     for (const batches of pending.values()) {
-        assertNotAborted(ctx.signal);
-        await relay(ctx, batches[0].fundingTxHex, batches[0].fundingTxid, { resend: true });
+        const found = await settleFunding(ctx, batches[0]);
+        if (found === 'spent') {
+            await stopEvicted(ctx, batches[0], STOP_EVICTED_INPUT_SPENT);
+            return 'stopped';
+        }
+        if (found === 'unread') {
+            await report(ctx.onProgress, 'waiting', {
+                batchIndex: batches[0].index, reason: 'funding-unread',
+            });
+            return 'waiting';
+        }
+        if (batches[0].fundingState === 'broadcast' && found !== 'sent') continue;
         const patches = new Map(batches.map((batch) => [batch.index, { fundingState: 'broadcast' }]));
         await patchBatches(ctx, patches);
         await report(ctx.onProgress, 'funding-rebroadcast', {
             batchIndexes: batches.map((batch) => batch.index), txid: batches[0].fundingTxid,
         });
     }
+    return null;
 }
 
 function previousFundingWave(job) {
@@ -600,7 +695,8 @@ async function waitForFundingChange(ctx, wave) {
 }
 
 async function ensureFunding(ctx) {
-    await resumeFunding(ctx);
+    const halted = await resumeFunding(ctx);
+    if (halted) return halted;
     const unfunded = ctx.job.batches.filter((batch) => !batch.fundingOutpoint);
     if (unfunded.length === 0) {
         if (ctx.job.batches.some((batch) => (
@@ -608,7 +704,7 @@ async function ensureFunding(ctx) {
         ))) {
             ctx.rate = await highFeeRate(ctx.sdk);
         }
-        return;
+        return null;
     }
     const rate = await highFeeRate(ctx.sdk);
     ctx.rate = rate;
@@ -642,6 +738,7 @@ async function ensureFunding(ctx) {
         await persistFundingWave(ctx, wave, outputs, signed);
         priorWave = { txid: signed.txid, outputs };
     }
+    return null;
 }
 
 function verdictMap(result, batches) {
@@ -1002,6 +1099,19 @@ function spendsCommit(batch, txid) {
         && batch.commitTxid !== txid;
 }
 
+// The unspent outputs of an address, or null when they cannot be read.
+async function readUtxos(ctx, address) {
+    const encoder = ctx.pollEncoder;
+    if (typeof encoder?.getUTXOs !== 'function') return null;
+    assertNotAborted(ctx.signal);
+    try {
+        return utxoListOf(await abortable(encoder.getUTXOs(address), ctx.signal));
+    } catch {
+        if (ctx.signal?.aborted) throw abortError(ctx.signal);
+        return null;
+    }
+}
+
 // Whether the funding outpoint a stored transaction spends is free: 'live',
 // 'spent' by another transaction, 'missing' with its funding transaction gone
 // too, or null while the reads cannot tell. The UTXO tracker lists an outpoint
@@ -1010,17 +1120,8 @@ function spendsCommit(batch, txid) {
 async function fundingInputState(ctx, batch, txid) {
     const point = batch.fundingOutpoint;
     if (!point || typeof point.txid !== 'string' || !Number.isInteger(point.vout)) return 'missing';
-    const encoder = ctx.pollEncoder;
-    if (typeof encoder?.getUTXOs !== 'function') return null;
     const address = point.address ?? ctx.source.address;
-    assertNotAborted(ctx.signal);
-    let listed;
-    try {
-        listed = utxoListOf(await abortable(encoder.getUTXOs(address), ctx.signal));
-    } catch {
-        if (ctx.signal?.aborted) throw abortError(ctx.signal);
-        return null;
-    }
+    const listed = await readUtxos(ctx, address);
     if (!listed) return null;
     const { verdict } = checkInputLiveness({
         inputs: [{ prevTxHash: point.txid, prevTxIndex: point.vout, address }],
@@ -1044,6 +1145,27 @@ async function stopEvicted(ctx, batch, reason) {
     return { stopped: true };
 }
 
+// Sends a batch's lost funding transaction again from its stored bytes, up to
+// the same limit as its carrier, which follows once its input is back.
+async function resendFunding(ctx, batch, resends) {
+    const { fundingTxid } = batch;
+    if (!batch.fundingTxHex || fundingTxid !== batch.fundingOutpoint?.txid) {
+        return stopEvicted(ctx, batch, STOP_EVICTED_FUNDING_MISSING);
+    }
+    const count = resends[fundingTxid] ?? 0;
+    if (count >= ctx.policy.resendLimit) return stopEvicted(ctx, batch, STOP_EVICTED_RESEND_LIMIT);
+    const found = await restoreFunding(ctx, fundingTxid);
+    if (found === 'spent') return stopEvicted(ctx, batch, STOP_EVICTED_INPUT_SPENT);
+    if (found !== 'sent') return { batch, sent: found === 'held' };
+    const current = await patchBatch(ctx, batch.index, {
+        resends: { ...resends, [fundingTxid]: count + 1 },
+    });
+    await report(ctx.onProgress, 'evicted-resend', {
+        batchIndex: batch.index, txid: fundingTxid, attempt: count + 1,
+    });
+    return { batch: current, sent: true };
+}
+
 // Relays the stored bytes of an evicted transaction, and of its commit first
 // when that is gone too. Nothing is signed or rebuilt: the bytes are the ones
 // journaled before the first relay. Returns `sent: false` when a read could not
@@ -1063,7 +1185,7 @@ async function resendEvicted(ctx, batch, txid) {
         const input = await fundingInputState(ctx, batch, sends[0]);
         if (input === null) return { batch, sent: false };
         if (input === 'spent') return stopEvicted(ctx, batch, STOP_EVICTED_INPUT_SPENT);
-        if (input === 'missing') return stopEvicted(ctx, batch, STOP_EVICTED_FUNDING_MISSING);
+        if (input === 'missing') return resendFunding(ctx, batch, resends);
     }
     let current = batch;
     for (const id of sends) {
@@ -1204,9 +1326,11 @@ function refusalReason(verdict) {
 // Every leg valid confirms the batch. One refused leg fails it, recording
 // which legs were refused and how many were credited, so nothing reads it as
 // landed and nothing sends its credited legs again.
-async function settleIndexerVerdict(ctx, batch, txid, verdict) {
+async function settleIndexerVerdict(ctx, batch, txid, verdict, carrierBlock) {
     if (verdict.valid) {
-        const confirmed = await patchBatch(ctx, batch.index, { state: 'confirmed' });
+        const confirmed = await patchBatch(ctx, batch.index, {
+            state: 'confirmed', indexerCarrierBlock: carrierBlock,
+        });
         await report(ctx.onProgress, 'confirmed', { batchIndex: batch.index, txid });
         assertNotAborted(ctx.signal);
         return confirmed;
@@ -1214,6 +1338,7 @@ async function settleIndexerVerdict(ctx, batch, txid, verdict) {
     const reason = refusalReason(verdict);
     const failed = await patchBatch(ctx, batch.index, {
         state: 'failed',
+        indexerCarrierBlock: carrierBlock,
         failedReason: reason,
         refusedLegs: verdict.refusedLegs,
         creditedLegs: verdict.credited,
@@ -1232,15 +1357,17 @@ async function readIndexerTip(ctx) {
     }
 }
 
-async function holdMinedBatch(ctx, batch, txid, reason) {
+async function holdMinedBatch(ctx, batch, txid, reason, carrierBlock) {
     const held = await patchBatch(ctx, batch.index, {
-        state: 'needs-attention', attentionReason: reason,
+        state: 'needs-attention', indexerCarrierBlock: carrierBlock, attentionReason: reason,
     });
     await report(ctx.onProgress, 'needs-attention', { batchIndex: batch.index, txid, reason });
     return held;
 }
 
 // Keep a mined carrier broadcast while the processed tip is behind and moving.
+// A batch already stored as confirmed gets its carrier block only together with
+// the answer, because that block marks it as answered.
 async function waitForIndexerVerdict(ctx, batch, txid, carrierBlock) {
     let current = batch;
     const startedAt = Number.isFinite(current.indexerWaitSince)
@@ -1248,7 +1375,9 @@ async function waitForIndexerVerdict(ctx, batch, txid, carrierBlock) {
         : Date.now();
     const patch = {};
     if (!Number.isFinite(current.indexerWaitSince)) patch.indexerWaitSince = startedAt;
-    if (current.indexerCarrierBlock !== carrierBlock) patch.indexerCarrierBlock = carrierBlock;
+    if (current.state !== 'confirmed' && current.indexerCarrierBlock !== carrierBlock) {
+        patch.indexerCarrierBlock = carrierBlock;
+    }
     if (!Number.isFinite(current.indexerTipAdvancedAt)) patch.indexerTipAdvancedAt = startedAt;
     if (Object.keys(patch).length > 0) {
         current = await patchBatch(ctx, batch.index, patch);
@@ -1258,7 +1387,7 @@ async function waitForIndexerVerdict(ctx, batch, txid, carrierBlock) {
         assertNotAborted(ctx.signal);
         const verdict = await readIndexerVerdict(ctx, current, txid);
         if (verdict && verdict !== INDEXER_VERDICT_READ_ERROR) {
-            return settleIndexerVerdict(ctx, current, txid, verdict);
+            return settleIndexerVerdict(ctx, current, txid, verdict, carrierBlock);
         }
 
         const tip = await readIndexerTip(ctx);
@@ -1274,7 +1403,7 @@ async function waitForIndexerVerdict(ctx, batch, txid, carrierBlock) {
             if (tip >= carrierBlock && verdict !== INDEXER_VERDICT_READ_ERROR) {
                 const reason = `${INDEXER_CAUGHT_UP_REASON}: processed tip ${tip} reached `
                     + `carrier block ${carrierBlock} without a verdict`;
-                return holdMinedBatch(ctx, current, txid, reason);
+                return holdMinedBatch(ctx, current, txid, reason, carrierBlock);
             }
         }
 
@@ -1285,7 +1414,7 @@ async function waitForIndexerVerdict(ctx, batch, txid, carrierBlock) {
                 : 'processed tip';
             const reason = `${INDEXER_STALLED_REASON}: ${lastTip} did not advance for four hours `
                 + `while carrier block ${carrierBlock} waited`;
-            return holdMinedBatch(ctx, current, txid, reason);
+            return holdMinedBatch(ctx, current, txid, reason, carrierBlock);
         }
         await wait(Math.min(CONFIRMATION_POLL_MS, remaining), ctx.signal);
     }
@@ -1403,20 +1532,24 @@ export async function runJob({
     for (const halt of ['failed', 'needs-attention']) {
         if (ctx.job.batches.some((batch) => batch.state === halt)) return { status: halt, job: ctx.job };
     }
-    await ensureFunding(ctx);
+    const halted = await ensureFunding(ctx);
+    if (halted) return { status: halted, job: ctx.job };
     for (const candidate of ctx.job.batches) {
         let batch = ctx.job.batches.find((item) => item.index === candidate.index);
-        if (batch.state === 'confirmed' && !needsChunkReveal(batch)) continue;
+        // A confirmed batch without a stored answer is only read again: it keeps
+        // its state and never reaches the send or build below.
+        const readOnly = batch.state === 'confirmed' && !needsChunkReveal(batch);
+        if (readOnly && hasIndexerVerdict(batch)) continue;
         if (batch.state === 'stopped') return { status: 'stopped', job: ctx.job };
         if (batch.state === 'failed') return { status: 'failed', job: ctx.job };
         assertNotAborted(signal);
 
-        if (ctx.verdicts.get(batch.index) === 'rebroadcast') {
+        if (!readOnly && ctx.verdicts.get(batch.index) === 'rebroadcast') {
             batch = await broadcastStored(ctx, batch);
         } else if (batch.state === 'signed') {
             await report(onProgress, 'waiting', { batchIndex: batch.index, reason: 'reconcile-required' });
             return { status: 'waiting', job: ctx.job };
-        } else if (batch.state !== 'broadcast') {
+        } else if (!readOnly && batch.state !== 'broadcast') {
             batch = await composeAndSign(ctx, batch);
             if (!batch) return { status: 'stopped', job: ctx.job };
             batch = await broadcastStored(ctx, batch, 'broadcast');

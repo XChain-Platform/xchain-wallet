@@ -136,13 +136,16 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
         }
     }, [begin, current, finish, messaging, setJob, unfinished, walletId]);
 
-    const resume = useCallback(async () => {
+    // Pass a rate only for a stored job that has none.
+    const resume = useCallback(async (feeRate) => {
         const operation = begin();
         if (operation === null) return null;
         setResuming(true);
         const jobId = jobRef.current?.jobId;
         try {
-            await withAutoLockHold(() => messaging.largeMultiSendResume({ walletId, jobId }));
+            await withAutoLockHold(() => messaging.largeMultiSendResume({
+                walletId, jobId, ...(Number(feeRate) > 0 ? { feeRate: Number(feeRate) } : {}),
+            }));
             const status = await messaging.largeMultiSendStatus({ walletId, jobId });
             const response = await messaging.largeMultiSendList({ walletId });
             if (!current(operation)) return null;

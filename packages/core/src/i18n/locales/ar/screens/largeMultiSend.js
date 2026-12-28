@@ -106,6 +106,7 @@ const messages = {
     'screen.LargeMultiSend.transaction.prepare': 'تجهيز العملات',
     'screen.LargeMultiSend.transaction.sendGroup': 'إرسال إلى المجموعة {group}',
     'screen.LargeMultiSend.transaction.sendPeople': '{people, plural, zero {إرسال إلى # أشخاص} one {إرسال إلى # شخص} two {إرسال إلى # شخصين} few {إرسال إلى # أشخاص} many {إرسال إلى # شخصًا} other {إرسال إلى # شخص}}',
+    'screen.LargeMultiSend.transactionState.maySent': 'ربما أُرسلت',
     'screen.LargeMultiSend.transactionState.notSent': 'لم تُرسل بعد',
     'screen.LargeMultiSend.transactionState.refused': 'مرفوضة',
     'screen.LargeMultiSend.uploadIntro': 'اختر الرمز المميز المستخدم في ملف من عمودين، ثم اختر ملف CSV أو أفلته.',

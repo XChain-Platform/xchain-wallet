@@ -106,6 +106,7 @@ const messages = {
     'screen.LargeMultiSend.transaction.prepare': 'Подготовить монеты',
     'screen.LargeMultiSend.transaction.sendGroup': 'Отправить группе {group}',
     'screen.LargeMultiSend.transaction.sendPeople': '{people, plural, one {Отправить # получателю} few {Отправить # получателям} many {Отправить # получателям} other {Отправить # получателя}}',
+    'screen.LargeMultiSend.transactionState.maySent': 'Возможно, отправлена',
     'screen.LargeMultiSend.transactionState.notSent': 'Ещё не отправлена',
     'screen.LargeMultiSend.transactionState.refused': 'Отклонена',
     'screen.LargeMultiSend.uploadIntro': 'Выберите токен для файла с двумя столбцами, затем выберите или перетащите CSV-файл.',

@@ -23,7 +23,7 @@ import { isTrackerCatchingUp } from '../../sdk/encoderErrorCode.js';
 import { parseSendCsv, mergeDuplicates } from '../../flows/largeMultiSend/parseSendCsv.js';
 import { reviewSendList, sendListPage } from '../../flows/largeMultiSend/reviewSendList.js';
 import { jobConfirmSummary } from '../../flows/largeMultiSend/jobConfirmSummary.js';
-import { resumeBannerJob } from '../../flows/largeMultiSend/jobProgressView.js';
+import { jobProgressView, resumeBannerJob } from '../../flows/largeMultiSend/jobProgressView.js';
 import { sendListBalances } from '../../flows/largeMultiSend/sendListBalances.js';
 import { filterChainIdsByActiveNetwork } from '../../flows/effectiveNetwork.js';
 import {
@@ -52,7 +52,7 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus.js';
 import { useReachability } from '../hooks/useReachability.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { screenVariantFor, useMessaging } from '../useMessaging.js';
-import { LargeMultiSendJobPanel } from './LargeMultiSendJobPanel.jsx';
+import { checkMessage, LargeMultiSendJobPanel } from './LargeMultiSendJobPanel.jsx';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
 import { ConfirmStandard } from '../components/ConfirmStandard.jsx';
 import { FeeSection } from '../components/formStandard/FeeSection.jsx';
@@ -335,7 +335,7 @@ function errorStatus(error) {
 
 function ResumeBanner({ job, busy, onOpen }) {
     if (!job) return null;
-    const message = job.running
+    let message = job.running
         ? t('screen.LargeMultiSend.sendingGroup', {
             group: formatCount(job.batchNumber),
             count: formatCount(job.batchCount),
@@ -344,6 +344,8 @@ function ResumeBanner({ job, busy, onOpen }) {
             batch: formatCount(job.batchNumber),
             count: formatCount(job.batchCount),
         });
+    if (job.onlyChecks) message = checkMessage(job, !job.running);
+    if (job.batchCount === 0) message = t('screen.LargeMultiSend.stopReason.unknown');
     return (
         <StatusMessage
             variant="warning"
@@ -491,7 +493,12 @@ export function LargeMultiSend({
     const pendingFeeSourceRef = useRef(null);
     const lastValidFeeRateRef = useRef(null);
     const refusalRef = useRef(null);
-    const pickedFeeRate = selectedPerByteRate(feePick, feeTiers, sourceChainId);
+    // A stored job without a fee rate asks for one before it goes on.
+    const ratelessJob = stage === 'job' && jobs.job?.needsFeeRate && jobs.job.chainId ? jobs.job : null;
+    const ratelessJobId = ratelessJob?.jobId ?? null;
+    const ratelessRows = ratelessJob?.batches?.reduce((sum, batch) => sum + (batch?.rowCount ?? 0), 0) ?? 0;
+    const feeChainId = ratelessJob?.chainId ?? sourceChainId;
+    const pickedFeeRate = selectedPerByteRate(feePick, feeTiers, feeChainId);
     const customFeePendingSize = feePick.mode === 'custom'
         && Number.isFinite(Number(feePick.customFee))
         && Number(feePick.customFee) > 0
@@ -500,8 +507,8 @@ export function LargeMultiSend({
     const feeRateValid = feeRate !== null;
     if (feeRateValid) lastValidFeeRateRef.current = feeRate;
     const measurementRate = lastValidFeeRateRef.current
-        ?? selectedPerByteRate({ mode: 'normal' }, feeTiers, sourceChainId)
-        ?? safeFallbackRate(feeTiers, sourceChainId);
+        ?? selectedPerByteRate({ mode: 'normal' }, feeTiers, feeChainId)
+        ?? safeFallbackRate(feeTiers, feeChainId);
     const estimateRequestRate = feeRate ?? (customFeePendingSize ? measurementRate : null);
     sourceChainIdRef.current = sourceChainId;
     const parseInputKey = fileSnapshot && configuration && selectedTick
@@ -692,12 +699,12 @@ export function LargeMultiSend({
     };
 
     useEffect(() => {
-        if (!sourceChainId) return undefined;
+        if (!feeChainId) return undefined;
         let cancelled = false;
-        const local = estimateNativeSendFeeTiers({ chainId: sourceChainId, chainRegistry: registry });
+        const local = estimateNativeSendFeeTiers({ chainId: feeChainId, chainRegistry: registry });
         const seeded = initialFeeRate === null
-            ? relayFloorTiers(local, sourceChainId)
-            : tierAtRate(local, 'normal', sourceChainId, Number(initialFeeRate));
+            ? relayFloorTiers(local, feeChainId)
+            : tierAtRate(local, 'normal', feeChainId, Number(initialFeeRate));
         if (feeSourceAttempt === 0) {
             setFeePick({ mode: 'normal' });
             setFeeTiers(seeded);
@@ -713,7 +720,7 @@ export function LargeMultiSend({
             : Promise.resolve({ status: 'ready', value: null });
         const quoteRead = fetchNativeSendFeeTiers({
             messaging,
-            chainId: sourceChainId,
+            chainId: feeChainId,
             chainRegistry: registry,
             timeoutMs: FEE_QUOTE_TIMEOUT_MS,
         }).then((liveTiers) => {
@@ -738,12 +745,12 @@ export function LargeMultiSend({
             if (cancelled) return;
             const settings = settingsResult.value;
             const liveTiers = quoteResult.value;
-            const descriptor = registry.get(sourceChainId);
+            const descriptor = registry.get(feeChainId);
             const unit = resolveFeeUnit(descriptor);
-            const saved = resolveFeeConfig(settings?.fees?.[sourceChainId], descriptor);
+            const saved = resolveFeeConfig(settings?.fees?.[feeChainId], descriptor);
             const nextTiers = quoteResult.status === 'ready'
-                ? orderedFeeTiers(liveTiers, sourceChainId)
-                : relayFloorTiers(local, sourceChainId, true);
+                ? orderedFeeTiers(liveTiers, feeChainId)
+                : relayFloorTiers(local, feeChainId, true);
             let nextPick;
             if (saved.strategy === 'custom' && Number.isFinite(saved.customSatsPerKb)) {
                 nextPick = {
@@ -758,7 +765,7 @@ export function LargeMultiSend({
             }
             if (feeRateSettledRef.current) {
                 pendingFeeSourceRef.current = {
-                    chainId: sourceChainId,
+                    chainId: feeChainId,
                     tiers: nextTiers,
                     pick: nextPick,
                 };
@@ -768,13 +775,13 @@ export function LargeMultiSend({
             if (!feeChoiceTouchedRef.current) setFeePick(nextPick);
         }).catch(() => {
             if (!cancelled) {
-                setFeeTiers(relayFloorTiers(local, sourceChainId, true));
+                setFeeTiers(relayFloorTiers(local, feeChainId, true));
                 setFeeQuoteState('failed');
                 setFeeSettingsState('failed');
             }
         });
         return () => { cancelled = true; };
-    }, [feeSourceAttempt, initialFeeRate, messaging, sourceChainId]);
+    }, [feeSourceAttempt, initialFeeRate, messaging, feeChainId]);
 
     const parseFile = useCallback(({ file, content }) => {
         if (!configuration) return;
@@ -806,7 +813,8 @@ export function LargeMultiSend({
 
     useEffect(() => {
         let cancelled = false;
-        if (!parsed?.rows.length || !configuration || !Number.isFinite(estimateRequestRate)) {
+        const listed = ratelessJobId || (parsed?.rows.length && configuration);
+        if (!listed || !Number.isFinite(estimateRequestRate)) {
             setEstimate(null);
             setEstimateFeeRate(null);
             setEstimateState('idle');
@@ -817,11 +825,13 @@ export function LargeMultiSend({
         setEstimateState('loading');
         boundedRead(() => messaging.largeMultiSendEstimate({
             walletId,
-            chainId: configuration.chainId,
-            from: configuration.from,
-            rows: parsed.rows.map(({ address, tick, amount }) => ({ address, tick, amount })),
+            ...(ratelessJobId ? { jobId: ratelessJobId } : {
+                chainId: configuration.chainId,
+                from: configuration.from,
+                rows: parsed.rows.map(({ address, tick, amount }) => ({ address, tick, amount })),
+            }),
             feeRate: estimateRequestRate,
-        }), largeMultiSendEstimateTimeout(parsed.rows.length)).then(({ status, value: nextEstimate }) => {
+        }), largeMultiSendEstimateTimeout(ratelessJobId ? ratelessRows : parsed.rows.length)).then(({ status, value: nextEstimate }) => {
             if (cancelled) return;
             if (status === 'ready' && nextEstimate) {
                 setEstimate(nextEstimate);
@@ -836,7 +846,10 @@ export function LargeMultiSend({
             setEstimateState('failed');
         });
         return () => { cancelled = true; };
-    }, [configuration, estimateAttempt, estimateRequestRate, messaging, parsed, walletId]);
+    }, [
+        configuration, estimateAttempt, estimateRequestRate, messaging, parsed,
+        ratelessJobId, ratelessRows, walletId,
+    ]);
 
     useEffect(() => {
         if (feePick.mode !== 'custom' || jobVsize === null) return;
@@ -851,12 +864,15 @@ export function LargeMultiSend({
             : current);
     }, [feePick.customFee, feePick.customRate, feePick.mode, feeTiers?.unit, jobVsize]);
     const estimatedTransactions = estimate?.transactions ?? 0;
-    const estimatedFee = configuration && estimate
-        ? formatNativeBaseUnits(BigInt(estimate.fee), configuration.chainId)
+    const payChainId = ratelessJob ? feeChainId : configuration?.chainId;
+    const payDescriptor = payChainId ? registry.get(payChainId) : null;
+    const payTicker = ratelessJob ? protocolCoinTickerFor(payDescriptor) : configuration?.nativeTick;
+    const estimatedFee = payChainId && estimate
+        ? formatNativeBaseUnits(BigInt(estimate.fee), payChainId)
         : null;
     // Gate on all the coin the job locks up, which is more than the fee it spends.
-    const coinNeeded = configuration && estimate
-        ? formatNativeBaseUnits(estimate.coinNeeded, configuration.chainId)
+    const coinNeeded = payChainId && estimate
+        ? formatNativeBaseUnits(estimate.coinNeeded, payChainId)
         : null;
     const review = useMemo(() => (parsed && configuration ? reviewSendList(parsed, {
         balances: configuration.balances,
@@ -874,6 +890,7 @@ export function LargeMultiSend({
         configuration?.chainId,
         estimate?.listComparisonIds,
     ), [configuration?.chainId, estimate?.listComparisonIds, jobs.unfinished]);
+    const matchingProgress = matchingUnfinished ? jobProgressView(matchingUnfinished) : null;
     const rowsThatCanBePaid = useMemo(
         () => payableRows(parsed, review),
         [parsed, review],
@@ -944,11 +961,11 @@ export function LargeMultiSend({
         : null;
     // The review's fee line and the confirm window print the same price.
     const feeFiat = useFeeFiat({
-        chainId: configuration?.chainId,
-        chainCoin: descriptor?.coin,
-        nativeTicker: protocolCoinTickerFor(descriptor),
+        chainId: payChainId,
+        chainCoin: payDescriptor?.coin,
+        nativeTicker: protocolCoinTickerFor(payDescriptor),
         settings,
-        active: stage === 'review' && Boolean(feeTiers),
+        active: (stage === 'review' || Boolean(ratelessJob)) && Boolean(feeTiers),
     });
     const confirmFee = aggregateFeeEstimate?.sats > 0
         ? feeFiat.formatNativeFee(aggregateFeeEstimate.coinAmount)?.replace('~', '')
@@ -959,7 +976,7 @@ export function LargeMultiSend({
         if (!feeTiers) return null;
         const next = { ...feeTiers };
         for (const mode of ['low', 'normal', 'fast']) {
-            const modeRate = selectedPerByteRate({ mode }, feeTiers, configuration?.chainId);
+            const modeRate = selectedPerByteRate({ mode }, feeTiers, payChainId);
             if (aggregateFeeEstimate && modeRate === estimateFeeRate) {
                 next[mode] = { ...next[mode], ...aggregateFeeEstimate, rateValue: next[mode]?.rateValue };
             } else if (feePick.mode === mode) {
@@ -970,7 +987,7 @@ export function LargeMultiSend({
             }
         }
         return next;
-    }, [aggregateFeeEstimate, configuration?.chainId, estimateFeeRate, feePick.mode, feeTiers, jobVsize]);
+    }, [aggregateFeeEstimate, estimateFeeRate, feePick.mode, feeTiers, jobVsize, payChainId]);
     const feeStop = customFeeReviewStop({
         feePick,
         tiers: feeTiers,
@@ -979,16 +996,16 @@ export function LargeMultiSend({
     const typedTotalUsesLowestRate = feePick.mode === 'custom'
         && Number.isFinite(Number(feePick.customFee))
         && Number(feePick.customFee) >= 0
-        && feeRate === safeFallbackRate(feeTiers, configuration?.chainId)
+        && feeRate === safeFallbackRate(feeTiers, payChainId)
         && estimateFeeRate === feeRate;
-    const reviewContinueState = drop.isReading
-        ? 'fileLoading'
+    const reviewContinueState = ratelessJob ? 'ready'
+        : drop.isReading ? 'fileLoading'
         : !review || review.rowCount === 0 ? 'empty'
         : review.invalidCount > 0 || review.lines.some(({ over }) => over) || review.feeLine?.over
             ? 'blocked'
             : 'ready';
     const shouldEstimate = Boolean(
-        parsed?.rows.length && configuration && Number.isFinite(estimateRequestRate),
+        (ratelessJob || (parsed?.rows.length && configuration)) && Number.isFinite(estimateRequestRate),
     );
     const invalidTypedFee = feePick.mode === 'custom'
         && feeRate === null
@@ -1041,6 +1058,8 @@ export function LargeMultiSend({
 
     const openListedJob = async (listed) => {
         if (!listed?.jobId) return;
+        feeRateSettledRef.current = initialFeeRate !== null;
+        setFeeSourceAttempt(0);
         const opened = await jobs.open(listed.jobId, listed.chainId);
         if (opened) setStage('job');
     };
@@ -1145,7 +1164,7 @@ export function LargeMultiSend({
         || continueDecision.reason === 'settingsLoading'
         || continueDecision.reason === 'feeQuoteLoading'
         || continueDecision.reason === 'feeQuoteUnavailable';
-    const fallbackNoticeKey = feeRate === safeFallbackRate(feeTiers, configuration?.chainId)
+    const fallbackNoticeKey = feeRate === safeFallbackRate(feeTiers, payChainId)
         ? 'screen.LargeMultiSend.feeQuoteUnavailable'
         : 'screen.LargeMultiSend.feeQuoteFallback';
     const continueMessage = fallbackFeeNumbers && fallbackNoticeCanLead
@@ -1160,7 +1179,7 @@ export function LargeMultiSend({
     const refuseContinue = () => {
         setRefusalTick((current) => current + 1);
     };
-    const handleContinue = () => {
+    const feeChoiceIsReady = () => {
         const decision = largeMultiSendContinueDecision(continueState);
         if (decision.retry.includes('settings') || decision.retry.includes('quote')) {
             setFeeSourceAttempt((current) => current + 1);
@@ -1168,16 +1187,24 @@ export function LargeMultiSend({
         if (decision.retry.includes('estimate')) {
             setEstimateAttempt((current) => current + 1);
         }
-        if (decision.action === 'retry') {
-            refuseContinue();
-            return;
-        }
         if (decision.action !== 'confirm' || !estimate || coinNeeded === null) {
             refuseContinue();
-            return;
+            return false;
         }
         feeRateSettledRef.current = true;
-        setConfirmOpen(true);
+        return true;
+    };
+    const handleContinue = () => {
+        if (feeChoiceIsReady()) setConfirmOpen(true);
+    };
+    const handleResume = async () => {
+        if (!ratelessJob) {
+            await jobs.resume();
+            return;
+        }
+        if (!feeChoiceIsReady()) return;
+        await jobs.resume(feeRate);
+        feeRateSettledRef.current = false;
     };
     const cancelConfirm = () => {
         setConfirmOpen(false);
@@ -1189,6 +1216,26 @@ export function LargeMultiSend({
         if (!feeChoiceTouchedRef.current) setFeePick(pending.pick);
     };
     const peoplePage = stage === 'people';
+    const feeSection = (
+        <FeeSection
+            chainId={payChainId}
+            coinTicker={payTicker}
+            fiat={feeFiat}
+            tiers={shownFeeTiers}
+            value={feePick}
+            onChange={(next) => {
+                feeChoiceTouchedRef.current = true;
+                setFeePick(next);
+            }}
+            customEstimate={feePick.mode === 'custom' ? aggregateFeeEstimate : null}
+            customFeeVsize={jobVsize}
+            minimumFeeMessage={!typedTotalUsesLowestRate || estimatedFee === null ? null : t(
+                'screen.LargeMultiSend.lowestFee',
+                { fee: estimatedFee },
+            )}
+            advanced={false}
+        />
+    );
 
     return (
         <Screen
@@ -1227,9 +1274,20 @@ export function LargeMultiSend({
                     job={jobs.job}
                     busy={jobs.busy}
                     status={errorStatus(jobs.error)}
-                    onResume={jobs.resume}
+                    onResume={handleResume}
                     onDone={reset}
-                />
+                >
+                    {ratelessJob ? (
+                        <>
+                            {continueMessage ? (
+                                <div ref={refusalRef} tabIndex={-1}>
+                                    <StatusMessage variant="warning">{continueMessage}</StatusMessage>
+                                </div>
+                            ) : null}
+                            {feeSection}
+                        </>
+                    ) : null}
+                </LargeMultiSendJobPanel>
             ) : null}
 
             {stage === 'upload' ? (
@@ -1301,6 +1359,9 @@ export function LargeMultiSend({
                             {matchingUnfinished ? (
                                 <StatusMessage
                                     variant="warning"
+                                    title={matchingProgress.onlyChecks
+                                        ? t('screen.LargeMultiSend.resumeTitle')
+                                        : undefined}
                                     action={{
                                         label: t('screen.LargeMultiSend.openJob'),
                                         icon: <Icon.ArrowRightIcon />,
@@ -1308,7 +1369,12 @@ export function LargeMultiSend({
                                         disabled: jobs.busy,
                                     }}
                                 >
-                                    {t('screen.LargeMultiSend.sameListWarning')}
+                                    {matchingProgress.onlyChecks ? (
+                                        <>
+                                            <p>{checkMessage(matchingProgress, !matchingUnfinished.running)}</p>
+                                            <p>{t('screen.LargeMultiSend.stopNext.mayBePaid')}</p>
+                                        </>
+                                    ) : t('screen.LargeMultiSend.sameListWarning')}
                                 </StatusMessage>
                             ) : null}
                             {review.invalidCount > 0 ? (
@@ -1353,24 +1419,7 @@ export function LargeMultiSend({
                     facts={reviewFacts}
                 >
                     <div className={styles.reviewSections}>
-                        <FeeSection
-                            chainId={configuration.chainId}
-                            coinTicker={configuration.nativeTick}
-                            fiat={feeFiat}
-                            tiers={shownFeeTiers}
-                            value={feePick}
-                            onChange={(next) => {
-                                feeChoiceTouchedRef.current = true;
-                                setFeePick(next);
-                            }}
-                            customEstimate={feePick.mode === 'custom' ? aggregateFeeEstimate : null}
-                            customFeeVsize={jobVsize}
-                            minimumFeeMessage={!typedTotalUsesLowestRate || estimatedFee === null ? null : t(
-                                'screen.LargeMultiSend.lowestFee',
-                                { fee: estimatedFee },
-                            )}
-                            advanced={false}
-                        />
+                        {feeSection}
                         {people.length > 0 ? (
                             <ActionList label={t('screen.LargeMultiSend.peopleList')}>
                                 <ActionListItem

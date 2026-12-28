@@ -53,6 +53,7 @@ function transactionName(transaction, batchCount) {
 const STATE_KEYS = {
     confirmed: 'history.status.confirmed',
     sent: 'multisig.sessions.pillSent',
+    maySent: 'screen.LargeMultiSend.transactionState.maySent',
     notSent: 'screen.LargeMultiSend.transactionState.notSent',
     refused: 'screen.LargeMultiSend.transactionState.refused',
     stopped: 'actionDetail.stepState.problem',
@@ -61,6 +62,7 @@ const STATE_KEYS = {
 const STATE_CLASSES = {
     confirmed: styles.transactionState_confirmed,
     sent: styles.transactionState_sent,
+    maySent: styles.transactionState_notSent,
     notSent: styles.transactionState_notSent,
     refused: styles.transactionState_refused,
     stopped: styles.transactionState_stopped,
@@ -141,6 +143,7 @@ const STOP_COPY = {
 };
 
 function stoppedTransactionName(progress) {
+    if (progress.batchCount === 0) return t('screen.LargeMultiSend.title');
     const transaction = progress.transactions.find(({ state }) => state === 'refused' || state === 'stopped')
         ?? progress.transactions.find((entry) => entry.kind === 'send'
             && entry.batchNumber === progress.stopped.batchNumber);
@@ -170,37 +173,37 @@ function StoppedNotice({ progress }) {
     );
 }
 
-function progressMessage(progress, paused) {
-    if (progress.done) {
-        return t(progress.people === null
-            ? 'screen.LargeMultiSend.recorded.unknown'
-            : 'screen.LargeMultiSend.recorded', {
-            people: progress.people,
+/** The words for a job that only needs its payments checked. */
+export function checkMessage({ payments }, paused) {
+    if (paused) {
+        return t(payments === null
+            ? 'screen.LargeMultiSend.pausedCheck.unknown'
+            : 'screen.LargeMultiSend.pausedCheck', {
+            people: payments,
         });
     }
-    const sent = progress.transactions.length > 0
-        && progress.transactions.every(({ txid }) => txid !== null);
-    const confirmed = sent && progress.transactions.every(({ state }) => state === 'confirmed');
+    return t(payments === null
+        ? 'screen.LargeMultiSend.waitingForRecords.unknown'
+        : 'screen.LargeMultiSend.waitingForRecords', {
+        people: payments,
+    });
+}
+
+function progressMessage(progress, paused) {
+    if (progress.done) {
+        return t(progress.payments === null
+            ? 'screen.LargeMultiSend.recorded.unknown'
+            : 'screen.LargeMultiSend.recorded', {
+            people: progress.payments,
+        });
+    }
+    if (progress.onlyChecks) return checkMessage(progress, paused);
     if (paused) {
-        if (confirmed) {
-            return t(progress.people === null
-                ? 'screen.LargeMultiSend.pausedCheck.unknown'
-                : 'screen.LargeMultiSend.pausedCheck', {
-                people: progress.people,
-            });
-        }
         return t(progress.hasGroupNumbers
             ? 'screen.LargeMultiSend.pausedGroup'
             : 'screen.LargeMultiSend.pausedUnknown', {
             group: formatCount(progress.batchNumber),
             count: formatCount(progress.batchCount),
-        });
-    }
-    if (confirmed) {
-        return t(progress.people === null
-            ? 'screen.LargeMultiSend.waitingForRecords.unknown'
-            : 'screen.LargeMultiSend.waitingForRecords', {
-            people: progress.people,
         });
     }
     return t('screen.LargeMultiSend.sendingGroup', {
@@ -209,7 +212,9 @@ function progressMessage(progress, paused) {
     });
 }
 
-export function LargeMultiSendJobPanel({ job, busy, status, onResume, onDone }) {
+export function LargeMultiSendJobPanel({
+    job, busy, status, onResume, onDone, children,
+}) {
     const safeJob = job && typeof job === 'object' && !Array.isArray(job) ? job : null;
     if (!safeJob) return null;
     const progress = jobProgressView(safeJob);
@@ -244,6 +249,7 @@ export function LargeMultiSendJobPanel({ job, busy, status, onResume, onDone }) 
                     <p>{message}</p>
                 </div>
             ) : null}
+            {paused ? children : null}
             {resume}
             <TransactionList progress={progress} chainId={safeJob.chainId || ''} />
         </FormPage>

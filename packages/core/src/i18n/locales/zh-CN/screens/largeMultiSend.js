@@ -106,6 +106,7 @@ const messages = {
     'screen.LargeMultiSend.transaction.prepare': '准备币',
     'screen.LargeMultiSend.transaction.sendGroup': '发送到第 {group} 组',
     'screen.LargeMultiSend.transaction.sendPeople': '{people, plural, one {发送给 1 人} other {发送给 # 人}}',
+    'screen.LargeMultiSend.transactionState.maySent': '可能已发送',
     'screen.LargeMultiSend.transactionState.notSent': '尚未发送',
     'screen.LargeMultiSend.transactionState.refused': '已拒绝',
     'screen.LargeMultiSend.uploadIntro': '选择两列文件使用的代币，然后选择或拖放 CSV 文件。',
