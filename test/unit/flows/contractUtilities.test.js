@@ -206,8 +206,8 @@ describe('flows/contractUtilities allocation-meter handoff', () => {
         expect(allocationSyntaxEnforced).not.toHaveBeenCalled();
     });
 
-    it('guards the resolver missing from packed SDK 1.0.10', async () => {
-        expect(require('xchain-sdk/package.json').version).toBe('1.0.10');
+    it('sends no meter option to an SDK without the resolver', async () => {
+        expect(require('xchain-sdk/package.json').version).toBe('1.0.13');
         const contracts = new sdkModule.ContractUtils();
         const packedSuggestGasLimit = contracts.suggestGasLimit.bind(contracts);
         const suggestGasLimit = vi.fn((...args) => packedSuggestGasLimit(...args));

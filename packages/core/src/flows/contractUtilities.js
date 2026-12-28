@@ -90,9 +90,8 @@ export async function contractSuggestGasLimit({ sdkRegistry, chainId, code, targ
 }
 
 /**
- * Allocation pricing is only meaningful at a known inclusion height. SDK
- * 1.0.10 predates the resolver, so an older packed SDK receives no guessed
- * option even when the form knows the height.
+ * Allocation pricing is only meaningful at a known inclusion height. An SDK
+ * without the resolver receives no option even when the form knows the height.
  */
 function contractMeterOptions(sdk, targetHeight) {
     if (!Number.isSafeInteger(targetHeight) || targetHeight < 0
