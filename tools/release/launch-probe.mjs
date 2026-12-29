@@ -202,19 +202,75 @@ export const HOST_LIMITATION_PATTERNS = [
 /** Longest crash-shaped excerpt worth putting in a one-line report. */
 const EXCERPT = 200;
 
-/** Put `[NAME]` where the text repeats the value of an environment variable. */
-function maskEnvironment(text, env = process.env) {
-    return Object.entries(env)
-        .flatMap(([name, value]) => String(value).split('\n').map((line) => [name, line.trim()]))
-        .filter(([, value]) => value.length >= 6)
-        .sort(([, a], [, b]) => b.length - a.length)
-        .reduce((masked, [name, value]) => masked.replaceAll(value, `[${name}]`), text);
+/** Stands where launchAndWatch dropped the middle of a very long output. */
+const OUTPUT_CUT = '(the middle of the output was dropped here)';
+
+/** Colour codes, window titles, links and the other terminal escape sequences. */
+const ESCAPE_SEQUENCE = /\x1b[\]PX^_][^\x07\x1b\r\n]*(?:\x07|\x1b\\)?|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b[ -/]*[0-~]/g;
+
+/** Text without escape sequences, control characters and invisible characters. Line breaks stay. */
+function plainText(text) {
+    return text.replace(ESCAPE_SEQUENCE, '').replace(/\t/g, ' ').replace(/(?![\r\n])[\p{Cc}\p{Cf}]/gu, '');
+}
+
+/** The environment values to hide as [name, value]: each one whole and by line, without its whitespace. */
+function environmentValues(env) {
+    return Object.entries(env).flatMap(([name, value]) => {
+        const whole = plainText(String(value));
+        return [...new Set([whole, ...whole.split(/[\r\n]+/)].map((part) => part.trim()))]
+            .filter((part) => part.length >= 6)
+            .map((part) => [name, part.replace(/\s+/g, '')]);
+    });
+}
+
+/** Where the text repeats one of the values, also when it is broken over lines: [from, to, name]. */
+function findValues(text, values) {
+    const at = [];
+    for (let i = 0; i < text.length; i += 1) if (/\S/.test(text[i])) at.push(i);
+    const flat = at.map((i) => text[i]).join('');
+    const spans = [];
+    for (const [name, value] of values) {
+        for (let i = flat.indexOf(value); i !== -1; i = flat.indexOf(value, i + 1)) {
+            spans.push([at[i], at[i + value.length - 1] + 1, name]);
+        }
+    }
+    return spans;
+}
+
+/** Put `[NAME]` where the text repeats a value. Values that overlap are hidden together. */
+function maskValues(text, values) {
+    let masked = '';
+    let end = 0;
+    for (const [from, to, name] of findValues(text, values).sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
+        if (from >= end) masked += `${text.slice(end, from)}[${name}]`;
+        end = Math.max(end, to);
+    }
+    return masked + text.slice(end);
+}
+
+/**
+ * What an app printed, as text that is safe to put in a log.
+ *
+ * Escape sequences go first, since one inside a value would hide it from the
+ * masking. The masked lines are then checked again. The lines on both sides of
+ * a cut may hold a part of a value and are left out. `##[` is broken up because
+ * the CI runner reads it as a command anywhere in a line; its other form,
+ * `::`, counts only at the start of a line, where callers put their own text.
+ */
+function safeAppText(text, env = process.env) {
+    const values = environmentValues(env);
+    const lines = plainText(text).split(/[\r\n]+/).map((line) => line.trimEnd()).filter(Boolean);
+    const whole = lines.filter((_, i) => lines[i - 1] !== OUTPUT_CUT && lines[i + 1] !== OUTPUT_CUT).join('\n');
+    return maskValues(whole, values).split('\n')
+        .map((line) => (findValues(line, values).length ? '(a line was left out here)' : line.replaceAll('##[', '## [')))
+        .join('\n');
 }
 
 /** Collapse captured output to a single readable line. */
 function excerpt(text, rx) {
-    const line = (text.match(rx)?.[0] || text.trim().split('\n').pop() || '').trim();
-    return maskEnvironment(line.replace(/\s+/g, ' ')).slice(0, EXCERPT);
+    const safe = safeAppText(text);
+    const line = safe.match(rx)?.[0] || safe.split('\n').pop();
+    return line.replace(/\s+/g, ' ').trim().slice(0, EXCERPT);
 }
 
 /** How much of a failed app's own output the log shows. */
@@ -224,15 +280,11 @@ const OUTPUT_TAIL_LINES = 40;
  * The last lines an app printed, for the log of a failed launch.
  *
  * Every line carries a mark, so nothing the app prints can be read as this
- * tool's verdict or as a command of the CI runner, and the values of
- * environment variables are masked.
+ * tool's verdict or, with safeAppText, as a command of the CI runner. The
+ * values of environment variables are masked.
  */
 export function appOutputTail(output, { env = process.env } = {}) {
-    const lines = maskEnvironment(output, env)
-        .replace(/\x1b\[[0-9;?]*[@-~]/g, '')
-        .split(/[\r\n]+/)
-        .map((line) => line.replace(/[\x00-\x1f\x7f]/g, ' ').trimEnd().slice(0, EXCERPT * 2))
-        .filter(Boolean);
+    const lines = safeAppText(output, env).split('\n').filter(Boolean).map((line) => line.slice(0, EXCERPT * 2));
     const shown = lines.length ? lines.slice(-OUTPUT_TAIL_LINES) : ['(the app printed nothing)'];
     return shown.map((line) => `  app| ${line}\n`).join('');
 }
@@ -428,7 +480,7 @@ export async function launchAndWatch(cmd, args, { timeoutMs = 8000, env = proces
         // A crashing Electron can emit a long native stack; keep the tail,
         // which is where the trace is, and the head, which is where the
         // banner is. 64KB of each is far more than any report needs.
-        if (output.length > 131072) output = `${output.slice(0, 65536)}\n...\n${output.slice(-65536)}`;
+        if (output.length > 131072) output = `${output.slice(0, 65536)}\n${OUTPUT_CUT}\n${output.slice(-65536)}`;
     };
     child.stdout?.on('data', capture);
     child.stderr?.on('data', capture);

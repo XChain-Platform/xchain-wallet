@@ -266,6 +266,55 @@ test('the echoed app output is short, marked, and free of the environment', () =
     assert.match(appOutputTail('', { env }), /printed nothing/);
 });
 
+test('a value is masked although a colour code or a line break splits it', () => {
+    const env = { SIGNING_PASSWORD: 'hunter2-hunter2', KEY_PEM: 'first-key-line\nsecond-key-line', PASSPHRASE: 'plum tree river' };
+    for (const split of [
+        'hunter2\u001b[31m-hunter2', 'hunter2\u001b[38:2::9:9:9m-hunter2', 'hunter2\u009b1m-hunter2',
+        'hunter2\u001b]0;title\u0007-hunter2', 'hunter2\u001b(B-hunter2', 'hunter2\u0000-hunter2', 'hunter2\u200b-hunter2',
+        'hunter2\n-hunter2', 'hunter2-hun\r\n    ter2',
+    ]) {
+        assert.equal(appOutputTail(`pw=${split} end\n`, { env }), '  app| pw=[SIGNING_PASSWORD] end\n', JSON.stringify(split));
+    }
+    assert.equal(appOutputTail('k first-key-\nline', { env }), '  app| k [KEY_PEM]\n');
+    assert.equal(appOutputTail('plum tree\nriver', { env }), '  app| [PASSPHRASE]\n');
+    assert.equal(appOutputTail('a abcdefghi z', { env: { ONE: 'abcdef', TWO: 'defghi' } }), '  app| a [ONE] z\n',
+        'values that overlap are hidden together');
+
+    // The line limit falls inside the value.
+    const across = appOutputTail(['hunter2-', 'hunter2', ...Array.from({ length: 39 }, (_, i) => `line ${i + 1}`)].join('\n'), { env });
+    assert.doesNotMatch(across, /hunter2/);
+
+    assert.equal(appOutputTail('x=abcdef', { env: { FIRST_TOKEN: 'abcdef', OTHER: 'FIRST_TOKEN' } }), '  app| (a line was left out here)\n',
+        'the masked text is checked once more');
+});
+
+test('the reason of a failed launch is masked like the output below it', (t) => {
+    process.env.LAUNCH_PROBE_TEST_VALUE = 'hunter2-hunter2';
+    t.after(() => { delete process.env.LAUNCH_PROBE_TEST_VALUE; });
+    const reason = (output) => evaluate({ exited: true, exitCode: 1, signal: null, output, waitedMs: 100 }).reason;
+    assert.match(reason('pw=hunter2\u001b[31m-hunter2\n'), /last output: pw=\[LAUNCH_PROBE_TEST_VALUE\]$/);
+    assert.match(reason('Cannot find module hunter2\n-hunter2\nbye\n'), /: Cannot find module \[LAUNCH_PROBE_TEST_VALUE\]$/);
+    assert.match(reason('see ##[error]x\n'), /last output: see ## \[error\]x$/);
+});
+
+test('no output of the app is a command of the CI runner', () => {
+    // The two forms the runner accepts: :: at the start of a line, ##[ anywhere in it.
+    const isCommand = (line) => line.trimStart().startsWith('::') || line.includes('##[');
+    const printed = ['::error::x', '  ::add-mask::x', '##[error]x', 'text ##[group]x', '###[error]x',
+        '#\u001b[1m#[error]x', '##\u200b[error]x', '##abcdef]x', 'a\r::error::x'];
+    const lines = appOutputTail(printed.join('\n'), { env: { error: 'abcdef' } }).trimEnd().split('\n');
+    assert.equal(lines.length, printed.length + 1);
+    assert.deepEqual(lines.filter(isCommand), []);
+    assert.equal(lines[3], '  app| text ## [group]x', 'the text stays readable');
+});
+
+test('the lines next to a cut in a very long output are left out', { skip: process.platform === 'win32' }, async () => {
+    // The cut falls inside the long run of one character on both sides.
+    const seen = await launchAndWatch('/bin/sh', ['-c', "echo first; head -c 140000 /dev/zero | tr '\\0' x; echo; echo last"], { timeoutMs: 20000 });
+    assert.ok(seen.output.length < 140000);
+    assert.equal(appOutputTail(seen.output, { env: {} }), '  app| first\n  app| (the middle of the output was dropped here)\n  app| last\n');
+});
+
 test('a failed launch reports its own output and a passed one does not', async (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'launch-probe-output-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));

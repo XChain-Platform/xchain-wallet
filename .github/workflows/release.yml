@@ -1204,8 +1204,8 @@ jobs:
              -configuration Release
              -destination 'generic/platform=watchOS Simulator'
              CODE_SIGNING_ALLOWED=NO
-      # No paired phone: a phone without the app makes its watch uninstall WatchApp,
-      # which stops the tests partway through.
+      # No paired phone: a phone without the app can make its watch uninstall WatchApp,
+      # which stops the tests partway through. It was seen once; another run passed.
       - name: Test WatchApp on both watch sizes
         run: |
           set -euo pipefail

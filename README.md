@@ -241,7 +241,7 @@ Per-package scripts (run with `pnpm --filter <pkg> <script>`):
 
 Every shipping wallet package under `packages/` **ships at the same version number** as the root. The root `package.json` version is the single source of truth; each wallet sub-package's `package.json` tracks it in lockstep, and so does `packages/extension/manifest.json`, which is the copy the Chrome Web Store reads. `CHANGELOG.md` at the repo root is authoritative; sub-packages do not maintain their own changelogs.
 
-**`packages/connect` is exempt.** It is a separately published integration package with its own semantic version, currently 1.0.0.
+**`packages/connect` is exempt.** It is a separately published integration package with its own semantic version, currently 1.0.1.
 
 **`test/e2e` is exempt.** It is a private test harness that is never published or installed by a user, so its version identifies nothing and tracking the root would be ceremony. It carries its own version deliberately.
 

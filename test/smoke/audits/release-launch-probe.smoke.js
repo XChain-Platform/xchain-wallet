@@ -754,7 +754,10 @@ const needsOf = (block) => (/^ {4}needs:\s*\[?([^\]\n]*)\]?\s*$/m.exec(block)?.[
 function nativeMacLaunchGaps(text) {
     const gaps = [];
     const jobs = workflowJobs(text);
-    const waitedFor = needsOf(jobs.get('release-record') ?? '');
+    const record = jobs.get('release-record') ?? '';
+    const waitedFor = needsOf(record);
+    // Without a condition a job runs only when every job it needs was green.
+    if (/^ {4}(["']?)if\1\s*:/m.test(record)) gaps.push('release-record has a condition, so it can run after a red or skipped job');
     for (const [arch, runner] of [['arm64', 'macos-latest'], ['x64', 'macos-15-intel']]) {
         const command = new RegExp('^ {8}run: node tools/release/launch-probe\\.mjs (\\S+)(?: --\\S+| \\d+)*'
             + ` --require-native ${arch}(?: --\\S+| \\d+)*$`, 'm');
@@ -802,7 +805,11 @@ function nativeMacLaunchGaps(text) {
         assert.ok(job.includes(from), `the ${intel} job holds: ${from}`);
         return wf.slice(0, start) + job.replace(from, to) + wf.slice(end);
     };
+    const recordIf = (condition) => wf.replace('\n  release-record:\n', `\n  release-record:\n    ${condition}\n`);
     for (const [what, broken, gap] of [
+        ['the record always runs', recordIf('if: always()'), /release-record has a condition/],
+        ['the record runs unless cancelled', recordIf('if: ${{ !cancelled() }}'), /release-record has a condition/],
+        ['the record runs after a red job', recordIf('"if": >-\n      success() || failure()'), /release-record has a condition/],
         ['the job is gone', wf.slice(0, start) + wf.slice(end), /no job launches the x64 zip natively/],
         ['the record does not wait for it', wf.replace(`desktop-macos, ${intel},`, 'desktop-macos,'), /release-record does not need/],
         ['it moved to an Apple-chip runner', inJob('macos-15-intel', 'macos-latest'), /does not run on macos-15-intel/],
