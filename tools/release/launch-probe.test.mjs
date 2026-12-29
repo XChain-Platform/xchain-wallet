@@ -284,8 +284,47 @@ test('a value is masked although a colour code or a line break splits it', () =>
     const across = appOutputTail(['hunter2-', 'hunter2', ...Array.from({ length: 39 }, (_, i) => `line ${i + 1}`)].join('\n'), { env });
     assert.doesNotMatch(across, /hunter2/);
 
-    assert.equal(appOutputTail('x=abcdef', { env: { FIRST_TOKEN: 'abcdef', OTHER: 'FIRST_TOKEN' } }), '  app| (a line was left out here)\n',
+    const named = { FIRST_TOKEN: 'abcdef', SECOND_TOKEN: 'FIRST_TOKEN' };
+    assert.equal(appOutputTail('x=abcdef', { env: named }), '  app| x=[[SECOND_TOKEN]]\n', 'a name that is a value is hidden too');
+    assert.equal(appOutputTail('x=abcdef', { env: { ...named, OTHER: 'SECOND_TOKEN' } }), '  app| (a line was left out here)\n',
         'the masked text is checked once more');
+});
+
+test('an unfinished escape code in front of a value does not leave its rest visible', () => {
+    const env = { SIGNING_PASSWORD: 'hunter2-hunter2', CODE: '12;5 kPq-zRt8vN' };
+    for (const start of ['\u001b', '\u001b[', '\u001b(', '\u009b', '\u001b[3', '\u001b[31;']) {
+        for (const inside of ['', '\u0000', '\u200b', '\u001b[0m', '\u001b(B', '\n']) {
+            const tail = appOutputTail(`a ${start}hun${inside}ter2-hunter2 b\nc ${start}12;5 kPq${inside}-zRt8vN d\n`, { env });
+            assert.doesNotMatch(tail, /ter2|kPq|zRt8vN/, JSON.stringify([start, inside, tail]));
+        }
+    }
+    assert.equal(appOutputTail('see unter2-hunter2 here', { env }), '  app| see unter2-hunter2 here\n',
+        'text without an escape code is compared with whole values only');
+});
+
+test('a value that starts with another value is hidden whole although an escape code splits it', () => {
+    const env = { ACCOUNT: 'builder', LOGIN: 'builder:hunter2-hunter2', KEY_PEM: 'first-key-line\nsecond-key-line\nabc=' };
+    assert.equal(appOutputTail('as builder:hunter2\u001b[31m-hunter2 now', { env }), '  app| as [LOGIN] now\n');
+    assert.equal(appOutputTail('first-key-line\nsecond-key-line\n\u001b[0mabc= end', { env }), '  app| [KEY_PEM] end\n');
+});
+
+test('a value counts from six characters without its spaces', () => {
+    const env = { SPACED: 'a          b', LONGER: 'ab cd ef' };
+    assert.equal(appOutputTail('a cab at abcdef', { env }), '  app| a cab at [LONGER]\n');
+});
+
+test('the mark of a cut works although a value repeats a word of it', () => {
+    const output = 'first\npart-of-a-\n(the middle of the output was dropped here)\n-value\nlast\n';
+    const tail = appOutputTail(output, { env: { KIND: 'output', TOKEN: 'part-of-a-long-value' } });
+    assert.doesNotMatch(tail, /part-of-a|-value/);
+    assert.match(tail, /app\| first\n[^]*app\| last\n$/);
+});
+
+test('the last line of a long output is found at once', () => {
+    const started = performance.now();
+    const { reason } = evaluate({ exited: true, exitCode: 1, signal: null, output: `${'var a=1;'.repeat(16000)}\nError: boom\n\n`, waitedMs: 100 });
+    assert.match(reason, /last output: Error: boom$/);
+    assert.ok(performance.now() - started < 2000);
 });
 
 test('the reason of a failed launch is masked like the output below it', (t) => {

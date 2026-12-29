@@ -208,6 +208,9 @@ const OUTPUT_CUT = '(the middle of the output was dropped here)';
 /** Colour codes, window titles, links and the other terminal escape sequences. */
 const ESCAPE_SEQUENCE = /\x1b[\]PX^_][^\x07\x1b\r\n]*(?:\x07|\x1b\\)?|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b[ -/]*[0-~]/g;
 
+/** All that may stand between two characters of a value: escape sequences, whitespace, invisible characters. */
+const VALUE_BREAK = new RegExp(`${ESCAPE_SEQUENCE.source}|[\\s\\p{Cc}\\p{Cf}]`, 'gu');
+
 /** Text without escape sequences, control characters and invisible characters. Line breaks stay. */
 function plainText(text) {
     return text.replace(ESCAPE_SEQUENCE, '').replace(/\t/g, ' ').replace(/(?![\r\n])[\p{Cc}\p{Cf}]/gu, '');
@@ -217,17 +220,28 @@ function plainText(text) {
 function environmentValues(env) {
     return Object.entries(env).flatMap(([name, value]) => {
         const whole = plainText(String(value));
-        return [...new Set([whole, ...whole.split(/[\r\n]+/)].map((part) => part.trim()))]
+        return [...new Set([whole, ...whole.split(/[\r\n]+/)].map((part) => part.replace(/\s+/g, '')))]
             .filter((part) => part.length >= 6)
-            .map((part) => [name, part.replace(/\s+/g, '')]);
+            .map((part) => [name, part]);
     });
 }
 
-/** Where the text repeats one of the values, also when it is broken over lines: [from, to, name]. */
-function findValues(text, values) {
+/** What is left of the values when an unfinished escape sequence in front of them takes their first characters. */
+function valuesWithoutStart(values) {
+    return values.flatMap(([name, value]) => [/^[ -/]*[0-~]/, /^[0-?]*[ -/]*[@-~]/]
+        .map((start) => [name, value.replace(start, '')])
+        .filter(([, rest]) => rest.length >= 6 && rest !== value));
+}
+
+/** Where the text repeats one of the values, whatever `breaks` matches inside it: [from, to, name]. */
+function findValues(text, values, breaks = /\s+/g) {
     const at = [];
-    for (let i = 0; i < text.length; i += 1) if (/\S/.test(text[i])) at.push(i);
-    const flat = at.map((i) => text[i]).join('');
+    let next = 0;
+    for (const { 0: skipped, index } of [...text.matchAll(breaks), { 0: '', index: text.length }]) {
+        while (next < index) at.push(next++);
+        next += skipped.length;
+    }
+    const flat = text.replace(breaks, '');
     const spans = [];
     for (const [name, value] of values) {
         for (let i = flat.indexOf(value); i !== -1; i = flat.indexOf(value, i + 1)) {
@@ -237,11 +251,15 @@ function findValues(text, values) {
     return spans;
 }
 
-/** Put `[NAME]` where the text repeats a value. Values that overlap are hidden together. */
+/**
+ * Put `[NAME]` where the text repeats a value, as printed or without its escape
+ * sequences. Values that overlap are hidden together.
+ */
 function maskValues(text, values) {
     let masked = '';
     let end = 0;
-    for (const [from, to, name] of findValues(text, values).sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
+    const spans = [...findValues(text, values), ...findValues(text, values, VALUE_BREAK)];
+    for (const [from, to, name] of spans.sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
         if (from >= end) masked += `${text.slice(end, from)}[${name}]`;
         end = Math.max(end, to);
     }
@@ -251,25 +269,29 @@ function maskValues(text, values) {
 /**
  * What an app printed, as text that is safe to put in a log.
  *
- * Escape sequences go first, since one inside a value would hide it from the
- * masking. The masked lines are then checked again. The lines on both sides of
- * a cut may hold a part of a value and are left out. `##[` is broken up because
- * the CI runner reads it as a command anywhere in a line; its other form,
- * `::`, counts only at the start of a line, where callers put their own text.
+ * The values are masked before the escape sequences go, since an unfinished one
+ * in front of a value takes its first characters along, and once more after.
+ * The masked lines are then checked again. The lines on both sides of a cut may
+ * hold a part of a value and are left out. `##[` is broken up because the CI
+ * runner reads it as a command anywhere in a line; its other form, `::`, counts
+ * only at the start of a line, where callers put their own text.
  */
 function safeAppText(text, env = process.env) {
     const values = environmentValues(env);
-    const lines = plainText(text).split(/[\r\n]+/).map((line) => line.trimEnd()).filter(Boolean);
+    if (/[\x1b\x9b]/.test(text)) values.push(...valuesWithoutStart(values));
+    // Piece by piece, so that a value like "output" leaves the mark of the cut as it is.
+    const raw = text.split(OUTPUT_CUT).map((piece) => maskValues(piece, values)).join(OUTPUT_CUT);
+    const lines = plainText(raw).split(/[\r\n]+/).map((line) => line.trimEnd()).filter(Boolean);
     const whole = lines.filter((_, i) => lines[i - 1] !== OUTPUT_CUT && lines[i + 1] !== OUTPUT_CUT).join('\n');
     return maskValues(whole, values).split('\n')
         .map((line) => (findValues(line, values).length ? '(a line was left out here)' : line.replaceAll('##[', '## [')))
         .join('\n');
 }
 
-/** Collapse captured output to a single readable line. */
+/** Collapse captured output to a single readable line: what `rx` finds, or else the last line. */
 function excerpt(text, rx) {
     const safe = safeAppText(text);
-    const line = safe.match(rx)?.[0] || safe.split('\n').pop();
+    const line = (rx && safe.match(rx)?.[0]) || safe.split('\n').pop();
     return line.replace(/\s+/g, ' ').trim().slice(0, EXCERPT);
 }
 
@@ -346,7 +368,7 @@ export function evaluate(observation, { expect = [] } = {}) {
         // exit 0. Presence is the property, the same way presence is the
         // property in verify-signatures.mjs.
         const how = signal ? `killed by ${signal}` : `exited with code ${exitCode}`;
-        const tail = output.trim() ? ` last output: ${excerpt(output, /[^\n]+$/)}` : ' it printed nothing.';
+        const tail = output.trim() ? ` last output: ${excerpt(output)}` : ' it printed nothing.';
         return {
             state: 'failed',
             reason: `DIED: the app ${how} after ${secs}s instead of staying up.${tail}`,
